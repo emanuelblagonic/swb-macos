@@ -1,0 +1,3050 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "cases": [
+  {
+   "name": "one-image",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "same-url-inserted-at-450",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{const n=new Image();n.style.display='block';n.src='gif-timing.gif';a.appendChild(n);},450);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "same-url-inserted-at-850",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{const n=new Image();n.style.display='block';n.src='gif-timing.gif';a.appendChild(n);},850);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "same-url-detached-attached-at-450",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');const n=new Image();n.style.display='block';n.src='gif-timing.gif';setTimeout(()=>{a.appendChild(n);},450);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "same-url-two-from-start",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'><img id=i2 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "clone-at-450",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{a.appendChild(i1.cloneNode());},450);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "set-same-src-at-650",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.src='gif-timing.gif';},650);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "set-same-attribute-at-650",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.setAttribute('src','gif-timing.gif');},650);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "reinsert-at-650",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{a.removeChild(i1);a.appendChild(i1);},650);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "remove-650-reinsert-1250",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{a.removeChild(i1);},650);setTimeout(()=>{a.appendChild(i1);},1250);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "remove-650-new-same-url-1250",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{a.removeChild(i1);},650);setTimeout(()=>{const n=new Image();n.style.display='block';n.src='gif-timing.gif';a.appendChild(n);},1250);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "display-none-650-block-1250",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.style.display='none';},650);setTimeout(()=>{i1.style.display='block';},1250);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "visibility-hidden-650-visible-1250",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.style.visibility='hidden';},650);setTimeout(()=>{i1.style.visibility='visible';},1250);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "opacity-0-650-1-1250",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.style.opacity='0';},650);setTimeout(()=>{i1.style.opacity='1';},1250);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "scrolled-out-650-back-1250",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><div id=s style='width:4px;height:2px;overflow:hidden'><div style='height:100px'><img id=i1 src='gif-timing.gif' style='display:block'></div><div style='height:2000px'></div></div></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');const s=document.getElementById('s');setTimeout(()=>{s.scrollTop=1000;},650);setTimeout(()=>{s.scrollTop=0;},1250);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "background-image",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><div style='width:4px;height:2px;background:url(gif-timing.gif)'></div></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "background-and-img-same-url",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><div style='width:4px;height:2px;background:url(gif-timing.gif)'></div><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "background-inserted-at-450",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{const d=document.createElement('div');d.style.cssText='width:4px;height:2px;background:url(gif-timing.gif)';a.appendChild(d);},450);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "canvas-draw-at-350-550-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'><canvas id=c width=8 height=2 style='display:block'></canvas></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');const c=document.getElementById('c').getContext('2d');setTimeout(()=>{c.drawImage(i1,0,0);},350);setTimeout(()=>{c.translate(4,0);c.drawImage(i1,0,0);},550);setTimeout(()=>{c.drawImage(i1,0,0);},1000);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "set-same-src-at-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.src='gif-timing.gif';},1000);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "set-same-src-two-images-at-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'><img id=i2 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.src='gif-timing.gif';},1000);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "set-other-src-and-back-at-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.src='gif-single.gif';},1000);setTimeout(()=>{i1.src='gif-timing.gif';},1400);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "display-none-from-start-block-at-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:none'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');setTimeout(()=>{i1.style.display='block';},1000);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "below-fold-first-visible-at-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><div id=s style='width:4px;height:2px;overflow:hidden'><div style='height:1000px'></div><img id=i1 src='gif-timing.gif' style='display:block'></div></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');const s=document.getElementById('s');setTimeout(()=>{s.scrollTop=1000;},1000);</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "svg-image",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><svg width=4 height=2 style='display:block'><image href='gif-timing.gif' width=4 height=2/></svg></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "object-fit-scaled",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><div id=a style='display:flex;width:12px;height:2px;overflow:hidden'><img id=i1 src='gif-timing.gif' style='display:block;width:8px;height:2px;object-fit:fill'></div><script>const a=document.getElementById('a');const i1=document.getElementById('i1');</script>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       4,
+       0
+      ],
+      [
+       5,
+       0
+      ],
+      [
+       6,
+       0
+      ],
+      [
+       7,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      [
+       9,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       11,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ],
+      [
+       4,
+       1
+      ],
+      [
+       5,
+       1
+      ],
+      [
+       6,
+       1
+      ],
+      [
+       7,
+       1
+      ],
+      [
+       8,
+       1
+      ],
+      [
+       9,
+       1
+      ],
+      [
+       10,
+       1
+      ],
+      [
+       11,
+       1
+      ]
+     ],
+     "ms": 3000
+    }
+   ],
+   "javascript": true
+  }
+ ]
+}

@@ -345,7 +345,7 @@ fn decode_error(e: &image::ImageError) -> ImageError {
     ImageError::Decode(e.to_string())
 }
 
-fn premultiply(data: &mut [u8]) {
+pub(crate) fn premultiply(data: &mut [u8]) {
     let (pixels, _) = data.as_chunks_mut::<4>();
     for px in pixels {
         let a = u32::from(px[3]);

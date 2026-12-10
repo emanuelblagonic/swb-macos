@@ -884,6 +884,26 @@ string. The flow:
    elements are no hazards of SVG content, so a frame of the clock is a
    paint-only refresh and a damage raster.
 
+## Animated images
+
+ADR 0056, M20 step 4b. GIF, WebP and APNG files with two frames or more animate.
+`paint/src/image_animation.rs` scans the container of a file for the frame delays,
+the canvas and the loop count (`Animation::probe`, no pixels decoded) and decodes the
+frames in order with the decoders of the `image` crate (`Animation::frame`, one frame
+and the decoder's buffers in memory; a frame behind the decoder starts it again).
+`Timing::at` maps an elapsed time to a frame. In the engine, `Images::animated`
+(`engine/src/image_animations.rs`) holds one `Animation` per image URL, started when
+the image is decoded (`DocumentState::handle_completion`); `Images::by_url` holds a
+`DecodedImage` of the current frame, so `<img>`, backgrounds and `drawImage` read the
+frame of the time without a change. `DocumentState::refresh_image_animations`
+(`document/image_animations.rs`) brings the animations that the display list draws in
+view (`paint::images_near`, cached per list serial, scroll and viewport) to the page time
+of the document timeline, at the style flush of a paint and at each rendering update
+(`Page::update_animations`); a new frame raises `Images::media_generation` (the paint
+stamp), so the frame is outdated and its damage is the item's bounds. With painted frames
+`Page::animation_time` includes `image_animation_time`, the next frame change of an
+animation in view; without, nothing wakes the page.
+
 ## Canvas 2D
 
 ADR 0051. The path of a draw and of its frame:

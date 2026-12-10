@@ -417,6 +417,17 @@ Format: source, license (for code), what it influenced.
   (`crates/paint/src/avif/`, ADR 0055). Read from memory, not fetched.
   The places where Chromium differs from them are measured (ADR 0055
   section 6).
+- Graphics Interchange Format version 89a (CompuServe,
+  https://www.w3.org/Graphics/GIF/spec-gif89a.txt; the graphic control
+  extension, the disposal methods and the application extension
+  NETSCAPE2.0 for the loop count), Animated PNG (Mozilla,
+  https://wiki.mozilla.org/APNG_Specification; `acTL`, `fcTL`) and the WebP
+  container (Google, https://developers.google.com/speed/webp/docs/riff_container;
+  `ANIM`, `ANMF`) — the scan of the frame delays and loop counts of animated
+  images (`crates/paint/src/image_animation.rs`, ADR 0056) and the cases of
+  `tools/swbtools/animated_files.py`. Read from memory, not fetched. The
+  delays, loop counts and disposal rules that Chromium applies are measured
+  (ADR 0056 section 3), not taken from the documents.
 - GNU Lesser General Public License 2.1 (FSF), FFmpeg's `LICENSE.md`
   and its "License and Legal Considerations" checklist
   (https://ffmpeg.org/legal.html; from earlier reading, the page was not

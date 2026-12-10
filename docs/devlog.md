@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-10: M20 step 4b, animated images
+
+- ADR 0056: animated GIF, WebP and APNG play, with the decoders of the
+  `image` crate (no new dependency). One animation per URL; the page time
+  drives it, so headless screenshots show the frame of the virtual time.
+  The GUI wakes only at frame changes of images in view.
+- Chromium's rules measured with the new probe query `watch`: delays of
+  10 ms or less last 100 ms, a GIF loop count `n` plays `n + 1` times,
+  all users of a URL run in step. 236 frames of 94 files and the YouTube
+  preview match Chromium; 8 files are pinned decoder departures.
+- The YouTube preview takes 1.2 % of a core in the GUI. The scores do not
+  change (the preview loads on hover, step 6).
+- Learned: the catch-up of a large animation needs a bound per play (a
+  frame can be one play of decoding away), not only per call; without it
+  a headless screenshot showed a wrong frame. An Xvfb run needs
+  `env -u WAYLAND_DISPLAY`: with only `DISPLAY=:77` swb opened windows on
+  the owner's desktop.
+- Next: step 5, whitespace-only text in flex containers and
+  `-webkit-line-clamp`.
+
 ## 2026-12-10: M20 step 4a, AVIF images
 
 - ADR 0055: AVIF images decode with `re_rav1d` (a Rust port of dav1d,

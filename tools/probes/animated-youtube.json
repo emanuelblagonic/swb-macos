@@ -1,0 +1,131 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "cases": [
+  {
+   "name": "youtube-preview",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='preview.webp' style='display:block'>",
+   "files": {
+    "preview.webp": "fixtures/js/youtube-watch/files/af859e5ff2241154.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       10,
+       10
+      ],
+      [
+       80,
+       10
+      ],
+      [
+       160,
+       10
+      ],
+      [
+       240,
+       10
+      ],
+      [
+       310,
+       10
+      ],
+      [
+       10,
+       50
+      ],
+      [
+       80,
+       50
+      ],
+      [
+       160,
+       50
+      ],
+      [
+       240,
+       50
+      ],
+      [
+       310,
+       50
+      ],
+      [
+       10,
+       90
+      ],
+      [
+       80,
+       90
+      ],
+      [
+       160,
+       90
+      ],
+      [
+       240,
+       90
+      ],
+      [
+       310,
+       90
+      ],
+      [
+       10,
+       130
+      ],
+      [
+       80,
+       130
+      ],
+      [
+       160,
+       130
+      ],
+      [
+       240,
+       130
+      ],
+      [
+       310,
+       130
+      ],
+      [
+       10,
+       170
+      ],
+      [
+       80,
+       170
+      ],
+      [
+       160,
+       170
+      ],
+      [
+       240,
+       170
+      ],
+      [
+       310,
+       170
+      ]
+     ],
+     "ms": 4500
+    },
+    {
+     "js": "[document.getElementById('a').naturalWidth]"
+    }
+   ]
+  }
+ ]
+}

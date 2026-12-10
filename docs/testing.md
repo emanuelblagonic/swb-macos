@@ -56,6 +56,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Audio output tests     | M14 feature 8, ADR 0047 section 8; without PipeWire (the fake device of `swb_media::output::fake`). `crates/media/src/output/` (the mixer, the states and timers with an injected clock, the audio clock, the fallback); `crates/media/tests/mix_realtime.rs` (a counting global allocator with a count per thread, so tests that run in parallel do not see each other's calls: 0 allocator calls on the callback thread); `crates/media/tests/output_pipeline.rs` (a pipeline on the fake device: the media time follows the pulled frames, a busy page thread, an underrun, the end of the audio; a looping file of each audio format decodes as many samples in its second round as in its first; a seek to 0.1 s of an MP3 lands at 0.1 s); `crates/engine/tests/media_audio_output.rs` (a thread pulls the fake device in real time: the element's clock is the device, `currentTime` stands still while the device does not pull and follows the frames at half speed, the first sound after a pause and a resume at the lead's frame on a device with a delay and on one that reports 0, join and leave, gain, errors, retry, 32 mixed of 42, slots freed, a failed output or a full table not asked at every poll); `crates/swb/src/main.rs` (headless mode and the automation server never turn the output on); `tools/tests/test_pw_private.py`. Hostile cases `media-100-playing-audio-elements`, `media-play-pause-volume-toggle-loop`: both run headless, so they never reach the mixer (its churn is in `media_audio_output.rs`). The test of the C boundary against a PipeWire daemon (`crates/media-ffi/tests/pipewire.rs`) is `#[ignore]` and runs by hand with `swbtools pw-private` (see "Audio output (PipeWire)") | no (`just test-media`) |
 | Responsive image tests | `crates/engine/tests/responsive_images.rs` (`srcset`, `sizes` and `<picture>` at other scales and viewports, selection again after a viewport or scale change, `object-fit` with density; by the color of the drawn image) | no |
 | AVIF image tests       | M20 step 4a, ADR 0055. `crates/paint/tests/avif.rs`: the 47 files of `crates/paint/tests/data/avif/` (and 4 grid tiles) against Chromium's pixels (`avif-chromium.json`), the size limits, truncated and damaged files; unit tests in `crates/paint/src/avif/`; probes `tools/probes/avif-images.json` and `avif-selection.json`; hostile cases `avif-*` (11). See "AVIF images (M20 step 4a)" | no |
+| Animated image tests   | M20 step 4b, ADR 0056. `crates/paint/tests/animated.rs` (94 GIF, WebP and APNG files of `tests/data/animated/` against Chromium's colors at the middle of each frame, `animated-chromium.json`; the YouTube preview against `animated-youtube-chromium.json`), unit tests in `crates/paint/src/image_animation/`, `crates/engine/tests/animated_images.rs` (the frame of the time in virtual time, the frame requests of a GUI page), probes `tools/probes/animated-*.json` (the new query `watch`), hostile cases `animated-*` (15). See "Animated images (M20 step 4b)" | no |
 | Web font tests         | `crates/text/tests/web_fonts.rs` (the face set, loading requests, composite fonts, matching, variation axes, synthesis); `crates/engine/tests/web_fonts.rs` (loading in a page: each URL once, `src` fallback, URLs relative to the style sheet, one face set per document) | no |
 | Auto-size tests        | `crates/engine/tests/auto_sizes.rs` (`sizes="auto"`: selection after layout by the box width, `100vw` for eager images, the user-agent `contain: size` rule, selection again after a viewport or scale change; a recording fetcher) | no |
 | Lazy loading tests     | `crates/automation/tests/lazy_loading.rs` (M9 feature 4, ADR 0032: every case of `tools/probes/web-lazy-loading.json` (44 cases) with Chromium's values in `lazy_loading/cases.rs`; regenerate the file after a change of the probe file: run `uv run --project tools swbtools probe --json tools/probes/web-lazy-loading.json > chromium.json` three times, check that the outputs are equal, then `uv run --project tools swbtools lazy-cases chromium.json` and `just fmt` (`tools/swbtools/lazy_cases.py`, tested by `tools/tests/test_lazy_cases.py`); run against a simulated probe server: the distances 3000 px above and below and 1500 px left and right, boxes and containers (`display: none`, clipping, scrollers, `details`), scrolling by script, wheel and keyboard, `src` and `loading` changes before and after the load, `img.loading`, `complete` and `currentSrc` of an image that has not started, the window `load` event, the order of an image's `load` and an `IntersectionObserver`, `sizes="auto"`, `<picture>`, and a document without scripting; `DEPARTURES` lists the six queries where swb differs, with reasons; unit tests in `crates/engine/src/document/tests.rs` (`lazy_check_*`) cover when the check lays out); `ars_technica_lazy_images_load_as_in_chromium` in `crates/automation/tests/ars_technica.rs` (local fixture: the 20 photos at the load and the 37 after the wheel to the end and back, from `data/ars-technica-lazy-chromium.json`) | no |
@@ -4095,6 +4096,68 @@ ADR 0055. The decoder is the crate `re_rav1d` (the AV1 pictures) behind swb's ow
 - Measurements on the YouTube page: `swbtools reference --js youtube-watch` and `compare --js youtube-watch`
   (the page needs `fixtures/js/youtube-watch`; the 7 related thumbnails that the replay requests decode in 2.6 to
   3.5 ms each in the release binary, `RUST_LOG=swb_engine::resources=debug` prints "decoded image ..." lines).
+
+### Animated images (M20 step 4b)
+
+ADR 0056. GIF, WebP and APNG files that move; the decoders are those of the `image` crate behind
+`crates/paint/src/image_animation.rs`. Tests and tools:
+
+- `swbtools probe` has a new query kind `watch` (`{"watch": "#a", "points": [[0, 0]], "ms": 2500}`):
+  screenshots of the box of the first match one after another for `ms` ms, and the colors at the
+  points each time they change, with the time of the screenshot (20 to 40 ms resolution, so delays below
+  33 ms cannot be told apart; the animation starts a few ms before the first screenshot). Chromium
+  shows an image on screen only: `drawImage` of an image that was not painted gives its first frame.
+- `uv run --project tools python tools/make_animated_cases.py [timing|loops|frames|behavior|youtube]`
+  writes the 94 test files to `crates/paint/tests/data/animated/` (all 4 x 2 px or 8 x 8 px, the frames
+  one color each; `tools/swbtools/animated_files.py` writes GIF 89a (disposal methods 0 to 7,
+  transparency, local color tables, interlacing, frames outside the screen, truncated files), APNG
+  (`dispose_op`, `blend_op`, a default image that is not part of the animation) and WebP (`ANMF` with dispose
+  and blend, lossy frames) by hand; encoders hide these options) and one probe file per group:
+  `tools/probes/animated-timing.json` (28 cases: the delays 0 to 20 and 5 ms to 30 ms of each
+  format), `animated-loops.json` (16: loop counts 0 to 3 and 65,535), `animated-frames.json` (51: the
+  frames of each file), `animated-behavior.json` (26: images of one URL in step, a second `<img>`, a clone, a
+  background, `new Image()`, `src` set again, removed and inserted, `display: none`, `visibility`,
+  `opacity`, scrolled out, the first paint, `drawImage`, an SVG `<image>`) and `animated-youtube.json`
+  (the preview of the YouTube page: it reads `fixtures/js/youtube-watch` of the main checkout).
+  Run: `uv run --project tools swbtools probe --json --compact tools/probes/animated-timing.json`.
+  The cases that the Rust tests use: `uv run --project tools python tools/make_animated_cases.py
+  answers timing.json nogce.json loops.json frames.json crates/paint/tests/data/animated-chromium.json`
+  (the output files of the probe runs first), and the same with `youtube.json` and
+  `animated-youtube-chromium.json` (25 points of each of the 18 frames; the image itself is never
+  committed).
+- `crates/paint/tests/animated.rs`: 236 frames of the 94 files at the middle of each frame of 200 ms or
+  more against Chromium's colors (3 levels); `DEPARTURES` lists the 8 files where swb differs (ADR 0056
+  section 6); the YouTube preview (skipped when `fixtures/js/youtube-watch` is missing; `SWB_YOUTUBE_FIXTURE`
+  names another directory): 25 points of 18 frames within 3 levels (1 measured); `time_the_frames` is
+  an ignored measurement (`SWB_ANIMATION_FILE=FILE cargo test -p swb-paint --test animated --release
+  time_the_frames -- --ignored --nocapture`). Unit tests in `crates/paint/src/image_animation/tests.rs`: the
+  timing and the loops (a finite animation ends on its last frame; times up to `u64::MAX`), the delays
+  that are raised to 100 ms, the scan of a GIF (loop counts, a file without a trailer, cut frames, every
+  prefix), the decode in order, again and with a budget, a damaged frame, the memory and the work of a frame,
+  the bound of one play (256 frames of 2048 x 2048 animate, 257 do not), a WebP chunk that is too short.
+- `crates/engine/tests/animated_images.rs`: in virtual time, each format shows the frame of the time
+  (also 60 s ahead); a background and an image of one URL show one frame; a GUI-like page (painted frames)
+  draws about 10 frames a second; an image out of view asks for no frame and shows the frame of the time
+  when it comes into view; a finite animation stops; a page that only animates images is idle.
+  A headless paint shows the exact frame of a catch-up of 150 frames of 1024 x 1024 (frames 140 and 141 at
+  14,050 and 14,150 ms: blue, red; `dots_gif` makes the file); an animation over the bound of one play
+  (3,000 frames of 2048 x 2048) shows its first frame at 290,050 ms. Unit tests in `engine/src/image_animations.rs`
+  (the order of the due animations, the work limit) and `engine/src/resources.rs` (the budget of frame
+  documents: an animated image costs its animation; one that does not fit fails and stops).
+- Hostile cases `animated-*` (15; `tools/swbtools/hostile_cases/animated.py`; release build: 5.1 s and
+  265 MiB at most, see ADR 0056 section 8; most 0.05 s): a GIF of 65,535 frames of 1 x 1 px with delay 0 and a loop count of 65,535, one
+  of 100,000 frames, 200 frames of 2048 x 2048 (the last frame of the third play: 199 frames in one flush), 300 frames of
+  2048 x 2048 (over the bound of one play: the first frame), three GIFs of 256 frames of 2048 x 2048 (over the
+  2 Gi of one flush) and a canvas of 2049 x 2048 (over the limit of an animation), 60 frames
+  that each change all 262,144 pixels, a frame of 8 x 8 whose LZW data holds 100 Mi pixels (`lzw_constant`
+  writes it without a compressor), 1,000 distinct GIFs, one GIF shown 20,000 times and as 20,000 backgrounds,
+  frames outside the logical screen, WebP and APNG files with frames outside the canvas, a canvas of 16,384
+  x 16,384 and 3,000 frames, APNG files with wrong frame counts, files cut at 19 places and a GIF of 16,384 x
+  16,384. They run on the virtual clock (`--virtual-time --settle-ms`) and the runner's screenshot brings
+  the animations to the last time.
+- GUI (release, Xvfb :77; remove `WAYLAND_DISPLAY` from the environment first, or the window opens on the
+  desktop): a page with an animated image uses 0.4 % of a core for a GIF of 128 x 128, 1.2 % for the
+  YouTube preview, 4.4 % for 20 GIFs; a static page 0 %.
 
 ### Exit tests (M15 to M19)
 

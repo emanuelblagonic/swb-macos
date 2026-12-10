@@ -507,6 +507,12 @@ impl DocumentState {
         // elements are marked for the restyle below. A flush for a
         // script's query is no frame.
         self.refresh_smil(!self.in_query);
+        // The animated images in view at the current time (ADR 0056); a script's query
+        // draws nothing. With painted frames the rendering update did it, within its work
+        // limit.
+        if !self.in_query && !self.paints_frames() {
+            self.refresh_image_animations();
+        }
         if !self.stylesheets_settled() {
             // A layout kept for a targeted restyle (ADR 0042 section 6) must
             // not outlive styles that cannot be computed now.

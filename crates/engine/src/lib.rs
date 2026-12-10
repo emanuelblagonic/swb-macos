@@ -12,6 +12,7 @@ mod forms;
 mod frames;
 mod history;
 mod hit_test;
+mod image_animations;
 mod image_source;
 mod input;
 mod media;

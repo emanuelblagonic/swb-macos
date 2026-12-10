@@ -43,6 +43,7 @@ mod frame_damage;
 pub(crate) mod frames;
 mod geometry;
 mod history_api;
+mod image_animations;
 mod inner_text;
 mod lazy;
 mod loads;

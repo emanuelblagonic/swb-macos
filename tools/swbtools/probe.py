@@ -45,6 +45,11 @@ A case file is JSON (committed ones are in `tools/probes/`):
   values follow, with `!` when a channel differs by more than
   `PIXEL_TOLERANCE`. The page background should be set (the screenshot has
   no alpha).
+- `watch`: `{"watch": "#a", "points": [[0, 0]], "ms": 2500}` (M20 step 4b): takes screenshots
+  of the box of the first match one after another for `ms` ms and gives the colors at the
+  points each time they change, with the time of the screenshot (resolution 20 to 40 ms):
+  `{"changes": [[t, [[r, g, b], ...]], ...]}`. For what an animated image shows (the canvas
+  `drawImage` of Chromium draws the first frame). The query only gives Chromium's values.
 - `html_file` and `html_replace` (file and case, optional; M19 step 1b): the
   document of the cases that have no `html`: the text of the file (a path
   relative to the repository root) with the edits applied, each `[old, new]`
@@ -173,6 +178,7 @@ import asyncio
 import io
 import json
 import logging
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -477,6 +483,35 @@ async def _pixel_rows(
     return rows
 
 
+async def _watch_rows(page: Page, query: Query) -> list[Row]:
+    """The colors at `points` of the first matching element, watched for `ms` ms with a
+    screenshot of its box after another (M20 step 4b: an animated image shows its frames
+    only on screen). The value is `{"changes": [[t, [[r, g, b], ...]], ...]}`: the time in ms
+    (the middle of the screenshot, from the start of the query) and the colors, each time
+    they differ from the last ones. A screenshot takes about 20 to 40 ms, which is the
+    resolution of the times."""
+    elements = await page.evaluate(_ELEMENTS_JS, query.target)
+    rect = union(elements[0]["rects"]) if elements else None
+    if rect is None:
+        return [_no_match("watch", query.target)]
+    clip = {"x": rect[0], "y": rect[1], "width": rect[2], "height": rect[3]}
+    changes: list[list[Any]] = []
+    last = None
+    started = time.perf_counter()
+    while True:
+        before = time.perf_counter()
+        png = await page.screenshot(clip=clip, animations="allow", caret="hide")
+        after = time.perf_counter()
+        with Image.open(io.BytesIO(png)) as image:
+            colors = [list(c) for c in pixels_in(image, (0, 0, 0, 0), query.points)]
+        if colors != last:
+            changes.append([round((before + after) / 2 * 1000 - started * 1000), colors])
+            last = colors
+        if (after - started) * 1000 >= query.ms:
+            break
+    return [Row("js", query.target, {"value": {"changes": changes}})]
+
+
 async def _run_query(
     page: Page, query: Query, animations: bool = False, js_timeout_s: float = JS_TIMEOUT_S
 ) -> list[Row]:
@@ -486,6 +521,8 @@ async def _run_query(
     try:
         if query.kind == "pixels":
             return await _pixel_rows(page, query.target, query.points, animations)
+        if query.kind == "watch":
+            return await _watch_rows(page, query)
         if query.kind == "js":
             scope = await frame_at(page, query.frame) if query.frame else page
             try:

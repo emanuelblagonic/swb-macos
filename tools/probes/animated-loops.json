@@ -1,0 +1,888 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "cases": [
+  {
+   "name": "gif-loop-none",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-loop-none.gif' style='display:block'>",
+   "files": {
+    "gif-loop-none.gif": "crates/paint/tests/data/animated/gif-loop-none.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "gif-loop-0",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-loop-0.gif' style='display:block'>",
+   "files": {
+    "gif-loop-0.gif": "crates/paint/tests/data/animated/gif-loop-0.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "gif-loop-1",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-loop-1.gif' style='display:block'>",
+   "files": {
+    "gif-loop-1.gif": "crates/paint/tests/data/animated/gif-loop-1.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "gif-loop-2",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-loop-2.gif' style='display:block'>",
+   "files": {
+    "gif-loop-2.gif": "crates/paint/tests/data/animated/gif-loop-2.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "gif-loop-3",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-loop-3.gif' style='display:block'>",
+   "files": {
+    "gif-loop-3.gif": "crates/paint/tests/data/animated/gif-loop-3.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "gif-loop-65535",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-loop-65535.gif' style='display:block'>",
+   "files": {
+    "gif-loop-65535.gif": "crates/paint/tests/data/animated/gif-loop-65535.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "gif-single",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-single.gif' style='display:block'>",
+   "files": {
+    "gif-single.gif": "crates/paint/tests/data/animated/gif-single.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "apng-plays-0",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-plays-0.png' style='display:block'>",
+   "files": {
+    "apng-plays-0.png": "crates/paint/tests/data/animated/apng-plays-0.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "apng-plays-1",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-plays-1.png' style='display:block'>",
+   "files": {
+    "apng-plays-1.png": "crates/paint/tests/data/animated/apng-plays-1.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "apng-plays-2",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-plays-2.png' style='display:block'>",
+   "files": {
+    "apng-plays-2.png": "crates/paint/tests/data/animated/apng-plays-2.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "apng-plays-3",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-plays-3.png' style='display:block'>",
+   "files": {
+    "apng-plays-3.png": "crates/paint/tests/data/animated/apng-plays-3.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "webp-loop-0",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-loop-0.webp' style='display:block'>",
+   "files": {
+    "webp-loop-0.webp": "crates/paint/tests/data/animated/webp-loop-0.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "webp-loop-1",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-loop-1.webp' style='display:block'>",
+   "files": {
+    "webp-loop-1.webp": "crates/paint/tests/data/animated/webp-loop-1.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "webp-loop-2",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-loop-2.webp' style='display:block'>",
+   "files": {
+    "webp-loop-2.webp": "crates/paint/tests/data/animated/webp-loop-2.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "webp-loop-3",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-loop-3.webp' style='display:block'>",
+   "files": {
+    "webp-loop-3.webp": "crates/paint/tests/data/animated/webp-loop-3.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  },
+  {
+   "name": "webp-loop-65535",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-loop-65535.webp' style='display:block'>",
+   "files": {
+    "webp-loop-65535.webp": "crates/paint/tests/data/animated/webp-loop-65535.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 4000
+    },
+    {
+     "js": "[document.querySelector('img').complete, document.querySelector('img').naturalWidth]"
+    }
+   ]
+  }
+ ]
+}

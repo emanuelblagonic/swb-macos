@@ -1,0 +1,1464 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "cases": [
+  {
+   "name": "gif-timing",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-timing.gif' style='display:block'>",
+   "files": {
+    "gif-timing.gif": "crates/paint/tests/data/animated/gif-timing.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-0",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-0.gif' style='display:block'>",
+   "files": {
+    "gif-delay-0.gif": "crates/paint/tests/data/animated/gif-delay-0.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-1",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-1.gif' style='display:block'>",
+   "files": {
+    "gif-delay-1.gif": "crates/paint/tests/data/animated/gif-delay-1.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-2",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-2.gif' style='display:block'>",
+   "files": {
+    "gif-delay-2.gif": "crates/paint/tests/data/animated/gif-delay-2.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-3",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-3.gif' style='display:block'>",
+   "files": {
+    "gif-delay-3.gif": "crates/paint/tests/data/animated/gif-delay-3.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-5",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-5.gif' style='display:block'>",
+   "files": {
+    "gif-delay-5.gif": "crates/paint/tests/data/animated/gif-delay-5.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-6",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-6.gif' style='display:block'>",
+   "files": {
+    "gif-delay-6.gif": "crates/paint/tests/data/animated/gif-delay-6.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-10",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-10.gif' style='display:block'>",
+   "files": {
+    "gif-delay-10.gif": "crates/paint/tests/data/animated/gif-delay-10.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-11",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-11.gif' style='display:block'>",
+   "files": {
+    "gif-delay-11.gif": "crates/paint/tests/data/animated/gif-delay-11.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-delay-20",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-delay-20.gif' style='display:block'>",
+   "files": {
+    "gif-delay-20.gif": "crates/paint/tests/data/animated/gif-delay-20.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "gif-no-gce",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='gif-no-gce.gif' style='display:block'>",
+   "files": {
+    "gif-no-gce.gif": "crates/paint/tests/data/animated/gif-no-gce.gif"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-timing",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-timing.png' style='display:block'>",
+   "files": {
+    "apng-timing.png": "crates/paint/tests/data/animated/apng-timing.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-0-10",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-0-10.png' style='display:block'>",
+   "files": {
+    "apng-delay-0-10.png": "crates/paint/tests/data/animated/apng-delay-0-10.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-1-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-1-1000.png' style='display:block'>",
+   "files": {
+    "apng-delay-1-1000.png": "crates/paint/tests/data/animated/apng-delay-1-1000.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-5-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-5-1000.png' style='display:block'>",
+   "files": {
+    "apng-delay-5-1000.png": "crates/paint/tests/data/animated/apng-delay-5-1000.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-10-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-10-1000.png' style='display:block'>",
+   "files": {
+    "apng-delay-10-1000.png": "crates/paint/tests/data/animated/apng-delay-10-1000.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-20-1000",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-20-1000.png' style='display:block'>",
+   "files": {
+    "apng-delay-20-1000.png": "crates/paint/tests/data/animated/apng-delay-20-1000.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-1-100",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-1-100.png' style='display:block'>",
+   "files": {
+    "apng-delay-1-100.png": "crates/paint/tests/data/animated/apng-delay-1-100.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "apng-delay-0-0",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='apng-delay-0-0.png' style='display:block'>",
+   "files": {
+    "apng-delay-0-0.png": "crates/paint/tests/data/animated/apng-delay-0-0.png"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-timing",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-timing.webp' style='display:block'>",
+   "files": {
+    "webp-timing.webp": "crates/paint/tests/data/animated/webp-timing.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-0",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-0.webp' style='display:block'>",
+   "files": {
+    "webp-delay-0.webp": "crates/paint/tests/data/animated/webp-delay-0.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-1",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-1.webp' style='display:block'>",
+   "files": {
+    "webp-delay-1.webp": "crates/paint/tests/data/animated/webp-delay-1.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-5",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-5.webp' style='display:block'>",
+   "files": {
+    "webp-delay-5.webp": "crates/paint/tests/data/animated/webp-delay-5.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-10",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-10.webp' style='display:block'>",
+   "files": {
+    "webp-delay-10.webp": "crates/paint/tests/data/animated/webp-delay-10.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-11",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-11.webp' style='display:block'>",
+   "files": {
+    "webp-delay-11.webp": "crates/paint/tests/data/animated/webp-delay-11.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-16",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-16.webp' style='display:block'>",
+   "files": {
+    "webp-delay-16.webp": "crates/paint/tests/data/animated/webp-delay-16.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-20",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-20.webp' style='display:block'>",
+   "files": {
+    "webp-delay-20.webp": "crates/paint/tests/data/animated/webp-delay-20.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  },
+  {
+   "name": "webp-delay-30",
+   "html": "<!DOCTYPE html><body style='margin:0;background:#808080'><img id=a src='webp-delay-30.webp' style='display:block'>",
+   "files": {
+    "webp-delay-30.webp": "crates/paint/tests/data/animated/webp-delay-30.webp"
+   },
+   "resources": {
+    "x.txt": {
+     "text": "x"
+    }
+   },
+   "measure": [
+    {
+     "watch": "#a",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       1,
+       1
+      ],
+      [
+       2,
+       1
+      ],
+      [
+       3,
+       1
+      ]
+     ],
+     "ms": 2500
+    }
+   ]
+  }
+ ]
+}

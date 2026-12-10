@@ -293,6 +293,9 @@ impl Page {
             // without fetching it again.
             let state = ImageState::decode(&response.url, response, &images.counting);
             images.by_url.insert(response.url.clone(), state);
+            if let Some(animation) = swb_paint::Animation::probe(&response.body) {
+                images.start_animation(&response.url, animation, 0.0);
+            }
             Parsed::complete(
                 swb_dom::parse_html_with(
                     &format!(

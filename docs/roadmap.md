@@ -10872,6 +10872,60 @@ with precise memory info, the value after `gc()`.
 - The binary grows by 5.5 MB (+2.4 %); the decoder and its 19 dependencies
   compile in 7 s of a clean release build.
 
+#### Step 4b results (2026-12-10; ADR 0056; tests `crates/paint/tests/animated.rs`, `crates/engine/tests/animated_images.rs`)
+
+- Animated GIF, WebP and APNG play in `<img>`, `<picture>`, CSS
+  backgrounds and the other CSS image places, `drawImage` (the current
+  frame), frame documents and image documents. No new dependency: the
+  frames come from the decoders of the `image` crate; swb's own scan of
+  the container reads the delays, the canvas and the loop count without
+  a pixel decode.
+- Chromium 148, measured with 122 probe cases and the new probe query
+  `watch` (screenshots of an element one after another): a delay of
+  10 ms or less lasts 100 ms; a GIF loop count `n` gives `n + 1` plays,
+  no NETSCAPE2.0 extension one play; WebP and APNG counts are plays; the
+  last frame stays after the last play; all users of one URL run in
+  step; setting `src` again restarts; the animation starts at the first
+  paint and then runs in real time, also while hidden.
+- swb keeps one animation per URL per document. The page time drives it:
+  in headless runs and tests the virtual time, so a screenshot shows the
+  frame of the time. In the GUI an animation wakes the page only at its
+  frame changes and only while the display list draws its image in view;
+  one out of view or finished wakes nothing. The first view of a page
+  does not change.
+- Limits: a canvas of at most 4 Mi pixels, 65,536 frames, four canvases
+  of memory per animation (counted in the decoders), 256 MiB per document,
+  and charged to the budget of frame documents. Work bounds (a frame
+  costs its canvas pixels, at least 4,096): a play over 1 Gi units shows
+  its first frame only (2.4 s at the bound; a departure); a headless
+  flush decodes at most 2 Gi units (4.7 s) to reach the exact frame; a
+  GUI rendering update decodes at most 4 Mi units (12 to 22 ms; the worst
+  catch-up takes 4.3 s of updates).
+- Tests: 236 frames of 94 generated files match Chromium within 3
+  levels; 8 files are pinned departures, all edges of the `image` crate's
+  decoders (GIF disposal 4, GIF frames beyond the logical screen, a 0 x 0
+  screen, APNG "previous" after "background", cut GIF frames, a truncated
+  animated WebP shown broken instead of blank). The YouTube preview (18
+  frames of 320 x 180) matches within 1 level at 25 points per frame
+  (the test skips without the fixture). 15 hostile cases `animated-*` end
+  in 0.05 to 5.1 s, at most 265 MiB.
+- Measured (release, Xvfb): the YouTube preview takes 1.2 % of a core in
+  the GUI (74 MiB against 70 MiB for a static page, which takes 0 %); 20
+  GIFs of 128 x 128 take 4.4 %. A frame of the preview decodes in 1.4 ms,
+  a flat 2048 x 2048 GIF frame in 12.7 ms. `compare --js youtube-watch`
+  (geometry 0.2241, pixels 0.9182) and `compare youtube-watch` (1.0000,
+  0.9951) do not change: the preview is the only animated image in the
+  fixtures, and it loads on hover (step 6).
+- Review: fixed a wrong headless frame when the catch-up passed the old
+  per-call budget of 16 Mi pixels, the load of a long GUI catch-up, the
+  memory count (three canvases instead of four), the budget of frame
+  documents, an animation that stayed after its image failed the budget,
+  and the order of the animations (now fixed: by due time, then URL).
+- Incident: the implementer's first GUI measurements inherited
+  `WAYLAND_DISPLAY` and opened about 6 short windows on the owner's
+  desktop instead of Xvfb :77. docs/testing.md now says to run
+  `env -u WAYLAND_DISPLAY DISPLAY=:77`.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -10946,6 +11000,33 @@ Step 4a (AVIF images):
   findings (`rustix`, `serde_json`, `url`, `ttf-parser`) and now also
   lists `paste`, an unmaintained procedural macro of `re_rav1d`
   (RUSTSEC-2024-0436).
+
+Step 4b (animated images):
+
+- Setting `src` to the same URL does not restart the animation (Chromium
+  restarts it for all users of the URL). The animation starts at the
+  decode, not at the first paint (visible only for an image that loads
+  out of view).
+- A GIF decoder of swb's own (about 400 lines) would remove most of the
+  departures of ADR 0056 section 6: disposal 4, frames beyond the logical
+  screen and the image that a first such frame widens, a 0 x 0 screen,
+  the rows of a cut frame.
+- A truncated animated WebP: Chromium shows a transparent image of the
+  canvas size, swb a broken image.
+- SVG `<image href="a.gif">` inside an inline SVG: Chromium's answer is not
+  known (the probe case `svg-image` did not finish its load); swb shows
+  the first frame.
+- A cache of decoded frames: swb decodes again from the first frame after
+  a wrap or a late start. A play over 1 Gi units of work does not animate
+  (Chromium plays it), and a late 4 Mpx animation catches up in up to
+  4.3 s of GUI updates.
+- An image with `opacity: 0` counts as in view and wakes the page at each
+  frame change (Chromium keeps the time of hidden images too and draws
+  nothing).
+- Repeated flushes at one virtual time give the animations that are
+  behind a new 2 Gi units each (a page with `requestAnimationFrame` in
+  virtual time pays about the real-time cost of its animations).
+- Animated AVIF (ADR 0055 backlog above).
 
 ## Backlog from M19
 
@@ -13669,6 +13750,15 @@ The maintenance of M19:
   `inactive` (their scripts reached the 5 s limit) with the step's
   binary, with 64787b57 and with 29a24653 alike; on the quiet machine all
   12 passed with the step's binary.
+  M20 step 4b: the full check in main passed. In the hostile set,
+  `large-message-to-a-frame-in-a-loop-js-on` was `inactive` (1.76 s; the
+  frame got its messages, but "large end" did not come within the 1.5 s
+  settle) and again alone 3 of 3, at a load average of 1.8 but with 2 GB of
+  free memory (83 GB of page cache); the binary of 2ff4a8d6 (step 4a), which
+  passed the case alone at 1.61 s earlier that day, failed it the same way
+  then (2 of 2). The case allocates and sends 12 arrays of 200 MiB in a
+  wall-clock settle of 1.5 s; a settle of 3 s (or virtual time) for this
+  case would close it.
 - `:focus-visible`: in Chromium a Shift key alone sets the keyboard
   modality, Control and Alt alone do not; swb sets it for every key.
   No input path sends a modifier key alone today.

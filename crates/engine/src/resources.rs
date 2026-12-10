@@ -19,6 +19,7 @@ use swb_paint::{
 use swb_style::Length;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory, StyleSheet};
 
+use crate::image_animations::ImageAnimations;
 use crate::image_source::SelectedImage;
 use crate::media::controls::ControlsKey;
 
@@ -619,6 +620,9 @@ pub(crate) struct Images {
     /// The bitmap of each `<canvas>` with a context, as the last frame took
     /// it (ADR 0051 section 6; [`Images::set_canvas`]).
     canvases: HashMap<NodeId, Arc<DecodedImage>>,
+    /// The animated images (GIF, WebP, APNG) among `by_url`: the image of such a URL shows the
+    /// frame of the current time (ADR 0056).
+    pub(crate) animated: ImageAnimations,
 }
 
 /// What a `<video>` element shows (ADR 0047 section 9).
@@ -636,6 +640,70 @@ struct VideoImage {
 }
 
 impl Images {
+    /// Starts the animation of the image at `url` (already loaded) at the page time `now`
+    /// (ms): the image becomes its first frame (ADR 0056).
+    pub(crate) fn start_animation(&mut self, url: &Url, animation: swb_paint::Animation, now: f64) {
+        let Some(ImageState::Loaded(current)) = self.by_url.get(url) else {
+            return;
+        };
+        let (width, height) = animation.size();
+        if current.natural_size() != NaturalSize::fixed(width as f32, height as f32) {
+            return;
+        }
+        if let Some(first) = self.animated.start(url, animation, now) {
+            let image = Arc::new(DecodedImage::from_shared_pixmap(first));
+            self.by_url.insert(url.clone(), ImageState::Loaded(image));
+        }
+    }
+
+    /// Brings the animated images in `in_view` to the page time `now` (ms), with at most `work`
+    /// units of decoding ([`ImageAnimations::advance`]). Returns whether the frame of one
+    /// changed (the next frame must draw it, and the generation of the document's images goes
+    /// up so that it does), and the number of animations that are still behind.
+    pub(crate) fn advance_animations(
+        &mut self,
+        now: f64,
+        in_view: &HashSet<Url>,
+        work: u64,
+    ) -> (bool, usize) {
+        let (changed, behind) = self.animated.advance(now, in_view, work);
+        let mut any = false;
+        for (url, pixmap) in changed {
+            if let Some(state @ ImageState::Loaded(_)) = self.by_url.get_mut(&url) {
+                *state = ImageState::Loaded(Arc::new(DecodedImage::from_shared_pixmap(pixmap)));
+                any = true;
+            }
+        }
+        if any {
+            self.media_generation = self.media_generation.wrapping_add(1);
+        }
+        (any, behind)
+    }
+
+    /// The URLs of the animated images that the elements and backgrounds in `refs` show.
+    pub(crate) fn animated_urls(&self, refs: &[ImageRef]) -> HashSet<Url> {
+        let mut urls = HashSet::new();
+        for image in refs {
+            match image {
+                ImageRef::Node(node) => {
+                    if let Some(selected) = self.by_node.get(node)
+                        && self.animated.has(&selected.url)
+                    {
+                        urls.insert(selected.url.clone());
+                    }
+                }
+                ImageRef::Url(url) => {
+                    if let Ok(url) = Url::parse(url)
+                        && self.animated.has(&url)
+                    {
+                        urls.insert(url);
+                    }
+                }
+            }
+        }
+        urls
+    }
+
     /// Drops the pixels kept for the next raster (a new viewport or scale:
     /// none of them can be used again).
     pub(crate) fn clear_raster_cache(&self) {
@@ -703,8 +771,9 @@ impl Images {
     }
 
     /// Charges the image of `url`, which was just inserted, to the page's
-    /// budget; an image that does not fit fails. A raster image costs its
-    /// pixels, an SVG image [`SVG_MEMORY_FACTOR`] times its `source_bytes`.
+    /// budget; an image that does not fit fails (and its animation stops). A raster image
+    /// costs its pixels, an animated one what its animation holds
+    /// ([`swb_paint::Animation::memory`]), an SVG image [`SVG_MEMORY_FACTOR`] times its `source_bytes`.
     /// Returns true if the image is loaded.
     pub(crate) fn admit(&mut self, url: &Url, source_bytes: usize) -> bool {
         let Some(ImageState::Loaded(image)) = self.by_url.get(url) else {
@@ -716,7 +785,9 @@ impl Images {
         let bytes = match image.raster() {
             Some(pixels) => {
                 let bytes = u64::from(pixels.width()) * u64::from(pixels.height()) * 4;
-                usize::try_from(bytes).unwrap_or(usize::MAX)
+                let bytes = usize::try_from(bytes).unwrap_or(usize::MAX);
+                // An animation holds the buffers of its decoder besides the frame.
+                self.animated.memory_of(url).map_or(bytes, |m| m.max(bytes))
             }
             None => source_bytes.saturating_mul(SVG_MEMORY_FACTOR),
         };
@@ -730,6 +801,7 @@ impl Images {
             budget.limit()
         );
         self.by_url.insert(url.clone(), ImageState::Failed);
+        self.animated.forget(url);
         false
     }
 
@@ -1529,6 +1601,45 @@ mod tests {
         let mut top = Images::default();
         top.by_url.insert(urls[2].clone(), raster().1);
         assert!(top.admit(&urls[2], 0) && !top.exceeds_budget(&png));
+    }
+
+    /// An animated GIF of 4 x 2 px: a canvas of 32 bytes, an animation of 128 bytes.
+    const ANIMATED: &[u8] = include_bytes!("../../paint/tests/data/animated/gif-timing.gif");
+
+    fn animated_images(budget: &Arc<ByteBudget>) -> (Images, Url) {
+        let mut images = Images::default();
+        images.attach_budget(Arc::clone(budget), Arc::default(), Arc::default());
+        let url = Url::parse("https://example.com/a.gif").unwrap();
+        let decoded = swb_paint::decode(ANIMATED).unwrap();
+        images
+            .by_url
+            .insert(url.clone(), ImageState::Loaded(Arc::new(decoded)));
+        let animation = swb_paint::Animation::probe(ANIMATED).unwrap();
+        images.start_animation(&url, animation, 0.0);
+        (images, url)
+    }
+
+    #[test]
+    fn an_animated_image_of_a_frame_document_costs_what_its_animation_holds() {
+        let budget = ByteBudget::new(200);
+        let (mut images, url) = animated_images(&budget);
+        assert!(images.animated.has(&url));
+        assert!(images.admit(&url, 0));
+        assert_eq!(budget.used(), 128);
+        assert!(images.animated.has(&url));
+    }
+
+    #[test]
+    fn an_animated_image_that_does_not_fit_the_budget_fails_and_stops() {
+        let budget = ByteBudget::new(100);
+        let (mut images, url) = animated_images(&budget);
+        assert!(images.animated.has(&url));
+        // The canvas (32 bytes) fits, the animation (128 bytes) does not.
+        assert!(!images.admit(&url, 0));
+        assert!(matches!(images.by_url[&url], ImageState::Failed));
+        assert!(!images.animated.has(&url));
+        assert_eq!(images.animated.len(), 0);
+        assert_eq!(budget.used(), 0);
     }
 
     #[test]

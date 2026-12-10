@@ -308,6 +308,7 @@ impl Page {
                 [
                     d.animations.borrow().next_time(self.paints_frames),
                     d.smil_time(self.paints_frames),
+                    d.image_animation_time(self.paints_frames),
                 ]
             })
             .flatten()
@@ -335,6 +336,8 @@ impl Page {
             if !animations.smil().is_idle() || doc.dom.created_smil_elements() {
                 doc.process_changes();
             }
+            // The animated images change a frame, not a style (ADR 0056).
+            doc.refresh_image_animations();
             doc.refresh_smil(true) | css
         };
         if let Some(doc) = self.doc.as_deref_mut() {

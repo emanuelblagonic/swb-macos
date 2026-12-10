@@ -62,6 +62,7 @@ MODULES = (
     "canvas",
     "virtual_time",
     "avif",
+    "animated",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

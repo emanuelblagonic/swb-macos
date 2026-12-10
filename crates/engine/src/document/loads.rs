@@ -52,6 +52,12 @@ impl DocumentState {
                 self.images.note_origin(&url, &self.origin(), &result, kind);
                 let too_big = matches!(&result, Ok(r) if self.images.exceeds_budget(&r.body));
                 let source_bytes = result.as_ref().map_or(0, |r| r.body.len());
+                // The file of an animated image (GIF, WebP, APNG) stays for its frames.
+                let animation = (!too_big)
+                    .then(|| result.as_ref().ok())
+                    .flatten()
+                    .filter(|r| r.is_success())
+                    .and_then(|r| swb_paint::Animation::probe(&r.body));
                 let state = if too_big {
                     log::warn!("image {url}: the images of frame documents have no room left");
                     ImageState::Failed
@@ -59,6 +65,10 @@ impl DocumentState {
                     ImageState::from_fetch(&url, result, &self.images.counting)
                 };
                 self.images.by_url.insert(url.clone(), state);
+                if let Some(animation) = animation {
+                    let now = self.image_now();
+                    self.images.start_animation(&url, animation, now);
+                }
                 let ok = self.images.admit(&url, source_bytes);
                 self.images.load_ended(&url);
                 self.image_done(&url, ok);

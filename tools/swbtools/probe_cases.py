@@ -13,7 +13,7 @@ from swbtools import browser, paths
 from swbtools.live_stream import FORMS, Plan
 
 DEFAULT_VIEWPORT = browser.LAYOUT_VIEWPORT
-QUERY_KINDS = ("boxes", "rects", "style", "js", "ink", "pixels")
+QUERY_KINDS = ("boxes", "rects", "style", "js", "ink", "pixels", "watch")
 
 
 class ProbeError(Exception):
@@ -50,6 +50,8 @@ class Query:
     frame: str | None = None
     """The frame of a `js` query: CSS selectors of `iframe` elements from the
     top-level document, joined by ` >> ` (Playwright's `frame_locator`)."""
+    ms: int = 0
+    """How long a `watch` query takes screenshots, in ms."""
 
 
 @dataclass(frozen=True)
@@ -181,7 +183,9 @@ def _parse_query(item: Any, where: str) -> Query:
             f" ({', '.join(QUERY_KINDS)}); its keys: {found}"
         )
     kind = kinds[0]
-    extra = set(item) - {kind, "props", "points", "frame"}
+    extra = set(item) - {kind, "props", "points", "frame", "ms"}
+    if "ms" in item and kind != "watch":
+        raise ProbeError(f"{where}: ms belongs to watch, not {kind}")
     if extra:
         raise ProbeError(f"{where}: unknown key {sorted(extra)[0]!r} in a {kind} entry")
     frame = item.get("frame")
@@ -194,6 +198,11 @@ def _parse_query(item: Any, where: str) -> Query:
         raise ProbeError(f"{where}: {kind} must be a non-empty string")
     if kind == "pixels":
         return _parse_pixels(item, target, where)
+    if kind == "watch":
+        ms = item.get("ms")
+        if not isinstance(ms, int) or isinstance(ms, bool) or not 0 < ms <= 60000:
+            raise ProbeError(f"{where}: watch needs ms, 1 to 60000")
+        return Query("watch", target, points=_parse_pixels(item, target, where).points, ms=ms)
     if "points" in item:
         raise ProbeError(f"{where}: points belongs to pixels, not {kind}")
     if kind != "style":

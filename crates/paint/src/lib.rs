@@ -37,6 +37,7 @@ mod filter;
 mod group_bounds;
 mod hit_path;
 mod image;
+mod image_animation;
 mod inline_svg;
 mod mask;
 mod media;
@@ -47,6 +48,7 @@ mod resize_handle;
 mod rope;
 mod scroll_indicator;
 mod svg;
+mod visible_images;
 
 pub use animation_bounds::{Keys, animation_bounds};
 pub use damage::{
@@ -63,6 +65,7 @@ pub use image::{
     DecodedImage, ImageError, SVG_MIME_TYPE, decode, decode_in_document, decode_with_type,
     is_supported_image_type, raster_size,
 };
+pub use image_animation::{Animation, MAX_ANIMATED_PIXELS, MAX_PLAY_WORK, Plays, Position, Timing};
 pub use mask::{MaskLayer, MaskLayerImage};
 pub use raster::{
     CacheStats, CullCounts, FrameContent, ImageSource, PixelRect, RasterCache, RasterParams,
@@ -72,6 +75,7 @@ pub use reduce::reduced_copy;
 pub use scroll_indicator::scroll_indicators;
 pub use svg::{CountBudget, VectorCache};
 pub use tiny_skia::Pixmap;
+pub use visible_images::images_near;
 
 /// Fills the whole pixmap with one color.
 pub fn fill(target: &mut Pixmap, color: swb_style::Rgba) {
