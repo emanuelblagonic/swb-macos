@@ -1,0 +1,25 @@
+{
+ "viewport": [
+  400,
+  200
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "navigator-connection",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return e.constructor.name + ': ' + e.message; } }\n</script></body></html>",
+   "measure": [
+    {"js": "[typeof NetworkInformation, typeof navigator.connection, Object.prototype.toString.call(navigator.connection), navigator.connection === navigator.connection, navigator.connection instanceof EventTarget, Object.getPrototypeOf(NetworkInformation.prototype) === EventTarget.prototype].join()"},
+    {"js": "Object.getOwnPropertyNames(NetworkInformation.prototype).sort().join()"},
+    {"js": "[NetworkInformation.name, NetworkInformation.length, E(() => new NetworkInformation()), E(() => NetworkInformation())].join('|')"},
+    {"js": "[navigator.connection.effectiveType, navigator.connection.downlink, navigator.connection.rtt, navigator.connection.saveData, navigator.connection.type, typeof navigator.connection.onchange, navigator.connection.onchange, navigator.connection.downlinkMax].join()"},
+    {"js": "Object.keys(navigator).join() + '|' + Object.getOwnPropertyNames(navigator).join()"},
+    {"js": "['connection', 'webkitConnection', 'mozConnection', 'deviceMemory'].map(n => n + ':' + (n in navigator) + ':' + (Object.getOwnPropertyDescriptor(Navigator.prototype, n) ? 'proto' : 'noproto') + ':' + typeof navigator[n]).join()"},
+    {"js": "[navigator.deviceMemory, typeof navigator.deviceMemory, Object.getOwnPropertyDescriptor(Navigator.prototype, 'deviceMemory').enumerable, typeof Object.getOwnPropertyDescriptor(Navigator.prototype, 'deviceMemory').get, Object.getOwnPropertyDescriptor(Navigator.prototype, 'deviceMemory').set].join()"},
+    {"js": "(() => { const d = Object.getOwnPropertyDescriptor(Navigator.prototype, 'connection'); return [typeof d.get, d.set, d.enumerable, d.configurable, E(() => d.get.call({}))].join('|'); })()"},
+    {"js": "(() => { const d = Object.getOwnPropertyDescriptor(NetworkInformation.prototype, 'effectiveType'); return [typeof d.get, d.set, d.enumerable, d.configurable, E(() => d.get.call({})), d.get.name].join('|'); })()"},
+    {"js": "(() => { const c = navigator.connection; let n = 0; c.addEventListener('change', () => n++); c.dispatchEvent(new Event('change')); return [n, String(c), Object.prototype.toString.call(c), Object.getOwnPropertyDescriptor(NetworkInformation.prototype, Symbol.toStringTag).value].join(); })()"}
+   ]
+  }
+ ]
+}

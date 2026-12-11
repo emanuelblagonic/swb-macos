@@ -321,6 +321,9 @@ pub(crate) struct DocState {
     /// The `navigator.clipboard` object, made at the first access
     /// (`clipboard.rs`).
     pub(crate) clipboard: Option<Gc<Object>>,
+    /// The `navigator.connection` object, made at the first access
+    /// (`navigator.rs`).
+    pub(crate) network_information: Option<Gc<Object>>,
     /// The `navigator.userActivation` object, made at the first access.
     pub(crate) user_activation: Option<Gc<Object>>,
     /// The print-when-loaded flag and the flag of the printing steps
@@ -518,6 +521,7 @@ impl DocState {
             self.navigator,
             self.crypto,
             self.clipboard,
+            self.network_information,
             self.user_activation,
             self.plugins,
             self.mime_types,

@@ -4,12 +4,13 @@ plain bodies; the rule comes from `fixture.json` and from `write_meta`."""
 
 import gzip
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from swbtools import cli
-from swbtools.manifest import Fixture, request_body_hash
+from swbtools.manifest import MAX_DECOMPRESSED, BodyIgnore, Fixture, request_body_hash
 from swbtools.pages import FixtureMeta, read_meta, write_meta
 
 URL = "https://www.example.test/q/v1/next?x=1"
@@ -78,6 +79,58 @@ def test_a_rule_whose_keys_are_missing_hashes_the_canonical_body(tmp_path):
     spaced = json.dumps(data, indent=2).encode()
     assert fixture.body_hash(URL, spaced) == fixture.body_hash(URL, json.dumps(data).encode())
     assert fixture.body_hash(URL, spaced) != request_body_hash(spaced)
+
+
+VECTORS = Path(__file__).parents[2] / "crates/net/testdata/body_ignore_vectors.json"
+
+
+def vector_body(case: dict) -> bytes:
+    if "body" in case:
+        body = case["body"].encode()
+    elif "body_hex" in case:
+        body = bytes.fromhex(case["body_hex"])
+    elif "nest" in case:
+        body = b"[" * case["nest"] + b"]" * case["nest"]
+    else:
+        body = b"[" + b"1" * case["digits"] + b"]"
+    return gzip.compress(body) if case.get("gzip") else body
+
+
+def test_the_shared_vectors_give_the_hashes_of_swbs_replay():
+    """`crates/net/src/fixture/body_hash/tests.rs` reads the same file."""
+    vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
+    rule = BodyIgnore(re.compile(vectors["rule"]["url"]), frozenset(vectors["rule"]["keys"]))
+    assert len(vectors["cases"]) >= 25
+    for case in vectors["cases"]:
+        body = vector_body(case)
+        normalized = rule.normalize(body) if rule.url.search(case["url"]) else None
+        assert (normalized is not None) == case["canonical"], case["name"]
+        hashed = request_body_hash(body if normalized is None else normalized)
+        assert hashed == case["hash"], case["name"]
+
+
+def test_a_gzip_body_over_the_bound_keeps_the_plain_hash(tmp_path):
+    fixture = fixture_with_rule(tmp_path)
+
+    def spaced(size: int) -> bytes:
+        return gzip.compress(b" " * (size - 2) + b"[]")
+
+    assert fixture.body_hash(URL, spaced(MAX_DECOMPRESSED)) == request_body_hash(b"[]")
+    over = spaced(MAX_DECOMPRESSED + 1)
+    assert fixture.body_hash(URL, over) == request_body_hash(over)
+    bomb = gzip.compress(bytes(64 << 20))
+    assert fixture.body_hash(URL, bomb) == request_body_hash(bomb)
+
+
+def test_a_plain_body_over_the_bound_keeps_the_plain_hash(tmp_path):
+    fixture = fixture_with_rule(tmp_path)
+
+    def spaced(size: int) -> bytes:
+        return b" " * (size - 2) + b"[]"
+
+    assert fixture.body_hash(URL, spaced(MAX_DECOMPRESSED)) == request_body_hash(b"[]")
+    over = spaced(MAX_DECOMPRESSED + 1)
+    assert fixture.body_hash(URL, over) == request_body_hash(over)
 
 
 def test_a_malformed_rule_is_an_error(tmp_path):

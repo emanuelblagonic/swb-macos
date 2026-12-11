@@ -17,6 +17,8 @@
 //! | `onLine` | true (swb does not watch the connection) | true |
 //! | `cookieEnabled` | true | true |
 //! | `hardwareConcurrency` | 4 (swb has no workers; a constant keeps runs equal) | the machine's cores |
+//! | `deviceMemory` | 32 (a constant, see [`DEVICE_MEMORY`]) | the host's memory class |
+//! | `connection` | a `NetworkInformation`: `4g`, `downlink` 10, `rtt` 0, `saveData` false | the same, with the measured `downlink` |
 //! | `maxTouchPoints` | 0 | 0 |
 //! | `webdriver` | false (swb's automation is not `WebDriver`) | true under Playwright |
 //! | `doNotTrack` | null | null |
@@ -37,6 +39,39 @@ const LANGUAGE: &str = "en-US";
 
 /// The value of `navigator.hardwareConcurrency`.
 const HARDWARE_CONCURRENCY: u64 = 4;
+
+/// The value of `navigator.deviceMemory`, in GiB. Chromium 148 on the
+/// machine of the tests reports 32 (measured, `web-navigator-connection.json`;
+/// the value is the host's memory class, not a cap of 8), and `YouTube`'s
+/// `next` requests carry it (`memoryTotalKbytes`), so the replayed fixtures
+/// match the bodies only with this value. A constant keeps runs equal.
+const DEVICE_MEMORY: f64 = 32.0;
+
+/// `navigator.connection` (Network Information API,
+/// <https://wicg.github.io/netinfo/>): a fixed good connection, as
+/// Chromium's `effectiveType` `4g` with `rtt` 0 and `saveData` false.
+/// `downlink` is 10 Mbit/s (Chromium's estimate varies, 9.3 when measured,
+/// and is capped at 10). The values never change, so `change` never fires.
+impl g::network_information::NetworkInformationImpl for WebState {
+    fn downlink(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+        Ok(10.0)
+    }
+
+    fn effective_type(
+        _cx: &mut Cx<'_>,
+        _this: Platform,
+    ) -> b::Result<g::types::EffectiveConnectionType> {
+        Ok(g::types::EffectiveConnectionType::V4g)
+    }
+
+    fn rtt(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<u64> {
+        Ok(0)
+    }
+
+    fn save_data(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<bool> {
+        Ok(false)
+    }
+}
 
 /// The operating system and CPU of the build, as `navigator.platform`.
 fn platform() -> &'static str {
@@ -123,6 +158,21 @@ impl g::navigator::NavigatorImpl for WebState {
 
     fn clipboard(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
         crate::clipboard::clipboard_object(cx)
+    }
+
+    /// `navigator.connection` ([`SameObject`]): one object per window. An
+    /// `EventTarget` keeps its listeners in its data.
+    fn connection(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
+        window_object(
+            cx,
+            |d| &mut d.network_information,
+            g::NETWORK_INFORMATION,
+            crate::state::target_data,
+        )
+    }
+
+    fn device_memory(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+        Ok(DEVICE_MEMORY)
     }
 
     fn max_touch_points(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<i32> {

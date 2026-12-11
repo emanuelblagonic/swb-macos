@@ -291,7 +291,10 @@ it.
 - `request_body_ignore` (optional, M20 step 1a): `[{"url": REGEX, "keys": [NAME, ...]}]`. For a request whose
   URL matches REGEX (`re.search`), the request body hash leaves out the JSON members named in `keys` (any
   depth; a gzip body is decompressed first). For a body with a time stamp that changes in each visit.
-  The Python tools only; swb's replay hashes the plain body.
+  The Python tools and swb's `ReplayFetcher` apply it (M20 step 6a); `RecordingFetcher` hashes the plain
+  body. One rule, two implementations (`manifest.BodyIgnore.normalize`, `crates/net/src/fixture/body_hash.rs`),
+  tested with the same vectors (`crates/net/testdata/body_ignore_vectors.json`; see "The `request_body_ignore`
+  rule" below).
 
 ### Box dump
 
@@ -3947,13 +3950,41 @@ and closes the dialog). Blocked: `log_event`, `api/stats/*`, `att/log`, `api/jnn
   (`[{"url": REGEX, "keys": [NAME, ...]}]`; `capture --body-ignore 'REGEX=NAME,NAME'`): for a request whose
   URL matches, the hash is the hash of the body without the JSON members `NAME` (any depth; a
   gzip body is decompressed first; a body that is not JSON keeps its plain hash). Chromium's replay and the
-  recorders (`manifest.Fixture.body_hash`) apply it. **swb's replay does not**: it hashes the plain body, so
-  with JavaScript on the `next` requests (comments, related list continuation) find no entry in swb
-  until `ReplayFetcher` and `RecordingFetcher` get the same rule (a later step of M20). A `POST` URL with one
+  recorders (`manifest.Fixture.body_hash`) apply it. swb's `ReplayFetcher` applies it since M20 step 6a (before,
+  the `next` requests of the comments and of the related list found no entry in swb); `RecordingFetcher`
+  and `ExtendingFetcher` still record the plain hash. A `POST` URL with one
   entry (`guide`, `share/get_share_panel`, `upgrade_visitor_cookie`) matches any body in both replays.
   A rule that matches a URL hashes the canonical JSON text (sorted keys) also when the body has none of
   the named members, so a new rule in the `fixture.json` of an old fixture changes the hashes of the
   requests that it matches: capture those entries again. Tests: `tools/tests/test_body_ignore.py`.
+
+**The `request_body_ignore` rule** (M20 step 6a). Defined once, here; two implementations, one test file.
+For a request whose URL (without the fragment) matches the rule's pattern, the request body hash is the
+first 16 hex digits of the SHA-256 of:
+
+1. the body, decompressed if it starts with the gzip bytes `1f 8b` (all members; zero bytes after a member
+   are skipped, as Python's `gzip` module does; a decompressed size over 16 MiB, or any gzip error, ends
+   the rule); a plain body of more than 16 MiB ends the rule too;
+2. read as UTF-8 (a leading byte order mark is skipped) and as JSON in Python's `json.loads` sense (`NaN`,
+   `Infinity` and `-Infinity` are numbers, the last of equal member names wins, a lone surrogate escape
+   stays; an integer of more than 4300 digits and containers nested more than 512 deep are errors; the
+   4300-digit limit is that of Python 3.11 and later, and the tools require Python 3.13);
+3. without the members named in `keys`, at any depth;
+4. written as Python's `json.dumps(value, sort_keys=True)` (`", "` and `": "`, members in code point order,
+   non-ASCII as lowercase `\uXXXX` escapes with surrogate pairs, floats as `repr`).
+
+A body that is not read (not UTF-8, not JSON, damaged or too large gzip, too deep) keeps its plain hash, and
+so does a body whose URL matches no rule; with several matching rules the first that reads the body
+decides. The pattern is a Python regular expression in the tool (`re.search`) and an ECMAScript one in swb
+(the engine's `swb-js-regexp`, as the routes' patterns); a rule uses only the syntax that both read the
+same way. Python reference: `manifest.BodyIgnore.normalize`; swb: `crates/net/src/fixture/body_hash.rs`.
+Shared vectors: `crates/net/testdata/body_ignore_vectors.json` (the rule, and cases with a body as text,
+hex, `nest` (arrays nested N deep) or `digits` (an integer of N digits), `gzip` (the test compresses
+the body), the expected `hash` and whether the rule reads it); `tools/tests/test_body_ignore.py` and
+`fixture::body_hash::tests` both read it. A new case goes in the file with the hash that the Python side
+gives; the Rust test must then agree. Not shared: the 16 MiB bound (a test of each side: a gzip bomb and a
+plain body over the bound have the plain hash), UTF-16 and UTF-32 bodies (Python's `json.loads` of bytes
+would read them; both sides read UTF-8 only).
 
 **The replays.** `reference --js youtube-watch` shows the consent dialog in the first viewport (the dialog
 appears at the load, before any script wait). `compare --js youtube-watch` at the start: geometry 0.0000,
@@ -4032,6 +4063,22 @@ The fixture test `crates/automation/tests/youtube_watch.rs` (local fixture; skip
 `fixtures/js/youtube-watch` and checks that the app starts (the DOM has the markers of its templates) and
 that the console has no error or warning and the runtime is alive (until M20 step 3a it accepted the
 messages of the heap limit). The stand-in `tools/probes/youtube-cdata-stub.js` is no longer needed.
+
+**The comments (M20 step 6a).** The second test of that file,
+`the_comments_load_and_match_chromium_through_the_scroll`, replays the steps of
+`tools/probes/youtube-capture-steps.json` (consent, the description open and closed, the wheel to the
+comments, back to the top) and compares the record `RECORD` (the scroll, the page height, the counts of
+comments, threads, sort menus and related lockups, and the boxes of `ytd-comments`, its header and the first
+three threads with their avatar, header, text, expander and actions) with Chromium's, which
+`swbtools replay youtube-watch --steps STEPS --record "$(cat RECORD.js)"` wrote (numbers only:
+`crates/automation/tests/data/youtube-watch-comments.json`; `STEPS` holds the same groups; the state after
+"description close" leaves out the page height and the related count: swb has the related list's continuation
+(20 more lockups) there, Chromium's replay only at the wheel; the final states agree. The cause is not
+studied: the timing of the answers in the tool's interception, or of the observer). The test also checks that no `next` request
+lacks its entry, and the heap (see the roadmap, step 6a: the counted heap with the comments is 390 MiB at the
+level and 417 MiB at the end of the steps, against the limit of 512 MiB). The probe
+`tools/probes/web-navigator-connection.json` (Chromium 148) is run by `crates/web/tests/navigator_connection.rs`.
+The comments of the reference load without any scroll: the `next` request for them is sent at the load.
 
 The `RangeError: Array buffer allocation failed` of the page was `new Uint8Array(4096)` (two scripts of the
 page, `kevlar_base` at `recomputeReduxSelector` and the player's `base.js`), refused because the heap was at

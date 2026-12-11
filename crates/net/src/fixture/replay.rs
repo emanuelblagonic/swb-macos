@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use log::{debug, warn};
 
+use super::body_hash::{BodyIgnore, body_hash};
 use super::{
-    EntryKey, body_path, entry_url, fixture_error, natural_cmp, pattern_matches, read_manifest,
-    read_replay_patterns, request_hash,
+    EntryKey, body_path, entry_url, fixture_error, natural_cmp, pattern_matches, read_body_ignore,
+    read_manifest, read_replay_patterns,
 };
 use crate::builtin;
 use crate::cookies::CookieJar;
@@ -40,6 +41,8 @@ pub struct ReplayFetcher {
     cookies: CookieJar,
     /// The `replay_patterns` of `fixture.json`.
     patterns: Vec<String>,
+    /// The `request_body_ignore` rules of `fixture.json`.
+    body_ignore: Vec<BodyIgnore>,
 }
 
 struct ReplayEntry {
@@ -173,6 +176,7 @@ impl ReplayFetcher {
             entries,
             cookies: CookieJar::new(),
             patterns: read_replay_patterns(dir)?,
+            body_ignore: read_body_ignore(dir)?,
         })
     }
 
@@ -303,13 +307,19 @@ impl ReplayFetcher {
     /// that is not valid; all with `Accept-Ranges: bytes` (M14 feature 4).
     fn answer(&self, request: &Request) -> Result<Answer, NetError> {
         let url = entry_url(&request.url);
-        let body = request_hash(request);
+        let body = request
+            .body
+            .as_deref()
+            .filter(|body| !body.is_empty())
+            .map(|body| body_hash(&self.body_ignore, &url, body));
         let Some(entry) = self.lookup(&url, request.method.as_str(), body.as_deref()) else {
             warn!(
-                "fixture {}: no entry for {} {}",
+                "fixture {}: no entry for {} {}{}",
                 self.dir.display(),
                 request.method,
-                url
+                url,
+                body.as_deref()
+                    .map_or_else(String::new, |hash| format!(" (request body hash {hash})"))
             );
             return Err(NetError::NotInFixture(request.url.clone()));
         };
@@ -410,6 +420,7 @@ impl fmt::Debug for ReplayFetcher {
             .field("dir", &self.dir)
             .field("entries", &self.entries.len())
             .field("patterns", &self.patterns)
+            .field("body_ignore", &self.body_ignore.len())
             .field("cookies", &self.cookies)
             .finish()
     }

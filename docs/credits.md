@@ -242,6 +242,13 @@ Format: source, license (for code), what it influenced.
   the multipart boundary format, the beacon quota and the error texts
   come from black-box measurements of Chromium (probes `web-xhr.json`,
   `web-image-events.json`, `web-blob-formdata.json`; ADR 0021).
+- WICG Network Information API and W3C Device Memory, M20 step 6a —
+  https://wicg.github.io/netinfo/ and https://www.w3.org/TR/device-memory/
+  — the interface lists, for `navigator.connection` and
+  `navigator.deviceMemory` (`crates/web/src/navigator.rs`; the IDL in
+  `navigator-extensions.idl` is written for swb, no text copied). The
+  members and values come from measurements of Chromium (probe
+  `web-navigator-connection.json`; ADR 0021).
 - CSS specifications (W3C CSS WG) — https://www.w3.org/Style/CSS/specs.en.html
   - CSS 2.2 (visual formatting model, box model, tables, floats)
   - CSS Syntax Level 3 (tokenizer and parser)

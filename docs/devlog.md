@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-11: M20 step 6a, the `POST` match of the replay, the comments
+
+- swb's replay hashes a `POST` body without the members that
+  `request_body_ignore` names, as the capture tool does: one rule in
+  `docs/testing.md`, a Rust and a Python implementation, 37 shared
+  vectors. The YouTube `next` requests now find their entries.
+- Two members of those bodies came from interfaces that swb lacked:
+  `navigator.connection` and `navigator.deviceMemory` are new. The
+  comments now load at the load, as in Chromium: `compare --js
+  youtube-watch` geometry 0.4982 to 0.9843. A test follows the comments
+  through the capture steps against Chromium's boxes.
+- The script heap with the comments: 390 MiB at the level, 417 MiB
+  sampled peak, under the 90 % mark (460.8 MiB) of the 512 MiB limit.
+- Learned: to write a float as Python does, the shortest digits are not
+  enough. Python takes the nearest text of that length, half to even,
+  but only if it reads back as the same number, which can fail at a
+  power of two. Each of the two rules missed about 2 % of a test set.
+- Next: step 6b, the other interactions against Chromium (menus, share
+  dialog, search suggestions, guide menu, hover preview).
+
 ## 2026-12-11: M20 step 5, white space in flex and grid, line clamp
 
 - A text node of only white space is no longer a flex or grid item.

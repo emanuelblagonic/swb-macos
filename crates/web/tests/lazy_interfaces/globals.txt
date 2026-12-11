@@ -428,6 +428,7 @@ SourceBuffer:dwc
 SourceBufferList:dwc
 PerformanceTiming:dwc
 PerformanceNavigation:dwc
+NetworkInformation:dwc
 PerformanceEntry:dwc
 PerformanceObserver:dwc
 PerformanceObserverEntryList:dwc

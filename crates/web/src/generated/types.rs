@@ -5953,6 +5953,45 @@ impl NavigationTimingType {
     }
 }
 
+/// The enumeration `EffectiveConnectionType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectiveConnectionType {
+    /// `"slow-2g"`.
+    Slow2g,
+    /// `"2g"`.
+    V2g,
+    /// `"3g"`.
+    V3g,
+    /// `"4g"`.
+    V4g,
+}
+
+impl EffectiveConnectionType {
+    /// The values in order.
+    pub const VALUES: [&'static str; 4] = ["slow-2g", "2g", "3g", "4g"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EffectiveConnectionType::Slow2g => "slow-2g",
+            EffectiveConnectionType::V2g => "2g",
+            EffectiveConnectionType::V3g => "3g",
+            EffectiveConnectionType::V4g => "4g",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<EffectiveConnectionType> {
+        let index = b::convert::enumeration(rt, value, &EffectiveConnectionType::VALUES, "EffectiveConnectionType")?;
+        Ok(match index {
+            0 => EffectiveConnectionType::Slow2g,
+            1 => EffectiveConnectionType::V2g,
+            2 => EffectiveConnectionType::V3g,
+            _ => EffectiveConnectionType::V4g,
+        })
+    }
+}
+
 /// The enumeration `VisibilityState`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VisibilityState {

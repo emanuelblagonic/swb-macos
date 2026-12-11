@@ -1,0 +1,271 @@
+{
+  "rule": {
+    "url": "example\\.test/q/",
+    "keys": [
+      "adSignalsInfo",
+      "ts"
+    ]
+  },
+  "cases": [
+    {
+      "name": "top-level and nested members left out",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"token\": \"a\", \"context\": {\"adSignalsInfo\": {\"params\": [{\"key\": \"dt\", \"value\": \"1\"}]}, \"x\": 1}, \"ts\": 5}",
+      "hash": "92595e886b93e646",
+      "canonical": true
+    },
+    {
+      "name": "the same, gzip",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"token\": \"a\", \"context\": {\"adSignalsInfo\": {\"params\": [{\"key\": \"dt\", \"value\": \"1\"}]}, \"x\": 1}, \"ts\": 5}",
+      "gzip": true,
+      "hash": "92595e886b93e646",
+      "canonical": true
+    },
+    {
+      "name": "members in objects in an array",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[{\"ts\": 1, \"a\": 1}, {\"b\": [{\"ts\": 2, \"adSignalsInfo\": null}]}]",
+      "hash": "06bbff6b6be1f918",
+      "canonical": true
+    },
+    {
+      "name": "pretty-printed, unsorted",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\n  \"b\": 1,\n  \"a\": [\n    2,\n    {\"c\": 3}\n  ]\n}\n",
+      "hash": "ef188dc2e1e629c2",
+      "canonical": true
+    },
+    {
+      "name": "a name that only starts like a rule key",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"adSignalsInfo2\": 1, \"tsx\": 2, \"ts\": 3}",
+      "hash": "d889b61b0019d3eb",
+      "canonical": true
+    },
+    {
+      "name": "another URL keeps the plain hash",
+      "url": "https://other.test/q",
+      "body": "{\"a\": 1, \"ts\": 2}",
+      "hash": "2d014c760da5fdfa",
+      "canonical": false
+    },
+    {
+      "name": "another URL, a spaced body",
+      "url": "https://other.test/q",
+      "body": "{ \"ts\": 2 }",
+      "hash": "76f75dcef9fd4331",
+      "canonical": false
+    },
+    {
+      "name": "not JSON",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "not json",
+      "hash": "7ccfa1fbf3940e6f",
+      "canonical": false
+    },
+    {
+      "name": "data after the value",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"a\": 1} x",
+      "hash": "65fb1c04d50fbf75",
+      "canonical": false
+    },
+    {
+      "name": "floats",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[1.0, 1e16, 1e15, 1.5e-7, 0.0001, 0.00001, -0.0, 1E2, 123456789012345678.0, 0.1, 1e400, 5e-324, 1.7976931348623157e308, 100.0, 2.5E+3, 12345.678, 1.0e-10, 0.5, 123456789012345.6, 1234567890123456.7, 12345678901234567.0]",
+      "hash": "767a46eb512310fb",
+      "canonical": true
+    },
+    {
+      "name": "integers",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[12345678901234567890123, -0, -5, 0, 9007199254740993, -12345678901234567890]",
+      "hash": "f44d4f9b37b0a60e",
+      "canonical": true
+    },
+    {
+      "name": "NaN and Infinity",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[NaN, Infinity, -Infinity]",
+      "hash": "2c43831db02c27eb",
+      "canonical": true
+    },
+    {
+      "name": "strings with escapes and non-ASCII",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[\"\\u00e9\\u20ac\\ud83d\\ude00 café € 😀 \\u0001 \\u007f \\\" \\\\ \\/ \\b\\f\\n\\r\\t\", \"lone \\ud800 high\", \"lone \\ude00 low\", \"\\ud83d x\", \"\\uD83D\\uDE00\", \"\"]",
+      "hash": "edff6f8fb433aea7",
+      "canonical": true
+    },
+    {
+      "name": "member order by code point",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"\\ue000\": 1, \"😀\": 2, \"a\": 3, \"B\": 4, \"é\": 5, \"\": 6, \"aa\": 7}",
+      "hash": "a97c9ab1e853b299",
+      "canonical": true
+    },
+    {
+      "name": "equal member names: the last wins",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"a\": 1, \"a\": 2, \"b\": 3, \"ts\": 1, \"ts\": 2}",
+      "hash": "11b6ee598608f153",
+      "canonical": true
+    },
+    {
+      "name": "empty containers and literals",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"a\": [], \"b\": {}, \"c\": null, \"d\": true, \"e\": false}",
+      "hash": "2358ffa01edae509",
+      "canonical": true
+    },
+    {
+      "name": "a byte order mark and spaces",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body_hex": "efbbbf207b20226122203a095b2031202c0d0a2032205d207d200a",
+      "hash": "0bf464f8d802f582",
+      "canonical": true
+    },
+    {
+      "name": "a leading zero",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[01]",
+      "hash": "8e955b12c5bd485a",
+      "canonical": false
+    },
+    {
+      "name": "a dot without digits",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[1.]",
+      "hash": "6c66925b31c0576e",
+      "canonical": false
+    },
+    {
+      "name": "a minus alone",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[-]",
+      "hash": "912e1c65eed5e5d5",
+      "canonical": false
+    },
+    {
+      "name": "a trailing comma",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"a\": 1,}",
+      "hash": "67babd398b32a133",
+      "canonical": false
+    },
+    {
+      "name": "a bad escape",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[\"\\x\"]",
+      "hash": "f6047e8637445718",
+      "canonical": false
+    },
+    {
+      "name": "a raw line feed in a string",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "[\"a\nb\"]",
+      "hash": "7e04e020e51a90fd",
+      "canonical": false
+    },
+    {
+      "name": "invalid UTF-8",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body_hex": "5b22ff225d",
+      "hash": "d7e1fd6f762f8c56",
+      "canonical": false
+    },
+    {
+      "name": "an empty text",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": " ",
+      "hash": "36a9e7f1c95b82ff",
+      "canonical": false
+    },
+    {
+      "name": "512 nested arrays",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "nest": 512,
+      "hash": "674cf3304bf7104f",
+      "canonical": true
+    },
+    {
+      "name": "513 nested arrays",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "nest": 513,
+      "hash": "a9ecae6c77e13ad7",
+      "canonical": false
+    },
+    {
+      "name": "an integer of 4300 digits",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "digits": 4300,
+      "hash": "bfea3e852182b751",
+      "canonical": true
+    },
+    {
+      "name": "an integer of 4301 digits",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "digits": 4301,
+      "hash": "6e2eb96ccc7bd6b2",
+      "canonical": false
+    },
+    {
+      "name": "gzip magic bytes and damaged data",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body_hex": "1f8b0800ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "hash": "0e706947f802447c",
+      "canonical": false
+    },
+    {
+      "name": "a float at a decimal tie, rounded half to even (.25)",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"v\": 849888528764458.25}",
+      "hash": "fd158b5084c67326",
+      "canonical": true
+    },
+    {
+      "name": "a float at a decimal tie, rounded half to even (.625)",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"v\": 80832017220235.625}",
+      "hash": "39d92d3e6e7e15e0",
+      "canonical": true
+    },
+    {
+      "name": "a power of two at a decimal tie whose even text reads back as another number",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"v\": 5.9604644775390625e-08}",
+      "hash": "59c16237c3e953b7",
+      "canonical": true
+    },
+    {
+      "name": "powers of two whose nearest shortest text reads back as another number",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body": "{\"v\": [7.678447687145631e-239, 6.189700196426902e+26]}",
+      "hash": "ff42be400f7ce78b",
+      "canonical": true
+    },
+    {
+      "name": "gzip, then zero bytes",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body_hex": "1f8b08000000000002ffab564a54b25230d451502a2906324c6b016ef17ffa11000000000000",
+      "hash": "f9d86028c6e0d64e",
+      "canonical": true
+    },
+    {
+      "name": "gzip, zero bytes, then a second member",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body_hex": "1f8b08000000000002ffab564a54b25230d451000039045c24090000000000001f8b08000000000002ff532a2956b25230ad050063dcbfdb08000000",
+      "hash": "f9d86028c6e0d64e",
+      "canonical": true
+    },
+    {
+      "name": "gzip, zero bytes, then garbage",
+      "url": "https://www.example.test/q/v1/next?x=1",
+      "body_hex": "1f8b08000000000002ffab564a54b25230d451502a2906324c6b016ef17ffa1100000000000067617262616765",
+      "hash": "2a7f1249374e93a0",
+      "canonical": false
+    }
+  ]
+}

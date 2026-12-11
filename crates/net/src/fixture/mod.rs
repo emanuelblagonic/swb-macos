@@ -91,6 +91,15 @@
 //! hashed bodies, written when its group had one entry; the hashed entry
 //! wins for that body.)
 //!
+//! A page fixture can have `request_body_ignore` in `fixture.json` (a list
+//! of `{"url": REGEX, "keys": [NAME, ...]}`): the hash of the body of a
+//! request whose URL matches a rule leaves out the JSON members `NAME`
+//! (the rule is in `body_hash.rs`; the Python tools apply the same rule,
+//! and both read the vectors in
+//! `crates/net/testdata/body_ignore_vectors.json`). [`ReplayFetcher`]
+//! hashes the bodies of its requests with it; [`RecordingFetcher`] hashes
+//! the plain body.
+//!
 //! # Replay patterns
 //!
 //! A page fixture can have a `fixture.json` next to `manifest.json` with
@@ -184,6 +193,7 @@
 //! - Files are written atomically: write a temporary file in the same
 //!   directory, then rename it to the final name.
 
+mod body_hash;
 mod extend;
 mod record;
 mod replay;
@@ -367,6 +377,49 @@ pub(crate) fn read_replay_patterns(dir: &Path) -> Result<Vec<String>, NetError> 
         .ok_or_else(invalid)?
         .iter()
         .map(|p| p.as_str().map(str::to_owned).ok_or_else(invalid))
+        .collect()
+}
+
+/// Reads the `request_body_ignore` rules of `fixture.json` in `dir`: empty
+/// if the file or the key is missing. A key that is not a list of
+/// `{"url": REGEX, "keys": [NAME, ...]}`, or a pattern that does not
+/// compile, is an error.
+pub(crate) fn read_body_ignore(dir: &Path) -> Result<Vec<body_hash::BodyIgnore>, NetError> {
+    let path = dir.join(META_FILE);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(fixture_error(&path, &error)),
+    };
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| fixture_error(&path, &error))?;
+    let Some(rules) = value.get("request_body_ignore") else {
+        return Ok(Vec::new());
+    };
+    let invalid = || fixture_error(&path, &"request_body_ignore must be a list of {url, keys}");
+    rules
+        .as_array()
+        .ok_or_else(invalid)?
+        .iter()
+        .map(|rule| {
+            let url = rule
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or_else(invalid)?;
+            let keys = rule
+                .get("keys")
+                .and_then(|v| v.as_array())
+                .ok_or_else(invalid)?
+                .iter()
+                .map(|k| k.as_str().map(str::to_owned).ok_or_else(invalid))
+                .collect::<Result<Vec<_>, _>>()?;
+            body_hash::BodyIgnore::new(url, &keys).map_err(|reason| {
+                fixture_error(
+                    &path,
+                    &format_args!("request_body_ignore {url:?}: {reason}"),
+                )
+            })
+        })
         .collect()
 }
 

@@ -15,6 +15,12 @@ pub trait NavigatorImpl: b::Host {
     /// `readonly attribute UserActivation userActivation`.
     fn user_activation(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `readonly attribute NetworkInformation connection`.
+    fn connection(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `readonly attribute double deviceMemory`.
+    fn device_memory(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<f64>;
+
     /// `readonly attribute long maxTouchPoints`.
     fn max_touch_points(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<i32>;
 
@@ -96,6 +102,22 @@ fn get_user_activation<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js
         let this = b::glue::this_platform(rt, call, super::NAVIGATOR)?;
         let result = <H as NavigatorImpl>::user_activation(&mut b::Cx::new(rt, call, super::NAVIGATOR), this)?;
         Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn get_connection<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Navigator", "connection"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::NAVIGATOR)?;
+        let result = <H as NavigatorImpl>::connection(&mut b::Cx::new(rt, call, super::NAVIGATOR), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn get_device_memory<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Navigator", "deviceMemory"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::NAVIGATOR)?;
+        let result = <H as NavigatorImpl>::device_memory(&mut b::Cx::new(rt, call, super::NAVIGATOR), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::number(result))?)
     })
 }
 
@@ -288,6 +310,8 @@ pub fn define<H: NavigatorImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js:
     let _ = target;
     rt.define_accessor(realm, target, "clipboard", (Some(get_clipboard::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "userActivation", (Some(get_user_activation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "connection", (Some(get_connection::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "deviceMemory", (Some(get_device_memory::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "maxTouchPoints", (Some(get_max_touch_points::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "webdriver", (Some(get_webdriver::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "doNotTrack", (Some(get_do_not_track::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;

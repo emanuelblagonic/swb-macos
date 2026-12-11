@@ -10639,6 +10639,12 @@ Steps (step 1 can change the later steps):
 6. The page's states against Chromium's (a probe file of the states;
    `implementer`); swb's replay matches the `POST` bodies of `youtubei`
    without their time stamps, as the capture tool does since step 1a.
+   Split on 2026-12-11:
+   - 6a: the `POST` match, the comments at the load and after the scroll
+     (works item 4, first part), the heap with the comments (item 2).
+   - 6b: the other interactions against Chromium (the description, the
+     "..." menu, the share dialog, the search suggestions, the guide
+     menu, the preview on hover) and the heap through them.
 7. The GUI: the page in the window, scroll and frame costs
    (`implementer`).
 8. The exit test of the works items, hostile cases, the other targets.
@@ -10969,6 +10975,53 @@ with precise memory info, the value after `gc()`.
   blocks after line N, which overlapped; and the height of a clamp box
   with floats or trailing margins.
 
+#### Step 6a results (2026-12-11; tests `crates/automation/tests/youtube_watch.rs`, `crates/net/src/fixture/body_hash/tests.rs`, `tools/tests/test_body_ignore.py`)
+
+- `ReplayFetcher` applies the `request_body_ignore` rule of
+  `fixture.json` (`crates/net/src/fixture/body_hash.rs`): the rule is
+  written once, in `docs/testing.md`, and implemented in Rust and in
+  `tools/swbtools/manifest.py`. 37 shared vectors
+  (`crates/net/testdata/body_ignore_vectors.json`) give the same hashes
+  on both sides. Bounds: 16 MiB of plain or decompressed body, nesting
+  512 deep; a body that does not read keeps the plain hash. The Python
+  side now has the same bounds and reads UTF-8 only; the hashes of the
+  existing fixtures do not change.
+- The `next` requests of the page still differed from Chromium's in two
+  members, which come from two interfaces that swb did not have:
+  `navigator.connection` (`NetworkInformation`: `effectiveType` `4g`,
+  `downlink` 10, `rtt` 0, `saveData` false) and `navigator.deviceMemory`
+  (32, the value that Chromium reports on the machine that captured the
+  fixture). Probe `tools/probes/web-navigator-connection.json`.
+- With them the page loads the comments at the load, as Chromium does
+  (20 threads; no scroll is needed). `compare --js youtube-watch`:
+  geometry 0.4982 to 0.9843, pixels 0.9405 to 0.9406, missing elements
+  1,577 to 7. JS off: 1.0000 / 0.9951, unchanged. The other JS fixtures
+  and the snapshots of the JS-off targets: unchanged.
+- Test `the_comments_load_and_match_chromium_through_the_scroll` (it
+  skips without the local fixture; 26 s): through the capture steps
+  (consent, description open and closed, the wheel to the comments, back
+  to the top), the boxes of the comments and their first three threads
+  are within 0.05 px of Chromium's, with 32 threads after the wheel. The
+  data file holds only numbers.
+- Heap with the comments: 390 MiB at the level, 417 MiB sampled peak
+  (step 3b, without the comments: 316 to 320 MiB). The limit is 512 MiB,
+  the 90 % mark 460.8 MiB; the test asserts a peak under 460 MiB. Step
+  6b adds the other interactions: the free arena slots (about 100 MiB at
+  the level) are the first place to look if the headroom gets small.
+- What is left of the first view: the player (32 of the 53 boxes that
+  differ most; M21) and the width of the title font (the `h1`, "N
+  Comments", the dialog heading; backlog of step 5).
+- Review: Python's `repr` rounds a float at an exact decimal tie half to
+  even, swb rounded up (`849888528764458.25`); and the nearest text of
+  the shortest length can read back as another number at a power of two
+  (2^-24). Both fixed; 0 differences against Python in 510,000 floats.
+  A plain body had no size bound (16 MiB used 586 MiB). Zero bytes after
+  a gzip member are skipped, as Python does.
+- The whole hostile set: 737 ok, 1 known failure (`nest-div-100000`),
+  33 skipped, as after step 5. Unit tests cover the bodies that the
+  page's script controls: a gzip bomb of 64 MiB, damaged gzip, nesting
+  100,000 deep, bad JSON.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11094,6 +11147,27 @@ Step 5 (white space in flex and grid, line clamp, ellipsis):
   YouTube Marquee in the fixture). Cause not found.
 - `senko-rts` with JavaScript on is not deterministic: with one binary,
   pixels 0.75 or 0.998 (once geometry 0.72). Look at its timers.
+
+Step 6a (the `POST` match, the comments):
+
+- `RecordingFetcher` and `ExtendingFetcher` still record the plain body
+  hash, without `request_body_ignore`. Needed only if swb records a page
+  that sends time stamps in its bodies.
+- `navigator.deviceMemory` is the constant 32, the value of the machine
+  that captured the YouTube fixture (the replayed `next` bodies hold it).
+  A fixture captured on another machine needs the same value, or the
+  rule must leave out `memoryTotalKbytes`. `downlink` is 10 in swb and
+  9.3 (it varies) in Chromium.
+- The bindings generator ignores `[SecureContext]` (`deviceMemory`,
+  `Clipboard`): swb shows them on origins that are not secure. Chromium
+  is not measured there.
+- After "description close", swb's replay loads the related list's
+  continuation at once (40 lockups); Chromium's replay loads it only at
+  the wheel. Cause not studied.
+- `compare --js craigslist-search` is 0.0000 geometry (missing 5,309)
+  before this step too: a fixture or replay problem to look at.
+- Heap headroom: 417 MiB sampled peak against the 90 % mark of 460.8 MiB
+  with the comments; step 6b adds the other interactions.
 
 ## Backlog from M19
 

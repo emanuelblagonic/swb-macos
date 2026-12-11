@@ -7,6 +7,7 @@ the same entry order, the same JSON formatting and the same body file names.
 
 import gzip
 import hashlib
+import io
 import json
 import os
 import re
@@ -147,30 +148,46 @@ class BodyIgnore:
     request body hash of the requests whose URL matches `url` (`re.search`)
     is the hash of the body without the JSON members named in `keys`, at any
     depth. A gzip body is decompressed first. A body that is not JSON (after
-    that) keeps its plain hash. Only the Python tools know the rule: swb's
-    replay hashes the plain body."""
+    that) keeps its plain hash. swb's replay applies the same rule
+    (`crates/net/src/fixture/body_hash.rs`); the vectors in
+    `crates/net/testdata/body_ignore_vectors.json` test both."""
 
     url: re.Pattern[str]
     keys: frozenset[str]
 
     def normalize(self, body: bytes) -> bytes | None:
         """The canonical body without the ignored members, or None if the
-        body is not JSON (also a corrupt or truncated gzip body, and JSON
-        nested too deeply for Python's recursion limit)."""
+        body is not JSON: also a corrupt or truncated gzip body, a body (plain
+        or decompressed) of more than `MAX_DECOMPRESSED` bytes, text that is
+        not UTF-8, containers nested more than `MAX_DEPTH` deep and an
+        integer of more than 4300 digits."""
         try:
             if body[:2] == b"\x1f\x8b":
-                body = gzip.decompress(body)
-            data = json.loads(body)
+                with gzip.GzipFile(fileobj=io.BytesIO(body)) as unpacked:
+                    body = unpacked.read(MAX_DECOMPRESSED + 1)
+            if len(body) > MAX_DECOMPRESSED:
+                return None
+            data = json.loads(body.decode("utf-8-sig"))
             return json.dumps(_without(data, self.keys), sort_keys=True).encode("utf-8")
         except (OSError, EOFError, ValueError, zlib.error, RecursionError):
             return None
 
 
-def _without(data: Any, keys: frozenset[str]) -> Any:
+MAX_DECOMPRESSED = 16 << 20
+"""The largest decompressed gzip body that a rule reads (a gzip bomb keeps
+its plain hash). The same value as in swb's replay."""
+
+MAX_DEPTH = 512
+"""The deepest nesting of arrays and objects that a rule reads."""
+
+
+def _without(data: Any, keys: frozenset[str], depth: int = 0) -> Any:
+    if isinstance(data, (dict, list)) and depth >= MAX_DEPTH:
+        raise ValueError("nested too deeply")
     if isinstance(data, dict):
-        return {k: _without(v, keys) for k, v in data.items() if k not in keys}
+        return {k: _without(v, keys, depth + 1) for k, v in data.items() if k not in keys}
     if isinstance(data, list):
-        return [_without(v, keys) for v in data]
+        return [_without(v, keys, depth + 1) for v in data]
     return data
 
 

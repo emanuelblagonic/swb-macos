@@ -21,7 +21,29 @@
 // Document License, Copyright © 2026 World Wide Web Consortium); its `data`
 // is `any` (the union has buffer sources, which the generator cannot tell
 // apart).
+// M20 step 6a adds `connection` (Network Information API,
+// https://wicg.github.io/netinfo/) and `deviceMemory` (Device Memory,
+// https://www.w3.org/TR/device-memory/), which YouTube's `next` requests
+// put into their bodies. The declarations below are written for swb from the
+// interface lists of those documents and from measurements of Chromium 148
+// (`tools/probes/web-navigator-connection.json`): on Linux `NetworkInformation`
+// has `downlink`, `effectiveType`, `rtt`, `saveData` and `onchange` (no `type`
+// and no `downlinkMax`), and `Navigator` has no `webkitConnection` or
+// `mozConnection`. No text of the specifications is copied.
+enum EffectiveConnectionType { "slow-2g", "2g", "3g", "4g" };
+
+[Exposed=Window]
+interface NetworkInformation : EventTarget {
+  readonly attribute double downlink;
+  readonly attribute EffectiveConnectionType effectiveType;
+  readonly attribute unsigned long long rtt;
+  readonly attribute boolean saveData;
+  attribute EventHandler onchange;
+};
+
 partial interface Navigator {
+  [SameObject] readonly attribute NetworkInformation connection;
+  readonly attribute double deviceMemory;
   boolean sendBeacon(USVString url, optional any data = null);
   readonly attribute long maxTouchPoints;
   readonly attribute boolean webdriver;

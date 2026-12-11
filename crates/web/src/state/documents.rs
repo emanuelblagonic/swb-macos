@@ -514,6 +514,7 @@ pub(crate) fn reuse_window(rt: &mut Runtime, old_key: DocKey) -> VmResult<DocKey
         navigator: old.navigator.take(),
         crypto: old.crypto.take(),
         clipboard: old.clipboard.take(),
+        network_information: old.network_information.take(),
         location: old.location.take(),
         history: old.history.take(),
         history_state: old.history_state.take(),
