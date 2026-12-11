@@ -4080,6 +4080,45 @@ level and 417 MiB at the end of the steps, against the limit of 512 MiB). The pr
 `tools/probes/web-navigator-connection.json` (Chromium 148) is run by `crates/web/tests/navigator_connection.rs`.
 The comments of the reference load without any scroll: the `next` request for them is sent at the load.
 
+**The interactions (M20 step 6b).** `the_interactions_match_chromium_and_the_heap_stays_below_its_mark` in the
+same file runs the groups of `crates/automation/tests/data/youtube-watch-interactions-steps.json` (the groups of
+`tools/probes/youtube-capture-steps.json`, with the five that open and close a state split in two: "more actions
+open/close", "share open/close", "search open/close", "guide open/close", "hover open/close") and compares the
+record `data/youtube-watch-interactions.js` after the load and after each group with Chromium's
+(`data/youtube-watch-interactions.json`; numbers, booleans and tag names only).
+
+The record has the focus, the boxes of the masthead, the search box, the watch page's columns, the description
+and the second related lockup, and for each state:
+
+- the "More actions" popup (the dropdown, the popup, the items and their boxes);
+- the share dialog (the dialog, its first 14 custom elements with their boxes and tag names, the share targets,
+  the backdrop);
+- the search suggestions (the container, the count, the first three and the last box, the input's focus and
+  text length, the count of `/complete/search` requests);
+- the guide drawer (`opened`, the drawer, the renderer, the entries and their boxes, the scrim);
+- the hover preview (the `animated-thumbnail-overlay-view-model` elements, the preview image's box, its natural
+  size and whether it loaded, the lockup's menu button state, `:hover`).
+
+Chromium's data: `uv run --project tools swbtools replay youtube-watch --steps
+crates/automation/tests/data/youtube-watch-interactions-steps.json --record "$(cat
+crates/automation/tests/data/youtube-watch-interactions.js)" --out
+crates/automation/tests/data/youtube-watch-interactions.json` (three equal runs; the `--missing-out` lists are
+the same in all three except the page's telemetry). Boxes within 0.05 px. swb counts the suggestion requests in
+its fetcher (it has no resource timing entries for `fetch` and `XMLHttpRequest`).
+
+`DEPARTURES` in the test lists the parts that differ and why ("description close": the click on `#collapse`
+scrolls the page to 1504 px in Chromium and centers the button (2044 px) in swb, which puts the related list's
+continuation in view and loads it; "share open": swb has no `document.all`, see the roadmap).
+
+The test also checks that no request for the `guide`, the share panel, the suggestions or `next` lacks its
+entry, the console, and the heap through the groups and one minute without input (peak under the 90 % mark,
+460 MiB). A second test, `the_heap_stays_below_its_mark_in_ten_minutes_without_input`, runs 10 minutes of page
+time after the load (about 35 s of wall time).
+
+The probe `tools/probes/inline-block-baseline-scroll-child.json` (16 rows, Chromium 148 equals swb) measures
+the baseline of an inline-level `button` and of an inline-block with a child that is a scroll container;
+`control.rs` has the unit test `a_button_has_the_baseline_of_an_inline_block`.
+
 The `RangeError: Array buffer allocation failed` of the page was `new Uint8Array(4096)` (two scripts of the
 page, `kevlar_base` at `recomputeReduxSelector` and the player's `base.js`), refused because the heap was at
 90 % of the limit (the rule of `Heap::reserve_buffer`, ADR 0028 section 16). With one key index per key list

@@ -438,6 +438,9 @@ struct Inner {
     height: f32,
     /// The baseline of the first line.
     baseline: Option<f32>,
+    /// The baseline of the last line: the same, except for the content of a
+    /// `<button>` (see [`layout_inner`]).
+    last_baseline: Option<f32>,
     /// The caret, if the control has one.
     caret: Option<Rect>,
     /// The position of the moving end of the selection, which scrolling
@@ -453,6 +456,7 @@ impl Inner {
             width,
             height,
             baseline,
+            last_baseline: baseline,
             caret: None,
             focus: None,
         }
@@ -510,23 +514,24 @@ pub(crate) fn layout(
     for child in &mut children {
         child.move_by(dx, dy);
     }
-    let baseline = match kind {
+    let baseline_of = |baseline: Option<f32>| match kind {
         ControlKind::TextArea { .. } => None,
         ControlKind::Checkbox | ControlKind::Radio => Some(height + edge_sum.vertical()),
         // A button without text: the bottom of the content box.
-        ControlKind::ButtonElement if inner.baseline.is_none() => Some(edge_sum.top + height),
-        _ => inner.baseline.map(|b| b + dy + edge_sum.top),
+        ControlKind::ButtonElement if baseline.is_none() => Some(edge_sum.top + height),
+        _ => baseline.map(|b| b + dy + edge_sum.top),
     };
+    let (first, last) = (
+        baseline_of(inner.baseline),
+        baseline_of(inner.last_baseline),
+    );
     let border_box = Rect::new(
         0.0,
         0.0,
         content_width + edge_sum.horizontal(),
         height + edge_sum.vertical(),
     );
-    let baselines = Baselines {
-        first: baseline,
-        last: baseline,
-    };
+    let baselines = Baselines { first, last };
     let mut fragment = finish_fragment(base, border_box, &edges, children, baselines);
     fragment.content = BoxContent::Control(ControlContent {
         kind,
@@ -607,12 +612,21 @@ fn layout_inner(
         }
         ControlContents::Flow(container) => {
             let children = layout_flow_root(ctx, container, style, cb, &mut Vec::new());
-            Inner::boxes(
+            let mut inner = Inner::boxes(
                 children.fragments,
                 width,
                 children.content_height,
                 children.baselines.first,
-            )
+            );
+            // An inline-level button has the baseline of an inline-block: its last
+            // line box (CSS 2 section 10.8.1,
+            // <https://www.w3.org/TR/CSS2/visudet.html#propdef-vertical-align>), or
+            // the block-end margin edge of a last child that is a scroll container
+            // (CSS Align 3 section 9.1, "Determining the Baselines of a Box",
+            // <https://www.w3.org/TR/css-align-3/#baseline-rules>; measured in
+            // Chromium 148, `inline-block-baseline-scroll-child`).
+            inner.last_baseline = children.baselines.last;
+            inner
         }
         ControlContents::Text { ifc, style } => {
             layout_text(ctx, node, &control.control, ifc, style, width)
@@ -701,6 +715,7 @@ fn layout_text(
         width: text_width,
         height,
         baseline,
+        last_baseline: baseline,
         caret,
         focus,
     }
@@ -1052,6 +1067,37 @@ mod tests {
         // The line's baseline is at 16 (Chromium: the checkbox's bottom).
         assert_eq!(c.bottom(), 16.0);
         assert_eq!(l.rect("d").height, 21.0);
+    }
+
+    #[test]
+    fn a_button_has_the_baseline_of_an_inline_block() {
+        // Chromium 148, `tools/probes/inline-block-baseline-scroll-child.json`: the
+        // top of the `x` span after the button, relative to the line's top.
+        let x_top = |button: &str| {
+            let l = layout_html(&body(&format!(
+                "<div id=d style='font:20px/24px Roboto, sans-serif'>\
+                 <button id=p style='display:inline-block;border:0;padding:0;\
+                 width:60px;font:20px/24px Roboto, sans-serif'>{button}</button>\
+                 <span id=x>X</span></div>"
+            )));
+            l.rect("x").y - l.rect("d").y
+        };
+        let child = "height:30px;font:16px/30px Roboto, sans-serif";
+        // The last child's text, or the bottom edge of a last child that is a scroll container.
+        assert_eq!(x_top(&format!("<div style='{child}'>Text</div>")), 2.0);
+        assert_eq!(
+            x_top(&format!("<div style='overflow:hidden;{child}'>Text</div>")),
+            12.0
+        );
+        // The last line of a text of two lines.
+        assert_eq!(x_top("aaaa bbbb"), 25.0);
+        // A line, then a child that is a scroll container.
+        assert_eq!(
+            x_top(&format!(
+                "Line<div style='overflow:hidden;{child}'>Text</div>"
+            )),
+            36.0
+        );
     }
 
     #[test]

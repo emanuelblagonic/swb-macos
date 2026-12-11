@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-11: M20 step 6b, the interactions of the YouTube page
+
+- The "..." menu, the share dialog, the search suggestions, the guide
+  drawer and the hover preview open and close as in Chromium: a test
+  compares 15 records of boxes, counts, focus and requests with
+  Chromium's within 0.05 px.
+- Two departures: the share dialog's header stays hidden because swb
+  has no `document.all` (step 6c, proposed), and the automation's click
+  scrolls further than Playwright's.
+- Fixed: an inline-level `<button>` has the baseline of an inline-block
+  (its last line, or the bottom of a last child that clips).
+- The heap peaks at 439 MiB through the interactions and 10 minutes
+  without input, under the 460.8 MiB mark.
+- Learned: a missing global can change values far from where it is
+  read. The page's sanitizer compares with `document.all`, which is
+  `undefined` in swb, so every binding that went `undefined` turned into
+  a placeholder string. An init script that defines the global was the
+  quickest test of the cause.
+- Next: the owner decides on step 6c (`document.all`) before step 7
+  (the GUI).
+
 ## 2026-12-11: M20 step 6a, the `POST` match of the replay, the comments
 
 - swb's replay hashes a `POST` body without the members that

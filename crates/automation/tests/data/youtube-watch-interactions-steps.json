@@ -1,0 +1,85 @@
+[
+ {"name": "reject consent",
+  "steps": [
+   {"click": "ytd-consent-bump-v2-lightbox button[aria-label^=\"Reject the use\"]"},
+   {"wait": 2500}
+  ]},
+ {"name": "description open",
+  "steps": [
+   {"click": "ytd-watch-metadata #description-inline-expander #expand"},
+   {"wait": 1200}
+  ]},
+ {"name": "description close",
+  "steps": [
+   {"click": "ytd-watch-metadata #description-inline-expander #collapse"},
+   {"wait": 800}
+  ]},
+ {"name": "scroll to the comments",
+  "steps": [
+   {"hover": [500, 500]},
+   {"wheel": [0, 500]},
+   {"wait": 600},
+   {"wheel": [0, 600]},
+   {"wait": 600},
+   {"wheel": [0, 600]},
+   {"wait": 3000}
+  ]},
+ {"name": "scroll to the top",
+  "steps": [
+   {"wheel": [0, -3000]},
+   {"wait": 800}
+  ]},
+ {"name": "more actions open",
+  "steps": [
+   {"click": "ytd-watch-metadata button[aria-label=\"More actions\"]:visible >> nth=0"},
+   {"wait": 1000}
+  ]},
+ {"name": "more actions close",
+  "steps": [
+   {"key": "Escape"},
+   {"wait": 600}
+  ]},
+ {"name": "share open",
+  "steps": [
+   {"click": "ytd-watch-metadata button[aria-label=\"Share\"]"},
+   {"wait": 2000}
+  ]},
+ {"name": "share close",
+  "steps": [
+   {"key": "Escape"},
+   {"wait": 800}
+  ]},
+ {"name": "search open",
+  "steps": [
+   {"click": "input[name=\"search_query\"]"},
+   {"type": "web browser"},
+   {"wait": 2000}
+  ]},
+ {"name": "search close",
+  "steps": [
+   {"key": "Escape"},
+   {"key": "Control+a"},
+   {"key": "Backspace"},
+   {"wait": 800}
+  ]},
+ {"name": "guide open",
+  "steps": [
+   {"click": "ytd-masthead button[aria-label=\"Guide\"]"},
+   {"wait": 1200}
+  ]},
+ {"name": "guide close",
+  "steps": [
+   {"click": "ytd-masthead button[aria-label=\"Guide\"]"},
+   {"wait": 800}
+  ]},
+ {"name": "hover open",
+  "steps": [
+   {"hover": "ytd-watch-next-secondary-results-renderer yt-lockup-view-model:visible >> nth=1"},
+   {"wait": 3000}
+  ]},
+ {"name": "hover close",
+  "steps": [
+   {"hover": [640, 780]},
+   {"wait": 800}
+  ]}
+]

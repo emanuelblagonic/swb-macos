@@ -10645,6 +10645,11 @@ Steps (step 1 can change the later steps):
    - 6b: the other interactions against Chromium (the description, the
      "..." menu, the share dialog, the search suggestions, the guide
      menu, the preview on hover) and the heap through them.
+   - 6c (proposed after 6b, 2026-12-11; the owner decides): `document.all`
+     with `[IsHTMLDDA]` and `HTMLAllCollection` (about 300 lines). The
+     page's template sanitizer compares values with `document.all`, so
+     without it every binding that becomes `undefined` gets a
+     placeholder string (the share dialog's header stays hidden).
 7. The GUI: the page in the window, scroll and frame costs
    (`implementer`).
 8. The exit test of the works items, hostile cases, the other targets.
@@ -11022,6 +11027,52 @@ with precise memory info, the value after `gc()`.
   page's script controls: a gzip bomb of 64 MiB, damaged gzip, nesting
   100,000 deep, bad JSON.
 
+#### Step 6b results (2026-12-11; tests `crates/automation/tests/youtube_watch.rs`; probe `tools/probes/inline-block-baseline-scroll-child.json`)
+
+- The five interactions (the "..." menu, the share dialog, the search
+  suggestions, the guide drawer, the preview on hover) open and close as
+  in Chromium. The capture groups are split into an open and a close
+  part (`tests/data/youtube-watch-interactions-steps.json`); a record of
+  boxes, counts, focus and requests after each of the 15 groups equals
+  Chromium's within 0.05 px (`youtube-watch-interactions.json`, three
+  equal Chromium runs), with two departures (`DEPARTURES` in the test):
+  - The share dialog's header stays hidden, so the dialog is 32 px
+    shorter and the focus differs. swb has no `document.all`. The page's
+    template sanitizer (Polymer-resin) treats a value that is equal to
+    `document.all` as one to sanitize, and `undefined === document.all`
+    is true in swb, so every binding that becomes `undefined` gets the
+    placeholder string `"zClosurez"`; the header's `hidden` binding gets
+    it. An init script that defines `document.all` gives Chromium's box.
+    Step 6c (proposed).
+  - After "description close", the click scrolls to 2044 px in swb and
+    to 1504 px in Chromium before the page's handler runs; at 2044 px
+    the related list's continuation is in view and loads early. Both
+    end at 495 px. The cause is the auto-scroll of the `click` step
+    (swb centers the element), not the page.
+- Fixed: an inline-level `<button>` has the baseline of an inline-block
+  (its last line box, or the bottom margin edge of a last child that is
+  a scroll container); it had its first baseline. This made the share
+  targets 2 px shorter. The probe (16 rows) equals Chromium 148; the
+  review measured 27 more cases (empty buttons, `<input type=button>`,
+  inline-flex and inline-grid buttons, table cells): equal.
+- Requests without an entry: telemetry, the consent save and 4 images.
+  The page's reads (`guide`, `get_share_panel`, `/complete/search`,
+  `next`) all have entries, and the test asserts it. The console has no
+  error or warning.
+- Heap (sampled, virtual page time): 399 to 406 MiB after the load;
+  peaks 437 to 439 MiB through the five interactions and 10 minutes
+  without input (3 runs); 409 MiB for 10 minutes after the load alone.
+  The limit is 512 MiB, the 90 % mark 460.8 MiB; the tests assert a peak
+  under 460 MiB. The headroom is 21 MiB.
+- Scores unchanged: `compare --js youtube-watch` geometry 0.9843, pixels
+  0.9406; JS off 1.0000 / 0.9951; the other JS fixtures and the
+  snapshots of the JS-off targets unchanged.
+- The YouTube test file has 4 tests and takes about 48 s in `just check`
+  (113 s serial). The whole hostile set: 737 ok, 1 known failure, 33
+  skipped, as after step 6a.
+- Review: no must-fix; the tests got shared helpers for the console
+  check and the heap samples.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11168,6 +11219,36 @@ Step 6a (the `POST` match, the comments):
   before this step too: a fixture or replay problem to look at.
 - Heap headroom: 417 MiB sampled peak against the 90 % mark of 460.8 MiB
   with the comments; step 6b adds the other interactions.
+
+Step 6b (the interactions):
+
+- `document.all` (`[IsHTMLDDA]`, ECMA-262 Annex B.3.6; the HTML
+  Standard's `HTMLAllCollection`): missing, so Polymer-resin pages bind
+  a placeholder string where a value becomes `undefined`. swb-js needs
+  the slot in `ToBoolean`, `typeof`, loose equality, the interpreter's
+  fast paths and the call path; swb-web needs the collection. About 300
+  lines; test262's `$262.IsHTMLDDA` cases are on the skip list now. The
+  "share open" entry of the test's `DEPARTURES` goes away with it.
+  Proposed as step 6c.
+- The `click` step of `swb_automation` scrolls the element to the
+  center; Playwright's click scrolls less (1504 px against swb's 2044 px
+  for "description close"). The test skips the document height and the
+  column heights there.
+- No `PerformanceResourceTiming` entries at all (also for `fetch` and
+  `XMLHttpRequest`): the test counts the suggestion requests in its
+  fetcher instead.
+- The hover preview's frame is not in the record (step 4b tests the
+  frames of the same file).
+- Heap headroom after the interactions: 21 MiB (peak 439 MiB against
+  the 460.8 MiB mark). If it shrinks: the free arena slots (about 100
+  MiB at the level) first; a collection at 75 % of the limit; or a
+  larger limit (ADR 0028 section 16).
+- From the review's probe cases (not caused by the step; the same for a
+  `div` and an `input`): `align-items: baseline` and `last baseline` in
+  a flex container are not applied (swb y 0, Chromium 7 for a button
+  and 14 for an input); `<select>` is 28 px high, Chromium 26; buttons
+  in vertical writing modes have the wrong size (vertical-lr, two
+  lines: width 94.55 against 48).
 
 ## Backlog from M19
 

@@ -24,13 +24,55 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
+use common::console::console_problems;
 use common::{
     Recording, fixture, load_at_capture, load_at_capture_with, on_page_thread, repo_root, value,
 };
 use serde_json::Value;
 use swb_automation::run_steps;
-use swb_engine::{ConsoleLevel, Page};
+use swb_engine::Page;
 use swb_net::ReplayFetcher;
+
+/// The bound of the script heap in these tests: 460 MiB. The limit is 512 MiB, and the
+/// page's allocations fail at 90 % of it (460.8 MiB, ADR 0028 section 16); the bound is the
+/// whole MiB below that mark.
+const HEAP_BOUND: usize = 460 << 20;
+
+/// The peak of the page's script heap over the samples of a test.
+#[derive(Default)]
+struct HeapPeak(usize);
+
+impl HeapPeak {
+    /// Samples the heap and returns its size.
+    fn sample(&mut self, page: &Page) -> usize {
+        let size = page.script_heap_size().unwrap();
+        self.0 = self.0.max(size);
+        size
+    }
+
+    /// Runs `slices` slices of page time of `slice` each, sampling the heap after each.
+    fn run(&mut self, page: &mut Page, slices: u32, slice: Duration) {
+        for _ in 0..slices {
+            page.run_event_loop(slice, Duration::from_secs(60));
+            self.sample(page);
+        }
+    }
+
+    /// The settle of `compare --js` (1.5 s of page time), in slices to sample the heap.
+    fn settle(&mut self, page: &mut Page) {
+        self.run(page, 30, Duration::from_millis(50));
+    }
+
+    /// Asserts that the runtime is alive and the peak is below [`HEAP_BOUND`].
+    fn assert_within_bound(&self, page: &Page) {
+        assert!(page.has_script_runtime(), "the page's runtime was dropped");
+        assert!(
+            self.0 < HEAP_BOUND,
+            "the heap peaked at {} MiB",
+            self.0 >> 20
+        );
+    }
+}
 
 /// The JSON record of the comments (numbers only): the page's scroll and height, the counts
 /// of the elements that the comments and the related list make, the boxes of `ytd-comments`,
@@ -140,13 +182,8 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
             serde_json::from_str(include_str!("data/youtube-watch-comments.json")).unwrap();
         let fetcher = Arc::new(Recording::new(ReplayFetcher::load(&dir).unwrap()));
         let mut page = load_at_capture_with(&dir, Duration::ZERO, fetcher.clone());
-        let mut peak = 0;
-        let mut sample = |page: &Page| peak = peak.max(page.script_heap_size().unwrap());
-        // The settle of `compare --js` (1.5 s of page time), in slices to sample the heap.
-        for _ in 0..30 {
-            page.run_event_loop(Duration::from_millis(50), Duration::from_secs(60));
-            sample(&page);
-        }
+        let mut peak = HeapPeak::default();
+        peak.settle(&mut page);
         assert_record("load", &value(&mut page, RECORD), &expected["load"]);
         let names = [
             "reject consent",
@@ -157,18 +194,16 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
         ];
         for (name, steps) in names.iter().zip(capture_groups(&names)) {
             run_steps(&mut page, &steps).unwrap();
-            sample(&page);
+            peak.sample(&page);
             assert_record(name, &value(&mut page, RECORD), &expected[*name]);
         }
         let heap = page.script_heap_size().unwrap();
         eprintln!(
             "script heap at the end {} MiB, peak {} MiB",
             heap >> 20,
-            peak >> 20
+            peak.0 >> 20
         );
-        assert!(page.has_script_runtime(), "the page's runtime was dropped");
-        // The limit is 512 MiB; at 90 % of it (460.8 MiB) the page's allocations fail.
-        assert!(peak < 460 << 20, "the heap peaked at {} MiB", peak >> 20);
+        peak.assert_within_bound(&page);
         // Both `next` requests (the comments, the related list) found their entries.
         assert_eq!(
             fetcher
@@ -184,13 +219,212 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
             .filter(|u| u.contains("/youtubei/v1/next"))
             .count();
         assert!(next >= 2, "{next} requests to next");
-        let problems: Vec<String> = page
-            .console_messages()
-            .into_iter()
-            .filter(|m| matches!(m.level, ConsoleLevel::Error | ConsoleLevel::Warn))
-            .map(|m| m.text)
-            .collect();
-        assert_eq!(problems, Vec::<String>::new());
+        assert_eq!(console_problems(&page), Vec::<String>::new());
+    });
+}
+
+/// The parts of the records that are known to differ (the departures of this test): the
+/// group, and the paths that start with one of the prefixes.
+///
+/// - "description close": the click on `#collapse` scrolls the page to 1504 px in Chromium
+///   and centers the button (2044 px) in swb. There the related list's continuation is in
+///   view, and swb loads it (the page is 5403 px high; Chromium's 3370 px until the wheel).
+/// - "share open": swb has no `document.all` (`HTMLAllCollection`, `[IsHTMLDDA]`), and the
+///   page's Polymer-resin sanitizer treats `undefined` as `document.all` then: it binds the
+///   string `zClosurez` to `hidden` of the dialog's header, which stays hidden. The header
+///   (22 px and a margin) and the focus on it are missing, so the dialog is 32 px shorter, and
+///   the boxes of the parts are not those of Chromium (roadmap, step 6b results).
+const DEPARTURES: &[(&str, &[&str])] = &[
+    (
+        "description close",
+        &[
+            ".docHeight",
+            ".page.flexy",
+            ".page.primary",
+            ".page.secondary",
+        ],
+    ),
+    (
+        "share open",
+        &[
+            ".active",
+            ".share.dialogs",
+            ".share.parts",
+            ".share.partTags",
+        ],
+    ),
+];
+
+/// Whether `path` of the record `label` is one of the [`DEPARTURES`].
+fn skipped(label: &str, path: &str) -> bool {
+    DEPARTURES
+        .iter()
+        .any(|(l, prefixes)| *l == label && prefixes.iter().any(|p| path.starts_with(p)))
+}
+
+/// Compares `got` with `want` (the record of `data/youtube-watch-interactions.js`): arrays
+/// of equal length, numbers within 0.05 px, everything else equal. The differences go to
+/// `diffs` as `label: path: swb X, Chromium Y`.
+fn diff_records(label: &str, path: &str, got: &Value, want: &Value, diffs: &mut Vec<String>) {
+    if skipped(label, path) {
+        return;
+    }
+    match (got, want) {
+        (Value::Object(g), Value::Object(w)) => {
+            for (key, expected) in w {
+                let sub = format!("{path}.{key}");
+                diff_records(
+                    label,
+                    &sub,
+                    g.get(key).unwrap_or(&Value::Null),
+                    expected,
+                    diffs,
+                );
+            }
+        }
+        (Value::Array(g), Value::Array(w)) if g.len() == w.len() => {
+            for (i, (a, b)) in g.iter().zip(w).enumerate() {
+                diff_records(label, &format!("{path}[{i}]"), a, b, diffs);
+            }
+        }
+        (Value::Number(g), Value::Number(w)) => {
+            let (g, w) = (g.as_f64().unwrap(), w.as_f64().unwrap());
+            if (g - w).abs() > 0.05 {
+                diffs.push(format!("{label}: {path}: swb {g}, Chromium {w}"));
+            }
+        }
+        _ if got == want => {}
+        _ => diffs.push(format!("{label}: {path}: swb {got}, Chromium {want}")),
+    }
+}
+
+/// M20 step 6b. The interactions of the page against Chromium: the "More actions" menu, the
+/// share dialog, the search suggestions, the guide drawer and the hover preview of a related
+/// thumbnail, each as an open state and a close state (`data/youtube-watch-interactions-steps.json`:
+/// the groups of `tools/probes/youtube-capture-steps.json`, with the five that open and close
+/// split in two). After the load and after each group the record of
+/// `data/youtube-watch-interactions.js` (the boxes of the popup, the dialog, the suggestion
+/// list, the drawer and the preview, their counts, the focus, the page's boxes) equals
+/// Chromium's (`data/youtube-watch-interactions.json`, made with
+/// `swbtools replay youtube-watch --steps data/youtube-watch-interactions-steps.json
+/// --record "$(cat data/youtube-watch-interactions.js)" --out ...`; three equal runs). Also the
+/// script heap through the load, the groups and a minute without input, and the console.
+#[test]
+fn the_interactions_match_chromium_and_the_heap_stays_below_its_mark() {
+    let Some(dir) = fixture("youtube-watch") else {
+        eprintln!("skipped: fixtures/js/youtube-watch is missing");
+        return;
+    };
+    on_page_thread(move || {
+        let want: Vec<Value> =
+            serde_json::from_str(include_str!("data/youtube-watch-interactions.json")).unwrap();
+        let groups: Vec<Value> =
+            serde_json::from_str(include_str!("data/youtube-watch-interactions-steps.json"))
+                .unwrap();
+        let record = include_str!("data/youtube-watch-interactions.js");
+        assert_eq!(want.len(), groups.len() + 1);
+        let fetcher = Arc::new(Recording::new(ReplayFetcher::load(&dir).unwrap()));
+        let mut page = load_at_capture_with(&dir, Duration::ZERO, fetcher.clone());
+        let mut peak = HeapPeak::default();
+        peak.settle(&mut page);
+        let mut diffs = Vec::new();
+        let mut heaps = vec![HeapRow::new("load", peak.0, None)];
+        let mut check = |page: &mut Page, name: &str, want: &Value| {
+            let mut got = value(page, record);
+            got["search"]["completeRequests"] = suggestion_requests(&fetcher).into();
+            diff_records(name, "", &got, want, &mut diffs);
+        };
+        check(&mut page, "load", &want[0]);
+        for (group, want) in groups.iter().zip(&want[1..]) {
+            let name = group["name"].as_str().unwrap();
+            run_steps(&mut page, group["steps"].as_array().unwrap()).unwrap();
+            let size = peak.sample(&page);
+            heaps.push(HeapRow::new(name, peak.0, Some(size)));
+            check(&mut page, name, want);
+        }
+        // One minute of page time without input (the next test runs ten).
+        peak.run(&mut page, 60, Duration::from_secs(1));
+        let heap = page.script_heap_size().unwrap();
+        heaps.push(HeapRow::new("1 minute", peak.0, Some(heap)));
+        eprintln!(
+            "script heap at the end {} MiB, peak {} MiB; (group, peak, size after) {heaps:?}",
+            heap >> 20,
+            peak.0 >> 20
+        );
+        assert_requests_have_entries(&fetcher);
+        peak.assert_within_bound(&page);
+        assert_eq!(diffs, Vec::<String>::new());
+        assert_eq!(console_problems(&page), Vec::<String>::new());
+    });
+}
+
+/// A row of the heap list that the interactions test prints: the group, the peak so far and
+/// the heap size after the group (none for the load: the peak is its size), in MiB.
+#[derive(Debug)]
+#[allow(dead_code)] // Read through `Debug` only.
+struct HeapRow(String, usize, Option<usize>);
+
+impl HeapRow {
+    fn new(group: &str, peak: usize, size_after: Option<usize>) -> Self {
+        Self(group.to_owned(), peak >> 20, size_after.map(|s| s >> 20))
+    }
+}
+
+/// The number of requests to `/complete/search` that the page sent. swb has no resource
+/// timing entries for `fetch` and `XMLHttpRequest`, which Chromium's record counts for the
+/// suggestions; the test counts the requests of its fetcher.
+fn suggestion_requests(fetcher: &Recording) -> usize {
+    fetcher
+        .urls()
+        .iter()
+        .filter(|u| u.contains("/complete/search"))
+        .count()
+}
+
+/// Asserts that the requests that the interactions send are all in the fixture (the menu's
+/// items and the guide's entries, the share panel, the suggestions of the typed prefixes).
+/// The ones that it lacks are the page's telemetry (`log_event`, `att/log`, `qoe`), the
+/// consent save and the images of the suggestions, the avatar and one icon.
+fn assert_requests_have_entries(fetcher: &Recording) {
+    for url in fetcher.missing() {
+        assert!(
+            [
+                "/youtubei/v1/guide",
+                "get_share_panel",
+                "/complete/search",
+                "/v1/next"
+            ]
+            .iter()
+            .all(|part| !url.contains(part)),
+            "no entry for {url}"
+        );
+    }
+}
+
+/// M20 step 6b, works item 2: the page runs 10 minutes of page time without input (after the
+/// load and its settle) and its script heap stays below 90 % of the limit (460.8 MiB of
+/// 512 MiB, ADR 0028 section 16), with the runtime alive and no error in the console. The
+/// same ten minutes after the interactions of the test above (measured once by hand): the
+/// sampled peak was 439 MiB, 418 MiB at the end.
+#[test]
+fn the_heap_stays_below_its_mark_in_ten_minutes_without_input() {
+    let Some(dir) = fixture("youtube-watch") else {
+        eprintln!("skipped: fixtures/js/youtube-watch is missing");
+        return;
+    };
+    on_page_thread(move || {
+        let mut page = load_at_capture(&dir, Duration::ZERO);
+        let mut peak = HeapPeak::default();
+        peak.settle(&mut page);
+        peak.run(&mut page, 600, Duration::from_secs(1));
+        let heap = page.script_heap_size().unwrap();
+        eprintln!(
+            "script heap after 10 minutes {} MiB, peak {} MiB",
+            heap >> 20,
+            peak.0 >> 20
+        );
+        peak.assert_within_bound(&page);
+        assert_eq!(console_problems(&page), Vec::<String>::new());
     });
 }
 
@@ -202,13 +436,7 @@ fn the_app_starts_after_the_load_and_the_console_has_no_error() {
     };
     on_page_thread(move || {
         let page = load_at_capture(&dir, Duration::from_millis(300));
-        let problems: Vec<String> = page
-            .console_messages()
-            .into_iter()
-            .filter(|m| matches!(m.level, ConsoleLevel::Error | ConsoleLevel::Warn))
-            .map(|m| m.text)
-            .collect();
-        assert_eq!(problems, Vec::<String>::new());
+        assert_eq!(console_problems(&page), Vec::<String>::new());
         assert!(page.has_script_runtime(), "the page's runtime was dropped");
         // The DOM has what only the app's templates make (the server-rendered skeleton
         // has none of these): the `css-build:shady` comments that the ShadyCSS templates

@@ -81,6 +81,15 @@ pub(crate) fn differences(
         .collect()
 }
 
+/// The texts of the messages at the level `error` or `warn` of the page, in order.
+pub(crate) fn console_problems(page: &Page) -> Vec<String> {
+    page.console_messages()
+        .into_iter()
+        .filter(|m| matches!(m.level, ConsoleLevel::Error | ConsoleLevel::Warn))
+        .map(|m| m.text)
+        .collect()
+}
+
 /// [`differences`] as the texts of the problems.
 pub(crate) fn problems(
     page: &Page,
