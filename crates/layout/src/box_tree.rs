@@ -1265,8 +1265,7 @@ impl ContainerBuilder {
     /// any content or inline boxes (an empty inline box gets an empty line
     /// box, as in Chromium).
     fn flush_inline(&mut self, state: &mut BuildState) {
-        let inline = std::mem::take(&mut self.inline);
-        let ifc = inline.finish(state);
+        let ifc = self.take_inline().finish(state);
         if ifc.is_empty()
             && !ifc.has_whole_inline_box()
             && !ifc.has_absolute_in_inline_box()
@@ -1304,10 +1303,23 @@ impl ContainerBuilder {
         }
     }
 
+    /// Takes the pending inline content (without the white-space-only
+    /// runs of a flex or grid container).
+    fn take_inline(&mut self) -> InlineBuilder {
+        let mut inline = std::mem::take(&mut self.inline);
+        if matches!(
+            self.style.display,
+            Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
+        ) {
+            inline.drop_white_space_runs();
+        }
+        inline
+    }
+
     /// Finishes the container.
     pub(crate) fn finish(mut self, state: &mut BuildState) -> BlockContainer {
         if self.blocks.is_empty() {
-            return BlockContainer::Inline(std::mem::take(&mut self.inline).finish(state));
+            return BlockContainer::Inline(self.take_inline().finish(state));
         }
         self.flush_inline(state);
         BlockContainer::Blocks(self.blocks)
@@ -1530,6 +1542,34 @@ impl InlineBuilder {
     /// True if a float was pushed.
     fn has_float(&self) -> bool {
         self.has_float
+    }
+
+    /// For the children of a flex or grid container: drops each text node
+    /// that is only white space characters (space, tab, line feed, form
+    /// feed and carriage return), whatever `white-space` says. CSS
+    /// Flexbox 1 §4 and CSS Grid 1 §6: such a run is not rendered.
+    /// Measured in Chromium 148 (`tools/probes/flex-whitespace.json`):
+    /// every `white-space` value, nodes next to `display: contents`
+    /// children (also next to a text node with other characters: the
+    /// node counts, not the run), floats and comments; a no-break space or
+    /// a zero-width space is not white space, so a node with one stays an
+    /// item. Generated text stays.
+    fn drop_white_space_runs(&mut self) {
+        let space_only = |item: &RawItem| match item {
+            RawItem::Text {
+                text, generated, ..
+            } => !generated && text.chars().all(is_collapsible_space),
+            _ => false,
+        };
+        if !self.items.iter().any(space_only) {
+            return;
+        }
+        self.items.retain(|item| !space_only(item));
+        self.has_content = self.items.iter().any(|item| match item {
+            RawItem::Text { style, text, .. } => !is_collapsible_white_space(style, text),
+            RawItem::StartBox { .. } | RawItem::EndBox { .. } | RawItem::Float(_) => false,
+            _ => true,
+        });
     }
 
     /// Performs white-space processing and produces the final context.

@@ -1,0 +1,2678 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "cases": [
+  {
+   "name": "basic-1",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:1'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-3",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-5",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:5'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-6",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:6'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-8",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:8'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-20",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:20'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-ellipsis",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;text-overflow:ellipsis'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "basic-no-overflow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;overflow:visible'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "overflow-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;overflow:auto'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "overflow-scroll",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;overflow:scroll'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "overflow-clip",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;overflow:clip'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "pad-border",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;padding:7px 5px 9px;border:3px solid #888'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "height-fixed",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;height:100px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "height-small",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3;height:30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "max-height",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3;max-height:30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "min-height",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;min-height:100px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "short-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3'>one two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "exact-lines",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "long-word",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:1;text-overflow:ellipsis'>supercalifragilisticexpialidocious_supercalifragilisticexpialidocious</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "long-word-2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;text-overflow:ellipsis'>aaa supercalifragilisticexpialidocious_supercalifragilisticexpialidocious bbb ccc</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "break-word",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;overflow-wrap:anywhere'>supercalifragilisticexpialidocious_supercalifragilisticexpialidocious bbb ccc</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "inline-elems",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one <b>two three four</b> five <a href=#>six seven eight</a> nine <i>ten eleven twelve thirteen</i> fourteen fifteen sixteen</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "inline-elems-rects",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one <b id=b>two three four five six seven eight</b> nine ten eleven twelve thirteen fourteen</div>",
+   "measure": [
+    {
+     "boxes": "#c, #b"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "rects": "#b"
+    }
+   ]
+  },
+  {
+   "name": "inline-padding",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one <b id=b style='padding:0 4px;border:1px solid red'>two three four five six seven eight</b> nine ten eleven twelve thirteen fourteen</div>",
+   "measure": [
+    {
+     "boxes": "#c, #b"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "rects": "#b"
+    }
+   ]
+  },
+  {
+   "name": "align-center",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;text-align:center'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "align-right",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;text-align:right'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "align-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;text-align:justify'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "rtl",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;direction:rtl'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "rtl-ellipsis",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;direction:rtl;text-overflow:ellipsis'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "nowrap",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;white-space:nowrap'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "pre",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;white-space:pre'>a\nb\nc\nd</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "pre-line",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;white-space:pre-line'>a\nb\nc\nd</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "br",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>a<br>b<br>c<br>d</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "block-children",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'><p style='margin:0'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</p><p style='margin:0'>second para</p></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > p"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "block-children-short",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3'><p style='margin:0'>one</p><p style='margin:0'>two</p><p style='margin:0'>three</p><p style='margin:0'>four</p></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > p"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "block-after-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two<div id=d style='height:30px;background:#f88'>block</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "block-between",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two<div id=d style='height:30px;background:#f88'>block</div>three four</div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "nested-block",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3'><div id=d>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "nested-block-pad",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:3'><div id=d style='padding:5px;border:1px solid'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>after</div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "nested-box",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=d class=k style='-webkit-line-clamp:3'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "nested-in-flow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'><ul style='margin:0;padding-left:20px'><li>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</li></ul></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "img-inline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two <span style='display:inline-block;width:30px;height:40px;background:#8f8' id=d></span> three four five six seven eight nine ten eleven twelve</div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "float",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=d style='float:left;width:50px;height:20px;background:#8f8'></div>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "abs",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;position:relative'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two<span id=d style='position:absolute;right:0;bottom:0;background:#8f8'>abs</span></div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "line-height",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;line-height:30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "big-inline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six <b id=d style='font-size:40px'>big</b> seven eight nine ten eleven twelve thirteen</div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "no-clamp-vertical",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-horizontal",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='display:-webkit-box;overflow:hidden;-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-horizontal-els",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='display:-webkit-box;overflow:hidden;-webkit-line-clamp:2'><div style='width:50px'>aaa</div><div style='width:60px'>bbb</div><div>ccc ddd eee</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > div"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "vertical-els",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k><div style='width:50px'>aaa</div><div style='width:60px'>bbb</div><div>ccc ddd eee</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > div"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "vertical-els-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'><div style='width:50px'>aaa</div><div style='width:60px'>bbb</div><div>ccc ddd eee</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > div"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "vertical-text-and-el",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k>text <b>bold</b> more <div style='width:50px'>aaa</div> tail</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "horizontal-text-and-el",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='display:-webkit-box'>text <b>bold</b> more <div style='width:50px'>aaa</div> tail</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "inline-box",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:400px'>x<span id=c class=k style='display:-webkit-inline-box;-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</span>y</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "inline-box-noclamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:400px'>x<span id=c style='display:-webkit-inline-box'>aa<div style='width:30px'>bb</div></span>y</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > div"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "flex-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='display:flex;-webkit-line-clamp:2;overflow:hidden;flex-direction:column'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "block-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='-webkit-line-clamp:2;overflow:hidden'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "block-orient-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "inline-block-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='display:inline-block;width:200px;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "box-width-auto",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:300px'><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "box-width-shrink",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:300px'><div id=c class=k style='-webkit-line-clamp:2;width:auto;float:left'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "box-abs-shrink",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:300px;position:relative'><div id=c class=k style='-webkit-line-clamp:2;width:auto;position:absolute'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "flex-item-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='display:flex;width:300px'><div id=c class=k style='-webkit-line-clamp:2;width:auto'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div><div style='width:20px;height:10px;background:#f88'></div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "flex-item-clamp-grow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='display:flex;width:300px'><div id=c class=k style='-webkit-line-clamp:2;flex:1;min-width:0'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div><div style='width:20px;height:10px;background:#f88'></div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "sibling-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div><div id=d style='height:10px;background:#f88'></div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "margins",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;margin:10px 0 15px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div><div id=d style='height:10px;background:#f88'></div>",
+   "measure": [
+    {
+     "boxes": "#c, #d"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-1-ellipsis-long",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:1;text-overflow:ellipsis'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-1-nowrap-ellipsis",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:1;text-overflow:ellipsis;white-space:nowrap'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-none",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:none'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-zero",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:0'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-huge",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:100000'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-negative",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:-1'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-percent-calc",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:calc(1 + 1)'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-inherited",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div class=k style='-webkit-line-clamp:2;width:200px'><div id=c class=k>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ellipsis-with-link-last",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:1'>one two three <a id=b href=#>four five six seven eight nine ten</a></div>",
+   "measure": [
+    {
+     "boxes": "#c, #b"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "rects": "#b"
+    }
+   ]
+  },
+  {
+   "name": "min-width-content",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='display:flex'><div id=c class=k style='-webkit-line-clamp:2;max-width:200px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "overflow-hidden-x-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2;overflow-x:hidden;overflow-y:visible'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "table-cell",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><table style='border-collapse:collapse'><tr><td style='width:200px;padding:0'><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div></td></tr></table>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "standard-line-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c style='line-clamp:2;overflow:hidden'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "js": "getComputedStyle(document.getElementById('c')).lineClamp"
+    }
+   ]
+  },
+  {
+   "name": "standard-line-clamp-box",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "js": "getComputedStyle(document.getElementById('c')).lineClamp"
+    }
+   ]
+  },
+  {
+   "name": "computed",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "style": "#c",
+     "props": [
+      "display",
+      "-webkit-line-clamp",
+      "-webkit-box-orient",
+      "overflow"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "yt-related-title",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:168px'><div id=c style='display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:2;font-size:14px;line-height:20px;max-height:40px;word-wrap:break-word'>The quick brown fox jumps over the lazy dog while the many people watch from the other side of the river bank</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "yt-related-title-3",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:168px'><div id=c style='display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:3;font-size:14px;line-height:20px;word-wrap:break-word'>The quick brown fox jumps over the lazy dog while the many people watch from the other side of the river bank and the sun goes down slowly</div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "yt-nested-span",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}#c{width:200px;background:#eee;color:#000}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}</style><div style='width:168px'><h3 id=c style='display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:2;margin:0;font-size:14px;line-height:20px;max-height:40px'><span id=b>The quick brown fox jumps over the lazy dog while the many people watch from the other side of the river bank</span></h3></div>",
+   "measure": [
+    {
+     "boxes": "#c, #b"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')})()"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.scrollHeight,c.clientHeight,getComputedStyle(c).display]})()"
+    },
+    {
+     "ink": "#c"
+    },
+    {
+     "rects": "#b"
+    }
+   ]
+  },
+  {
+   "name": "ell-abs",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t style='position:relative'>long long long long text here<span id=ab style='position:absolute;width:10px;height:10px;background:red'></span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-abs-mid",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t style='position:relative'>long long<span id=ab style='position:absolute;width:10px;height:10px;background:red'></span> long long long long</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-abs-in-span",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t style='position:relative'>long long long long <span id=sp>text<span id=ab style='position:absolute;width:10px;height:10px;background:red'></span> here</span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "rects": "#sp"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-rel",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long long long <span id=r style='position:relative;left:3px;top:2px;background:#fcc'>text here more</span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "rects": "#r"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-rel-ib",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long long long text here<span id=r style='position:relative;display:inline-block;width:10px;height:10px;background:red'></span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-img",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long long long text here<img id=i width=10 height=10 src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=\"></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-img-first-fits",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>ab <img id=i width=10 height=10 src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=\"> long long long long</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-img-250",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t><img id=i width=250 height=30 style='background:#8f8'> tail</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-ib-across",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>hello <span id=ib style='display:inline-block;width:80px;height:10px;background:#f00'></span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-ib-across2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>hello <span id=ib style='display:inline-block;width:80px;height:10px;background:#f00'></span> world is long text</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-ib-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long long long text here <span id=ib style='display:inline-block;width:30px;height:10px;background:#f00'>x</span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-ib-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>hello <span id=ib style='display:inline-block;width:80px;background:#fcc'>inner text</span> world is long text</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-span-rects",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long long long<span id=s> text here</span> and <b id=b>more</b></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "rects": "#s, #b"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-span-rects2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long <span id=s>long long text here<i id=i> more</i></span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "rects": "#s, #i"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-hit",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>long long long long <a id=a href='#x'>link text here</a></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "rects": "#a"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-img-alone",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'><img id=i width=250 height=30 style='background:#8f8'> tail</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-ib-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'><span id=ib style='display:inline-block;width:150px;height:30px;background:#8f8'></span><span id=ib2 style='display:inline-block;width:150px;height:30px;background:#88f'></span> tail</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-abs-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1;position:relative'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen<span id=ab style='position:absolute;width:10px;height:10px;background:red'></span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-rel-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen <span id=r style='position:relative;left:2px;background:#fcc'>tail</span></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "clamp-img-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen <img id=i width=10 height=10 src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=\"></div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-5",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'><p id=a>one</p><p id=b>two</p><p id=d>three</p><div id=e style='height:30px'>four</div><p id=f>five</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-ul",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><ul style='margin:0'><li>one two three four five six seven eight nine ten eleven</li><li>b</li><li>c</li></ul></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-multi",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div><p id=b>next</p><p id=d>z</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-multi-m",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a style='margin-bottom:7px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div><p id=b style='margin:5px 0'>next</p><p id=d style='margin-top:9px'>z</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-nested",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a><p id=a1>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p><p id=a2>y</p></div><p id=b>next</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-br",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'><div id=a>l1<br>l2<br>l3</div><div id=b style='height:30px'></div><div id=d>text</div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-after-pad",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1;padding:5px 3px;border:2px solid #888'><p id=a>one</p><p id=b>two</p><p id=d>three</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p><p id=p2 style='margin:20px 0'>tail</p></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-exact",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten</p></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-exact-lines",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:5'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten</p></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-exact-two",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten</p><p id=p2 style='margin:20px 0'>tail</p></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-exact-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2;margin-bottom:11px'>one two three four five six seven eight nine ten<div id=d style='height:0;margin-bottom:30px'></div></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen<div id=f style='float:left;width:50px;height:50px;background:#8f8'></div></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-first",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=f style='float:right;width:20px;height:100px'></div>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-between",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'>one two<div id=f style='float:left;width:50px;height:50px;background:#8f8'></div><p id=p>three four five six seven eight nine ten eleven twelve thirteen</p></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-exact",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten<div id=f style='float:left;width:50px;height:50px;background:#8f8'></div></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-exact-first",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=f style='float:right;width:20px;height:100px'></div>one two three four five six seven eight nine ten</div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-big-clamp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:5'>one two three four five six seven eight nine ten<div id=f style='float:left;width:50px;height:80px;background:#8f8'></div></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-big-clamp-first",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:5'><div id=f style='float:right;width:20px;height:100px'></div>one two three four five six seven eight nine ten</div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-in-n-block",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen<div id=f style='float:left;width:50px;height:50px;background:#8f8'></div></div><p id=b>next</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-clear",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen<div style='clear:both;height:10px' id=cl></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-nest-m",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a><p id=p1 style='margin-bottom:30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p><p id=p2>x</p></div><p id=b>y</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "st-nest-m2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a><p id=p1 style='margin-bottom:30px'>one two three four five six seven eight nine ten</p></div><p id=b>y</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-empty-h",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten</p><div id=d style='height:30px'></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-pad-follow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1>one two three four five six seven eight nine ten</p><div id=d style='padding:10px'></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-nofollow-pad",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='padding-bottom:10px'>one two three four five six seven eight nine ten</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-blk-exact",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1>one two three four five six seven eight nine ten</p><div id=f style='float:left;width:50px;height:50px;background:#8f8'></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-blk-follow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1>one two three four five six seven eight nine ten</p><div id=f style='float:left;width:50px;height:50px;background:#8f8'></div><div id=e></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "f-blk-lines",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1>one two three four five six seven eight nine ten</p><div id=f style='float:left;width:50px;height:50px;background:#8f8'></div><p id=p3>more</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-text-follow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:2'>one two three four five six seven eight nine ten<p id=p1 style='margin:0 0 30px'>more</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-follow-empty",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'>short<div id=e style='height:10px'></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "rects": "#c"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ell-follow-empty2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=k style='-webkit-line-clamp:1'><p id=p>short</p><div id=e style='height:10px'></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "bg-span-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiiiiiiiiiiiiiiiii<span id=s style='background:red'>bbbb</span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "bg-span-none",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiiiiiiiiiiiiiiiii<span id=s>bbbb</span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "bg-span-border",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiiiiiiiiiiiiiiiii<span id=s style='border:2px solid red'>bbbb</span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "bg-span-straddle",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiii<span id=s style='background:red'>bbbbbbbbbbbbbbbbbb</span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "bg-span-straddle-none",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiii<span id=s>bbbbbbbbbbbbbbbbbb</span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ul-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiiiiiiiiiiiiiiiii<span id=s style='text-decoration:underline'>bbbb</span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ib-small-after",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiiiiiiiiiiiiiiiii<span id=ib style='display:inline-block;width:8px;height:10px;background:red'></span> more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ib-first",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t><span id=ib style='display:inline-block;width:150px;height:10px;background:red'></span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ib-first2",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>a<span id=ib style='display:inline-block;width:150px;height:10px;background:red'></span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ib-second",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t><span style='display:inline-block;width:20px;height:10px;background:#0a0'></span><span id=ib style='display:inline-block;width:150px;height:10px;background:red'></span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ib-first-fits-without",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t><span id=ib style='display:inline-block;width:90px;height:10px;background:red'></span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "ib-first-fit-with",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t><span id=ib style='display:inline-block;width:80px;height:10px;background:red'></span> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "img-first",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t><img id=i width=95 height=10 style='background:#0f0' src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=\"> more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "float-in-cut",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}p{margin:0}</style><div id=c class=t>iiiiiiiiiiiiiiiiiiiiiiii<span id=f style='float:left;width:20px;height:5px;background:blue'></span> more more more</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-cut-nofollow",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-cut-nested",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-cut-default-p",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'>one two<div id=f style='float:left;width:50px;height:50px;background:#8f8'></div><p id=p>three four five six seven eight nine ten eleven twelve thirteen</p></div><div id=n>next</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-cut-ul",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'><ul><li>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</li></ul></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-cut-bfc-child",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'><p style='margin:0 0 30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p><div style='overflow:hidden;height:10px'>x</div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-hold-pad",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'><div id=a style='padding-bottom:12px;margin-bottom:6px'><p id=p1 style='margin:0 0 30px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p></div><p id=b>x</p></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  },
+  {
+   "name": "m-after-float-block",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}.k{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;width:200px;background:#eee}.t{width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#eee}</style><div id=c class=k style='-webkit-line-clamp:2'><p id=p1 style='margin:0 0 10px'>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</p><div id=f style='float:left;width:50px;height:50px'></div><div id=e style='margin-top:5px;height:5px'></div></div><div id=n>n</div>",
+   "measure": [
+    {
+     "boxes": "body *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');const r=document.createRange();r.selectNodeContents(c);return [...r.getClientRects()].map(x=>[x.x,x.y,x.width,x.height].map(v=>Math.round(v*100)/100)).join(' ')+' | '+c.scrollWidth+','+c.scrollHeight+','+c.clientHeight})()"
+    },
+    {
+     "ink": "#c"
+    }
+   ]
+  }
+ ]
+}

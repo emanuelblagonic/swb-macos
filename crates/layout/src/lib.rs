@@ -47,6 +47,9 @@ mod geom;
 mod grid;
 mod inline;
 mod intrinsic;
+mod line_clamp;
+#[cfg(test)]
+mod line_clamp_tests;
 mod list_marker;
 mod media;
 mod paint_restyle;

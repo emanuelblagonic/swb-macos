@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!-- `-webkit-line-clamp` on a vertical `-webkit-box`: the box is a flow-root
+     (computed `display: flow-root`), ends at the bottom of line N, and the
+     last line ends in an ellipsis if content follows. The related titles of
+     the YouTube watch page had 4 lines without the ellipsis instead of 3.
+     Measured in Chromium 148 (tools/probes/webkit-line-clamp.json). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>-webkit-line-clamp</title>
+<style>
+  body { margin: 8px; font: 16px/20px sans-serif; }
+  .k { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+       width: 200px; background: #eee; margin-bottom: 6px; }
+  .l1 { -webkit-line-clamp: 1; }
+  .l2 { -webkit-line-clamp: 2; }
+  .l3 { -webkit-line-clamp: 3; }
+  .l10 { -webkit-line-clamp: 10; }
+  .l5 { -webkit-line-clamp: 5; }
+  .t { width: 100px; overflow: hidden; text-overflow: ellipsis;
+       white-space: nowrap; background: #eee; margin-bottom: 6px; }
+  p { margin: 0; }
+  .ov { overflow: visible; }
+  .pb { padding: 7px 5px 9px; border: 3px solid #888; }
+</style>
+</head>
+<body>
+<div class="k l1" id="a1">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div>
+<div class="k l2" id="a2">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div class="k l3" id="a3">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div class="k l10" id="a4">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div class="k l3" id="a5">one two</div>
+<div class="k l2" id="a6">one two three four five six seven</div>
+<div class="k l2 pb" id="b1">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div class="k l2 ov" id="b2">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div style="height: 90px"></div>
+<div class="k l2" id="c1"><p>one two three four five six seven eight nine ten eleven twelve thirteen fourteen</p><p id="c1b">second paragraph</p></div>
+<div class="k l3" id="c2"><p>one</p><p>two</p><p>three</p><p id="c2d">four</p></div>
+<div class="k l2" id="c3">one two three four five six seven eight nine ten eleven twelve thirteen<div id="c3d" style="height:30px;background:#f88">block</div></div>
+<div class="k l2" id="c4">one two<div id="c4d" style="height:30px;background:#f88">block</div>three four</div>
+<div class="k l3" id="c5"><div id="c5d" style="padding:5px;border:1px solid">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div>after</div>
+<div class="k l2" id="c6"><div id="c6d" class="k l3" style="margin:0">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div></div>
+<div class="k l2" id="d1">one <b id="d1b">two three four five six seven eight nine ten eleven twelve</b> thirteen fourteen fifteen</div>
+<div class="k l2" id="d2">one two <span id="d2s" style="display:inline-block;width:30px;height:40px;background:#8f8"></span> three four five six seven eight nine ten eleven twelve</div>
+<div class="k l2" id="d3"><div id="d3f" style="float:left;width:50px;height:20px;background:#8f8"></div>one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div>
+<div class="k l2" id="d4" style="white-space:pre">a
+b
+c
+d</div>
+<div class="k l2" id="d6" style="line-height:30px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div>
+<div class="k l2" id="d7" style="text-align:center">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div>
+<div class="k l2" id="d8" style="text-align:right">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div>
+<div class="k l1" id="d9" style="text-overflow:ellipsis">supercalifragilisticexpialidocious_supercalifragilisticexpialidocious</div>
+<div class="k l1" id="d10" style="text-overflow:ellipsis;white-space:nowrap">one two three four five six seven eight nine ten eleven twelve</div>
+<div style="width:400px">x<span class="k l2" id="e1" style="display:-webkit-inline-box">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</span>y</div>
+<div class="k" id="f1">one two three four five six seven eight nine ten eleven twelve</div>
+<div id="f2" style="display:-webkit-box;overflow:hidden;width:200px;-webkit-line-clamp:2">one two three four five six seven eight nine ten eleven twelve</div>
+<div id="f3" style="-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:200px">one two three four five six seven eight nine ten eleven twelve</div>
+<div class="k l2" id="g1" style="-webkit-line-clamp:none">one two three four five six seven eight nine ten eleven twelve</div>
+<div class="k" id="g2" style="-webkit-line-clamp:100000">one two three four five six seven eight nine ten eleven twelve</div>
+<div class="k" id="g3"><div id="g3a" style="width:50px">aaa</div><div id="g3b" style="width:60px">bbb</div><div id="g3c">ccc ddd eee</div></div>
+<div id="g4" style="display:-webkit-box;overflow:hidden;width:200px"><div id="g4a" style="width:50px">aaa</div><div id="g4b" style="width:60px">bbb</div><div id="g4c">ccc ddd eee</div></div>
+<div class="k l2" id="h1" style="height:100px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div class="k l3" id="h2" style="max-height:30px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div class="k l2" id="h3" style="margin:10px 0 15px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</div>
+<div id="h3n" style="height:10px;background:#f88"></div>
+<div style="display:flex;width:300px"><div class="k l2" id="i1" style="width:auto">one two three four five six seven eight nine ten eleven twelve thirteen fourteen</div><div style="width:20px;height:10px;background:#f88"></div></div>
+
+<!-- Fix round of step 5. The blocks after line N stack in normal flow; the box
+     ends at line N and the floats and margins after it do not count. -->
+<div class="k l1" id="s1"><p>one</p><p id="s1b">two</p><p>three</p><div id="s1d" style="height:30px">four</div><p id="s1e">five</p></div>
+<div id="s1n" style="height:5px;background:#f88"></div>
+<div class="k l2" id="s2"><ul style="margin:0"><li>one two three four five six seven eight nine ten eleven</li><li>b</li><li id="s2c">c</li></ul></div>
+<div class="k l2" id="s3"><div id="s3a" style="margin-bottom:7px">one two three four five six seven eight nine ten eleven twelve thirteen</div><p id="s3b" style="margin:5px 0">next</p><p id="s3c" style="margin-top:9px">z</p></div>
+<div class="k l2" id="s4"><div id="s4a"><p id="s4a1" style="margin-bottom:30px">one two three four five six seven eight nine ten eleven twelve</p><p id="s4a2">x</p></div><p id="s4b">y</p></div>
+<div class="k l2" id="m1"><p id="m1a" style="margin:0 0 30px">one two three four five six seven eight nine ten eleven twelve</p><p id="m1b" style="margin:20px 0">tail</p></div>
+<div id="m1n" style="height:5px;background:#f88"></div>
+<div class="k l2" id="m2"><p id="m2a" style="margin:0 0 30px">one two three four five six seven eight nine ten</p></div>
+<div class="k l2" id="m3"><p style="margin:16px 0">one two three four five six seven eight nine ten eleven twelve</p></div>
+<div class="k l2" id="m4" style="margin-bottom:11px">one two three four five six seven eight nine ten<div style="height:0;margin-bottom:30px"></div></div>
+<div id="m4n" style="height:5px;background:#f88"></div>
+<div class="k l2" id="f1">one two three four five six seven eight nine ten eleven twelve<div style="float:left;width:50px;height:50px;background:#8f8"></div></div>
+<div class="k l2" id="f2"><div style="float:right;width:20px;height:100px"></div>one two three four five six seven eight nine ten eleven twelve</div>
+<div class="k l2" id="f3">one two<div style="float:left;width:50px;height:50px"></div><p id="f3p" style="margin:16px 0">three four five six seven eight nine ten eleven twelve thirteen</p></div>
+<div class="k l2" id="f4">one two three four five six seven eight nine ten<div style="float:left;width:50px;height:50px;background:#8f8"></div></div>
+<div class="k l5" id="f5">one two three four five six seven eight nine ten<div style="float:left;width:50px;height:80px"></div></div>
+<div class="k l2" id="f6"><p>one two three four five six seven eight nine ten</p><div style="float:left;width:50px;height:50px"></div><div></div></div>
+<div id="fn" style="height:5px;background:#f88"></div>
+
+<!-- text-overflow: ellipsis keeps every box: only the paint of what does not
+     fit before the ellipsis is skipped. -->
+<div class="t" id="e1" style="position:relative">long long long long text here<span id="e1s" style="position:absolute;width:10px;height:10px;background:red"></span></div>
+<div class="t" id="e2">hello <span id="e2s" style="display:inline-block;width:80px;height:10px;background:red"></span> world is long text</div>
+<div class="t" id="e3">long long long long text here<img id="e3i" width="10" height="10" src="data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs="></div>
+<div class="t" id="e4">long long long long <span id="e4s" style="position:relative;left:3px;top:2px;background:#fcc">text here more</span></div>
+<div class="t" id="e5">long long <span id="e5s" style="background:#fcc">long long text here<i id="e5i"> more</i></span></div>
+<div class="t" id="e6"><span id="e6s" style="display:inline-block;width:150px;height:10px;background:red"></span> more more</div>
+<div class="t" id="e7">a<span id="e7s" style="display:inline-block;width:150px;height:10px;background:red"></span> more more</div>
+<div class="k l1" id="e8"><img id="e8i" width="250" height="30" style="background:#8f8"> tail</div>
+</body>
+</html>

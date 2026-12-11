@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-11: M20 step 5, white space in flex and grid, line clamp
+
+- A text node of only white space is no longer a flex or grid item.
+  `-webkit-line-clamp` on a vertical `-webkit-box` clamps, and
+  `text-overflow: ellipsis` works (ADR 0046). 77 and 158 probe cases
+  against Chromium 148.
+- The YouTube description and related titles now match Chromium's boxes:
+  `compare --js youtube-watch` geometry 0.2241 to 0.4982, pixels 0.9182
+  to 0.9405. The rest is the comments (step 6), the player (M21) and the
+  title font's width (backlog). No other score dropped.
+- Learned: the "…" hides paint only. Chromium keeps the boxes and
+  client rects of everything after it, and the blocks after a clamped
+  line stack in normal flow; the first version removed the boxes and
+  stacked the blocks at one y. Whether the clamp shortens the box
+  depends on whether any content follows line N.
+- Next: step 6, the page's states against Chromium's, the `POST` match
+  of `youtubei/v1/next` in swb's replay, and the hover preview.
+
 ## 2026-12-10: M20 step 4b, animated images
 
 - ADR 0056: animated GIF, WebP and APNG play, with the decoders of the

@@ -613,6 +613,10 @@ impl Builder<'_> {
             Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
         );
         for child in b.children.iter() {
+            // Content that an ellipsis hides keeps its geometry only.
+            if child.is_ellipsized() {
+                continue;
+            }
             let cb = match child {
                 Fragment::Text(t) => {
                     if phase == Phase::Foreground {

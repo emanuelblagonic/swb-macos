@@ -74,8 +74,31 @@ keyword_enum! {
         TableColumnGroup = "table-column-group",
         TableColumn = "table-column",
         TableCaption = "table-caption",
+        WebkitBox = "-webkit-box",
+        WebkitInlineBox = "-webkit-inline-box",
     }
     default Inline
+}
+
+/// What a computed `display` that came from `-webkit-box` or
+/// `-webkit-inline-box` was (the computed `display` of the box is the
+/// layout type, see `cascade::adjust_legacy_box`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LegacyBox {
+    /// The `display` was another value.
+    #[default]
+    None,
+    /// `-webkit-box`: the computed `display` is `-webkit-box`; the box is
+    /// laid out as `flex` (a horizontal box) or `flow-root` (a vertical
+    /// box).
+    Box,
+    /// `-webkit-inline-box`: as `Box`, the inline-level kind.
+    InlineBox,
+    /// A vertical `-webkit-box` or `-webkit-inline-box` with a
+    /// `-webkit-line-clamp` number: the computed `display` is `flow-root`
+    /// or `inline-block` and the box clamps its lines (measured in Chromium
+    /// 148, `tools/probes/webkit-line-clamp.json`).
+    LineClamp,
 }
 
 impl Display {
@@ -86,6 +109,7 @@ impl Display {
             self,
             Display::Inline
                 | Display::InlineBlock
+                | Display::WebkitInlineBox
                 | Display::InlineFlex
                 | Display::InlineGrid
                 | Display::InlineTable
@@ -125,6 +149,7 @@ impl Display {
             | Display::TableColumn
             | Display::TableCaption => Display::Block,
             Display::InlineFlex => Display::Flex,
+            Display::WebkitInlineBox => Display::WebkitBox,
             Display::InlineGrid => Display::Grid,
             Display::InlineTable => Display::Table,
             other => other,

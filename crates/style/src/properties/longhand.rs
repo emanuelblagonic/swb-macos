@@ -1139,10 +1139,8 @@ fn single_display_keyword(word: &str) -> Option<Display> {
         "ruby" | "ruby-base" | "ruby-text" | "ruby-base-container" | "ruby-text-container" => {
             Display::Inline
         }
-        "-webkit-box" | "-webkit-flex" | "-moz-box" | "-ms-flexbox" => Display::Flex,
-        "-webkit-inline-box" | "-webkit-inline-flex" | "-moz-inline-box" | "-ms-inline-flexbox" => {
-            Display::InlineFlex
-        }
+        "-webkit-flex" | "-moz-box" | "-ms-flexbox" => Display::Flex,
+        "-webkit-inline-flex" | "-moz-inline-box" | "-ms-inline-flexbox" => Display::InlineFlex,
         "-ms-grid" => Display::Grid,
         "-ms-inline-grid" => Display::InlineGrid,
         _ => return None,

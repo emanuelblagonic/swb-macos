@@ -134,6 +134,9 @@ impl Builder<'_> {
             if found.over {
                 return;
             }
+            if child.is_ellipsized() {
+                continue;
+            }
             match child {
                 Fragment::Text(t) => collect_fragment(t, origin, lines, found),
                 Fragment::Box(cb) if !paints_in_own_layer(cb) => {

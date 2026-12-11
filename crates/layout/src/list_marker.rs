@@ -131,6 +131,7 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
             carets: Arc::from([]),
             line_top: 0.0,
             line_height: metrics.ascent + metrics.descent,
+            ellipsized: false,
         });
         shaped.width += glyph_run.advance;
     }

@@ -41,8 +41,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "values-longhand-keywords",
         0,
-        r#"["block => block","BLOCK => block","inline-block => inline-block","flex => flex","grid => grid","none => none","contents => contents","table-cell => table-cell","list-item => list-item","inline flex => inline-flex","block flow => block","inline-flex => inline-flex","flow-root => flow-root","inline-grid => inline-grid","table => table","-webkit-box => flex","ruby => inline","math => block"]"#,
-        "swb's parser: `-webkit-box` is `flex`, no `ruby` and `math` display types",
+        r#"["block => block","BLOCK => block","inline-block => inline-block","flex => flex","grid => grid","none => none","contents => contents","table-cell => table-cell","list-item => list-item","inline flex => inline-flex","block flow => block","inline-flex => inline-flex","flow-root => flow-root","inline-grid => inline-grid","table => table","-webkit-box => -webkit-box","ruby => inline","math => block"]"#,
+        "swb has no `ruby` and `math` display types",
     ),
     (
         "values-longhand-keywords",

@@ -32,10 +32,7 @@ use swb_engine::{Page, Size, Url};
 const SWB_ENTRIES: &[(&str, &str, &str, &str)] = &[
     // swb's `calc()` has no angles (as for `filter`): `hue-rotate()`.
     ("rotate-values", "rotate", "calc(10deg + 5deg)", "invalid"),
-    // Feature 2b: `display: -webkit-box` is a flex container in swb
-    // (computed `flex`), and `subgrid` is not parsed (plan in ADR 0046).
-    ("props-7", "display", "-webkit-box", "flex"),
-    ("props-7", "display", "-webkit-inline-box", "inline-flex"),
+    // Feature 2b: `subgrid` is not parsed (plan in ADR 0046).
     ("props-7", "grid-template-rows", "subgrid", "invalid"),
     (
         "props-7",

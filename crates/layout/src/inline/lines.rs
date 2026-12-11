@@ -637,7 +637,21 @@ impl LineBuilder<'_, '_> {
             markers.clear();
             self.y = top - content_y;
             let soft_wrap = self.ends_at_soft_wrap(Self::piece_range(groups, &line));
-            self.finish_line(state, left - self.flow_x, right - left, soft_wrap)
+            // The line that a `-webkit-line-clamp` ends at.
+            let clamped = self.clamp.filter(|c| c.line == self.line_count + 1);
+            if let Some(c) = clamped {
+                let more_lines = self.content_after(groups, &line);
+                self.ellipsis_pending = c.follows || more_lines;
+                if more_lines && let Some(clamp) = self.ctx.bfc().clamp.as_mut() {
+                    // The clamp cuts lines of this context.
+                    clamp.capped = true;
+                }
+            }
+            let pieces = self.finish_line(state, left - self.flow_x, right - left, soft_wrap);
+            if clamped.is_some() {
+                self.clamp_bottom = Some(self.y);
+            }
+            pieces
         };
         let bottom = content_y + self.y;
         for float in queued {
@@ -668,6 +682,16 @@ impl LineBuilder<'_, '_> {
             return index;
         }
         line.groups.end
+    }
+
+    /// True if content follows `line` in this context: the rest of a cut
+    /// group, or a later group with text or an atomic inline.
+    pub(super) fn content_after(&self, groups: &[Group], line: &Line) -> bool {
+        line.tail.is_some()
+            || groups.get(line.groups.end..).is_some_and(|rest| {
+                rest.iter()
+                    .any(|g| g.pieces.clone().any(|i| self.piece_has_content(i)))
+            })
     }
 
     /// Builds a line; `open` are the inline boxes that continue from the
@@ -1010,9 +1034,19 @@ impl LineBuilder<'_, '_> {
         soft_wrap: bool,
     ) -> Vec<usize> {
         state.extent = state.extent.or_zero();
+        // `text-overflow: ellipsis` (CSS UI 4 §5.2): a line of a clipping
+        // block container that is wider than the box ends in an ellipsis.
+        let overflows = self.container_style.text_overflow == swb_style::TextOverflow::Ellipsis
+            && self.container_style.overflow_x.clips()
+            && state.x - state.trailing_space > width + FIT_TOLERANCE;
+        // The scrollable overflow keeps the whole text of the line.
+        let uncut_width = state.x - state.trailing_space;
+        if std::mem::take(&mut self.ellipsis_pending) || overflows {
+            self.apply_ellipsis(&mut state, width);
+        }
         let line_width = state.x - state.trailing_space;
         let offset = left + self.align_offset(line_width, width);
-        self.content_right = self.content_right.max(offset + line_width);
+        self.content_right = self.content_right.max(offset + line_width.max(uncut_width));
         let line_top = self.y;
         let baseline_y = line_top - state.extent.top;
         for fragment in &mut state.top_level {
@@ -1205,6 +1239,7 @@ impl LineBuilder<'_, '_> {
             hanging_from: None,
             is_root: false,
             hidden: None,
+            ellipsized: false,
         };
         apply_relative_position(&mut fragment, self.cb);
         fragment

@@ -10926,6 +10926,49 @@ with precise memory info, the value after `gc()`.
   desktop instead of Xvfb :77. docs/testing.md now says to run
   `env -u WAYLAND_DISPLAY DISPLAY=:77`.
 
+#### Step 5 results (2026-12-11; ADR 0046, the last two sections; tests `tests/layout/flex-whitespace-text.html`, `tests/layout/webkit-line-clamp.html`)
+
+- White space: a text node of only spaces, tabs and line feeds (and CR,
+  FF) is not an item of a flex or grid container, with every
+  `white-space` value, also next to `display: contents` children, floats
+  and absolute boxes. A non-breaking space, U+200B and other text stay
+  anonymous items. Chromium 148, `tools/probes/flex-whitespace.json`: 77
+  cases, all equal. This put the YouTube description 80 px too low.
+- `-webkit-line-clamp` on a vertical `-webkit-box` or `-webkit-inline-box`
+  with a number: the computed `display` is `flow-root` (`inline-block`),
+  as in Chromium; without a number, or horizontal, it stays
+  `-webkit-box` (it computed to `flex` before). The lines of the box's
+  block formatting context count in document order, through nested
+  blocks and not through nested formatting contexts. When content
+  follows line N, the box ends at the bottom of line N (floats and
+  trailing margins do not count), and line N ends in "…". The blocks
+  after line N stack in normal flow and are painted. The standard
+  `line-clamp` property: Chromium 148 does not support it, and no
+  fixture uses it.
+- `text-overflow: ellipsis` works (it did nothing before) with the same
+  cut. The cut keeps the boxes of everything after it: only the paint of
+  the text and of the atomic inlines that do not fit is hidden. An
+  atomic inline at the start of the line stays painted.
+- Chromium 148, `tools/probes/webkit-line-clamp.json`: 158 cases, all
+  equal except the "…" in the box of a `<br>` (three cases), the legacy
+  horizontal box, the ink of `direction: rtl` (swb has no right-to-left
+  lines) and `columns` on the clamp box (backlog).
+- `compare --js youtube-watch`: geometry 0.2241 to 0.4982, pixels 0.9182
+  to 0.9405. What is left: the comments (1,577 elements; step 6), the
+  player's poster and controls (M21) and the width of the title font
+  (backlog). JS off: 1.0000 / 0.9951, unchanged. No other score dropped
+  (`compare --js` of the 15 other JS fixtures; ars-technica pixels 0.9980
+  to 0.9990, github-swb 0.9987 to 0.9988). The snapshots of the JS-off
+  targets are byte-identical (only the two new layout tests are new).
+- 9 hostile cases (`tools/swbtools/hostile_cases/line_clamp.py`) end in
+  0.05 to 1.2 s, at most 789 MiB (100,000 white-space nodes in flex and
+  grid: 1,933 MiB and 2.6 s before the step). The whole hostile set: 737
+  ok, 1 known failure, 33 skipped.
+- Review: fixed the cut, which removed the boxes of atomic inlines and
+  out-of-flow boxes after the "…" (text-overflow is new on every page);
+  blocks after line N, which overlapped; and the height of a clamp box
+  with floats or trailing margins.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11027,6 +11070,30 @@ Step 4b (animated images):
   behind a new 2 Gi units each (a page with `requestAnimationFrame` in
   virtual time pays about the real-time cost of its animations).
 - Animated AVIF (ADR 0055 backlog above).
+
+Step 5 (white space in flex and grid, line clamp, ellipsis):
+
+- `direction: rtl` lines do not exist in swb, so the clamp and
+  `text-overflow` cut at the right end.
+- The legacy horizontal `-webkit-box` lays out as `flex`: no anonymous
+  blocks for inline content between its items, and no
+  `-webkit-box-flex`, `-pack`, `-align`, `-direction`,
+  `-ordinal-group` (probe case `horizontal-text-and-el`: 4 to 9 px).
+- The "…" in the box of a `<br>` (Chromium's rect of the `br` is 16 px
+  wide); `text-overflow: <string>` and the two-value form; the end edges
+  of inline boxes that the "…" cuts.
+- `columns` on a clamp box: Chromium 60 px high, swb 40.
+- `text-overflow` in vertical writing modes (probe case `te-vertical`)
+  differs; not examined.
+- A text fragment that the "…" cuts keeps only its glyphs before the cut
+  (Chromium's Range rect of it is not measured); the selection and copy
+  across the "…" are not measured (hidden text is not selectable in swb).
+- The YouTube title `h1` is 10.6 px narrower in swb, and the consent
+  heading 7.9 px wider: both have `font-variation-settings: "wdth" ...`
+  on the font list `"YouTube Marquee", Roboto` (no `@font-face` for
+  YouTube Marquee in the fixture). Cause not found.
+- `senko-rts` with JavaScript on is not deterministic: with one binary,
+  pixels 0.75 or 0.998 (once geometry 0.72). Look at its timers.
 
 ## Backlog from M19
 
@@ -12441,7 +12508,7 @@ The maintenance of M19:
   `display: -webkit-box` computes to `flex` (Chromium: `-webkit-box`).
   The plan and what to measure first are in ADR 0046. Tailwind's
   `.line-clamp-2` exists on videojs.org; no element of the first view
-  uses it.
+  uses it. (Done in M20 step 5.)
 - Layout (feature 2b): `grid-template-rows: subgrid` (and columns) is
   invalid in swb. The sponsors section of videojs.org uses it; its boxes
   are not among the worst matches. The plan (more than 600 lines, track

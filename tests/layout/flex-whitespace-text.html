@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!-- Text nodes of only white space (space, tab, line feed) between the
+     children of flex and grid containers are not rendered, whatever
+     `white-space` says (CSS Flexbox 1 §4, CSS Grid 1 §6). A no-break space,
+     a zero-width space and other text stay anonymous items. The first view
+     of the YouTube watch page had a description 80 px too low because of
+     `white-space: pre` runs in its flex containers. Measured in Chromium 148
+     (tools/probes/flex-whitespace.json). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Flex and grid: white space between items</title>
+<style>
+  body { margin: 8px; font: 16px/20px sans-serif; }
+  .c { width: 300px; margin-bottom: 4px; background: #eee; }
+  b { display: block; width: 50px; height: 20px; background: #ccc; }
+  .f { display: flex; }
+  .g { display: grid; }
+  .if { display: inline-flex; }
+  .ig { display: inline-grid; }
+  .n { white-space: normal; }
+  .p { white-space: pre; }
+  .pw { white-space: pre-wrap; }
+  .pl { white-space: pre-line; }
+  .bs { white-space: break-spaces; }
+  .col { flex-direction: column; }
+  .sb { justify-content: space-between; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="c f n" id="a1"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c f p" id="a2"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c f pw" id="a3"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c f pl" id="a4"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c f bs" id="a5"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c g p" id="b1"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c g bs" id="b2"><b>a</b>   <b>b</b>   <b>c</b></div>
+<div class="c f p" id="c1">
+   <b>a</b>
+   <b>b</b>
+   </div>
+<div class="c f p col" id="c2">
+   <b>a</b>
+   <b>b</b>
+   </div>
+<div class="c g pl" id="c3">
+   <b>a</b>
+	<b>b</b>
+   </div>
+<div class="c f p" id="d1">   </div>
+<div class="c g pw" id="d2">   </div>
+<div class="c f p sb" id="e1"><b>a</b>   <b>b</b></div>
+<div class="c f p" id="f1"><b>a</b> <span style="display:contents"> </span> <b>b</b></div>
+<div class="c f p" id="f2"><b>a</b> <span style="display:contents">x<i>y</i> </span><b>b</b></div>
+<div class="c g p" id="f3"><b>a</b> <span style="display:contents">   </span><b>b</b></div>
+<div class="c f n" id="h1"><b>a</b>&nbsp;&nbsp;<b>b</b></div>
+<div class="c g n" id="h2"><b>a</b>&nbsp;&nbsp;<b>b</b></div>
+<div class="c f p" id="h3"><b>a</b>&#8203;<b>b</b></div>
+<div class="c f p" id="h4"><b>a</b> t <b>b</b></div>
+<div class="c g p" id="h5"><b>a</b> t <b>b</b></div>
+<div class="c f p" id="h6"><b>a</b> <i> </i> <b>b</b></div>
+<div class="c f p" id="h7" style="position:relative"><b>a</b> <b style="position:absolute">x</b> <b>b</b></div>
+<div class="c f p" id="h8"><b>a</b> <b style="float:left">x</b> <b>b</b></div>
+<div class="c f p" id="h9"><b>a</b> <!-- c --> <b>b</b></div>
+<div class="c if p" id="i1"><b>a</b>   <b>b</b></div>
+<div class="c ig p" id="i2"><b>a</b>   <b>b</b></div>
+</body>
+</html>

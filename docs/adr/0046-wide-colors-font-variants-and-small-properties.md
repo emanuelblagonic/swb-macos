@@ -174,19 +174,12 @@ runs; tests in `crates/automation/tests/videojs_static.rs` and
 
 - **`background-clip: text`**: done in 2c (below).
 - **`-webkit-line-clamp`** with `display: -webkit-box` and
-  `-webkit-box-orient: vertical`. `-webkit-box` parses to `flex` in swb (the
-  computed `display` is `flex`, Chromium's is `-webkit-box`). Plan: add
-  `Display::WebkitBox` and `InlineWebkitBox` (the 21 places that name
-  `Display::Flex` list them too), lay out a vertical box as a block
-  container whose children stack, and give the inline layout a line limit
-  of `line-clamp` lines: lines after the last one are not laid out, the box
-  height is that of the last line, and the last line ends in `…` as
-  `text-overflow: ellipsis` does. Measure first: the ellipsis position and
-  width, the height with padding, what happens to a block child after the
-  last line, `overflow` other than `hidden`, `line-clamp: 1`. The standard
-  `line-clamp` was not measured; the page uses the `-webkit-` form only
-  (`.line-clamp-2` in the Tailwind sheet; no element of the static page
-  uses it).
+  `-webkit-box-orient: vertical`: done in M20 step 5 (last section of this
+  ADR). The plan above this line (lines after the last one not laid out)
+  differed from Chromium in three ways that the measurements showed: the
+  computed `display` of a clamping box is `flow-root`, the lines after the
+  clamped one are laid out and painted, and the ellipsis needs the
+  knowledge of the content after the line.
 - **`grid-template-rows: subgrid`** (the sponsors section: a `grid` with
   `grid-rows-subgrid` and `row-span-2`). The value is invalid in swb (the
   initial `none`), so the section's rows are its own. The first view does
@@ -352,3 +345,156 @@ Chromium 148 runs). Measured rules are marked (M); the rest is the design.
   limit); `background-repeat: round` paints as `repeat`.
 - `CSS.supports('all', 'unset !important')` is true in Chromium and false
   in swb.
+
+## The clamp, as measured and done in M20 step 5
+
+The related titles of the YouTube watch page (target 14) are
+`display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2`
+boxes. Probe file `tools/probes/webkit-line-clamp.json` (158 cases, Chromium
+148; ink of each box too; 73 of them from the review fix round), layout test `tests/layout/webkit-line-clamp.html`.
+
+**What Chromium does.**
+
+- *Computed `display`.* A `-webkit-box` (`-webkit-inline-box`) with
+  `-webkit-box-orient: vertical` (or `block-axis`) and a
+  `-webkit-line-clamp` number computes to `flow-root` (`inline-block`) and
+  clamps. Without the number (`none`, `0`, a negative number: invalid) it
+  stays `-webkit-box`; a horizontal one never clamps (stays `-webkit-box`).
+  `display: block` or `flex` with the same two properties does not clamp.
+  `-webkit-line-clamp` is not inherited. The standard `line-clamp` is not
+  supported in Chromium 148 (`lineClamp` is `null`, no effect), and the
+  fixtures use only the `-webkit-` form.
+- *Lines.* The clamp counts the lines of its block formatting context in
+  document order, through nested blocks (`p`, `div`, list items) but not
+  through boxes with a formatting context of their own (a nested clamp box,
+  an inline block, a float, a flex item). Floats and out-of-flow boxes are no
+  lines; a `<br>` makes a line.
+- *Height.* When the clamp cuts content, the box ends at the bottom of
+  line N (then its padding and border). The clamp cuts content when more
+  lines follow line N in its inline formatting context, or when an in-flow
+  child (a block of any kind, even an empty one, but not a float or an
+  absolutely positioned box) follows the block that holds line N. Then the
+  floats and the margins after line N do not count: a float after the text
+  (`f-after`) or first (`f-first`), a trailing margin of the holder
+  (`m-cut-nofollow`: `margin-bottom: 30px` on the paragraph that holds
+  line N, h = 40) or of an empty block after it (`m-exact-text`), and the
+  margins of the last descendants of the holder (`st-nest-m2`) are all
+  outside the box. When nothing follows line N (a clamp equal to the line
+  count, `m-exact`, `f-exact`, `f-blk-exact`), the box has its normal
+  height, trailing margin and floats included (h = 70 for 2 lines and a
+  margin of 30; 70 for 2 lines and a float of 50); a clamp larger than the
+  line count is the same (`f-big-clamp`). The blocks of the box end at
+  their own edges (a nested block with padding and border keeps them; a
+  block of `height: 30px` that holds line N keeps 30 px); the block that
+  holds line N ends at the bottom of line N, even if it has more lines.
+- *Blocks after line N* stack in normal flow (`st-5`: clamp 1, `p`, `p`,
+  `p`, `div` of 30 px, `p` of 20 px: y = 0, 20, 40, 60, 90; a `ul` of three
+  `li` with clamp 2: the third at 60), and lines after N are painted where
+  they are: `overflow: visible` shows them, `height: 100px` shows lines 3 to
+  5 under the ellipsis on line 2, `scrollHeight` is the height of all
+  lines, and the padding box shows the part of line N + 1 in the bottom
+  padding. A block that holds line N and has more lines (`st-multi`: 4
+  lines, clamp 2, then `p`, `p`): the holder ends at line N (40 px), the
+  next block starts at 40 and the one after it at 60, so the next block
+  does not overlap the lines that the holder still has below its end. The
+  margin of the holder itself stays before the first following block
+  (`st-multi-m`: `margin-bottom: 7px` on the holder, a following `p` with
+  `margin: 5px 0`: y = 47; margins of 7 and 5 collapse); the margin of the
+  last child of the holder does not (`st-nest-m2`: the box `a` that holds a
+  `p` with `margin-bottom: 30px`, then a block `b`: `b` at 40, not 70).
+  Inside a holder that has following children (`st-nest-m`), they stack
+  below the margin of the child that holds line N (`p2` at 70) and the
+  holder ends at line N (40).
+- *Ellipsis.* If any content follows line N (more lines of the same
+  context, or content in a later context of the box), line N ends in `…`
+  (U+2026), whatever `text-overflow` says. The line keeps the glyphs that fit
+  before it; if the whole line and `…` fit in the width, nothing is cut. The
+  ellipsis has the font and style of the last text that stays and belongs to
+  its inline box (the client rects of a link that ends the line include it);
+  `text-align` applies to the line with the ellipsis. With `direction: rtl` the line is cut at
+  its start side (not done, see below).
+- *`text-overflow: ellipsis`* (not implemented in swb before this step):
+  a line of a block container that clips (`overflow` other than `visible`)
+  and is wider than the box ends the same way (a nowrap line, one long word).
+- *What the cut hides.* The cut keeps every box (CSS Overflow 4
+  <https://drafts.csswg.org/css-overflow-4/#text-overflow>; the cases
+  `ell-*`, `bg-span-*`, `ib-*` of the probe file): the boxes and client
+  rects of an absolutely positioned span after the cut (static position
+  after the text), a relative span (also moved by `left`), an `<img>`, an
+  inline block after or across the cut, and a text span after the cut are
+  those of the layout, as without the ellipsis. Only the paint changes:
+  text after the last glyph that fits, and atomic inlines (images, inline
+  blocks) that do not fit whole before the ellipsis, are not painted (an
+  inline block that ends at 93 px of a 100 px box, behind an ellipsis that
+  starts at 84, is hidden); text decorations of hidden text are not
+  painted. Inline boxes keep their own background and border (a span with
+  `background: red` that starts after the cut paints its part inside the
+  box). An atomic inline that starts the line (nothing visible before it)
+  is painted even if it is wider than the box (`ib-first`, `ell-img-250`,
+  `clamp-img-alone`); the ellipsis follows it. Floats and absolutely
+  positioned boxes are not hidden.
+
+**What swb does.**
+
+- `display: -webkit-box` and `-webkit-inline-box` are `Display::WebkitBox`
+  and `WebkitInlineBox` as specified values only. The cascade
+  (`cascade::adjust_legacy_box`) gives the computed layout type: `flow-root`
+  or `inline-block` for a vertical box, `flex` or `inline-flex` for a
+  horizontal one (swb has no other property of the legacy box), and
+  `ComputedStyle::legacy_box` (`None`, `Box`, `InlineBox`, `LineClamp`) keeps
+  what the `display` was, so that `getComputedStyle().display` gives Chromium's
+  names (`-webkit-box` unless the box clamps). A vertical box without a clamp
+  lays out as a block formatting context (children stacked, text in lines);
+  Chromium's too, as far as the probe cases go.
+- `layout_flow_root` sets the box's `LineClamp` (`line_clamp.rs`) in the
+  `Bfc` of its block formatting context: the lines left, and the id of the
+  last inline formatting context with lines (one walk over the box's own
+  blocks, iterative; nested contexts are not entered). `layout_inline`
+  gives the line builder the number of the clamped line in its context; the
+  line builder cuts that line and adds the ellipsis when it finishes it
+  (`inline/ellipsis.rs`): the glyphs after the last one that fits are cut
+  (the straddling text keeps its glyphs up to the cut); text that starts
+  after the limit and atomic inlines that do not fit whole stay in the
+  fragment tree with `ellipsized` set (`TextFragment::ellipsized`,
+  `BoxFragment::ellipsized`): the display list skips them and
+  `is_selectable` is false, everything else sees them (`getClientRects`,
+  `element_boxes`); the ellipsis is shaped in the style of the last text
+  and put after the last visible text in its parent. The context returns
+  the height to the bottom of line N (`InlineLayout::height`) and the full
+  one (`full_height`, for the scrollable overflow). In
+  `layout_block_children` a `ClampEnd` notes the child that holds line N
+  (the cursor after it and its own margin-bottom); the children after it
+  stack as usual with the holder's margin before the first; if the clamp
+  cut content (`LineClamp::capped`: more lines in the context of line N, or
+  a child after the holder), the container ends at the holder with no
+  margin, and `layout_flow_root` ignores the floats' bottom.
+- The ellipsis needs to know whether content follows line N: lines of the
+  same context (the groups after the line, or the rest of a cut word) or
+  a later context with a line (`last_ifc` is not this one).
+
+**Not done.** `direction: rtl` (swb lays out no right-to-left lines, so the
+clamp cuts at the right end); the ellipsis in the `<br>` box (Chromium puts
+the ellipsis of a line that ends in `<br>` in that element's box: 16 px wide,
+swb 0, the same pixels); legacy `-webkit-box` properties (`-webkit-box-flex`,
+`-webkit-box-pack`, `-webkit-box-align`, `-webkit-box-direction`) and the
+anonymous blocks of a horizontal legacy box (Chromium groups the inline
+content between items, swb makes flex items of it: `horizontal-text-and-el`
+differs by 4 to 9 px); the end edges of inline boxes cut by the ellipsis;
+a clamp inside a box that swb lays out twice (the clamp state is per layout of
+the box, not per attempt of a line).
+
+## White space in flex and grid containers (M20 step 5)
+
+CSS Flexbox 1 §4 and CSS Grid 1 §6: a text run that holds only white space is
+not rendered. Chromium 148 (`tools/probes/flex-whitespace.json`, 77 cases):
+every text node of only spaces, tabs and line feeds is dropped, with every
+`white-space` value (`pre`, `pre-wrap`, `pre-line`, `break-spaces`
+included; before this step swb made an anonymous item of it for the values
+that keep white space: the YouTube description started 80 px too low), in
+`flex`, `grid`, `inline-flex` and `inline-grid`, next to `display: contents`
+children, floats, absolutely positioned boxes and comments, and also when the
+node is next to a text node of other characters (the node counts, not the
+run). A no-break space, a zero-width space and any other text make an
+anonymous item. Generated text (`::before` with `content: " "`) stays.
+`ContainerBuilder::take_inline` drops the nodes of a flex or grid container
+before the context is built.

@@ -28,8 +28,9 @@ use crate::values::{
 };
 use crate::values::{
     BoxOrient, BoxShadow, ClipRect, CornerShape, FontSmoothing, FontVariantLigatures,
-    FontVariantNumeric, InterpolateSize, Isolation, LineBreak, OverflowAnchor, OverscrollBehavior,
-    Rotate, Scale, TextShadow, TextSizeAdjust, TransformFunction, TransformOrigin, Translate,
+    FontVariantNumeric, InterpolateSize, Isolation, LegacyBox, LineBreak, OverflowAnchor,
+    OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust, TransformFunction,
+    TransformOrigin, Translate,
 };
 
 /// The computed values of all supported properties for one element (or
@@ -175,6 +176,9 @@ pub struct ComputedStyle {
     /// The static position of an absolutely positioned box depends on it
     /// (CSS Position 3 §4.1, Chromium's `IsOriginalDisplayInlineType`).
     pub original_display: Display,
+    /// Whether `display` was `-webkit-box` or `-webkit-inline-box` (not a
+    /// CSS property).
+    pub legacy_box: LegacyBox,
     pub position: Position,
     pub float: Float,
     pub clear: Clear,
@@ -481,6 +485,7 @@ impl ComputedStyle {
 
             display: Display::Inline,
             original_display: Display::Inline,
+            legacy_box: LegacyBox::None,
             position: Position::Static,
             float: Float::None,
             clear: Clear::None,

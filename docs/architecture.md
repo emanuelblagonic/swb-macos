@@ -1033,7 +1033,13 @@ runtime (ADR 0028 section 15).
   rounded up to 1/64 px; small capitals are synthesized in
   `inline/caps.rs`. The line builder's steps (fit against floats,
   placement, closing a line) are in `inline/lines.rs`; the data of the
-  passes are in `inline/mod.rs`.
+  passes are in `inline/mod.rs`. The ellipsis of `text-overflow` and of
+  `-webkit-line-clamp` (the cut of the line and the `…` fragment) is
+  `inline/ellipsis.rs`; the clamp's line count of a block formatting
+  context is `line_clamp.rs` (state in the `Bfc`, ADR 0046, last
+  sections). `display: -webkit-box` is a specified value only: the
+  cascade computes `flow-root`, `flex` or `inline-*` and keeps the name in
+  `ComputedStyle::legacy_box`.
 - Depth limits: the HTML parser nests at most 512 elements deep (deeper
   elements are appended to the ancestor at the limit, as in Blink); box
   construction nests at most 256 boxes deep (deeper content keeps its

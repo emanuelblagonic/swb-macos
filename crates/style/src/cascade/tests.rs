@@ -252,6 +252,39 @@ fn display_fixups() {
     assert_eq!(get(&doc, &map, "t").user_select, UserSelect::Text);
 }
 
+/// `-webkit-box` and `-webkit-inline-box` (measured in Chromium 148,
+/// `tools/probes/webkit-line-clamp.json`).
+#[test]
+fn legacy_box_display() {
+    let (doc, map) = render(
+        "<div id=h>a</div><div id=v>b</div><div id=c>c</div><div id=i>d</div>\
+         <div id=ci>e</div><div id=n>f</div><div id=item>g</div>",
+        "#h { display: -webkit-box } \
+         #v { display: -webkit-box; -webkit-box-orient: vertical } \
+         #c { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 } \
+         #i { display: -webkit-inline-box; -webkit-box-orient: vertical } \
+         #ci { display: -webkit-inline-box; -webkit-box-orient: block-axis; -webkit-line-clamp: 3 } \
+         #n { display: block; -webkit-box-orient: vertical; -webkit-line-clamp: 2 } \
+         #item { float: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }",
+    );
+    let kinds = |id: &str| {
+        let style = get(&doc, &map, id);
+        (style.display, style.legacy_box)
+    };
+    // A horizontal box is a flex container; the computed value keeps its name.
+    assert_eq!(kinds("h"), (Display::Flex, LegacyBox::Box));
+    // A vertical box without a clamp lays out as a block formatting context.
+    assert_eq!(kinds("v"), (Display::FlowRoot, LegacyBox::Box));
+    // With a clamp the computed display is flow-root (inline-block).
+    assert_eq!(kinds("c"), (Display::FlowRoot, LegacyBox::LineClamp));
+    assert_eq!(kinds("i"), (Display::InlineBlock, LegacyBox::InlineBox));
+    assert_eq!(kinds("ci"), (Display::InlineBlock, LegacyBox::LineClamp));
+    // Other displays do not clamp.
+    assert_eq!(kinds("n"), (Display::Block, LegacyBox::None));
+    // Blockified (a float) it stays a block formatting context root.
+    assert_eq!(kinds("item"), (Display::FlowRoot, LegacyBox::LineClamp));
+}
+
 #[test]
 fn custom_properties_and_var() {
     let (doc, map) = render(

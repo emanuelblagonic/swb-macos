@@ -320,6 +320,15 @@ pub enum Fragment {
 }
 
 impl Fragment {
+    /// True if `text-overflow: ellipsis` or a `-webkit-line-clamp` hides
+    /// the fragment (see [`TextFragment::ellipsized`]): paint skips it.
+    pub fn is_ellipsized(&self) -> bool {
+        match self {
+            Fragment::Box(b) => b.ellipsized,
+            Fragment::Text(t) => t.ellipsized,
+        }
+    }
+
     /// Moves the fragment by (`dx`, `dy`) relative to its parent.
     pub(crate) fn move_by(&mut self, dx: f32, dy: f32) {
         let rect = match self {
@@ -660,6 +669,11 @@ pub struct BoxFragment {
     /// selection and scrolling do not see them. Positions are relative to
     /// this box as for `children`. `None` for other boxes.
     pub hidden: Option<Arc<Vec<Fragment>>>,
+    /// True for an atomic inline that `text-overflow: ellipsis` or a
+    /// `-webkit-line-clamp` hides at the end of a line (CSS Overflow 4
+    /// §4.2): it keeps its box (geometry queries see it) but paint and
+    /// hit testing skip it and its descendants.
+    pub ellipsized: bool,
 }
 
 impl BoxFragment {
@@ -765,13 +779,18 @@ pub struct TextFragment {
     pub line_top: f32,
     /// The height of the line box.
     pub line_height: f32,
+    /// True for text that `text-overflow: ellipsis` or a
+    /// `-webkit-line-clamp` hides at the end of a line: it keeps its
+    /// rectangle (geometry queries see it) but paint and selection skip
+    /// it.
+    pub ellipsized: bool,
 }
 
 impl TextFragment {
     /// True if the text comes from a text node and can be selected
     /// (`user-select` is not `none`).
     pub fn is_selectable(&self) -> bool {
-        !self.carets.is_empty() && self.style.is_user_selectable()
+        !self.carets.is_empty() && !self.ellipsized && self.style.is_user_selectable()
     }
 
     /// The range of node offsets that the fragment shows.

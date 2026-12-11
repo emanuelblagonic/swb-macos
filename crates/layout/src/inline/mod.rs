@@ -37,6 +37,7 @@
 mod balance;
 mod breaks;
 mod caps;
+mod ellipsis;
 mod lines;
 mod overflow;
 mod shaping;
@@ -70,6 +71,10 @@ pub(crate) struct InlineLayout {
     /// Fragments relative to the container's content box.
     pub(crate) fragments: Vec<Fragment>,
     pub(crate) height: f32,
+    /// The height of all the lines: `height`, but with a
+    /// `-webkit-line-clamp` the lines after the clamped one are not in
+    /// `height` (see `line_clamp.rs`).
+    pub(crate) full_height: f32,
     /// The number of line boxes that are not empty.
     pub(crate) line_count: usize,
     pub(crate) first_baseline: Option<f32>,
@@ -115,7 +120,19 @@ pub(crate) fn layout_inline(
         !floats.is_empty(),
     );
     let root_metrics = strut_metrics(ctx, container_style);
+    // The line that a `-webkit-line-clamp` ends at, in this context.
+    let clamp = ctx
+        .bfc()
+        .clamp
+        .filter(|c| c.remaining > 0 && !ifc.is_empty())
+        .map(|c| ClampLine {
+            line: c.remaining,
+            follows: c.last_ifc != Some(ifc.id),
+        });
     let mut builder = LineBuilder {
+        clamp,
+        clamp_bottom: None,
+        ellipsis_pending: false,
         ctx,
         ifc,
         shaped: &shaped,
@@ -146,9 +163,16 @@ pub(crate) fn layout_inline(
         };
         builder.layout_lines(&mut groups, indent, content_y, markers);
     }
+    let lines = builder.line_count;
+    if clamp.is_some()
+        && let Some(c) = builder.ctx.bfc().clamp.as_mut()
+    {
+        c.remaining = c.remaining.saturating_sub(lines);
+    }
     InlineLayout {
         fragments: builder.fragments,
-        height: builder.y,
+        height: builder.clamp_bottom.unwrap_or(builder.y),
+        full_height: builder.y,
         line_count: builder.line_count,
         first_baseline: builder.first_baseline,
         last_baseline: builder.last_baseline,
@@ -998,6 +1022,23 @@ struct LineBuilder<'a, 'b> {
     /// The groups that start a line by the plan of `text-wrap: balance` or
     /// `pretty` (see `balance.rs`), sorted; empty without a plan.
     planned: Vec<usize>,
+    /// The line that a `-webkit-line-clamp` ends at, if it is in this
+    /// context.
+    clamp: Option<ClampLine>,
+    /// The bottom of the clamped line, once it is built.
+    clamp_bottom: Option<f32>,
+    /// True while the line that is committed gets the ellipsis.
+    ellipsis_pending: bool,
+}
+
+/// The line of an inline formatting context that a `-webkit-line-clamp`
+/// ends at (see `line_clamp.rs`).
+#[derive(Clone, Copy)]
+struct ClampLine {
+    /// The number of the line (1 is the first line that is not empty).
+    line: usize,
+    /// True if there is content in later contexts of the clamped box.
+    follows: bool,
 }
 
 /// Vertical extent of the line content relative to the root baseline.
@@ -1691,6 +1732,7 @@ fn text_fragment(
         carets: carets.into(),
         line_top: 0.0,
         line_height: run.metrics.ascent + run.metrics.descent,
+        ellipsized: false,
     }
 }
 

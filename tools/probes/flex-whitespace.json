@@ -1,0 +1,932 @@
+{
+ "viewport": [
+  800,
+  600
+ ],
+ "cases": [
+  {
+   "name": "flex-normal-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:normal'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-wrap-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-wrap'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-line-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-line'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-break-spaces-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:break-spaces'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-normal-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:normal'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-wrap-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-wrap'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-line-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-line'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-break-spaces-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:break-spaces'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-flex-normal-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-flex;white-space:normal'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-flex-pre-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-flex;white-space:pre'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-flex-pre-wrap-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-flex;white-space:pre-wrap'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-flex-pre-line-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-flex;white-space:pre-line'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-flex-break-spaces-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-flex;white-space:break-spaces'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-grid-normal-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-grid;white-space:normal'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-grid-pre-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-grid;white-space:pre'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-grid-pre-wrap-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-grid;white-space:pre-wrap'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-grid-pre-line-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-grid;white-space:pre-line'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "inline-grid-break-spaces-spaces",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:inline-grid;white-space:break-spaces'><b>a</b>&#32;&#32;&#32;<b>b</b>&#32;&#32;&#32;<b>c</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-normal-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:normal'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-normal-newline-col",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;flex-direction:column;white-space:normal'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-normal-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:normal'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-normal-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:normal'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-normal-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:normal'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-normal-between-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;justify-content:space-between;gap:10px;white-space:normal'><b>a</b>&#32;&#32;&#32;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-newline-col",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;flex-direction:column;white-space:pre'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-between-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;justify-content:space-between;gap:10px;white-space:pre'><b>a</b>&#32;&#32;&#32;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-wrap-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-wrap'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-wrap-newline-col",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;flex-direction:column;white-space:pre-wrap'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-wrap-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-wrap'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-wrap-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-wrap'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-wrap-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-wrap'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-wrap-between-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;justify-content:space-between;gap:10px;white-space:pre-wrap'><b>a</b>&#32;&#32;&#32;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-line-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-line'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-line-newline-col",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;flex-direction:column;white-space:pre-line'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-line-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-line'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-line-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-line'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-line-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-line'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-line-between-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;justify-content:space-between;gap:10px;white-space:pre-line'><b>a</b>&#32;&#32;&#32;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-break-spaces-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:break-spaces'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-break-spaces-newline-col",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;flex-direction:column;white-space:break-spaces'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-break-spaces-newline",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:break-spaces'>\n   <b>a</b>\n   <b>b</b>\n   </div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-break-spaces-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:break-spaces'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-break-spaces-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:break-spaces'>&#32;&#32;&#32;</div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-break-spaces-between-justify",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;justify-content:space-between;gap:10px;white-space:break-spaces'><b>a</b>&#32;&#32;&#32;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-contents",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b> <span style='display:contents'> </span> <b>b</b><span id=x style='display:contents'>&#32;&#32;&#32;</span></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-contents-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b> <span style='display:contents'>x<i>y</i> </span><b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-nbsp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:normal'><b>a</b>&nbsp;&nbsp;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b> t <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-inline-el",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b> <i> </i> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-abs",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre;position:relative'><b>a</b> <b style='position:absolute'>x</b> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-float",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b> <b style='float:left'>x</b> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-comment",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b> <!-- c --> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-tab",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b>\t<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-zwsp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'><b>a</b>&#8203;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-ancestor",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div style='white-space:pre'><div id=c style='display:flex'><b>a</b> &#32;&#32;&#32; <b>b</b></div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-pre-line-newline-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre-line'><b>a</b>\n\n<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "flex-first-letter",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:flex;white-space:pre'>&#32;&#32;&#32;<b>a</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-contents",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b> <span style='display:contents'> </span> <b>b</b><span id=x style='display:contents'>&#32;&#32;&#32;</span></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-contents-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b> <span style='display:contents'>x<i>y</i> </span><b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-nbsp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:normal'><b>a</b>&nbsp;&nbsp;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-text",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b> t <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-inline-el",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b> <i> </i> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-abs",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre;position:relative'><b>a</b> <b style='position:absolute'>x</b> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-float",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b> <b style='float:left'>x</b> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-comment",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b> <!-- c --> <b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-tab",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b>\t<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-zwsp",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'><b>a</b>&#8203;<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-ancestor",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div style='white-space:pre'><div id=c style='display:grid'><b>a</b> &#32;&#32;&#32; <b>b</b></div></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-pre-line-newline-only",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre-line'><b>a</b>\n\n<b>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "grid-first-letter",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='display:grid;white-space:pre'>&#32;&#32;&#32;<b>a</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  },
+  {
+   "name": "block-pre-control",
+   "html": "<!DOCTYPE html><style>body{margin:0;font:16px/20px Arial}b{display:block;width:50px;height:20px;background:#ccc}#c{width:400px;background:#eee}</style><div id=c style='white-space:pre'><b style='display:inline-block'>a</b>&#32;&#32;&#32;<b style='display:inline-block'>b</b></div>",
+   "measure": [
+    {
+     "boxes": "#c, #c > *"
+    },
+    {
+     "js": "(()=>{const c=document.getElementById('c');return [c.childNodes.length, c.getBoundingClientRect().height]})()"
+    }
+   ]
+  }
+ ]
+}

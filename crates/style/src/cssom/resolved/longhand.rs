@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::{BoxKind, Resolver, UsedBox, layout_px, number, px, rgba, snap};
 use crate::animation::interpolate::transform::{IDENTITY, multiply};
 use crate::properties::LonghandId;
+use crate::values::LegacyBox;
 use crate::values::{
     Alignment, BackgroundBox, BackgroundRepeatKeyword, BackgroundSize, BoxSizing, ClipPath, Color,
     CompositeOperator, ComputedCalc, Content, ContentItem, CounterList, Direction, FlexBasis,
@@ -625,7 +626,11 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "stroke-dasharray" => join(s.stroke_dasharray.iter().map(lp), ", "),
         "stroke-dashoffset" => lp(&s.stroke_dashoffset),
         "stroke-opacity" => number(s.stroke_opacity),
-        "display" => s.display.as_str().to_owned(),
+        "display" => match s.legacy_box {
+            LegacyBox::Box => "-webkit-box".to_owned(),
+            LegacyBox::InlineBox => "-webkit-inline-box".to_owned(),
+            _ => s.display.as_str().to_owned(),
+        },
         "position" => s.position.as_str().to_owned(),
         "float" => s.float.as_str().to_owned(),
         "clear" => s.clear.as_str().to_owned(),

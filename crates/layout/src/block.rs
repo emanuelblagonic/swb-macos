@@ -451,7 +451,7 @@ pub(crate) fn layout_block_container<'a>(
             let floats = lines.in_flow_floats;
             let inflow = crate::geom::Size::new(
                 lines.content_right.max(floats.width),
-                lines.height.max(floats.height),
+                lines.full_height.max(floats.height),
             );
             ChildrenLayout {
                 fragments: lines.fragments,
@@ -483,13 +483,23 @@ pub(crate) fn layout_flow_root<'a>(
     markers: &mut Vec<PendingMarker<'a>>,
 ) -> ChildrenLayout {
     ctx.push_bfc();
+    if style.legacy_box == swb_style::LegacyBox::LineClamp
+        && let Some(lines) = style.line_clamp
+    {
+        ctx.bfc().clamp = Some(crate::line_clamp::LineClamp::new(container, lines));
+    }
     let options = ChildOptions {
         collapse_with_parent_start: false,
         collapse_with_parent_end: false,
     };
     let mut children =
         layout_block_container(ctx, container, style, cb, options, markers, Flow::ROOT);
-    if let Some(bottom) = ctx.pop_bfc() {
+    // A clamp that cut content ends the box at the bottom of its line: the
+    // floats do not count (see `line_clamp.rs`).
+    let capped = ctx.bfc().clamp.is_some_and(|clamp| clamp.capped);
+    if let Some(bottom) = ctx.pop_bfc()
+        && !capped
+    {
         children.content_height = children.content_height.max(bottom);
     }
     children
@@ -746,12 +756,25 @@ fn layout_block_children<'a>(
         style: container_style,
     };
     let mut inflow = crate::scroll::InflowExtent::default();
+    let mut clamp = ClampEnd::default();
     for entry in children {
         let (child, inline_boxes, in_positioned_inline) = match entry {
             BlockLevelBox::InInline(b) => (&b.block, Some(&b.inline_boxes), b.in_positioned_inline),
             other => (other, None, false),
         };
         let content_end = c.y;
+        // After the line of a `-webkit-line-clamp`, in-flow children stack
+        // as usual but add nothing to the height (see `line_clamp.rs`).
+        let clamp_done = ctx.bfc().clamp.is_some_and(|clamp| clamp.is_done());
+        if clamp_done
+            && clamp.is_set()
+            && matches!(
+                child,
+                BlockLevelBox::Block { .. } | BlockLevelBox::Independent(_)
+            )
+        {
+            clamp.follow(ctx, &mut c);
+        }
         let result = match child {
             BlockLevelBox::Block {
                 base,
@@ -794,6 +817,10 @@ fn layout_block_children<'a>(
         };
         let index = fragments.len() + inline_boxes.map_or(0, Vec::len);
         let (mut fragment, baselines) = c.position(ctx, result, index, cb);
+        if !clamp_done && ctx.bfc().clamp.is_some_and(|clamp| clamp.is_done()) {
+            // This child holds the clamp's line.
+            clamp.set(&c, &fragment, cb);
+        }
         fragment.in_positioned_inline = in_positioned_inline;
         if matches!(child, BlockLevelBox::Independent(_))
             && !markers.is_empty()
@@ -811,7 +838,62 @@ fn layout_block_children<'a>(
         inflow.add(&fragment, cb, inline_boxes.is_some());
         fragments.push(Fragment::Box(fragment));
     }
+    clamp.end(ctx, &mut c);
     c.finish(fragments, options, inflow)
+}
+
+/// What `layout_block_children` tracks for a `-webkit-line-clamp` whose
+/// line is in one of its children (the holder): the end of the holder, and
+/// whether a later in-flow child followed it. Measured in Chromium 148
+/// (`tools/probes/webkit-line-clamp.json`, ADR 0046): the children after
+/// the holder stack as usual, with the margin of the holder itself (not
+/// the margins of its last descendants) before the first; when content was
+/// cut (lines after line N, or a following child), the container ends at
+/// the bottom of the holder, without any margin.
+#[derive(Default)]
+struct ClampEnd {
+    /// The cursor after the holder: the end of the container if a child
+    /// follows. `None` before the holder, and in containers that do not
+    /// hold the line.
+    holder: Option<(f32, CollapsedMargin)>,
+    /// True once a child followed the holder.
+    followed: bool,
+}
+
+impl ClampEnd {
+    fn is_set(&self) -> bool {
+        self.holder.is_some()
+    }
+
+    /// Notes that the child `holder`, just positioned, holds the line.
+    fn set(&mut self, c: &ChildCursor, holder: &BoxFragment, cb: ContainingBlock) {
+        let own = margin_or_zero(&holder.style.margin_bottom, cb.width);
+        self.holder = Some((c.y, CollapsedMargin::new(own)));
+    }
+
+    /// Before an in-flow child that follows the holder: only the margin
+    /// of the holder itself stays before it, and the clamp cut content.
+    fn follow(&mut self, ctx: &mut LayoutContext<'_>, c: &mut ChildCursor) {
+        if let Some((_, own)) = self.holder
+            && !self.followed
+        {
+            c.pending = own;
+        }
+        self.followed = true;
+        if let Some(clamp) = ctx.bfc().clamp.as_mut() {
+            clamp.capped = true;
+        }
+    }
+
+    /// At the end of the children: if the clamp cut content, the container
+    /// ends at the holder, without the margins after it.
+    fn end(&self, ctx: &mut LayoutContext<'_>, c: &mut ChildCursor) {
+        let capped = ctx.bfc().clamp.is_some_and(|clamp| clamp.capped);
+        if capped && let Some((y, _)) = self.holder {
+            c.y = y;
+            c.pending = CollapsedMargin::default();
+        }
+    }
 }
 
 /// Places the waiting floats of an empty child (`fragment`, whose top is
@@ -1344,6 +1426,7 @@ pub(crate) fn finish_fragment(
         hanging_from: None,
         is_root: false,
         hidden: None,
+        ellipsized: false,
     }
 }
 

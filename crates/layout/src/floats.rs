@@ -486,6 +486,8 @@ pub(crate) struct Bfc {
     waiting: Waiting,
     /// The remaining work budget of the layout pass.
     pub(crate) budget: u64,
+    /// The `-webkit-line-clamp` of the box that establishes this context.
+    pub(crate) clamp: Option<crate::line_clamp::LineClamp>,
 }
 
 impl Bfc {
@@ -499,6 +501,7 @@ impl Bfc {
             }],
             waiting: Waiting::default(),
             budget,
+            clamp: None,
         }
     }
 
@@ -517,6 +520,7 @@ impl Bfc {
         });
         self.waiting = Waiting::default();
         self.budget = budget;
+        self.clamp = None;
     }
 
     /// Starts a block container whose margins start at `before` after the

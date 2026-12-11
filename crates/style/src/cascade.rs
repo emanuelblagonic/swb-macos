@@ -127,7 +127,7 @@ use crate::registered::Registry;
 use crate::style_map::{PseudoKind, StyleMap};
 use crate::stylist::{CascadeOrigin, Rule, RuleSet, RuleTarget, ScopeIndex, Stylist};
 use crate::values::{
-    ContainerBasis, Content, ContentItem, Display, Float, FontSizeOrigin, LengthContext,
+    ContainerBasis, Content, ContentItem, Display, Float, FontSizeOrigin, LegacyBox, LengthContext,
     ListStylePosition, ListStyleType, Overflow, TextAlign, UserSelect, take_container_units_read,
 };
 
@@ -2244,6 +2244,38 @@ fn top_layer_fixup(style: &mut ComputedStyle, element: bool) {
     }
 }
 
+/// Gives `display: -webkit-box` and `-webkit-inline-box` their layout type
+/// (the legacy flexible box). Measured in Chromium 148
+/// (`tools/probes/webkit-line-clamp.json`): a box with a vertical
+/// `-webkit-box-orient` and a `-webkit-line-clamp` number computes to
+/// `flow-root` (`inline-block`), and clamps its lines; without a clamp it
+/// stays `-webkit-box` and lays out its children as a block container
+/// does (text in lines, blocks stacked); a horizontal box is a flex
+/// container in a row (swb does not do the other properties of the legacy
+/// box). Computed `display` keeps the name for the boxes that do not clamp
+/// (`ComputedStyle::legacy_box`).
+fn adjust_legacy_box(style: &mut ComputedStyle) {
+    style.legacy_box = LegacyBox::None;
+    let inline = match style.display {
+        Display::WebkitBox => false,
+        Display::WebkitInlineBox => true,
+        _ => return,
+    };
+    let vertical = style.box_orient == crate::values::BoxOrient::Vertical;
+    let clamp = style.line_clamp.is_some();
+    style.display = match (vertical, inline) {
+        (true, false) => Display::FlowRoot,
+        (true, true) => Display::InlineBlock,
+        (false, false) => Display::Flex,
+        (false, true) => Display::InlineFlex,
+    };
+    style.legacy_box = match (vertical && clamp, inline) {
+        (true, _) => LegacyBox::LineClamp,
+        (false, false) => LegacyBox::Box,
+        (false, true) => LegacyBox::InlineBox,
+    };
+}
+
 /// Computed-value fixups that depend on several properties and on the
 /// parent box.
 fn apply_fixups(style: &mut ComputedStyle, is_root: bool, layout_parent: Option<Display>) {
@@ -2259,6 +2291,7 @@ fn apply_fixups(style: &mut ComputedStyle, is_root: bool, layout_parent: Option<
         layout_parent,
         Some(Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid)
     );
+    adjust_legacy_box(style);
     style.original_display = style.display;
     style.flex_or_grid_item = in_flex_or_grid;
     // `float` does not apply to flex and grid items (CSS Flexbox 1 §4,
@@ -2270,6 +2303,10 @@ fn apply_fixups(style: &mut ComputedStyle, is_root: bool, layout_parent: Option<
         is_root || absolutely_positioned || style.float != Float::None || in_flex_or_grid;
     if blockify && !matches!(style.display, Display::None | Display::Contents) {
         style.display = style.display.blockify();
+        // A vertical legacy box stays a block formatting context root.
+        if style.legacy_box != LegacyBox::None && style.display == Display::Block {
+            style.display = Display::FlowRoot;
+        }
     }
     // Border widths compute to zero for `none` and `hidden` styles.
     // <https://www.w3.org/TR/css-backgrounds-3/#border-width> (The outline
