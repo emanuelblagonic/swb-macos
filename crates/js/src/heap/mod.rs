@@ -164,6 +164,10 @@ pub struct Heap {
     /// a watched object (the validation of the inline caches,
     /// `object/cache.rs`).
     pub(crate) watch_epoch: u32,
+    /// Whether the heap has made an object with `[[IsHTMLDDA]]` (it stays
+    /// set): until then, the interpreter's `ToBoolean`, `typeof` and `==`
+    /// need no look at an object's kind.
+    pub(crate) html_dda: bool,
     config: HeapConfig,
     /// Live bytes measured by the last collection.
     live_bytes: usize,
@@ -228,6 +232,7 @@ impl Heap {
                 units: Box::new([None; 256]),
             },
             watch_epoch: 0,
+            html_dda: false,
             config,
             live_bytes: 0,
             allocated: 0,

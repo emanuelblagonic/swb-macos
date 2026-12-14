@@ -208,6 +208,10 @@ fn to_string(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
         ObjectKind::Proxy(data) if data.callable => {
             swb_js_text::String16::from("function () { [native code] }")
         }
+        // An object with `[[IsHTMLDDA]]` has a `[[Call]]` (Annex B.3.6).
+        ObjectKind::Host(slot) | ObjectKind::HostExotic(slot) if slot.is_html_dda() => {
+            swb_js_text::String16::from("function () { [native code] }")
+        }
         _ => return Err(not_a_function()),
     };
     let units = text.len();

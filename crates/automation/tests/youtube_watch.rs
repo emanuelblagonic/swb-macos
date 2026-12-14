@@ -229,31 +229,15 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
 /// - "description close": the click on `#collapse` scrolls the page to 1504 px in Chromium
 ///   and centers the button (2044 px) in swb. There the related list's continuation is in
 ///   view, and swb loads it (the page is 5403 px high; Chromium's 3370 px until the wheel).
-/// - "share open": swb has no `document.all` (`HTMLAllCollection`, `[IsHTMLDDA]`), and the
-///   page's Polymer-resin sanitizer treats `undefined` as `document.all` then: it binds the
-///   string `zClosurez` to `hidden` of the dialog's header, which stays hidden. The header
-///   (22 px and a margin) and the focus on it are missing, so the dialog is 32 px shorter, and
-///   the boxes of the parts are not those of Chromium (roadmap, step 6b results).
-const DEPARTURES: &[(&str, &[&str])] = &[
-    (
-        "description close",
-        &[
-            ".docHeight",
-            ".page.flexy",
-            ".page.primary",
-            ".page.secondary",
-        ],
-    ),
-    (
-        "share open",
-        &[
-            ".active",
-            ".share.dialogs",
-            ".share.parts",
-            ".share.partTags",
-        ],
-    ),
-];
+const DEPARTURES: &[(&str, &[&str])] = &[(
+    "description close",
+    &[
+        ".docHeight",
+        ".page.flexy",
+        ".page.primary",
+        ".page.secondary",
+    ],
+)];
 
 /// Whether `path` of the record `label` is one of the [`DEPARTURES`].
 fn skipped(label: &str, path: &str) -> bool {

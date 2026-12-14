@@ -33,6 +33,7 @@ const INTERFACE_ATTRS: &[&str] = &[
     "LegacyWindowAlias",
     "SwbLateMembers",
     "SwbNotANode",
+    "SwbHtmlDda",
 ];
 const ATTRIBUTE_ATTRS: &[&str] = &[
     "CEReactions",

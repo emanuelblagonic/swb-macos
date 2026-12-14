@@ -559,6 +559,8 @@ pub(crate) fn is_callable_kind(kind: &ObjectKind) -> bool {
     match kind {
         ObjectKind::Function(_) | ObjectKind::Native(_) | ObjectKind::Bound(_) => true,
         ObjectKind::Proxy(data) => data.callable,
+        // `[[IsHTMLDDA]]` objects have a `[[Call]]` (Annex B.3.6).
+        ObjectKind::Host(slot) | ObjectKind::HostExotic(slot) => slot.is_html_dda(),
         _ => false,
     }
 }

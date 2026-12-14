@@ -721,6 +721,10 @@ impl g::document::DocumentImpl for WebState {
         lists::document_collection(cx, this, DocCollection::Applets)
     }
 
+    fn all(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        lists::document_collection(cx, this, DocCollection::All)
+    }
+
     parent_node_methods!("Document");
 
     fn scrolling_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {

@@ -18,12 +18,7 @@ use crate::shell::{self, Options};
 /// Chromium 148 has none on a normal page (a page needs cross-origin
 /// isolation), and tests that make one without the feature tag
 /// `SharedArrayBuffer` cannot pass.
-const HOST_USES: &[&str] = &[
-    "$262.createRealm",
-    "$262.agent",
-    "$262.IsHTMLDDA",
-    "new SharedArrayBuffer",
-];
+const HOST_USES: &[&str] = &["$262.createRealm", "$262.agent", "new SharedArrayBuffer"];
 
 /// The harness files that tests may include besides `sta.js` and
 /// `assert.js` (which every test gets). A test that includes another file

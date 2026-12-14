@@ -35,6 +35,8 @@ mod agents;
 mod common;
 #[path = "frames/cross_origin.rs"]
 mod cross_origin;
+#[path = "frames/document_all.rs"]
+mod document_all;
 #[path = "frames/input.rs"]
 mod input;
 #[path = "frames/messages.rs"]

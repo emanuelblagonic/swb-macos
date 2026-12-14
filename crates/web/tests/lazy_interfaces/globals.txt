@@ -310,6 +310,7 @@ setInterval:dwec
 setTimeout:dwec
 structuredClone:dwec
 Window:dwc
+HTMLAllCollection:dwc
 HTMLDocument:dwc
 HTMLElement:dwc
 HTMLUnknownElement:dwc

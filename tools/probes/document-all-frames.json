@@ -1,0 +1,35 @@
+{
+ "viewport": [
+  400,
+  200
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "frames-01",
+   "html": "<!DOCTYPE html><html><head><title>t</title></head><body><div id=a>x</div><iframe id=fr name=frn srcdoc='<!DOCTYPE html><p id=q>f</p><a name=fa>l</a>'></iframe><script>function R(v){if(v===null)return 'null';if(v===undefined)return 'undefined';if(v instanceof Element)return 'E:'+v.tagName+'#'+v.id;if(v instanceof HTMLCollection)return 'C:'+Array.prototype.map.call(v,function(e){return e.tagName+'#'+e.id}).join();return typeof v+':'+String(v)}\nfunction E(f){try{return R(f())}catch(e){return e.constructor.name+': '+e.message}}</script></body></html>",
+   "measure": [
+    {"js": "typeof frames[0].document.all"},
+    {"js": "frames[0].document.all.length"},
+    {"js": "R(frames[0].document.all.q)"},
+    {"js": "R(frames[0].document.all.fa)"},
+    {"js": "R(frames[0].document.all[3])"},
+    {"js": "frames[0].document.all === frames[0].document.all"},
+    {"js": "frames[0].document.all === document.all"},
+    {"js": "frames[0].document.all.constructor === HTMLAllCollection"},
+    {"js": "frames[0].document.all.constructor === frames[0].HTMLAllCollection"},
+    {"js": "Object.getPrototypeOf(frames[0].document.all) === frames[0].HTMLAllCollection.prototype"},
+    {"js": "!frames[0].document.all"},
+    {"js": "frames[0].document.all == null"},
+    {"js": "R(frames[0].document.all(0))"},
+    {"js": "R(frames[0].document.all('q'))"},
+    {"js": "R(frames[0].Function.prototype.call.call(document.all, null, 'a'))"},
+    {"js": "R(Function.prototype.call.call(frames[0].document.all, null, 'q'))"},
+    {"js": "Object.prototype.toString.call(frames[0].document.all)"},
+    {"js": "frames[0].Object.prototype.toString.call(document.all)"},
+    {"js": "(() => { const fd = frames[0].document; const e = document.createElement('i'); e.id = 'moved'; fd.body.appendChild(e); return [R(fd.all.moved), R(document.all.moved), fd.all.length].join('|'); })()"},
+    {"js": "(() => { const x = document.all; const f = document.getElementById('fr'); f.remove(); return [typeof x, x === document.all, x.length, R(x.fr)].join('|'); })()"}
+   ]
+  }
+ ]
+}

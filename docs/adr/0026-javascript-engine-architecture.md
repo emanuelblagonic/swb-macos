@@ -3612,8 +3612,10 @@ where the first plan did not work:
   - `Heap::host_slot` looks through a `WindowProxy`, so `host_object`,
     `implements`, `host_data_of` and all Web IDL brand checks unwrap it at one
     place. A proxy without a target has no slot: `Illegal invocation`.
-  - The host slot holds the realm of a host object (11 bits next to the 20 bits
-    of the class number; `host_object_realm`, Web IDL "relevant realm"), and
+  - The host slot holds the realm of a host object (11 bits next to the 19 bits
+    of the class number, since M20 step 6c; the 20th bit of the old class
+    number is the `[[IsHTMLDDA]]` slot, ADR 0028 "`document.all` notes";
+    `host_object_realm`, Web IDL "relevant realm"), and
     `new_host_object_with_proto` takes it.
   - A native runs in its own realm: with more than one realm in the runtime,
     `run_native` compares the function's realm with the running one, and a

@@ -5837,6 +5837,103 @@ with `--js` and the media build; `out/m16-s2d/`):
   page's list (no request, `connect_error` `timeout`: the documented effect of the missing
   `WebSocket`; this test changes when swb gets one).
 
+### `document.all` notes (M20 step 6c)
+
+The YouTube watch page's template sanitizer (Polymer-resin) compares values with
+`document.all`. Without it `undefined === document.all` was true, so every binding that
+became `undefined` got the placeholder string `"zClosurez"`, and the share dialog's header
+stayed hidden (step 6b). `document.all` needs the `[[IsHTMLDDA]]` internal slot (ECMA-262
+Annex B.3.6: `typeof` gives `"undefined"`, `ToBoolean` gives `false`, `== null` and
+`== undefined` give `true`, and the object has a `[[Call]]`) and `HTMLAllCollection` (HTML
+"The HTMLAllCollection interface"). Chromium 148 measured with `tools/probes/document-all.json`
+(317 queries, three equal runs) and `document-all-frames.json`.
+
+- **The slot is a bit of the host slot.** `HostSlot::tag` had 20 bits of class number, 11 of
+  realm number and the bit for generic data. The class number has 19 bits now (524,288
+  classes; the browser has about 600) and bit 19 is the slot (`HostSlot::is_html_dda`); the
+  realm number keeps its 11 bits (2,048 realms, as ADR 0026 says; the budget is 256, ADR 0031
+  section 11). `ObjectKind` stays 16 bytes. The class decides: `ClassSpec::html_dda(call)` gives the class
+  a native `[[Call]]` (it finds the object in `call.callee()`), and `new_host_object` sets the
+  bit in each object of the class. A class with hooks (the collection) and a class without
+  (test262's `$262.IsHTMLDDA`) both work; the inline caches treat the objects as before
+  (`HostExotic` is never stored; a `Host` object is an ordinary object to them, and the
+  slot changes no property).
+- **The check costs nothing until such an object exists.** The heap has a flag, `html_dda`,
+  that stays set once the heap made an object with the slot (`new_host_object_with_slot`).
+  `quick_truthiness` in the interpreter takes the flag as an argument: with the flag clear an
+  object is true without a look at it (one load and one test of a field of the heap); with it
+  set the object goes to `to_boolean`, which reads its kind. A page that never reads
+  `document.all` never pays; a page that does pays one read of the object per truth test of
+  an object. The alternatives that were rejected: a new `ObjectKind` (the kind is the
+  exotic-or-not axis; a second axis doubles the match arms of the heap's walks), and a list of
+  handles in the heap (a scan per test, and a list that grows with the documents).
+- **Where the slot counts.** `to_boolean` (so the conditions `if`, `while`, `for`, `do`, `?:`,
+  `!`, `&&`, `||` through `JumpIfTrue`, `JumpIfFalse` and `Not`, `Boolean()`, `filter(Boolean)`,
+  the `with` statement's `@@unscopables` and every built-in that converts), `typeof_value` (so
+  `typeof x` and `typeof name`), `loosely_equal` (steps 5 and 6: `==` and `!=` through `Eq` and
+  `Ne`), `is_callable_kind` (`IsCallable`: the call, `Reflect.apply`, `Function.prototype.call`,
+  `bind`, a callback argument, a `Proxy` of the object, `JSON.stringify` skipping it),
+  `invoke` and the loop of tail calls (the `[[Call]]`; `new` and `Reflect.construct` fail
+  as for any non-constructor), `Object.prototype.toString` (builtinTag `"Function"`) and
+  `Function.prototype.toString` (V8's native function text). Not affected, as the
+  specification says: `===`, `Object.is`, `SameValueZero`, `??`, `?.`, the default values of
+  parameters, destructuring and `GetMethod` (they test for `undefined` and `null` by value),
+  `switch` (it uses `===`), and `JumpIfNullish` and its siblings. The compiler folds no
+  `== null` or `typeof x === "..."` into those instructions (`==` is always `Eq`).
+- **test262.** `$262.IsHTMLDDA` (`shell.rs`: a host class with the slot; called with no
+  argument or with `""` it returns `null`) replaces the entry of `HOST_USES`, and the subset
+  has the feature `IsHTMLDDA` and the directories of its tests (35 tests pass: 6 in
+  `test/annexB/built-ins/String` that were skipped, 29 in the new directories under
+  `test/annexB`); no other count changed. `crates/js/tests/html_dda.rs` runs each operator
+  in a function that ran 3,000 times with plain objects first (so a fast path or cache has
+  seen only those) and then gets the object with the slot, with and without the GC stress
+  mode, with a plain host object and with one that has hooks.
+- **`HTMLAllCollection` is an IDL interface with one extended attribute.**
+  `crates/web/idl/html.idl` has `interface HTMLAllCollection` and `Document.all`
+  (`[SameObject]`; Chromium has a plain accessor on `Document.prototype`, not the standard's
+  `[LegacyUnforgeable]` own property; measured). The generator knows `[SwbHtmlDda]`: the
+  class is registered with `ClassSpec::html_dda(html_dda_call::<H>)` and the trait has
+  `html_dda_call(cx, this, name_or_index: Option<String>)`; the glue
+  (`bindings/legacy.rs` `html_dda_call`) takes the collection from the callee, converts the
+  first argument with `ToString` (a failure has no prefix, as Chromium's) and runs in the
+  collection's document. The indexed getter has no name, so the prototype has `length`, `item`
+  and `namedItem` in Chromium's order. Everything else is hand-written in `dom/lists.rs`.
+- **The collection is a list of `ListKind::Document(DocCollection::All)`.** It lists every
+  element of the document in tree order and shares the cache (built lazily, once per DOM
+  generation), the registry of stale caches and the name index of the other live
+  collections, so a loop over `all[i]` and `all[name]` is linear. The supported names are
+  the `id` of each element and the `name` of each "all"-named element (`a`, `button`, `embed`,
+  `form`, `frame`, `frameset`, `iframe`, `img`, `input`, `map`, `meta`, `object`, `select`,
+  `textarea`; the standard also lists `applet`, which Chromium does not count: measured with
+  `createElement`). "Get the "all"-named element(s)": the empty name finds nothing, one
+  element is returned as it is, several make a live `HTMLCollection` of the elements with
+  that `id` and the "all"-named ones with that `name` (`ListKind::AllNamed`), which starts
+  with the nodes of the lookup as its cache, so that a loop of lookups does not walk the
+  document once for each (the first version walked it: 100,000 lookups of a document of
+  100,000 elements would not end). `item(nameOrIndex)` and the call: an array index (the
+  canonical decimal text below 2^32 - 1) names the item, any other text a name; no argument
+  is `null`; `undefined` is no argument for `item` (the IDL's `optional`) and the text
+  `"undefined"` in a call (both give `null` in the measured page, which has no element of
+  that name).
+- **Departures from Chromium** (rows in `crates/web/tests/document_all.rs`): V8 lists a name
+  that is also an index (the element with `id=7`) twice in `Object.getOwnPropertyNames`,
+  `Reflect.ownKeys` and `Object.entries`, and swb lists it once (a key list has no
+  duplicates); Chromium returns the same `HTMLCollection` for the same name while it lives
+  (`all.nm === all.nm`), swb makes a new one (as for `getElementsByTagName`, `collections-01`
+  of `tests/dom_query.rs`). Not measured in Chromium and not implemented: XML documents have no
+  `all` (swb has none), and the named properties of `Document` (`document.nm`).
+- **Tests and data.** `crates/web/tests/document_all.rs` runs the 297 queries of
+  `tools/probes/document-all.json` (`typeof`, truthiness, `==`, `===`, `??`, `?.`, the
+  descriptor and prototype chain, `Object.prototype.toString`, indexed reads and `item`,
+  named reads, `namedItem`, the call forms, `new`, `Proxy`, liveness, which elements are
+  "all"-named, `createHTMLDocument` and `DOMParser`) with and without the GC stress mode,
+  and a loop over 100,000 elements, a name shared by 1,000 elements and the identity of the
+  collection. `crates/engine/tests/frames/document_all.rs` runs the 20 queries of
+  `document-all-frames.json` (`tests/data/document-all-frames.json`: a frame's collection,
+  its realm, calls with another realm's `this`, an element moved into a frame, a frame that
+  leaves the tree). `crates/automation/tests/youtube_watch.rs` lost the "share open"
+  departure. The hostile cases are in `tools/swbtools/hostile_cases/document_all.py`.
+
 ## Consequences
 
 - The engine gets the structure that scripts need: a resumable parser,

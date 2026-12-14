@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-14: M20 step 6c, `document.all`
+
+- The owner chose step 6c. swb-js has the `[[IsHTMLDDA]]` slot of
+  Annex B.3.6: such an object is false in a truth test, `typeof` gives
+  `"undefined"`, it is loosely equal to `null` and `undefined`, and it
+  can be called. swb-web has `HTMLAllCollection` and `document.all`.
+- The YouTube share dialog's header shows now, and the interaction test
+  lost its "share open" departure. test262: the 35 `IsHTMLDDA` tests
+  pass. 317 probe queries match Chromium 148 except two listed
+  departures.
+- The slot is one bit of the host slot's tag, and a sticky flag of the
+  heap keeps the check out of the interpreter's truth test until the
+  first such object exists. `jsbench` does not change; on a page that
+  read `document.all`, a loop of only truth tests of objects is 15 %
+  slower.
+- Learned: a benchmark row can move 5 to 12 % in every run with equal
+  instruction counts under callgrind. The cause was the code layout of
+  the relinked binary: a build that ignored the new flag showed the
+  same rows. Compare instruction counts before blaming a change.
+- Next: step 7, the page in the GUI.
+
 ## 2026-12-11: M20 step 6b, the interactions of the YouTube page
 
 - The "..." menu, the share dialog, the search suggestions, the guide

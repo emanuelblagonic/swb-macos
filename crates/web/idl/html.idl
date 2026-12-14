@@ -228,6 +228,26 @@ partial interface Document {
   [SameObject] readonly attribute HTMLCollection scripts;
   [SameObject] readonly attribute HTMLCollection anchors;
   [SameObject] readonly attribute HTMLCollection applets;
+
+  // `document.all` (HTML "Obsolete features"; M20 step 6c, ADR 0028
+  // "`document.all` notes"). The standard marks it [LegacyUnforgeable];
+  // Chromium has a plain accessor on `Document.prototype` (measured in
+  // `tools/probes/document-all.json`), and so has swb.
+  [SameObject] readonly attribute HTMLAllCollection all;
+};
+
+// HTML "The HTMLAllCollection interface". The objects have an
+// [[IsHTMLDDA]] internal slot and a custom [[Call]] (`[SwbHtmlDda]`,
+// swb's: the generator registers the class with `ClassSpec::html_dda` and
+// the trait has `html_dda_call`; the standard's `legacycaller` is the
+// same as `item`). The indexed getter has no name, so that the prototype
+// has `length`, `item` and `namedItem` in Chromium's order.
+[Exposed=Window, LegacyUnenumerableNamedProperties, SwbHtmlDda]
+interface HTMLAllCollection {
+  readonly attribute unsigned long length;
+  getter Element (unsigned long index);
+  (HTMLCollection or Element)? item(optional DOMString nameOrIndex);
+  getter (HTMLCollection or Element)? namedItem(DOMString name);
 };
 
 // The interface of the elements of a document in the HTML namespace

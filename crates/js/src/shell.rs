@@ -11,8 +11,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use swb_js::{
-    HeapConfig, NativeCall, NativeReturn, Runtime, RuntimeConfig, ScriptError, Termination,
-    TimeZone, Value, VmError, VmResult,
+    ClassSpec, HeapConfig, HostData, NativeCall, NativeReturn, Runtime, RuntimeConfig, ScriptError,
+    Termination, TimeZone, Value, VmError, VmResult,
 };
 use swb_js_syntax::LineIndex;
 use swb_js_text::String16;
@@ -107,7 +107,50 @@ pub(crate) fn new_runtime(options: &Options, out: Output) -> Result<Runtime, Scr
     // `$262.global`: the global object. (`createRealm` and `agent` do not
     // exist.)
     rt.eval("$262.global = this;")?;
+    define_html_dda(&mut rt)?;
     Ok(rt)
+}
+
+/// `$262.IsHTMLDDA`: an object with `[[IsHTMLDDA]]` (ECMA-262 Annex B.3.6),
+/// as test262's INTERPRETING.md describes it.
+fn define_html_dda(rt: &mut Runtime) -> Result<(), ScriptError> {
+    let failed = |error: VmError| ScriptError::Uncaught {
+        name: "Error".to_owned(),
+        message: format!("$262.IsHTMLDDA: {error:?}"),
+        offset: None,
+    };
+    let class = rt
+        .define_class(ClassSpec::new("IsHTMLDDA").html_dda(html_dda_call))
+        .map_err(failed)?;
+    let (Value::Object(host), Value::Object(proto)) =
+        (rt.eval("$262")?, rt.eval("Object.prototype")?)
+    else {
+        return Err(failed(VmError::invariant("$262 or Object.prototype")));
+    };
+    // No collection runs between the creation and the definition.
+    let object = rt
+        .new_host_object_with_proto(0, Some(proto), class, HostData::Word(0))
+        .map_err(failed)?;
+    let key = rt.key_from_str("IsHTMLDDA").map_err(failed)?;
+    rt.create_data_property(host, key, Value::Object(object))
+        .map_err(failed)
+}
+
+/// The `[[Call]]` of `$262.IsHTMLDDA`: `null` for no argument or for `""`
+/// (the only calls that the tests make), otherwise `undefined`.
+fn html_dda_call(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let empty = match call.argc() {
+        0 => true,
+        _ => match rt.arg(call, 0) {
+            Value::String(_) => rt.to_rust_string(rt.arg(call, 0))?.is_empty(),
+            _ => false,
+        },
+    };
+    Ok(NativeReturn::Value(if empty {
+        Value::Null
+    } else {
+        Value::Undefined
+    }))
 }
 
 /// `print(...)`: `ToString` of each argument, joined by spaces.

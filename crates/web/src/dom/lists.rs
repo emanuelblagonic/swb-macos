@@ -59,6 +59,9 @@ pub(crate) enum DocCollection {
     Anchors,
     /// `document.applets`: always empty.
     Applets,
+    /// `document.all`: every element, an `HTMLAllCollection` (the only
+    /// collection of this class: HTML "The `HTMLAllCollection` interface").
+    All,
 }
 
 /// What a list lists.
@@ -103,6 +106,11 @@ pub(crate) enum ListKind {
     /// The controls of a form (the root) with this `id` or `name`: a
     /// `RadioNodeList`.
     ControlsNamed(String),
+    /// The elements of `document.all` with this `id`, and the "all"-named
+    /// elements with this `name`: the `HTMLCollection` that `document.all`'s
+    /// `namedItem` returns when several elements match (HTML "get the
+    /// "all"-named element(s)").
+    AllNamed(String),
 }
 
 impl ListKind {
@@ -122,6 +130,7 @@ impl ListKind {
     fn class(&self) -> swb_js::ClassId {
         match self {
             ListKind::ControlsNamed(_) => g::RADIO_NODE_LIST,
+            ListKind::Document(DocCollection::All) => g::HTML_ALL_COLLECTION,
             ListKind::Element(ElementList::FormControls) => g::HTML_FORM_CONTROLS_COLLECTION,
             ListKind::Element(ElementList::SelectOptions) => g::HTML_OPTIONS_COLLECTION,
             kind if kind.is_node_list() => g::NODE_LIST,
@@ -346,6 +355,9 @@ fn element_matches(e: &ElementData, kind: &ListKind) -> bool {
         ListKind::Name(name) => e.is_html() && e.attr("name") == Some(name.as_str()),
         ListKind::Document(which) => document_collection_has(e, *which),
         ListKind::WindowName(name) => e.id() == Some(name.as_str()) || named_by_window(e, name),
+        ListKind::AllNamed(name) => {
+            e.id() == Some(name.as_str()) || (is_all_named(e) && e.attr("name") == Some(name))
+        }
         ListKind::ChildNodes
         | ListKind::Children
         | ListKind::Static
@@ -354,8 +366,36 @@ fn element_matches(e: &ElementData, kind: &ListKind) -> bool {
     }
 }
 
+/// True for an "all"-named element (HTML "The `HTMLAllCollection` interface"):
+/// an HTML `a`, `button`, `embed`, `form`, `frame`, `frameset`, `iframe`,
+/// `img`, `input`, `map`, `meta`, `object`, `select` or `textarea`. (The
+/// standard also lists `applet`; Chromium has no such element and does not
+/// count it, as measured in `tools/probes/document-all.json`.)
+fn is_all_named(e: &ElementData) -> bool {
+    e.is_html()
+        && matches!(
+            &**e.local_name(),
+            "a" | "button"
+                | "embed"
+                | "form"
+                | "frame"
+                | "frameset"
+                | "iframe"
+                | "img"
+                | "input"
+                | "map"
+                | "meta"
+                | "object"
+                | "select"
+                | "textarea"
+        )
+}
+
 /// True if the element is in the document collection.
 fn document_collection_has(e: &ElementData, which: DocCollection) -> bool {
+    if which == DocCollection::All {
+        return true;
+    }
     if !e.is_html() {
         return false;
     }
@@ -369,7 +409,7 @@ fn document_collection_has(e: &ElementData, which: DocCollection) -> bool {
         DocCollection::Forms => *local == local_name!("form"),
         DocCollection::Scripts => *local == local_name!("script"),
         DocCollection::Anchors => *local == local_name!("a") && e.has_attr("name"),
-        DocCollection::Applets => false,
+        DocCollection::Applets | DocCollection::All => false,
     }
 }
 
@@ -612,7 +652,10 @@ fn ensure_names(cx: &mut Cx<'_>, data: Gc<Generic>) -> b::Result<()> {
     };
     {
         let dom = dom(cx.rt)?;
-        let built = list_of(cx.rt, data)?
+        let list = list_of(cx.rt, data)?;
+        // `document.all` counts the `name` of the "all"-named elements only.
+        let all = list.kind == ListKind::Document(DocCollection::All);
+        let built = list
             .built
             .as_ref()
             .ok_or_else(|| Exception::type_error("the list has no cache"))?;
@@ -621,7 +664,12 @@ fn ensure_names(cx: &mut Cx<'_>, data: Gc<Generic>) -> b::Result<()> {
                 continue;
             };
             let id = e.id();
-            let name = if e.name.ns == ns!(html) {
+            let has_name = if all {
+                is_all_named(e)
+            } else {
+                e.name.ns == ns!(html)
+            };
+            let name = if has_name {
                 e.attr("name").filter(|n| !n.is_empty())
             } else {
                 None
@@ -916,24 +964,165 @@ impl g::html_collection::HTMLCollectionImpl for WebState {
     }
 
     fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
-        let data = handle(this)?;
-        ensure_names(cx, data)?;
-        Ok(list_of(cx.rt, data)?
-            .built
-            .as_ref()
-            .and_then(|b| b.names.as_ref())
-            .map(|n| n.list.clone())
-            .unwrap_or_default())
+        supported_names(cx, this)
     }
 
     fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
-        let data = handle(this)?;
-        ensure_names(cx, data)?;
-        Ok(list_of(cx.rt, data)?
-            .built
-            .as_ref()
-            .and_then(|b| b.names.as_ref())
-            .is_some_and(|n| n.set.contains(name)))
+        is_supported_name(cx, this, name)
+    }
+}
+
+/// The supported property names of a collection (see [`ensure_names`]).
+fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
+    let data = handle(this)?;
+    ensure_names(cx, data)?;
+    Ok(list_of(cx.rt, data)?
+        .built
+        .as_ref()
+        .and_then(|b| b.names.as_ref())
+        .map(|n| n.list.clone())
+        .unwrap_or_default())
+}
+
+/// Whether `name` is a supported property name of a collection.
+fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
+    let data = handle(this)?;
+    ensure_names(cx, data)?;
+    Ok(list_of(cx.rt, data)?
+        .built
+        .as_ref()
+        .and_then(|b| b.names.as_ref())
+        .is_some_and(|n| n.set.contains(name)))
+}
+
+/// The result of `item` and `namedItem` of `document.all`.
+type AllResult = Option<g::types::HTMLCollectionOrElement>;
+
+/// The array index that a property name stands for (ECMA-262 §6.1.7: the
+/// canonical decimal form of an integer below 2^32 - 1).
+fn array_index(text: &str) -> Option<u32> {
+    if text.is_empty()
+        || text.len() > 10
+        || (text.len() > 1 && text.starts_with('0'))
+        || !text.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let index = u32::try_from(text.parse::<u64>().ok()?).ok()?;
+    (index != u32::MAX).then_some(index)
+}
+
+/// "Get the "all"-named element(s)" of an `HTMLAllCollection` (HTML "The
+/// `HTMLAllCollection` interface"): `None` for the empty name and for no
+/// match, the element for exactly one, else a live `HTMLCollection` of the
+/// elements with this `id`, and the "all"-named ones with this `name`.
+fn all_named(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<AllResult> {
+    use g::types::HTMLCollectionOrElement as Union;
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let nodes = named_nodes(cx, this, name)?;
+    Ok(match nodes.as_slice() {
+        [] => None,
+        [one] => Some(Union::Element(*one)),
+        _ => Some(Union::HTMLCollection(new_all_named(cx, this, name, nodes)?)),
+    })
+}
+
+/// A live `HTMLCollection` of the elements that `document.all` names `name`,
+/// with `nodes` as its cache for the current DOM generation (the lookup found
+/// them: a list that walks the tree for its first read would make a loop of
+/// lookups quadratic).
+fn new_all_named(
+    cx: &mut Cx<'_>,
+    all: Platform,
+    name: &str,
+    nodes: Vec<NodeId>,
+) -> b::Result<Platform> {
+    let root = root_of(cx.rt, all)?;
+    let generation = dom(cx.rt)?.generation();
+    let realm = cx.realm();
+    let document = crate::state::document_key(cx.rt)?;
+    let data = cx.rt.alloc_host_data(ListData {
+        kind: ListKind::AllNamed(name.to_owned()),
+        document,
+        root,
+        built: Some(Built {
+            generation,
+            nodes,
+            visited: None,
+            complete: true,
+            names: None,
+        }),
+    })?;
+    let object = cx.rt.new_host_object(realm, g::HTML_COLLECTION, data)?;
+    Ok(Platform { object, data })
+}
+
+/// "Get the "all"-indexed or named element(s)": an array index names the
+/// item at that index, any other string a name.
+fn all_indexed_or_named(cx: &mut Cx<'_>, this: Platform, text: &str) -> b::Result<AllResult> {
+    if let Some(index) = array_index(text) {
+        return Ok(list_item(cx, this, index)?.map(g::types::HTMLCollectionOrElement::Element));
+    }
+    all_named(cx, this, text)
+}
+
+impl g::html_all_collection::HTMLAllCollectionImpl for WebState {
+    fn length(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
+        list_len(cx, this)
+    }
+
+    fn item(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        name_or_index: Option<String>,
+    ) -> b::Result<AllResult> {
+        match name_or_index {
+            None => Ok(None),
+            Some(text) => all_indexed_or_named(cx, this, &text),
+        }
+    }
+
+    fn named_item(cx: &mut Cx<'_>, this: Platform, name: String) -> b::Result<AllResult> {
+        all_named(cx, this, &name)
+    }
+
+    fn index_count(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
+        list_len(cx, this)
+    }
+
+    fn has_index(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<bool> {
+        list_has(cx, this, index)
+    }
+
+    fn indexed_getter(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<NodeId> {
+        list_item(cx, this, index)?
+            .ok_or_else(|| Exception::type_error("the index is not a supported property index"))
+    }
+
+    fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
+        supported_names(cx, this)
+    }
+
+    fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
+        is_supported_name(cx, this, name)
+    }
+
+    /// The custom `[[Call]]`: the result of `item`, `null` without
+    /// arguments.
+    fn html_dda_call(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        name_or_index: Option<String>,
+    ) -> b::Result<swb_js::Value> {
+        let result =
+            <Self as g::html_all_collection::HTMLAllCollectionImpl>::item(cx, this, name_or_index)?;
+        let realm = cx.realm();
+        Ok(match result {
+            Some(value) => value.to_js::<WebState>(cx.rt, realm)?,
+            None => swb_js::Value::Null,
+        })
     }
 }
 

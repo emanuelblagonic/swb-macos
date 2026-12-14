@@ -24,15 +24,15 @@ use std::rc::Rc;
 
 use crate::bytecode::{CodeKind, FunctionCode, ThisMode};
 use crate::heap::{Gc, Generic};
-use crate::object::{GetResult, Object, ObjectKind};
+use crate::object::{GetResult, HostSlot, Object, ObjectKind};
 use crate::runtime::Runtime;
 use crate::string::PropertyKey;
 use crate::value::Value;
 use crate::vm::function::{is_callable_kind, is_constructor_kind};
 use crate::vm::generator::GeneratorKind;
 use crate::vm::{
-    Closure, Frame, Intrinsic, NativeCall, NativeReturn, REENTRY_WEIGHT, ReturnTo, STACK_OVERFLOW,
-    VmError, VmResult,
+    Closure, Frame, Intrinsic, NativeCall, NativeFn, NativeReturn, REENTRY_WEIGHT, ReturnTo,
+    STACK_OVERFLOW, VmError, VmResult,
 };
 
 /// The outcome of starting a call.
@@ -169,8 +169,41 @@ impl Runtime {
                 self.invoke_tail_calls(site, call)
             }
             ObjectKind::Proxy(_) => self.invoke_proxy_step(function, site),
+            ObjectKind::Host(slot) | ObjectKind::HostExotic(slot) if slot.is_html_dda() => {
+                let slot = *slot;
+                self.invoke_html_dda(function, slot, site)
+            }
             _ => Ok(Step::NotCallable),
         }
+    }
+
+    /// [`Runtime::invoke`] of an object with `[[IsHTMLDDA]]` (Annex B.3.6),
+    /// out of line: the call of a native in `invoke` stays one inlined site.
+    #[cold]
+    #[inline(never)]
+    fn invoke_html_dda(
+        &mut self,
+        function: Gc<Object>,
+        slot: HostSlot,
+        site: CallSite,
+    ) -> VmResult<Step> {
+        let (func, realm) = self.html_dda_call(slot)?;
+        match self.run_native(function, func, realm, site)? {
+            NativeReturn::Value(value) => Ok(Step::Value(native_value(value)?)),
+            other => self.native_request(other, site),
+        }
+    }
+
+    /// The `[[Call]]` of an object with `[[IsHTMLDDA]]` (Annex B.3.6): the
+    /// native function of its class and the object's realm.
+    fn html_dda_call(&self, slot: HostSlot) -> VmResult<(NativeFn, u32)> {
+        let func = self
+            .vm
+            .host
+            .class(slot.class())?
+            .html_dda
+            .ok_or(VmError::invariant("an [[IsHTMLDDA]] object without a call"))?;
+        Ok((func, slot.realm()))
     }
 
     /// [`Runtime::invoke`] of a proxy (out of line: the arm of the common
@@ -299,16 +332,8 @@ impl Runtime {
                 )));
             };
             let record = self.heap.object(function)?;
-            let callable = match &record.kind {
-                ObjectKind::Function(_)
-                | ObjectKind::Native(_)
-                | ObjectKind::Bound(_)
-                | ObjectKind::Proxy(_) => {
-                    is_callable_kind(&record.kind)
-                        && (!site.construct || is_constructor_kind(&record.kind))
-                }
-                _ => false,
-            };
+            let callable = is_callable_kind(&record.kind)
+                && (!site.construct || is_constructor_kind(&record.kind));
             if !callable {
                 let (callee, what) = not_callable();
                 return Err(VmError::type_error(format!(
@@ -351,6 +376,10 @@ impl Runtime {
                 ObjectKind::Bound(_) => {
                     call = self.invoke_bound(function, site)?;
                     continue;
+                }
+                ObjectKind::Host(slot) | ObjectKind::HostExotic(slot) => {
+                    let slot = *slot;
+                    self.invoke_html_dda(function, slot, site)?
                 }
                 ObjectKind::Proxy(_) => match self.tail_proxy(function, site, call.callee)? {
                     Ok(step) => step,
@@ -676,7 +705,7 @@ impl Runtime {
     fn call_native(
         &mut self,
         function: Gc<Object>,
-        func: crate::vm::NativeFn,
+        func: NativeFn,
         realm: u32,
         site: CallSite,
     ) -> VmResult<Step> {
@@ -727,7 +756,7 @@ impl Runtime {
     fn run_native(
         &mut self,
         function: Gc<Object>,
-        func: crate::vm::NativeFn,
+        func: NativeFn,
         realm: u32,
         site: CallSite,
     ) -> VmResult<NativeReturn> {
@@ -746,7 +775,7 @@ impl Runtime {
     fn run_native_of_other_realm(
         &mut self,
         function: Gc<Object>,
-        func: crate::vm::NativeFn,
+        func: NativeFn,
         realm: u32,
         site: CallSite,
     ) -> VmResult<NativeReturn> {
@@ -787,7 +816,7 @@ impl Runtime {
     fn run_native_here(
         &mut self,
         function: Gc<Object>,
-        func: crate::vm::NativeFn,
+        func: NativeFn,
         realm: u32,
         site: CallSite,
     ) -> VmResult<NativeReturn> {

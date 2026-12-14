@@ -17,8 +17,8 @@
 //! functions.
 
 use swb_js::{
-    ClassId, Gc, Object, Property, PropertyDescriptor, PropertyKey, Refusal, Runtime, SetAnswer,
-    Value, VmError, VmResult,
+    ClassId, Gc, NativeCall, NativeReturn, Object, Property, PropertyDescriptor, PropertyKey,
+    Refusal, Runtime, SetAnswer, Value, VmError, VmResult,
 };
 
 use super::exception::{Exception, throw_with_prefix};
@@ -287,6 +287,44 @@ fn delete_here(
         ));
     }
     Ok(None)
+}
+
+/// The custom `[[Call]]` of an object with `[SwbHtmlDda]` (HTML "The
+/// `HTMLAllCollection` interface"; its step that throws a `TypeError` for
+/// `new` is the engine's: the object is no constructor): the first
+/// argument as a `DOMString`, `None` without arguments, and the answer of
+/// `body`. `this` of the call is ignored; the object is the callee. A
+/// conversion failure has no prefix (Chromium's measured message: "Cannot
+/// convert a Symbol value to a string").
+pub fn html_dda_call(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    (class, dom_exception): (ClassId, ClassId),
+    body: impl FnOnce(&mut super::Cx<'_>, Platform, Option<String>) -> Result<Value>,
+) -> VmResult<NativeReturn> {
+    let object = call.callee();
+    in_document(rt, object, |rt| {
+        let data = rt.host_data_of(object.into(), class)?;
+        let realm = if rt.host_flag() {
+            crate::state::doc_realm(rt)?
+        } else {
+            rt.running_realm()
+        };
+        let name = if call.argc() == 0 {
+            Ok(None)
+        } else {
+            let first = rt.arg(call, 0);
+            super::convert::dom_string(rt, first).map(Some)
+        };
+        let result = name.and_then(|name| {
+            let mut cx = super::Cx::without_call(rt, realm, class);
+            body(&mut cx, Platform { object, data }, name)
+        });
+        match result {
+            Ok(value) => Ok(NativeReturn::Value(value)),
+            Err(exception) => Err(throw_with_prefix(rt, realm, "", dom_exception, exception)),
+        }
+    })
 }
 
 /// `[[PreventExtensions]]` (§3.9.5): legacy platform objects stay

@@ -4108,7 +4108,7 @@ its fetcher (it has no resource timing entries for `fetch` and `XMLHttpRequest`)
 
 `DEPARTURES` in the test lists the parts that differ and why ("description close": the click on `#collapse`
 scrolls the page to 1504 px in Chromium and centers the button (2044 px) in swb, which puts the related list's
-continuation in view and loads it; "share open": swb has no `document.all`, see the roadmap).
+continuation in view and loads it). Until step 6c it also listed "share open" (no `document.all`).
 
 The test also checks that no request for the `guide`, the share panel, the suggestions or `next` lacks its
 entry, the console, and the heap through the groups and one minute without input (peak under the 90 % mark,
@@ -4270,6 +4270,31 @@ ADR 0046 (last two sections). Chromium 148 answers and tests:
   blocks, 10,000 sibling clamp boxes of 5 lines, a `text-overflow: ellipsis` line with 20,000 pieces after the
   cut, 1,000 lines and 1,000 boxes of a 300-character word, 20,000 paragraphs after the clamped line, and
   100,000 white-space-only nodes in a flex and a grid container.
+
+### `document.all` (M20 step 6c)
+
+ADR 0028 "`document.all` notes". Chromium 148 answers and tests:
+
+- `tools/probes/document-all.json` (297 queries in six cases: `types-01`, `index-01`, `names-01`,
+  `call-01`, `live-01`, `other-documents-01`) and `tools/probes/document-all-frames.json` (20 queries,
+  one case with an iframe). Three runs each, all equal. The values for the Rust tests:
+  `uv run --project tools swbtools probe --json tools/probes/document-all.json > chromium.json`,
+  then `uv run --project tools swbtools web-cases tools/probes/document-all.json chromium.json
+  crates/web/tests/document_all/cases.rs` and `just fmt`; for the frames file
+  `uv run --project tools swbtools probe --json --compact tools/probes/document-all-frames.json >
+  crates/engine/tests/data/document-all-frames.json`.
+- `crates/web/tests/document_all.rs`: every query with and without the GC stress mode, with the
+  departures in `SWB_VALUES` (the duplicate key of a name that is an index; the identity of the
+  collection that `namedItem` returns), and three checks of cost and identity.
+  `crates/engine/tests/frames/document_all.rs`: the frames file against the data file.
+- `crates/js/tests/html_dda.rs` (the operators and fast paths of the engine for objects with
+  `[[IsHTMLDDA]]`); `just test262` (the feature `IsHTMLDDA` and 23 directories in
+  `crates/js/test262/subset.txt`).
+- Hostile cases `tools/swbtools/hostile_cases/document_all.py` (six): loops over 100,000 elements
+  by index and by name, calls with strings of 10,000,000 characters, 1,000 elements that share an
+  id and 100,000 lookups, 100,000 elements that share an id, and a change-and-read loop that ends
+  at the time limit.
+- `crates/automation/tests/youtube_watch.rs` has no "share open" departure.
 
 ### Exit tests (M15 to M19)
 

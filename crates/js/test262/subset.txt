@@ -600,3 +600,32 @@ feature dynamic-import
 feature import.meta
 dir test/language/expressions/dynamic-import
 dir test/language/expressions/import.meta
+
+# Added in M20 step 6c (ADR 0028 "`document.all` notes"): `[[IsHTMLDDA]]`
+# (Annex B.3.6). The runner's `$262.IsHTMLDDA` is an object with the slot
+# (`shell.rs`); the tests of the slot are in these directories (the
+# directories hold few other tests, which run too).
+feature IsHTMLDDA
+dir test/annexB/built-ins/Array/from
+dir test/annexB/built-ins/Object/is
+dir test/annexB/built-ins/TypedArrayConstructors/from
+dir test/annexB/language/expressions/assignment/dstr
+dir test/annexB/language/expressions/coalesce
+dir test/annexB/language/expressions/conditional
+dir test/annexB/language/expressions/does-not-equals
+dir test/annexB/language/expressions/equals
+dir test/annexB/language/expressions/logical-and
+dir test/annexB/language/expressions/logical-assignment
+dir test/annexB/language/expressions/logical-not
+dir test/annexB/language/expressions/logical-or
+dir test/annexB/language/expressions/strict-does-not-equals
+dir test/annexB/language/expressions/strict-equals
+dir test/annexB/language/expressions/typeof
+dir test/annexB/language/expressions/yield
+dir test/annexB/language/statements/class/subclass
+dir test/annexB/language/statements/const/dstr
+dir test/annexB/language/statements/for-await-of
+dir test/annexB/language/statements/for-of
+dir test/annexB/language/statements/function
+dir test/annexB/language/statements/if
+dir test/annexB/language/statements/switch

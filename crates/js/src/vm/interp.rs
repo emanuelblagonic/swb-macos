@@ -1197,7 +1197,7 @@ impl Runtime {
                 }
                 Insn::Not { dst, src } => {
                     let value = get!(src);
-                    let truthy = match quick_truthiness(value) {
+                    let truthy = match quick_truthiness(value, self.heap.html_dda) {
                         Some(truthy) => truthy,
                         None => tri!(self.to_boolean(value)),
                     };
@@ -1241,7 +1241,7 @@ impl Runtime {
                 Insn::Jump { offset } => jump!(offset),
                 Insn::JumpIfTrue { cond, offset } => {
                     let value = get!(cond);
-                    let truthy = match quick_truthiness(value) {
+                    let truthy = match quick_truthiness(value, self.heap.html_dda) {
                         Some(truthy) => truthy,
                         None => tri!(self.to_boolean(value)),
                     };
@@ -1251,7 +1251,7 @@ impl Runtime {
                 }
                 Insn::JumpIfFalse { cond, offset } => {
                     let value = get!(cond);
-                    let truthy = match quick_truthiness(value) {
+                    let truthy = match quick_truthiness(value, self.heap.html_dda) {
                         Some(truthy) => truthy,
                         None => tri!(self.to_boolean(value)),
                     };
@@ -2220,14 +2220,17 @@ impl Runtime {
 
 /// `ToBoolean` (§7.1.2) of the values that need no heap read, inline in
 /// the loop of the conditions; `None` for strings, doubles, `BigInt`s and
-/// internal values (`Runtime::to_boolean`).
+/// internal values (`Runtime::to_boolean`). An object is true without a
+/// look at it while the heap has no object with `[[IsHTMLDDA]]`
+/// (`html_dda`, Annex B.3.6); then `None` sends it to `to_boolean`.
 #[inline]
-fn quick_truthiness(value: Value) -> Option<bool> {
+fn quick_truthiness(value: Value, html_dda: bool) -> Option<bool> {
     match value {
         Value::Bool(b) => Some(b),
         Value::Undefined | Value::Null => Some(false),
         Value::Int(i) => Some(i != 0),
-        Value::Object(_) | Value::Symbol(_) => Some(true),
+        Value::Object(_) => (!html_dda).then_some(true),
+        Value::Symbol(_) => Some(true),
         _ => None,
     }
 }

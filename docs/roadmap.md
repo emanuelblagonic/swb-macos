@@ -10645,7 +10645,8 @@ Steps (step 1 can change the later steps):
    - 6b: the other interactions against Chromium (the description, the
      "..." menu, the share dialog, the search suggestions, the guide
      menu, the preview on hover) and the heap through them.
-   - 6c (proposed after 6b, 2026-12-11; the owner decides): `document.all`
+   - 6c (proposed after 6b, 2026-12-11; the owner chose it on
+     2026-12-14): `document.all`
      with `[IsHTMLDDA]` and `HTMLAllCollection` (about 300 lines). The
      page's template sanitizer compares values with `document.all`, so
      without it every binding that becomes `undefined` gets a
@@ -11073,6 +11074,53 @@ with precise memory info, the value after `gc()`.
 - Review: no must-fix; the tests got shared helpers for the console
   check and the heap samples.
 
+#### Step 6c results (2026-12-14; ADR 0028 "`document.all` notes"; tests `crates/js/tests/html_dda.rs`, `crates/web/tests/document_all.rs`, `crates/engine/tests/frames/document_all.rs`; probes `tools/probes/document-all.json`, `document-all-frames.json`)
+
+- `document.all` works. swb-js: `[[IsHTMLDDA]]` (ECMA-262 Annex B.3.6)
+  is bit 19 of the host slot's tag (class numbers have 19 bits now);
+  `ClassSpec::html_dda` gives a host class the slot and a native
+  `[[Call]]`. `ToBoolean`, `typeof`, `IsLooselyEqual`, `IsCallable`,
+  the call path, `Object.prototype.toString` and
+  `Function.prototype.toString` check it. A sticky flag of the heap,
+  set at the first object with the slot, keeps the check out of the
+  interpreter's truth test until then. swb-web: `HTMLAllCollection` and
+  `Document.all` from the IDL (a generator attribute `[SwbHtmlDda]`),
+  live over the document's elements with the cache and the name index
+  of the other live collections.
+- test262: `$262.IsHTMLDDA` in the shell; the 35 `IsHTMLDDA` tests of
+  `test/annexB` pass. 41,842 to 41,877 pass, 107 fail (unchanged),
+  1,919 to 1,913 skipped.
+- Chromium 148: 317 queries in the two probe files (three equal runs).
+  swb matches all but two departures, listed in the test: V8 lists a
+  name that is also an index (`id=7`) twice in the own keys, and
+  Chromium returns the same `HTMLCollection` for the same name while it
+  lives.
+- The YouTube test lost the "share open" departure: the share dialog's
+  header shows, and its boxes and the focus equal Chromium's.
+  `compare --js youtube-watch` is unchanged (geometry 0.9843, pixels
+  0.9406: the first view has no dialog); the other JS fixtures do not
+  change.
+- Cost: `jsbench` geometric mean 1.003 against the base, within the
+  run-to-run spread (six rows 5 to 12 % slower with the same
+  instruction counts under callgrind: the layout of the relinked
+  binary). On a page that has read `document.all`, a loop of only
+  object truth tests, `typeof` and `== null` is 15 % slower.
+- 6 hostile cases (`document_all.py`): loops of indexed and named reads
+  over 100,000 elements, calls with strings of 10 million characters,
+  100,000 `namedItem` calls with duplicates; all within 1.1 s and
+  330 MiB (a loop that changes and reads ends at the time limit, as
+  expected). The whole set: 743 ok, 1 known failure
+  (`nest-div-100000`), 33 skipped. The snapshots of the JS-off targets
+  do not change.
+- Review: no must-fix, no should-fix. 145 more Chromium queries
+  (`JSON.stringify`, `structuredClone`, `instanceof`, logical
+  assignment, defaults, `switch`, loops, a hot function that gets the
+  object after the flag is set, callbacks of built-ins, `Proxy`,
+  `Reflect`, `bind`/`call`/`apply`, `with`, `new`, tail calls; liveness
+  after `id` and `name` changes, removal, adoption, `template` content)
+  equal Chromium except the gaps in the backlog. `just bindings`
+  regenerates the patch's generated files exactly.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11222,14 +11270,7 @@ Step 6a (the `POST` match, the comments):
 
 Step 6b (the interactions):
 
-- `document.all` (`[IsHTMLDDA]`, ECMA-262 Annex B.3.6; the HTML
-  Standard's `HTMLAllCollection`): missing, so Polymer-resin pages bind
-  a placeholder string where a value becomes `undefined`. swb-js needs
-  the slot in `ToBoolean`, `typeof`, loose equality, the interpreter's
-  fast paths and the call path; swb-web needs the collection. About 300
-  lines; test262's `$262.IsHTMLDDA` cases are on the skip list now. The
-  "share open" entry of the test's `DEPARTURES` goes away with it.
-  Proposed as step 6c.
+- `document.all` (`[IsHTMLDDA]`, `HTMLAllCollection`): done in step 6c.
 - The `click` step of `swb_automation` scrolls the element to the
   center; Playwright's click scrolls less (1504 px against swb's 2044 px
   for "description close"). The test skips the document height and the
@@ -11249,6 +11290,30 @@ Step 6b (the interactions):
   and 14 for an input); `<select>` is 28 px high, Chromium 26; buttons
   in vertical writing modes have the wrong size (vertical-lr, two
   lines: width 94.55 against 48).
+
+Step 6c (`document.all`):
+
+- The heap's `html_dda` flag stays set after the first object with the
+  slot: on such a page every truth test, `typeof` and `==` of an object
+  reads the object (+15 % in a loop of only these). A count of the live
+  objects with the slot would clear it again.
+- `HTMLAnchorElement`, `HTMLImageElement` and the other elements lack
+  the obsolete `name` attribute (`img.name = 'm'` makes an expando, so
+  `document.all.m` stays `undefined`); `Document` has no named
+  properties (`document.nm` for `img`, `form`, `embed`, `object`,
+  `iframe`).
+- Not copied from Chromium: an element with an empty `id` attribute
+  answers `document.all['']`; the same `HTMLCollection` for repeated
+  `namedItem` calls with one name (also for the other collections,
+  `collections-01`).
+- Each named lookup with N matches copies N node ids into a new
+  collection: with 100,000 elements that share an id, a lookup takes
+  0.3 ms, and 2,000 kept results reach the heap limit (the page stops;
+  no crash). A shared list (`Rc<[NodeId]>`) or Chromium's cache per name
+  would remove the copy.
+- `structuredClone` of a host object says "HTMLAllCollection object
+  could not be cloned."; Chromium says "#<HTMLAllCollection> could not
+  be cloned." (all host objects, not new).
 
 ## Backlog from M19
 

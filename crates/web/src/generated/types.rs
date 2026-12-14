@@ -6984,6 +6984,34 @@ impl FileOrUsvString {
     }
 }
 
+/// The union type `(Element or HTMLCollection)`.
+#[derive(Clone, Debug)]
+pub enum HTMLCollectionOrElement {
+    /// `HTMLCollection`.
+    HTMLCollection(b::Platform),
+    /// `Element`.
+    Element(b::NodeId),
+}
+
+impl HTMLCollectionOrElement {
+    /// Converts a JavaScript value (Web IDL §3.2.25).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<HTMLCollectionOrElement> {
+        if b::convert::is_platform_object(rt, value) {
+            if rt.implements(value, super::HTML_COLLECTION) { return Ok(HTMLCollectionOrElement::HTMLCollection(b::convert::platform(rt, value, super::HTML_COLLECTION, "HTMLCollection")?)); }
+            if rt.implements(value, super::ELEMENT) { return Ok(HTMLCollectionOrElement::Element(b::convert::node(rt, value, super::ELEMENT, "Element")?)); }
+        }
+        Err(b::Exception::NotOfType("(Element or HTMLCollection)".into()))
+    }
+
+    /// Converts to a JavaScript value.
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        match self {
+            HTMLCollectionOrElement::HTMLCollection(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+            HTMLCollectionOrElement::Element(x) => b::to_js::node::<H>(rt, realm, *x),
+        }
+    }
+}
+
 /// The union type `(HTMLElement or long)`.
 #[derive(Clone, Debug)]
 pub enum HTMLElementOrLong {

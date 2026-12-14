@@ -21,15 +21,28 @@ use crate::object::{Object, ObjectKind};
 /// The bit of [`HostSlot::tag`] that marks the data as generic data.
 const GENERIC_BIT: u32 = 1 << 31;
 
-/// The bits of [`HostSlot::tag`] below the realm: the class number
-/// (the registry has at most 2^20 classes, `host/mod.rs`).
-const CLASS_BITS: u32 = 20;
+/// The lowest bits of [`HostSlot::tag`]: the class number (the registry has
+/// at most 2^19 classes, `host/mod.rs`; the browser has about 600).
+const CLASS_BITS: u32 = 19;
 
 /// The mask of the class number in [`HostSlot::tag`].
 const CLASS_MASK: u32 = (1 << CLASS_BITS) - 1;
 
+/// The bit of [`HostSlot::tag`] above the class that marks the object as
+/// having the `[[IsHTMLDDA]]` internal slot (ECMA-262 Annex B.3.6, ADR 0028
+/// "`document.all` notes"): the class's `html_dda` flag, copied at creation.
+const DDA_BIT: u32 = 1 << CLASS_BITS;
+
+/// The position of the realm in [`HostSlot::tag`]: above the class and
+/// [`DDA_BIT`].
+const REALM_SHIFT: u32 = CLASS_BITS + 1;
+
+/// The mask of the realm in [`HostSlot::tag`], after the shift by
+/// [`REALM_SHIFT`].
+const REALM_MASK: u32 = (1 << 11) - 1;
+
 /// The most realms with host objects in a runtime (the bits of
-/// [`HostSlot::tag`] between the class and [`GENERIC_BIT`]). The browser's
+/// [`HostSlot::tag`] between [`DDA_BIT`] and [`GENERIC_BIT`]). The browser's
 /// budget is 256 realms (ADR 0031 section 11).
 pub(crate) const MAX_HOST_REALMS: u32 = 1 << 11;
 
@@ -49,24 +62,24 @@ pub enum HostData {
 /// `host_object` reads it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostSlot {
-    /// The class number, the realm above it, and [`GENERIC_BIT`] for
-    /// generic data.
+    /// The class number, the realm above it, [`DDA_BIT`] and
+    /// [`GENERIC_BIT`] for generic data.
     tag: u32,
     /// The word, or the index and the generation of the generic data.
     data: [u32; 2],
 }
 
 impl HostSlot {
-    /// The slot of an object of class `class` (below 2^20) in `realm`
+    /// The slot of an object of class `class` (below 2^19) in `realm`
     /// (below 2^11) with `data`.
     pub(crate) fn new(class: u32, realm: u32, data: HostData) -> Result<HostSlot> {
         if class > CLASS_MASK {
-            return Err(Error::invariant("a host class number of 2^20 or more"));
+            return Err(Error::invariant("a host class number of 2^19 or more"));
         }
         if realm >= MAX_HOST_REALMS {
             return Err(Error::invariant("a host object in a realm of 2^11 or more"));
         }
-        let tag = class | (realm << CLASS_BITS);
+        let tag = class | (realm << REALM_SHIFT);
         Ok(match data {
             HostData::Word(word) => HostSlot {
                 tag,
@@ -96,7 +109,21 @@ impl HostSlot {
     /// The realm of the object.
     #[inline]
     pub(crate) fn realm(self) -> u32 {
-        (self.tag & !GENERIC_BIT) >> CLASS_BITS
+        (self.tag >> REALM_SHIFT) & REALM_MASK
+    }
+
+    /// The slot with `[[IsHTMLDDA]]`.
+    pub(crate) fn with_html_dda(self) -> HostSlot {
+        HostSlot {
+            tag: self.tag | DDA_BIT,
+            data: self.data,
+        }
+    }
+
+    /// Whether the object has the `[[IsHTMLDDA]]` internal slot.
+    #[inline]
+    pub(crate) fn is_html_dda(self) -> bool {
+        self.tag & DDA_BIT != 0
     }
 
     /// The host data.
@@ -148,7 +175,20 @@ impl Heap {
         } else {
             ObjectKind::Host(slot)
         };
+        self.html_dda |= slot.is_html_dda();
         self.new_object_with_kind(proto, kind)
+    }
+
+    /// Whether `object` has `[[IsHTMLDDA]]` (Annex B.3.6). One test of the
+    /// heap's flag first: a heap without such an object never looks at the
+    /// kind.
+    #[inline]
+    pub(crate) fn is_html_dda(&self, object: Gc<Object>) -> bool {
+        self.html_dda
+            && matches!(
+                self.object(object).map(|o| &o.kind),
+                Ok(ObjectKind::Host(slot) | ObjectKind::HostExotic(slot)) if slot.is_html_dda()
+            )
     }
 
     /// Replaces the word of a host object whose data is a word.
@@ -221,6 +261,11 @@ mod tests {
         assert_eq!(generic.realm(), 2047);
         assert_eq!(generic.data(), HostData::Generic(handle));
         assert_eq!(generic.generic(), Some(handle));
+        assert!(!generic.is_html_dda());
+        let dda = generic.with_html_dda();
+        assert!(dda.is_html_dda());
+        assert_eq!((dda.class(), dda.realm()), (9, 2047));
+        assert_eq!(dda.data(), HostData::Generic(handle));
         assert!(HostSlot::new(CLASS_MASK + 1, 0, HostData::Word(0)).is_err());
         assert!(HostSlot::new(0, MAX_HOST_REALMS, HostData::Word(0)).is_err());
         assert_eq!(size_of::<HostSlot>(), 12);

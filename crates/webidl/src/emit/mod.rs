@@ -148,6 +148,13 @@ impl Gen<'_> {
             if self.model.legacy(iface).is_legacy() {
                 let _ = write!(spec, ".hooks({}::hooks::<H>())", snake(&iface.name));
             }
+            if iface.ext_attrs.has("SwbHtmlDda") {
+                let _ = write!(
+                    spec,
+                    ".html_dda({}::html_dda_call::<H>)",
+                    snake(&iface.name)
+                );
+            }
             let _ = writeln!(
                 out,
                 "    b::glue::define_class(rt, {spec}, {})?;",

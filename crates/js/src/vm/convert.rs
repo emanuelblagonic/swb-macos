@@ -373,7 +373,9 @@ impl Runtime {
             Value::Int(i) => i != 0,
             Value::Double(d) => !(d == 0.0 || d.is_nan()),
             Value::String(s) => !self.heap.string(s)?.is_empty(),
-            Value::Symbol(_) | Value::Object(_) => true,
+            Value::Symbol(_) => true,
+            // Annex B.3.6: an object with `[[IsHTMLDDA]]` is false.
+            Value::Object(object) => !self.heap.is_html_dda(object),
             Value::BigInt(b) => !self.heap.bigint(b)?.is_zero(),
             Value::Empty | Value::Cell(_) | Value::Lazy(_) => {
                 return Err(VmError::invariant("ToBoolean of an internal value"));
@@ -437,7 +439,10 @@ impl Runtime {
             Value::Symbol(_) => atoms.symbol,
             Value::BigInt(_) => atoms.bigint,
             Value::Object(object) => {
-                if is_callable_kind(&self.heap.object(object)?.kind) {
+                // Annex B.3.6: `[[IsHTMLDDA]]` before the callable test.
+                if self.heap.is_html_dda(object) {
+                    atoms.undefined
+                } else if is_callable_kind(&self.heap.object(object)?.kind) {
                     atoms.function
                 } else {
                     atoms.object
@@ -464,6 +469,12 @@ impl Runtime {
             match (a, b) {
                 (Value::Undefined | Value::Null, Value::Undefined | Value::Null) => {
                     return Ok(true);
+                }
+                // Steps 5 and 6: an object with `[[IsHTMLDDA]]` equals
+                // `undefined` and `null`.
+                (Value::Undefined | Value::Null, Value::Object(object))
+                | (Value::Object(object), Value::Undefined | Value::Null) => {
+                    return Ok(self.heap.is_html_dda(object));
                 }
                 (Value::Undefined | Value::Null, _) | (_, Value::Undefined | Value::Null) => {
                     return Ok(false);

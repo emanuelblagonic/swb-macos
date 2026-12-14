@@ -108,6 +108,14 @@ impl Gen<'_> {
                 self.rust_type(&it.value, "super::types::", true)
             );
         }
+        if iface.ext_attrs.has("SwbHtmlDda") {
+            claim("html_dda_call", &iface.place)?;
+            let _ = writeln!(
+                trait_items,
+                "    /// The custom `[[Call]]` of `{0}` objects (`[SwbHtmlDda]`, written by hand): the\n    /// first argument converted to a `DOMString`, `None` for a call without\n    /// arguments; the result is the JavaScript value.\n    fn html_dda_call(cx: &mut b::Cx<'_>, this: {this_ty}, name_or_index: Option<String>) -> b::Result<swb_js::Value>;\n",
+                iface.name
+            );
+        }
         Ok(())
     }
 
@@ -134,6 +142,15 @@ impl Gen<'_> {
             return;
         }
         let bound = "H: super::Bindings";
+        if iface.ext_attrs.has("SwbHtmlDda") {
+            let _ = writeln!(
+                glue,
+                "/// The `[[Call]]` and the `[[IsHTMLDDA]]` slot of `{0}` objects (`[SwbHtmlDda]`; ECMA-262\n/// Annex B.3.6): the native function of the class.\npub fn html_dda_call<{bound}>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::legacy::html_dda_call(rt, call, (super::{1}, super::DOM_EXCEPTION), <H as {2}Impl>::html_dda_call)\n}}\n",
+                iface.name,
+                constant(&iface.name),
+                iface.name
+            );
+        }
         let mut indexed = "None".to_owned();
         if let Some(getter) = legacy.indexed_getter {
             let _ = writeln!(

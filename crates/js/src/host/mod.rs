@@ -73,9 +73,9 @@ use crate::vm::{NativeCall, NativeFn, VmError, VmResult};
 /// `tools/probes/web-embedding.json`).
 pub(crate) const ILLEGAL_INVOCATION: &str = "Illegal invocation";
 
-/// The most host classes of a runtime (an object's slot has 20 bits for
+/// The most host classes of a runtime (an object's slot has 19 bits for
 /// the class number, `object/host.rs`).
-const MAX_CLASSES: usize = 1 << 20;
+const MAX_CLASSES: usize = 1 << 19;
 
 /// A host class of a runtime: its number in the registry, in the order of
 /// [`Runtime::define_class`] (the first class is 0), so that generated
@@ -120,6 +120,12 @@ pub struct ClassSpec {
     /// object"): the interface object is no constructor and has no
     /// `prototype` property.
     pub callback: bool,
+    /// The objects of the class have `[[IsHTMLDDA]]` (ECMA-262 Annex B.3.6)
+    /// and this `[[Call]]` (a native function that finds the object in
+    /// `call.callee()`): `typeof` gives `"undefined"`, `ToBoolean` gives
+    /// `false`, `== null` and `== undefined` give `true`. Subclasses do not
+    /// inherit it.
+    pub html_dda: Option<NativeFn>,
 }
 
 impl ClassSpec {
@@ -132,7 +138,16 @@ impl ClassSpec {
             constructor: None,
             length: 0,
             callback: false,
+            html_dda: None,
         }
+    }
+
+    /// As the class of objects with `[[IsHTMLDDA]]`, whose `[[Call]]` is
+    /// `call` (`document.all`, test262's `$262.IsHTMLDDA`).
+    #[must_use]
+    pub fn html_dda(mut self, call: NativeFn) -> ClassSpec {
+        self.html_dda = Some(call);
+        self
     }
 
     /// As the class of a callback interface: an interface object that is no
@@ -176,6 +191,8 @@ pub(crate) struct HostClass {
     pub(crate) constructor: Option<NativeFn>,
     pub(crate) length: u32,
     pub(crate) callback: bool,
+    /// The `[[Call]]` of the objects with `[[IsHTMLDDA]]`.
+    pub(crate) html_dda: Option<NativeFn>,
 }
 
 impl HostClass {
@@ -272,6 +289,7 @@ impl Runtime {
             constructor: spec.constructor,
             length: spec.length,
             callback: spec.callback,
+            html_dda: spec.html_dda,
         });
         Ok(id)
     }
@@ -319,8 +337,12 @@ impl Runtime {
         class: ClassId,
         data: HostData,
     ) -> VmResult<Gc<Object>> {
-        let exotic = self.vm.host.class(class.0)?.hooks.is_some();
-        let slot = HostSlot::new(class.0, realm, data)?;
+        let host_class = self.vm.host.class(class.0)?;
+        let (exotic, html_dda) = (host_class.hooks.is_some(), host_class.html_dda.is_some());
+        let mut slot = HostSlot::new(class.0, realm, data)?;
+        if html_dda {
+            slot = slot.with_html_dda();
+        }
         let object = self.heap.new_host_object_with_slot(proto, slot, exotic)?;
         Ok(self.keep(object))
     }

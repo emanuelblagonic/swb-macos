@@ -64,6 +64,7 @@ MODULES = (
     "avif",
     "animated",
     "line_clamp",
+    "document_all",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

@@ -295,6 +295,8 @@ fn builtin_tag(kind: &ObjectKind) -> &'static str {
         ObjectKind::Array { .. } => "Array",
         ObjectKind::Arguments => "Arguments",
         ObjectKind::Function(_) | ObjectKind::Native(_) | ObjectKind::Bound(_) => "Function",
+        // An object with `[[IsHTMLDDA]]` has a `[[Call]]` (Annex B.3.6).
+        ObjectKind::Host(slot) | ObjectKind::HostExotic(slot) if slot.is_html_dda() => "Function",
         ObjectKind::Error(_) => "Error",
         ObjectKind::BooleanWrapper(_) => "Boolean",
         ObjectKind::NumberWrapper(_) => "Number",
