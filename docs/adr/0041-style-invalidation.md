@@ -660,3 +660,37 @@ not invalidate the styles, which the full restyle of every hover hid
 before. The `use` bug above is a third candidate (GitHub's scripts create
 SVG). The review ran the engine oracle 36 more times, two or three in
 parallel, without a failure.
+
+## Amendment (M20 step 7, 2026-12-15): elements that read a container
+
+Section 4, item 5, made every restyled element that read a query container
+(a condition or a container unit), in the old pass or in this one, a fallback
+to the full restyle. The YouTube watch page has many such elements (the
+thumbnail links of the related list): 256 fallbacks in a 25 s session, each a
+full restyle of 31 ms, the longest tasks of the page (docs/performance.md, "The
+YouTube watch page in the GUI"). The fallback was for the exactness of the
+container log, not for the correctness of the styles: the log is what the
+engine checks against the sizes of the next layout (`ContainerLog::holds`), and
+a log that holds more than a full pass would record only makes a later size
+change restyle in full. So:
+
+- A restyled element that reads containers no longer ends the pass. The pass
+  records its reads in the walk's own log, and the targeted restyle falls back
+  (`FullReason::Containers`) only if the map's log does not hold every read of
+  the walk (`ContainerLog::holds_reads_of`: the container, a unit read if the
+  walk read units, each condition by address with its result; axes and fonts
+  equal). The sizes need not be compared: `holds(sizes)` was true at the start
+  of the pass, so the results are those of the log. The restyled readers join
+  the reader set of the map.
+- The rest of item 5 stays: a restyled element that is or was a query
+  container and whose style changed, an inserted container, and a removed or
+  cleared reader (the log keeps reads that no element makes any more).
+- The oracles compare a targeted result with a full one by
+  `ContainerLog::same_or_wider`: the targeted log has every read of the full
+  log with the same sizes, and may have more. The other parts of the
+  comparison are unchanged.
+
+Tests: `a_reader_that_reads_what_the_log_holds` (reads in the log stay
+targeted: a condition, units; a condition or units that the log lacks fall
+back), the existing container tests, the style fixtures with container sizes,
+`restyle_oracle` and `damage_oracle` of the engine.

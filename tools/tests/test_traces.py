@@ -183,6 +183,30 @@ def test_the_rts_play_trace_has_every_button_and_the_keys_of_the_game():
     assert trace.events[-1].t < trace.duration
 
 
+def test_the_youtube_session_trace_clicks_the_page_targets_and_stays_in_the_window():
+    trace = traces.load_trace("youtube-session")
+    assert trace.window == traces.YOUTUBE_SESSION_WINDOW == (1280, 840)
+    # Three clicks (Reject all, "more", "Show less") and the notches of the four scrolls.
+    assert trace.count("press") == trace.count("release") == 3
+    assert trace.count("wheel") == 14 + 14 + 19 + 8
+    presses = [e for e in trace.events if e.kind == "press"]
+    clicks = []
+    for press in presses:
+        at = [e for e in trace.events if e.kind == "move" and e.t < press.t][-1]
+        clicks.append((at.x, at.y))
+    assert clicks == [traces.YOUTUBE_REJECT, traces.YOUTUBE_EXPAND, traces.YOUTUBE_COLLAPSE]
+    last_move = [e for e in trace.events if e.kind == "move"][-1]
+    assert (last_move.x, last_move.y) == traces.YOUTUBE_THUMBNAIL
+    width, height = traces.YOUTUBE_SESSION_WINDOW
+    for event in trace.events:
+        if event.kind == "move":
+            assert 0 <= event.x < width and 0 <= event.y < height
+    # The file is what the generator writes.
+    events, duration = traces.youtube_session_trace()
+    assert len(events) == len(trace.events) and duration == trace.duration
+    assert trace.events[-1].t < trace.duration
+
+
 def test_a_recording_without_the_main_surface_is_rejected():
     with pytest.raises(TraceError):
         traces.wayland_events(["1.0 [1.0] wl_pointer#22.motion(1000, 1.0, 2.0)"])

@@ -10652,7 +10652,17 @@ Steps (step 1 can change the later steps):
      without it every binding that becomes `undefined` gets a
      placeholder string (the share dialog's header stays hidden).
 7. The GUI: the page in the window, scroll and frame costs
-   (`implementer`).
+   (`implementer`). Split on 2026-12-15, after 7a's diagnosis (the owner
+   chose 7b and 7c of the five larger causes; the other three are in the
+   backlog "Step 7a"):
+   - 7a: the trace, swb against Chromium in the window, the diagnosis,
+     and the full restyles of the readers of query containers.
+   - 7b (`implementer-hard`): a key by attribute name for compounds
+     without ID, class or type, so that a DOM change under a `:has()` rule
+     with attribute compounds no longer restyles about 3,400 elements.
+   - 7c (`implementer`): an infinite animation outside the viewport no
+     longer gives frames that change no pixel (58 a second, a quarter of
+     a core).
 8. The exit test of the works items, hostile cases, the other targets.
 
 Then the maintenance of M20.
@@ -11121,6 +11131,46 @@ with precise memory info, the value after `gc()`.
   equal Chromium except the gaps in the backlog. `just bindings`
   regenerates the patch's generated files exactly.
 
+#### Step 7a results (2026-12-15; ADR 0041 amendment of M20 step 7; `docs/performance.md` "The YouTube watch page in the GUI (M20 step 7)"; trace `youtube-session`; probe `tools/probes/youtube-gui.json`)
+
+- Tools: the trace `youtube-session` (25 s: "Reject all", 55 wheel
+  notches to the comments and back, "...more" and "Show less", a hover
+  on a related thumbnail), `gui-latency` reports the first frame, the
+  load and the RSS, and takes `--rust-log-extra`; the probe
+  `youtube-gui.json` with `youtube-gui-init.js` records Chromium's frame
+  callback intervals, long tasks and input to the next frame callback.
+- The window is 1280 x 840 (a viewport of 1280 x 800). The page puts its
+  viewport size in the body of the `next` request, and the fixture has
+  entries for 800 px only: at 860 px the comments do not load, and their
+  spinner runs for ever below the fold (58 frames a second, a quarter of
+  a core; step 7c).
+- In the window every state works: the dialog closes, the page scrolls,
+  the comments are there, the description opens and closes, the hover
+  preview plays (screenshots of the private Xvfb at 11 times).
+- swb against Chromium (three runs each; swb at load 1 to 4): 4.4 to
+  4.7 frames a second in the session (Chromium 60), a click to its frame
+  1.6 s (Chromium's frame callback 3.5 to 16 ms), wheel to frame p90
+  0.44 to 0.47 s (37 ms at most), CPU at rest 2.8 to 6.6 % (1.1 %), RSS
+  about 850 MiB. The render takes 7 ms and the composition under 1 ms;
+  the time is in the page's tasks and in the style and layout runs that
+  they force (6 `mouseenter`/`mouseleave` tasks of about 850 ms, each
+  about 20 rounds of a style and a layout run), and in 18 collections of
+  85 to 117 ms.
+- Fixed: a restyled element that reads query containers no longer makes
+  the restyle after a DOM change a full one, when the map's container
+  log holds its reads (`ContainerLog::holds_reads_of`). 256 full
+  restyles in the session to none; moves to frame 3 times shorter at the
+  median, wheel p90 35 to 45 % lower, CPU during the trace 5 to 10
+  points lower; the click median 1.6 s (0.5 to 2.4 s before). The style
+  total did not fall: the targeted restyles are large (step 7b).
+- `compare --js` of 10 JS fixtures: equal with the binaries before and
+  after.
+- Review: no must-fix, no should-fix; 9 probe cases of container
+  readers (resizes, units, an inserted container, a moved reader, shadow
+  trees, style queries, `display: none`) equal Chromium. Fixed the nits:
+  unit tests of `holds_reads_of` and `same_or_wider`, tests of the new
+  report fields, "n/a" for a missing first frame, doc text.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11314,6 +11364,24 @@ Step 6c (`document.all`):
 - `structuredClone` of a host object says "HTMLAllCollection object
   could not be cloned."; Chromium says "#<HTMLAllCollection> could not
   be cloned." (all host objects, not new).
+
+Step 7a (the YouTube page in the GUI; the owner left these three of the
+five larger causes for a later milestone):
+
+- Layout is not incremental: after a change of one `span`, a layout run
+  lays out the page again (10 ms, 8,800 elements; 224 runs and 2.2 s in
+  the 25 s session).
+- The interpreter and the collector: handler and animation frame rounds
+  of 100 to 170 ms, 18 collections of 85 to 117 ms (350 MB live) in the
+  session; the idle CPU (3 to 6 % against Chromium's 1.1 %) is three
+  animation frame callbacks of about 120 ms in 11 s.
+- A scroll draws the whole page: in `wheel-burst` on the page 11 of 15
+  frames are full rasters (render median 29 ms), 6 frames a second. A
+  scroll could move the old pixels and draw the exposed strip.
+- The script heap is not in the GUI's frame log (a field of the
+  `thread` line would show it in `gui-latency`).
+- The fixture has `next` entries for a viewport of 800 px only; GUI runs
+  at another height need a capture at that size.
 
 ## Backlog from M19
 
@@ -14046,6 +14114,11 @@ The maintenance of M19:
   then (2 of 2). The case allocates and sends 12 arrays of 200 MiB in a
   wall-clock settle of 1.5 s; a settle of 3 s (or virtual time) for this
   case would close it.
+  M20 step 7a: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
+  failed once in the full check in main (the log of the abort was empty,
+  as in M16 step 4); passed alone 3 of 3 and with its file once, at a load
+  average of about 3. It failed in four steps now: a test that waits for
+  the abort's rejection instead of 30 ms of quiet would close it.
 - `:focus-visible`: in Chromium a Shift key alone sets the keyboard
   modality, Control and Alt alone do not; swb sets it for every key.
   No input path sends a modifier key alone today.

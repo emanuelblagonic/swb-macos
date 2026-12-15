@@ -151,27 +151,40 @@ impl ContainerLog {
         }
     }
 
-    /// True if both logs record the same reads: the same containers with
-    /// the same sizes, axes, fonts and unit reads, and the same conditions
-    /// (by address) with the same results in the same order. For tests that
-    /// compare a targeted restyle with a full one.
-    pub(crate) fn same_as(&self, other: &ContainerLog) -> bool {
+    /// True if this log records every read of `other` (the container, a
+    /// unit read if `other` has one, and each condition with its result),
+    /// and perhaps more. A targeted restyle (ADR 0041, amendment of M20 step
+    /// 7) restyles elements that read containers: the log that the map
+    /// keeps must hold what they read, and may hold what they no longer
+    /// read (a later size change then restyles in full, which is right).
+    /// The sizes are not compared: the pass ran with sizes that the old log
+    /// holds, so the results equal.
+    pub(crate) fn holds_reads_of(&self, other: &ContainerLog) -> bool {
+        other.entries.iter().all(|(node, b)| {
+            self.entries.get(node).is_some_and(|a| {
+                (a.units || !b.units)
+                    && a.axes == b.axes
+                    && a.fonts == b.fonts
+                    && b.conditions.iter().all(|(c, r)| {
+                        a.conditions
+                            .iter()
+                            .any(|(x, s)| Arc::ptr_eq(x, c) && s == r)
+                    })
+            })
+        })
+    }
+
+    /// True if this log has all the reads of `other` with the same sizes: what
+    /// a targeted restyle may leave against a full one (see
+    /// [`ContainerLog::holds_reads_of`]). For the tests that compare them.
+    pub(crate) fn same_or_wider(&self, other: &ContainerLog) -> bool {
         self.root_font_size == other.root_font_size
             && self.viewport == other.viewport
-            && self.entries.len() == other.entries.len()
-            && self.entries.iter().all(|(node, a)| {
-                other.entries.get(node).is_some_and(|b| {
-                    a.size == b.size
-                        && a.axes == b.axes
-                        && a.fonts == b.fonts
-                        && a.units == b.units
-                        && a.conditions.len() == b.conditions.len()
-                        && a.conditions
-                            .iter()
-                            .zip(&b.conditions)
-                            .all(|((x, r), (y, s))| Arc::ptr_eq(x, y) && r == s)
-                })
-            })
+            && self.holds_reads_of(other)
+            && other
+                .entries
+                .iter()
+                .all(|(node, b)| self.entries.get(node).is_some_and(|a| a.size == b.size))
     }
 
     fn container_size(&self, size: Option<(f32, f32)>, entry: &LogEntry) -> ContainerSize {
@@ -308,6 +321,11 @@ impl<'a> Containers<'a> {
     /// sharing key.
     pub(crate) fn nearest(&self) -> Option<NodeId> {
         self.stack.last().map(|e| e.node)
+    }
+
+    /// True if `log` records every read of this walk so far.
+    pub(crate) fn reads_are_in(&self, log: &ContainerLog) -> bool {
+        log.holds_reads_of(&self.log)
     }
 
     /// Takes the log of the walk.
@@ -526,5 +544,104 @@ mod tests {
             entry.units = true;
         }
         assert!(!log.holds(&sizes), "units read the size");
+    }
+
+    /// A log of one container `node` with `conditions` (and their results)
+    /// and `units`, at `size`.
+    fn log_of(
+        node: NodeId,
+        size: Option<(f32, f32)>,
+        conditions: &[(&Arc<ContainerCondition>, bool)],
+        units: bool,
+    ) -> ContainerLog {
+        let mut log = ContainerLog {
+            entries: HashMap::new(),
+            root_font_size: 16.0,
+            viewport: (800.0, 600.0),
+        };
+        log.entries.insert(
+            node,
+            LogEntry {
+                size,
+                axes: (true, false),
+                fonts: Fonts {
+                    size: 16.0,
+                    line_height: 19.0,
+                },
+                conditions: conditions
+                    .iter()
+                    .map(|(c, r)| (Arc::clone(c), *r))
+                    .collect(),
+                units,
+            },
+        );
+        log
+    }
+
+    #[test]
+    fn a_log_holds_the_reads_of_a_log_with_fewer_reads() {
+        let wide = Arc::new(ContainerCondition::parse_str("(width > 300px)").unwrap());
+        let narrow = Arc::new(ContainerCondition::parse_str("(width < 100px)").unwrap());
+        let a = NodeId::DOCUMENT;
+        let size = Some((200.0, 0.0));
+        let both = log_of(a, size, &[(&wide, false), (&narrow, false)], true);
+        let one = log_of(a, size, &[(&narrow, false)], false);
+        assert!(
+            both.holds_reads_of(&one),
+            "a subset of the conditions, no units"
+        );
+        assert!(
+            !one.holds_reads_of(&both),
+            "a condition and the units are missing"
+        );
+        // A condition with the other result, or an equal condition that is
+        // another object (conditions compare by address), is not held.
+        let flipped = log_of(a, size, &[(&narrow, true)], false);
+        assert!(!both.holds_reads_of(&flipped));
+        let copy = Arc::new(ContainerCondition::parse_str("(width < 100px)").unwrap());
+        let other_object = log_of(a, size, &[(&copy, false)], false);
+        assert!(!both.holds_reads_of(&other_object));
+        // A unit read is held only by a log with a unit read.
+        let units = log_of(a, size, &[], true);
+        assert!(both.holds_reads_of(&units));
+        assert!(!one.holds_reads_of(&units));
+        // Another container is not held; the sizes are not compared.
+        let b = NodeId::from_index(7).expect("a valid index");
+        assert!(!both.holds_reads_of(&log_of(b, size, &[], false)));
+        assert!(both.holds_reads_of(&log_of(a, Some((900.0, 0.0)), &[(&narrow, false)], false)));
+    }
+
+    #[test]
+    fn a_log_holds_no_reads_of_a_container_with_other_axes_or_fonts() {
+        let a = NodeId::DOCUMENT;
+        let log = log_of(a, None, &[], false);
+        let mut axes = log_of(a, None, &[], false);
+        if let Some(entry) = axes.entries.get_mut(&a) {
+            entry.axes = (true, true);
+        }
+        assert!(!log.holds_reads_of(&axes));
+        let mut fonts = log_of(a, None, &[], false);
+        if let Some(entry) = fonts.entries.get_mut(&a) {
+            entry.fonts.size = 20.0;
+        }
+        assert!(!log.holds_reads_of(&fonts));
+    }
+
+    #[test]
+    fn a_wider_log_has_the_reads_and_the_sizes_of_the_other() {
+        let wide = Arc::new(ContainerCondition::parse_str("(width > 300px)").unwrap());
+        let a = NodeId::DOCUMENT;
+        let full = log_of(a, Some((200.0, 0.0)), &[], false);
+        let targeted = log_of(a, Some((200.0, 0.0)), &[(&wide, false)], false);
+        assert!(targeted.same_or_wider(&full));
+        assert!(!full.same_or_wider(&targeted), "the condition is missing");
+        let resized = log_of(a, Some((250.0, 0.0)), &[(&wide, false)], false);
+        assert!(!resized.same_or_wider(&full), "another size");
+        let mut viewport = targeted.clone();
+        viewport.viewport = (1024.0, 768.0);
+        assert!(!viewport.same_or_wider(&full), "another viewport");
+        let mut root_font = targeted;
+        root_font.root_font_size = 20.0;
+        assert!(!root_font.same_or_wider(&full), "another root font size");
     }
 }

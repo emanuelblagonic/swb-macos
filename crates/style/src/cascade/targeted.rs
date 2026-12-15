@@ -251,6 +251,16 @@ pub fn restyle_animated(
     let changes = styler
         .run_targeted(map, &plan)
         .and_then(|changes| styler.collect_stale(map, dom, changes));
+    // The restyled elements may read containers: the log that the map keeps
+    // must hold every read of the walk (else a later size change of the
+    // container would not restyle the reader).
+    let changes = changes.and_then(|changes| {
+        if styler.containers.reads_are_in(map.container_log()) {
+            Ok(changes)
+        } else {
+            Err(FullReason::Containers)
+        }
+    });
     match changes {
         Ok(changes) => {
             let outcome = styler.finish_targeted(&changes, &plan, map, sizes);
@@ -302,6 +312,9 @@ struct Changes {
     counter_inputs: bool,
     /// A new pseudo-element style has `counter()` or `counters()`.
     counter_content: bool,
+    /// The restyled elements whose styles or pseudo-element styles read a
+    /// query container (a condition or a container unit).
+    readers: Vec<NodeId>,
     /// The restyled elements and those that lost their styles.
     touched: Vec<NodeId>,
     /// The restyled elements (they have a style after the pass).
@@ -556,7 +569,7 @@ impl Styler<'_> {
             change.parent_changed = visit.parent_changed;
         }
         let (style, changed) = if restyle {
-            self.restyle_one(el, visit, is_root, old.as_ref(), map, changes)
+            self.restyle_one(el, visit, is_root, old.as_ref(), changes)
                 .map(|(style, changed)| {
                     // A moved element changes the counters where it left
                     // and where it arrived.
@@ -607,7 +620,7 @@ impl Styler<'_> {
             }
             self.style_pseudo_elements(el, &style, layout_parent, &mut changes.pseudos);
             if self.containers.take_read() {
-                return Err(FullReason::Containers);
+                changes.readers.push(node);
             }
             changes.pseudo_nodes.push(node);
             note_pseudo_counters(map, node, inserted, changes);
@@ -631,13 +644,9 @@ impl Styler<'_> {
         visit: &Visit,
         is_root: bool,
         old: Option<&Arc<ComputedStyle>>,
-        map: &StyleMap,
         changes: &mut Changes,
     ) -> Result<(Arc<ComputedStyle>, bool), FullReason> {
         let node = el.node_id();
-        if map.is_container_reader(node) {
-            return Err(FullReason::Containers);
-        }
         self.containers.take_read();
         // The custom-property pool gets the element's old map, so that an
         // unchanged map keeps its object (ADR 0007): only these, not the maps
@@ -646,8 +655,10 @@ impl Styler<'_> {
             self.cx.custom_pool.seed(custom);
         }
         let new = self.style_element(el, &visit.parent, visit.layout_parent, is_root);
+        // A read of a container is in the walk's log; `restyle_animated`
+        // checks that the old log holds it (ADR 0041, amendment of M20 step 7).
         if self.containers.take_read() {
-            return Err(FullReason::Containers);
+            changes.readers.push(node);
         }
         changes.restyled += 1;
         changes.touched.push(node);
@@ -830,6 +841,9 @@ impl Styler<'_> {
             let instances_changed = !map.same_instances(&instances, &root_uses);
             changed |= instances_changed;
             structural |= instances_changed;
+        }
+        for &node in &changes.readers {
+            map.add_container_reader(node);
         }
         refresh_container_sizes(map, sizes);
         if changed {

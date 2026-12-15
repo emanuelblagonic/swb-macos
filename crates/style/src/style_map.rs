@@ -401,7 +401,7 @@ impl StyleMap {
         if !self.same_instances(&other.instances, &other.root_uses) {
             return Some("the use instances".to_owned());
         }
-        if !self.container_log.same_as(&other.container_log) {
+        if !self.container_log.same_or_wider(&other.container_log) {
             return Some(format!(
                 "the container log: {:?} against {:?}",
                 self.container_log, other.container_log
@@ -413,14 +413,16 @@ impl StyleMap {
         None
     }
 
-    /// True if both maps have the same container log, `use` instances and
-    /// styles ([`StyleMap::same_styles`]): for the tests that compare a
-    /// targeted restyle with a full one. The hidden contents flag must be
-    /// equal too.
+    /// True if both maps have the same `use` instances and styles
+    /// ([`StyleMap::same_styles`]) and `self` has every container read of
+    /// `other` ([`ContainerLog::same_or_wider`]; a targeted restyle may keep
+    /// reads that an element no longer makes): for the tests that compare a
+    /// targeted restyle (`self`) with a full one. The hidden contents flag
+    /// must be equal too.
     pub fn same_result(&self, other: &StyleMap) -> bool {
         self.same_styles(other)
             && other.same_styles(self)
-            && self.container_log.same_as(&other.container_log)
+            && self.container_log.same_or_wider(&other.container_log)
             && self.hidden_contents == other.hidden_contents
     }
 

@@ -55,6 +55,14 @@ def test_a_short_trace_on_senko_net():
     assert events["press"]["no_frame"] == 0
     assert report["frames"]["in_trace"] >= 1
     assert "| move | 11 |" in gui_latency.markdown(report)
+    # The first full frame of the page area comes before the load ends or
+    # soon after it; the RSS peak is at least the RSS at the end.
+    start, memory = report["start"], report["memory"]
+    assert start["first_frame_s"] is not None
+    assert 0 < start["first_frame_s"] < 30
+    assert 0 < start["load_s"] < 30
+    assert 0 < memory["rss_mib"] <= memory["peak_rss_mib"]
+    assert "First frame" in gui_latency.markdown(report)
 
 
 def test_the_urls_are_read_after_each_release():

@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-15: M20 step 7a, the YouTube page in the GUI
+
+- A trace (`youtube-session`) plays the consent click, scrolls to the
+  comments and back, the description and a hover into the GUI on a
+  private Xvfb; a probe records the same sequence in Chromium. Every
+  state works in the window.
+- swb is slow on this page: 4.4 to 4.7 frames a second (Chromium 60), a
+  click takes 1.6 s to its frame. Drawing is cheap (7 ms); the time is
+  in the page's scripts and the style and layout runs that they force.
+- Fixed: elements that read query containers made every restyle after
+  a DOM change a full one (256 in the session); now none.
+- The owner chose two of the five larger causes for M20: attribute keys
+  for `:has()` invalidation (7b) and the frames of off-screen infinite
+  animations (7c). Incremental layout, the interpreter and the
+  collector, and scroll by moving pixels go to the backlog.
+- Learned: the fixture fixes the window size. The page sends its
+  viewport size in a request body; at another height the replay has no
+  entry, the comments never load, and their spinner runs for ever. A GUI
+  run must use the viewport of the capture.
+- Next: step 7b.
+
 ## 2026-12-14: M20 step 6c, `document.all`
 
 - The owner chose step 6c. swb-js has the `[[IsHTMLDDA]]` slot of

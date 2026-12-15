@@ -400,6 +400,99 @@ def videojs_page_trace() -> tuple[list[Event], float]:
     return events, round(t, 3)
 
 
+YOUTUBE_SESSION_WINDOW = (1280, 840)
+"""The window of the `youtube-session` trace: swb's toolbar (40 px) and a viewport
+of 1280 x 800, the size of the capture. The page sends its viewport size in the
+body of the `next` request (the comments), so another size finds no entry in the
+fixture, the comments do not load and their spinner runs for ever."""
+
+YOUTUBE_REJECT = (663, 766)
+"""The center of "Reject all" of the consent dialog, in window coordinates (the
+rectangle in Chromium at a viewport of 1280 x 800, after the load, plus the toolbar's
+40 px)."""
+
+YOUTUBE_WHEEL_AT = (500, 500)
+"""Where the pointer rests for the wheel: over the description column."""
+
+YOUTUBE_EXPAND = (860, 787)
+"""The center of the description's "...more" at the top of the page."""
+
+YOUTUBE_COLLAPSE = (60, 660)
+"""The center of the expanded description's "Show less" after 19 wheel notches
+(1,824 px of scroll on the X server, where a notch is two window events of 48 px
+each; the button lies at 2,444 px of the page)."""
+
+YOUTUBE_THUMBNAIL = (1088, 302)
+"""The center of the second related thumbnail at the top of the page."""
+
+
+def youtube_session_trace() -> tuple[list[Event], float]:
+    """The events and the duration of the `youtube-session` trace (M20 step 7):
+    the pointer glides at 60 Hz between the targets; a click on "Reject all"
+    of the consent dialog; 3 s of rest (the dialog closes); 14 wheel notches
+    100 ms apart (to the comments), 3.5 s of rest (the related list loads more),
+    14 notches back; a click on the description's "more", 2 s of rest, 19
+    notches 60 ms apart down the expanded description, a click on "Show less",
+    2 s of rest, 8 notches up; the pointer on a related thumbnail for 2.5 s
+    (the preview). A notch scrolls 96 px on the X server (two window events).
+    Run with `--settle 20` (the load of the comments: the page's `next` request
+    must match the fixture, which needs a viewport of 1280 x 800)."""
+    events: list[Event] = []
+    t = 0.5
+    here = (640, 600)
+    events.append(Event(round(t, 3), "move", x=here[0], y=here[1]))
+
+    def glide(target: tuple[int, int]) -> None:
+        nonlocal t, here
+        for i in range(1, 25):
+            events.append(
+                Event(
+                    round(t + i / 60, 3),
+                    "move",
+                    x=here[0] + round((target[0] - here[0]) * i / 24),
+                    y=here[1] + round((target[1] - here[1]) * i / 24),
+                )
+            )
+        here = target
+        t += 0.4 + 0.3
+
+    def click() -> None:
+        nonlocal t
+        events.append(Event(round(t, 3), "press", button=1))
+        events.append(Event(round(t + 0.08, 3), "release", button=1))
+        t += 0.08
+
+    def wheel(notches: int, gap: float, direction: int) -> None:
+        nonlocal t
+        for i in range(notches):
+            events.append(Event(round(t + i * gap, 3), "wheel", notches=direction))
+        t += notches * gap
+
+    glide(YOUTUBE_REJECT)
+    click()
+    t += 3.0
+    glide(YOUTUBE_WHEEL_AT)
+    wheel(14, 0.1, 1)
+    t += 3.5
+    wheel(14, 0.1, -1)
+    t += 1.0
+    glide(YOUTUBE_EXPAND)
+    click()
+    t += 2.0
+    glide(YOUTUBE_WHEEL_AT)
+    wheel(19, 0.06, 1)
+    t += 0.5
+    glide(YOUTUBE_COLLAPSE)
+    click()
+    t += 2.0
+    glide(YOUTUBE_WHEEL_AT)
+    wheel(8, 0.06, -1)
+    t += 0.5
+    glide(YOUTUBE_THUMBNAIL)
+    t += 2.5
+    return events, round(t, 3)
+
+
 RACE_DRIVE_WINDOW = (1280, 840)
 """The window of the `race-drive` trace: swb's toolbar (40 px) and a viewport of
 1280 x 800, the size at which the racing game scales its canvas 2.5 times."""
@@ -529,7 +622,16 @@ def synthetic_traces() -> dict[str, tuple[str, tuple[int, int] | None, float, li
     vjs_events, vjs_duration = videojs_page_trace()
     race_events, race_duration = race_drive_trace()
     rts_events, rts_duration = rts_play_trace()
+    yt_events, yt_duration = youtube_session_trace()
     return {
+        "youtube-session": (
+            "synthetic: the YouTube watch page (target 14): the consent dialog's Reject all, "
+            "wheel scrolls to the comments and back, the description opened, scrolled and "
+            "closed, a hover on a related thumbnail (the preview); run with --settle 20",
+            YOUTUBE_SESSION_WINDOW,
+            yt_duration,
+            yt_events,
+        ),
         "rts-play": (
             "synthetic: the strategy game (target 13): Begin expedition, a box over the "
             "workers, a move order with the right button, a farm and a barracks from the "

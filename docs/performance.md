@@ -1243,6 +1243,126 @@ Agreement with the diagnosis (owner's sessions on Wayland):
   Wayland deliver input differently; the replay starts the trace in a
   fixed state, and the page's 10 ms timer competes for the main thread).
 
+## The YouTube watch page in the GUI (M20 step 7)
+
+Fixture `fixtures/js/youtube-watch` (replay, no network), window 1280 x 840
+(toolbar and a viewport of 1280 x 800, the size of the capture), release
+build, Xvfb. Load average 1 to 4 (other sessions); each number is the range of
+three runs. `swbtools gui-latency youtube-watch --js --trace youtube-session
+--window 1280x840 --settle 20` (trace: docs/testing.md); Chromium: `swbtools
+replay youtube-watch --animations on --pause-ms 0 --steps
+tools/probes/youtube-gui.json --init-script tools/probes/youtube-gui-init.js
+--record 'window.__ytGuiTake()'` (the same sequence with real input through
+Playwright, a viewport of 1280 x 800, `wheel` steps of 96 px like the notch on
+Xvfb) and `swbtools animation-cpu youtube-watch --js` (headless; its frames
+are not a window's, and the numbers are `requestAnimationFrame` intervals, not
+presented frames). Chromium did not vary between its three runs (intervals,
+long tasks, CPU within 0.3 points).
+
+**The window size matters.** The page puts its viewport size in the body of
+the `next` request (the comments). At a viewport of 860 px the fixture has no
+entry for it, the comments never load, and their "loading" spinner (17
+infinite CSS animations, 600 px below the fold) runs for ever: 58 frames a
+second of no damage, 21 elements restyled and a display list per frame, 25 %
+of a core at rest (Chromium at rest: 1.1 %). The trace uses 800 px. That is a
+fixture artefact, but the cost of a hidden animation is real (backlog below).
+
+**States in the window** (screenshots of the private Xvfb at 11 times of the
+trace): the consent dialog closes at the click on "Reject all"; the wheel
+scrolls to the comments (20 threads, loaded at the load) and back; the click on
+"...more" opens the description and the click on "Show less" (reached with 19
+notches) closes it and scrolls the page to 495 px, as in Chromium; the hover
+on a related thumbnail shows the moving preview and the link in the status
+bubble. Nothing that works headless failed in the window. The cursor is not in
+the captures (not checked).
+
+**Numbers.** First frame of the whole page 0.14 to 0.16 s after the start of
+the process, load (`page.waitForLoad`) 1.4 to 1.6 s. Session of 25.06 s:
+
+| | swb at 5654d8c9 | swb with the container fix | Chromium |
+|---|---|---|---|
+| move, to frame, median / p90 / max (ms) | 618 to 733 / 887 to 1241 / 987 to 1374 | 195 to 273 / 596 to 610 / 668 to 701 | |
+| click on a button (3), to frame (ms) | 455 to 2416 (median), max 2495 | 1606 to 1645 | `click` to next frame callback 3.5 to 16 |
+| wheel, to frame, median / p90 / max (ms) | 37 to 130 / 715 to 817 / 892 to 946 | 28 to 34 / 441 to 472 / 592 to 605 | wheel to next frame callback 19 to 29 (max 37) |
+| frames per second in the trace | 3.35 to 4.23 | 4.43 to 4.71 | 60 (every interval 16.7 ms) |
+| frame interval, median / p90 / max (ms) | 94 to 99 / 900 to 918 / 3516 to 3614 | 67 to 70 / 591 to 602 / 3507 to 3638 | 16.7 / 16.8 / 16.8 |
+| render per frame, median / max (ms) | 7 to 8 / 84 to 97 | 7 to 8 / 63 to 88 | |
+| style runs, number (total ms) | 326 to 352 (3416 to 4385) | 380 to 390 (4804 to 4865) | |
+| layout runs, number (total ms) | 205 to 207 (2066 to 2142) | 224 to 225 (2219 to 2249) | |
+| CPU during the trace, one core | 51.6 to 57.5 % | 46.2 to 47.4 % | |
+| CPU at rest, top of the page | 2.8 to 6.6 % (3 runs) | same | 1.1 % |
+| CPU at rest, scrolled to the comments | 4.4 % | | 1.3 % (scroll 1,344 px) |
+| process RSS after the trace (peak) | 838 to 852 (851 to 858) MiB | 852 to 856 (857 to 861) MiB | |
+| tasks of 30 ms or more in the session | 24 (6 of 845 to 875 ms, one of 1,154 ms; one run) | | none; 9 of 51 to 358 ms at the load |
+
+The script heap is not exposed in the window; the step 6b numbers hold (399 to
+406 MiB after the load, peaks 437 to 439 MiB). Chromium's page heap is 43 MB
+(`performance.memory`, rounded). In the session, the stages in the frame
+intervals: the work is in the page's tasks and in the style and layout runs that
+they force, not in the render (7 ms) or in the composition and `present` (under
+1 ms).
+
+**Where the time goes** (`task-time=debug`, one run of the session before the
+fix, 9.9 s of tasks in 25 s):
+
+- the events `mouseenter` and `mouseleave`: 5.2 s in 6 tasks of 845 to 875 ms.
+  Each task has about 20 rounds of a style run (31 ms, a full restyle) and a
+  layout run (10 ms) inside one dispatch;
+- `click`: 1.4 s in three tasks, one of 1,154 ms;
+- animation frame callbacks: 1.2 s in 22 callbacks; the largest (155 to
+  170 ms) are microtasks;
+- `mousemove`, `mouseover`, `mousedown` and `pointermove`: 1.1 s; timers:
+  0.5 s; intersection observers: 0.4 s.
+
+24 tasks last 30 ms or more. Garbage collections: 18 in 25 s, each 85 to
+117 ms (350 MB live).
+
+The slow tasks are the page's scripts that change the DOM and read the layout
+in a loop, so each round forces a style and a layout run. In Chromium each
+round costs about nothing.
+
+**Fixed.** `FullReason::Containers` made 256 of the page's restyles after DOM
+changes full restyles (31 ms each): the walk reached an `a` that had read a
+container (the thumbnail links of the related list). A restyled element that
+reads containers now stays in the targeted pass when the map's container log
+holds its reads (ADR 0041, amendment of M20 step 7; about 80 changed lines in
+`crates/style` and tests). After it: no full restyle in the session; moves to
+frame 3 times shorter at the median; the clicks' median 1.6 s (it was 0.5 to
+2.4 s); wheel p90 35 to 45 % lower; CPU during the trace 5 to 10 points lower.
+The style total did not fall: the targeted restyles that replaced the full ones
+are large (next item).
+
+**Larger causes, not started** (the notes of the step have the evidence):
+
+1. *One rule makes every DOM insertion restyle the page.* Each insertion or
+   removal of a node restyles on average 2,250 elements (about 240 restyles after DOM
+   changes, 544,000 elements in all, 4.8 s of style; the plan of a span insertion
+   restyles 3,400). The plan has about 22 roots (the ancestors
+   of the change), each with the key set "any element": the index has entries
+   whose subject has no key (`Key::Any`: a compound of attribute selectors or
+   `:not()`) and an anchor of a `:has()` with no key, which every child-list change
+   can flip. Two entries (a descendant reach and a self reach, anchor kind "has,
+   ancestors", empty anchor keys) give the roots. The rules in the page's style
+   sheet that fit (not confirmed entry by entry): `:has(>[role=dialog]:not([aria-hidden=true])
+   .X) [dialog]:not(:has(.X))` and `.Y :has(>.yt-icon-shape)`. A key for the
+   attribute names of the subject (`Key::Attribute`, matched with `data.attr`) in
+   `swb-css` (`reach.rs`) and in `KeySet` would restyle only the elements that have
+   the attribute. Gain: style 4.8 s to about 1 s in the session, and the large
+   restyles' layout runs; size 150 to 250 lines in two crates with tests.
+2. *Layout is not incremental.* 224 layout runs of 10 ms each (8,800 elements)
+   after changes of one span. Gain: about 2 s in the session; size: large.
+3. *The interpreter and the collector.* Rounds of 100 to 170 ms in animation
+   frame callbacks and handlers, 18 collections of 85 to 117 ms. The idle CPU (3
+   to 6 % against 1.1 %) is three animation frame callbacks of about 120 ms in 11 s.
+4. *Scrolling draws the whole page.* In `wheel-burst` on the page, 11 of 15
+   frames are full rasters (render median 29 ms, 1,024,000 pixels), 6 frames a
+   second; Chromium scrolls tiles on the compositor. A scrolled page could blit
+   the old pixels and draw the exposed strip.
+5. *A hidden infinite animation costs a core quarter* (see the window size
+   above): frames without damage still restyle the animated elements and build the
+   display list. Size small to medium (skip the frame when the animated elements
+   are outside the viewport and nothing else changed).
+
 ## Frame scheduling in the GUI (M11 feature 2)
 
 ADR 0040 sections 1 to 4: coalesced pointer moves, a frame only when

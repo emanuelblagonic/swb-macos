@@ -38,7 +38,7 @@ from pathlib import Path
 from swbtools import automation, frame_log, paths, swb
 from swbtools.compare import parse_captured
 from swbtools.pages import read_meta
-from swbtools.procfs import process_cpu_s
+from swbtools.procfs import process_cpu_s, status_kib
 from swbtools.traces import KEY_KINDS, POINTER_KINDS, Trace
 from swbtools.xinput import XDisplay, XError
 
@@ -50,6 +50,10 @@ that the diagnosis measured (5120 x 1440)."""
 
 RUST_LOG = "warn,swb::gui=debug,swb_engine::document::pipeline=debug"
 """The log filter of the GUI process: the frame log and the pipeline log."""
+
+TOOLBAR_HEIGHT = 40
+"""The height of swb's toolbar in window pixels (`TOOLBAR_HEIGHT` in
+`crates/swb/src/gui/toolbar.rs`): the page area is the window below it."""
 
 EVENTS_PER_INPUT = {"wheel": 2}
 """The window events that one injected event makes in the GUI: on X11 a
@@ -92,6 +96,10 @@ class Options:
     query: str = ""
     """Added to the fixture's URL (for example `?demo`; the fixture's
     `replay_patterns` must serve it)."""
+    rust_log_extra: str = ""
+    """Log directives added to `RUST_LOG` (for example `task-time=debug`); the
+    extra log costs time, so the latencies of such a run are not the ones to
+    report."""
 
 
 # ----- Processes -----
@@ -181,12 +189,12 @@ def gui_command(binary: Path, options: Options) -> list[str]:
     return [*command, url]
 
 
-def gui_environment(display: str) -> dict[str, str]:
+def gui_environment(display: str, extra_log: str = "") -> dict[str, str]:
     """The environment of the GUI process: the private X display, no Wayland
-    (winit would prefer it), the log filter."""
+    (winit would prefer it), the log filter (with `extra_log` added)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("WAYLAND_")}
     env["DISPLAY"] = display
-    env["RUST_LOG"] = RUST_LOG
+    env["RUST_LOG"] = f"{RUST_LOG},{extra_log}" if extra_log else RUST_LOG
     return env
 
 
@@ -203,6 +211,8 @@ class LogCollector(threading.Thread):
         self.stages: list[tuple[float, str, float]] = []
         self.restyles: list[tuple[float, str, int]] = []
         self.logged = dict.fromkeys(frame_log.KIND_FIELDS, 0)
+        self.spawned = monotonic()
+        """When the GUI process started: the start of the load times."""
 
     def run(self) -> None:
         copy = self.log_file.open("w", encoding="utf-8") if self.log_file else None
@@ -391,7 +401,7 @@ def private_session(
         log.info("running %s on %s", " ".join(command), name)
         gui = subprocess.Popen(
             command,
-            env=gui_environment(name),
+            env=gui_environment(name, options.rust_log_extra),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -453,6 +463,7 @@ def run(options: Options) -> dict:
             browser = connection.enter_context(automation.Browser(address))
             if not browser.wait_for_load(int(options.load_timeout_s * 1000)):
                 raise RuntimeError("the page did not load in time")
+            load_s = monotonic() - collector.spawned
 
             def page_url() -> str:
                 return str(browser.info(timeout_s=URL_TIMEOUT_S)["url"])
@@ -485,6 +496,10 @@ def run(options: Options) -> dict:
         time.sleep(options.idle_s)
         idle_end = monotonic()
         cpu_idle_end = process_cpu_s(gui.pid)
+        memory = {
+            "rss_mib": round(status_kib(gui.pid, "VmRSS") / 1024, 1),
+            "peak_rss_mib": round(status_kib(gui.pid, "VmHWM") / 1024, 1),
+        }
         # The batches of the trace: not those before it (the preamble).
         batches = [b for b in collector.batches[batches_before:] if b.start >= injected.start]
         frames = list(collector.frames)
@@ -504,6 +519,16 @@ def run(options: Options) -> dict:
         },
     )
     report["restyles"] = restyle_paths(restyles, injected.start, injected.end)
+    report["memory"] = memory
+    # Seconds from the start of the process: `load` is the automation server's
+    # `page.waitForLoad`, `first_frame` the first frame that rasterized the whole
+    # page area (the frames before it draw the toolbar and the empty window).
+    page_pixels = options.window[0] * (options.window[1] - TOOLBAR_HEIGHT)
+    first = next((f for f in frames if f.full and f.pixels == page_pixels), None)
+    report["start"] = {
+        "load_s": round(load_s, 2),
+        "first_frame_s": round(first.at - collector.spawned, 2) if first else None,
+    }
     if options.urls:
         report["urls"] = injected.urls
     return report
@@ -614,6 +639,20 @@ def _cell(value: float | None) -> str:
     return "-" if value is None else f"{value:.0f}"
 
 
+def start_line(start: dict | None, memory: dict | None) -> str | None:
+    """The report's line of the first frame, the load and the RSS, or None
+    for a report without them (from before M20 step 7). The first frame is
+    "n/a" when no frame rasterized the whole page area."""
+    if not start or not memory:
+        return None
+    first = start["first_frame_s"]
+    first_text = "n/a" if first is None else f"{first} s"
+    return (
+        f"\nFirst frame {first_text} and load {start['load_s']} s after the "
+        f"start; RSS {memory['rss_mib']} MiB at the end, peak {memory['peak_rss_mib']} MiB."
+    )
+
+
 def markdown(report: dict) -> str:
     """The report as Markdown: a table of the input latencies, one of the
     other numbers, and a line for each count that does not match."""
@@ -651,6 +690,9 @@ def markdown(report: dict) -> str:
         f"{after['style_runs']} ({after['style_ms']:.0f}) | "
         f"{after['layout_runs']} ({after['layout_ms']:.0f}) | {cpu['drain_s']} |",
     ]
+    start = start_line(report.get("start"), report.get("memory"))
+    if start:
+        lines.append(start)
     restyles = report.get("restyles", {})
     if restyles.get("paths"):
         paths = ", ".join(f"{path} {n}" for path, n in sorted(restyles["paths"].items()))

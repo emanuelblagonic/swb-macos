@@ -1119,6 +1119,13 @@ JavaScript. The GUI runs with `--replay`, `--test-fonts` and the URL of
 `fixture.json`. `--window WxH` is the window size (default 1280x900),
 `--idle S` the idle time measured after the trace (default 3 s). `--log FILE`
 writes the GUI's stderr (the frame log and the pipeline log) to FILE.
+`--rust-log-extra DIRECTIVES` (M20 step 7) adds directives to the GUI's
+`RUST_LOG`, for example `task-time=debug` (each task of 1 ms or more, with the
+script URL or the kind of task: a long `mouseenter` or `click` task is a handler
+plus the style and layout runs that it forces); the extra log costs time, so
+report the latencies of runs without it. The report ends with the seconds from
+the start of the process to the first frame that rasterized the whole page area
+and to the load (`page.waitForLoad`), and the process RSS (and its peak) at the end.
 
 The GUI runs with `RUST_LOG=warn,swb::gui=debug,swb_engine::document::pipeline=debug`
 and prints its frame log (format: performance.md, "The frame log of the
@@ -1204,9 +1211,10 @@ least the last event's time; an idle trace has no events. The traces:
 | `rts-play` | The strategy game (M19 step 5; 21 s, window 1280 x 900): the three buttons and the keys of `race-drive` (`Control_L`, `F10`, `period`, `space`): Begin expedition, a box over the map view (the workers), a move order with the right button, `b` `f` and a click (a farm), `b` `b` and a click (a barracks; the game may refuse the sites on a random map), Ctrl+1, `1` twice, a drag with the middle button, the pointer at the screen's left edge, `Right` held, `.`, Space, `p` twice, F10 and Escape. Run with `--settle 40` (the terrain: 36 chunks of 0.65 s, then the title waits for the start button): `swbtools gui-latency senko-rts --js --trace rts-play --settle 40`. The map is random, so the positions that the trace uses are those of the settlement's surroundings only roughly. The tests of the engine side are in `crates/engine/tests/gui_input.rs` (right and middle button over a page that prevents `contextmenu` and `auxclick`, F5, Ctrl or Alt with a digit, the cursor that a script changes under a still pointer). `make_traces.py synthetic` makes it (`rts_play_trace`). |
 | `race-drive` | The racing game (M18 step 6; 26 s, window 1280 x 840): `keydown` and `keyup` events (`key` is an X key symbol name: `Return`, `Up`, `Left`, `a`, `Escape`): Enter on the title screen, `Up` held for 16 s with `Left`, `Right`, `a`, `d` and `Down` pressed during it, `Escape` twice. The X server repeats a held key (650 ms delay, about 24 a second), so the GUI sees more key events than the trace has; the report counts them and gives no latency per key. Run with `--settle 10` (the boot): `swbtools gui-latency super-on-and-off-road --js --trace race-drive --settle 10 --window 1280x840`. The trace does not need `?demo` (Enter starts a race). `--query` (here and in `animation-cpu`) adds a query to the fixture's URL, for example `--query ?demo` for the demo race without keys; it must start with `?` and have no `#`. The fixture's manifest has an entry for `?demo` (the same body as the main URL; `fixtures/js/super-on-and-off-road/ATTRIBUTION.md`), and no other query is served. The report adds the frame interval, the full rasters and the damage per frame. `animation-cpu NAME --js --query ?demo` measures Chromium on the same page. The test `crates/engine/tests/race_frames.rs` (5 tests, about 30 s) checks the frames, the damage, the held keys, the lost window focus and the nearest-sampling scale of the canvas without a window; `script_input.rs` has the generic tests of `KeyboardEvent.repeat` and of `set_window_focus`. `tools/make_traces.py synthetic` makes the trace (`race_drive_trace`). |
 | `videojs-page` | The front page of videojs.org (M13 feature 1; 19.24 s, window 1280 x 840 = toolbar and a 1280 x 800 viewport): the pointer glides at 60 Hz (24 moves) to eight elements and rests 0.7 s on each (the links Blog, Docs, GitHub and Discord of the header, the play button, the settings button and the timeline of the player, then the video), a click on the appearance button and one on a blank area (the menu opens and closes), 12 wheel notches 100 ms apart (the bars come into view), 25 notches 50 ms apart (the end of the page) and a gesture of 3 notches 30 ms apart there (the page's spring), then 1.5 s of rest. 195 moves, 40 notches, 2 clicks. `tools/make_traces.py synthetic` makes it (`videojs_page_trace` in `swbtools/traces.py`; the centers of the elements are from the Chromium reference of `fixtures/js/videojs`). |
+| `youtube-session` | The YouTube watch page (M20 step 7; 25.06 s, window 1280 x 840 = toolbar and a 1280 x 800 viewport, the size of the capture: the page puts its viewport size in the body of the `next` request, so another size finds no entry in the fixture and the comments never load): the pointer glides at 60 Hz to "Reject all" of the consent dialog (click), 3 s of rest, 14 wheel notches 100 ms apart (to the comments), 3.5 s of rest, 14 notches back, a glide to the description's "...more" (click), 2 s of rest, 19 notches 60 ms apart (down the expanded description to "Show less"), a click on it, 2 s of rest, 8 notches up, a glide to a related thumbnail and 2.5 s of rest on it (the moving preview). 169 moves, 55 notches, 3 clicks. On the X server a notch is two window events of 48 px (96 px); the Chromium steps use `wheel 96`. Run with `--settle 20` (the load of the page's scripts): `swbtools gui-latency youtube-watch --js --trace youtube-session --window 1280x840 --settle 20`. `make_traces.py synthetic` makes it (`youtube_session_trace`; the centers are from `replay youtube-watch` boxes at a viewport of 1280 x 800, plus the toolbar's 40 px). |
 | `osm-map` | The map of openstreetmap.org (M12 feature 1b; 13.07 s, window 1280 x 900, the pointer in the part of the window that the map covers: x 360 to 1200, y 150 to 840, toolbar included): five drags of 200 to 364 px in different directions (press, 36 moves at 60 Hz over 0.6 s, a rest of 0.1 s, release, 0.8 s between drags), then wheel notches over the map: three in and three out one at a time 400 ms apart, and a burst of five in 30 ms apart. 186 moves (the tool counted 182: moves to the place where the pointer already is give no X event), 11 notches, 5 clicks. |
 
-`tools/make_traces.py` makes them: `synthetic` writes `idle-10s`, `pointer-sweep`, `wheel-burst`, `videojs-page` and `osm-map`;
+`tools/make_traces.py` makes them: `synthetic` writes `idle-10s`, `pointer-sweep`, `wheel-burst`, `videojs-page`, `youtube-session` and `osm-map`;
 `wayland LOG NAME --description TEXT [--until S] [--window WxH]` extracts the
 pointer input over the window from a `WAYLAND_DEBUG=1` log (each line
 prefixed with `CLOCK_MONOTONIC` seconds, as `out/perf/record.sh` made them
@@ -4295,6 +4303,32 @@ ADR 0028 "`document.all` notes". Chromium 148 answers and tests:
   id and 100,000 lookups, 100,000 elements that share an id, and a change-and-read loop that ends
   at the time limit.
 - `crates/automation/tests/youtube_watch.rs` has no "share open" departure.
+
+### The YouTube watch page in the GUI (M20 step 7)
+
+The same session in swb's window and in Chromium; results: docs/performance.md, "The YouTube watch page in the GUI".
+
+- swb: `swbtools gui-latency youtube-watch --js --trace youtube-session --window 1280x840 --settle 20 --idle 10`
+  (three runs; add `--log FILE` for the frame and pipeline log, `--rust-log-extra task-time=debug` for the task
+  log, which costs time). The window must give a viewport of 1280 x 800, the size of the capture: the page's `next`
+  request holds the viewport size, so another height finds no entry in the fixture, the comments do not load and
+  their spinner animates for ever. A run does not need `--query` or an init script.
+- Chromium: `uv run --project tools swbtools replay youtube-watch --animations on --pause-ms 0 --steps
+  tools/probes/youtube-gui.json --init-script tools/probes/youtube-gui-init.js --record 'window.__ytGuiTake()'
+  --out FILE`. The steps (11 groups: setup with the viewport, the consent click, 14 wheel notches of 96 px 100 ms
+  apart, a rest, 14 back, the description open, 19 notches 60 ms apart, close, 8 up, the hover on a thumbnail) mirror
+  the trace with real input (Playwright's mouse). The init script records, per group (the `record` after each of
+  them): the `requestAnimationFrame` intervals (count, median, p90, p99, max, the number over 50 and 100 ms), the
+  long tasks (`PerformanceObserver`, `longtask`), the time from a `wheel` or `click` event to the next frame callback,
+  the scroll position, the number of comment threads and whether the description is expanded. These are frame
+  callbacks of a headless page that always asks for a frame, not presented frames of a window. Three runs equal
+  to 0.3 ms. The element centers of the trace are from `replay` boxes of the same fixture at a viewport of 1280 x 800
+  (`#expand` at 840, 737; "Reject all" 619, 706, 89 x 40; `#collapse` of the open description 28, 2434, 64 x 20;
+  the second related thumbnail 912, 200, 352 x 124).
+- CPU of Chromium: `swbtools animation-cpu youtube-watch --js --seconds 10 [--scroll 1344]`: 1.1 % at the top and
+  1.3 % scrolled to the comments (renderer 0.9 to 1.2, GPU 0 to 0.1).
+- One notch on the X server of `gui-latency` is two window events of 48 px (96 px); the Chromium steps scroll 96 px
+  per notch.
 
 ### Exit tests (M15 to M19)
 

@@ -264,6 +264,41 @@ fn query_containers() {
     assert_eq!(result, Restyle::Full(FullReason::Containers));
 }
 
+/// An element that read a container is restyled by the targeted pass when its
+/// reads are in the log (the reads of the full pass before); one that reads
+/// something that the log lacks makes the pass fall back (ADR 0041, amendment
+/// of M20 step 7).
+#[test]
+fn a_reader_that_reads_what_the_log_holds() {
+    let doc = parse_html(
+        "<!DOCTYPE html><div id=c class=c><p id=x class=x>x</p><p id=z class=x>z</p></div>",
+    );
+    let mut sizes = ContainerSizes::new();
+    sizes.insert(node(&doc, "c"), 500.0, 100.0);
+    let on = |id: &str| hover(Some(node(&doc, id)));
+    // The reads are those of the full pass: a condition on each element.
+    let css = ".c { container-type: inline-size } \
+               @container (width > 300px) { .x { color: red } } .x:hover { margin-left: 3px }";
+    let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("x"));
+    assert!(restyled(&result) > 0, "{result:?}");
+    // Container units read the size.
+    let css =
+        ".c { container-type: inline-size } .x { width: 10cqw } .x:hover { margin-left: 3px }";
+    let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("x"));
+    assert!(restyled(&result) > 0, "{result:?}");
+    // The hovered element matches a rule with another condition, which the
+    // old log does not hold (the rule did not match, so nothing read it).
+    let css = ".c { container-type: inline-size } \
+               @container (width > 300px) { .z { color: red } } \
+               @container (width > 100px) { .x:hover { margin-left: 3px } }";
+    let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("x"));
+    assert_eq!(result, Restyle::Full(FullReason::Containers));
+    // Units that the old pass did not read.
+    let css = ".c { container-type: inline-size } .x:hover { width: 10cqw }";
+    let (result, _) = change_with(&doc, &stylist(&doc, css), &sizes, &hover(None), &on("x"));
+    assert_eq!(result, Restyle::Full(FullReason::Containers));
+}
+
 /// Styles left at the bound of the container passes: the log does not hold
 /// the sizes of the last layout, so even a change outside the container
 /// restyles in full (a targeted pass would record the new sizes and keep

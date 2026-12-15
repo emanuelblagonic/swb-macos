@@ -169,6 +169,7 @@ def cmd_gui_latency(args: argparse.Namespace) -> int:
         log_file=args.log,
         urls=args.urls,
         query=args.query,
+        rust_log_extra=args.rust_log_extra,
     )
     return gui_latency(options, args.json)
 
@@ -739,6 +740,13 @@ def _add_gui_latency(commands: Commands) -> None:
         action="store_true",
         help="also read the page URL before the trace, 0.4 s after each release and after "
         "the trace (the reads can change the timing: use a separate run)",
+    )
+    p.add_argument(
+        "--rust-log-extra",
+        default="",
+        metavar="DIRECTIVES",
+        help="log directives added to the GUI's RUST_LOG, for example task-time=debug "
+        "(the log costs time: do not report the latencies of such a run)",
     )
     p.set_defaults(func=cmd_gui_latency)
 

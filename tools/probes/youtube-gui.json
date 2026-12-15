@@ -1,0 +1,46 @@
+[
+ {"name": "setup", "steps": [{"viewport": [1280, 800]}, {"wait": 6000}]},
+ {"name": "consent", "steps": [
+   {"click": "ytd-consent-bump-v2-lightbox button[aria-label^=\"Reject the use\"]"},
+   {"wait": 3000}]},
+ {"name": "scroll to the comments", "steps": [
+   {"hover": [500, 460]},
+   {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100},
+   {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100},
+   {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100},
+   {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100},
+   {"wheel": [0, 96]}, {"wait": 100}, {"wheel": [0, 96]}, {"wait": 100}]},
+ {"name": "rest at the comments", "steps": [{"wait": 3500}]},
+ {"name": "back to the top", "steps": [
+   {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100},
+   {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100},
+   {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100},
+   {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100},
+   {"wheel": [0, -96]}, {"wait": 100}, {"wheel": [0, -96]}, {"wait": 100},
+   {"wait": 1000}]},
+ {"name": "description open", "steps": [
+   {"click": "ytd-watch-metadata #description-inline-expander #expand"},
+   {"wait": 2000}]},
+ {"name": "scroll the description", "steps": [
+   {"hover": [500, 460]},
+   {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60},
+   {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60},
+   {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60},
+   {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60},
+   {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60},
+   {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60}, {"wheel": [0, 96]}, {"wait": 60},
+   {"wait": 500}]},
+ {"name": "description close", "steps": [
+   {"hover": [60, 620]},
+   {"click": "ytd-watch-metadata #description-inline-expander #collapse"},
+   {"wait": 2000}]},
+ {"name": "scroll to the top", "steps": [
+   {"hover": [500, 460]},
+   {"wheel": [0, -96]}, {"wait": 60}, {"wheel": [0, -96]}, {"wait": 60}, {"wheel": [0, -96]}, {"wait": 60},
+   {"wheel": [0, -96]}, {"wait": 60}, {"wheel": [0, -96]}, {"wait": 60}, {"wheel": [0, -96]}, {"wait": 60},
+   {"wheel": [0, -96]}, {"wait": 60}, {"wheel": [0, -96]}, {"wait": 60},
+   {"wait": 500}]},
+ {"name": "preview", "steps": [
+   {"hover": [1088, 262]},
+   {"wait": 2500}]}
+]
