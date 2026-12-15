@@ -14,6 +14,11 @@
 //!   `visibility`) can change only the pixels of its element's subtree
 //!   ([`Reach::Subtree`]): the painted bounds of the boxes of the subtree,
 //!   with transforms, shadows, outlines and filter outsets;
+//! - an animation of `transform` that takes only rotations turns the
+//!   subtree about the element's `transform-origin` and moves nothing else
+//!   ([`Reach::Rotation`]): the subtree stays in the disc around the origin
+//!   that holds it at any time, so the disc is the bound (ADR 0044
+//!   amendment of M20 step 7c);
 //! - an animation of properties that move or grow the painted area without
 //!   a change of layout (the transforms, filters, shadows, `clip-path`,
 //!   outlines) can paint anywhere inside the nearest ancestor that clips
@@ -25,7 +30,12 @@
 //! [`DocumentAnimations`]: super::DocumentAnimations
 //! [`DocumentAnimations::set_visible`]: super::DocumentAnimations::set_visible
 
-use super::keyframes::KeyframeSet;
+use super::keyframes::{KeyframeSet, PropertyKeyframes};
+use crate::ComputedStyle;
+use crate::properties::PropertyDeclaration;
+use crate::properties::ids::LonghandValue;
+use crate::properties::transform::SpecifiedTransformFunction;
+use crate::values::TransformFunction;
 
 /// The painted area that an animation can change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,6 +43,11 @@ pub enum Reach {
     /// The painted bounds of the owning element's subtree.
     #[default]
     Subtree,
+    /// A rotation of the owning element about its `transform-origin` and
+    /// nothing else that moves pixels: its subtree stays in the disc
+    /// around the origin that holds it now (the nearest clipping ancestor
+    /// bounds it too, if there is one).
+    Rotation,
     /// The area of the nearest ancestor that clips the owning element.
     Clip,
     /// Anywhere: the animation counts as visible.
@@ -124,12 +139,63 @@ pub(crate) fn is_composited(set: &KeyframeSet) -> bool {
         .any(|p| COMPOSITED.contains(&p.name.as_ref()))
 }
 
-/// The reach of an animation with the keyframes `set`: the widest of its
-/// properties.
-pub(crate) fn reach_of(set: &KeyframeSet) -> Reach {
+/// True if `list` has only `rotate()` functions (none: the identity, a
+/// rotation by 0).
+fn is_rotation_list(list: &[SpecifiedTransformFunction]) -> bool {
+    list.iter()
+        .all(|f| matches!(f, SpecifiedTransformFunction::Rotate(a) if a.is_finite()))
+}
+
+/// True if every value that the animation of `transform` in `keyframes`
+/// can take is a rotation about the origin of the element: every keyframe
+/// is a literal list of `rotate()` functions (no `var()`, no CSS-wide
+/// keyword), and an implicit 0% or 100% keyframe, which takes the
+/// underlying value, finds `base_rotation` (the element's `transform` is a
+/// rotation and the individual `translate`, `rotate` and `scale` are
+/// `none`: [`base_is_rotation`]). Two such lists interpolate list by list
+/// or, when they differ in length, as matrices of rotations: the result is
+/// a rotation either way (CSS Transforms 1 §9 and 2 §5.2, with the easing
+/// out of the 0 to 1 range too).
+fn is_rotation_only(keyframes: &PropertyKeyframes, base_rotation: bool) -> bool {
+    let literal = keyframes.keyframes.iter().all(|k| {
+        matches!(
+            &k.declaration,
+            PropertyDeclaration::Value(LonghandValue::Transform(list)) if is_rotation_list(list)
+        )
+    });
+    let first = keyframes.keyframes.first().is_none_or(|k| k.offset <= 0.0);
+    let last = keyframes.keyframes.last().is_none_or(|k| k.offset >= 1.0);
+    literal && ((first && last) || base_rotation)
+}
+
+/// True if the style `base` (the underlying values of the animations) has
+/// a `transform` that is a rotation about the origin (or `none`) and no
+/// `translate`, `rotate` or `scale`: the transform of the element is
+/// `Rot(angle)` about its `transform-origin`, so that an animation of
+/// `transform` that takes only rotations keeps it one.
+pub(crate) fn base_is_rotation(base: &ComputedStyle) -> bool {
+    base.translate.is_none()
+        && base.rotate.is_none()
+        && base.scale.is_none()
+        && base
+            .transform
+            .iter()
+            .all(|f| matches!(f, TransformFunction::Rotate(a) if a.is_finite()))
+}
+
+/// The reach of an animation with the keyframes `set` over the style
+/// `base`: the widest of its properties; `transform` alone, with rotations
+/// only, is [`Reach::Rotation`].
+pub(crate) fn reach_of(set: &KeyframeSet, base: &ComputedStyle) -> Reach {
+    let base_rotation = base_is_rotation(base);
     set.properties
         .iter()
-        .map(|p| reach_of_property(&p.name))
+        .map(|p| match reach_of_property(&p.name) {
+            Reach::Clip if &*p.name == "transform" && is_rotation_only(p, base_rotation) => {
+                Reach::Rotation
+            }
+            reach => reach,
+        })
         .max()
         .unwrap_or_default()
 }
@@ -149,6 +215,99 @@ mod tests {
         assert_eq!(reach_of_property("left"), Reach::Everywhere);
         assert_eq!(reach_of_property("--x"), Reach::Everywhere);
         assert_eq!(reach_of_property("display"), Reach::Everywhere);
-        assert_eq!(reach_of(&KeyframeSet::default()), Reach::Subtree);
+        assert_eq!(
+            reach_of(&KeyframeSet::default(), &ComputedStyle::initial()),
+            Reach::Subtree
+        );
+    }
+
+    fn set(css: &str) -> std::sync::Arc<KeyframeSet> {
+        let mut stylist = crate::Stylist::new(swb_dom::QuirksMode::NoQuirks);
+        let url = url::Url::parse("https://example.com/").expect("valid URL");
+        stylist.add_author_sheet(&swb_css::parse_stylesheet(css), &url);
+        stylist
+            .keyframes_in("k", &swb_css::MediaEnvironment::default())
+            .expect("a keyframes rule")
+    }
+
+    fn reach(css: &str, base: &ComputedStyle) -> Reach {
+        reach_of(&set(css), base)
+    }
+
+    #[test]
+    fn rotations_only_have_the_rotation_reach() {
+        let none = ComputedStyle::initial();
+        // `to` alone: the implicit 0% takes the base, which is `none`.
+        assert_eq!(
+            reach("@keyframes k{to{transform:rotate(1turn)}}", &none),
+            Reach::Rotation
+        );
+        assert_eq!(
+            reach(
+                "@keyframes k{0%{transform:rotate(-5deg)}50%{transform:rotate(5deg) rotate(2deg)}to{transform:none}}",
+                &none
+            ),
+            Reach::Rotation
+        );
+        // With opacity next to it: the widest is the rotation.
+        assert_eq!(
+            reach(
+                "@keyframes k{from{opacity:0;transform:rotate(0)}to{opacity:1;transform:rotate(9deg)}}",
+                &none
+            ),
+            Reach::Rotation
+        );
+    }
+
+    #[test]
+    fn what_is_not_a_rotation_keeps_the_clip_reach() {
+        let none = ComputedStyle::initial();
+        for css in [
+            "@keyframes k{to{transform:translateX(5px)}}",
+            "@keyframes k{to{transform:rotate(9deg) scale(2)}}",
+            "@keyframes k{to{transform:skewX(9deg)}}",
+            "@keyframes k{to{transform:matrix(0,1,-1,0,0,0)}}",
+            "@keyframes k{to{transform:var(--r)}}",
+            "@keyframes k{to{transform:inherit}}",
+            "@keyframes k{to{rotate:9deg}}",
+            "@keyframes k{to{translate:9px}}",
+            "@keyframes k{to{scale:2}}",
+            "@keyframes k{to{transform-origin:0 0}}",
+            "@keyframes k{to{transform:rotate(9deg);filter:blur(2px)}}",
+            "@keyframes k{to{transform:rotate(9deg);box-shadow:0 0 9px red}}",
+        ] {
+            assert_eq!(reach(css, &none), Reach::Clip, "{css}");
+        }
+        assert_eq!(
+            reach("@keyframes k{to{transform:rotate(9deg);width:9px}}", &none),
+            Reach::Everywhere
+        );
+    }
+
+    #[test]
+    fn an_implicit_keyframe_needs_a_rotation_underneath() {
+        let mut moved = (*ComputedStyle::initial()).clone();
+        let implicit = "@keyframes k{to{transform:rotate(9deg)}}";
+        let explicit = "@keyframes k{from{transform:rotate(1deg)}to{transform:rotate(9deg)}}";
+        assert_eq!(reach(implicit, &moved), Reach::Rotation);
+        moved.transform = std::sync::Arc::from(vec![TransformFunction::Rotate(30.0)]);
+        assert_eq!(reach(implicit, &moved), Reach::Rotation);
+        // A base with another transform function, or with an individual
+        // transform property, interpolates to something that is no rotation.
+        moved.transform = std::sync::Arc::from(vec![TransformFunction::Scale(2.0, 2.0)]);
+        assert_eq!(reach(implicit, &moved), Reach::Clip);
+        // Explicit 0% and 100% do not look at the base.
+        assert_eq!(reach(explicit, &moved), Reach::Rotation);
+        assert_eq!(
+            reach("@keyframes k{from{transform:rotate(1deg)}}", &moved),
+            Reach::Clip
+        );
+        let mut moved = (*ComputedStyle::initial()).clone();
+        moved.scale = Some(crate::values::Scale {
+            x: 2.0,
+            y: 2.0,
+            z: 1.0,
+        });
+        assert_eq!(reach(implicit, &moved), Reach::Clip);
     }
 }

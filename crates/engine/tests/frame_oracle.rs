@@ -423,6 +423,144 @@ fn moving_cases() -> Vec<AnimationCase> {
     ]
 }
 
+/// A blue 100 px box at `top` that turns once a second about `origin`.
+fn turning(top: u32, origin: &str) -> String {
+    animation_page(
+        &format!(
+            "@keyframes k {{ to {{ transform: rotate(1turn) }} }} \
+             .a {{ position: absolute; top: {top}px; left: 100px; width: 100px; height: 100px; \
+             background: blue; transform-origin: {origin}; animation: k 1s linear infinite }}"
+        ),
+        "<div class=a></div>",
+    )
+}
+
+/// A red 20 px box at `top` that turns once a second about its center,
+/// with a blue 300 px bar whose origin is 100 px below that center and that
+/// turns back about it: the bar keeps pointing up while its origin circles,
+/// so it reaches 400 px from the center of the box, farther than any of its
+/// corners now (the review of M20 step 7c).
+fn nested_turning(top: u32) -> String {
+    animation_page(
+        &format!(
+            "@keyframes k {{ to {{ transform: rotate(1turn) }} }} \
+             @keyframes b {{ to {{ transform: rotate(-1turn) }} }} \
+             .o {{ position: absolute; top: {top}px; left: 100px; width: 20px; height: 20px; \
+               background: red; animation: k 1s linear infinite }} \
+             .i {{ position: absolute; left: 10px; top: -190px; width: 10px; height: 300px; \
+               background: blue; transform-origin: 0 100%; animation: b 1s linear infinite }}"
+        ),
+        "<div class=o><div class=i></div></div>",
+    )
+}
+
+/// A spinner of my own in the structure of a material spinner (a rotating
+/// container, absolute layers with a fade and several turns, clipped halves
+/// with a swinging absolute circle) at `top`. M20 step 7c.
+fn spinner(top: u32) -> String {
+    animation_page(
+        &format!(
+            "@keyframes rot {{ to {{ transform: rotate(1turn) }} }} \
+             @keyframes spin {{ 50% {{ transform: rotate(540deg) }} to {{ transform: rotate(3turn) }} }} \
+             @keyframes fade {{ 0%, 25% {{ opacity: 1 }} 26%, 89% {{ opacity: 0 }} 90% {{ opacity: 1 }} }} \
+             @keyframes swing {{ 0% {{ transform: rotate(130deg) }} 50% {{ transform: rotate(-5deg) }} \
+               to {{ transform: rotate(130deg) }} }} \
+             .sp {{ position: relative; margin: {top}px 0 0 100px; width: 28px; height: 28px }} \
+             .rot {{ width: 100%; height: 100%; animation: rot 1s linear infinite }} \
+             .layer {{ position: absolute; top: 0; width: 100%; height: 100%; \
+               animation: spin 2s linear infinite, fade 2s linear infinite }} \
+             .half {{ position: relative; display: inline-block; width: 50%; height: 100%; \
+               overflow: hidden }} \
+             .circle {{ position: absolute; top: 0; bottom: 0; left: 0; width: 200%; \
+               box-sizing: border-box; border: 3px solid blue; border-radius: 50%; \
+               animation: swing 1.3s ease-in-out infinite }}"
+        ),
+        "<div class=sp><div class=rot>\
+         <div class=layer><div class=half><div class=circle></div></div>\
+         <div class=half><div class=circle></div></div></div>\
+         <div class=layer><div class=half><div class=circle></div></div>\
+         <div class=half><div class=circle></div></div></div></div></div>",
+    )
+}
+
+/// The cases of rotations (M20 step 7c): the bound is the disc around the
+/// transform origin that holds the subtree, and the oracle checks that it
+/// is tight where a corner enters the viewport.
+fn rotation_cases() -> Vec<AnimationCase> {
+    vec![
+        (
+            // The box starts 1 px below the viewport (300 px high); its
+            // corner enters at 45 degrees: pixels change, so frames.
+            "rotation, corner enters",
+            turning(301, "50% 50%"),
+            waits(),
+            6,
+            usize::MAX,
+        ),
+        (
+            // The corners stay below y 359: no pixel changes, no frames.
+            // (The radius comes from the corners of the bounding box of the
+            // turned box, up to 1.41 times the true one: the disc reaches
+            // 102 px from the center, y 308 at its highest.)
+            "rotation, out of reach",
+            turning(360, "50% 50%"),
+            waits(),
+            0,
+            3,
+        ),
+        (
+            // About the top left corner: the far corner reaches y 289.
+            "rotation about a corner, enters",
+            turning(430, "0 0"),
+            waits(),
+            6,
+            usize::MAX,
+        ),
+        (
+            "rotation about a corner, out of reach",
+            turning(470, "0 0"),
+            waits(),
+            0,
+            3,
+        ),
+        (
+            // Now the bar spans y 450 to 750 and the corners of both boxes
+            // are farther than 147 px from the viewport; after half a turn
+            // the bar spans y 250 to 550: pixels change, so frames.
+            "nested rotations, the inner one swings in",
+            nested_turning(640),
+            waits(),
+            6,
+            usize::MAX,
+        ),
+        (
+            // The bar reaches y 510 at its highest; the disc of the outer
+            // box, which holds the inner disc, reaches y 398.
+            "nested rotations, out of reach",
+            nested_turning(900),
+            waits(),
+            0,
+            3,
+        ),
+        ("spinner in view", spinner(100), waits(), 6, usize::MAX),
+        ("spinner below the fold", spinner(2000), waits(), 0, 3),
+        (
+            // Scrolled into view and away again.
+            "spinner scrolled",
+            spinner(2000),
+            [
+                vec![Act::Scroll(1950.0)],
+                waits(),
+                vec![Act::Scroll(0.0)],
+                waits(),
+            ]
+            .concat(),
+            6,
+            usize::MAX,
+        ),
+    ]
+}
+
 #[test]
 fn animation_frames_are_asked_for_when_pixels_change() {
     for javascript in [false, true] {
@@ -430,6 +568,7 @@ fn animation_frames_are_asked_for_when_pixels_change() {
             animation_cases()
                 .into_iter()
                 .chain(moving_cases())
+                .chain(rotation_cases())
                 .map(|(name, html, actions, least, most)| {
                     let c = run_animation_case(name, &html, javascript, &actions);
                     (name, c, least, most)

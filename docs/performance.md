@@ -1372,6 +1372,41 @@ keeps these numbers: one run of the committed build, load 1 to 2.5, gave
 9,772 elements restyled, style 481 runs in 413 ms, 6.3 frames a second, CPU
 34.7 % during the trace.
 
+**Fixed in step 7c: the loading spinner below the fold** (ADR 0044 section
+22). The spinner (17 animations on 13 owners: a rotating container, four
+absolute layers, eight absolute circles in clipping halves) counted as
+visible, because the rule gave no clip to an absolute owner and no bound to a
+`transform` animation without a clipping ancestor. The clip search now
+follows the containing blocks, and an animation of rotations only has the
+bound of the disc around its transform origin. `gui-latency youtube-watch
+--js --window 1280x900 --trace idle-10s --settle 20` (the fixture has no
+entry for the comments at this window size, so the spinner stays at y 1253;
+load average 2 to 4), two runs each:
+
+| | before (cd811f26) | after step 7c |
+|---|---|---|
+| frames per second | 59.1, 59.1 | 1.8, 1.7 |
+| CPU during the trace / at rest, one core | 25.4 and 29.6 % / 28.0 and 28.7 % | 3.7 and 3.9 % / 6.7 and 7.3 % |
+| style runs in the trace (ms) | 591 (240), 590 (261) | 19 (11), 18 (11) |
+| damage per frame | 0 | 0 |
+
+Chromium at rest on the page (`animation-cpu youtube-watch --js`, which takes
+no window size: its default viewport): 1.8 % of a core in total. The
+`youtube-session` trace (window 1280 x 840, two runs each) is unchanged
+within the noise (6.03 and 6.07 frames a second before, 6.26 and 5.95 after;
+CPU 36.2 and 37.0 % before, 35.3 and 36.4 % after; the input latencies equal
+within the spread of the runs), and the videojs page (`videojs-page`) gives 25.5
+and 26.0 frames a second and 15.6 and 15.4 %. What remains at rest (6.7 to 7.3
+%, 1.7 frames a second) is not diagnosed: the event times of the invisible
+animations (the ends of their iterations, which an invisible animation keeps,
+ADR 0044 section 8) and the page's own tasks are the candidates. The review's
+fix (nested rotating owners fold their discs, not their boxes now) keeps
+these numbers: one run of the committed build, load 1.3 to 2.7, gave 1.7
+frames a second, CPU 3.6 % during the trace and 6.7 % at rest. Its
+`compare --js super-on-and-off-road` pixels were 0.9857, 0.9866 and 0.9869
+in three runs (0.9861 and 0.9843 in the implementer's runs before and
+after): the game's pixels vary between runs.
+
 **Larger causes, not started** (the notes of the step have the evidence):
 
 1. *Fixed in step 7b (above).* *One rule makes every DOM insertion restyle the page.* Each insertion or
@@ -1398,7 +1433,7 @@ keeps these numbers: one run of the committed build, load 1 to 2.5, gave
    frames are full rasters (render median 29 ms, 1,024,000 pixels), 6 frames a
    second; Chromium scrolls tiles on the compositor. A scrolled page could blit
    the old pixels and draw the exposed strip.
-5. *A hidden infinite animation costs a core quarter* (see the window size
+5. *Fixed in step 7c (above).* *A hidden infinite animation costs a core quarter* (see the window size
    above): frames without damage still restyle the animated elements and build the
    display list. Size small to medium (skip the frame when the animated elements
    are outside the viewport and nothing else changed).

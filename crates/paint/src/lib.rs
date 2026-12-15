@@ -50,7 +50,7 @@ mod scroll_indicator;
 mod svg;
 mod visible_images;
 
-pub use animation_bounds::{Keys, animation_bounds};
+pub use animation_bounds::{AnimationBounds, Keys, Pivot, animation_bounds, rotation_bound};
 pub use damage::{
     Damage, ListDamage, MAX_RECTS, MediaKeys, Side, backdrop_boxes, hold_backdrop_boxes,
     list_damage, media_keys, merge_damage,

@@ -461,6 +461,32 @@ def animation_visibility_10000_offscreen() -> Page:
     return Page(doc(body, css))
 
 
+@case(
+    "10,000 rotating elements and a chain of 1,000 nested rotating elements outside the "
+    "viewport (M20 step 7c; ADR 0044 section 8): the bound of a rotation is the disc around "
+    "its origin that holds its subtree; one walk of the fragments finds the pivots and the "
+    "subtree bounds, and the nested owners fold into their parents in one pass",
+    time_limit_s=30,
+    rss_limit_mib=1536,
+    swb_args=RUNNING,
+    expect_log="rotating animations 11000",
+)
+def animation_rotation_visibility_11000_offscreen() -> Page:
+    css = (
+        "body{margin:0}.far{position:absolute;top:20000px;left:0}"
+        "i{display:inline-block;width:4px;height:4px;animation:r 1s linear infinite}"
+        ".n{width:300px;height:10px;animation:r 1s linear infinite}"
+        "@keyframes r{to{transform:rotate(1turn)}}"
+    )
+    chain = nest("<div class=n>", "</div>", 1_000, "")
+    body = (
+        f"<div class=far>{'<i></i>' * 10_000}</div><div class=far style='top:30000px'>{chain}</div>"
+        "<script>setTimeout(()=>console.warn('rotating animations '+"
+        "document.getAnimations().length),2500)</script>"
+    )
+    return Page(doc(body, css))
+
+
 def _frame_loop(rounds: int, step: str, label: str) -> str:
     """A script that runs `rounds` tasks 16 ms apart; each runs `step(i)`, reads the computed
     style of `#a` (the catch-up of the animation timeline and the restyle) and the box of

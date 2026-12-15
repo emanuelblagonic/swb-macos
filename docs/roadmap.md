@@ -10663,7 +10663,7 @@ Steps (step 1 can change the later steps):
      Done (2026-12-15; ADR 0042 amendment of M20 step 7b).
    - 7c (`implementer`): an infinite animation outside the viewport no
      longer gives frames that change no pixel (58 a second, a quarter of
-     a core).
+     a core). Done (2026-12-15; ADR 0044 section 22).
 8. The exit test of the works items, hostile cases, the other targets.
 
 Then the maintenance of M20.
@@ -11205,6 +11205,34 @@ with precise memory info, the value after `gc()`.
   `script_moves_after_removals_equal_full_restyles` fails without the
   fix.
 
+#### Step 7c results (2026-12-15; ADR 0044 section 22; `docs/performance.md` "The YouTube watch page in the GUI (M20 step 7)")
+
+- The cause, from a temporary log of the visibility test: the comments
+  spinner (13 owners, 17 animations of `transform` and `opacity`) had no
+  bound. The eight circles are absolute inside clipping halves that are
+  their containing blocks, but the rule gave no clip to an absolute
+  owner; the container and the four layers have no clipping ancestor,
+  and a `transform` animation without one counted as visible. Nothing
+  else asked for frames.
+- The fix: the clip search follows the chain of containing blocks
+  (elements without a box are skipped), and `Reach::Rotation` (a
+  `transform` animation of `rotate()` lists only) is bounded by the disc
+  around the transform origin that holds the subtree; nested rotating
+  owners fold their discs into their parents.
+- The idle watch page at 1280 x 900 (`idle-10s`, two runs each): 59.1
+  frames a second to 1.7 to 1.8, CPU during the trace 25 to 30 % to 3.7
+  to 3.9 % (Chromium at rest 1.8 %); at rest 28 % to 7 %. The session
+  trace and the videojs page are unchanged within the noise; snapshots
+  equal.
+- Review: one must-fix, confirmed with the frame oracle: an inner
+  rotating owner whose origin circles the outer origin reaches farther
+  than any of its boxes now, and the first version folded the inner
+  boxes, not the inner disc (missed frames). Fixed; the new oracle case
+  and the `animation_frames.rs` test fail with the first version's code.
+  Also fixed: a `display: contents` element with `overflow` counted as
+  a clip (its owners counted as invisible); the clip search keeps a
+  memo.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11443,7 +11471,33 @@ Step 7b (attribute keys):
   "inactive" (its limit warning was not logged) in the implementer's run,
   with the 7b build and with afa268c8 alike; it passed in the
   orchestrator's runs of 7a and 7b (1.6 s, 1,078 MiB). It depends on the
-  load or the order; not examined.
+  load or the order; not examined. In step 7c it failed in the full run
+  and in 7 of 7 runs alone, with the cd811f26 build and the 7c build
+  alike (1.7 to 1.9 s; the frame logs `frame got`, the top never logs
+  `large end`). Step 8 examines it.
+
+Step 7c (rotations out of view):
+
+- The idle watch page still costs 1.7 frames a second and 7 % of a core
+  at rest (Chromium 1.8 %): not diagnosed. Candidates: the event times
+  of the invisible animations (the ends of their iterations) and the
+  page's own tasks.
+- The disc's radius comes from the corners of the subtree's bounding box
+  at the current angle: up to 1.41 times the true radius (and more for
+  nested owners, whose squares fold in). Exact corner distances per
+  owner during the walk would make it tight.
+- A transition of `transform` keeps the reach `Clip`; a transition
+  between two rotations could use the disc too.
+- `positioned_ancestor` has no memo: many absolute owners under one long
+  chain of static elements walk it each time.
+- Not tested: rotating elements in SVG and in frame documents (a frame
+  document has no visibility test), and the options of
+  `element.animate` (`composite`, `iterationComposite`).
+  `animation-composition` and `transform-box` are parsed but not used by
+  layout or paint; when they are, the rotation reach must check them
+  (an `add` over a base that is not a rotation).
+- `animation-cpu` (Chromium at rest) takes no window size; the swb runs
+  were at 1280 x 900.
 
 ## Backlog from M19
 

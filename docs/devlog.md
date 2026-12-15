@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-15: M20 step 7c, no frames for rotations out of view
+
+- The comments spinner of the YouTube page below the fold asked for 59
+  frames a second that changed no pixel (a quarter of a core). Two gaps
+  in the visibility rule of ADR 0044: an absolutely positioned owner got
+  no clip, and a `transform` animation without a clipping ancestor
+  counted as visible.
+- The clip search follows the containing blocks, and an animation of
+  rotations only is bounded by the disc around its transform origin
+  (ADR 0044 section 22). The idle page: 1.8 frames a second and 3.8 % of
+  a core (Chromium 1.8 %).
+- The review found missed frames with nested rotations: the first
+  version folded the inner owner's boxes into the outer owner, but the
+  inner owner turns too and reaches farther. The outer disc now holds
+  the inner disc. Elements without a box no longer count as clips.
+- Learned: a bound that holds for one moving box must hold for the
+  boxes that move inside it too; the oracle case with one inner bar
+  showed it at once.
+- Next: step 8, the exit test.
+
 ## 2026-12-15: M20 step 7b, attribute keys for style invalidation
 
 - One `:has()` rule of the YouTube page with only attribute selectors

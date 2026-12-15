@@ -215,6 +215,260 @@ fn visible_animations_need_each_frame_and_scrolling_shows_them() {
     });
 }
 
+/// A spinner of my own in the structure of a material spinner (M20 step
+/// 7c, ADR 0044): a rotating container, layers (absolute; a rotation of
+/// several turns and a fade) and halves (relative, `overflow: hidden`) with
+/// an absolute circle that swings, at `top`; `extra` is more CSS (rules
+/// that make the bounds unknown).
+fn spinner(top: u32, extra: &str) -> String {
+    format!(
+        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+         .sp {{ position: relative; margin: {top}px 0 0 100px; width: 28px; height: 28px }} \
+         .rot {{ width: 100%; height: 100%; animation: rot 1.5s linear infinite }} \
+         .layer {{ position: absolute; top: 0; width: 100%; height: 100%; opacity: 0; \
+           animation: spin 5s linear infinite, fade 5s linear infinite }} \
+         .half {{ position: relative; display: inline-block; width: 50%; height: 100%; \
+           overflow: hidden }} \
+         .circle {{ position: absolute; top: 0; bottom: 0; left: 0; width: 200%; \
+           box-sizing: border-box; border: 3px solid blue; border-radius: 50%; \
+           animation: swing 1.3s ease-in-out infinite }} \
+         @keyframes rot {{ to {{ transform: rotate(1turn) }} }} \
+         @keyframes spin {{ 50% {{ transform: rotate(540deg) }} to {{ transform: rotate(3turn) }} }} \
+         @keyframes fade {{ to {{ opacity: 1 }} }} \
+         @keyframes swing {{ 0% {{ transform: rotate(130deg) }} 50% {{ transform: rotate(-5deg) }} \
+           to {{ transform: rotate(130deg) }} }} {extra}</style>\
+         <div class=sp><div class=rot>\
+         <div class=layer><div class=half><div class=circle></div></div>\
+         <div class=half><div class=circle></div></div></div>\
+         <div class=layer><div class=half><div class=circle></div></div>\
+         <div class=half><div class=circle></div></div></div></div></div>"
+    )
+}
+
+/// The animation updates in 1 s of virtual time of a page that is rendered
+/// once (the visibility test runs after a display list), with and without
+/// scripts: they must be about equal.
+fn updates_in_a_second(html: &str, scroll: f32) -> u64 {
+    let mut counts = Vec::new();
+    for javascript in [false, true] {
+        let mut page = load_painted(html, javascript);
+        if scroll > 0.0 {
+            page.scroll_to(swb_engine::Point::new(0.0, scroll));
+            common::render_viewport(&mut page);
+        }
+        let before = page.animation_updates();
+        page.run_event_loop(Duration::from_secs(1), Duration::from_secs(30));
+        counts.push(page.animation_updates() - before);
+    }
+    // A script's timers can add a frame at the edge of the second.
+    assert!(
+        counts[0].abs_diff(counts[1]) <= 2,
+        "with and without scripts: {counts:?}"
+    );
+    counts[0].max(counts[1])
+}
+
+#[test]
+fn a_spinner_costs_frames_only_while_it_can_show() {
+    on_page_thread(|| {
+        // Below the fold (the viewport is 400 x 300): the event times only.
+        let updates = updates_in_a_second(&spinner(2000, ""), 0.0);
+        assert!(updates <= 3, "{updates} updates in 1 s");
+        // In view, and at the edge (the viewport's last row).
+        for top in [100, 299] {
+            let updates = updates_in_a_second(&spinner(top, ""), 0.0);
+            assert!((55..=65).contains(&updates), "top {top}: {updates} updates");
+        }
+        // Scrolled into view.
+        let updates = updates_in_a_second(&spinner(2000, ""), 1950.0);
+        assert!((55..=65).contains(&updates), "scrolled: {updates} updates");
+    });
+}
+
+#[test]
+fn a_spinner_whose_bounds_are_unknown_stays_visible() {
+    on_page_thread(|| {
+        // Each case makes the bound of the container unknown: a `rotate`
+        // property next to the animated `transform`; a non-uniform scale
+        // of the ancestors (a circle becomes an ellipse); a `translate`
+        // animation (not a rotation); a skew.
+        for (what, extra) in [
+            ("a rotate property", ".rot { rotate: 10deg }"),
+            ("a scaled ancestor", ".sp { transform: scaleX(2) }"),
+            (
+                "a translate animation",
+                ".rot { animation: tr 1.5s linear infinite } \
+                 @keyframes tr { to { transform: translateX(5px) } }",
+            ),
+            ("a skewed ancestor", ".sp { transform: skewX(20deg) }"),
+        ] {
+            let updates = updates_in_a_second(&spinner(2000, extra), 0.0);
+            // The layers and circles keep their bounds, the container does
+            // not: it needs every frame.
+            assert!(
+                (55..=65).contains(&updates),
+                "{what}: {updates} updates in 1 s"
+            );
+        }
+    });
+}
+
+#[test]
+fn an_absolute_owner_is_clipped_by_its_containing_block_chain_only() {
+    on_page_thread(|| {
+        // The clip (`overflow: hidden`) is static and far below the fold,
+        // the absolute child's containing block is the initial one: the
+        // clip does not clip it, so its animation shows in the viewport.
+        for animation in ["transform: translateX(50px)", "transform: rotate(1turn)"] {
+            let html = format!(
+                "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+                 .clip {{ margin-top: 2000px; width: 50px; height: 50px; overflow: hidden }} \
+                 .c {{ position: absolute; top: 100px; left: 100px; width: 30px; height: 30px; \
+                   background: red; animation: k 1s linear infinite }} \
+                 @keyframes k {{ to {{ {animation} }} }}</style>\
+                 <div class=clip><div class=c></div></div>"
+            );
+            let updates = updates_in_a_second(&html, 0.0);
+            assert!(
+                (55..=65).contains(&updates),
+                "{animation}: {updates} updates"
+            );
+            // The same with a positioned clip: it is the containing block,
+            // so it clips the child, and it is out of view.
+            let html = html.replace(".clip {", ".clip { position: relative;");
+            let updates = updates_in_a_second(&html, 0.0);
+            assert!(
+                updates <= 3,
+                "{animation}, positioned clip: {updates} updates"
+            );
+        }
+    });
+}
+
+#[test]
+fn an_element_without_a_box_is_no_clip_and_no_containing_block() {
+    on_page_thread(|| {
+        // `display: contents` with `overflow` and `position`: the element
+        // has no box, so it neither clips nor contains the animated child,
+        // which shows in the viewport.
+        for (what, child) in [
+            ("absolute", "position: absolute; top: 100px; left: 100px;"),
+            ("static", "margin: 100px 0 0 100px;"),
+        ] {
+            let html = format!(
+                "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+                 .c {{ display: contents; position: relative; overflow: hidden }} \
+                 .a {{ {child} width: 30px; height: 30px; background: red; \
+                   animation: k 1s linear infinite }} \
+                 @keyframes k {{ to {{ transform: translateX(50px) }} }}</style>\
+                 <div class=c><div class=a></div></div>"
+            );
+            let updates = updates_in_a_second(&html, 0.0);
+            assert!((55..=65).contains(&updates), "{what}: {updates} updates");
+        }
+    });
+}
+
+/// A 20 px box at `top` that turns about its center (absolutely positioned,
+/// or static with `static_outer`), with a 300 px bar whose origin is 100 px
+/// below that center and that turns back about it: the bar keeps pointing
+/// up while its origin circles, so it reaches 400 px from the center of the
+/// box (the review of M20 step 7c).
+fn nested_turning(top: u32, static_outer: bool) -> String {
+    let place = if static_outer {
+        format!("margin: {top}px 0 0 100px;")
+    } else {
+        format!("position: absolute; top: {top}px; left: 100px;")
+    };
+    format!(
+        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+         .o {{ {place} width: 20px; height: 20px; background: red; \
+           animation: k 1s linear infinite }} \
+         .i {{ position: absolute; left: 10px; top: -190px; width: 10px; height: 300px; \
+           background: blue; transform-origin: 0 100%; animation: b 1s linear infinite }} \
+         @keyframes k {{ to {{ transform: rotate(1turn) }} }} \
+         @keyframes b {{ to {{ transform: rotate(-1turn) }} }}</style>\
+         <div class=o><div class=i></div></div>"
+    )
+}
+
+#[test]
+fn a_rotation_inside_a_rotation_counts_with_its_whole_disc() {
+    on_page_thread(|| {
+        // At top 640 the bar spans y 450 to 750 now and y 250 to 550 after
+        // half a turn: the outer disc must hold the inner disc, not the
+        // inner box now. At top 900 neither can reach the viewport.
+        for static_outer in [false, true] {
+            let updates = updates_in_a_second(&nested_turning(640, static_outer), 0.0);
+            assert!(
+                (55..=65).contains(&updates),
+                "static {static_outer}: {updates} updates"
+            );
+            let updates = updates_in_a_second(&nested_turning(900, static_outer), 0.0);
+            assert!(
+                updates <= 3,
+                "static {static_outer}, far: {updates} updates"
+            );
+        }
+    });
+}
+
+/// A 100 px box that turns about its center, at `top` (the viewport is 300
+/// px high): its disc has the radius 72 px.
+fn turning_box(top: u32, origin: &str) -> String {
+    format!(
+        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+         .b {{ position: absolute; left: 100px; top: {top}px; width: 100px; height: 100px; \
+           background: blue; transform-origin: {origin}; animation: t 10s linear infinite }} \
+         @keyframes t {{ to {{ transform: rotate(1turn) }} }}</style><div class=b></div>"
+    )
+}
+
+#[test]
+fn the_disc_of_a_rotation_is_tight() {
+    on_page_thread(|| {
+        // About the center: the farthest corner is 70.7 px away (the bound
+        // adds 1 % and 1 px: 72.4).
+        for (top, frames) in [(310, true), (320, true), (330, false), (400, false)] {
+            let updates = updates_in_a_second(&turning_box(top, "50% 50%"), 0.0);
+            assert_eq!(updates > 20, frames, "top {top}: {updates} updates");
+        }
+        // About the top left corner: the disc has the radius 141 px around
+        // (100, top): at top 430 it ends at y 289; at 450 (y 309) it does not
+        // reach the viewport.
+        for (top, frames) in [(430, true), (450, false)] {
+            let updates = updates_in_a_second(&turning_box(top, "0 0"), 0.0);
+            assert_eq!(updates > 20, frames, "corner, top {top}: {updates} updates");
+        }
+    });
+}
+
+#[test]
+fn many_turning_elements_below_the_fold_cost_no_frames_and_little_time() {
+    on_page_thread(|| {
+        // 3,000 turning boxes, some nested: a bound per owner in one walk,
+        // the nesting folded in one pass.
+        let mut html = String::from(
+            "<!DOCTYPE html><style>body { margin: 0; height: 9000px } \
+             .b { position: absolute; left: 10px; top: 4000px; width: 10px; height: 10px; \
+               animation: t 2s linear infinite } \
+             .n { width: 8px; height: 8px; animation: t 2s linear infinite } \
+             @keyframes t { to { transform: rotate(1turn) } }</style>",
+        );
+        for _ in 0..1000 {
+            html.push_str("<div class=b><div class=n><div class=n></div></div></div>");
+        }
+        let started = std::time::Instant::now();
+        let updates = updates_in_a_second(&html, 0.0);
+        assert!(updates <= 3, "{updates} updates in 1 s");
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "took {:?}",
+            started.elapsed()
+        );
+    });
+}
+
 /// A page with two keyframes rules and a log of the animation events.
 const EVENTS: &str = "<!DOCTYPE html><style>body { margin: 0 } #e { width: 10px; height: 10px } \
     @keyframes a { from { opacity: 1 } to { opacity: 0.5 } } \

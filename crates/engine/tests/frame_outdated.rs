@@ -649,3 +649,93 @@ fn running_animations_outdate_the_frames_while_visible() {
         }
     });
 }
+
+/// A spinner of my own in the structure of a material spinner (M20 step
+/// 7c): a rotating container, layers (absolute; the rotation and a fade)
+/// and clipped halves (`overflow: hidden`, relative) with an absolute
+/// circle that turns, 28 px big, at `top`.
+fn spinner(top: u32) -> String {
+    format!(
+        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+         .sp {{ position: relative; margin: {top}px 0 0 100px; width: 28px; height: 28px }} \
+         .rot {{ width: 100%; height: 100%; animation: rot 10s linear infinite }} \
+         .layer {{ position: absolute; top: 0; width: 100%; height: 100%; opacity: 0; \
+           animation: spin 20s linear infinite, fade 20s linear infinite }} \
+         .half {{ position: relative; display: inline-block; width: 50%; height: 100%; \
+           overflow: hidden }} \
+         .circle {{ position: absolute; top: 0; bottom: 0; left: 0; width: 200%; \
+           box-sizing: border-box; border: 3px solid blue; border-radius: 50%; \
+           animation: swing 13s ease-in-out infinite }} \
+         @keyframes rot {{ to {{ transform: rotate(1turn) }} }} \
+         @keyframes spin {{ 50% {{ transform: rotate(540deg) }} to {{ transform: rotate(3turn) }} }} \
+         @keyframes fade {{ to {{ opacity: 1 }} }} \
+         @keyframes swing {{ 0% {{ transform: rotate(130deg) }} 50% {{ transform: rotate(-5deg) }} \
+           to {{ transform: rotate(130deg) }} }}</style>\
+         <div class=sp><div class=rot>\
+         <div class=layer><div class=half><div class=circle></div></div>\
+         <div class=half><div class=circle></div></div></div>\
+         <div class=layer><div class=half><div class=circle></div></div>\
+         <div class=half><div class=circle></div></div></div></div></div>"
+    )
+}
+
+#[test]
+fn a_spinner_below_the_fold_draws_no_frames_and_one_in_view_does() {
+    on_page_thread(|| {
+        // Below the fold: no frame after the first ones (the events).
+        let mut page = load(&spinner(2000));
+        page.set_paints_frames(true);
+        draw(&mut page);
+        run(&mut page, Duration::from_millis(100));
+        draw(&mut page);
+        run(&mut page, Duration::from_millis(500));
+        assert!(!page.frame_outdated(), "an offscreen spinner drew");
+        // Scrolled into view: frames; the spinner draws the page again.
+        changes(&mut page, "the scroll to the spinner", |p| {
+            p.scroll_to(Point::new(0.0, 1950.0));
+        });
+        for _ in 0..3 {
+            wait_outdated(&mut page, "a frame of the spinner in view");
+        }
+        // Partly in view (its top edge is the last row of the viewport).
+        let mut page = load(&spinner(299));
+        page.set_paints_frames(true);
+        draw(&mut page);
+        for _ in 0..3 {
+            wait_outdated(&mut page, "a frame of the spinner at the edge");
+        }
+    });
+}
+
+/// A 100 px box that turns about its center, at `top` (the viewport is 300
+/// px high): its disc has the radius 72 px.
+fn turning_box(top: u32) -> String {
+    format!(
+        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
+         .b {{ position: absolute; left: 100px; top: {top}px; width: 100px; height: 100px; \
+           background: blue; animation: t 10s linear infinite }} \
+         @keyframes t {{ to {{ transform: rotate(1turn) }} }}</style><div class=b></div>"
+    )
+}
+
+#[test]
+fn a_turning_box_just_below_the_viewport_draws_frames_when_its_corner_can_enter() {
+    on_page_thread(|| {
+        // The box starts at y 310, below the viewport; its corners reach
+        // 70.7 px from its center, y 289 at 45 degrees: frames.
+        let mut page = load(&turning_box(310));
+        page.set_paints_frames(true);
+        draw(&mut page);
+        for _ in 0..3 {
+            wait_outdated(&mut page, "a frame of the box whose corner enters");
+        }
+        // At y 330 the corners stay below y 309: no frames.
+        let mut page = load(&turning_box(330));
+        page.set_paints_frames(true);
+        draw(&mut page);
+        run(&mut page, Duration::from_millis(100));
+        draw(&mut page);
+        run(&mut page, Duration::from_millis(400));
+        assert!(!page.frame_outdated(), "a box out of reach drew");
+    });
+}

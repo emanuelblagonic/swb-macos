@@ -166,7 +166,7 @@ pub struct AnimationRecord {
     /// `steps()` over the whole iteration (`None`: continuous).
     step_period: Option<f64>,
     /// The keyframe set and easing that `step_period` was computed for.
-    step_key: (usize, Easing, f64),
+    step_key: (usize, Easing, f64, bool),
     /// The painted area that the animation can change (the visibility
     /// test).
     reach: Reach,
@@ -218,7 +218,7 @@ impl AnimationRecord {
             last_iteration: None,
             last_time: None,
             step_period: None,
-            step_key: (0, Easing::Linear, f64::NAN),
+            step_key: (0, Easing::Linear, f64::NAN, false),
             reach: Reach::default(),
             composited: false,
             inherited_due: false,
@@ -1055,8 +1055,14 @@ impl DocumentAnimations {
             let runs = record.pending == Some(Pending::Play)
                 || (record.start_time.is_some() && record.hold_time.is_none());
             if runs {
+                // A pseudo-element turns about its own box, not the
+                // element's: the element's pivot says nothing about it.
+                let own = match record.reach {
+                    Reach::Rotation if record.owner.pseudo.is_some() => Reach::Clip,
+                    reach => reach,
+                };
                 let reach = out.entry(record.owner.node).or_default();
-                *reach = (*reach).max(record.reach);
+                *reach = (*reach).max(own);
             }
         }
         let mut list: Vec<(NodeId, Reach)> = out.into_iter().collect();
@@ -1361,7 +1367,7 @@ impl DocumentAnimations {
                         None => continue,
                     },
                 };
-                self.update_record(id, i, &entry, &set, existing.is_none());
+                self.update_record(id, i, &entry, &set, style, existing.is_none());
                 out.push((id, set));
             }
         }
@@ -1400,6 +1406,7 @@ impl DocumentAnimations {
         i: usize,
         entry: &AnimationEntry<'_>,
         set: &Arc<KeyframeSet>,
+        base: &ComputedStyle,
         fresh: bool,
     ) {
         let time = self.time;
@@ -1437,6 +1444,7 @@ impl DocumentAnimations {
             Arc::as_ptr(set) as usize,
             record.keyframe_easing.clone(),
             record.timing.duration,
+            super::visibility::base_is_rotation(base),
         );
         if key != record.step_key {
             record.step_period = AnimationRecord::step_period_of(
@@ -1445,7 +1453,7 @@ impl DocumentAnimations {
                 record.timing.duration,
             );
             record.step_key = key;
-            record.reach = reach_of(set);
+            record.reach = reach_of(set, base);
             record.composited = super::visibility::is_composited(set);
             record.inherited_due = super::visibility::is_inherited(set);
             changed = true;

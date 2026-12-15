@@ -544,6 +544,25 @@ fn setting_the_start_time_ends_a_pending_task() {
 }
 
 #[test]
+fn a_rotating_pseudo_element_has_the_clip_reach_at_its_element() {
+    let pseudo = AnimationOwner {
+        node: NodeId::DOCUMENT,
+        pseudo: Some(PseudoKind::Before),
+    };
+    for (owner, want) in [(owner(), Reach::Rotation), (pseudo, Reach::Clip)] {
+        let mut animations = DocumentAnimations::new(0.0);
+        let id = animations.create(owner, "a", 0, 0).expect("created");
+        if let Some(r) = animations.records.get_mut(&id) {
+            r.timing = timing(0.0, 1000.0, f64::INFINITY);
+            r.reach = Reach::Rotation;
+            r.play(0.0);
+        }
+        animations.update(0.0);
+        assert_eq!(animations.bounds_requests(), vec![(NodeId::DOCUMENT, want)]);
+    }
+}
+
+#[test]
 fn invisible_owners_need_only_their_event_times() {
     let (mut animations, _) = playing(timing(0.0, 1000.0, f64::INFINITY));
     animations.take_events();

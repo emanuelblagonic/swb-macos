@@ -2634,6 +2634,126 @@ compares alphas within one 8-bit step (1/255).
 page's spring reads the new `scrollY` in its passive listener and starts
 at the same wheel as in Chromium.
 
+### 22. Amendment of M20 step 7c: rotations and the containing-block chain
+
+Target 14 (the YouTube watch page) shows a loading spinner of 17
+infinite animations below the fold while its comments load or fail to
+load. The spinner is a rotating container, four absolutely positioned
+layers (a rotation of several turns, and a fade) and eight absolutely
+positioned circles in halves that clip (`overflow: hidden`,
+`position: relative`) that swing by `transform`. The rule of section 8
+counted all 13 owners as visible, so the GUI drew 58 frames a second that
+changed no pixel (25 to 28 % of a core). Two defects of the rule:
+
+1. `clip_ancestor` gave no clip to an absolutely positioned owner, also
+   when its containing block is the clipping ancestor. `overflow` clips
+   the boxes whose containing block is the element or inside it (CSS
+   Overflow 3 §3.2). The search now follows the chain of containing
+   blocks: the flat-tree parent, except from an absolutely positioned
+   box, which goes to its nearest ancestor with a `position` other than
+   `static`. A `position: fixed` box on the chain, or an element without
+   a style, still gives no clip (visible). The containing blocks that
+   `transform`, `filter` and `contain` make are not looked for: the chain
+   then skips such an ancestor, and the clip that it finds is on the true
+   chain too (its containing block is an ancestor of the skipped one). A
+   static clipping ancestor between an absolute box and its containing
+   block is skipped: it does not clip the box (the spec). An element
+   without a box (`display: contents` or `none`) is neither a containing
+   block nor a clip: before the review of this step, a `display:
+   contents` element with `overflow` counted as the clip, and as it has
+   no fragment, its owners counted as invisible. The search keeps the
+   answer of each element on the way, so many owners on one chain cost
+   one walk.
+2. A `transform` animation without a clipping ancestor was visible. A new
+   reach, `Reach::Rotation` (between `Subtree` and `Clip`), is the reach
+   of an animation whose only property that moves pixels is `transform`
+   and whose every value is a rotation: every keyframe is a literal list
+   of `rotate()` functions (no `var()`, no CSS-wide keyword; `none` is the
+   empty list), and an implicit 0% or 100% keyframe finds an underlying
+   `transform` that is a rotation or `none` and no `translate`, `rotate`
+   or `scale` (`visibility::base_is_rotation`; the key of the record's
+   cached reach holds it, so a change of the base style recomputes). Two
+   rotation lists interpolate as lists or, when their lengths differ, as
+   matrices of rotations: the value is a rotation about the origin at any
+   time, with any easing. Opacity, colors and the other `Subtree`
+   properties next to it keep `Rotation`; any other `Clip` property
+   (`filter`, shadows, `transform-origin`, `rotate`, `translate`,
+   `scale`, an `skew()` or `scale()` function, a `matrix()`, `var()`)
+   makes it `Clip`, a property of `Everywhere` makes it `Everywhere`.
+   Transitions keep `reach_of_property`: `Clip` for `transform`.
+
+The bound of a `Rotation` owner that has no clipping ancestor
+(`DocumentState::visible_owners`, `swb_paint::rotation_bound`): a rotation
+about a point keeps the distance of every point of the subtree to it, so
+the subtree stays in the disc around the owner's `transform-origin`
+that holds it now. The walk of section 8 adds, for these owners: the
+`Pivot` of the owner's box (its border box before its transform, and the
+matrix that the walk gives it: its transform and its ancestors', with the
+scroll, fixed and sticky offsets), and the painted bounds of the subtree
+(every fragment goes to the nearest rotating owner above it). The
+nested rotating owners fold into their parents, children before parents,
+in one pass (`rotation_discs`): a parent takes in the bounding square of
+each child's disc, not the child's boxes now, since the child turns too
+and reaches the distance from the parent's origin to its own origin plus
+its radius (the square holds that point). A child without a disc makes
+its parents' discs unknown (visible). The center is the
+image of the origin by the matrix (a rotation about it leaves it where it
+is, so the box's current angle does not matter); the radius is the
+distance to the farthest corner of the subtree's bounds, +1 %, +1 px. The
+bounds are boxes of the subtree at the current angle, so the radius is at
+most 1.41 times the true one (a square turned by 45 degrees): the rule is
+safe, and a little loose near the viewport's edge. The disc's bounding
+box meets the viewport: visible. Stay visible (no bound): the matrix is
+not a similarity (a rotation, a uniform scale and a translation: columns
+of equal length, at right angles, within 0.1 %; a skew or a non-uniform
+scale in an ancestor makes the circle an ellipse), a non-finite number, an
+owner without a box of its own (`display: contents`; no `SVG` box: the
+clip of the `<svg>` usually bounds those first), an owner with several
+boxes (a fragmented box: no pivot), and a
+rotating pseudo-element: it turns about its own box, not its element's, so
+`bounds_requests` gives its element the reach `Clip`. A frame document has
+no visibility test.
+
+What the rule does not see, and why that is safe: the owner's own box
+fragment is the only one that holds the transform; the descendants that
+are absolutely positioned against an ancestor above the owner are counted
+in the subtree bounds (the DOM ancestors decide), though the rotation
+does not move them: the disc is larger, never smaller. A rotating owner
+inside another rotating owner gets its own disc from the matrix at this
+moment, and the outer disc holds it at every angle of both: while the
+outer disc misses the viewport, no pixel of either changes in it; while
+it meets the viewport, the outer owner's frames come, and each display
+list computes the visibility again. (The first version of this step
+folded the inner owner's boxes now into the outer owner. The review
+found a case that missed frames: a bar that keeps pointing up while its
+origin circles the outer origin reaches farther than any corner now.)
+
+Measured on the fixture of the watch page without the comments (window
+1280 x 900, `gui-latency youtube-watch --js --trace idle-10s --settle 20`;
+the load of the machine was 2 to 4): 59.1 frames a second and 25.4 % of a
+core (29.6 % in a second run) to 1.8 and 3.7 % (3.9 % in a second run);
+damage 0 before and after. The session trace (`youtube-session`) and the
+other pages are unchanged within the noise (`docs/performance.md`).
+
+Tests: unit tests in `visibility.rs` (the reach of rotations, of what is
+not a rotation and of an implicit keyframe over a base) and
+`animation_bounds.rs` (the disc, the matrix, no bound without a
+similarity); `animation_frames.rs` (a spinner of my own below the fold,
+in view, at the edge and scrolled; what keeps it visible; the disc's edge
+at the center and at a corner origin; an absolute owner whose containing
+block is above the clip and one whose containing block is the clip; a
+`display: contents` element with `overflow` and `position` above an
+owner in view; a rotation inside a rotation that swings into view and
+one that cannot, with an absolute and a static outer owner; 3,000
+rotating elements, some nested); `frame_outdated.rs` (the same spinner
+and a box whose corner enters the viewport); `frame_oracle.rs`
+(`rotation_cases`: a box 1 px below the viewport whose corner enters while
+it turns, a box and a box turning about a corner that cannot reach it, the
+nested rotations that swing in and that cannot, the spinner in view,
+below the fold and scrolled); the hostile case
+`animation-rotation-visibility-11000-offscreen`. The new tests of the
+nesting and of `display: contents` fail with the first version's code.
+
 ## Consequences
 
 - Every style computation can now depend on time; the timeline time is an

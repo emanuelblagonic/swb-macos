@@ -37,32 +37,87 @@ fn pseudo_rank(pseudo: Option<PseudoKind>) -> u8 {
     }
 }
 
-/// The nearest ancestor of `node` (in the flat tree) that clips it in both
-/// axes (`overflow` other than `visible`, or paint containment), for an
-/// animation of [`Reach::Clip`]. `None` (the animation can paint anywhere)
-/// when there is none, or when `node` or an ancestor below it is
-/// absolutely positioned or fixed (its containing block can be outside the
-/// clip).
-fn clip_ancestor(dom: &Document, styles: &StyleMap, node: NodeId) -> Option<NodeId> {
-    let escapes = |n: NodeId| {
-        styles.get(n).is_some_and(|s| {
-            matches!(
-                s.position,
-                swb_style::Position::Absolute | swb_style::Position::Fixed
-            )
-        })
+/// The nearest ancestor of `node` that clips it in both axes (`overflow`
+/// other than `visible`, or paint containment), for an animation of
+/// [`Reach::Clip`] or [`Reach::Rotation`]: the nearest one on the chain of
+/// containing blocks, since `overflow` clips the boxes whose containing
+/// block is the element or inside it (CSS Overflow 3 §3.2,
+/// <https://drafts.csswg.org/css-overflow-3/#overflow-control>). The chain
+/// goes to the flat-tree parent, except from an absolutely positioned box:
+/// it goes to the nearest ancestor with a `position` other than `static`
+/// (an ancestor that a `transform`, a filter or containment makes the
+/// containing block is not looked for: the chain then skips it and the
+/// clip found is farther, but it is on the true chain too). `None` (the
+/// animation can paint anywhere) when there is none, when a fixed box is
+/// on the chain (its containing block is the viewport, or a transformed
+/// ancestor), or when an element has no style. An element without a box
+/// (`display: contents` or `none`) is neither a containing block nor a
+/// clip. `memo` keeps the answer of every element on the way (the chain
+/// from it is the rest of the same chain), so that many owners on one
+/// chain cost one walk.
+fn clip_ancestor(
+    dom: &Document,
+    styles: &StyleMap,
+    memo: &mut HashMap<NodeId, Option<NodeId>>,
+    node: NodeId,
+) -> Option<NodeId> {
+    let mut path = Vec::new();
+    let mut current = node;
+    let found = loop {
+        if let Some(&known) = memo.get(&current) {
+            break known;
+        }
+        path.push(current);
+        let Some(next) = containing_block(dom, styles, current) else {
+            break None;
+        };
+        match styles.get(next) {
+            None => break None,
+            Some(s) if has_box(s) && s.clips_x() && s.clips_y() => break Some(next),
+            Some(_) => current = next,
+        }
     };
-    if escapes(node) {
-        return None;
+    for n in path {
+        memo.insert(n, found);
     }
+    found
+}
+
+/// The next element on the chain of containing blocks of [`clip_ancestor`]
+/// after `node`: the flat-tree parent, or for an absolutely positioned box
+/// its [`positioned_ancestor`]; `None` for a fixed box or an element
+/// without a style.
+fn containing_block(dom: &Document, styles: &StyleMap, node: NodeId) -> Option<NodeId> {
+    let style = styles.get(node)?;
+    if !has_box(style) {
+        return dom.flat_parent(node);
+    }
+    match style.position {
+        swb_style::Position::Fixed => None,
+        swb_style::Position::Absolute => positioned_ancestor(dom, styles, node),
+        _ => dom.flat_parent(node),
+    }
+}
+
+/// True if an element with `style` generates a box (its `display` is
+/// neither `contents` nor `none`).
+fn has_box(style: &swb_style::ComputedStyle) -> bool {
+    !matches!(
+        style.display,
+        swb_style::Display::Contents | swb_style::Display::None
+    )
+}
+
+/// The nearest flat-tree ancestor of `node` that has a box and a
+/// `position` other than `static`: the containing block of an absolutely
+/// positioned `node` (without the ancestors that a transform or a filter
+/// makes containing blocks).
+fn positioned_ancestor(dom: &Document, styles: &StyleMap, node: NodeId) -> Option<NodeId> {
     let mut current = dom.flat_parent(node);
     while let Some(n) = current {
         let style = styles.get(n)?;
-        if style.clips_x() && style.clips_y() {
+        if style.position != swb_style::Position::Static && has_box(style) {
             return Some(n);
-        }
-        if escapes(n) {
-            return None;
         }
         current = dom.flat_parent(n);
     }
@@ -96,6 +151,92 @@ fn nearest_owner(
         memo.insert(n, found);
     }
     found
+}
+
+/// The bound of each rotating owner of `owners` (`parent_of` gives the
+/// nearest rotating owner above it): the bounding square of the disc that
+/// its subtree stays in while it turns ([`swb_paint::rotation_bound`]), or
+/// `None` when it is unknown (no box of its own, a fragmented box, a matrix
+/// that is not a similarity, or an unknown bound of a rotating owner below
+/// it). Children before parents, in one pass: the subtree of an owner
+/// holds the squares of the rotating owners below it, not their boxes now,
+/// since they turn too: an inner owner reaches the distance from the outer
+/// origin to its own origin plus its radius (ADR 0044 section 22).
+fn rotation_discs(
+    styles: &StyleMap,
+    bounds: &swb_paint::AnimationBounds,
+    owners: &HashSet<NodeId>,
+    parent_of: &HashMap<NodeId, NodeId>,
+) -> HashMap<NodeId, Option<swb_layout::Rect>> {
+    let mut children: HashMap<NodeId, usize> = HashMap::new();
+    for &parent in parent_of.values() {
+        *children.entry(parent).or_default() += 1;
+    }
+    // The painted bounds of each owner's subtree, with the squares of the
+    // owners below it; `unknown` once one of those has no bound.
+    let mut subtree: HashMap<NodeId, swb_layout::Rect> = owners
+        .iter()
+        .filter_map(|&n| Some((n, *bounds.rects.get(&n)?)))
+        .collect();
+    let mut unknown: HashSet<NodeId> = HashSet::new();
+    let mut ready: Vec<NodeId> = owners
+        .iter()
+        .copied()
+        .filter(|n| !children.contains_key(n))
+        .collect();
+    let mut discs = HashMap::with_capacity(owners.len());
+    while let Some(node) = ready.pop() {
+        let disc = if unknown.contains(&node) {
+            None
+        } else {
+            subtree
+                .get(&node)
+                .and_then(|rect| disc_of(styles, bounds, node, rect))
+        };
+        discs.insert(node, disc);
+        let Some(&parent) = parent_of.get(&node) else {
+            continue;
+        };
+        match disc {
+            Some(square) => {
+                subtree
+                    .entry(parent)
+                    .and_modify(|r| *r = r.union(&square))
+                    .or_insert(square);
+            }
+            None => {
+                unknown.insert(parent);
+            }
+        }
+        if let Some(count) = children.get_mut(&parent) {
+            *count -= 1;
+            if *count == 0 {
+                children.remove(&parent);
+                ready.push(parent);
+            }
+        }
+    }
+    discs
+}
+
+/// The bounding square of the disc that the subtree of the rotating owner
+/// `node`, with the painted bounds `subtree`, stays in
+/// ([`swb_paint::rotation_bound`]); `None` without a pivot, a style or a
+/// similarity.
+fn disc_of(
+    styles: &StyleMap,
+    bounds: &swb_paint::AnimationBounds,
+    node: NodeId,
+    subtree: &swb_layout::Rect,
+) -> Option<swb_layout::Rect> {
+    let pivot = bounds.pivots.get(&node)?.as_ref()?;
+    let origin = &styles.get(node)?.transform_origin;
+    swb_paint::rotation_bound(
+        subtree,
+        pivot,
+        origin.x.resolve(pivot.rect.width),
+        origin.y.resolve(pivot.rect.height),
+    )
 }
 
 /// Whether the nearest flat-tree ancestor of `node` (not `node` itself)
@@ -361,34 +502,43 @@ impl DocumentState {
         let mut visible = HashSet::new();
         let mut subtree = HashSet::new();
         let mut clip_of: HashMap<NodeId, NodeId> = HashMap::new();
+        let mut rotation = HashSet::new();
+        let mut chains = HashMap::new();
         for &(node, reach) in requests {
             match reach {
                 Reach::Subtree => {
                     subtree.insert(node);
                 }
-                Reach::Clip => match clip_ancestor(&self.dom, styles, node) {
-                    Some(clip) => {
-                        clip_of.insert(node, clip);
+                Reach::Rotation | Reach::Clip => {
+                    match clip_ancestor(&self.dom, styles, &mut chains, node) {
+                        Some(clip) => {
+                            clip_of.insert(node, clip);
+                        }
+                        None if reach == Reach::Rotation => {
+                            rotation.insert(node);
+                        }
+                        None => {
+                            visible.insert(node);
+                        }
                     }
-                    None => {
-                        visible.insert(node);
-                    }
-                },
+                }
                 Reach::Everywhere => {
                     visible.insert(node);
                 }
             }
         }
-        if subtree.is_empty() && clip_of.is_empty() {
+        if subtree.is_empty() && clip_of.is_empty() && rotation.is_empty() {
             return Some(visible);
         }
         let clips: HashSet<NodeId> = clip_of.values().copied().collect();
         let mut owner_of: HashMap<NodeId, Option<NodeId>> = HashMap::new();
+        let mut rotation_of: HashMap<NodeId, Option<NodeId>> = HashMap::new();
         let dom = &self.dom;
         let bounds = swb_paint::animation_bounds(
             fragments,
             self.scrollers.offsets(),
             self.scroll,
+            &rotation,
             &mut |fragment, out| {
                 let node = match fragment {
                     FragmentRef::Box(b) => b.node,
@@ -405,6 +555,11 @@ impl DocumentState {
                 {
                     out.push((owner, true));
                 }
+                if !rotation.is_empty()
+                    && let Some(owner) = nearest_owner(dom, &rotation, &mut rotation_of, node)
+                {
+                    out.push((owner, true));
+                }
             },
         );
         let viewport = swb_layout::Rect::new(
@@ -413,6 +568,14 @@ impl DocumentState {
             self.view.viewport.width,
             self.view.viewport.height,
         );
+        visible.extend(self.rotations_in_view(
+            styles,
+            &rotation,
+            &mut rotation_of,
+            &bounds,
+            &viewport,
+        ));
+        let bounds = bounds.rects;
         let shows = |key: NodeId| {
             bounds
                 .get(&key)
@@ -432,6 +595,40 @@ impl DocumentState {
             visible.extend(through);
         }
         Some(visible)
+    }
+
+    /// The owners of `rotation` (animations of rotations, no clipping
+    /// ancestor) whose disc meets `viewport`, or whose disc is unknown
+    /// ([`rotation_discs`]; `rotation_of` is the memo of [`nearest_owner`]
+    /// over `rotation`).
+    fn rotations_in_view(
+        &self,
+        styles: &StyleMap,
+        rotation: &HashSet<NodeId>,
+        rotation_of: &mut HashMap<NodeId, Option<NodeId>>,
+        bounds: &swb_paint::AnimationBounds,
+        viewport: &swb_layout::Rect,
+    ) -> Vec<NodeId> {
+        if rotation.is_empty() {
+            return Vec::new();
+        }
+        let parent_of: HashMap<NodeId, NodeId> = rotation
+            .iter()
+            .filter_map(|&n| {
+                let parent = self.dom.flat_parent(n)?;
+                let owner = nearest_owner(&self.dom, rotation, rotation_of, parent)?;
+                Some((n, owner))
+            })
+            .collect();
+        let discs = rotation_discs(styles, bounds, rotation, &parent_of);
+        rotation
+            .iter()
+            .copied()
+            .filter(|n| match discs.get(n) {
+                Some(Some(square)) => square.intersection(viewport).is_some(),
+                _ => true,
+            })
+            .collect()
     }
 
     /// The owners of `missing` (no fragment of their own and no
@@ -466,6 +663,7 @@ impl DocumentState {
             fragments,
             self.scrollers.offsets(),
             self.scroll,
+            &HashSet::new(),
             &mut |fragment, out| {
                 let node = match fragment {
                     FragmentRef::Box(b) => b.node,
@@ -477,7 +675,8 @@ impl DocumentState {
                     out.push((node, true));
                 }
             },
-        );
+        )
+        .rects;
         let mut memo = HashMap::new();
         missing
             .iter()
