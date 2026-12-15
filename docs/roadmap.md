@@ -10664,7 +10664,18 @@ Steps (step 1 can change the later steps):
    - 7c (`implementer`): an infinite animation outside the viewport no
      longer gives frames that change no pixel (58 a second, a quarter of
      a core). Done (2026-12-15; ADR 0044 section 22).
-8. The exit test of the works items, hostile cases, the other targets.
+8. The exit test of the works items, hostile cases, the other targets,
+   in two parts (as M19 step 6):
+   - 8a (`measurer`): the runs at 461a4335 (`out/m20-s8a/`): `compare`
+     with JavaScript off and on, the player pages with the media build,
+     the YouTube tests in release and debug with the heap numbers, the
+     hostile set, the console errors, the GUI traces and Chromium's CPU.
+   - 8b (`implementer`): the exit test `m20_exit.rs` (a module per works
+     item with its map, and guards), the tests for the gaps it finds,
+     the verdicts; the hostile case
+     `large-message-to-a-frame-in-a-loop-js-on` gets a settle of 3 s
+     (its 1.5 s left no margin on a busy machine).
+   Done (2026-12-15; `crates/automation/tests/m20_exit.rs`).
 
 Then the maintenance of M20.
 
@@ -11233,6 +11244,60 @@ with precise memory info, the value after `gc()`.
   a clip (its owners counted as invisible); the clip search keeps a
   memo.
 
+#### Step 8 results (2026-12-15; test `crates/automation/tests/m20_exit.rs`; runs `out/m20-s8a/`)
+
+- 8a (`measurer`, release build of 461a4335, load 0.7 to 1.4): with
+  JavaScript off every older target equals M19 step 6a, and
+  `youtube-watch` has geometry 1.0000, pixels 0.9951. With JavaScript on
+  every target equals M19 but the known noise (`js-ars-technica`
+  0.9980, `js-super-on-and-off-road` 0.9855, `js-senko-rts` 0.7489 with
+  the random map); `js-youtube-watch` geometry 0.9843, pixels 0.9406,
+  missing 7, extra 14. The player pages with the media build equal M19.
+  `youtube_watch.rs` passes in release and debug; heap 369 MiB after the
+  load, peaks 439 MiB through the interactions and 409 MiB in 10 minutes
+  without input (limit 512 MiB). Hostile set: 778 cases, 744 ok, the
+  known failure `nest-div-100000`, 33 media cases skipped; every M20
+  case ok. Console errors with JavaScript on: only
+  `js-craigslist-search` (as in M18 and M19); none on the YouTube page.
+  GUI: 6.2 and 6.5 frames a second in `youtube-session` (Chromium's
+  frame callbacks 60), CPU 34 to 35 %; idle 1.8 frames a second, 3.5 %
+  (Chromium 2.0 % at rest).
+- 8b (`implementer`): `m20_exit.rs` with a module per works item (its
+  verdict and map: tests, probe cases, tool runs, hostile cases,
+  departures, what no test checks) and 7 guards (every named test
+  exists; every case of the M20 probe files has an item and its answer;
+  the 26 animation behavior cases name a test or a backlog line; each
+  capture group runs in a test; the M20 hostile cases; the JS-off score
+  row at 0.995; the heap bound of 460 MiB in `youtube_watch.rs`). Gap
+  tests: `fixture_scores.rs` (the JS-off page's pixels against
+  Chromium's screenshot: 0.9951, at least 0.995) and `animated_images.rs`
+  `draw_image_draws_the_current_frame`. The hostile case
+  `large-message-to-a-frame-in-a-loop-js-on` settles for 3 s (3 of 3 ok,
+  3.1 s).
+- Review: the guards caught 7 of 7 mutations (a renamed test, a probe
+  case without an answer, a new M20 hostile case, the heap bound, a
+  lowered score row). Two verdicts claimed more than their evidence and
+  are fixed: no test checked the consent dialog (the element count's
+  tolerance of 100 hid it), so `youtube_watch.rs` now compares the
+  dialog's state at the load and after "Reject all" with Chromium's
+  (three equal runs: shown over a backdrop, then `display: none`); and
+  item 6 is partly met, not met (the runs are on the replay; the live
+  page is open).
+- Verdicts: 1 the first view with JavaScript on: met with departures
+  (the player, M21; the width of the title font; 7 missing and 14 extra
+  elements). 2 the heap: met (3.4 times Chromium's, under the limit).
+  3 images: met with departures (no animated AVIF, ICC or HDR; the AVIF
+  cap of 16 Mi pixels; 8 pinned GIF, WebP and APNG edge cases;
+  `drawImage` of an animated image in a headless page that has not
+  painted gives the last painted frame; the WebP poster, M21, and the
+  storyboards only as single WebP files). 4 the interactions: met with
+  departures (the scroll of the click on "Show less"). 5 JavaScript off:
+  met. 6 the GUI: partly met (the actions work in the window on the
+  replay, and the frame times are measured: about 10 times fewer frames
+  than Chromium's frame callbacks); open: the owner's try of the live
+  page, after the maintenance. 7 hostile pages and the other targets:
+  met.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11474,7 +11539,10 @@ Step 7b (attribute keys):
   load or the order; not examined. In step 7c it failed in the full run
   and in 7 of 7 runs alone, with the cd811f26 build and the 7c build
   alike (1.7 to 1.9 s; the frame logs `frame got`, the top never logs
-  `large end`). Step 8 examines it.
+  `large end`). The cause: the case sends twelve 200 MiB arrays in a
+  wall-clock settle of 1.5 s, and the run failed while another swb ran
+  and 3 GB were free; on the quiet machine it passed 4 of 4. Closed in
+  step 8b (a settle of 3 s; "Load-sensitive tests").
 
 Step 7c (rotations out of view):
 
@@ -11498,6 +11566,33 @@ Step 7c (rotations out of view):
   (an `add` over a base that is not a rotation).
 - `animation-cpu` (Chromium at rest) takes no window size; the swb runs
   were at 1280 x 900.
+
+Step 8 (the exit test):
+
+- `drawImage` of an animated image in a headless page that has not
+  painted since the frame changed gives the last painted frame (the
+  first at the start): animations advance at a rendering update or a
+  style flush for a paint (ADR 0056 section 4). Found by the new test
+  (`gif-timing.gif`, a draw at 350 ms: red, the first frame); the
+  implementer's note says that Chromium draws the current frame (not
+  measured again). Advance the image's animation in `drawImage`.
+- The JS-off pixel test of the page (`fixture_scores.rs`) has a margin
+  of 75 pixels of 1,024,000 (5,045 differ, 5,120 allowed, the 0.995 of
+  item 5): a font or paint change can fail it; check the change before
+  the bound.
+- The exit guards check that a named test exists, not what it asserts;
+  `avif.rs` `every_file_matches_chromium` accepts 36 checked files of
+  41 that match, so up to 5 could start to depart without a failure.
+- No test stores Chromium's answers for `flex-whitespace.json`,
+  `webkit-line-clamp.json`, `inline-block-baseline-scroll-child.json`,
+  `avif-selection.json` and the 26 cases of `animated-behavior.json`
+  (the tool compares them; the layout tests and unit tests cover them);
+  `object-fit-scaled` has no scaled-frame test.
+- The boxes inside the consent dialog and its pixels are compared by
+  `compare --js` only.
+- `m20_exit.rs` (1,700 lines) names some tests both in its prose and in
+  its `TESTS` lists (item 6 repeats 23 names): the maintenance can cut
+  the prose.
 
 ## Backlog from M19
 
@@ -14235,6 +14330,15 @@ The maintenance of M19:
   as in M16 step 4); passed alone 3 of 3 and with its file once, at a load
   average of about 3. It failed in four steps now: a test that waits for
   the abort's rejection instead of 30 ms of quiet would close it.
+  M20 step 7c: `large-message-to-a-frame-in-a-loop-js-on` failed in the
+  whole hostile set and 7 of 7 alone while another swb ran and 3 GB were
+  free, with the builds before and after the step; on the quiet machine
+  it passed 4 of 4 (1.61 s). Step 8b gave it a settle of 3 s (3 of 3 ok,
+  3.1 s). `post-message-flood-of-the-parent-js-on` has the same 1.5 s
+  settle (M20 step 3a) and can fail the same way.
+  M20 step 8b: `slow_replay.rs` `after_and_count_choose_the_late_requests`
+  failed once in the implementer's `just check` (`/a/2` before `/a/1`);
+  passed alone 3 of 3.
 - `:focus-visible`: in Chromium a Shift key alone sets the keyboard
   modality, Control and Alt alone do not; swb sets it for every key.
   No input path sends a modifier key alone today.

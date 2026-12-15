@@ -50,6 +50,8 @@ fn load_bytes(
     );
     let mut page = new_page(Arc::new(NetworkFetcher::new()), 2, Size::new(400.0, 300.0));
     page.set_clock(PageClock::new(ClockMode::Virtual, None));
+    // JavaScript runs only in the pages that have a script (the others stay as they were).
+    page.set_javascript(html.contains("<script"));
     page.set_paints_frames(paints_frames);
     page.navigate(url);
     finish_loading(&mut page, Duration::from_secs(20));
@@ -186,6 +188,45 @@ fn a_page_that_only_animates_images_is_idle() {
     on_page_thread(|| {
         let (mut page, _site) = load("anim-idle", "gif-timing.gif", IMG, true);
         assert!(page.wait_until_idle(Duration::from_millis(500), Duration::from_secs(10)));
+    });
+}
+
+/// Runs `ms` of page time like the GUI: the page draws a frame (`render_viewport`) whenever it
+/// says that its pixels are outdated, so the animations advance at the rendering updates.
+fn run_painting(page: &mut Page, ms: u64) {
+    for _ in 0..ms / 10 {
+        page.run_event_loop(Duration::from_millis(10), Duration::from_secs(30));
+        if page.frame_outdated() {
+            render_viewport(page);
+        }
+    }
+}
+
+/// M20 works item 3, ADR 0056 section 3: `drawImage` of an animated image that is painted
+/// draws its current frame, not the first. The script draws at 350 ms (the green frame of
+/// `gif-timing.gif`, 300 to 500 ms), and the canvas keeps that frame while the image goes on.
+/// The page paints frames as the GUI does. (A headless page that paints nothing before the
+/// script draws gives the first frame: the animations advance at a style flush for a paint,
+/// ADR 0056 section 4; a departure, in the backlog.)
+#[test]
+fn draw_image_draws_the_current_frame() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><body style='margin:0'>\
+            <img id=a src=IMAGE style='display:block'>\
+            <canvas id=c width=4 height=2 style='display:block'></canvas>\
+            <script>setTimeout(() => c.getContext('2d').drawImage(a, 0, 0), 350);</script>";
+        let (mut page, _site) = load("anim-draw-image", "gif-timing.gif", html, true);
+        render_viewport(&mut page);
+        // At 450 ms the image shows green, and the canvas has drawn the frame of 350 ms.
+        run_painting(&mut page, 450);
+        let pixmap = render_viewport(&mut page);
+        assert_eq!(color(&pixmap, 2, 1), GREEN, "the image at 450 ms");
+        assert_eq!(color(&pixmap, 2, 3), GREEN, "the canvas");
+        // At 700 ms the image has gone on (red again), and the canvas has not.
+        run_painting(&mut page, 250);
+        let pixmap = render_viewport(&mut page);
+        assert_eq!(color(&pixmap, 2, 1), RED, "the image at 700 ms");
+        assert_eq!(color(&pixmap, 2, 3), GREEN, "the canvas at 700 ms");
     });
 }
 

@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-15: M20 step 8, the exit test
+
+- The runs at 461a4335: every other target keeps its scores with
+  JavaScript on and off; the YouTube page has pixels 0.9951 without
+  JavaScript and 0.9406 with it; the heap peaks at 439 MiB of 512 MiB;
+  the hostile set passes (744 of 778, the known failure, 33 media cases
+  skipped).
+- `m20_exit.rs` maps each works item to its tests, probe cases, tool
+  runs and hostile cases, with guards that fail when the repository
+  drifts from the map. Items 1 to 5 and 7 are met (four with listed
+  departures); item 6 is partly met: the live page in the GUI waits for
+  the owner's try.
+- The review found two verdicts that claimed more than their tests: no
+  test checked the consent dialog, and item 6 counted the replay as the
+  live page. The YouTube test now compares the dialog's state with
+  Chromium's at the load and after "Reject all".
+- A hostile case that failed under load had a settle of 1.5 s for a 1.6
+  s run; it now has 3 s.
+- Learned: a tolerance on an element count can hide a whole dialog; a
+  verdict needs one named check for each part of its item.
+- Next: the maintenance of M20, then the owner's try of the live page.
+
 ## 2026-12-15: M20 step 7c, no frames for rotations out of view
 
 - The comments spinner of the YouTube page below the fold asked for 59

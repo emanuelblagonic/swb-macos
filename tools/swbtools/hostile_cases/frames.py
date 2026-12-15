@@ -812,6 +812,9 @@ def cross_origin_functions_of_many_realms_js_on() -> Page:
 
 
 REPLAY_1500 = ("--js", "--replay", "{dir}", "--settle-ms", "1500")
+# For the one case whose normal run takes 1.6 s (twelve messages of 200 MiB): the settle has
+# room for a busy machine (M20 step 8b).
+REPLAY_3000 = ("--js", "--replay", "{dir}", "--settle-ms", "3000")
 
 
 @case(
@@ -1012,8 +1015,10 @@ def ports_in_queues_in_a_long_chain_across_runtimes_js_on() -> Page:
 
 
 @case(
-    "A large message close to the budget to a frame in a loop (M9 feature 14a)",
-    swb_args=REPLAY_1500,
+    "A large message close to the budget to a frame in a loop (M9 feature 14a; twelve messages "
+    "of 200 MiB with 20 ms timers take 1.6 s on a quiet machine, so the settle is 3,000 ms: "
+    "with 1,500 ms the case failed on a busy machine, M20 step 8b)",
+    swb_args=REPLAY_3000,
     url=REPLAY_URL,
     time_limit_s=5.0,
     expect_log=("frame got", "large end"),

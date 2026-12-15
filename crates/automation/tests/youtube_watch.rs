@@ -106,6 +106,42 @@ const RECORD: &str = r"(() => {
   };
 })()";
 
+/// The JSON record of the consent dialog (`ytd-consent-bump-v2-lightbox`, works item 1 of
+/// M20): whether the element is in the DOM, whether its dialog and its "Reject all" button
+/// show (a box with an area, not `visibility: hidden`), the dialog's box and `display`, and
+/// the number of open overlay backdrops.
+const CONSENT: &str = r#"(() => {
+  const l = document.querySelector('ytd-consent-bump-v2-lightbox');
+  const d = l && l.querySelector('tp-yt-paper-dialog');
+  const b = l && l.querySelector('button[aria-label^="Reject the use"]');
+  const shown = (e) => {
+    if (!e || !e.isConnected) return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden';
+  };
+  const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 100) / 100); };
+  return { lightbox: !!l, connected: !!(l && l.isConnected), dialog: shown(d), button: shown(b), dialogBox: box(d), display: d ? getComputedStyle(d).display : null, backdrop: document.querySelectorAll('tp-yt-iron-overlay-backdrop[opened]').length };
+})()"#;
+
+/// Chromium's [`CONSENT`] records after the load and after the group "reject consent"
+/// (`swbtools replay youtube-watch --steps <that group> --record <CONSENT>`; three equal
+/// runs, 2026-12-15, M20 step 8): the dialog shows at the load over a backdrop, and "Reject
+/// all" hides it (`display: none`); the page keeps the element in its DOM.
+const CONSENT_CHROMIUM: &str = r#"[
+  {"lightbox": true, "connected": true, "dialog": true, "button": true,
+   "dialogBox": [290, 0, 700, 800], "display": "flex", "backdrop": 1},
+  {"lightbox": true, "connected": true, "dialog": false, "button": false,
+   "dialogBox": [0, 0, 0, 0], "display": "none", "backdrop": 0}
+]"#;
+
+/// Asserts that the [`CONSENT`] record `got` equals Chromium's `want` (numbers within 0.05
+/// px).
+fn assert_consent(label: &str, got: &Value, want: &Value) {
+    let mut diffs = Vec::new();
+    diff_records(&format!("consent, {label}"), "", got, want, &mut diffs);
+    assert!(diffs.is_empty(), "{diffs:#?}");
+}
+
 /// The step groups of `tools/probes/youtube-capture-steps.json` with these names, in the
 /// order of `names`.
 fn capture_groups(names: &[&str]) -> Vec<Vec<Value>> {
@@ -168,9 +204,10 @@ fn assert_record(label: &str, got: &Value, want: &Value) {
 /// closed, the wheel to the comments, back to the top) the boxes are Chromium's: 20 comments
 /// at the load, 32 and the longer related list after the scroll to the bottom. The numbers
 /// are Chromium's, from `swbtools replay youtube-watch` with the same steps and `RECORD`
-/// (`tests/data/youtube-watch-comments.json`: numbers only). Also the heap of the page's
-/// scripts with the comments, at its peak and at the end, against the limit and its 90 %
-/// mark (ADR 0028).
+/// (`tests/data/youtube-watch-comments.json`: numbers only). The consent dialog shows at the
+/// load and "Reject all" hides it, as in Chromium ([`CONSENT_CHROMIUM`], M20 step 8). Also
+/// the heap of the page's scripts with the comments, at its peak and at the end, against the
+/// limit and its 90 % mark (ADR 0028).
 #[test]
 fn the_comments_load_and_match_chromium_through_the_scroll() {
     let Some(dir) = fixture("youtube-watch") else {
@@ -185,6 +222,8 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
         let mut peak = HeapPeak::default();
         peak.settle(&mut page);
         assert_record("load", &value(&mut page, RECORD), &expected["load"]);
+        let consent: Value = serde_json::from_str(CONSENT_CHROMIUM).unwrap();
+        assert_consent("load", &value(&mut page, CONSENT), &consent[0]);
         let names = [
             "reject consent",
             "description open",
@@ -196,6 +235,9 @@ fn the_comments_load_and_match_chromium_through_the_scroll() {
             run_steps(&mut page, &steps).unwrap();
             peak.sample(&page);
             assert_record(name, &value(&mut page, RECORD), &expected[*name]);
+            if *name == "reject consent" {
+                assert_consent(name, &value(&mut page, CONSENT), &consent[1]);
+            }
         }
         let heap = page.script_heap_size().unwrap();
         eprintln!(

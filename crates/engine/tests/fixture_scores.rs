@@ -90,6 +90,44 @@ fn the_racing_game_without_javascript_is_chromiums_screenshot() {
     );
 }
 
+/// M20 works item 5: the `YouTube` watch page with JavaScript off (the committed fixture
+/// `fixtures/pages/youtube-watch`) renders as Chromium's screenshot: the share of pixels that
+/// differ by more than 32 in a channel (the tool's threshold) stays under 0.5 %, the score of
+/// 0.995 that the works list asks for (the tool's value is 0.9951).
+#[test]
+fn the_youtube_watch_page_without_javascript_is_close_to_chromiums_screenshot() {
+    let mut page = common::load_fixture("youtube-watch", false, Size::new(1280.0, 800.0), |_| {})
+        .expect("the committed fixture of the YouTube watch page");
+    common::settle(&mut page);
+    let got = common::render_viewport(&mut page);
+    let want = swb_engine::Pixmap::decode_png(
+        &std::fs::read(
+            common::repo_root().join("fixtures/pages/youtube-watch/reference/screenshot.png"),
+        )
+        .expect("the reference screenshot"),
+    )
+    .expect("a valid PNG");
+    assert_eq!((got.width(), got.height()), (want.width(), want.height()));
+    let mut different = 0_usize;
+    for y in 0..got.height() {
+        for x in 0..got.width() {
+            let (a, b) = (common::rgb(&got, x, y), common::rgb(&want, x, y));
+            let d =
+                a.0.abs_diff(b.0)
+                    .max(a.1.abs_diff(b.1))
+                    .max(a.2.abs_diff(b.2));
+            different += usize::from(d > 32);
+        }
+    }
+    // 0.5 % of the pixels: 5,120 of 1,024,000 (the page has 5,045).
+    let most = (got.width() * got.height()) as usize / 200;
+    eprintln!("youtube-watch without JavaScript: {different} pixels over 32 (at most {most})");
+    assert!(
+        different <= most,
+        "{different} pixels differ from Chromium's by more than 32 (at most {most}: the score 0.995)"
+    );
+}
+
 /// M19 works item 1: the strategy game's page with JavaScript off renders as Chromium's
 /// screenshot of the fixture. The tool's pixel score (a pixel differs when a channel differs by
 /// more than 32) is 0.9997; the rest is glyph edges, the dither of gradients and the blur of the
