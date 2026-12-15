@@ -694,3 +694,8 @@ Tests: `a_reader_that_reads_what_the_log_holds` (reads in the log stay
 targeted: a condition, units; a condition or units that the log lacks fall
 back), the existing container tests, the style fixtures with container sizes,
 `restyle_oracle` and `damage_oracle` of the engine.
+
+**Changed by ADR 0042's amendment of M20 step 7b** (attribute keys): the keys
+of section 1 ("Keys") are an ID, a class, a local name, or, for a compound
+with none of these, the name of its first attribute selector; only a compound
+without any of them has no key.

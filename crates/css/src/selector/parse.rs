@@ -650,10 +650,12 @@ fn parse_lang(args: &[ComponentValue]) -> Result<Box<[Box<str>]>, ParseError> {
 fn parse_attribute(contents: &[ComponentValue]) -> Result<AttributeSelector, ParseError> {
     let mut p = Parser::new(contents);
     p.skip_whitespace();
+    let mut any_namespace = false;
     let name = match p.next_including_whitespace() {
         // `[*|a]`: any namespace (approximated as no namespace).
         Some(ComponentValue::Delim('*')) => {
             expect_adjacent_delim(&mut p, '|')?;
+            any_namespace = true;
             expect_adjacent_ident(&mut p)?
         }
         // `[|a]`: no namespace.
@@ -685,6 +687,7 @@ fn parse_attribute(contents: &[ComponentValue]) -> Result<AttributeSelector, Par
             operation: None,
             case: AttrCase::Default,
             html_case_insensitive,
+            any_namespace,
         });
     }
     let operator = match p.next_including_whitespace() {
@@ -716,6 +719,7 @@ fn parse_attribute(contents: &[ComponentValue]) -> Result<AttributeSelector, Par
         operation: Some((operator, value.into())),
         case,
         html_case_insensitive,
+        any_namespace,
     })
 }
 
@@ -775,7 +779,7 @@ mod tests {
             ("[a=b S]", "[a=\"b\" s]"),
             ("[a = \"b\"  i ]", "[a=\"b\" i]"),
             ("[|a]", "[a]"),
-            ("[*|a=b]", "[a=\"b\"]"),
+            ("[*|a=b]", "[*|a=\"b\"]"),
             ("*|div", "div"),
             ("*|*", "*"),
             ("a b", "a b"),

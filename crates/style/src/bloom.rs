@@ -119,7 +119,8 @@ pub(crate) fn ancestor_hashes(selector: &Selector, quirks: bool) -> Vec<u32> {
             BucketKey::Id(id) => ids.push(hash(Kind::Id, id, quirks)),
             BucketKey::Class(class) => classes.push(hash(Kind::Class, class, quirks)),
             BucketKey::LocalName { lower_name, .. } => tags.push(hash(Kind::Tag, lower_name, true)),
-            BucketKey::Universal => {}
+            // The filter holds no attributes (`ancestor_keys` gives none).
+            BucketKey::Attribute { .. } | BucketKey::Universal => {}
         }
     }
     ids.into_iter()

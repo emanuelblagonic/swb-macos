@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-15: M20 step 7b, attribute keys for style invalidation
+
+- One `:has()` rule of the YouTube page with only attribute selectors
+  made almost every DOM insertion restyle about 3,400 elements: 99 % of
+  the restyle work in the GUI session. A compound without an ID, a class
+  or a type now has the key of its first attribute (ADR 0042
+  amendment).
+- YouTube session: elements restyled 544,000 to 9,600, style 4.8 s to
+  0.41 s, 4.4 to 6.6 frames a second, a click to its frame 1.6 s to 0.07
+  to 0.65 s, CPU during the trace 47 % to 34 %. Layout is now the largest
+  cost. GitHub's clicks: style 245 ms to 158 ms.
+- The review's request for a wider test series found an older bug: an
+  element removed, changed and inserted again in one task, or moved out
+  of a removed subtree, left stale styles on its old neighbours. Fixed.
+- Learned: a random oracle can reach a path and still miss its bug when
+  other rules of the page restyle the same elements. A mutation check
+  showed the gap; a unit test with one rule per case catches it.
+- Next: step 7c.
+
 ## 2026-12-15: M20 step 7a, the YouTube page in the GUI
 
 - A trace (`youtube-session`) plays the consent click, scrolls to the

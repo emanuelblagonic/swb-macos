@@ -753,6 +753,48 @@ fn the_delay_of_an_animation_is_the_static_render() {
     });
 }
 
+/// Rules of attribute selectors only (ADR 0042, amendment of M20 step 7b),
+/// as on the `YouTube` watch page (`:has()` with an attribute relative
+/// selector and an attribute subject), with siblings, ancestors, `:is()`,
+/// `:not()` and `[DIALOG]` on SVG: a timer adds, changes and removes the
+/// attributes and inserts and removes subtrees; every frame is drawn with
+/// its damage and compared with a full render.
+#[test]
+fn attribute_only_compounds() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><style>body{margin:0;font:16px sans-serif}\
+            p{margin:4px;height:20px}\
+            :has(> [role=dialog]:not([aria-hidden=true]) .h) [dialog]:not(:has(.h))\
+            {background:#c00;color:#fff}\
+            [data-a] [data-b]{background:#0a5} [data-s] ~ [data-t]{height:40px}\
+            [open]:has([data-b]) > [data-c]{background:#38f}\
+            :is([data-c],[data-d]) > span{color:#a05} :not([data-e]) > [data-f]{margin-left:30px}\
+            [DIALOG]{fill:#00f} rect{fill:#999}</style>\
+            <div id=w><p id=t dialog>dialog</p><p id=s>s</p><p id=u data-t>u</p>\
+            <p id=x data-f><span>x</span></p><svg width=60 height=30><rect id=r width=60 height=30>\
+            </rect></svg></div><script>let i = 0; const $ = (id) => document.getElementById(id);\
+            setInterval(() => { i++; const w = $('w');\
+            if (i % 3 == 0) { const d = document.createElement('div'); d.setAttribute('role', 'dialog');\
+              d.innerHTML = '<span class=h>h</span>'; d.id = 'd' + i; w.append(d); }\
+            if (i % 3 == 1) { const d = w.querySelector('[role=dialog]'); if (d) d.remove(); }\
+            if (i % 4 == 2) { const d = w.querySelector('[role=dialog]');\
+              if (d) d.toggleAttribute('aria-hidden'); }\
+            $('s').toggleAttribute('data-s'); w.toggleAttribute(i % 2 ? 'data-a' : 'open');\
+            $('x').toggleAttribute(i % 3 ? 'data-b' : 'data-c'); $('x').toggleAttribute('data-d');\
+            $('r').toggleAttribute(i % 2 ? 'DIALOG' : 'dialog');\
+            if (i % 5 == 0) $('t').toggleAttribute('dialog'); }, 70)</script>";
+        let mut page = open(html, true);
+        let mut oracle = DamageOracle::default();
+        oracle.step(&mut page, "attribute compounds: first");
+        for tick in 0..40 {
+            page.run_event_loop(Duration::from_millis(33), Duration::from_secs(10));
+            oracle.step(&mut page, &format!("attribute compounds: tick {tick}"));
+        }
+        assert!(oracle.region_frames > 0, "{}", oracle.summary());
+        eprintln!("attribute compounds: {}", oracle.summary());
+    });
+}
+
 /// CSS transitions (ADR 0044, feature 5): hovers that start transitions of
 /// colors (paint-only frames), of `transform` and `opacity` (composited
 /// groups), and a script that toggles a class with transitions of

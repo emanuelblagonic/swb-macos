@@ -249,6 +249,110 @@ fn script_dom_changes_equal_full_restyles() {
     assert!(swb_engine::restyle_checks() > 0);
 }
 
+/// ADR 0042, amendment of M20 step 7b: rules whose compounds are attribute
+/// selectors only (the subject, an ancestor, a sibling, the relative selector
+/// and the anchor of `:has()`, `:is()` and `:not()` arguments, `[DIALOG]` on
+/// HTML and SVG elements), and a script that adds, changes and removes the
+/// attributes, inserts and removes subtrees with and without them, with
+/// `getComputedStyle` between the changes. In check mode each targeted
+/// restyle equals a full restyle.
+#[test]
+fn script_attribute_only_compounds_equal_full_restyles() {
+    swb_engine::set_restyle_check(true);
+    common::on_page_thread(|| {
+        let mut page = scripted_page(
+            "<!doctype html><style>\
+             :has(> [role=dialog]:not([aria-hidden=true]) .h) [dialog]:not(:has(.h)) \
+             { color: rgb(1, 2, 3) }\
+             [data-a] [data-b] { margin-left: 2px } [data-s] ~ [data-t] { color: rgb(0, 9, 0) }\
+             [open]:has([data-b]) > [data-c] { padding-top: 3px }\
+             :is([data-c], [data-d]) > span { color: rgb(9, 0, 0) }\
+             :not([data-e]) > [data-f] { margin-top: 1px }\
+             [DIALOG] { text-indent: 4px } [DIALOG] > [data-a] { color: rgb(0, 0, 7) }\
+             </style><div id=w><p id=t dialog>t</p><p id=s>s</p><p id=u data-t>u</p>\
+             <div id=x><span>x</span></div><svg id=g><g id=gg></g></svg></div>",
+        );
+        let before = page.flush_counters().dom_restyles;
+        let out = value(
+            &mut page,
+            "const w = document.getElementById('w'), t = document.getElementById('t'), \
+             s = document.getElementById('s'), x = document.getElementById('x'), \
+             gg = document.getElementById('gg'); const out = []; \
+             for (let i = 0; i < 24; i++) { \
+               const d = document.createElement('div'); \
+               if (i % 2 == 0) d.setAttribute('role', 'dialog'); \
+               const h = document.createElement('span'); if (i % 3 != 1) h.className = 'h'; \
+               d.append(h); w.append(d); out.push(getComputedStyle(t).color); \
+               w.getBoundingClientRect(); \
+               if (i % 4 == 1) d.setAttribute('aria-hidden', 'true'); \
+               if (i % 4 == 2) d.removeAttribute('role'); \
+               out.push(getComputedStyle(t).color); w.getBoundingClientRect(); \
+               s.toggleAttribute('data-s'); out.push(getComputedStyle(document.getElementById('u')).color); \
+               w.getBoundingClientRect(); \
+               w.toggleAttribute(i % 2 ? 'data-a' : 'open'); x.toggleAttribute('data-b'); \
+               x.toggleAttribute(i % 3 ? 'data-c' : 'data-e'); \
+               out.push(getComputedStyle(x).marginLeft, getComputedStyle(x.firstChild).color); \
+               gg.toggleAttribute(i % 2 ? 'DIALOG' : 'dialog'); t.toggleAttribute('DIALOG'); \
+               const c = document.createElementNS('http://www.w3.org/2000/svg', 'g'); \
+               c.setAttribute('data-a', ''); gg.append(c); \
+               out.push(getComputedStyle(gg).textIndent, getComputedStyle(c).color); \
+               w.getBoundingClientRect(); \
+               if (i % 5 == 4) { d.remove(); t.toggleAttribute('dialog'); } \
+             } \
+             JSON.stringify(out.slice(-8))",
+        );
+        assert!(out.contains("rgb"), "{out}");
+        render(&mut page);
+        let paths = page.flush_counters().dom_restyles.since(&before);
+        eprintln!("attribute compounds: {paths:?}");
+        assert!(paths.targeted > 60, "{paths:?}");
+    });
+    assert!(swb_engine::restyle_checks() > 0);
+}
+
+/// ADR 0042, amendment of M20 step 7b: a script removes an element, changes
+/// its `class`, `id` or an attribute while it is detached and inserts it
+/// again, or removes a parent and moves the element out of it, all in one
+/// task. The removal keeps the keys of the time of the styles. In check
+/// mode each targeted restyle equals a full restyle.
+#[test]
+fn script_moves_after_removals_equal_full_restyles() {
+    swb_engine::set_restyle_check(true);
+    common::on_page_thread(|| {
+        let mut page = scripted_page(
+            "<!doctype html><style>\
+             .o:has(.x) > .c { margin-top: 2px } .o:has(#e) > .c { margin-left: 2px }\
+             .o:has([data-b]) > .c { padding-top: 3px } #p:has(.x) + .c { color: rgb(1, 2, 3) }\
+             </style><div class=o id=o><div id=p></div><div class=c id=c>c</div></div>\
+             <div id=q></div>",
+        );
+        let before = page.flush_counters().dom_restyles;
+        let out = value(
+            &mut page,
+            "const o = document.getElementById('o'), c = document.getElementById('c'), \
+             q = document.getElementById('q'); const out = []; \
+             for (let i = 0; i < 12; i++) { \
+               let p = document.getElementById('p'); \
+               if (!p) { p = document.createElement('div'); p.id = 'p'; o.prepend(p); } \
+               const e = document.createElement('span'); e.id = 'e'; e.className = 'x'; \
+               e.setAttribute('data-b', ''); p.append(e); o.getBoundingClientRect(); \
+               if (i % 2 == 0) { e.remove(); } else { p.remove(); e.remove(); } \
+               if (i % 3 != 2) { e.className = ''; e.id = 'f' + i; e.removeAttribute('data-b'); } \
+               q.append(e); \
+               out.push(getComputedStyle(c).marginTop, getComputedStyle(c).paddingTop); \
+               q.replaceChildren(); o.getBoundingClientRect(); \
+             } \
+             JSON.stringify(out.slice(-4))",
+        );
+        assert!(out.contains("px"), "{out}");
+        render(&mut page);
+        let paths = page.flush_counters().dom_restyles.since(&before);
+        eprintln!("moves after removals: {paths:?}");
+        assert!(paths.targeted > 12, "{paths:?}");
+    });
+    assert!(swb_engine::restyle_checks() > 0);
+}
+
 /// ADR 0042 section 4: a change of the `slot` attribute of a host's child,
 /// or of the `name` of a slot, changes the assigned nodes; the DOM notes a
 /// shadow change, and the styles are computed in full (with `::slotted()`

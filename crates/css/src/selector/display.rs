@@ -135,6 +135,9 @@ impl Writer {
             }
             Component::Attribute(attr) => {
                 out.push('[');
+                if attr.any_namespace {
+                    out.push_str("*|");
+                }
                 serialize_identifier(self.name(&attr.name), out);
                 if let Some((operator, value)) = &attr.operation {
                     out.push_str(match operator {

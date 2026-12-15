@@ -17,7 +17,8 @@ use swb_dom::{Change, Document, ElementData, LocalName, NodeId, local_name};
 use crate::cascade::targeted::FullReason;
 use crate::element::ElementStates;
 use crate::invalidation::{
-    At, CHAIN_STATES, DOM_STATES, ElementKeys, InvalidationIndex, Key, KeySet, Planner,
+    At, AttributeKeys, CHAIN_STATES, DOM_STATES, ElementKeys, InvalidationIndex, Key, KeySet,
+    Planner,
 };
 
 /// More connected entries than this since the styles: a full restyle
@@ -61,10 +62,15 @@ pub struct DomChanges {
     added: Vec<NodeId>,
     /// The parents of removed subtrees (connected at the drain).
     removal_parents: HashSet<NodeId>,
-    /// The keys of the removed elements, also the `class` and `id` that
-    /// they had when the styles were computed (before attribute changes in
-    /// an earlier drain or outside the document).
+    /// The keys of the removed elements, also the `class`, `id` and
+    /// attribute names that they had when the styles were computed (before
+    /// attribute changes in an earlier drain, outside the document, or
+    /// after the removal).
     removed_keys: ElementKeys,
+    /// The nodes of the removed subtrees, as walked for `removed_keys`: a
+    /// later change of their attributes, or a node taken out of them, adds
+    /// to the keys (the walk sees the document after the drain).
+    removed_nodes: HashSet<NodeId>,
     /// Every inserted or removed node, also outside the document: the
     /// roots of the walk that clears the styles of nodes that left.
     roots: Vec<NodeId>,
@@ -91,6 +97,7 @@ impl Default for DomChanges {
             added: Vec::new(),
             removal_parents: HashSet::new(),
             removed_keys: ElementKeys::default(),
+            removed_nodes: HashSet::new(),
             roots: Vec::new(),
             root_set: HashSet::new(),
             text_parents: HashSet::new(),
@@ -219,6 +226,12 @@ impl DomChanges {
             return;
         }
         if !connected {
+            // A node taken out of a removed subtree (moved out of it before
+            // the drain) was not in the walk of that subtree: it has the
+            // keys of the removal too.
+            if self.removed_nodes.contains(&parent) {
+                self.walk_removed(doc, removed);
+            }
             return;
         }
         self.entries += 1;
@@ -242,9 +255,18 @@ impl DomChanges {
             return;
         }
         self.removal_parents.insert(parent);
+        self.walk_removed(doc, removed);
+    }
+
+    /// Adds the keys of the subtrees `removed` to `removed_keys`. The walk
+    /// sees the document after the drain, so it also adds the old keys of
+    /// the attribute changes recorded before it; [`Self::record_attribute`]
+    /// adds those of the later ones (`removed_nodes`).
+    fn walk_removed(&mut self, doc: &Document, removed: &[NodeId]) {
         for &root in removed {
             for n in doc.descendants(root) {
                 self.walked += 1;
+                self.removed_nodes.insert(n);
                 if let Some(data) = doc.element(n) {
                     self.removed_keys.add_element(data);
                 }
@@ -271,17 +293,23 @@ impl DomChanges {
     ) {
         let is_class = name.ns == swb_dom::ns!() && name.local == local_name!("class");
         let is_id = name.ns == swb_dom::ns!() && name.local == local_name!("id");
-        if !connected {
-            // The keys that a removed element had before this change, for
-            // the lookups of its removal.
-            if let Some(old) = old_value {
-                if is_class {
-                    old.split_ascii_whitespace()
-                        .for_each(|c| self.removed_keys.add_class(c));
-                } else if is_id {
-                    self.removed_keys.add_id(old);
-                }
+        // The keys that a removed element had before this change, for the
+        // lookups of its removal: also when it is back in the document at
+        // the drain (removed, changed and inserted again).
+        if (!connected || self.removed_nodes.contains(&element))
+            && let Some(old) = old_value
+        {
+            if is_class {
+                old.split_ascii_whitespace()
+                    .for_each(|c| self.removed_keys.add_class(c));
+            } else if is_id {
+                self.removed_keys.add_id(old);
             }
+            if name.ns == swb_dom::ns!() {
+                self.removed_keys.add_attribute(&name.local);
+            }
+        }
+        if !connected {
             return;
         }
         self.entries += 1;
@@ -337,8 +365,12 @@ impl DomChanges {
 }
 
 /// Adds the `class` tokens and the `id` that `changed` holds from the time
-/// of the styles to `keys`.
+/// of the styles to `keys`, and the changed attribute names (the element may
+/// have had them).
 fn add_old_keys(keys: &mut ElementKeys, changed: &ChangedAttributes) {
+    for name in &changed.names {
+        keys.add_attribute(name);
+    }
     if let Some(OldValue(Some(class))) = &changed.old_class {
         class
             .split_ascii_whitespace()
@@ -502,9 +534,11 @@ impl Marking {
                 }
                 planner.plan.uses |= uses;
             }
+            // The element has (or had) the key of each changed name.
+            let keys = AttributeKeys::new(data, &attributes.names);
             for name in &attributes.names {
                 self.lookup(planner, element, At::Element, |i, ids| {
-                    i.attribute(data, name, quirks, ids);
+                    i.attribute(data, name, &keys, quirks, ids);
                 });
                 self.read_by_others(planner, element, data, name);
                 if &**name == "href" {
@@ -512,7 +546,7 @@ impl Marking {
                 }
             }
             self.lookup(planner, element, At::Element, |i, ids| {
-                i.states_of(data, DOM_STATES, quirks, ids);
+                i.states_of_changed(data, &keys, DOM_STATES, quirks, ids);
             });
             // An image whose dimension attributes come from this `source`.
             for (&img, &source) in new.dimension_sources.iter() {

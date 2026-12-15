@@ -182,7 +182,9 @@ impl RuleMap {
                     .push(index);
                 self.other_names.entry(name.into()).or_default().push(index);
             }
-            BucketKey::Universal => self.universal.push(index),
+            // `bucket_key` gives no attribute keys; if one came, the rule
+            // would still be found among the universal rules.
+            BucketKey::Attribute { .. } | BucketKey::Universal => self.universal.push(index),
         }
         self.len += 1;
     }
@@ -617,9 +619,10 @@ impl Stylist {
             let started = std::time::Instant::now();
             let index = InvalidationIndex::new(selectors, self.quirks);
             log::debug!(
-                "style: invalidation index of {} rules in {:?}",
+                "style: invalidation index of {} rules in {:?} ({} entries)",
                 self.rules.len(),
-                started.elapsed()
+                started.elapsed(),
+                index.len()
             );
             index
         })

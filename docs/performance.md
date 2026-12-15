@@ -1332,9 +1332,49 @@ frame 3 times shorter at the median; the clicks' median 1.6 s (it was 0.5 to
 The style total did not fall: the targeted restyles that replaced the full ones
 are large (next item).
 
+**Fixed in step 7b: attribute keys** (ADR 0042, amendment of M20 step 7b).
+A temporary log of the index entries of the large plans confirmed cause 1
+below: one rule, `:has(> [role=dialog]:not([aria-hidden=true]) .X)
+[dialog]:not(:has(.X))`, was in 268 of the 270 plans of 300 or more restyled
+elements, with 99.3 % of the elements that the restyles after DOM changes
+restyled. Compounds of attribute selectors only now have the key of their
+first attribute, so the relative selector's compound needs an element with
+`role` in the inserted or removed subtree, and the roots restyle only the
+elements with `dialog`. Three runs each, before (afa268c8) and after
+alternating, load average 0.5 to 4:
+
+| | before (afa268c8) | after step 7b |
+|---|---|---|
+| targeted restyles in the trace, after DOM changes / after state changes | 238 to 243 / 140 to 150 | 285 to 294 / 177 to 192 |
+| elements restyled by them | 544,352 to 544,598 | 9,518 to 9,646 |
+| style runs, number (total ms) | 378 to 393 (4,822 to 4,853) | 462 to 485 (407 to 420) |
+| layout runs, number (total ms) | 220 to 228 (2,182 to 2,284) | 257 to 263 (2,500 to 2,531) |
+| frames per second in the trace | 4.35 to 4.55 | 6.58 to 6.66 |
+| frame interval, median / p90 (ms) | 63 to 66 / 585 to 596 | 45 to 46 / 216 to 225 |
+| move, to frame, median / p90 / max (ms) | 184 to 336 / 372 to 956 / 684 to 1,039 | 73 to 179 / 194 to 278 / 228 to 345 |
+| press (3 clicks), to frame, median / max (ms) | 1,605 to 1,736 / same | 74 to 654 / 359 to 693 |
+| wheel, to frame, median / p90 / max (ms) | 30 to 31 / 480 to 482 / 600 to 603 | 20 to 32 / 131 to 175 / 200 to 236 |
+| CPU during the trace, one core | 46.0 to 48.2 % | 34.1 to 34.6 % |
+| CPU at rest (10 s after the trace) | 5.9 to 6.0 % | 5.9 to 7.1 % |
+
+The page now runs more style and layout runs in the same session (more
+frames), and layout is most of the work (2.5 s). The index build of the
+stylist: GitHub 8.1 to 8.6 ms before, 8.4 to 8.9 ms after (27,929 to 28,145
+rules); YouTube 9.6 to 9.7 ms before, 9.9 to 10.0 ms after (32,163 rules).
+GitHub in the GUI (`gui-latency github-swb --js --trace github-clicks`, two
+runs each): style 243 to 246 ms to 157 to 158 ms in the same 234 to 237 style
+runs, 2,575 to 2,580 elements restyled to 1,251 to 1,255, release to frame
+median 69 to 70 ms to 64 to 67 ms. The JS-off snapshots are identical, and
+`compare --js` of the 16 JS fixtures gives the same scores (Ars Technica's
+pixels 0.9980 or 0.9990 and `senko-rts` vary between runs of both builds).
+The review's fix of the removed keys (a change or a move after a removal)
+keeps these numbers: one run of the committed build, load 1 to 2.5, gave
+9,772 elements restyled, style 481 runs in 413 ms, 6.3 frames a second, CPU
+34.7 % during the trace.
+
 **Larger causes, not started** (the notes of the step have the evidence):
 
-1. *One rule makes every DOM insertion restyle the page.* Each insertion or
+1. *Fixed in step 7b (above).* *One rule makes every DOM insertion restyle the page.* Each insertion or
    removal of a node restyles on average 2,250 elements (about 240 restyles after DOM
    changes, 544,000 elements in all, 4.8 s of style; the plan of a span insertion
    restyles 3,400). The plan has about 22 roots (the ancestors

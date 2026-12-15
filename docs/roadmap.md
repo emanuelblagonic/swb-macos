@@ -10660,6 +10660,7 @@ Steps (step 1 can change the later steps):
    - 7b (`implementer-hard`): a key by attribute name for compounds
      without ID, class or type, so that a DOM change under a `:has()` rule
      with attribute compounds no longer restyles about 3,400 elements.
+     Done (2026-12-15; ADR 0042 amendment of M20 step 7b).
    - 7c (`implementer`): an infinite animation outside the viewport no
      longer gives frames that change no pixel (58 a second, a quarter of
      a core).
@@ -11171,6 +11172,39 @@ with precise memory info, the value after `gc()`.
   unit tests of `holds_reads_of` and `same_or_wider`, tests of the new
   report fields, "n/a" for a missing first frame, doc text.
 
+#### Step 7b results (2026-12-15; ADR 0042 amendment of M20 step 7b; `docs/performance.md` "The YouTube watch page in the GUI (M20 step 7)")
+
+- The cause, confirmed with a temporary log of the index entries of the
+  large plans: one rule of the page,
+  `:has(> [role=dialog]:not([aria-hidden=true]) .X) [dialog]:not(:has(.X))`,
+  was in 268 of the 270 plans of 300 or more elements (99.3 % of the
+  elements restyled after DOM changes). Its relative compound, its
+  anchor and its subject had no key.
+- Attribute keys: a compound without an ID, a class or a type has the
+  key of its first attribute selector (subject, element, anchor and
+  `:is()` keys; the keys of elements with attribute changes and of
+  removed subtrees). `[*|a]` and compounds of only pseudo-classes stay
+  `Any`.
+- YouTube session (3 runs each, before and after alternating): elements
+  restyled 544,000 to 9,600, style 4.8 s to 0.41 s, 4.35 to 4.55 frames a
+  second to 6.58 to 6.66, a click to its frame 1.6 to 1.7 s to 0.07 to
+  0.65 s, wheel p90 480 ms to 131 to 175 ms, CPU during the trace 46 to
+  48 % to 34 to 35 %. Layout (2.5 s) is now the largest part. GitHub's
+  clicks: style 245 ms to 158 ms. The index build: GitHub 8.4 to 8.9 ms
+  (limit 10 ms), YouTube 9.9 to 10.0 ms. `compare --js` of 16 fixtures
+  and the JS-off snapshot unchanged.
+- Review: no must-fix. Four check-mode engine tests of the attribute
+  paths passed (`class`, `id`, `style`, reflected attributes, `details`,
+  `dialog`, the case of SVG names, shadow trees, the parser APIs). Its
+  should-fix (the fixture series never changed a detached element) found
+  an older bug of ADR 0042 section 3 (M11): an element removed, changed
+  and inserted again in one drain, or moved out of a removed subtree,
+  left stale styles on its old anchors and siblings (the walk of a
+  removed subtree sees the document after the drain). Fixed: `DomChanges`
+  keeps the walked nodes (`removed_nodes`). The new engine test
+  `script_moves_after_removals_equal_full_restyles` fails without the
+  fix.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11382,6 +11416,34 @@ five larger causes for a later milestone):
   `thread` line would show it in `gui-latency`).
 - The fixture has `next` entries for a viewport of 800 px only; GUI runs
   at another height need a capture at that size.
+
+Step 7b (attribute keys):
+
+- A compound of only `:has()` (the anchor of the YouTube rule) has no
+  key: every ancestor of a change is still an anchor candidate, and its
+  subtree is walked for key checks (no cascade).
+- The rule buckets (`RuleMap`) could bucket attribute-only subjects by
+  attribute name too (fewer candidate rules per element).
+- The index build of the YouTube page takes 9.9 to 10.0 ms (GitHub 8.4 to
+  8.9 ms; the limit of ADR 0042 is 10 ms on GitHub): the next change of
+  the index needs a budget.
+- `AttributeKeys::new` runs for every element with an attribute change
+  (also class toggles) and allocates each name; it could be lazy, or
+  skipped when the index has no attribute buckets.
+- The fixture oracle `dom_restyle_matches_on_attribute_only_compounds`
+  reaches the paths of changes after a removal, but other rules of its
+  page mask their bugs (40 seeds did not fail with either path off); the
+  unit test and the engine test catch them. A page with one rule per
+  shape would make the oracle sharper.
+- `getComputedStyle(e).outlineWidth` gives the specified width (3px)
+  when `outline-style` is `none`; Chromium gives 0px (seen in the
+  review, not examined).
+- XHTML documents were not tested with attribute keys.
+- The hostile case `large-message-to-a-frame-in-a-loop-js-on` failed as
+  "inactive" (its limit warning was not logged) in the implementer's run,
+  with the 7b build and with afa268c8 alike; it passed in the
+  orchestrator's runs of 7a and 7b (1.6 s, 1,078 MiB). It depends on the
+  load or the order; not examined.
 
 ## Backlog from M19
 

@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use swb_css::{BucketKey, DependencyKey, ElementState, Selector, StateReach};
-use swb_dom::{Document, ElementData, NodeId};
+use swb_dom::{Document, ElementData, LocalName, NodeId};
 
 use crate::element::{CONTROL_STATES, ElementStates};
 
@@ -66,7 +66,16 @@ pub(crate) const DOM_STATES: ElementState = ElementState::DISABLED
 pub(crate) enum Key {
     Id(Box<str>),
     Class(Box<str>),
-    Name { name: Box<str>, lower: Box<str> },
+    Name {
+        name: Box<str>,
+        lower: Box<str>,
+    },
+    /// An attribute without a namespace: `lower` on HTML elements, `name`
+    /// on others (as the matcher reads it).
+    Attr {
+        name: Box<str>,
+        lower: Box<str>,
+    },
     Any,
 }
 
@@ -76,6 +85,10 @@ impl Key {
             BucketKey::Id(id) => Key::Id(id.into()),
             BucketKey::Class(class) => Key::Class(class.into()),
             BucketKey::LocalName { name, lower_name } => Key::Name {
+                name: name.into(),
+                lower: lower_name.into(),
+            },
+            BucketKey::Attribute { name, lower_name } => Key::Attr {
                 name: name.into(),
                 lower: lower_name.into(),
             },
@@ -110,6 +123,8 @@ pub(crate) struct ElementKeys {
     classes: HashSet<Box<str>>,
     html_names: HashSet<Box<str>>,
     other_names: HashSet<Box<str>>,
+    /// Attribute names in lowercase (the index buckets them so).
+    attributes: HashSet<Box<str>>,
 }
 
 impl ElementKeys {
@@ -128,6 +143,17 @@ impl ElementKeys {
         };
         if !names.contains(&**data.local_name()) {
             names.insert((&**data.local_name()).into());
+        }
+        for name in attribute_names(data) {
+            self.add_attribute(name);
+        }
+    }
+
+    /// Adds an attribute name.
+    pub(crate) fn add_attribute(&mut self, name: &str) {
+        let lower = lowercase(name);
+        if !self.attributes.contains(&*lower) {
+            self.attributes.insert(lower.into());
         }
     }
 
@@ -151,6 +177,28 @@ impl ElementKeys {
             && self.classes.is_empty()
             && self.html_names.is_empty()
             && self.other_names.is_empty()
+            && self.attributes.is_empty()
+    }
+}
+
+/// The attribute keys of an element whose attributes changed: the names of
+/// its attributes without a namespace and the changed names, in lowercase.
+/// An attribute change of N changes whether the element has the key N, so
+/// the element counts as having it (ADR 0042, amendment of M20 step 7b).
+/// Made once per element: its lookups (one per changed name) then cost the
+/// smaller of these names and the buckets of a map.
+#[derive(Debug, Default)]
+pub(crate) struct AttributeKeys(HashSet<Box<str>>);
+
+impl AttributeKeys {
+    /// The keys of `data` with the changed names `changed`.
+    pub(crate) fn new(data: &ElementData, changed: &[LocalName]) -> Self {
+        AttributeKeys(
+            attribute_names(data)
+                .chain(changed.iter().map(|n| &**n))
+                .map(|n| lowercase(n).into())
+                .collect(),
+        )
     }
 }
 
@@ -163,18 +211,38 @@ struct ReachMap {
     /// By lowercase local name, for all elements: a superset for the names
     /// of other namespaces, which match case-sensitively.
     names: HashMap<Box<str>, Vec<u32>>,
+    /// By lowercase attribute name, for all elements (a superset, as
+    /// `names`).
+    attributes: HashMap<Box<str>, Vec<u32>>,
     universal: Vec<u32>,
+}
+
+/// `name` in ASCII lowercase (no copy if it is lowercase).
+fn lowercase(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.bytes().any(|b| b.is_ascii_uppercase()) {
+        std::borrow::Cow::Owned(name.to_ascii_lowercase())
+    } else {
+        std::borrow::Cow::Borrowed(name)
+    }
 }
 
 /// The local name of an element in lowercase (no copy for HTML elements
 /// and lowercase names).
 fn lower_name(data: &ElementData) -> std::borrow::Cow<'_, str> {
-    let name: &str = data.local_name();
-    if data.is_html() || !name.bytes().any(|b| b.is_ascii_uppercase()) {
-        std::borrow::Cow::Borrowed(name)
+    if data.is_html() {
+        std::borrow::Cow::Borrowed(&**data.local_name())
     } else {
-        std::borrow::Cow::Owned(name.to_ascii_lowercase())
+        lowercase(data.local_name())
     }
+}
+
+/// The local names of the attributes of an element that have no namespace:
+/// those that attribute selectors match.
+fn attribute_names(data: &ElementData) -> impl Iterator<Item = &str> {
+    data.attributes()
+        .iter()
+        .filter(|a| a.name.ns == swb_dom::ns!())
+        .map(|a| &*a.name.local)
 }
 
 /// Folds `s` to lowercase in quirks mode.
@@ -212,6 +280,9 @@ impl ReachMap {
             BucketKey::Id(id) => push_folded(&mut self.ids, id, entry, quirks),
             BucketKey::Class(c) => push_folded(&mut self.classes, c, entry, quirks),
             BucketKey::LocalName { lower_name, .. } => push_to(&mut self.names, lower_name, entry),
+            BucketKey::Attribute { lower_name, .. } => {
+                push_to(&mut self.attributes, lower_name, entry);
+            }
             BucketKey::Universal => self.universal.push(entry),
         }
     }
@@ -220,12 +291,18 @@ impl ReachMap {
         self.ids.is_empty()
             && self.classes.is_empty()
             && self.names.is_empty()
+            && self.attributes.is_empty()
             && self.universal.is_empty()
     }
 
     /// Sorts and deduplicates every bucket.
     fn finish(&mut self) {
-        for map in [&mut self.ids, &mut self.classes, &mut self.names] {
+        for map in [
+            &mut self.ids,
+            &mut self.classes,
+            &mut self.names,
+            &mut self.attributes,
+        ] {
             for list in map.values_mut() {
                 list.sort_unstable();
                 list.dedup();
@@ -235,8 +312,15 @@ impl ReachMap {
         self.universal.dedup();
     }
 
-    /// Appends the entries for an element with `data`.
-    fn candidates(&self, data: &ElementData, quirks: bool, out: &mut Vec<u32>) {
+    /// Appends the entries for an element with `data`; with `attributes`,
+    /// its attribute keys are those (an element whose attributes changed).
+    fn candidates(
+        &self,
+        data: &ElementData,
+        attributes: Option<&AttributeKeys>,
+        quirks: bool,
+        out: &mut Vec<u32>,
+    ) {
         let lower = |s: &str| s.to_ascii_lowercase();
         if !self.ids.is_empty()
             && let Some(id) = data.id()
@@ -260,6 +344,29 @@ impl ReachMap {
         }
         if !self.names.is_empty() {
             out.extend(self.names.get(&*lower_name(data)).into_iter().flatten());
+        }
+        if !self.attributes.is_empty() {
+            match attributes {
+                // The smaller side is walked: an element with many changed
+                // attributes is looked up once per changed name.
+                Some(keys) if keys.0.len() > self.attributes.len() => {
+                    for (name, list) in &self.attributes {
+                        if keys.0.contains(name) {
+                            out.extend(list);
+                        }
+                    }
+                }
+                Some(keys) => {
+                    for name in &keys.0 {
+                        out.extend(self.attributes.get(name).into_iter().flatten());
+                    }
+                }
+                None => {
+                    for name in attribute_names(data) {
+                        out.extend(self.attributes.get(&*lowercase(name)).into_iter().flatten());
+                    }
+                }
+            }
         }
         out.extend(&self.universal);
     }
@@ -286,12 +393,15 @@ impl ReachMap {
         for name in &keys.other_names {
             out.extend(get(&self.names, name, true));
         }
+        for name in &keys.attributes {
+            out.extend(get(&self.attributes, name, false));
+        }
         out.extend(&self.universal);
     }
 
     /// Appends all entries.
     fn all(&self, out: &mut Vec<u32>) {
-        for map in [&self.ids, &self.classes, &self.names] {
+        for map in [&self.ids, &self.classes, &self.names, &self.attributes] {
             out.extend(map.values().flatten());
         }
         out.extend(&self.universal);
@@ -326,7 +436,7 @@ impl InvalidationIndex {
     pub(crate) fn new<'a>(selectors: impl Iterator<Item = &'a Selector>, quirks: bool) -> Self {
         let mut index = InvalidationIndex::default();
         for selector in selectors {
-            let subject = Arc::new(Key::of(selector.bucket_key()));
+            let subject = Arc::new(Key::of(selector.invalidation_key()));
             // The entries without anchors of this selector differ only in
             // their reach: each is looked up once.
             let mut plain: [Option<u32>; 9] = [None; 9];
@@ -403,7 +513,6 @@ impl InvalidationIndex {
     }
 
     /// The number of distinct entries.
-    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }
@@ -418,7 +527,24 @@ impl InvalidationIndex {
     ) {
         for flag in flags.iter() {
             if let Some(map) = self.states.get(&flag.bits()) {
-                map.candidates(data, quirks, out);
+                map.candidates(data, None, quirks, out);
+            }
+        }
+    }
+
+    /// [`InvalidationIndex::states_of`] for an element whose attributes
+    /// changed, with the attribute keys `attributes`.
+    pub(crate) fn states_of_changed(
+        &self,
+        data: &ElementData,
+        attributes: &AttributeKeys,
+        flags: ElementState,
+        quirks: bool,
+        out: &mut Vec<u32>,
+    ) {
+        for flag in flags.iter() {
+            if let Some(map) = self.states.get(&flag.bits()) {
+                map.candidates(data, Some(attributes), quirks, out);
             }
         }
     }
@@ -447,27 +573,24 @@ impl InvalidationIndex {
     }
 
     /// The entries of the attribute `name` (its local name) for an element
-    /// with `data`.
+    /// with `data` whose attributes changed (`name` among them), with the
+    /// attribute keys `attributes`.
     pub(crate) fn attribute(
         &self,
         data: &ElementData,
         name: &str,
+        attributes: &AttributeKeys,
         quirks: bool,
         out: &mut Vec<u32>,
     ) {
-        let lower = if name.bytes().any(|b| b.is_ascii_uppercase()) {
-            std::borrow::Cow::Owned(name.to_ascii_lowercase())
-        } else {
-            std::borrow::Cow::Borrowed(name)
-        };
-        if let Some(map) = self.attributes.get(&*lower) {
-            map.candidates(data, quirks, out);
+        if let Some(map) = self.attributes.get(&*lowercase(name)) {
+            map.candidates(data, Some(attributes), quirks, out);
         }
     }
 
     /// The `:empty` entries for an element with `data`.
     pub(crate) fn empty(&self, data: &ElementData, quirks: bool, out: &mut Vec<u32>) {
-        self.empty.candidates(data, quirks, out);
+        self.empty.candidates(data, None, quirks, out);
     }
 
     /// True if some selector has a structural pseudo-class.
@@ -477,12 +600,12 @@ impl InvalidationIndex {
 
     /// The structural entries for an element with `data`.
     pub(crate) fn structural(&self, data: &ElementData, quirks: bool, out: &mut Vec<u32>) {
-        self.structural.candidates(data, quirks, out);
+        self.structural.candidates(data, None, quirks, out);
     }
 
     /// The presence entries for an inserted or removed element with `data`.
     pub(crate) fn presence(&self, data: &ElementData, quirks: bool, out: &mut Vec<u32>) {
-        self.presence.candidates(data, quirks, out);
+        self.presence.candidates(data, None, quirks, out);
     }
 
     /// The presence entries for elements with one of `keys`.
@@ -510,6 +633,9 @@ pub(crate) struct KeySet {
     classes: HashSet<Box<str>>,
     html_names: HashSet<Box<str>>,
     other_names: HashSet<Box<str>>,
+    /// Attribute names: lowercase for HTML elements, as written for others.
+    html_attributes: HashSet<Box<str>>,
+    other_attributes: HashSet<Box<str>>,
 }
 
 impl KeySet {
@@ -519,6 +645,8 @@ impl KeySet {
             && self.classes.is_empty()
             && self.html_names.is_empty()
             && self.other_names.is_empty()
+            && self.html_attributes.is_empty()
+            && self.other_attributes.is_empty()
     }
 
     /// Adds a key (IDs and classes folded to lowercase in quirks mode).
@@ -533,6 +661,10 @@ impl KeySet {
             Key::Name { name, lower } => {
                 self.html_names.insert(lower.clone());
                 self.other_names.insert(name.clone());
+            }
+            Key::Attr { name, lower } => {
+                self.html_attributes.insert(lower.clone());
+                self.other_attributes.insert(name.clone());
             }
             Key::Any => self.any = true,
         }
@@ -553,6 +685,8 @@ impl KeySet {
             + self.classes.len()
             + self.html_names.len()
             + self.other_names.len()
+            + self.html_attributes.len()
+            + self.other_attributes.len()
     }
 
     /// True if `self` matches every element that `other` matches: it has
@@ -566,6 +700,8 @@ impl KeySet {
             && other.classes.is_subset(&self.classes)
             && other.html_names.is_subset(&self.html_names)
             && other.other_names.is_subset(&self.other_names)
+            && other.html_attributes.is_subset(&self.html_attributes)
+            && other.other_attributes.is_subset(&self.other_attributes)
     }
 
     /// Adds the keys of `other`.
@@ -578,6 +714,10 @@ impl KeySet {
         self.classes.extend(other.classes.iter().cloned());
         self.html_names.extend(other.html_names.iter().cloned());
         self.other_names.extend(other.other_names.iter().cloned());
+        self.html_attributes
+            .extend(other.html_attributes.iter().cloned());
+        self.other_attributes
+            .extend(other.other_attributes.iter().cloned());
     }
 
     /// True if an element with `data` has one of the keys.
@@ -599,12 +739,13 @@ impl KeySet {
         if !self.classes.is_empty() && data.classes().any(|c| has(&self.classes, c)) {
             return true;
         }
-        let names = if data.is_html() {
-            &self.html_names
+        let (names, attributes) = if data.is_html() {
+            (&self.html_names, &self.html_attributes)
         } else {
-            &self.other_names
+            (&self.other_names, &self.other_attributes)
         };
         names.contains(&**data.local_name())
+            || (!attributes.is_empty() && attribute_names(data).any(|a| attributes.contains(a)))
     }
 }
 
@@ -1240,6 +1381,100 @@ mod tests {
             "any element covers all keys"
         );
         assert_eq!(bigger.len(), 3);
+    }
+
+    /// Attribute keys (ADR 0042, amendment of M20 step 7b): a key set matches
+    /// an element that has the attribute as the matcher reads it (lowercase
+    /// on HTML elements, as written on others, no namespace).
+    #[test]
+    fn attribute_key_sets() {
+        let (mut doc, _) = swb_dom::parse_html_bytes(
+            b"<div id=h dialog></div><svg><g id=g></g></svg>",
+            Some("utf-8"),
+        );
+        let find = |doc: &Document, id: &str| {
+            doc.find_element(NodeId::DOCUMENT, |e| e.id() == Some(id))
+                .expect("element")
+        };
+        let (h, g) = (find(&doc, "h"), find(&doc, "g"));
+        let key = Key::of(BucketKey::Attribute {
+            name: "DIALOG",
+            lower_name: "dialog",
+        });
+        let mut set = KeySet::default();
+        set.add(&key, false);
+        assert!(set.matches(doc.element(h).expect("h"), false));
+        assert!(!set.matches(doc.element(g).expect("g"), false));
+        doc.set_attr(g, "dialog", "").expect("attr");
+        assert!(
+            !set.matches(doc.element(g).expect("g"), false),
+            "an SVG attribute matches by the name as written"
+        );
+        doc.set_attr(g, "DIALOG", "").expect("attr");
+        assert!(set.matches(doc.element(g).expect("g"), false));
+        let namespaced =
+            swb_dom::QualName::new(None, swb_dom::ns!(xlink), LocalName::from("title"));
+        doc.set_attribute(h, &namespaced, "x").expect("attr");
+        let mut title = KeySet::default();
+        title.add(
+            &Key::of(BucketKey::Attribute {
+                name: "title",
+                lower_name: "title",
+            }),
+            false,
+        );
+        assert!(
+            !title.matches(doc.element(h).expect("h"), false),
+            "an attribute in a namespace is no key"
+        );
+        let mut bigger = set.clone();
+        bigger.add(&Key::Class("c".into()), false);
+        assert!(bigger.contains_all(&set) && !set.contains_all(&bigger));
+        assert_eq!(set.len(), 2, "the HTML and the other name");
+    }
+
+    /// An element has the entries of its attributes, and of the attributes
+    /// that changed (it had them, or has them now); the keys of a subtree
+    /// hold its attribute names.
+    #[test]
+    fn attribute_entries_of_elements() {
+        let index = index("[data-x] .c, [data-y]:hover .d, [role] ~ .e");
+        let (doc, _) =
+            swb_dom::parse_html_bytes(b"<div id=a data-y></div><p id=b></p>", Some("utf-8"));
+        let find = |id: &str| {
+            let n = doc
+                .find_element(NodeId::DOCUMENT, |e| e.id() == Some(id))
+                .expect("element");
+            doc.element(n).expect("element")
+        };
+        let (a, b) = (find("a"), find("b"));
+        let mut out = Vec::new();
+        index.attribute(b, "data-x", &AttributeKeys::new(b, &[]), false, &mut out);
+        assert!(out.is_empty(), "b has no data-x");
+        let changed = AttributeKeys::new(b, &[LocalName::from("data-x")]);
+        index.attribute(b, "data-x", &changed, false, &mut out);
+        assert_eq!(out.len(), 1, "data-x changed on b");
+        // More keys than buckets: the buckets are walked.
+        let names: Vec<LocalName> = (0..20)
+            .map(|i| LocalName::from(format!("n{i}")))
+            .chain([LocalName::from("DATA-X")])
+            .collect();
+        out.clear();
+        index.attribute(b, "data-x", &AttributeKeys::new(b, &names), false, &mut out);
+        assert_eq!(out.len(), 1, "the changed names are folded to lowercase");
+        out.clear();
+        index.states_of(a, ElementState::HOVER, false, &mut out);
+        assert_eq!(out.len(), 1);
+        out.clear();
+        index.states_of(b, ElementState::HOVER, false, &mut out);
+        assert!(out.is_empty(), "b has no data-y");
+        let mut keys = ElementKeys::default();
+        keys.add_element(a);
+        index.presence_of_keys(&keys, false, &mut out);
+        assert!(out.is_empty(), "no presence entry for data-y");
+        keys.add_attribute("ROLE");
+        index.presence_of_keys(&keys, false, &mut out);
+        assert_eq!(out.len(), 1, "role reaches the following siblings");
     }
 
     #[test]

@@ -587,12 +587,31 @@ fn qual(name: &str) -> swb_dom::QualName {
     swb_dom::QualName::new(None, swb_dom::ns!(), swb_dom::LocalName::from(name))
 }
 
-/// A clone of `source` or a new element (with a class of `classes` and
-/// maybe a text), not yet inserted.
+/// Attribute names of the generated page with attribute-only compounds
+/// ([`ATTRIBUTE_SHAPES_CSS`]), set by the random changes besides
+/// [`ATTRIBUTES`] and on new elements, with [`EXTRA_VALUES`]. `DIALOG` matches
+/// `[DIALOG]` on SVG elements only (HTML elements match the lowercase name).
+const EXTRA_ATTRIBUTES: &[&str] = &[
+    "data-a",
+    "data-b",
+    "data-c",
+    "dialog",
+    "DIALOG",
+    "role",
+    "aria-hidden",
+    "open",
+];
+
+/// Values for [`EXTRA_ATTRIBUTES`].
+const EXTRA_VALUES: &[&str] = &["", "dialog", "true", "x"];
+
+/// A clone of `source` or a new element (with a class of `classes`, maybe
+/// an attribute of `extra` and maybe a text), not yet inserted.
 fn new_subtree(
     doc: &mut Document,
     source: NodeId,
     classes: &[String],
+    extra: &[&'static str],
     seed: &mut u64,
 ) -> Option<NodeId> {
     if next_random(seed, 2) == 0 {
@@ -609,6 +628,13 @@ fn new_subtree(
         let class = classes[next_random(seed, classes.len())].clone();
         let _ = doc.set_attr(created, "class", &class);
     }
+    // No random number is drawn without `extra`: the series of the other
+    // tests stay as they were.
+    if !extra.is_empty() && next_random(seed, 2) == 0 {
+        let name = extra[next_random(seed, extra.len())];
+        let value = EXTRA_VALUES[next_random(seed, EXTRA_VALUES.len())];
+        let _ = doc.set_attr(created, name, value);
+    }
     if next_random(seed, 2) == 0
         && let Ok(t) = doc.create_text("t")
     {
@@ -621,7 +647,15 @@ fn new_subtree(
 /// other attributes and `style` added, changed and removed; subtrees
 /// inserted (new elements and clones), removed and moved; text changed,
 /// emptied and filled. Errors (a move into the moved subtree) are ignored.
-fn random_dom_change(doc: &mut Document, classes: &[String], seed: &mut u64) {
+/// With `extra`, half of the attribute changes use its names, a removed or
+/// moved element may get a change of one of them while it is detached, and
+/// an element may move out of a removed subtree.
+fn random_dom_change(
+    doc: &mut Document,
+    classes: &[String],
+    extra: &[&'static str],
+    seed: &mut u64,
+) {
     let elements = movable_elements(doc);
     if elements.is_empty() {
         return;
@@ -656,7 +690,10 @@ fn random_dom_change(doc: &mut Document, classes: &[String], seed: &mut u64) {
         }
         4 | 5 => {
             let e = pick(seed);
-            let name = if next_random(seed, 4) == 0 {
+            let use_extra = !extra.is_empty() && next_random(seed, 2) == 0;
+            let name = if use_extra {
+                extra[next_random(seed, extra.len())]
+            } else if next_random(seed, 4) == 0 {
                 "style"
             } else {
                 ATTRIBUTES[next_random(seed, ATTRIBUTES.len())]
@@ -664,23 +701,31 @@ fn random_dom_change(doc: &mut Document, classes: &[String], seed: &mut u64) {
             if next_random(seed, 3) == 0 {
                 doc.remove_attribute(e, &qual(name));
             } else {
-                let _ = doc.set_attr(e, name, VALUES[next_random(seed, VALUES.len())]);
+                let value = if use_extra {
+                    EXTRA_VALUES[next_random(seed, EXTRA_VALUES.len())]
+                } else {
+                    VALUES[next_random(seed, VALUES.len())]
+                };
+                let _ = doc.set_attr(e, name, value);
             }
         }
         6 => {
             let source = pick(seed);
-            if let Some(node) = new_subtree(doc, source, classes, seed) {
+            if let Some(node) = new_subtree(doc, source, classes, extra, seed) {
                 insert_somewhere(doc, node, &elements, seed);
             }
         }
         7 => {
             let e = pick(seed);
             doc.remove(e);
+            change_detached(doc, e, extra, seed);
+            take_out_of_removed(doc, e, &elements, extra, seed);
         }
         8 => {
             // A move.
             let e = pick(seed);
             doc.remove(e);
+            change_detached(doc, e, extra, seed);
             insert_somewhere(doc, e, &elements, seed);
         }
         9 => {
@@ -714,6 +759,57 @@ fn random_dom_change(doc: &mut Document, classes: &[String], seed: &mut u64) {
             }
         }
     }
+}
+
+/// With `extra`, half of the time: removes an attribute of `extra` from the
+/// detached element `e` (mostly, when it has one), or sets one. The names
+/// changed on a detached element count as keys of its removal (ADR 0042,
+/// amendment of M20 step 7b); a removal makes a stale style if they did
+/// not, a set does not. Draws no random number without `extra`.
+fn change_detached(doc: &mut Document, e: NodeId, extra: &[&'static str], seed: &mut u64) {
+    if extra.is_empty() || next_random(seed, 2) == 0 {
+        return;
+    }
+    let held: Vec<&'static str> = extra
+        .iter()
+        .copied()
+        .filter(|&name| doc.element(e).is_some_and(|d| d.attr(name).is_some()))
+        .collect();
+    if !held.is_empty() && next_random(seed, 4) != 0 {
+        doc.remove_attribute(e, &qual(held[next_random(seed, held.len())]));
+    } else {
+        let name = extra[next_random(seed, extra.len())];
+        let value = EXTRA_VALUES[next_random(seed, EXTRA_VALUES.len())];
+        let _ = doc.set_attr(e, name, value);
+    }
+}
+
+/// With `extra`, half of the time: moves an element out of the removed
+/// subtree `removed` into the document (maybe with a change of an `extra`
+/// attribute while it is detached). Its keys count for the removal (ADR
+/// 0042, amendment of M20 step 7b). Draws no random number without `extra`.
+fn take_out_of_removed(
+    doc: &mut Document,
+    removed: NodeId,
+    elements: &[NodeId],
+    extra: &[&'static str],
+    seed: &mut u64,
+) {
+    if extra.is_empty() || next_random(seed, 2) == 0 {
+        return;
+    }
+    let inner: Vec<NodeId> = doc
+        .descendants(removed)
+        .skip(1)
+        .filter(|&n| doc.element(n).is_some())
+        .collect();
+    if inner.is_empty() {
+        return;
+    }
+    let e = inner[next_random(seed, inner.len())];
+    doc.remove(e);
+    change_detached(doc, e, extra, seed);
+    insert_somewhere(doc, e, elements, seed);
 }
 
 /// Inserts `node` before a random element of `elements` or as the last
@@ -785,8 +881,14 @@ fn drain(doc: &mut Document, changes: &mut DomChanges, described: &mut Vec<Strin
 /// change) on `page` and checks after each flush that the targeted restyle
 /// ([`restyle_targeted`]) gives the result of a full restyle, with no style
 /// left for a node outside the document (ADR 0042 section 7). Returns the
-/// number of flushes per path.
-fn dom_series(page: &mut Page, steps: usize, seed: u64) -> Vec<(String, usize)> {
+/// number of flushes per path. `extra`: attribute names that the changes
+/// also set (see [`random_dom_change`]).
+fn dom_series(
+    page: &mut Page,
+    steps: usize,
+    seed: u64,
+    extra: &[&'static str],
+) -> Vec<(String, usize)> {
     let env = environment();
     let sizes = ContainerSizes::new();
     page.doc.set_journaling(true);
@@ -812,7 +914,7 @@ fn dom_series(page: &mut Page, steps: usize, seed: u64) -> Vec<(String, usize)> 
         let drain_each = next_random(&mut seed, 2) == 0;
         let mut described = Vec::new();
         for _ in 0..=next_random(&mut seed, 3) {
-            random_dom_change(&mut page.doc, &classes, &mut seed);
+            random_dom_change(&mut page.doc, &classes, extra, &mut seed);
             if drain_each {
                 drain(&mut page.doc, &mut changes, &mut described);
             }
@@ -878,7 +980,7 @@ fn dom_restyle_matches_a_full_restyle() {
         "wikipedia-web-browser",
     ] {
         let mut page = load(name);
-        let paths = dom_series(&mut page, 150, 0xd0d0);
+        let paths = dom_series(&mut page, 150, 0xd0d0, &[]);
         eprintln!("{name}: {paths:?}");
         let targeted: usize = paths
             .iter()
@@ -978,8 +1080,96 @@ fn shapes_page() -> Page {
 fn dom_restyle_matches_on_every_rule_shape() {
     for seed in [1_u64, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] {
         let mut page = shapes_page();
-        let paths = dom_series(&mut page, 300, seed);
+        let paths = dom_series(&mut page, 300, seed, &[]);
         eprintln!("shapes (seed {seed}): {paths:?}");
+        let targeted: usize = paths
+            .iter()
+            .filter(|(p, _)| p == "targeted" || p == "nothing")
+            .map(|(_, n)| n)
+            .sum();
+        assert!(targeted >= 200, "{paths:?}");
+    }
+}
+
+/// Rules with compounds of attribute selectors only (ADR 0042, amendment of
+/// M20 step 7b) in every position: subject, ancestor, sibling, the relative
+/// selector of `:has()`, the `:has()` anchor, the arguments of `:is()` and
+/// `:not()`, with `:hover`, `:empty` and a structural pseudo-class; and
+/// `[DIALOG]`, which matches only SVG elements with the attribute `DIALOG`.
+const ATTRIBUTE_SHAPES_CSS: &str = "
+    [data-a] { color: rgb(1, 0, 0) }
+    [data-a] [data-b] { margin-left: 1px }
+    [data-a] > [data-c] { padding-left: 1px }
+    [data-b] + [data-c] { padding-top: 1px }
+    [data-b] ~ [data-a] .d { border-left: 1px solid }
+    :has(> [role=dialog]:not([aria-hidden=true]) .h) [dialog]:not(:has(.h)) { color: rgb(2, 0, 0) }
+    [open]:has([data-b]) > [data-c] { margin-top: 2px }
+    [data-a]:has(+ [data-c]) { margin-right: 1px }
+    [data-c]:has(~ [data-b] [data-a]) ~ [dialog] { margin-bottom: 1px }
+    :is([data-a], [data-c]) > .d { letter-spacing: 1px }
+    :not([data-b]) > [data-c] { word-spacing: 1px }
+    [data-a][data-b] .h { color: rgb(3, 0, 0) }
+    [role=dialog]:empty { height: 2px }
+    [data-c]:first-child { color: rgb(4, 0, 0) }
+    [data-a]:hover > [data-b] { color: rgb(5, 0, 0) }
+    [DIALOG] { text-indent: 3px }
+    [DIALOG] > [data-a] { color: rgb(6, 0, 0) }
+    :has(> [DIALOG]) [data-c] { margin-right: 4px }
+";
+
+/// The generated page of [`ATTRIBUTE_SHAPES_CSS`]: elements with and without
+/// the attributes, and SVG elements.
+fn attribute_shapes_page() -> Page {
+    use std::fmt::Write as _;
+    let attributes = [
+        "",
+        "data-a",
+        "data-b",
+        "data-c",
+        "dialog",
+        "role=dialog",
+        "open",
+        "data-a data-b",
+    ];
+    let mut html = String::from("<!DOCTYPE html><html><body>");
+    let mut seed = 11_u64;
+    let pick = |seed: &mut u64| attributes[next_random(seed, attributes.len())];
+    for section in 0..6 {
+        let _ = write!(html, "<section id=s{section} {}>", pick(&mut seed));
+        for _ in 0..5 {
+            let (a, b, c) = (pick(&mut seed), pick(&mut seed), pick(&mut seed));
+            let _ = write!(
+                html,
+                "<div {a}><span {b} class=d>t</span><span class=h></span>\
+                 <div {c}><p {b}><span class=d>x</span></p><p {a}></p></div>\
+                 <div role=dialog><span class=h {c}>h</span></div><div {b}></div></div>"
+            );
+        }
+        let svg = pick(&mut seed);
+        let _ = write!(
+            html,
+            "<svg><g {svg}><rect class=d></rect><g {}><circle></circle></g></g></svg></section>",
+            pick(&mut seed)
+        );
+    }
+    html.push_str("</body></html>");
+    let (doc, _) = swb_dom::parse_html_bytes(html.as_bytes(), Some("utf-8"));
+    let mut stylist = Stylist::new(doc.quirks_mode);
+    let url = Url::parse("https://example.com/").expect("url");
+    stylist.add_author_sheet(&swb_css::parse_stylesheet(ATTRIBUTE_SHAPES_CSS), &url);
+    Page { doc, stylist, url }
+}
+
+/// The oracle on the page of attribute-only compounds: attribute additions,
+/// removals and value changes (also `DIALOG` on HTML and SVG elements),
+/// insertions of subtrees with and without the attributes, removals and
+/// moves; several seeds.
+#[test]
+fn dom_restyle_matches_on_attribute_only_compounds() {
+    for seed in [21_u64, 22, 23, 24, 25, 26, 27, 28] {
+        let mut page = attribute_shapes_page();
+        let paths = dom_series(&mut page, 300, seed, EXTRA_ATTRIBUTES);
+        eprintln!("attribute shapes (seed {seed}): {paths:?}");
         let targeted: usize = paths
             .iter()
             .filter(|(p, _)| p == "targeted" || p == "nothing")

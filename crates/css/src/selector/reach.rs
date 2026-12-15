@@ -17,7 +17,10 @@ use bitflags::bitflags;
 use smallvec::SmallVec;
 
 use super::matching::split_compound;
-use super::{BucketKey, Combinator, Component, ElementState, PseudoClass, Selector, ShadowPseudo};
+use super::{
+    BucketKey, Combinator, Component, ElementState, PseudoClass, Selector, ShadowPseudo,
+    compound_attribute_key,
+};
 
 bitflags! {
     /// Where the elements are whose match can change when something
@@ -149,7 +152,7 @@ impl Selector {
     #[cfg(test)]
     fn dependencies(&self) -> Vec<Dependency<'_>> {
         let mut out: Vec<Dependency<'_>> = Vec::new();
-        let subject_key = self.bucket_key();
+        let subject_key = self.invalidation_key();
         self.for_each_dependency(|d| {
             let dependency = Dependency {
                 key: d.key,
@@ -169,7 +172,7 @@ impl Selector {
     }
 
     /// Calls `f` with each dependency of the selector (the subject key is
-    /// [`Selector::bucket_key`]); the same one can come more than once.
+    /// [`Selector::invalidation_key`]); the same one can come more than once.
     /// Without the allocations of [`Selector::dependencies`], for indexes of
     /// many selectors.
     pub fn for_each_dependency<'a>(&'a self, mut f: impl FnMut(DependencyView<'_, 'a>)) {
@@ -300,7 +303,9 @@ fn compose(occurrence: Occurrence<'_>, second: StateReach) -> Occurrence<'_> {
 /// The keys that an element matching `compound` has one of (empty: any):
 /// the first ID, else the first class, else the type, as
 /// [`Selector::bucket_key`]; else, for an `:is()` or `:where()` whose
-/// arguments all have subject keys, those keys.
+/// arguments all have subject keys ([`Selector::invalidation_key`]), those
+/// keys; else the name of the first attribute selector (ADR 0042, the
+/// amendment of M20 step 7b).
 fn compound_keys(compound: &[Component]) -> Keys<'_> {
     let mut class = None;
     let mut local_name = None;
@@ -326,13 +331,13 @@ fn compound_keys(compound: &[Component]) -> Keys<'_> {
     for component in compound {
         if let Component::PseudoClass(PseudoClass::Is(list) | PseudoClass::Where(list)) = component
         {
-            let keys: Keys<'_> = list.iter().map(Selector::bucket_key).collect();
+            let keys: Keys<'_> = list.iter().map(Selector::invalidation_key).collect();
             if !keys.is_empty() && !keys.contains(&BucketKey::Universal) {
                 return keys;
             }
         }
     }
-    SmallVec::new()
+    compound_attribute_key(compound).into_iter().collect()
 }
 
 /// Appends the occurrences in the right-to-left `components`, with reaches
@@ -599,6 +604,7 @@ mod tests {
             BucketKey::Id(id) => format!("#{id}"),
             BucketKey::Class(c) => format!(".{c}"),
             BucketKey::LocalName { lower_name, .. } => (*lower_name).to_owned(),
+            BucketKey::Attribute { name, .. } => format!("[{name}]"),
             BucketKey::Universal => "*".to_owned(),
         }
     }
@@ -915,6 +921,85 @@ mod tests {
                 name: "Data-X",
                 lower: "data-x"
             }));
+    }
+
+    /// ADR 0042, amendment of M20 step 7b: a compound with no ID, class or
+    /// type selector has the key of its first attribute selector, as the
+    /// element key, the subject key and the anchor key.
+    #[test]
+    fn attribute_keys() {
+        let attr = |name| DependencyKey::Attr { name, lower: name };
+        assert_eq!(
+            deps_on("[role=dialog] > .x", attr("role")),
+            one(R::CHILDREN, &["[role]"], ".x")
+        );
+        assert_eq!(
+            deps(".a:hover [dialog]:not(.b)"),
+            one(R::DESCENDANTS, &[".a"], "[dialog]")
+        );
+        assert_eq!(
+            deps("[data-a][data-b]:hover ~ [data-c]"),
+            one(R::FOLLOWING_SIBLINGS, &["[data-a]"], "[data-c]")
+        );
+        // An ID, class or type wins; arguments give no attribute key, and
+        // `[*|a]` (any namespace) none at all.
+        assert_eq!(deps("div[x]:hover"), one(R::SELF, &["div"], "div"));
+        assert_eq!(deps("[x].c:hover"), one(R::SELF, &[".c"], ".c"));
+        assert_eq!(deps(":not([x]):hover"), one(R::SELF, &[], "*"));
+        assert_eq!(deps("[*|x]:hover"), one(R::SELF, &[], "*"));
+        // The arguments of `:is()` give their attribute keys.
+        assert_eq!(
+            deps(":is([a], [b]):hover .c"),
+            one(R::DESCENDANTS, &["[a]", "[b]"], ".c")
+        );
+        // The keys of the compounds of a relative selector, and the subject
+        // key after the anchors (the shape of M20 step 7: the anchor
+        // compound has no key, the others have attribute keys).
+        assert_eq!(
+            deps_on(
+                ":has(> [role=dialog]:not([aria-hidden=true]) .h) [dialog]",
+                DependencyKey::Presence
+            ),
+            vec![
+                (R::DESCENDANTS, vec![".h".to_owned()], "[dialog]".to_owned()),
+                (
+                    R::DESCENDANTS,
+                    vec!["[role]".to_owned()],
+                    "[dialog]".to_owned()
+                ),
+                (
+                    R::DESCENDANTS,
+                    vec!["[aria-hidden]".to_owned()],
+                    "[dialog]".to_owned()
+                ),
+            ]
+        );
+        // An attribute anchor key.
+        assert_eq!(
+            anchored("[open]:has(.x) .y", DependencyKey::Presence),
+            vec![(
+                R::HAS_ANCESTORS,
+                vec!["[open]".to_owned()],
+                R::DESCENDANTS,
+                ".y".to_owned()
+            )]
+        );
+        // The name as written and in lowercase; the rule buckets keep no
+        // attribute key.
+        let list = SelectorList::parse_str("[DIALOG]").expect("valid");
+        let selector = &list.selectors()[0];
+        let key = BucketKey::Attribute {
+            name: "DIALOG",
+            lower_name: "dialog",
+        };
+        assert_eq!(selector.invalidation_key(), key);
+        assert_eq!(selector.bucket_key(), BucketKey::Universal);
+        assert!(
+            selector
+                .dependencies()
+                .iter()
+                .all(|d| d.element_keys == [key] && d.subject_key == key)
+        );
     }
 
     #[test]

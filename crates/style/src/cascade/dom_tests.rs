@@ -331,6 +331,204 @@ fn class_and_id_changes_then_removal_in_a_later_drain() {
     );
 }
 
+/// A document of 40 `div` elements under `#w`, for counts of restyled
+/// elements.
+fn wide_page(extra: &str) -> String {
+    let mut html = String::from("<!DOCTYPE html><body><div id=w><div id=t dialog>t</div>");
+    for i in 0..40 {
+        let _ = write!(html, "<div class=k id=k{i}><span>s</span></div>");
+    }
+    html.push_str(extra);
+    html.push_str("</div><div id=q></div></body>");
+    html
+}
+
+fn qual(name: &str) -> swb_dom::QualName {
+    swb_dom::QualName::new(None, swb_dom::ns!(), swb_dom::LocalName::from(name))
+}
+
+/// Rules with compounds of attribute selectors only: the rule of the
+/// `YouTube` watch page, siblings, an ancestor, an anchor, `:is()` and
+/// `:not()`.
+const ATTRIBUTE_CSS: &str = ":has(> [role=dialog]:not([aria-hidden=true]) .h) \
+    [dialog]:not(:has(.h)) { color: red } \
+    [data-s] + [data-t] { margin: 1px } [data-s] ~ .k > span { padding: 1px } \
+    [data-a] [data-b] { color: blue } [open]:has(.n) > .k { margin: 2px } \
+    :is([data-c], [data-d]) > span { color: green } :not([data-e]) > [data-f] \
+    { color: rgb(1, 2, 3) }";
+
+/// ADR 0042, amendment of M20 step 7b: compounds of attribute selectors only
+/// have the key of their first attribute, in the relative selector of a
+/// `:has()` and in the subject after a `:has()` anchor without a key (the
+/// rule of the `YouTube` watch page). An insertion without the attributes
+/// restyles the parent and the inserted element; before the amendment it
+/// restyled every element below each ancestor of the change.
+#[test]
+fn attribute_only_compounds_in_has() {
+    let css = ATTRIBUTE_CSS;
+    let html = wide_page("");
+    let (result, ..) = dom_change(&html, css, |d| {
+        let k = node(d, "k3");
+        let span = element(d, "span", "");
+        d.append_child(k, span).expect("append");
+    });
+    assert!(restyled(&result) <= 3, "{result:?}");
+    // A dialog with the relative selector's chain: the `[dialog]` elements
+    // change.
+    let (result, ..) = dom_change(&html, css, |d| {
+        let w = node(d, "w");
+        let dialog = element(d, "div", "");
+        d.set_attr(dialog, "role", "dialog").expect("role");
+        let h = element(d, "span", "h");
+        d.append_child(dialog, h).expect("append");
+        d.append_child(w, dialog).expect("append");
+    });
+    assert!(restyled(&result) <= 8, "{result:?}");
+    // The attributes of the chain change, are added and removed.
+    let dialog = "<div id=g role=dialog><span class=h></span></div>";
+    let html = wide_page(dialog);
+    for (name, value) in [
+        ("aria-hidden", Some("true")),
+        ("role", Some("alert")),
+        ("role", None),
+        ("dialog", Some("")),
+    ] {
+        dom_change(&html, css, |d| {
+            let dialog = node(d, "g");
+            match value {
+                Some(v) => d.set_attr(dialog, name, v).expect("attr"),
+                None => {
+                    d.remove_attribute(dialog, &qual(name));
+                }
+            }
+        });
+    }
+    // The dialog removed, and moved after the attribute went away in an
+    // earlier drain (the styles still have the attribute).
+    let doc = parse_html(&html);
+    let (dialog, other, subject) = (node(&doc, "g"), node(&doc, "q"), node(&doc, "t"));
+    dom_change(&html, css, |d| d.remove(dialog));
+    dom_changes_in_drains(
+        &html,
+        css,
+        vec![
+            Box::new(move |d: &mut Document| {
+                d.remove_attribute(dialog, &qual("role"));
+            }),
+            Box::new(move |d: &mut Document| {
+                d.remove(dialog);
+                d.append_child(other, dialog).expect("append");
+            }),
+        ],
+    );
+    // Removed and changed while detached in one drain.
+    dom_change(&html, css, |d| {
+        d.remove(dialog);
+        d.remove_attribute(dialog, &qual("role"));
+    });
+    // The subject's attribute.
+    dom_change(&html, css, |d| {
+        d.remove_attribute(subject, &qual("dialog"));
+    });
+}
+
+/// ADR 0042, amendment of M20 step 7b: attribute-only compounds in sibling
+/// and ancestor positions, in the anchor of a `:has()`, in `:is()` and
+/// `:not()` arguments, and the removal of an element whose attribute went
+/// away earlier (the styles still have it).
+#[test]
+fn attribute_only_compounds_in_other_positions() {
+    let css = ATTRIBUTE_CSS;
+    let html = wide_page("<div id=s data-s></div><div class=k><span>s</span></div>");
+    let sibling = node(&parse_html(&html), "s");
+    dom_changes_in_drains(
+        &html,
+        css,
+        vec![
+            Box::new(move |d: &mut Document| {
+                d.remove_attribute(sibling, &qual("data-s"));
+            }),
+            Box::new(move |d: &mut Document| d.remove(sibling)),
+        ],
+    );
+    dom_change(&html, css, |d| {
+        d.remove(sibling);
+        d.remove_attribute(sibling, &qual("data-s"));
+    });
+    let html = wide_page("");
+    for (id, name) in [
+        ("k2", "data-s"),
+        ("k3", "data-t"),
+        ("w", "data-a"),
+        ("k4", "data-b"),
+        ("w", "open"),
+        ("k5", "data-c"),
+        ("k6", "data-e"),
+        ("k6", "data-f"),
+    ] {
+        let (result, ..) = dom_change(&html, css, |d| {
+            let e = node(d, id);
+            d.set_attr(e, name, "1").expect("attr");
+        });
+        assert!(restyled(&result) <= 45, "{name}: {result:?}");
+    }
+    let (result, ..) = dom_change(
+        &wide_page("<div id=a data-a><i data-b></i></div>"),
+        css,
+        |d| {
+            let w = node(d, "w");
+            d.set_attr(w, "data-a", "").expect("attr");
+        },
+    );
+    assert!(restyled(&result) <= 3, "{result:?}");
+    dom_change(&wide_page(""), css, |d| {
+        let w = node(d, "w");
+        d.set_attr(w, "open", "").expect("attr");
+        let k = node(d, "k1");
+        let n = element(d, "b", "n");
+        d.append_child(k, n).expect("append");
+    });
+}
+
+/// Attribute names are matched as the selectors match them: lowercase on
+/// HTML elements, as written on SVG elements (`[DIALOG]` matches an SVG
+/// attribute `DIALOG`, not `dialog`).
+#[test]
+fn attribute_keys_follow_the_case_rules() {
+    let css = "[DIALOG] { color: red } .w [DIALOG] { margin: 1px } \
+               :has(> [DIALOG]) > .x { padding: 1px }";
+    let html = "<!DOCTYPE html><body><div class=w id=w><div id=h>h</div>\
+        <svg id=s><g id=g></g><rect id=r dialog></rect></svg><div class=x>x</div></div></body>";
+    for (id, name) in [
+        ("h", "dialog"),
+        ("g", "DIALOG"),
+        ("g", "dialog"),
+        ("r", "DIALOG"),
+    ] {
+        dom_change(html, css, |d| {
+            let e = node(d, id);
+            d.set_attr(e, name, "").expect("attr");
+        });
+    }
+    dom_change(html, css, |d| {
+        let r = node(d, "r");
+        d.remove_attribute(r, &qual("dialog"));
+    });
+    // A new SVG element with `DIALOG`.
+    dom_change(html, css, |d| {
+        let s = node(d, "s");
+        let name =
+            swb_dom::QualName::new(None, swb_dom::ns!(svg), swb_dom::LocalName::from("circle"));
+        let c = d.create_element(name, Vec::new()).expect("element");
+        d.set_attr(c, "DIALOG", "").expect("attr");
+        d.append_child(s, c).expect("append");
+    });
+    let w = node(&parse_html(html), "w");
+    dom_change(html, css, |d| {
+        d.set_attr(w, "class", "").expect("class");
+    });
+}
+
 #[test]
 fn text_changes_and_empty() {
     let css = "p:empty { height: 2px } textarea:placeholder-shown { color: red } \
@@ -507,4 +705,87 @@ fn hostile_many_attribute_rules() {
             d.set_attr(r, &format!("data-x{i}"), "").expect("attr");
         });
     });
+}
+
+/// Many attribute changes of one element in one flush, each with rules whose
+/// key is that attribute (ADR 0042, amendment of M20 step 7b): each lookup
+/// walks the smaller of the element's attribute keys and the buckets, so the
+/// marking stays linear in the changes.
+#[test]
+fn hostile_many_attribute_changes_in_one_flush() {
+    let mut css = String::new();
+    for i in 0..8_000 {
+        let _ = write!(css, "[data-x{i}] .d{i} {{ color: red }}");
+    }
+    let mut doc = parse_html(&format!(
+        "<div id=r>{}</div>",
+        "<p class=c>x</p>".repeat(1_000)
+    ));
+    let r = node(&doc, "r");
+    within(Duration::from_secs(30), "attribute changes", || {
+        rounds(&mut doc, &css, 1, |d, _| {
+            for i in 0..8_000 {
+                d.set_attr(r, &format!("data-x{i}"), "").expect("attr");
+            }
+        });
+    });
+}
+
+/// The keys of a removed element are those of the time of the styles also
+/// when the element changes after its removal and is back in the document
+/// at the drain, and when it moves out of a removed subtree (ADR 0042,
+/// amendment of M20 step 7b): the walk of a removed subtree sees the
+/// document after the drain.
+#[test]
+fn removed_keys_hold_changes_and_moves_after_the_removal() {
+    let html = "<!DOCTYPE html><body><div class=o id=o><div id=p>\
+                <span id=e class=x data-b>e</span></div><div class=c id=c>c</div></div>\
+                <div id=q></div></body>";
+    for css in [
+        ".o:has(.x) > .c { margin: 2px }",
+        ".o:has(#e) > .c { margin: 2px }",
+        ".o:has([data-b]) > .c { margin: 2px }",
+        "#p:has(.x) + .c { margin: 2px }",
+    ] {
+        let change = |d: &mut Document, e: NodeId| {
+            d.set_attr(e, "class", "").expect("class");
+            d.set_attr(e, "id", "f").expect("id");
+            d.remove_attribute(e, &qual("data-b"));
+        };
+        // Removed, changed while detached, inserted again: one drain.
+        dom_change(html, css, |d| {
+            let (e, q) = (node(d, "e"), node(d, "q"));
+            d.remove(e);
+            change(d, e);
+            d.append_child(q, e).expect("append");
+        });
+        // The same in two drains: the removal, then the change and the
+        // insertion.
+        let e = node(&parse_html(html), "e");
+        dom_changes_in_drains(
+            html,
+            css,
+            vec![
+                Box::new(move |d: &mut Document| d.remove(e)),
+                Box::new(move |d: &mut Document| {
+                    change(d, e);
+                    let q = node(d, "q");
+                    d.append_child(q, e).expect("append");
+                }),
+            ],
+        );
+        // The parent removed, then the element moved out of it, with and
+        // without a change.
+        for changed in [false, true] {
+            dom_change(html, css, |d| {
+                let (e, p, q) = (node(d, "e"), node(d, "p"), node(d, "q"));
+                d.remove(p);
+                d.remove(e);
+                if changed {
+                    change(d, e);
+                }
+                d.append_child(q, e).expect("append");
+            });
+        }
+    }
 }

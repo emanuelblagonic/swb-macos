@@ -691,3 +691,131 @@ header menus also open on hover, so its second click left the menu open and
 the next Code click hit the menu's panel; the trace now uses the Code
 button, the branch selector and the "..." button, each click checked with
 screenshots in the GUI).
+
+## Amendment (M20 step 7b, 2026-12-15): attribute keys
+
+**The cause.** On the YouTube watch page (target 14) each insertion or
+removal of a node restyled about 2,250 elements: in the GUI session of M20
+step 7 (`gui-latency youtube-watch --trace youtube-session`), 238 to 243
+restyles after DOM changes restyled 544,000 elements, 4.8 s of style in 25 s.
+A temporary log of the index entries of each plan of 300 or more restyled
+elements found one rule in 268 of the 270 such plans, with 99.3 % of the
+elements that all restyles after DOM changes restyled:
+
+    :has(> [role="dialog"]:not([aria-hidden="true"]) .X) [dialog]:not(:has(.X))
+
+The compound `[role=dialog]:not(...)` of the relative selector had no key
+(section 1: an ID, a class or a type), so every inserted or removed element
+was a presence change of it; the anchor compound (`:has()` alone) has no key,
+so every ancestor of the change was an anchor; and the subject `[dialog]` had
+no key, so each anchor became a root that restyled its whole subtree (about
+20 roots, 3,400 to 4,000 elements). The second candidate of step 7,
+`.Y :has(> .yt-icon-shape)`, marks only the ancestors (its subject is the
+anchor): about 20 elements, not a cause.
+
+**The rule.** A compound with no ID, class or type selector, but with an
+attribute selector, has the key of its first attribute selector: the
+attribute name (`BucketKey::Attribute`, `Key::Attr`). An element has the key
+N if it has an attribute without a namespace whose local name is N in ASCII
+lowercase (HTML elements) or N as written (other elements): what the matcher
+reads (`match_attribute`), so the key is a necessary condition of a match,
+as the other keys are. The key is used wherever sections 1 and 2 use element
+keys:
+
+- the subject key of the entries (`Selector::invalidation_key`; the rule
+  buckets and the Bloom filter keep `bucket_key` and `ancestor_keys`, which
+  give no attribute keys);
+- the element keys of each compound (`compound_keys`): the dependencies of
+  the compound, the presence entries of the compounds of a relative selector
+  (the `:has()` part of `Presence`), and the anchor key of a compound that
+  holds `:has()`;
+- the subject keys of `:is()` and `:where()` arguments (`:is([a], [b])` has
+  the keys `a` and `b`);
+- the keys of an element (`KeySet::matches`, `ReachMap::candidates`), of an
+  inserted subtree and of a removed one (`ElementKeys`: the attribute names
+  of its elements).
+
+An ID, class or type wins over an attribute (as in the rule buckets); `:is()`
+argument keys win over an attribute of the compound.
+
+**Attribute changes.** A change of the attribute N of E changes whether E has
+the key N, as a class change does for classes (section 2, item 2). The
+lookups for E's attribute change (the `Attr` entries of each changed name and
+the attribute-derived states) count the changed names as keys of E, before
+or after the change (`AttributeKeys`: E's attribute names and the changed
+ones, made once per element; each lookup walks the smaller of these names
+and the attribute buckets of the map, so that many changed attributes of one
+element with rules keyed by each stay linear). Every compound whose key is N
+has an `Attr(N)` dependency at the same position with the same subject and
+anchor, so the dependencies of other kinds in that compound (a state,
+`:empty`, a structural pseudo-class) need no other lookup. The keys of a removed element
+are those of the time of the styles: the names of its attribute changes in
+earlier drains, and of the changes made after it left (in one drain) when it
+had the attribute before (`removed_keys`, as for `class` and `id`).
+
+**What stays `Any`.** A compound of only `*`, pseudo-classes and arguments
+(`:not([a])`, `:has(...)`, `:hover`): an argument of `:not()` is not a key
+(the element matches by lacking it), and the other arguments are not looked
+at, as before. `[*|a]` (any namespace): the matcher approximates it by the
+attribute without a namespace, so it gets no key (the parser now records the
+`*|`, and the serialization keeps it: `[*|a="b"]`). The attribute values are
+not looked at (section 1, "Conservative choices").
+
+**Changes after a removal (a fix of section 3).** `DomChanges` reads the
+journal of a drain in the state of the document after the drain, and the
+keys of a removed subtree come from a walk of that state. Two cases lost the
+keys of the time of the styles (the classes and IDs since M11, the attribute
+names with this amendment), so the old anchors and siblings kept stale
+styles:
+
+- an element removed, changed (`class`, `id`, an attribute) and inserted
+  again in one drain: at the drain it is in the document, so its change did
+  not count as a change outside the document;
+- an element moved out of a removed subtree before the drain: the walk of
+  the subtree does not see it.
+
+The review of step 7b found the first case with an extension of the fixture
+oracle. `DomChanges` now keeps the walked nodes (`removed_nodes`; the walk
+limit bounds them): an attribute change of a walked element adds its old
+keys to the removed keys, and a node taken out of a walked parent is walked
+too.
+
+**Results** (release build, Xvfb, 3 runs each, the before and after runs
+alternating, load average 0.5 to 4 at their starts; `docs/performance.md`,
+"The YouTube watch page in the GUI"): in the YouTube session, the targeted
+restyles (238 to 243 after DOM changes, 140 to 150 after state changes)
+restyled 544,352 to 544,598 elements; after the change (285 to 294 and 177 to
+192 restyles) 9,518 to 9,646 elements; style runs 378 to
+393 in 4,822 to 4,853 ms to 462 to 485 in 407 to 420 ms; frames per second
+4.35 to 4.55 to 6.58 to 6.66; move to frame median 184 to 336 ms to 73 to 179
+ms; the three clicks (press to frame, max) 1,605 to 1,736 ms to 359 to 693
+ms; wheel to frame p90 480 to 482 ms to 131 to 175 ms; CPU in the trace 46 to
+48 % to 34 to 35 %. Layout is now most of the work (257 to 263 runs, 2.5 s).
+The index build: GitHub (27,929 to 28,145 rules, 35,523 to 35,808 entries)
+8.1 to 8.6 ms before, 8.4 to 8.9 ms after; YouTube (32,163 rules, 44,266
+entries) 9.6 to 9.7 ms before, 9.9 to 10.0 ms after. GitHub's click trace
+(`github-clicks`) restyles half the elements (2,575 to 2,580 to 1,251 to
+1,255; style 243 to 246 ms to 157 to 158 ms).
+
+**Tests.** `reach.rs` `attribute_keys` (the keys of compounds, the subject,
+the anchor, `:is()` and `:not()` arguments, `[*|a]`, the case of the name);
+`invalidation.rs` `attribute_key_sets` and `attribute_entries_of_elements`
+(the keys of HTML and SVG elements, attributes in a namespace, the entries of
+changed names, the keys of subtrees); `dom_tests.rs`
+`attribute_only_compounds_in_has`, `attribute_only_compounds_in_other_positions`
+and `attribute_keys_follow_the_case_rules` (each against a full restyle, with
+bounds of the restyled elements), `hostile_many_attribute_changes_in_one_flush`
+(8,000 changed attributes of one element, each with a rule keyed by it, with a
+time bound); the fixture oracle
+`dom_restyle_matches_on_attribute_only_compounds` (a generated page with
+attribute-only compounds in every position and SVG elements, 8 seeds of 300
+flushes with attribute additions, removals and value changes, `DIALOG` on
+HTML and SVG elements, insertions of subtrees with and without the
+attributes, removals and moves, changes of these attributes on removed and
+moved elements while they are detached, and moves out of removed subtrees);
+the engine oracles `script_attribute_only_compounds_equal_full_restyles` and
+`script_moves_after_removals_equal_full_restyles` (`restyle_oracle.rs`,
+check mode; the second fails without the fix of section 3 above) and
+`attribute_only_compounds` (`damage_oracle.rs`); `dom_tests.rs`
+`removed_keys_hold_changes_and_moves_after_the_removal` (classes, IDs and
+attributes, in one drain and in two).

@@ -208,6 +208,23 @@ impl Selector {
         }
     }
 
+    /// The key of the subject for style invalidation (ADR 0042, the
+    /// amendment of M20 step 7b): [`Selector::bucket_key`], else, for a
+    /// subject compound with no ID, class or type selector, the name of its
+    /// first attribute selector without `*|`.
+    pub fn invalidation_key(&self) -> BucketKey<'_> {
+        let key = self.bucket_key();
+        if key != BucketKey::Universal {
+            return key;
+        }
+        let subject = match self.shadow.as_deref() {
+            Some(ShadowPseudo::Slotted(argument)) => &argument[..],
+            Some(ShadowPseudo::Part { .. }) => return BucketKey::Universal,
+            None => matching::split_compound(&self.components).0,
+        };
+        compound_attribute_key(subject).unwrap_or(BucketKey::Universal)
+    }
+
     /// The ID, class and type selectors that some ancestor of the subject
     /// must match, for an ancestor Bloom filter. They come from each
     /// compound selector that has a descendant or child combinator to its
@@ -288,6 +305,22 @@ fn mentions_host(component: &Component) -> bool {
     }
 }
 
+/// The attribute key of a compound: the name of its first attribute
+/// selector, which every element that matches the compound has (the matcher
+/// reads the attribute without a namespace, by the lowercase name on HTML
+/// elements and by the name as written on others). `[*|a]` gives no key: it
+/// stands for an attribute in any namespace, which the matcher approximates.
+/// Arguments (`:not([a])`, `:is([a])`) are not looked at.
+pub(crate) fn compound_attribute_key(compound: &[Component]) -> Option<BucketKey<'_>> {
+    compound.iter().find_map(|component| match component {
+        Component::Attribute(a) if !a.any_namespace => Some(BucketKey::Attribute {
+            name: &a.name.name,
+            lower_name: a.name.lower(),
+        }),
+        _ => None,
+    })
+}
+
 fn state_dependencies(components: &[Component]) -> ElementState {
     let of_list = |list: &SelectorList| {
         list.iter()
@@ -331,6 +364,17 @@ pub enum BucketKey<'a> {
     Class(&'a str),
     /// A local name.
     LocalName {
+        /// The name as written. It applies to non-HTML elements.
+        name: &'a str,
+        /// The name in ASCII lowercase. It applies to HTML elements.
+        lower_name: &'a str,
+    },
+    /// An attribute name: the element has an attribute without a namespace
+    /// of this name. Only the keys of the invalidation analysis
+    /// ([`Selector::invalidation_key`], [`DependencyView`]) are attribute
+    /// keys; [`Selector::bucket_key`] and [`Selector::ancestor_keys`] never
+    /// give one.
+    Attribute {
         /// The name as written. It applies to non-HTML elements.
         name: &'a str,
         /// The name in ASCII lowercase. It applies to HTML elements.
@@ -514,6 +558,8 @@ pub(crate) struct AttributeSelector {
     /// True if the HTML specification lists this attribute as matching
     /// ASCII case-insensitively on HTML elements.
     pub(crate) html_case_insensitive: bool,
+    /// True for `[*|a]` (any namespace; matched as `[a]`).
+    pub(crate) any_namespace: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
