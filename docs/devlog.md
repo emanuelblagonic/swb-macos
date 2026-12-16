@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M22 step 2, the ADRs for workers and streams
+
+- ADR 0057 (dedicated workers): a thread and a runtime per worker; the
+  same binding state as a page with a host that has an empty document;
+  the port hub, the Blob URLs and the budgets behind locks; no time limit
+  for workers, limits for their number and memory. In tests (virtual time)
+  the page and its workers run one at a time in the order of page time, so
+  that results do not depend on the threads.
+- ADR 0058 (streams and bodies): the classes in Rust after the standard;
+  stream objects only when a page asks for `body`; `fetch()` resolves at
+  the head of a response, and back pressure starts when the page reads the
+  stream, because many pages never read a body.
+- Measured for them: a script runtime costs 1 ms and 0.8 MiB, 120 threads
+  with one each are ready in 15 ms; Chromium's answers for bodies
+  (`streams-bodies.json`).
+- The review of the two ADRs found errors that the code would have shown
+  late: a body whose `Response` is collected while `text()` waits, ports
+  that another thread's sweep removes during a delivery, a lock held at a
+  time check that blocks, limits per worker that multiply by 128.
+- The step for workers has five features now instead of three.
+- Next: M22 step 3.1, the worker global.
+
 ## 2026-12-16: M22 step 1, the survey
 
 - The challenge page of git.kernel.org and its list of repositories are

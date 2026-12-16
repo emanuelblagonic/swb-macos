@@ -1,6 +1,7 @@
 # ADR 0028: JavaScript in the browser: Web API bindings and engine integration
 
-- Status: accepted
+- Status: accepted. Amended by ADR 0057 (section 2: workers have their own
+  threads) and ADR 0058 (section 12: streams, bodies in parts).
 - Date: 2026-10-22
 
 ## Context

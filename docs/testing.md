@@ -4382,6 +4382,12 @@ workers are not traced. A page can see the trace: the wrapped globals are access
 `new Response().constructor` is not `Response`, and the calls are slower. 1.fm needs its live stream (`--live-route`) and `onefm-states.js` after the trace
 script in one file. Results: roadmap, "M22 step 1".
 
+**Streams and bodies in Chromium**: `tools/probes/streams-bodies.json` (M22 step 2, 7 cases, three equal
+runs): the chunks of a `Response` and of a Blob, which bodies are `null`, `bodyUsed` and `locked`, the messages
+of the errors, requests with a stream as their body, the members of the classes, the order of some promises.
+The chunk sizes of a Blob over 64 KiB change from run to run in Chromium, so the case records the total. ADR
+0058 uses the answers; the test in swb comes with the classes (step 5).
+
 **The web platform tests**: `just wpt [SET...]` (`tools/swbtools/wpt.py`). It is not a part of `just
 check`. The tests are in `out/wpt` (ignored by the repository): the first run fetches the directories that
 the subset needs (62 MB) at the commit named in the `justfile` (`wpt_commit`, the only place). `WPT_DIR` uses

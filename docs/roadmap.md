@@ -11541,26 +11541,34 @@ Steps:
    and how to run it (as `just test262`: a pinned copy outside the
    repository, not a part of `just check`). Done (2026-12-16); the results
    are below.
-2. The ADRs: 0057 workers (the runtime on its thread, the worker global
-   and the generator's `[Exposed]`, the shared state across threads,
-   message delivery while a task runs, limits, virtual time: results of
-   tests must not depend on the speed of the threads); 0058 streams and
-   bodies.
-3. Workers:
-   1. The worker global: `[Exposed]` in the generator, and a state
-      without a document (`implementer-hard`).
-   2. The thread, messages, errors, `terminate`, limits, virtual time.
-      The stand-in of M12 goes (`implementer-hard`).
-   3. Module workers, `importScripts`, nested workers, `fetch`,
-      `XMLHttpRequest` and Blob URLs in workers (`implementer`).
+2. The ADRs: 0057 (dedicated workers) and 0058 (streams and bodies). Done
+   (2026-12-16). They split step 3 into five features (two of the plan's
+   three were too large for one session).
+3. Workers (ADR 0057; each with its probe cases and `just wpt workers`):
+   1. The worker global: `[Exposed]` in the generator, the IDL, a host
+      without a document, a test that runs a worker realm on the test's
+      thread (`implementer-hard`).
+   2. The state that threads share: the port hub, the Blob URL store, the
+      budgets, the console buffer, the clock seed, the loader's clients.
+      No change that a page can see; React's use of `MessageChannel` at
+      most 5 % slower (`implementer-hard`).
+   3. The thread: start, messages, errors, `close`, `terminate`, limits,
+      in real time. In virtual time the stand-in of M12 stays
+      (`implementer-hard`).
+   4. Virtual time: the page and its workers run one at a time in the
+      order of page time. The stand-in goes (`implementer-hard`).
+   5. Module workers, `importScripts`, synchronous requests, nested
+      workers, `fetch`, `XMLHttpRequest` and Blob URLs in workers
+      (`implementer`).
 4. `isSecureContext` and `crypto.subtle` (`implementer`). Then
    git.kernel.org works: M22 can stop or split here.
-5. Streams on complete bodies:
-   1. `ReadableStream`, the strategies, `tee`, async iteration, the
-      runner of the web platform tests (`implementer-hard`: the order of
-      the promise reactions is visible to pages).
-   2. `WritableStream`, `TransformStream`, the pipes, the text streams,
-      `body` and `Blob.stream()` (`implementer`).
+5. Streams on complete bodies (ADR 0058):
+   1. `ReadableStream`, the strategies, `tee`, async iteration
+      (`implementer-hard`: the order of the promise reactions is visible
+      to pages).
+   2. `WritableStream`, `TransformStream`, the pipes, the text streams
+      (`implementer-hard`).
+   3. `body`, `new Response(stream)`, `Blob.stream()` (`implementer`).
 6. `fetch()` streams from the network: parts of a body from the loader,
    back pressure, abort, limits (`implementer-hard`).
 7. The GUI and the live pages, then the exit test and the hostile cases.

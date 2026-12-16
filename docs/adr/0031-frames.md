@@ -5,6 +5,8 @@
   keyed by top-level site and origin, no top-level navigation from
   cross-origin frames without a user's activation)
 - Date: 2026-11-01
+- Amended by ADR 0057 (sections 6, 7 and 11: workers share the port hub,
+  the Blob URLs and the budgets with the page's runtimes).
 - Replaces: ADR 0028 section 14 for frames (media playback stays there),
   and the statement of ADR 0028 section 4 that `window`, `self`,
   `globalThis` and `frames` return the global object itself.
