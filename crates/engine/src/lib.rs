@@ -22,6 +22,7 @@ mod resources;
 mod scrollers;
 mod selection;
 mod web_fonts;
+mod workers;
 
 pub use boxes::{ElementBox, element_boxes};
 #[cfg(debug_assertions)]
@@ -52,3 +53,4 @@ pub use swb_web::{
     ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation, EvaluationId,
     EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime, TimeZone, TrustedEvent,
 };
+pub use workers::WorkerHost;

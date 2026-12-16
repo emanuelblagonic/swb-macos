@@ -8,7 +8,9 @@
 //! and drops it with the document. For each task it lends the document
 //! state ([`ScriptRuntime::lend`]), runs scripts or due tasks of the event
 //! loop ([`ScriptRuntime::run_due_tasks`]), and takes the state back
-//! ([`ScriptRuntime::take_back`]). A task has a time limit
+//! ([`ScriptRuntime::take_back`]). The runtime of a worker
+//! ([`ScriptRuntime::for_worker`], ADR 0057) has one realm with the global
+//! object of a worker and runs its tasks the same way. A task has a time limit
 //! ([`TASK_TIME_LIMIT`]) and ends with a microtask checkpoint. The
 //! document runs no more scripts after three tasks that reach the time
 //! limit, one that reaches the heap limit (then the engine drops the
@@ -24,6 +26,7 @@ use swb_dom::NodeId;
 
 use swb_js::{ConsoleLevel, Runtime, RuntimeConfig, ScriptError, Value, VmError};
 
+use crate::bindings::RealmTraits;
 use crate::clock::{DocumentClock, PageClock};
 use crate::errors::Site;
 use crate::event_loop::Task;
@@ -32,6 +35,7 @@ use crate::generated as g;
 use crate::host::{EngineHost, FrameHost};
 use crate::html::popover::ToggleKind;
 use crate::state::{DocState, WebState, state_mut};
+use crate::worker_global::{WorkerOwner, WorkerScope};
 
 mod documents;
 mod evaluate;
@@ -111,10 +115,18 @@ pub(crate) fn init_window(rt: &mut Runtime, realm: u32) -> Result<(), VmError> {
     let Some(window_properties) = crate::state::state(rt)?.window_properties else {
         return Err(VmError::type_error("the class WindowProperties is missing"));
     };
-    g::create_interfaces::<WebState>(rt, realm)?;
+    g::create_interfaces::<WebState>(rt, realm, RealmTraits::WINDOW)?;
     crate::window::install(rt, realm, window_properties)?;
     crate::cssom::install_css_namespace(rt, realm)?;
-    g::init_global::<WebState>(rt, realm, crate::state::NOT_A_NODE)
+    g::init_window::<WebState>(rt, realm, crate::state::NOT_A_NODE)
+}
+
+/// The global object of a new runtime's first realm.
+enum FirstGlobal<'a> {
+    /// The `Window` of a document of this frame.
+    Window { frame: u32 },
+    /// The `DedicatedWorkerGlobalScope` of a worker.
+    Worker { name: &'a str, scope: WorkerScope },
 }
 
 /// The key of a document in a runtime (ADR 0031 section 5).
@@ -249,7 +261,8 @@ impl ScriptRuntime {
         config: RuntimeConfig,
         clock: PageClock,
     ) -> Result<ScriptRuntime, ScriptError> {
-        ScriptRuntime::build(config, clock, TOP_FRAME, &AgentShared::default())
+        let global = FirstGlobal::Window { frame: TOP_FRAME };
+        ScriptRuntime::build(config, clock, global, &AgentShared::default())
     }
 
     /// The runtime of another origin of a page: its first document belongs to
@@ -263,15 +276,39 @@ impl ScriptRuntime {
     ) -> Result<ScriptRuntime, ScriptError> {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
-        ScriptRuntime::build(config, clock, frame, shared)
+        ScriptRuntime::build(config, clock, FirstGlobal::Window { frame }, shared)
+    }
+
+    /// The runtime of a dedicated worker named `name` (ADR 0057 section 3):
+    /// its one realm has a `DedicatedWorkerGlobalScope` as its global object,
+    /// and its document, which the owner lends
+    /// ([`ScriptRuntime::lend`]), has the URL of the script and no nodes.
+    /// What the worker posts and the errors that it does not handle go to
+    /// `owner`.
+    pub fn for_worker(
+        clock: PageClock,
+        name: &str,
+        owner: Box<dyn WorkerOwner>,
+    ) -> Result<ScriptRuntime, ScriptError> {
+        let mut config = RuntimeConfig::default();
+        config.heap.limit = HEAP_LIMIT;
+        let global = FirstGlobal::Worker {
+            name,
+            scope: WorkerScope::new(owner),
+        };
+        ScriptRuntime::build(config, clock, global, &AgentShared::default())
     }
 
     fn build(
         config: RuntimeConfig,
         clock: PageClock,
-        frame: u32,
+        global: FirstGlobal<'_>,
         shared: &AgentShared,
     ) -> Result<ScriptRuntime, ScriptError> {
+        let frame = match &global {
+            FirstGlobal::Window { frame } => *frame,
+            FirstGlobal::Worker { .. } => TOP_FRAME,
+        };
         let mut rt = Runtime::new(config)?;
         let document_clock = DocumentClock::new(clock.clone());
         let setup = |rt: &mut Runtime| -> Result<(), VmError> {
@@ -280,9 +317,15 @@ impl ScriptRuntime {
             crate::window::define_class(rt)?;
             crate::adopted::define_class(rt)?;
             crate::window_proxy::install_hooks(rt);
-            init_window(rt, 0)?;
-            crate::state::add_document(rt, 0, frame, document_clock)?;
-            Ok(())
+            match global {
+                FirstGlobal::Window { frame } => {
+                    init_window(rt, 0)?;
+                    crate::state::add_document(rt, 0, frame, document_clock).map(drop)
+                }
+                FirstGlobal::Worker { name, scope } => {
+                    crate::worker_global::install(rt, document_clock, name, scope)
+                }
+            }
         };
         setup(&mut rt).map_err(|e| internal(&e))?;
         // Before the first compile: the compiler accepts `import()` and
@@ -387,6 +430,19 @@ impl ScriptRuntime {
     /// stays as it is.
     pub fn failed(&self) -> bool {
         self.failed
+    }
+
+    /// True after the worker of the runtime called `close()`: the task that
+    /// called it went to its end, and no other task runs. The owner then ends
+    /// the worker. False for a page.
+    pub fn worker_closing(&self) -> bool {
+        crate::worker_global::is_closing(&self.rt)
+    }
+
+    /// True if no task runs any more: the scripts are stopped, or the worker
+    /// closes.
+    fn ended(&self) -> bool {
+        self.stopped || self.worker_closing()
     }
 
     /// The page clock.
@@ -638,7 +694,7 @@ impl ScriptRuntime {
         if let Ok(state) = state_mut(&mut self.rt) {
             state.frame_load_due = false;
         }
-        while !self.stopped {
+        while !self.ended() {
             let now = self.clock.now();
             let task = state_mut(&mut self.rt)
                 .ok()
@@ -694,7 +750,7 @@ impl ScriptRuntime {
     /// The page time (milliseconds) of the next task, or `None` if no task
     /// waits or the document's scripts are stopped.
     pub fn next_task_time(&self) -> Option<f64> {
-        if self.stopped {
+        if self.ended() {
             return None;
         }
         crate::state::state(&self.rt)
@@ -707,7 +763,7 @@ impl ScriptRuntime {
     /// The due time and the sequence number of the next task, or `None` if no
     /// task waits or the scripts are stopped.
     pub fn next_task_key(&self) -> Option<(f64, u64)> {
-        if self.stopped {
+        if self.ended() {
             return None;
         }
         crate::state::state(&self.rt)
@@ -904,7 +960,7 @@ impl ScriptRuntime {
         name: &str,
         body: impl FnOnce(&mut Runtime) -> Result<R, ScriptError>,
     ) -> Result<R, ScriptError> {
-        if self.stopped {
+        if self.ended() {
             return Err(STOPPED);
         }
         self.shared.port_hub.next_task();

@@ -6,7 +6,8 @@
 //! - `lexer` and `parser`: the IDL text to definitions (`ast`). Errors name
 //!   the file and the line.
 //! - `model`: the definitions of a set of files merged and checked;
-//!   `legacy`: the special operations and `iterable` declarations.
+//!   `legacy`: the special operations and `iterable` declarations;
+//!   `exposure`: in which realms an interface and a member exist.
 //! - `emit`: the Rust modules.
 //!
 //! A *set* is a list of IDL files and the directory of its generated
@@ -15,6 +16,7 @@
 
 pub mod ast;
 mod emit;
+mod exposure;
 mod legacy;
 mod lexer;
 mod model;
@@ -199,7 +201,8 @@ mod tests {
         // Without a `[Global]` interface every interface is lazy: a global
         // property in the order of the classes, and a dispatch from the
         // class to its `define`.
-        assert!(module.contains("b::glue::expose_lazy(rt, realm, GLOBALS, 1)?; // Node"));
+        assert!(module.contains("    b::glue::GlobalName { name: \"Node\", class: NODE, factory: false, exposure: b::Exposure::WINDOW },\n"));
+        assert!(module.contains("        b::GlobalKind::Window => &[],\n"));
         assert!(module.contains("        NODE => node::define::<H>(rt, realm)?,"));
         assert!(module.contains("rt.set_lazy_hooks(swb_js::LazyHooks { interface: create_interface::<H>, global: global_value::<H> });"));
     }
@@ -347,11 +350,10 @@ mod tests {
         // The global object gets them as lazy properties, before the
         // interface object (the order of the eager creation).
         let module = file(idl, "mod.rs");
-        assert!(module.contains("    b::glue::GlobalName { name: \"Img\", class: IMG, factory: true },\n    b::glue::GlobalName { name: \"Opt\", class: IMG, factory: true },\n    b::glue::GlobalName { name: \"Img\", class: IMG, factory: false },"));
-        assert!(module.contains("    b::glue::expose_lazy(rt, realm, GLOBALS, 3)?; // Img\n    b::glue::expose_lazy(rt, realm, GLOBALS, 4)?; // Opt\n    b::glue::expose_lazy(rt, realm, GLOBALS, 5)?; // Img\n"));
-        // An interface that is not exposed in `Window` gets no function.
+        assert!(module.contains("    b::glue::GlobalName { name: \"Img\", class: IMG, factory: true, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"Opt\", class: IMG, factory: true, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"Img\", class: IMG, factory: false, exposure: b::Exposure::WINDOW },"));
+        // An interface that no global of swb has gets no function.
         let hidden = file(
-            "[Exposed=Worker, LegacyFactoryFunction=W()] interface W {};",
+            "[Exposed=AudioWorklet, LegacyFactoryFunction=W()] interface W {};",
             "w.rs",
         );
         assert!(hidden.contains("fn legacy_factory_w("));
@@ -364,9 +366,7 @@ mod tests {
         let module = file(idl, "mod.rs");
         // The aliases follow the interface object in the list of globals,
         // with the class of the interface and no factory.
-        assert!(module.contains("    b::glue::GlobalName { name: \"Matrix\", class: MATRIX, factory: false },\n    b::glue::GlobalName { name: \"OldA\", class: MATRIX, factory: false },\n    b::glue::GlobalName { name: \"OldB\", class: MATRIX, factory: false },\n    b::glue::GlobalName { name: \"After\", class: AFTER, factory: false },"));
-        // The lazy properties are numbered in the same order.
-        assert!(module.contains("    b::glue::expose_lazy(rt, realm, GLOBALS, 2)?; // Matrix\n    b::glue::expose_lazy(rt, realm, GLOBALS, 3)?; // OldA\n    b::glue::expose_lazy(rt, realm, GLOBALS, 4)?; // OldB\n    b::glue::expose_lazy(rt, realm, GLOBALS, 5)?; // After\n"));
+        assert!(module.contains("    b::glue::GlobalName { name: \"Matrix\", class: MATRIX, factory: false, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"OldA\", class: MATRIX, factory: false, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"OldB\", class: MATRIX, factory: false, exposure: b::Exposure::WINDOW },\n    b::glue::GlobalName { name: \"After\", class: AFTER, factory: false, exposure: b::Exposure::WINDOW },"));
     }
 
     #[test]
@@ -499,10 +499,194 @@ mod tests {
         assert!(module.contains(
             "b::glue::define_class(rt, swb_js::ClassSpec::new(\"H Iterator\"), H_ITERATOR)?;"
         ));
-        assert!(module.contains("b::glue::immutable_prototypes(rt, realm, &[WINDOW])?;"));
         // The `[Global]` interface is created with the runtime.
-        assert!(module.contains("    let interface = window::define::<H>(rt, realm)?;\n    b::glue::expose(rt, realm, \"Window\", interface)?;"));
-        assert!(module.contains("pub fn init_global<H: Bindings>("));
+        assert!(module.contains("        b::GlobalKind::Window => &[WINDOW],\n        b::GlobalKind::DedicatedWorker => &[],\n"));
+        assert!(module.contains("pub fn init_window<H: Bindings>("));
+    }
+
+    /// The exposure in the generated list of globals of an interface with
+    /// the extended attributes `attrs`, or `None` if the list lacks it.
+    fn exposure(attrs: &str) -> Option<String> {
+        let module = file(&format!("[{attrs}] interface A {{}};"), "mod.rs");
+        let (_, rest) = module.split_once("GlobalName { name: \"A\"")?;
+        let (_, rest) = rest.split_once("exposure: ")?;
+        rest.split_once(" }").map(|(text, _)| text.to_owned())
+    }
+
+    #[test]
+    fn the_exposure_of_an_interface() {
+        for (attrs, expected) in [
+            ("Exposed=Window", Some("b::Exposure::WINDOW")),
+            ("Exposed=Worker", Some("b::Exposure::WORKER")),
+            ("Exposed=DedicatedWorker", Some("b::Exposure::WORKER")),
+            (
+                "Exposed=(Window,DedicatedWorker,SharedWorker)",
+                Some("b::Exposure::EVERYWHERE"),
+            ),
+            ("Exposed=(Window, Worker)", Some("b::Exposure::EVERYWHERE")),
+            ("Exposed=*", Some("b::Exposure::EVERYWHERE")),
+            (
+                "Exposed=(Window, ServiceWorker)",
+                Some("b::Exposure::WINDOW"),
+            ),
+            ("Exposed=(SharedWorker, AudioWorklet)", None),
+            (
+                "SecureContext, Exposed=Window",
+                Some("b::Exposure::WINDOW.in_secure_context()"),
+            ),
+        ] {
+            assert_eq!(exposure(attrs).as_deref(), expected, "{attrs}");
+        }
+        // An alias is a property of a window only.
+        let module = file(
+            "[Exposed=*, LegacyWindowAlias=Old] interface A {};",
+            "mod.rs",
+        );
+        assert!(module.contains(
+            "{ name: \"Old\", class: A, factory: false, exposure: b::Exposure::WINDOW }"
+        ));
+    }
+
+    /// The lines of `define` that define the property `name`, with the line
+    /// before if it is a condition.
+    fn definition(text: &str, name: &str) -> String {
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        let at = lines
+            .iter()
+            .position(|l| l.starts_with("rt.define_") && l.contains(&format!("\"{name}\"")))
+            .unwrap_or_else(|| panic!("{name} is not defined"));
+        match lines[at - 1].strip_prefix("if traits.allows(") {
+            Some(rest) => rest.trim_end_matches(") {").to_owned(),
+            None => "always".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_member_with_its_own_exposure_has_a_condition() {
+        let idl = "[Exposed=(Window,Worker)] interface A {
+            readonly attribute long plain;
+            [Exposed=Window] readonly attribute long windowOnly;
+            [Exposed=(Window,Worker)] readonly attribute long both;
+            [SecureContext] undefined secureOp();
+            [Exposed=DedicatedWorker, SecureContext] undefined workerOp();
+            [Exposed=ServiceWorker] undefined never();
+            [Exposed=Window] const long K = 1;
+            [Exposed=Window] stringifier;
+        };
+        [Exposed=Window] partial interface A {
+            readonly attribute long fromPartial;
+            [Exposed=Worker] readonly attribute long ownWins;
+        };
+        interface mixin M { [Exposed=Window] attribute long mixed; undefined op(); };
+        [SecureContext] partial interface mixin M { attribute long secureMixed; };
+        A includes M;
+        [Exposed=Worker] interface B {};
+        B includes M;
+        [SecureContext, Exposed=Window] interface C { [SecureContext, Exposed=Window] undefined f(); };";
+        let a = file(idl, "a.rs");
+        for (name, expected) in [
+            ("plain", "always"),
+            ("windowOnly", "b::Exposure::WINDOW"),
+            ("both", "always"),
+            ("secureOp", "b::Exposure::EVERYWHERE.in_secure_context()"),
+            ("workerOp", "b::Exposure::WORKER.in_secure_context()"),
+            ("K", "b::Exposure::WINDOW"),
+            ("toString", "b::Exposure::WINDOW"),
+            ("fromPartial", "b::Exposure::WINDOW"),
+            ("ownWins", "b::Exposure::WORKER"),
+            ("mixed", "b::Exposure::WINDOW"),
+            ("op", "always"),
+            ("secureMixed", "b::Exposure::EVERYWHERE.in_secure_context()"),
+        ] {
+            assert_eq!(definition(&a, name), expected, "{name}");
+        }
+        assert!(a.contains("    let traits = b::glue::realm_traits::<H>(rt, realm)?;\n"));
+        // A member that no global of swb has is not generated at all, and so
+        // a member of a mixin whose exposure the interface does not have.
+        assert!(!a.contains("never"));
+        let b = file(idl, "b.rs");
+        assert!(!b.contains("\"mixed\""));
+        assert_eq!(definition(&b, "op"), "always");
+        // The condition of the interface holds for its members.
+        let c = file(idl, "c.rs");
+        assert_eq!(definition(&c, "f"), "always");
+        assert!(!c.contains("traits"));
+    }
+
+    #[test]
+    fn a_worker_global_puts_the_members_of_its_parent_on_the_prototype() {
+        let idl = "callback EventHandlerNonNull = any (any event);
+        typedef EventHandlerNonNull? EventHandler;
+        [Exposed=*] interface Target {};
+        [Global=Window, Exposed=Window] interface Window : Target { attribute EventHandler onload; };
+        [Exposed=Worker] interface Scope : Target { attribute EventHandler onerror; };
+        [Global=(Worker,DedicatedWorker), Exposed=DedicatedWorker] interface DedicatedScope : Scope { undefined close(); };";
+        let module = file(idl, "mod.rs");
+        assert!(module.contains("        b::GlobalKind::Window => &[WINDOW, TARGET],\n        b::GlobalKind::DedicatedWorker => &[DEDICATED_SCOPE, SCOPE, TARGET],\n"));
+        assert!(module.contains("pub fn init_window<H: Bindings>("));
+        assert!(module.contains("pub fn init_dedicated_scope<H: Bindings>("));
+        let scope = file(idl, "scope.rs");
+        assert!(scope.contains("    let target = interface.prototype;\n"));
+        // Its handlers are those of the global object.
+        assert!(scope.contains("b::HandlerTarget::Window, \"onerror\""));
+        let dedicated = file(idl, "dedicated_scope.rs");
+        assert!(dedicated.contains("    let target = rt.global(realm)?;\n"));
+    }
+
+    #[test]
+    fn errors_of_exposures() {
+        for (idl, expected) in [
+            (
+                "[Exposed=(Window,Wndow)] interface A {};",
+                "t.idl:1: [Exposed] names the unknown global 'Wndow'",
+            ),
+            (
+                "interface A {\n  [Exposed=Wrker] attribute long x;\n};",
+                "t.idl:2: [Exposed] names the unknown global 'Wrker'",
+            ),
+            (
+                "interface A {};\n[Exposed=Nowhere] partial interface A { undefined f(); };",
+                "t.idl:2: [Exposed] names the unknown global 'Nowhere'",
+            ),
+            (
+                "[Exposed] interface A {};",
+                "t.idl:1: [Exposed] needs the name of a global or a list of names",
+            ),
+            (
+                "[SecureContext=Window] interface A {};",
+                "t.idl:1: [SecureContext] takes no value",
+            ),
+            (
+                "[Global=SharedWorker] interface A {};",
+                "t.idl:1: swb has no such global object",
+            ),
+            (
+                "[Global=Window] interface A {};\n[Global=Window] interface B {};",
+                "t.idl:2: 'A' and 'B' are [Global] interfaces of the same global",
+            ),
+            (
+                "interface A {};\n[Reflect] partial interface A {};",
+                "t.idl:2: the extended attribute [Reflect] is not supported on a partial interface",
+            ),
+            (
+                "[Global=Window] interface mixin M {};",
+                "t.idl:1: the extended attribute [Global] is not supported on a mixin",
+            ),
+            (
+                "[Exposed=*] interface A { undefined f(); [Exposed=Window] undefined f(long a); };",
+                "t.idl:1: the overloads of 'f' have different [Exposed] or [SecureContext]",
+            ),
+            (
+                "[Exposed=*] interface A { [Exposed=Window] constructor(); };",
+                "t.idl:1: [Exposed] and [SecureContext] are not generated for constructors and special operations",
+            ),
+            (
+                "[Exposed=*] interface A {};\n[Exposed=Window] partial interface A { iterable<DOMString, long>; };",
+                "t.idl:2: [Exposed] is not generated for an iterable declaration",
+            ),
+        ] {
+            assert_eq!(error(idl), expected, "{idl}");
+        }
     }
 
     #[test]

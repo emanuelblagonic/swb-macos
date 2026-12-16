@@ -275,6 +275,10 @@ pub mod animation_event;
 pub mod crypto;
 pub mod dom_exception;
 pub mod worker;
+pub mod worker_global_scope;
+pub mod dedicated_worker_global_scope;
+pub mod worker_navigator;
+pub mod worker_location;
 pub mod xml_http_request_event_target;
 pub mod xml_http_request_upload;
 pub mod xml_http_request;
@@ -830,47 +834,55 @@ pub const CRYPTO: swb_js::ClassId = swb_js::ClassId::from_index(265);
 pub const DOM_EXCEPTION: swb_js::ClassId = swb_js::ClassId::from_index(266);
 /// The class of `Worker`.
 pub const WORKER: swb_js::ClassId = swb_js::ClassId::from_index(267);
+/// The class of `WorkerGlobalScope`.
+pub const WORKER_GLOBAL_SCOPE: swb_js::ClassId = swb_js::ClassId::from_index(268);
+/// The class of `DedicatedWorkerGlobalScope`.
+pub const DEDICATED_WORKER_GLOBAL_SCOPE: swb_js::ClassId = swb_js::ClassId::from_index(269);
+/// The class of `WorkerNavigator`.
+pub const WORKER_NAVIGATOR: swb_js::ClassId = swb_js::ClassId::from_index(270);
+/// The class of `WorkerLocation`.
+pub const WORKER_LOCATION: swb_js::ClassId = swb_js::ClassId::from_index(271);
 /// The class of `XMLHttpRequestEventTarget`.
-pub const XML_HTTP_REQUEST_EVENT_TARGET: swb_js::ClassId = swb_js::ClassId::from_index(268);
+pub const XML_HTTP_REQUEST_EVENT_TARGET: swb_js::ClassId = swb_js::ClassId::from_index(272);
 /// The class of `XMLHttpRequestUpload`.
-pub const XML_HTTP_REQUEST_UPLOAD: swb_js::ClassId = swb_js::ClassId::from_index(269);
+pub const XML_HTTP_REQUEST_UPLOAD: swb_js::ClassId = swb_js::ClassId::from_index(273);
 /// The class of `XMLHttpRequest`.
-pub const XML_HTTP_REQUEST: swb_js::ClassId = swb_js::ClassId::from_index(270);
+pub const XML_HTTP_REQUEST: swb_js::ClassId = swb_js::ClassId::from_index(274);
 /// The class of `ProgressEvent`.
-pub const PROGRESS_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(271);
+pub const PROGRESS_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(275);
 /// The class of `FormData`.
-pub const FORM_DATA: swb_js::ClassId = swb_js::ClassId::from_index(272);
+pub const FORM_DATA: swb_js::ClassId = swb_js::ClassId::from_index(276);
 /// The class of `FormDataEvent`.
-pub const FORM_DATA_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(273);
+pub const FORM_DATA_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(277);
 /// The class of `Clipboard`.
-pub const CLIPBOARD: swb_js::ClassId = swb_js::ClassId::from_index(274);
+pub const CLIPBOARD: swb_js::ClassId = swb_js::ClassId::from_index(278);
 /// The class of `MediaQueryList`.
-pub const MEDIA_QUERY_LIST: swb_js::ClassId = swb_js::ClassId::from_index(275);
+pub const MEDIA_QUERY_LIST: swb_js::ClassId = swb_js::ClassId::from_index(279);
 /// The class of `MediaQueryListEvent`.
-pub const MEDIA_QUERY_LIST_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(276);
+pub const MEDIA_QUERY_LIST_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(280);
 /// The class of `ScreenOrientation`.
-pub const SCREEN_ORIENTATION: swb_js::ClassId = swb_js::ClassId::from_index(277);
+pub const SCREEN_ORIENTATION: swb_js::ClassId = swb_js::ClassId::from_index(281);
 /// The class of `PerformanceNavigationTiming`.
-pub const PERFORMANCE_NAVIGATION_TIMING: swb_js::ClassId = swb_js::ClassId::from_index(278);
+pub const PERFORMANCE_NAVIGATION_TIMING: swb_js::ClassId = swb_js::ClassId::from_index(282);
 /// The class of `MouseEvent`.
-pub const MOUSE_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(279);
+pub const MOUSE_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(283);
 /// The class of `WheelEvent`.
-pub const WHEEL_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(280);
+pub const WHEEL_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(284);
 /// The class of `PointerEvent`.
-pub const POINTER_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(281);
+pub const POINTER_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(285);
 /// The class of `DragEvent`.
-pub const DRAG_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(282);
+pub const DRAG_EVENT: swb_js::ClassId = swb_js::ClassId::from_index(286);
 /// The class of the default iterator objects of `Headers` (Web IDL §3.7.9.1).
-pub const HEADERS_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(283);
+pub const HEADERS_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(287);
 /// The class of the default iterator objects of `URLSearchParams` (Web IDL §3.7.9.1).
-pub const URL_SEARCH_PARAMS_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(284);
+pub const URL_SEARCH_PARAMS_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(288);
 /// The class of the default iterator objects of `FormData` (Web IDL §3.7.9.1).
-pub const FORM_DATA_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(285);
+pub const FORM_DATA_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(289);
 
 /// The hand-written behaviour of all interfaces of the set.
-pub trait Bindings: b::Host + canvas_rendering_context2_d::CanvasRenderingContext2DImpl + canvas_gradient::CanvasGradientImpl + image_data::ImageDataImpl + font_face::FontFaceImpl + font_face_set::FontFaceSetImpl + screen::ScreenImpl + css_style_declaration::CSSStyleDeclarationImpl + media_list::MediaListImpl + style_sheet::StyleSheetImpl + css_style_sheet::CSSStyleSheetImpl + style_sheet_list::StyleSheetListImpl + css_rule_list::CSSRuleListImpl + css_rule::CSSRuleImpl + css_style_rule::CSSStyleRuleImpl + css_import_rule::CSSImportRuleImpl + css_grouping_rule::CSSGroupingRuleImpl + css_condition_rule::CSSConditionRuleImpl + css_media_rule::CSSMediaRuleImpl + css_supports_rule::CSSSupportsRuleImpl + css_container_rule::CSSContainerRuleImpl + css_layer_block_rule::CSSLayerBlockRuleImpl + css_layer_statement_rule::CSSLayerStatementRuleImpl + css_font_face_rule::CSSFontFaceRuleImpl + css_keyframes_rule::CSSKeyframesRuleImpl + css_property_rule::CSSPropertyRuleImpl + dom_parser::DOMParserImpl + event::EventImpl + custom_event::CustomEventImpl + event_target::EventTargetImpl + abort_controller::AbortControllerImpl + abort_signal::AbortSignalImpl + node::NodeImpl + document::DocumentImpl + dom_implementation::DOMImplementationImpl + document_type::DocumentTypeImpl + document_fragment::DocumentFragmentImpl + shadow_root::ShadowRootImpl + node_list::NodeListImpl + html_collection::HTMLCollectionImpl + element::ElementImpl + named_node_map::NamedNodeMapImpl + attr::AttrImpl + dom_token_list::DOMTokenListImpl + character_data::CharacterDataImpl + text::TextImpl + cdata_section::CDATASectionImpl + processing_instruction::ProcessingInstructionImpl + comment::CommentImpl + mutation_observer::MutationObserverImpl + mutation_record::MutationRecordImpl + node_iterator::NodeIteratorImpl + tree_walker::TreeWalkerImpl + node_filter::NodeFilterImpl + abstract_range::AbstractRangeImpl + static_range::StaticRangeImpl + range::RangeImpl + text_decoder::TextDecoderImpl + text_encoder::TextEncoderImpl + headers::HeadersImpl + request::RequestImpl + response::ResponseImpl + blob::BlobImpl + file::FileImpl + file_reader::FileReaderImpl + dom_rect_read_only::DOMRectReadOnlyImpl + dom_rect::DOMRectImpl + dom_rect_list::DOMRectListImpl + dom_point_read_only::DOMPointReadOnlyImpl + dom_point::DOMPointImpl + dom_matrix_read_only::DOMMatrixReadOnlyImpl + dom_matrix::DOMMatrixImpl + performance::PerformanceImpl + window::WindowImpl + html_all_collection::HTMLAllCollectionImpl + html_document::HTMLDocumentImpl + html_element::HTMLElementImpl + html_unknown_element::HTMLUnknownElementImpl + custom_element_registry::CustomElementRegistryImpl + dom_string_map::DOMStringMapImpl + html_html_element::HTMLHtmlElementImpl + html_head_element::HTMLHeadElementImpl + html_title_element::HTMLTitleElementImpl + html_base_element::HTMLBaseElementImpl + html_link_element::HTMLLinkElementImpl + html_meta_element::HTMLMetaElementImpl + html_style_element::HTMLStyleElementImpl + html_body_element::HTMLBodyElementImpl + html_heading_element::HTMLHeadingElementImpl + html_paragraph_element::HTMLParagraphElementImpl + htmlhr_element::HTMLHRElementImpl + html_pre_element::HTMLPreElementImpl + html_quote_element::HTMLQuoteElementImpl + htmlo_list_element::HTMLOListElementImpl + htmlu_list_element::HTMLUListElementImpl + html_menu_element::HTMLMenuElementImpl + htmlli_element::HTMLLIElementImpl + htmld_list_element::HTMLDListElementImpl + html_div_element::HTMLDivElementImpl + html_anchor_element::HTMLAnchorElementImpl + html_data_element::HTMLDataElementImpl + html_time_element::HTMLTimeElementImpl + html_span_element::HTMLSpanElementImpl + htmlbr_element::HTMLBRElementImpl + html_mod_element::HTMLModElementImpl + html_picture_element::HTMLPictureElementImpl + html_source_element::HTMLSourceElementImpl + html_image_element::HTMLImageElementImpl + htmli_frame_element::HTMLIFrameElementImpl + html_embed_element::HTMLEmbedElementImpl + html_object_element::HTMLObjectElementImpl + html_media_element::HTMLMediaElementImpl + text_track_list::TextTrackListImpl + text_track::TextTrackImpl + text_track_cue_list::TextTrackCueListImpl + text_track_cue::TextTrackCueImpl + vtt_cue::VTTCueImpl + track_event::TrackEventImpl + html_video_element::HTMLVideoElementImpl + media_error::MediaErrorImpl + time_ranges::TimeRangesImpl + html_audio_element::HTMLAudioElementImpl + html_track_element::HTMLTrackElementImpl + html_map_element::HTMLMapElementImpl + html_area_element::HTMLAreaElementImpl + html_table_element::HTMLTableElementImpl + html_table_caption_element::HTMLTableCaptionElementImpl + html_table_col_element::HTMLTableColElementImpl + html_table_section_element::HTMLTableSectionElementImpl + html_table_row_element::HTMLTableRowElementImpl + html_table_cell_element::HTMLTableCellElementImpl + html_form_element::HTMLFormElementImpl + html_label_element::HTMLLabelElementImpl + html_input_element::HTMLInputElementImpl + html_button_element::HTMLButtonElementImpl + html_select_element::HTMLSelectElementImpl + html_data_list_element::HTMLDataListElementImpl + html_opt_group_element::HTMLOptGroupElementImpl + html_option_element::HTMLOptionElementImpl + html_text_area_element::HTMLTextAreaElementImpl + html_output_element::HTMLOutputElementImpl + html_progress_element::HTMLProgressElementImpl + html_meter_element::HTMLMeterElementImpl + html_field_set_element::HTMLFieldSetElementImpl + validity_state::ValidityStateImpl + html_legend_element::HTMLLegendElementImpl + html_selected_content_element::HTMLSelectedContentElementImpl + html_details_element::HTMLDetailsElementImpl + html_dialog_element::HTMLDialogElementImpl + html_form_controls_collection::HTMLFormControlsCollectionImpl + radio_node_list::RadioNodeListImpl + html_options_collection::HTMLOptionsCollectionImpl + html_slot_element::HTMLSlotElementImpl + html_canvas_element::HTMLCanvasElementImpl + html_marquee_element::HTMLMarqueeElementImpl + html_frame_set_element::HTMLFrameSetElementImpl + html_frame_element::HTMLFrameElementImpl + html_directory_element::HTMLDirectoryElementImpl + html_font_element::HTMLFontElementImpl + html_param_element::HTMLParamElementImpl + html_template_element::HTMLTemplateElementImpl + html_script_element::HTMLScriptElementImpl + error_event::ErrorEventImpl + promise_rejection_event::PromiseRejectionEventImpl + page_transition_event::PageTransitionEventImpl + navigator::NavigatorImpl + user_activation::UserActivationImpl + plugin_array::PluginArrayImpl + mime_type_array::MimeTypeArrayImpl + plugin::PluginImpl + mime_type::MimeTypeImpl + history::HistoryImpl + location::LocationImpl + pop_state_event::PopStateEventImpl + storage::StorageImpl + submit_event::SubmitEventImpl + toggle_event::ToggleEventImpl + hash_change_event::HashChangeEventImpl + message_port::MessagePortImpl + message_event::MessageEventImpl + message_channel::MessageChannelImpl + storage_event::StorageEventImpl + before_unload_event::BeforeUnloadEventImpl + intersection_observer::IntersectionObserverImpl + intersection_observer_entry::IntersectionObserverEntryImpl + media_source::MediaSourceImpl + source_buffer::SourceBufferImpl + source_buffer_list::SourceBufferListImpl + performance_timing::PerformanceTimingImpl + performance_navigation::PerformanceNavigationImpl + network_information::NetworkInformationImpl + performance_entry::PerformanceEntryImpl + performance_observer::PerformanceObserverImpl + performance_observer_entry_list::PerformanceObserverEntryListImpl + idle_deadline::IdleDeadlineImpl + resize_observer::ResizeObserverImpl + resize_observer_entry::ResizeObserverEntryImpl + resize_observer_size::ResizeObserverSizeImpl + performance_resource_timing::PerformanceResourceTimingImpl + selection::SelectionImpl + svg_element::SVGElementImpl + svg_animated_string::SVGAnimatedStringImpl + svg_graphics_element::SVGGraphicsElementImpl + svg_geometry_element::SVGGeometryElementImpl + svgsvg_element::SVGSVGElementImpl + svg_animation_element::SVGAnimationElementImpl + svg_animate_element::SVGAnimateElementImpl + svg_set_element::SVGSetElementImpl + svg_animate_motion_element::SVGAnimateMotionElementImpl + svg_animate_transform_element::SVGAnimateTransformElementImpl + svg_rect::SVGRectImpl + svgg_element::SVGGElementImpl + svg_defs_element::SVGDefsElementImpl + svg_desc_element::SVGDescElementImpl + svg_metadata_element::SVGMetadataElementImpl + svg_title_element::SVGTitleElementImpl + svg_symbol_element::SVGSymbolElementImpl + svg_use_element::SVGUseElementImpl + svg_switch_element::SVGSwitchElementImpl + svg_style_element::SVGStyleElementImpl + svg_path_element::SVGPathElementImpl + svg_rect_element::SVGRectElementImpl + svg_circle_element::SVGCircleElementImpl + svg_ellipse_element::SVGEllipseElementImpl + svg_line_element::SVGLineElementImpl + svg_polyline_element::SVGPolylineElementImpl + svg_polygon_element::SVGPolygonElementImpl + svg_text_content_element::SVGTextContentElementImpl + svg_text_positioning_element::SVGTextPositioningElementImpl + svg_text_element::SVGTextElementImpl + svgt_span_element::SVGTSpanElementImpl + svg_text_path_element::SVGTextPathElementImpl + svg_image_element::SVGImageElementImpl + svg_foreign_object_element::SVGForeignObjectElementImpl + svg_marker_element::SVGMarkerElementImpl + svg_gradient_element::SVGGradientElementImpl + svg_linear_gradient_element::SVGLinearGradientElementImpl + svg_radial_gradient_element::SVGRadialGradientElementImpl + svg_stop_element::SVGStopElementImpl + svg_pattern_element::SVGPatternElementImpl + svg_clip_path_element::SVGClipPathElementImpl + svg_mask_element::SVGMaskElementImpl + svg_script_element::SVGScriptElementImpl + svga_element::SVGAElementImpl + svg_view_element::SVGViewElementImpl + transition_event::TransitionEventImpl + device_motion_event::DeviceMotionEventImpl + device_orientation_event::DeviceOrientationEventImpl + ui_event::UIEventImpl + focus_event::FocusEventImpl + input_event::InputEventImpl + keyboard_event::KeyboardEventImpl + composition_event::CompositionEventImpl + text_event::TextEventImpl + url::URLImpl + url_search_params::URLSearchParamsImpl + performance_mark::PerformanceMarkImpl + performance_measure::PerformanceMeasureImpl + animation_effect::AnimationEffectImpl + keyframe_effect::KeyframeEffectImpl + animation_timeline::AnimationTimelineImpl + document_timeline::DocumentTimelineImpl + animation::AnimationImpl + css_animation::CSSAnimationImpl + css_transition::CSSTransitionImpl + animation_event::AnimationEventImpl + crypto::CryptoImpl + dom_exception::DOMExceptionImpl + worker::WorkerImpl + xml_http_request_event_target::XMLHttpRequestEventTargetImpl + xml_http_request_upload::XMLHttpRequestUploadImpl + xml_http_request::XMLHttpRequestImpl + progress_event::ProgressEventImpl + form_data::FormDataImpl + form_data_event::FormDataEventImpl + clipboard::ClipboardImpl + media_query_list::MediaQueryListImpl + media_query_list_event::MediaQueryListEventImpl + screen_orientation::ScreenOrientationImpl + performance_navigation_timing::PerformanceNavigationTimingImpl + mouse_event::MouseEventImpl + wheel_event::WheelEventImpl + pointer_event::PointerEventImpl + drag_event::DragEventImpl {}
+pub trait Bindings: b::Host + canvas_rendering_context2_d::CanvasRenderingContext2DImpl + canvas_gradient::CanvasGradientImpl + image_data::ImageDataImpl + font_face::FontFaceImpl + font_face_set::FontFaceSetImpl + screen::ScreenImpl + css_style_declaration::CSSStyleDeclarationImpl + media_list::MediaListImpl + style_sheet::StyleSheetImpl + css_style_sheet::CSSStyleSheetImpl + style_sheet_list::StyleSheetListImpl + css_rule_list::CSSRuleListImpl + css_rule::CSSRuleImpl + css_style_rule::CSSStyleRuleImpl + css_import_rule::CSSImportRuleImpl + css_grouping_rule::CSSGroupingRuleImpl + css_condition_rule::CSSConditionRuleImpl + css_media_rule::CSSMediaRuleImpl + css_supports_rule::CSSSupportsRuleImpl + css_container_rule::CSSContainerRuleImpl + css_layer_block_rule::CSSLayerBlockRuleImpl + css_layer_statement_rule::CSSLayerStatementRuleImpl + css_font_face_rule::CSSFontFaceRuleImpl + css_keyframes_rule::CSSKeyframesRuleImpl + css_property_rule::CSSPropertyRuleImpl + dom_parser::DOMParserImpl + event::EventImpl + custom_event::CustomEventImpl + event_target::EventTargetImpl + abort_controller::AbortControllerImpl + abort_signal::AbortSignalImpl + node::NodeImpl + document::DocumentImpl + dom_implementation::DOMImplementationImpl + document_type::DocumentTypeImpl + document_fragment::DocumentFragmentImpl + shadow_root::ShadowRootImpl + node_list::NodeListImpl + html_collection::HTMLCollectionImpl + element::ElementImpl + named_node_map::NamedNodeMapImpl + attr::AttrImpl + dom_token_list::DOMTokenListImpl + character_data::CharacterDataImpl + text::TextImpl + cdata_section::CDATASectionImpl + processing_instruction::ProcessingInstructionImpl + comment::CommentImpl + mutation_observer::MutationObserverImpl + mutation_record::MutationRecordImpl + node_iterator::NodeIteratorImpl + tree_walker::TreeWalkerImpl + node_filter::NodeFilterImpl + abstract_range::AbstractRangeImpl + static_range::StaticRangeImpl + range::RangeImpl + text_decoder::TextDecoderImpl + text_encoder::TextEncoderImpl + headers::HeadersImpl + request::RequestImpl + response::ResponseImpl + blob::BlobImpl + file::FileImpl + file_reader::FileReaderImpl + dom_rect_read_only::DOMRectReadOnlyImpl + dom_rect::DOMRectImpl + dom_rect_list::DOMRectListImpl + dom_point_read_only::DOMPointReadOnlyImpl + dom_point::DOMPointImpl + dom_matrix_read_only::DOMMatrixReadOnlyImpl + dom_matrix::DOMMatrixImpl + performance::PerformanceImpl + window::WindowImpl + html_all_collection::HTMLAllCollectionImpl + html_document::HTMLDocumentImpl + html_element::HTMLElementImpl + html_unknown_element::HTMLUnknownElementImpl + custom_element_registry::CustomElementRegistryImpl + dom_string_map::DOMStringMapImpl + html_html_element::HTMLHtmlElementImpl + html_head_element::HTMLHeadElementImpl + html_title_element::HTMLTitleElementImpl + html_base_element::HTMLBaseElementImpl + html_link_element::HTMLLinkElementImpl + html_meta_element::HTMLMetaElementImpl + html_style_element::HTMLStyleElementImpl + html_body_element::HTMLBodyElementImpl + html_heading_element::HTMLHeadingElementImpl + html_paragraph_element::HTMLParagraphElementImpl + htmlhr_element::HTMLHRElementImpl + html_pre_element::HTMLPreElementImpl + html_quote_element::HTMLQuoteElementImpl + htmlo_list_element::HTMLOListElementImpl + htmlu_list_element::HTMLUListElementImpl + html_menu_element::HTMLMenuElementImpl + htmlli_element::HTMLLIElementImpl + htmld_list_element::HTMLDListElementImpl + html_div_element::HTMLDivElementImpl + html_anchor_element::HTMLAnchorElementImpl + html_data_element::HTMLDataElementImpl + html_time_element::HTMLTimeElementImpl + html_span_element::HTMLSpanElementImpl + htmlbr_element::HTMLBRElementImpl + html_mod_element::HTMLModElementImpl + html_picture_element::HTMLPictureElementImpl + html_source_element::HTMLSourceElementImpl + html_image_element::HTMLImageElementImpl + htmli_frame_element::HTMLIFrameElementImpl + html_embed_element::HTMLEmbedElementImpl + html_object_element::HTMLObjectElementImpl + html_media_element::HTMLMediaElementImpl + text_track_list::TextTrackListImpl + text_track::TextTrackImpl + text_track_cue_list::TextTrackCueListImpl + text_track_cue::TextTrackCueImpl + vtt_cue::VTTCueImpl + track_event::TrackEventImpl + html_video_element::HTMLVideoElementImpl + media_error::MediaErrorImpl + time_ranges::TimeRangesImpl + html_audio_element::HTMLAudioElementImpl + html_track_element::HTMLTrackElementImpl + html_map_element::HTMLMapElementImpl + html_area_element::HTMLAreaElementImpl + html_table_element::HTMLTableElementImpl + html_table_caption_element::HTMLTableCaptionElementImpl + html_table_col_element::HTMLTableColElementImpl + html_table_section_element::HTMLTableSectionElementImpl + html_table_row_element::HTMLTableRowElementImpl + html_table_cell_element::HTMLTableCellElementImpl + html_form_element::HTMLFormElementImpl + html_label_element::HTMLLabelElementImpl + html_input_element::HTMLInputElementImpl + html_button_element::HTMLButtonElementImpl + html_select_element::HTMLSelectElementImpl + html_data_list_element::HTMLDataListElementImpl + html_opt_group_element::HTMLOptGroupElementImpl + html_option_element::HTMLOptionElementImpl + html_text_area_element::HTMLTextAreaElementImpl + html_output_element::HTMLOutputElementImpl + html_progress_element::HTMLProgressElementImpl + html_meter_element::HTMLMeterElementImpl + html_field_set_element::HTMLFieldSetElementImpl + validity_state::ValidityStateImpl + html_legend_element::HTMLLegendElementImpl + html_selected_content_element::HTMLSelectedContentElementImpl + html_details_element::HTMLDetailsElementImpl + html_dialog_element::HTMLDialogElementImpl + html_form_controls_collection::HTMLFormControlsCollectionImpl + radio_node_list::RadioNodeListImpl + html_options_collection::HTMLOptionsCollectionImpl + html_slot_element::HTMLSlotElementImpl + html_canvas_element::HTMLCanvasElementImpl + html_marquee_element::HTMLMarqueeElementImpl + html_frame_set_element::HTMLFrameSetElementImpl + html_frame_element::HTMLFrameElementImpl + html_directory_element::HTMLDirectoryElementImpl + html_font_element::HTMLFontElementImpl + html_param_element::HTMLParamElementImpl + html_template_element::HTMLTemplateElementImpl + html_script_element::HTMLScriptElementImpl + error_event::ErrorEventImpl + promise_rejection_event::PromiseRejectionEventImpl + page_transition_event::PageTransitionEventImpl + navigator::NavigatorImpl + user_activation::UserActivationImpl + plugin_array::PluginArrayImpl + mime_type_array::MimeTypeArrayImpl + plugin::PluginImpl + mime_type::MimeTypeImpl + history::HistoryImpl + location::LocationImpl + pop_state_event::PopStateEventImpl + storage::StorageImpl + submit_event::SubmitEventImpl + toggle_event::ToggleEventImpl + hash_change_event::HashChangeEventImpl + message_port::MessagePortImpl + message_event::MessageEventImpl + message_channel::MessageChannelImpl + storage_event::StorageEventImpl + before_unload_event::BeforeUnloadEventImpl + intersection_observer::IntersectionObserverImpl + intersection_observer_entry::IntersectionObserverEntryImpl + media_source::MediaSourceImpl + source_buffer::SourceBufferImpl + source_buffer_list::SourceBufferListImpl + performance_timing::PerformanceTimingImpl + performance_navigation::PerformanceNavigationImpl + network_information::NetworkInformationImpl + performance_entry::PerformanceEntryImpl + performance_observer::PerformanceObserverImpl + performance_observer_entry_list::PerformanceObserverEntryListImpl + idle_deadline::IdleDeadlineImpl + resize_observer::ResizeObserverImpl + resize_observer_entry::ResizeObserverEntryImpl + resize_observer_size::ResizeObserverSizeImpl + performance_resource_timing::PerformanceResourceTimingImpl + selection::SelectionImpl + svg_element::SVGElementImpl + svg_animated_string::SVGAnimatedStringImpl + svg_graphics_element::SVGGraphicsElementImpl + svg_geometry_element::SVGGeometryElementImpl + svgsvg_element::SVGSVGElementImpl + svg_animation_element::SVGAnimationElementImpl + svg_animate_element::SVGAnimateElementImpl + svg_set_element::SVGSetElementImpl + svg_animate_motion_element::SVGAnimateMotionElementImpl + svg_animate_transform_element::SVGAnimateTransformElementImpl + svg_rect::SVGRectImpl + svgg_element::SVGGElementImpl + svg_defs_element::SVGDefsElementImpl + svg_desc_element::SVGDescElementImpl + svg_metadata_element::SVGMetadataElementImpl + svg_title_element::SVGTitleElementImpl + svg_symbol_element::SVGSymbolElementImpl + svg_use_element::SVGUseElementImpl + svg_switch_element::SVGSwitchElementImpl + svg_style_element::SVGStyleElementImpl + svg_path_element::SVGPathElementImpl + svg_rect_element::SVGRectElementImpl + svg_circle_element::SVGCircleElementImpl + svg_ellipse_element::SVGEllipseElementImpl + svg_line_element::SVGLineElementImpl + svg_polyline_element::SVGPolylineElementImpl + svg_polygon_element::SVGPolygonElementImpl + svg_text_content_element::SVGTextContentElementImpl + svg_text_positioning_element::SVGTextPositioningElementImpl + svg_text_element::SVGTextElementImpl + svgt_span_element::SVGTSpanElementImpl + svg_text_path_element::SVGTextPathElementImpl + svg_image_element::SVGImageElementImpl + svg_foreign_object_element::SVGForeignObjectElementImpl + svg_marker_element::SVGMarkerElementImpl + svg_gradient_element::SVGGradientElementImpl + svg_linear_gradient_element::SVGLinearGradientElementImpl + svg_radial_gradient_element::SVGRadialGradientElementImpl + svg_stop_element::SVGStopElementImpl + svg_pattern_element::SVGPatternElementImpl + svg_clip_path_element::SVGClipPathElementImpl + svg_mask_element::SVGMaskElementImpl + svg_script_element::SVGScriptElementImpl + svga_element::SVGAElementImpl + svg_view_element::SVGViewElementImpl + transition_event::TransitionEventImpl + device_motion_event::DeviceMotionEventImpl + device_orientation_event::DeviceOrientationEventImpl + ui_event::UIEventImpl + focus_event::FocusEventImpl + input_event::InputEventImpl + keyboard_event::KeyboardEventImpl + composition_event::CompositionEventImpl + text_event::TextEventImpl + url::URLImpl + url_search_params::URLSearchParamsImpl + performance_mark::PerformanceMarkImpl + performance_measure::PerformanceMeasureImpl + animation_effect::AnimationEffectImpl + keyframe_effect::KeyframeEffectImpl + animation_timeline::AnimationTimelineImpl + document_timeline::DocumentTimelineImpl + animation::AnimationImpl + css_animation::CSSAnimationImpl + css_transition::CSSTransitionImpl + animation_event::AnimationEventImpl + crypto::CryptoImpl + dom_exception::DOMExceptionImpl + worker::WorkerImpl + worker_global_scope::WorkerGlobalScopeImpl + dedicated_worker_global_scope::DedicatedWorkerGlobalScopeImpl + worker_navigator::WorkerNavigatorImpl + worker_location::WorkerLocationImpl + xml_http_request_event_target::XMLHttpRequestEventTargetImpl + xml_http_request_upload::XMLHttpRequestUploadImpl + xml_http_request::XMLHttpRequestImpl + progress_event::ProgressEventImpl + form_data::FormDataImpl + form_data_event::FormDataEventImpl + clipboard::ClipboardImpl + media_query_list::MediaQueryListImpl + media_query_list_event::MediaQueryListEventImpl + screen_orientation::ScreenOrientationImpl + performance_navigation_timing::PerformanceNavigationTimingImpl + mouse_event::MouseEventImpl + wheel_event::WheelEventImpl + pointer_event::PointerEventImpl + drag_event::DragEventImpl {}
 
-impl<T: b::Host + canvas_rendering_context2_d::CanvasRenderingContext2DImpl + canvas_gradient::CanvasGradientImpl + image_data::ImageDataImpl + font_face::FontFaceImpl + font_face_set::FontFaceSetImpl + screen::ScreenImpl + css_style_declaration::CSSStyleDeclarationImpl + media_list::MediaListImpl + style_sheet::StyleSheetImpl + css_style_sheet::CSSStyleSheetImpl + style_sheet_list::StyleSheetListImpl + css_rule_list::CSSRuleListImpl + css_rule::CSSRuleImpl + css_style_rule::CSSStyleRuleImpl + css_import_rule::CSSImportRuleImpl + css_grouping_rule::CSSGroupingRuleImpl + css_condition_rule::CSSConditionRuleImpl + css_media_rule::CSSMediaRuleImpl + css_supports_rule::CSSSupportsRuleImpl + css_container_rule::CSSContainerRuleImpl + css_layer_block_rule::CSSLayerBlockRuleImpl + css_layer_statement_rule::CSSLayerStatementRuleImpl + css_font_face_rule::CSSFontFaceRuleImpl + css_keyframes_rule::CSSKeyframesRuleImpl + css_property_rule::CSSPropertyRuleImpl + dom_parser::DOMParserImpl + event::EventImpl + custom_event::CustomEventImpl + event_target::EventTargetImpl + abort_controller::AbortControllerImpl + abort_signal::AbortSignalImpl + node::NodeImpl + document::DocumentImpl + dom_implementation::DOMImplementationImpl + document_type::DocumentTypeImpl + document_fragment::DocumentFragmentImpl + shadow_root::ShadowRootImpl + node_list::NodeListImpl + html_collection::HTMLCollectionImpl + element::ElementImpl + named_node_map::NamedNodeMapImpl + attr::AttrImpl + dom_token_list::DOMTokenListImpl + character_data::CharacterDataImpl + text::TextImpl + cdata_section::CDATASectionImpl + processing_instruction::ProcessingInstructionImpl + comment::CommentImpl + mutation_observer::MutationObserverImpl + mutation_record::MutationRecordImpl + node_iterator::NodeIteratorImpl + tree_walker::TreeWalkerImpl + node_filter::NodeFilterImpl + abstract_range::AbstractRangeImpl + static_range::StaticRangeImpl + range::RangeImpl + text_decoder::TextDecoderImpl + text_encoder::TextEncoderImpl + headers::HeadersImpl + request::RequestImpl + response::ResponseImpl + blob::BlobImpl + file::FileImpl + file_reader::FileReaderImpl + dom_rect_read_only::DOMRectReadOnlyImpl + dom_rect::DOMRectImpl + dom_rect_list::DOMRectListImpl + dom_point_read_only::DOMPointReadOnlyImpl + dom_point::DOMPointImpl + dom_matrix_read_only::DOMMatrixReadOnlyImpl + dom_matrix::DOMMatrixImpl + performance::PerformanceImpl + window::WindowImpl + html_all_collection::HTMLAllCollectionImpl + html_document::HTMLDocumentImpl + html_element::HTMLElementImpl + html_unknown_element::HTMLUnknownElementImpl + custom_element_registry::CustomElementRegistryImpl + dom_string_map::DOMStringMapImpl + html_html_element::HTMLHtmlElementImpl + html_head_element::HTMLHeadElementImpl + html_title_element::HTMLTitleElementImpl + html_base_element::HTMLBaseElementImpl + html_link_element::HTMLLinkElementImpl + html_meta_element::HTMLMetaElementImpl + html_style_element::HTMLStyleElementImpl + html_body_element::HTMLBodyElementImpl + html_heading_element::HTMLHeadingElementImpl + html_paragraph_element::HTMLParagraphElementImpl + htmlhr_element::HTMLHRElementImpl + html_pre_element::HTMLPreElementImpl + html_quote_element::HTMLQuoteElementImpl + htmlo_list_element::HTMLOListElementImpl + htmlu_list_element::HTMLUListElementImpl + html_menu_element::HTMLMenuElementImpl + htmlli_element::HTMLLIElementImpl + htmld_list_element::HTMLDListElementImpl + html_div_element::HTMLDivElementImpl + html_anchor_element::HTMLAnchorElementImpl + html_data_element::HTMLDataElementImpl + html_time_element::HTMLTimeElementImpl + html_span_element::HTMLSpanElementImpl + htmlbr_element::HTMLBRElementImpl + html_mod_element::HTMLModElementImpl + html_picture_element::HTMLPictureElementImpl + html_source_element::HTMLSourceElementImpl + html_image_element::HTMLImageElementImpl + htmli_frame_element::HTMLIFrameElementImpl + html_embed_element::HTMLEmbedElementImpl + html_object_element::HTMLObjectElementImpl + html_media_element::HTMLMediaElementImpl + text_track_list::TextTrackListImpl + text_track::TextTrackImpl + text_track_cue_list::TextTrackCueListImpl + text_track_cue::TextTrackCueImpl + vtt_cue::VTTCueImpl + track_event::TrackEventImpl + html_video_element::HTMLVideoElementImpl + media_error::MediaErrorImpl + time_ranges::TimeRangesImpl + html_audio_element::HTMLAudioElementImpl + html_track_element::HTMLTrackElementImpl + html_map_element::HTMLMapElementImpl + html_area_element::HTMLAreaElementImpl + html_table_element::HTMLTableElementImpl + html_table_caption_element::HTMLTableCaptionElementImpl + html_table_col_element::HTMLTableColElementImpl + html_table_section_element::HTMLTableSectionElementImpl + html_table_row_element::HTMLTableRowElementImpl + html_table_cell_element::HTMLTableCellElementImpl + html_form_element::HTMLFormElementImpl + html_label_element::HTMLLabelElementImpl + html_input_element::HTMLInputElementImpl + html_button_element::HTMLButtonElementImpl + html_select_element::HTMLSelectElementImpl + html_data_list_element::HTMLDataListElementImpl + html_opt_group_element::HTMLOptGroupElementImpl + html_option_element::HTMLOptionElementImpl + html_text_area_element::HTMLTextAreaElementImpl + html_output_element::HTMLOutputElementImpl + html_progress_element::HTMLProgressElementImpl + html_meter_element::HTMLMeterElementImpl + html_field_set_element::HTMLFieldSetElementImpl + validity_state::ValidityStateImpl + html_legend_element::HTMLLegendElementImpl + html_selected_content_element::HTMLSelectedContentElementImpl + html_details_element::HTMLDetailsElementImpl + html_dialog_element::HTMLDialogElementImpl + html_form_controls_collection::HTMLFormControlsCollectionImpl + radio_node_list::RadioNodeListImpl + html_options_collection::HTMLOptionsCollectionImpl + html_slot_element::HTMLSlotElementImpl + html_canvas_element::HTMLCanvasElementImpl + html_marquee_element::HTMLMarqueeElementImpl + html_frame_set_element::HTMLFrameSetElementImpl + html_frame_element::HTMLFrameElementImpl + html_directory_element::HTMLDirectoryElementImpl + html_font_element::HTMLFontElementImpl + html_param_element::HTMLParamElementImpl + html_template_element::HTMLTemplateElementImpl + html_script_element::HTMLScriptElementImpl + error_event::ErrorEventImpl + promise_rejection_event::PromiseRejectionEventImpl + page_transition_event::PageTransitionEventImpl + navigator::NavigatorImpl + user_activation::UserActivationImpl + plugin_array::PluginArrayImpl + mime_type_array::MimeTypeArrayImpl + plugin::PluginImpl + mime_type::MimeTypeImpl + history::HistoryImpl + location::LocationImpl + pop_state_event::PopStateEventImpl + storage::StorageImpl + submit_event::SubmitEventImpl + toggle_event::ToggleEventImpl + hash_change_event::HashChangeEventImpl + message_port::MessagePortImpl + message_event::MessageEventImpl + message_channel::MessageChannelImpl + storage_event::StorageEventImpl + before_unload_event::BeforeUnloadEventImpl + intersection_observer::IntersectionObserverImpl + intersection_observer_entry::IntersectionObserverEntryImpl + media_source::MediaSourceImpl + source_buffer::SourceBufferImpl + source_buffer_list::SourceBufferListImpl + performance_timing::PerformanceTimingImpl + performance_navigation::PerformanceNavigationImpl + network_information::NetworkInformationImpl + performance_entry::PerformanceEntryImpl + performance_observer::PerformanceObserverImpl + performance_observer_entry_list::PerformanceObserverEntryListImpl + idle_deadline::IdleDeadlineImpl + resize_observer::ResizeObserverImpl + resize_observer_entry::ResizeObserverEntryImpl + resize_observer_size::ResizeObserverSizeImpl + performance_resource_timing::PerformanceResourceTimingImpl + selection::SelectionImpl + svg_element::SVGElementImpl + svg_animated_string::SVGAnimatedStringImpl + svg_graphics_element::SVGGraphicsElementImpl + svg_geometry_element::SVGGeometryElementImpl + svgsvg_element::SVGSVGElementImpl + svg_animation_element::SVGAnimationElementImpl + svg_animate_element::SVGAnimateElementImpl + svg_set_element::SVGSetElementImpl + svg_animate_motion_element::SVGAnimateMotionElementImpl + svg_animate_transform_element::SVGAnimateTransformElementImpl + svg_rect::SVGRectImpl + svgg_element::SVGGElementImpl + svg_defs_element::SVGDefsElementImpl + svg_desc_element::SVGDescElementImpl + svg_metadata_element::SVGMetadataElementImpl + svg_title_element::SVGTitleElementImpl + svg_symbol_element::SVGSymbolElementImpl + svg_use_element::SVGUseElementImpl + svg_switch_element::SVGSwitchElementImpl + svg_style_element::SVGStyleElementImpl + svg_path_element::SVGPathElementImpl + svg_rect_element::SVGRectElementImpl + svg_circle_element::SVGCircleElementImpl + svg_ellipse_element::SVGEllipseElementImpl + svg_line_element::SVGLineElementImpl + svg_polyline_element::SVGPolylineElementImpl + svg_polygon_element::SVGPolygonElementImpl + svg_text_content_element::SVGTextContentElementImpl + svg_text_positioning_element::SVGTextPositioningElementImpl + svg_text_element::SVGTextElementImpl + svgt_span_element::SVGTSpanElementImpl + svg_text_path_element::SVGTextPathElementImpl + svg_image_element::SVGImageElementImpl + svg_foreign_object_element::SVGForeignObjectElementImpl + svg_marker_element::SVGMarkerElementImpl + svg_gradient_element::SVGGradientElementImpl + svg_linear_gradient_element::SVGLinearGradientElementImpl + svg_radial_gradient_element::SVGRadialGradientElementImpl + svg_stop_element::SVGStopElementImpl + svg_pattern_element::SVGPatternElementImpl + svg_clip_path_element::SVGClipPathElementImpl + svg_mask_element::SVGMaskElementImpl + svg_script_element::SVGScriptElementImpl + svga_element::SVGAElementImpl + svg_view_element::SVGViewElementImpl + transition_event::TransitionEventImpl + device_motion_event::DeviceMotionEventImpl + device_orientation_event::DeviceOrientationEventImpl + ui_event::UIEventImpl + focus_event::FocusEventImpl + input_event::InputEventImpl + keyboard_event::KeyboardEventImpl + composition_event::CompositionEventImpl + text_event::TextEventImpl + url::URLImpl + url_search_params::URLSearchParamsImpl + performance_mark::PerformanceMarkImpl + performance_measure::PerformanceMeasureImpl + animation_effect::AnimationEffectImpl + keyframe_effect::KeyframeEffectImpl + animation_timeline::AnimationTimelineImpl + document_timeline::DocumentTimelineImpl + animation::AnimationImpl + css_animation::CSSAnimationImpl + css_transition::CSSTransitionImpl + animation_event::AnimationEventImpl + crypto::CryptoImpl + dom_exception::DOMExceptionImpl + worker::WorkerImpl + xml_http_request_event_target::XMLHttpRequestEventTargetImpl + xml_http_request_upload::XMLHttpRequestUploadImpl + xml_http_request::XMLHttpRequestImpl + progress_event::ProgressEventImpl + form_data::FormDataImpl + form_data_event::FormDataEventImpl + clipboard::ClipboardImpl + media_query_list::MediaQueryListImpl + media_query_list_event::MediaQueryListEventImpl + screen_orientation::ScreenOrientationImpl + performance_navigation_timing::PerformanceNavigationTimingImpl + mouse_event::MouseEventImpl + wheel_event::WheelEventImpl + pointer_event::PointerEventImpl + drag_event::DragEventImpl> Bindings for T {}
+impl<T: b::Host + canvas_rendering_context2_d::CanvasRenderingContext2DImpl + canvas_gradient::CanvasGradientImpl + image_data::ImageDataImpl + font_face::FontFaceImpl + font_face_set::FontFaceSetImpl + screen::ScreenImpl + css_style_declaration::CSSStyleDeclarationImpl + media_list::MediaListImpl + style_sheet::StyleSheetImpl + css_style_sheet::CSSStyleSheetImpl + style_sheet_list::StyleSheetListImpl + css_rule_list::CSSRuleListImpl + css_rule::CSSRuleImpl + css_style_rule::CSSStyleRuleImpl + css_import_rule::CSSImportRuleImpl + css_grouping_rule::CSSGroupingRuleImpl + css_condition_rule::CSSConditionRuleImpl + css_media_rule::CSSMediaRuleImpl + css_supports_rule::CSSSupportsRuleImpl + css_container_rule::CSSContainerRuleImpl + css_layer_block_rule::CSSLayerBlockRuleImpl + css_layer_statement_rule::CSSLayerStatementRuleImpl + css_font_face_rule::CSSFontFaceRuleImpl + css_keyframes_rule::CSSKeyframesRuleImpl + css_property_rule::CSSPropertyRuleImpl + dom_parser::DOMParserImpl + event::EventImpl + custom_event::CustomEventImpl + event_target::EventTargetImpl + abort_controller::AbortControllerImpl + abort_signal::AbortSignalImpl + node::NodeImpl + document::DocumentImpl + dom_implementation::DOMImplementationImpl + document_type::DocumentTypeImpl + document_fragment::DocumentFragmentImpl + shadow_root::ShadowRootImpl + node_list::NodeListImpl + html_collection::HTMLCollectionImpl + element::ElementImpl + named_node_map::NamedNodeMapImpl + attr::AttrImpl + dom_token_list::DOMTokenListImpl + character_data::CharacterDataImpl + text::TextImpl + cdata_section::CDATASectionImpl + processing_instruction::ProcessingInstructionImpl + comment::CommentImpl + mutation_observer::MutationObserverImpl + mutation_record::MutationRecordImpl + node_iterator::NodeIteratorImpl + tree_walker::TreeWalkerImpl + node_filter::NodeFilterImpl + abstract_range::AbstractRangeImpl + static_range::StaticRangeImpl + range::RangeImpl + text_decoder::TextDecoderImpl + text_encoder::TextEncoderImpl + headers::HeadersImpl + request::RequestImpl + response::ResponseImpl + blob::BlobImpl + file::FileImpl + file_reader::FileReaderImpl + dom_rect_read_only::DOMRectReadOnlyImpl + dom_rect::DOMRectImpl + dom_rect_list::DOMRectListImpl + dom_point_read_only::DOMPointReadOnlyImpl + dom_point::DOMPointImpl + dom_matrix_read_only::DOMMatrixReadOnlyImpl + dom_matrix::DOMMatrixImpl + performance::PerformanceImpl + window::WindowImpl + html_all_collection::HTMLAllCollectionImpl + html_document::HTMLDocumentImpl + html_element::HTMLElementImpl + html_unknown_element::HTMLUnknownElementImpl + custom_element_registry::CustomElementRegistryImpl + dom_string_map::DOMStringMapImpl + html_html_element::HTMLHtmlElementImpl + html_head_element::HTMLHeadElementImpl + html_title_element::HTMLTitleElementImpl + html_base_element::HTMLBaseElementImpl + html_link_element::HTMLLinkElementImpl + html_meta_element::HTMLMetaElementImpl + html_style_element::HTMLStyleElementImpl + html_body_element::HTMLBodyElementImpl + html_heading_element::HTMLHeadingElementImpl + html_paragraph_element::HTMLParagraphElementImpl + htmlhr_element::HTMLHRElementImpl + html_pre_element::HTMLPreElementImpl + html_quote_element::HTMLQuoteElementImpl + htmlo_list_element::HTMLOListElementImpl + htmlu_list_element::HTMLUListElementImpl + html_menu_element::HTMLMenuElementImpl + htmlli_element::HTMLLIElementImpl + htmld_list_element::HTMLDListElementImpl + html_div_element::HTMLDivElementImpl + html_anchor_element::HTMLAnchorElementImpl + html_data_element::HTMLDataElementImpl + html_time_element::HTMLTimeElementImpl + html_span_element::HTMLSpanElementImpl + htmlbr_element::HTMLBRElementImpl + html_mod_element::HTMLModElementImpl + html_picture_element::HTMLPictureElementImpl + html_source_element::HTMLSourceElementImpl + html_image_element::HTMLImageElementImpl + htmli_frame_element::HTMLIFrameElementImpl + html_embed_element::HTMLEmbedElementImpl + html_object_element::HTMLObjectElementImpl + html_media_element::HTMLMediaElementImpl + text_track_list::TextTrackListImpl + text_track::TextTrackImpl + text_track_cue_list::TextTrackCueListImpl + text_track_cue::TextTrackCueImpl + vtt_cue::VTTCueImpl + track_event::TrackEventImpl + html_video_element::HTMLVideoElementImpl + media_error::MediaErrorImpl + time_ranges::TimeRangesImpl + html_audio_element::HTMLAudioElementImpl + html_track_element::HTMLTrackElementImpl + html_map_element::HTMLMapElementImpl + html_area_element::HTMLAreaElementImpl + html_table_element::HTMLTableElementImpl + html_table_caption_element::HTMLTableCaptionElementImpl + html_table_col_element::HTMLTableColElementImpl + html_table_section_element::HTMLTableSectionElementImpl + html_table_row_element::HTMLTableRowElementImpl + html_table_cell_element::HTMLTableCellElementImpl + html_form_element::HTMLFormElementImpl + html_label_element::HTMLLabelElementImpl + html_input_element::HTMLInputElementImpl + html_button_element::HTMLButtonElementImpl + html_select_element::HTMLSelectElementImpl + html_data_list_element::HTMLDataListElementImpl + html_opt_group_element::HTMLOptGroupElementImpl + html_option_element::HTMLOptionElementImpl + html_text_area_element::HTMLTextAreaElementImpl + html_output_element::HTMLOutputElementImpl + html_progress_element::HTMLProgressElementImpl + html_meter_element::HTMLMeterElementImpl + html_field_set_element::HTMLFieldSetElementImpl + validity_state::ValidityStateImpl + html_legend_element::HTMLLegendElementImpl + html_selected_content_element::HTMLSelectedContentElementImpl + html_details_element::HTMLDetailsElementImpl + html_dialog_element::HTMLDialogElementImpl + html_form_controls_collection::HTMLFormControlsCollectionImpl + radio_node_list::RadioNodeListImpl + html_options_collection::HTMLOptionsCollectionImpl + html_slot_element::HTMLSlotElementImpl + html_canvas_element::HTMLCanvasElementImpl + html_marquee_element::HTMLMarqueeElementImpl + html_frame_set_element::HTMLFrameSetElementImpl + html_frame_element::HTMLFrameElementImpl + html_directory_element::HTMLDirectoryElementImpl + html_font_element::HTMLFontElementImpl + html_param_element::HTMLParamElementImpl + html_template_element::HTMLTemplateElementImpl + html_script_element::HTMLScriptElementImpl + error_event::ErrorEventImpl + promise_rejection_event::PromiseRejectionEventImpl + page_transition_event::PageTransitionEventImpl + navigator::NavigatorImpl + user_activation::UserActivationImpl + plugin_array::PluginArrayImpl + mime_type_array::MimeTypeArrayImpl + plugin::PluginImpl + mime_type::MimeTypeImpl + history::HistoryImpl + location::LocationImpl + pop_state_event::PopStateEventImpl + storage::StorageImpl + submit_event::SubmitEventImpl + toggle_event::ToggleEventImpl + hash_change_event::HashChangeEventImpl + message_port::MessagePortImpl + message_event::MessageEventImpl + message_channel::MessageChannelImpl + storage_event::StorageEventImpl + before_unload_event::BeforeUnloadEventImpl + intersection_observer::IntersectionObserverImpl + intersection_observer_entry::IntersectionObserverEntryImpl + media_source::MediaSourceImpl + source_buffer::SourceBufferImpl + source_buffer_list::SourceBufferListImpl + performance_timing::PerformanceTimingImpl + performance_navigation::PerformanceNavigationImpl + network_information::NetworkInformationImpl + performance_entry::PerformanceEntryImpl + performance_observer::PerformanceObserverImpl + performance_observer_entry_list::PerformanceObserverEntryListImpl + idle_deadline::IdleDeadlineImpl + resize_observer::ResizeObserverImpl + resize_observer_entry::ResizeObserverEntryImpl + resize_observer_size::ResizeObserverSizeImpl + performance_resource_timing::PerformanceResourceTimingImpl + selection::SelectionImpl + svg_element::SVGElementImpl + svg_animated_string::SVGAnimatedStringImpl + svg_graphics_element::SVGGraphicsElementImpl + svg_geometry_element::SVGGeometryElementImpl + svgsvg_element::SVGSVGElementImpl + svg_animation_element::SVGAnimationElementImpl + svg_animate_element::SVGAnimateElementImpl + svg_set_element::SVGSetElementImpl + svg_animate_motion_element::SVGAnimateMotionElementImpl + svg_animate_transform_element::SVGAnimateTransformElementImpl + svg_rect::SVGRectImpl + svgg_element::SVGGElementImpl + svg_defs_element::SVGDefsElementImpl + svg_desc_element::SVGDescElementImpl + svg_metadata_element::SVGMetadataElementImpl + svg_title_element::SVGTitleElementImpl + svg_symbol_element::SVGSymbolElementImpl + svg_use_element::SVGUseElementImpl + svg_switch_element::SVGSwitchElementImpl + svg_style_element::SVGStyleElementImpl + svg_path_element::SVGPathElementImpl + svg_rect_element::SVGRectElementImpl + svg_circle_element::SVGCircleElementImpl + svg_ellipse_element::SVGEllipseElementImpl + svg_line_element::SVGLineElementImpl + svg_polyline_element::SVGPolylineElementImpl + svg_polygon_element::SVGPolygonElementImpl + svg_text_content_element::SVGTextContentElementImpl + svg_text_positioning_element::SVGTextPositioningElementImpl + svg_text_element::SVGTextElementImpl + svgt_span_element::SVGTSpanElementImpl + svg_text_path_element::SVGTextPathElementImpl + svg_image_element::SVGImageElementImpl + svg_foreign_object_element::SVGForeignObjectElementImpl + svg_marker_element::SVGMarkerElementImpl + svg_gradient_element::SVGGradientElementImpl + svg_linear_gradient_element::SVGLinearGradientElementImpl + svg_radial_gradient_element::SVGRadialGradientElementImpl + svg_stop_element::SVGStopElementImpl + svg_pattern_element::SVGPatternElementImpl + svg_clip_path_element::SVGClipPathElementImpl + svg_mask_element::SVGMaskElementImpl + svg_script_element::SVGScriptElementImpl + svga_element::SVGAElementImpl + svg_view_element::SVGViewElementImpl + transition_event::TransitionEventImpl + device_motion_event::DeviceMotionEventImpl + device_orientation_event::DeviceOrientationEventImpl + ui_event::UIEventImpl + focus_event::FocusEventImpl + input_event::InputEventImpl + keyboard_event::KeyboardEventImpl + composition_event::CompositionEventImpl + text_event::TextEventImpl + url::URLImpl + url_search_params::URLSearchParamsImpl + performance_mark::PerformanceMarkImpl + performance_measure::PerformanceMeasureImpl + animation_effect::AnimationEffectImpl + keyframe_effect::KeyframeEffectImpl + animation_timeline::AnimationTimelineImpl + document_timeline::DocumentTimelineImpl + animation::AnimationImpl + css_animation::CSSAnimationImpl + css_transition::CSSTransitionImpl + animation_event::AnimationEventImpl + crypto::CryptoImpl + dom_exception::DOMExceptionImpl + worker::WorkerImpl + worker_global_scope::WorkerGlobalScopeImpl + dedicated_worker_global_scope::DedicatedWorkerGlobalScopeImpl + worker_navigator::WorkerNavigatorImpl + worker_location::WorkerLocationImpl + xml_http_request_event_target::XMLHttpRequestEventTargetImpl + xml_http_request_upload::XMLHttpRequestUploadImpl + xml_http_request::XMLHttpRequestImpl + progress_event::ProgressEventImpl + form_data::FormDataImpl + form_data_event::FormDataEventImpl + clipboard::ClipboardImpl + media_query_list::MediaQueryListImpl + media_query_list_event::MediaQueryListEventImpl + screen_orientation::ScreenOrientationImpl + performance_navigation_timing::PerformanceNavigationTimingImpl + mouse_event::MouseEventImpl + wheel_event::WheelEventImpl + pointer_event::PointerEventImpl + drag_event::DragEventImpl> Bindings for T {}
 
 /// Registers the classes of the set in a new runtime, before any other
 /// class (the glue names them by number).
@@ -1144,6 +1156,10 @@ pub fn define_classes<H: Bindings>(rt: &mut swb_js::Runtime) -> swb_js::VmResult
     b::glue::define_class(rt, swb_js::ClassSpec::new("Crypto"), CRYPTO)?;
     b::glue::define_class(rt, swb_js::ClassSpec::new("DOMException").constructor(dom_exception::construct::<H>, 0), DOM_EXCEPTION)?;
     b::glue::define_class(rt, swb_js::ClassSpec::new("Worker").parent(EVENT_TARGET).constructor(worker::construct::<H>, 1), WORKER)?;
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WorkerGlobalScope").parent(EVENT_TARGET), WORKER_GLOBAL_SCOPE)?;
+    b::glue::define_class(rt, swb_js::ClassSpec::new("DedicatedWorkerGlobalScope").parent(WORKER_GLOBAL_SCOPE), DEDICATED_WORKER_GLOBAL_SCOPE)?;
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WorkerNavigator"), WORKER_NAVIGATOR)?;
+    b::glue::define_class(rt, swb_js::ClassSpec::new("WorkerLocation"), WORKER_LOCATION)?;
     b::glue::define_class(rt, swb_js::ClassSpec::new("XMLHttpRequestEventTarget").parent(EVENT_TARGET), XML_HTTP_REQUEST_EVENT_TARGET)?;
     b::glue::define_class(rt, swb_js::ClassSpec::new("XMLHttpRequestUpload").parent(XML_HTTP_REQUEST_EVENT_TARGET), XML_HTTP_REQUEST_UPLOAD)?;
     b::glue::define_class(rt, swb_js::ClassSpec::new("XMLHttpRequest").parent(XML_HTTP_REQUEST_EVENT_TARGET).constructor(xml_http_request::construct::<H>, 0), XML_HTTP_REQUEST)?;
@@ -1165,612 +1181,330 @@ pub fn define_classes<H: Bindings>(rt: &mut swb_js::Runtime) -> swb_js::VmResult
     Ok(())
 }
 
-/// The properties of the global object that the exposed interfaces
+/// The properties of the global objects that the exposed interfaces
 /// define, in their order (Web IDL §3.7.1, §3.7.2); the number of a lazy
-/// property is its index.
+/// property is its index. A realm has those that its traits
+/// allow.
 pub const GLOBALS: &[b::glue::GlobalName] = &[
-    b::glue::GlobalName { name: "CanvasRenderingContext2D", class: CANVAS_RENDERING_CONTEXT2_D, factory: false },
-    b::glue::GlobalName { name: "CanvasGradient", class: CANVAS_GRADIENT, factory: false },
-    b::glue::GlobalName { name: "ImageData", class: IMAGE_DATA, factory: false },
-    b::glue::GlobalName { name: "FontFace", class: FONT_FACE, factory: false },
-    b::glue::GlobalName { name: "FontFaceSet", class: FONT_FACE_SET, factory: false },
-    b::glue::GlobalName { name: "Screen", class: SCREEN, factory: false },
-    b::glue::GlobalName { name: "CSSStyleDeclaration", class: CSS_STYLE_DECLARATION, factory: false },
-    b::glue::GlobalName { name: "MediaList", class: MEDIA_LIST, factory: false },
-    b::glue::GlobalName { name: "StyleSheet", class: STYLE_SHEET, factory: false },
-    b::glue::GlobalName { name: "CSSStyleSheet", class: CSS_STYLE_SHEET, factory: false },
-    b::glue::GlobalName { name: "StyleSheetList", class: STYLE_SHEET_LIST, factory: false },
-    b::glue::GlobalName { name: "CSSRuleList", class: CSS_RULE_LIST, factory: false },
-    b::glue::GlobalName { name: "CSSRule", class: CSS_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSStyleRule", class: CSS_STYLE_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSImportRule", class: CSS_IMPORT_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSGroupingRule", class: CSS_GROUPING_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSConditionRule", class: CSS_CONDITION_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSMediaRule", class: CSS_MEDIA_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSSupportsRule", class: CSS_SUPPORTS_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSContainerRule", class: CSS_CONTAINER_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSLayerBlockRule", class: CSS_LAYER_BLOCK_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSLayerStatementRule", class: CSS_LAYER_STATEMENT_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSFontFaceRule", class: CSS_FONT_FACE_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSKeyframesRule", class: CSS_KEYFRAMES_RULE, factory: false },
-    b::glue::GlobalName { name: "CSSPropertyRule", class: CSS_PROPERTY_RULE, factory: false },
-    b::glue::GlobalName { name: "DOMParser", class: DOM_PARSER, factory: false },
-    b::glue::GlobalName { name: "Event", class: EVENT, factory: false },
-    b::glue::GlobalName { name: "CustomEvent", class: CUSTOM_EVENT, factory: false },
-    b::glue::GlobalName { name: "EventTarget", class: EVENT_TARGET, factory: false },
-    b::glue::GlobalName { name: "AbortController", class: ABORT_CONTROLLER, factory: false },
-    b::glue::GlobalName { name: "AbortSignal", class: ABORT_SIGNAL, factory: false },
-    b::glue::GlobalName { name: "Node", class: NODE, factory: false },
-    b::glue::GlobalName { name: "Document", class: DOCUMENT, factory: false },
-    b::glue::GlobalName { name: "DOMImplementation", class: DOM_IMPLEMENTATION, factory: false },
-    b::glue::GlobalName { name: "DocumentType", class: DOCUMENT_TYPE, factory: false },
-    b::glue::GlobalName { name: "DocumentFragment", class: DOCUMENT_FRAGMENT, factory: false },
-    b::glue::GlobalName { name: "ShadowRoot", class: SHADOW_ROOT, factory: false },
-    b::glue::GlobalName { name: "NodeList", class: NODE_LIST, factory: false },
-    b::glue::GlobalName { name: "HTMLCollection", class: HTML_COLLECTION, factory: false },
-    b::glue::GlobalName { name: "Element", class: ELEMENT, factory: false },
-    b::glue::GlobalName { name: "NamedNodeMap", class: NAMED_NODE_MAP, factory: false },
-    b::glue::GlobalName { name: "Attr", class: ATTR, factory: false },
-    b::glue::GlobalName { name: "DOMTokenList", class: DOM_TOKEN_LIST, factory: false },
-    b::glue::GlobalName { name: "CharacterData", class: CHARACTER_DATA, factory: false },
-    b::glue::GlobalName { name: "Text", class: TEXT, factory: false },
-    b::glue::GlobalName { name: "CDATASection", class: CDATA_SECTION, factory: false },
-    b::glue::GlobalName { name: "ProcessingInstruction", class: PROCESSING_INSTRUCTION, factory: false },
-    b::glue::GlobalName { name: "Comment", class: COMMENT, factory: false },
-    b::glue::GlobalName { name: "MutationObserver", class: MUTATION_OBSERVER, factory: false },
-    b::glue::GlobalName { name: "MutationRecord", class: MUTATION_RECORD, factory: false },
-    b::glue::GlobalName { name: "NodeIterator", class: NODE_ITERATOR, factory: false },
-    b::glue::GlobalName { name: "TreeWalker", class: TREE_WALKER, factory: false },
-    b::glue::GlobalName { name: "NodeFilter", class: NODE_FILTER, factory: false },
-    b::glue::GlobalName { name: "AbstractRange", class: ABSTRACT_RANGE, factory: false },
-    b::glue::GlobalName { name: "StaticRange", class: STATIC_RANGE, factory: false },
-    b::glue::GlobalName { name: "Range", class: RANGE, factory: false },
-    b::glue::GlobalName { name: "TextDecoder", class: TEXT_DECODER, factory: false },
-    b::glue::GlobalName { name: "TextEncoder", class: TEXT_ENCODER, factory: false },
-    b::glue::GlobalName { name: "Headers", class: HEADERS, factory: false },
-    b::glue::GlobalName { name: "Request", class: REQUEST, factory: false },
-    b::glue::GlobalName { name: "Response", class: RESPONSE, factory: false },
-    b::glue::GlobalName { name: "Blob", class: BLOB, factory: false },
-    b::glue::GlobalName { name: "File", class: FILE, factory: false },
-    b::glue::GlobalName { name: "FileReader", class: FILE_READER, factory: false },
-    b::glue::GlobalName { name: "DOMRectReadOnly", class: DOM_RECT_READ_ONLY, factory: false },
-    b::glue::GlobalName { name: "DOMRect", class: DOM_RECT, factory: false },
-    b::glue::GlobalName { name: "DOMRectList", class: DOM_RECT_LIST, factory: false },
-    b::glue::GlobalName { name: "DOMPointReadOnly", class: DOM_POINT_READ_ONLY, factory: false },
-    b::glue::GlobalName { name: "DOMPoint", class: DOM_POINT, factory: false },
-    b::glue::GlobalName { name: "DOMMatrixReadOnly", class: DOM_MATRIX_READ_ONLY, factory: false },
-    b::glue::GlobalName { name: "DOMMatrix", class: DOM_MATRIX, factory: false },
-    b::glue::GlobalName { name: "WebKitCSSMatrix", class: DOM_MATRIX, factory: false },
-    b::glue::GlobalName { name: "Performance", class: PERFORMANCE, factory: false },
-    b::glue::GlobalName { name: "Window", class: WINDOW, factory: false },
-    b::glue::GlobalName { name: "HTMLAllCollection", class: HTML_ALL_COLLECTION, factory: false },
-    b::glue::GlobalName { name: "HTMLDocument", class: HTML_DOCUMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLElement", class: HTML_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLUnknownElement", class: HTML_UNKNOWN_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "CustomElementRegistry", class: CUSTOM_ELEMENT_REGISTRY, factory: false },
-    b::glue::GlobalName { name: "DOMStringMap", class: DOM_STRING_MAP, factory: false },
-    b::glue::GlobalName { name: "HTMLHtmlElement", class: HTML_HTML_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLHeadElement", class: HTML_HEAD_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTitleElement", class: HTML_TITLE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLBaseElement", class: HTML_BASE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLLinkElement", class: HTML_LINK_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLMetaElement", class: HTML_META_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLStyleElement", class: HTML_STYLE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLBodyElement", class: HTML_BODY_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLHeadingElement", class: HTML_HEADING_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLParagraphElement", class: HTML_PARAGRAPH_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLHRElement", class: HTMLHR_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLPreElement", class: HTML_PRE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLQuoteElement", class: HTML_QUOTE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLOListElement", class: HTMLO_LIST_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLUListElement", class: HTMLU_LIST_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLMenuElement", class: HTML_MENU_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLLIElement", class: HTMLLI_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDListElement", class: HTMLD_LIST_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDivElement", class: HTML_DIV_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLAnchorElement", class: HTML_ANCHOR_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDataElement", class: HTML_DATA_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTimeElement", class: HTML_TIME_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLSpanElement", class: HTML_SPAN_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLBRElement", class: HTMLBR_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLModElement", class: HTML_MOD_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLPictureElement", class: HTML_PICTURE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLSourceElement", class: HTML_SOURCE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "Image", class: HTML_IMAGE_ELEMENT, factory: true },
-    b::glue::GlobalName { name: "HTMLImageElement", class: HTML_IMAGE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLIFrameElement", class: HTMLI_FRAME_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLEmbedElement", class: HTML_EMBED_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLObjectElement", class: HTML_OBJECT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLMediaElement", class: HTML_MEDIA_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "TextTrackList", class: TEXT_TRACK_LIST, factory: false },
-    b::glue::GlobalName { name: "TextTrack", class: TEXT_TRACK, factory: false },
-    b::glue::GlobalName { name: "TextTrackCueList", class: TEXT_TRACK_CUE_LIST, factory: false },
-    b::glue::GlobalName { name: "TextTrackCue", class: TEXT_TRACK_CUE, factory: false },
-    b::glue::GlobalName { name: "VTTCue", class: VTT_CUE, factory: false },
-    b::glue::GlobalName { name: "TrackEvent", class: TRACK_EVENT, factory: false },
-    b::glue::GlobalName { name: "HTMLVideoElement", class: HTML_VIDEO_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "MediaError", class: MEDIA_ERROR, factory: false },
-    b::glue::GlobalName { name: "TimeRanges", class: TIME_RANGES, factory: false },
-    b::glue::GlobalName { name: "Audio", class: HTML_AUDIO_ELEMENT, factory: true },
-    b::glue::GlobalName { name: "HTMLAudioElement", class: HTML_AUDIO_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTrackElement", class: HTML_TRACK_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLMapElement", class: HTML_MAP_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLAreaElement", class: HTML_AREA_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTableElement", class: HTML_TABLE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTableCaptionElement", class: HTML_TABLE_CAPTION_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTableColElement", class: HTML_TABLE_COL_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTableSectionElement", class: HTML_TABLE_SECTION_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTableRowElement", class: HTML_TABLE_ROW_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTableCellElement", class: HTML_TABLE_CELL_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLFormElement", class: HTML_FORM_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLLabelElement", class: HTML_LABEL_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLInputElement", class: HTML_INPUT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLButtonElement", class: HTML_BUTTON_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLSelectElement", class: HTML_SELECT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDataListElement", class: HTML_DATA_LIST_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLOptGroupElement", class: HTML_OPT_GROUP_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "Option", class: HTML_OPTION_ELEMENT, factory: true },
-    b::glue::GlobalName { name: "HTMLOptionElement", class: HTML_OPTION_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTextAreaElement", class: HTML_TEXT_AREA_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLOutputElement", class: HTML_OUTPUT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLProgressElement", class: HTML_PROGRESS_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLMeterElement", class: HTML_METER_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLFieldSetElement", class: HTML_FIELD_SET_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "ValidityState", class: VALIDITY_STATE, factory: false },
-    b::glue::GlobalName { name: "HTMLLegendElement", class: HTML_LEGEND_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLSelectedContentElement", class: HTML_SELECTED_CONTENT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDetailsElement", class: HTML_DETAILS_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDialogElement", class: HTML_DIALOG_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLFormControlsCollection", class: HTML_FORM_CONTROLS_COLLECTION, factory: false },
-    b::glue::GlobalName { name: "RadioNodeList", class: RADIO_NODE_LIST, factory: false },
-    b::glue::GlobalName { name: "HTMLOptionsCollection", class: HTML_OPTIONS_COLLECTION, factory: false },
-    b::glue::GlobalName { name: "HTMLSlotElement", class: HTML_SLOT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLCanvasElement", class: HTML_CANVAS_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLMarqueeElement", class: HTML_MARQUEE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLFrameSetElement", class: HTML_FRAME_SET_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLFrameElement", class: HTML_FRAME_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLDirectoryElement", class: HTML_DIRECTORY_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLFontElement", class: HTML_FONT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLParamElement", class: HTML_PARAM_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLTemplateElement", class: HTML_TEMPLATE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "HTMLScriptElement", class: HTML_SCRIPT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "ErrorEvent", class: ERROR_EVENT, factory: false },
-    b::glue::GlobalName { name: "PromiseRejectionEvent", class: PROMISE_REJECTION_EVENT, factory: false },
-    b::glue::GlobalName { name: "PageTransitionEvent", class: PAGE_TRANSITION_EVENT, factory: false },
-    b::glue::GlobalName { name: "Navigator", class: NAVIGATOR, factory: false },
-    b::glue::GlobalName { name: "UserActivation", class: USER_ACTIVATION, factory: false },
-    b::glue::GlobalName { name: "PluginArray", class: PLUGIN_ARRAY, factory: false },
-    b::glue::GlobalName { name: "MimeTypeArray", class: MIME_TYPE_ARRAY, factory: false },
-    b::glue::GlobalName { name: "Plugin", class: PLUGIN, factory: false },
-    b::glue::GlobalName { name: "MimeType", class: MIME_TYPE, factory: false },
-    b::glue::GlobalName { name: "History", class: HISTORY, factory: false },
-    b::glue::GlobalName { name: "Location", class: LOCATION, factory: false },
-    b::glue::GlobalName { name: "PopStateEvent", class: POP_STATE_EVENT, factory: false },
-    b::glue::GlobalName { name: "Storage", class: STORAGE, factory: false },
-    b::glue::GlobalName { name: "SubmitEvent", class: SUBMIT_EVENT, factory: false },
-    b::glue::GlobalName { name: "ToggleEvent", class: TOGGLE_EVENT, factory: false },
-    b::glue::GlobalName { name: "HashChangeEvent", class: HASH_CHANGE_EVENT, factory: false },
-    b::glue::GlobalName { name: "MessagePort", class: MESSAGE_PORT, factory: false },
-    b::glue::GlobalName { name: "MessageEvent", class: MESSAGE_EVENT, factory: false },
-    b::glue::GlobalName { name: "MessageChannel", class: MESSAGE_CHANNEL, factory: false },
-    b::glue::GlobalName { name: "StorageEvent", class: STORAGE_EVENT, factory: false },
-    b::glue::GlobalName { name: "BeforeUnloadEvent", class: BEFORE_UNLOAD_EVENT, factory: false },
-    b::glue::GlobalName { name: "IntersectionObserver", class: INTERSECTION_OBSERVER, factory: false },
-    b::glue::GlobalName { name: "IntersectionObserverEntry", class: INTERSECTION_OBSERVER_ENTRY, factory: false },
-    b::glue::GlobalName { name: "MediaSource", class: MEDIA_SOURCE, factory: false },
-    b::glue::GlobalName { name: "SourceBuffer", class: SOURCE_BUFFER, factory: false },
-    b::glue::GlobalName { name: "SourceBufferList", class: SOURCE_BUFFER_LIST, factory: false },
-    b::glue::GlobalName { name: "PerformanceTiming", class: PERFORMANCE_TIMING, factory: false },
-    b::glue::GlobalName { name: "PerformanceNavigation", class: PERFORMANCE_NAVIGATION, factory: false },
-    b::glue::GlobalName { name: "NetworkInformation", class: NETWORK_INFORMATION, factory: false },
-    b::glue::GlobalName { name: "PerformanceEntry", class: PERFORMANCE_ENTRY, factory: false },
-    b::glue::GlobalName { name: "PerformanceObserver", class: PERFORMANCE_OBSERVER, factory: false },
-    b::glue::GlobalName { name: "PerformanceObserverEntryList", class: PERFORMANCE_OBSERVER_ENTRY_LIST, factory: false },
-    b::glue::GlobalName { name: "IdleDeadline", class: IDLE_DEADLINE, factory: false },
-    b::glue::GlobalName { name: "ResizeObserver", class: RESIZE_OBSERVER, factory: false },
-    b::glue::GlobalName { name: "ResizeObserverEntry", class: RESIZE_OBSERVER_ENTRY, factory: false },
-    b::glue::GlobalName { name: "ResizeObserverSize", class: RESIZE_OBSERVER_SIZE, factory: false },
-    b::glue::GlobalName { name: "PerformanceResourceTiming", class: PERFORMANCE_RESOURCE_TIMING, factory: false },
-    b::glue::GlobalName { name: "Selection", class: SELECTION, factory: false },
-    b::glue::GlobalName { name: "SVGElement", class: SVG_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGAnimatedString", class: SVG_ANIMATED_STRING, factory: false },
-    b::glue::GlobalName { name: "SVGGraphicsElement", class: SVG_GRAPHICS_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGGeometryElement", class: SVG_GEOMETRY_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGSVGElement", class: SVGSVG_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGAnimationElement", class: SVG_ANIMATION_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGAnimateElement", class: SVG_ANIMATE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGSetElement", class: SVG_SET_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGAnimateMotionElement", class: SVG_ANIMATE_MOTION_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGAnimateTransformElement", class: SVG_ANIMATE_TRANSFORM_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGRect", class: SVG_RECT, factory: false },
-    b::glue::GlobalName { name: "SVGGElement", class: SVGG_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGDefsElement", class: SVG_DEFS_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGDescElement", class: SVG_DESC_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGMetadataElement", class: SVG_METADATA_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGTitleElement", class: SVG_TITLE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGSymbolElement", class: SVG_SYMBOL_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGUseElement", class: SVG_USE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGSwitchElement", class: SVG_SWITCH_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGStyleElement", class: SVG_STYLE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGPathElement", class: SVG_PATH_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGRectElement", class: SVG_RECT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGCircleElement", class: SVG_CIRCLE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGEllipseElement", class: SVG_ELLIPSE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGLineElement", class: SVG_LINE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGPolylineElement", class: SVG_POLYLINE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGPolygonElement", class: SVG_POLYGON_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGTextContentElement", class: SVG_TEXT_CONTENT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGTextPositioningElement", class: SVG_TEXT_POSITIONING_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGTextElement", class: SVG_TEXT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGTSpanElement", class: SVGT_SPAN_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGTextPathElement", class: SVG_TEXT_PATH_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGImageElement", class: SVG_IMAGE_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGForeignObjectElement", class: SVG_FOREIGN_OBJECT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGMarkerElement", class: SVG_MARKER_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGGradientElement", class: SVG_GRADIENT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGLinearGradientElement", class: SVG_LINEAR_GRADIENT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGRadialGradientElement", class: SVG_RADIAL_GRADIENT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGStopElement", class: SVG_STOP_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGPatternElement", class: SVG_PATTERN_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGClipPathElement", class: SVG_CLIP_PATH_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGMaskElement", class: SVG_MASK_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGScriptElement", class: SVG_SCRIPT_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGAElement", class: SVGA_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "SVGViewElement", class: SVG_VIEW_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "TransitionEvent", class: TRANSITION_EVENT, factory: false },
-    b::glue::GlobalName { name: "DeviceMotionEvent", class: DEVICE_MOTION_EVENT, factory: false },
-    b::glue::GlobalName { name: "DeviceOrientationEvent", class: DEVICE_ORIENTATION_EVENT, factory: false },
-    b::glue::GlobalName { name: "UIEvent", class: UI_EVENT, factory: false },
-    b::glue::GlobalName { name: "FocusEvent", class: FOCUS_EVENT, factory: false },
-    b::glue::GlobalName { name: "InputEvent", class: INPUT_EVENT, factory: false },
-    b::glue::GlobalName { name: "KeyboardEvent", class: KEYBOARD_EVENT, factory: false },
-    b::glue::GlobalName { name: "CompositionEvent", class: COMPOSITION_EVENT, factory: false },
-    b::glue::GlobalName { name: "TextEvent", class: TEXT_EVENT, factory: false },
-    b::glue::GlobalName { name: "URL", class: URL, factory: false },
-    b::glue::GlobalName { name: "URLSearchParams", class: URL_SEARCH_PARAMS, factory: false },
-    b::glue::GlobalName { name: "PerformanceMark", class: PERFORMANCE_MARK, factory: false },
-    b::glue::GlobalName { name: "PerformanceMeasure", class: PERFORMANCE_MEASURE, factory: false },
-    b::glue::GlobalName { name: "AnimationEffect", class: ANIMATION_EFFECT, factory: false },
-    b::glue::GlobalName { name: "KeyframeEffect", class: KEYFRAME_EFFECT, factory: false },
-    b::glue::GlobalName { name: "AnimationTimeline", class: ANIMATION_TIMELINE, factory: false },
-    b::glue::GlobalName { name: "DocumentTimeline", class: DOCUMENT_TIMELINE, factory: false },
-    b::glue::GlobalName { name: "Animation", class: ANIMATION, factory: false },
-    b::glue::GlobalName { name: "CSSAnimation", class: CSS_ANIMATION, factory: false },
-    b::glue::GlobalName { name: "CSSTransition", class: CSS_TRANSITION, factory: false },
-    b::glue::GlobalName { name: "AnimationEvent", class: ANIMATION_EVENT, factory: false },
-    b::glue::GlobalName { name: "Crypto", class: CRYPTO, factory: false },
-    b::glue::GlobalName { name: "DOMException", class: DOM_EXCEPTION, factory: false },
-    b::glue::GlobalName { name: "Worker", class: WORKER, factory: false },
-    b::glue::GlobalName { name: "XMLHttpRequestEventTarget", class: XML_HTTP_REQUEST_EVENT_TARGET, factory: false },
-    b::glue::GlobalName { name: "XMLHttpRequestUpload", class: XML_HTTP_REQUEST_UPLOAD, factory: false },
-    b::glue::GlobalName { name: "XMLHttpRequest", class: XML_HTTP_REQUEST, factory: false },
-    b::glue::GlobalName { name: "ProgressEvent", class: PROGRESS_EVENT, factory: false },
-    b::glue::GlobalName { name: "FormData", class: FORM_DATA, factory: false },
-    b::glue::GlobalName { name: "FormDataEvent", class: FORM_DATA_EVENT, factory: false },
-    b::glue::GlobalName { name: "Clipboard", class: CLIPBOARD, factory: false },
-    b::glue::GlobalName { name: "MediaQueryList", class: MEDIA_QUERY_LIST, factory: false },
-    b::glue::GlobalName { name: "MediaQueryListEvent", class: MEDIA_QUERY_LIST_EVENT, factory: false },
-    b::glue::GlobalName { name: "ScreenOrientation", class: SCREEN_ORIENTATION, factory: false },
-    b::glue::GlobalName { name: "PerformanceNavigationTiming", class: PERFORMANCE_NAVIGATION_TIMING, factory: false },
-    b::glue::GlobalName { name: "MouseEvent", class: MOUSE_EVENT, factory: false },
-    b::glue::GlobalName { name: "WheelEvent", class: WHEEL_EVENT, factory: false },
-    b::glue::GlobalName { name: "PointerEvent", class: POINTER_EVENT, factory: false },
-    b::glue::GlobalName { name: "DragEvent", class: DRAG_EVENT, factory: false },
+    b::glue::GlobalName { name: "CanvasRenderingContext2D", class: CANVAS_RENDERING_CONTEXT2_D, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CanvasGradient", class: CANVAS_GRADIENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "ImageData", class: IMAGE_DATA, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "FontFace", class: FONT_FACE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "FontFaceSet", class: FONT_FACE_SET, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Screen", class: SCREEN, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSStyleDeclaration", class: CSS_STYLE_DECLARATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MediaList", class: MEDIA_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "StyleSheet", class: STYLE_SHEET, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSStyleSheet", class: CSS_STYLE_SHEET, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "StyleSheetList", class: STYLE_SHEET_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSRuleList", class: CSS_RULE_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSRule", class: CSS_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSStyleRule", class: CSS_STYLE_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSImportRule", class: CSS_IMPORT_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSGroupingRule", class: CSS_GROUPING_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSConditionRule", class: CSS_CONDITION_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSMediaRule", class: CSS_MEDIA_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSSupportsRule", class: CSS_SUPPORTS_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSContainerRule", class: CSS_CONTAINER_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSLayerBlockRule", class: CSS_LAYER_BLOCK_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSLayerStatementRule", class: CSS_LAYER_STATEMENT_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSFontFaceRule", class: CSS_FONT_FACE_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSKeyframesRule", class: CSS_KEYFRAMES_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSPropertyRule", class: CSS_PROPERTY_RULE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DOMParser", class: DOM_PARSER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Event", class: EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "CustomEvent", class: CUSTOM_EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "EventTarget", class: EVENT_TARGET, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "AbortController", class: ABORT_CONTROLLER, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "AbortSignal", class: ABORT_SIGNAL, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Node", class: NODE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Document", class: DOCUMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DOMImplementation", class: DOM_IMPLEMENTATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DocumentType", class: DOCUMENT_TYPE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DocumentFragment", class: DOCUMENT_FRAGMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ShadowRoot", class: SHADOW_ROOT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "NodeList", class: NODE_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLCollection", class: HTML_COLLECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Element", class: ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "NamedNodeMap", class: NAMED_NODE_MAP, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Attr", class: ATTR, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DOMTokenList", class: DOM_TOKEN_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CharacterData", class: CHARACTER_DATA, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Text", class: TEXT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CDATASection", class: CDATA_SECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ProcessingInstruction", class: PROCESSING_INSTRUCTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Comment", class: COMMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MutationObserver", class: MUTATION_OBSERVER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MutationRecord", class: MUTATION_RECORD, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "NodeIterator", class: NODE_ITERATOR, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TreeWalker", class: TREE_WALKER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "NodeFilter", class: NODE_FILTER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "AbstractRange", class: ABSTRACT_RANGE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "StaticRange", class: STATIC_RANGE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Range", class: RANGE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TextDecoder", class: TEXT_DECODER, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "TextEncoder", class: TEXT_ENCODER, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Headers", class: HEADERS, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Request", class: REQUEST, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Response", class: RESPONSE, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Blob", class: BLOB, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "File", class: FILE, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "FileReader", class: FILE_READER, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMRectReadOnly", class: DOM_RECT_READ_ONLY, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMRect", class: DOM_RECT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMRectList", class: DOM_RECT_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DOMPointReadOnly", class: DOM_POINT_READ_ONLY, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMPoint", class: DOM_POINT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMMatrixReadOnly", class: DOM_MATRIX_READ_ONLY, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMMatrix", class: DOM_MATRIX, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "WebKitCSSMatrix", class: DOM_MATRIX, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Performance", class: PERFORMANCE, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Window", class: WINDOW, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLAllCollection", class: HTML_ALL_COLLECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDocument", class: HTML_DOCUMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLElement", class: HTML_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLUnknownElement", class: HTML_UNKNOWN_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CustomElementRegistry", class: CUSTOM_ELEMENT_REGISTRY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DOMStringMap", class: DOM_STRING_MAP, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLHtmlElement", class: HTML_HTML_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLHeadElement", class: HTML_HEAD_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTitleElement", class: HTML_TITLE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLBaseElement", class: HTML_BASE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLLinkElement", class: HTML_LINK_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLMetaElement", class: HTML_META_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLStyleElement", class: HTML_STYLE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLBodyElement", class: HTML_BODY_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLHeadingElement", class: HTML_HEADING_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLParagraphElement", class: HTML_PARAGRAPH_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLHRElement", class: HTMLHR_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLPreElement", class: HTML_PRE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLQuoteElement", class: HTML_QUOTE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLOListElement", class: HTMLO_LIST_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLUListElement", class: HTMLU_LIST_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLMenuElement", class: HTML_MENU_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLLIElement", class: HTMLLI_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDListElement", class: HTMLD_LIST_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDivElement", class: HTML_DIV_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLAnchorElement", class: HTML_ANCHOR_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDataElement", class: HTML_DATA_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTimeElement", class: HTML_TIME_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLSpanElement", class: HTML_SPAN_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLBRElement", class: HTMLBR_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLModElement", class: HTML_MOD_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLPictureElement", class: HTML_PICTURE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLSourceElement", class: HTML_SOURCE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Image", class: HTML_IMAGE_ELEMENT, factory: true, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLImageElement", class: HTML_IMAGE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLIFrameElement", class: HTMLI_FRAME_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLEmbedElement", class: HTML_EMBED_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLObjectElement", class: HTML_OBJECT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLMediaElement", class: HTML_MEDIA_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TextTrackList", class: TEXT_TRACK_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TextTrack", class: TEXT_TRACK, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TextTrackCueList", class: TEXT_TRACK_CUE_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TextTrackCue", class: TEXT_TRACK_CUE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "VTTCue", class: VTT_CUE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TrackEvent", class: TRACK_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLVideoElement", class: HTML_VIDEO_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MediaError", class: MEDIA_ERROR, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TimeRanges", class: TIME_RANGES, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Audio", class: HTML_AUDIO_ELEMENT, factory: true, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLAudioElement", class: HTML_AUDIO_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTrackElement", class: HTML_TRACK_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLMapElement", class: HTML_MAP_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLAreaElement", class: HTML_AREA_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTableElement", class: HTML_TABLE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTableCaptionElement", class: HTML_TABLE_CAPTION_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTableColElement", class: HTML_TABLE_COL_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTableSectionElement", class: HTML_TABLE_SECTION_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTableRowElement", class: HTML_TABLE_ROW_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTableCellElement", class: HTML_TABLE_CELL_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLFormElement", class: HTML_FORM_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLLabelElement", class: HTML_LABEL_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLInputElement", class: HTML_INPUT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLButtonElement", class: HTML_BUTTON_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLSelectElement", class: HTML_SELECT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDataListElement", class: HTML_DATA_LIST_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLOptGroupElement", class: HTML_OPT_GROUP_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Option", class: HTML_OPTION_ELEMENT, factory: true, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLOptionElement", class: HTML_OPTION_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTextAreaElement", class: HTML_TEXT_AREA_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLOutputElement", class: HTML_OUTPUT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLProgressElement", class: HTML_PROGRESS_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLMeterElement", class: HTML_METER_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLFieldSetElement", class: HTML_FIELD_SET_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ValidityState", class: VALIDITY_STATE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLLegendElement", class: HTML_LEGEND_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLSelectedContentElement", class: HTML_SELECTED_CONTENT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDetailsElement", class: HTML_DETAILS_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDialogElement", class: HTML_DIALOG_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLFormControlsCollection", class: HTML_FORM_CONTROLS_COLLECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "RadioNodeList", class: RADIO_NODE_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLOptionsCollection", class: HTML_OPTIONS_COLLECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLSlotElement", class: HTML_SLOT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLCanvasElement", class: HTML_CANVAS_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLMarqueeElement", class: HTML_MARQUEE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLFrameSetElement", class: HTML_FRAME_SET_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLFrameElement", class: HTML_FRAME_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLDirectoryElement", class: HTML_DIRECTORY_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLFontElement", class: HTML_FONT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLParamElement", class: HTML_PARAM_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLTemplateElement", class: HTML_TEMPLATE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HTMLScriptElement", class: HTML_SCRIPT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ErrorEvent", class: ERROR_EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PromiseRejectionEvent", class: PROMISE_REJECTION_EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PageTransitionEvent", class: PAGE_TRANSITION_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Navigator", class: NAVIGATOR, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "UserActivation", class: USER_ACTIVATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PluginArray", class: PLUGIN_ARRAY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MimeTypeArray", class: MIME_TYPE_ARRAY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Plugin", class: PLUGIN, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MimeType", class: MIME_TYPE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "History", class: HISTORY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Location", class: LOCATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PopStateEvent", class: POP_STATE_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Storage", class: STORAGE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SubmitEvent", class: SUBMIT_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ToggleEvent", class: TOGGLE_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "HashChangeEvent", class: HASH_CHANGE_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MessagePort", class: MESSAGE_PORT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "MessageEvent", class: MESSAGE_EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "MessageChannel", class: MESSAGE_CHANNEL, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "StorageEvent", class: STORAGE_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "BeforeUnloadEvent", class: BEFORE_UNLOAD_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "IntersectionObserver", class: INTERSECTION_OBSERVER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "IntersectionObserverEntry", class: INTERSECTION_OBSERVER_ENTRY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MediaSource", class: MEDIA_SOURCE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SourceBuffer", class: SOURCE_BUFFER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SourceBufferList", class: SOURCE_BUFFER_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PerformanceTiming", class: PERFORMANCE_TIMING, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PerformanceNavigation", class: PERFORMANCE_NAVIGATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "NetworkInformation", class: NETWORK_INFORMATION, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PerformanceEntry", class: PERFORMANCE_ENTRY, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PerformanceObserver", class: PERFORMANCE_OBSERVER, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PerformanceObserverEntryList", class: PERFORMANCE_OBSERVER_ENTRY_LIST, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "IdleDeadline", class: IDLE_DEADLINE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ResizeObserver", class: RESIZE_OBSERVER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ResizeObserverEntry", class: RESIZE_OBSERVER_ENTRY, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ResizeObserverSize", class: RESIZE_OBSERVER_SIZE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PerformanceResourceTiming", class: PERFORMANCE_RESOURCE_TIMING, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Selection", class: SELECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGElement", class: SVG_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGAnimatedString", class: SVG_ANIMATED_STRING, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGGraphicsElement", class: SVG_GRAPHICS_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGGeometryElement", class: SVG_GEOMETRY_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGSVGElement", class: SVGSVG_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGAnimationElement", class: SVG_ANIMATION_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGAnimateElement", class: SVG_ANIMATE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGSetElement", class: SVG_SET_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGAnimateMotionElement", class: SVG_ANIMATE_MOTION_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGAnimateTransformElement", class: SVG_ANIMATE_TRANSFORM_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGRect", class: SVG_RECT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGGElement", class: SVGG_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGDefsElement", class: SVG_DEFS_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGDescElement", class: SVG_DESC_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGMetadataElement", class: SVG_METADATA_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGTitleElement", class: SVG_TITLE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGSymbolElement", class: SVG_SYMBOL_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGUseElement", class: SVG_USE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGSwitchElement", class: SVG_SWITCH_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGStyleElement", class: SVG_STYLE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGPathElement", class: SVG_PATH_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGRectElement", class: SVG_RECT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGCircleElement", class: SVG_CIRCLE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGEllipseElement", class: SVG_ELLIPSE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGLineElement", class: SVG_LINE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGPolylineElement", class: SVG_POLYLINE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGPolygonElement", class: SVG_POLYGON_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGTextContentElement", class: SVG_TEXT_CONTENT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGTextPositioningElement", class: SVG_TEXT_POSITIONING_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGTextElement", class: SVG_TEXT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGTSpanElement", class: SVGT_SPAN_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGTextPathElement", class: SVG_TEXT_PATH_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGImageElement", class: SVG_IMAGE_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGForeignObjectElement", class: SVG_FOREIGN_OBJECT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGMarkerElement", class: SVG_MARKER_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGGradientElement", class: SVG_GRADIENT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGLinearGradientElement", class: SVG_LINEAR_GRADIENT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGRadialGradientElement", class: SVG_RADIAL_GRADIENT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGStopElement", class: SVG_STOP_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGPatternElement", class: SVG_PATTERN_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGClipPathElement", class: SVG_CLIP_PATH_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGMaskElement", class: SVG_MASK_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGScriptElement", class: SVG_SCRIPT_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGAElement", class: SVGA_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "SVGViewElement", class: SVG_VIEW_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TransitionEvent", class: TRANSITION_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DeviceMotionEvent", class: DEVICE_MOTION_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DeviceOrientationEvent", class: DEVICE_ORIENTATION_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "UIEvent", class: UI_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "FocusEvent", class: FOCUS_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "InputEvent", class: INPUT_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "KeyboardEvent", class: KEYBOARD_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CompositionEvent", class: COMPOSITION_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TextEvent", class: TEXT_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "URL", class: URL, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "URLSearchParams", class: URL_SEARCH_PARAMS, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PerformanceMark", class: PERFORMANCE_MARK, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "PerformanceMeasure", class: PERFORMANCE_MEASURE, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "AnimationEffect", class: ANIMATION_EFFECT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "KeyframeEffect", class: KEYFRAME_EFFECT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "AnimationTimeline", class: ANIMATION_TIMELINE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DocumentTimeline", class: DOCUMENT_TIMELINE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Animation", class: ANIMATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSAnimation", class: CSS_ANIMATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "CSSTransition", class: CSS_TRANSITION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "AnimationEvent", class: ANIMATION_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Crypto", class: CRYPTO, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "DOMException", class: DOM_EXCEPTION, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Worker", class: WORKER, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "WorkerGlobalScope", class: WORKER_GLOBAL_SCOPE, factory: false, exposure: b::Exposure::WORKER },
+    b::glue::GlobalName { name: "DedicatedWorkerGlobalScope", class: DEDICATED_WORKER_GLOBAL_SCOPE, factory: false, exposure: b::Exposure::WORKER },
+    b::glue::GlobalName { name: "WorkerNavigator", class: WORKER_NAVIGATOR, factory: false, exposure: b::Exposure::WORKER },
+    b::glue::GlobalName { name: "WorkerLocation", class: WORKER_LOCATION, factory: false, exposure: b::Exposure::WORKER },
+    b::glue::GlobalName { name: "XMLHttpRequestEventTarget", class: XML_HTTP_REQUEST_EVENT_TARGET, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "XMLHttpRequestUpload", class: XML_HTTP_REQUEST_UPLOAD, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "XMLHttpRequest", class: XML_HTTP_REQUEST, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "ProgressEvent", class: PROGRESS_EVENT, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "FormData", class: FORM_DATA, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "FormDataEvent", class: FORM_DATA_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Clipboard", class: CLIPBOARD, factory: false, exposure: b::Exposure::WINDOW.in_secure_context() },
+    b::glue::GlobalName { name: "MediaQueryList", class: MEDIA_QUERY_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MediaQueryListEvent", class: MEDIA_QUERY_LIST_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "ScreenOrientation", class: SCREEN_ORIENTATION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PerformanceNavigationTiming", class: PERFORMANCE_NAVIGATION_TIMING, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "MouseEvent", class: MOUSE_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "WheelEvent", class: WHEEL_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "PointerEvent", class: POINTER_EVENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "DragEvent", class: DRAG_EVENT, factory: false, exposure: b::Exposure::WINDOW },
 ];
 
-/// Registers the hooks of lazy creation, keeps the built-in objects that
-/// interfaces use, creates the interfaces of the `[Global]` interface and
-/// its ancestors in `realm`, and defines the properties of the global
-/// object for all exposed interfaces in their order: the interface objects
-/// of those interfaces, lazy properties for the others, whose interface is
-/// created at the first read or the first object of the class (ADR 0028
-/// section 5, "Lazy interfaces notes").
-#[allow(clippy::too_many_lines)]
-pub fn create_interfaces<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<()> {
+/// Registers the hooks of lazy creation and creates the interfaces of
+/// `realm`: those of its `[Global]` interface and of the ancestors now, the
+/// others at their first use. The global object gets the properties of
+/// [`GLOBALS`] that a realm with the traits `traits` has (ADR 0028 section
+/// 5, "Lazy interfaces notes"; ADR 0057 section 3).
+pub fn create_interfaces<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, traits: b::RealmTraits) -> swb_js::VmResult<()> {
     rt.set_lazy_hooks(swb_js::LazyHooks { interface: create_interface::<H>, global: global_value::<H> });
-    b::glue::keep_builtins::<H>(rt, realm)?;
-    b::glue::expose_lazy(rt, realm, GLOBALS, 0)?; // CanvasRenderingContext2D
-    b::glue::expose_lazy(rt, realm, GLOBALS, 1)?; // CanvasGradient
-    b::glue::expose_lazy(rt, realm, GLOBALS, 2)?; // ImageData
-    b::glue::expose_lazy(rt, realm, GLOBALS, 3)?; // FontFace
-    b::glue::expose_lazy(rt, realm, GLOBALS, 4)?; // FontFaceSet
-    b::glue::expose_lazy(rt, realm, GLOBALS, 5)?; // Screen
-    b::glue::expose_lazy(rt, realm, GLOBALS, 6)?; // CSSStyleDeclaration
-    b::glue::expose_lazy(rt, realm, GLOBALS, 7)?; // MediaList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 8)?; // StyleSheet
-    b::glue::expose_lazy(rt, realm, GLOBALS, 9)?; // CSSStyleSheet
-    b::glue::expose_lazy(rt, realm, GLOBALS, 10)?; // StyleSheetList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 11)?; // CSSRuleList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 12)?; // CSSRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 13)?; // CSSStyleRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 14)?; // CSSImportRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 15)?; // CSSGroupingRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 16)?; // CSSConditionRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 17)?; // CSSMediaRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 18)?; // CSSSupportsRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 19)?; // CSSContainerRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 20)?; // CSSLayerBlockRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 21)?; // CSSLayerStatementRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 22)?; // CSSFontFaceRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 23)?; // CSSKeyframesRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 24)?; // CSSPropertyRule
-    b::glue::expose_lazy(rt, realm, GLOBALS, 25)?; // DOMParser
-    b::glue::expose_lazy(rt, realm, GLOBALS, 26)?; // Event
-    b::glue::expose_lazy(rt, realm, GLOBALS, 27)?; // CustomEvent
-    let interface = event_target::define::<H>(rt, realm)?;
-    b::glue::expose(rt, realm, "EventTarget", interface)?;
-    b::glue::expose_lazy(rt, realm, GLOBALS, 29)?; // AbortController
-    b::glue::expose_lazy(rt, realm, GLOBALS, 30)?; // AbortSignal
-    b::glue::expose_lazy(rt, realm, GLOBALS, 31)?; // Node
-    b::glue::expose_lazy(rt, realm, GLOBALS, 32)?; // Document
-    b::glue::expose_lazy(rt, realm, GLOBALS, 33)?; // DOMImplementation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 34)?; // DocumentType
-    b::glue::expose_lazy(rt, realm, GLOBALS, 35)?; // DocumentFragment
-    b::glue::expose_lazy(rt, realm, GLOBALS, 36)?; // ShadowRoot
-    b::glue::expose_lazy(rt, realm, GLOBALS, 37)?; // NodeList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 38)?; // HTMLCollection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 39)?; // Element
-    b::glue::expose_lazy(rt, realm, GLOBALS, 40)?; // NamedNodeMap
-    b::glue::expose_lazy(rt, realm, GLOBALS, 41)?; // Attr
-    b::glue::expose_lazy(rt, realm, GLOBALS, 42)?; // DOMTokenList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 43)?; // CharacterData
-    b::glue::expose_lazy(rt, realm, GLOBALS, 44)?; // Text
-    b::glue::expose_lazy(rt, realm, GLOBALS, 45)?; // CDATASection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 46)?; // ProcessingInstruction
-    b::glue::expose_lazy(rt, realm, GLOBALS, 47)?; // Comment
-    b::glue::expose_lazy(rt, realm, GLOBALS, 48)?; // MutationObserver
-    b::glue::expose_lazy(rt, realm, GLOBALS, 49)?; // MutationRecord
-    b::glue::expose_lazy(rt, realm, GLOBALS, 50)?; // NodeIterator
-    b::glue::expose_lazy(rt, realm, GLOBALS, 51)?; // TreeWalker
-    b::glue::expose_lazy(rt, realm, GLOBALS, 52)?; // NodeFilter
-    b::glue::expose_lazy(rt, realm, GLOBALS, 53)?; // AbstractRange
-    b::glue::expose_lazy(rt, realm, GLOBALS, 54)?; // StaticRange
-    b::glue::expose_lazy(rt, realm, GLOBALS, 55)?; // Range
-    b::glue::expose_lazy(rt, realm, GLOBALS, 56)?; // TextDecoder
-    b::glue::expose_lazy(rt, realm, GLOBALS, 57)?; // TextEncoder
-    b::glue::expose_lazy(rt, realm, GLOBALS, 58)?; // Headers
-    b::glue::expose_lazy(rt, realm, GLOBALS, 59)?; // Request
-    b::glue::expose_lazy(rt, realm, GLOBALS, 60)?; // Response
-    b::glue::expose_lazy(rt, realm, GLOBALS, 61)?; // Blob
-    b::glue::expose_lazy(rt, realm, GLOBALS, 62)?; // File
-    b::glue::expose_lazy(rt, realm, GLOBALS, 63)?; // FileReader
-    b::glue::expose_lazy(rt, realm, GLOBALS, 64)?; // DOMRectReadOnly
-    b::glue::expose_lazy(rt, realm, GLOBALS, 65)?; // DOMRect
-    b::glue::expose_lazy(rt, realm, GLOBALS, 66)?; // DOMRectList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 67)?; // DOMPointReadOnly
-    b::glue::expose_lazy(rt, realm, GLOBALS, 68)?; // DOMPoint
-    b::glue::expose_lazy(rt, realm, GLOBALS, 69)?; // DOMMatrixReadOnly
-    b::glue::expose_lazy(rt, realm, GLOBALS, 70)?; // DOMMatrix
-    b::glue::expose_lazy(rt, realm, GLOBALS, 71)?; // WebKitCSSMatrix
-    b::glue::expose_lazy(rt, realm, GLOBALS, 72)?; // Performance
-    let interface = window::define::<H>(rt, realm)?;
-    b::glue::expose(rt, realm, "Window", interface)?;
-    b::glue::expose_lazy(rt, realm, GLOBALS, 74)?; // HTMLAllCollection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 75)?; // HTMLDocument
-    b::glue::expose_lazy(rt, realm, GLOBALS, 76)?; // HTMLElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 77)?; // HTMLUnknownElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 78)?; // CustomElementRegistry
-    b::glue::expose_lazy(rt, realm, GLOBALS, 79)?; // DOMStringMap
-    b::glue::expose_lazy(rt, realm, GLOBALS, 80)?; // HTMLHtmlElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 81)?; // HTMLHeadElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 82)?; // HTMLTitleElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 83)?; // HTMLBaseElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 84)?; // HTMLLinkElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 85)?; // HTMLMetaElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 86)?; // HTMLStyleElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 87)?; // HTMLBodyElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 88)?; // HTMLHeadingElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 89)?; // HTMLParagraphElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 90)?; // HTMLHRElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 91)?; // HTMLPreElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 92)?; // HTMLQuoteElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 93)?; // HTMLOListElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 94)?; // HTMLUListElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 95)?; // HTMLMenuElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 96)?; // HTMLLIElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 97)?; // HTMLDListElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 98)?; // HTMLDivElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 99)?; // HTMLAnchorElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 100)?; // HTMLDataElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 101)?; // HTMLTimeElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 102)?; // HTMLSpanElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 103)?; // HTMLBRElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 104)?; // HTMLModElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 105)?; // HTMLPictureElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 106)?; // HTMLSourceElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 107)?; // Image
-    b::glue::expose_lazy(rt, realm, GLOBALS, 108)?; // HTMLImageElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 109)?; // HTMLIFrameElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 110)?; // HTMLEmbedElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 111)?; // HTMLObjectElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 112)?; // HTMLMediaElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 113)?; // TextTrackList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 114)?; // TextTrack
-    b::glue::expose_lazy(rt, realm, GLOBALS, 115)?; // TextTrackCueList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 116)?; // TextTrackCue
-    b::glue::expose_lazy(rt, realm, GLOBALS, 117)?; // VTTCue
-    b::glue::expose_lazy(rt, realm, GLOBALS, 118)?; // TrackEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 119)?; // HTMLVideoElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 120)?; // MediaError
-    b::glue::expose_lazy(rt, realm, GLOBALS, 121)?; // TimeRanges
-    b::glue::expose_lazy(rt, realm, GLOBALS, 122)?; // Audio
-    b::glue::expose_lazy(rt, realm, GLOBALS, 123)?; // HTMLAudioElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 124)?; // HTMLTrackElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 125)?; // HTMLMapElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 126)?; // HTMLAreaElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 127)?; // HTMLTableElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 128)?; // HTMLTableCaptionElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 129)?; // HTMLTableColElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 130)?; // HTMLTableSectionElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 131)?; // HTMLTableRowElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 132)?; // HTMLTableCellElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 133)?; // HTMLFormElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 134)?; // HTMLLabelElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 135)?; // HTMLInputElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 136)?; // HTMLButtonElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 137)?; // HTMLSelectElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 138)?; // HTMLDataListElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 139)?; // HTMLOptGroupElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 140)?; // Option
-    b::glue::expose_lazy(rt, realm, GLOBALS, 141)?; // HTMLOptionElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 142)?; // HTMLTextAreaElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 143)?; // HTMLOutputElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 144)?; // HTMLProgressElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 145)?; // HTMLMeterElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 146)?; // HTMLFieldSetElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 147)?; // ValidityState
-    b::glue::expose_lazy(rt, realm, GLOBALS, 148)?; // HTMLLegendElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 149)?; // HTMLSelectedContentElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 150)?; // HTMLDetailsElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 151)?; // HTMLDialogElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 152)?; // HTMLFormControlsCollection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 153)?; // RadioNodeList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 154)?; // HTMLOptionsCollection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 155)?; // HTMLSlotElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 156)?; // HTMLCanvasElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 157)?; // HTMLMarqueeElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 158)?; // HTMLFrameSetElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 159)?; // HTMLFrameElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 160)?; // HTMLDirectoryElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 161)?; // HTMLFontElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 162)?; // HTMLParamElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 163)?; // HTMLTemplateElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 164)?; // HTMLScriptElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 165)?; // ErrorEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 166)?; // PromiseRejectionEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 167)?; // PageTransitionEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 168)?; // Navigator
-    b::glue::expose_lazy(rt, realm, GLOBALS, 169)?; // UserActivation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 170)?; // PluginArray
-    b::glue::expose_lazy(rt, realm, GLOBALS, 171)?; // MimeTypeArray
-    b::glue::expose_lazy(rt, realm, GLOBALS, 172)?; // Plugin
-    b::glue::expose_lazy(rt, realm, GLOBALS, 173)?; // MimeType
-    b::glue::expose_lazy(rt, realm, GLOBALS, 174)?; // History
-    b::glue::expose_lazy(rt, realm, GLOBALS, 175)?; // Location
-    b::glue::expose_lazy(rt, realm, GLOBALS, 176)?; // PopStateEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 177)?; // Storage
-    b::glue::expose_lazy(rt, realm, GLOBALS, 178)?; // SubmitEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 179)?; // ToggleEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 180)?; // HashChangeEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 181)?; // MessagePort
-    b::glue::expose_lazy(rt, realm, GLOBALS, 182)?; // MessageEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 183)?; // MessageChannel
-    b::glue::expose_lazy(rt, realm, GLOBALS, 184)?; // StorageEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 185)?; // BeforeUnloadEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 186)?; // IntersectionObserver
-    b::glue::expose_lazy(rt, realm, GLOBALS, 187)?; // IntersectionObserverEntry
-    b::glue::expose_lazy(rt, realm, GLOBALS, 188)?; // MediaSource
-    b::glue::expose_lazy(rt, realm, GLOBALS, 189)?; // SourceBuffer
-    b::glue::expose_lazy(rt, realm, GLOBALS, 190)?; // SourceBufferList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 191)?; // PerformanceTiming
-    b::glue::expose_lazy(rt, realm, GLOBALS, 192)?; // PerformanceNavigation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 193)?; // NetworkInformation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 194)?; // PerformanceEntry
-    b::glue::expose_lazy(rt, realm, GLOBALS, 195)?; // PerformanceObserver
-    b::glue::expose_lazy(rt, realm, GLOBALS, 196)?; // PerformanceObserverEntryList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 197)?; // IdleDeadline
-    b::glue::expose_lazy(rt, realm, GLOBALS, 198)?; // ResizeObserver
-    b::glue::expose_lazy(rt, realm, GLOBALS, 199)?; // ResizeObserverEntry
-    b::glue::expose_lazy(rt, realm, GLOBALS, 200)?; // ResizeObserverSize
-    b::glue::expose_lazy(rt, realm, GLOBALS, 201)?; // PerformanceResourceTiming
-    b::glue::expose_lazy(rt, realm, GLOBALS, 202)?; // Selection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 203)?; // SVGElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 204)?; // SVGAnimatedString
-    b::glue::expose_lazy(rt, realm, GLOBALS, 205)?; // SVGGraphicsElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 206)?; // SVGGeometryElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 207)?; // SVGSVGElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 208)?; // SVGAnimationElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 209)?; // SVGAnimateElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 210)?; // SVGSetElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 211)?; // SVGAnimateMotionElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 212)?; // SVGAnimateTransformElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 213)?; // SVGRect
-    b::glue::expose_lazy(rt, realm, GLOBALS, 214)?; // SVGGElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 215)?; // SVGDefsElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 216)?; // SVGDescElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 217)?; // SVGMetadataElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 218)?; // SVGTitleElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 219)?; // SVGSymbolElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 220)?; // SVGUseElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 221)?; // SVGSwitchElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 222)?; // SVGStyleElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 223)?; // SVGPathElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 224)?; // SVGRectElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 225)?; // SVGCircleElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 226)?; // SVGEllipseElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 227)?; // SVGLineElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 228)?; // SVGPolylineElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 229)?; // SVGPolygonElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 230)?; // SVGTextContentElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 231)?; // SVGTextPositioningElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 232)?; // SVGTextElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 233)?; // SVGTSpanElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 234)?; // SVGTextPathElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 235)?; // SVGImageElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 236)?; // SVGForeignObjectElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 237)?; // SVGMarkerElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 238)?; // SVGGradientElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 239)?; // SVGLinearGradientElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 240)?; // SVGRadialGradientElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 241)?; // SVGStopElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 242)?; // SVGPatternElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 243)?; // SVGClipPathElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 244)?; // SVGMaskElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 245)?; // SVGScriptElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 246)?; // SVGAElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 247)?; // SVGViewElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 248)?; // TransitionEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 249)?; // DeviceMotionEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 250)?; // DeviceOrientationEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 251)?; // UIEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 252)?; // FocusEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 253)?; // InputEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 254)?; // KeyboardEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 255)?; // CompositionEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 256)?; // TextEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 257)?; // URL
-    b::glue::expose_lazy(rt, realm, GLOBALS, 258)?; // URLSearchParams
-    b::glue::expose_lazy(rt, realm, GLOBALS, 259)?; // PerformanceMark
-    b::glue::expose_lazy(rt, realm, GLOBALS, 260)?; // PerformanceMeasure
-    b::glue::expose_lazy(rt, realm, GLOBALS, 261)?; // AnimationEffect
-    b::glue::expose_lazy(rt, realm, GLOBALS, 262)?; // KeyframeEffect
-    b::glue::expose_lazy(rt, realm, GLOBALS, 263)?; // AnimationTimeline
-    b::glue::expose_lazy(rt, realm, GLOBALS, 264)?; // DocumentTimeline
-    b::glue::expose_lazy(rt, realm, GLOBALS, 265)?; // Animation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 266)?; // CSSAnimation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 267)?; // CSSTransition
-    b::glue::expose_lazy(rt, realm, GLOBALS, 268)?; // AnimationEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 269)?; // Crypto
-    b::glue::expose_lazy(rt, realm, GLOBALS, 270)?; // DOMException
-    b::glue::expose_lazy(rt, realm, GLOBALS, 271)?; // Worker
-    b::glue::expose_lazy(rt, realm, GLOBALS, 272)?; // XMLHttpRequestEventTarget
-    b::glue::expose_lazy(rt, realm, GLOBALS, 273)?; // XMLHttpRequestUpload
-    b::glue::expose_lazy(rt, realm, GLOBALS, 274)?; // XMLHttpRequest
-    b::glue::expose_lazy(rt, realm, GLOBALS, 275)?; // ProgressEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 276)?; // FormData
-    b::glue::expose_lazy(rt, realm, GLOBALS, 277)?; // FormDataEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 278)?; // Clipboard
-    b::glue::expose_lazy(rt, realm, GLOBALS, 279)?; // MediaQueryList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 280)?; // MediaQueryListEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 281)?; // ScreenOrientation
-    b::glue::expose_lazy(rt, realm, GLOBALS, 282)?; // PerformanceNavigationTiming
-    b::glue::expose_lazy(rt, realm, GLOBALS, 283)?; // MouseEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 284)?; // WheelEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 285)?; // PointerEvent
-    b::glue::expose_lazy(rt, realm, GLOBALS, 286)?; // DragEvent
-    // Web IDL §3.7.3: the prototypes of a [Global] interface and of its
-    // ancestors are immutable prototype objects.
-    b::glue::immutable_prototypes(rt, realm, &[WINDOW, EVENT_TARGET])?;
-    Ok(())
+    let chain: &[swb_js::ClassId] = match traits.global {
+        b::GlobalKind::Window => &[WINDOW, EVENT_TARGET],
+        b::GlobalKind::DedicatedWorker => &[DEDICATED_WORKER_GLOBAL_SCOPE, WORKER_GLOBAL_SCOPE, EVENT_TARGET],
+    };
+    b::glue::create_globals::<H>(rt, realm, traits, GLOBALS, chain)
 }
 
 /// Makes the global object of `realm` an instance of `Window` with `data`
 /// (after [`create_interfaces`]); it is an immutable prototype object
 /// (Web IDL §3.8.1).
-pub fn init_global<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {
-    rt.init_global(realm, WINDOW, data)?;
-    let global = rt.global(realm)?;
-    rt.set_immutable_prototype(global)
+pub fn init_window<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {
+    b::glue::init_global(rt, realm, WINDOW, data)
+}
+
+/// Makes the global object of `realm` an instance of `DedicatedWorkerGlobalScope` with `data`
+/// (after [`create_interfaces`]); it is an immutable prototype object
+/// (Web IDL §3.8.1).
+pub fn init_dedicated_worker_global_scope<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {
+    b::glue::init_global(rt, realm, DEDICATED_WORKER_GLOBAL_SCOPE, data)
 }
 
 /// Creates the interface of `class` in `realm` with its members, after the
@@ -2052,6 +1786,10 @@ pub fn create_interface<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, class
         CRYPTO => crypto::define::<H>(rt, realm)?,
         DOM_EXCEPTION => dom_exception::define::<H>(rt, realm)?,
         WORKER => worker::define::<H>(rt, realm)?,
+        WORKER_GLOBAL_SCOPE => worker_global_scope::define::<H>(rt, realm)?,
+        DEDICATED_WORKER_GLOBAL_SCOPE => dedicated_worker_global_scope::define::<H>(rt, realm)?,
+        WORKER_NAVIGATOR => worker_navigator::define::<H>(rt, realm)?,
+        WORKER_LOCATION => worker_location::define::<H>(rt, realm)?,
         XML_HTTP_REQUEST_EVENT_TARGET => xml_http_request_event_target::define::<H>(rt, realm)?,
         XML_HTTP_REQUEST_UPLOAD => xml_http_request_upload::define::<H>(rt, realm)?,
         XML_HTTP_REQUEST => xml_http_request::define::<H>(rt, realm)?,

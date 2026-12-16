@@ -1,0 +1,103 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "worker-global-own-properties",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n// Runs the worker of the script `url`; resolves with the data of its first `count` messages (or what came within `ms`), and the error events of the Worker object.\nconst run = async (url, count = 1, ms = 1500) => {\n  const w = new Worker(url, {name: 'wname'});\n  const data = [], errors = [];\n  let done;\n  const all = new Promise((r) => { done = r; });\n  w.onmessage = (e) => { data.push(e.data); if (data.length === count) done(); };\n  w.onerror = (e) => { e.preventDefault(); errors.push([e.constructor.name, e.message, (e.filename || '').split('/').pop(), e.lineno, e.colno]); };\n  await Promise.race([all, sleep(ms)]);\n  return {w, data, errors};\n};\n</script></body>",
+   "resources": {
+    "w.js": {
+     "text": "// What a descriptor says: `get`/`set` or `value`, then the flags that are true.\nconst flags = (o, k) => {\n  const d = Object.getOwnPropertyDescriptor(o, k);\n  const kind = 'value' in d ? (typeof d.value === 'function' ? 'function ' + d.value.length : typeof d.value) : (d.get ? 'get' : '') + (d.set ? ' set' : '');\n  return kind.trim() + ' ' + (d.writable ? 'w' : '') + (d.enumerable ? 'e' : '') + (d.configurable ? 'c' : '');\n};\nconst tryIt = (f) => { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e.name + ': ' + e.message).replace(/:[0-9]{4,5}\\//g, ':PORT/').replace(/:[0-9]{4,5}'/g, \":PORT'\").replace(/case-[0-9]+/g, 'case'); } };\n// The own properties of the global in their order, with their flags.\npostMessage(Object.getOwnPropertyNames(self).map((k) => [k, flags(self, k)]));\n",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const {w, data} = await run('w.js'); w.terminate(); return data[0]; })()"
+    }
+   ]
+  },
+  {
+   "name": "worker-interface-members",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n// Runs the worker of the script `url`; resolves with the data of its first `count` messages (or what came within `ms`), and the error events of the Worker object.\nconst run = async (url, count = 1, ms = 1500) => {\n  const w = new Worker(url, {name: 'wname'});\n  const data = [], errors = [];\n  let done;\n  const all = new Promise((r) => { done = r; });\n  w.onmessage = (e) => { data.push(e.data); if (data.length === count) done(); };\n  w.onerror = (e) => { e.preventDefault(); errors.push([e.constructor.name, e.message, (e.filename || '').split('/').pop(), e.lineno, e.colno]); };\n  await Promise.race([all, sleep(ms)]);\n  return {w, data, errors};\n};\n</script></body>",
+   "resources": {
+    "w.js": {
+     "text": "// What a descriptor says: `get`/`set` or `value`, then the flags that are true.\nconst flags = (o, k) => {\n  const d = Object.getOwnPropertyDescriptor(o, k);\n  const kind = 'value' in d ? (typeof d.value === 'function' ? 'function ' + d.value.length : typeof d.value) : (d.get ? 'get' : '') + (d.set ? ' set' : '');\n  return kind.trim() + ' ' + (d.writable ? 'w' : '') + (d.enumerable ? 'e' : '') + (d.configurable ? 'c' : '');\n};\nconst tryIt = (f) => { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e.name + ': ' + e.message).replace(/:[0-9]{4,5}\\//g, ':PORT/').replace(/:[0-9]{4,5}'/g, \":PORT'\").replace(/case-[0-9]+/g, 'case'); } };\n// For each interface object of the global: the own names of the object and of its prototype, in their order.\nconst out = {};\nfor (const k of Object.getOwnPropertyNames(self)) {\n  const C = self[k];\n  if (!/^[A-Z]/.test(k) || typeof C !== 'function') continue;\n  out[k] = [Object.getOwnPropertyNames(C), C.prototype ? Object.getOwnPropertyNames(C.prototype) : null, C.name, C.length, Object.getPrototypeOf(C).name || ''];\n}\npostMessage(out);\n",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const {w, data} = await run('w.js'); w.terminate(); return data[0]; })()"
+    }
+   ]
+  },
+  {
+   "name": "worker-global-prototypes",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n// Runs the worker of the script `url`; resolves with the data of its first `count` messages (or what came within `ms`), and the error events of the Worker object.\nconst run = async (url, count = 1, ms = 1500) => {\n  const w = new Worker(url, {name: 'wname'});\n  const data = [], errors = [];\n  let done;\n  const all = new Promise((r) => { done = r; });\n  w.onmessage = (e) => { data.push(e.data); if (data.length === count) done(); };\n  w.onerror = (e) => { e.preventDefault(); errors.push([e.constructor.name, e.message, (e.filename || '').split('/').pop(), e.lineno, e.colno]); };\n  await Promise.race([all, sleep(ms)]);\n  return {w, data, errors};\n};\n</script></body>",
+   "resources": {
+    "w.js": {
+     "text": "// What a descriptor says: `get`/`set` or `value`, then the flags that are true.\nconst flags = (o, k) => {\n  const d = Object.getOwnPropertyDescriptor(o, k);\n  const kind = 'value' in d ? (typeof d.value === 'function' ? 'function ' + d.value.length : typeof d.value) : (d.get ? 'get' : '') + (d.set ? ' set' : '');\n  return kind.trim() + ' ' + (d.writable ? 'w' : '') + (d.enumerable ? 'e' : '') + (d.configurable ? 'c' : '');\n};\nconst tryIt = (f) => { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e.name + ': ' + e.message).replace(/:[0-9]{4,5}\\//g, ':PORT/').replace(/:[0-9]{4,5}'/g, \":PORT'\").replace(/case-[0-9]+/g, 'case'); } };\nconst out = {};\nfor (const C of [WorkerGlobalScope, DedicatedWorkerGlobalScope, WorkerLocation, WorkerNavigator])\n  out[C.name] = Object.getOwnPropertyNames(C.prototype).map((k) => [k, flags(C.prototype, k)]);\npostMessage(out);\n",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const {w, data} = await run('w.js'); w.terminate(); return data[0]; })()"
+    }
+   ]
+  },
+  {
+   "name": "worker-global-behaviour",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n// Runs the worker of the script `url`; resolves with the data of its first `count` messages (or what came within `ms`), and the error events of the Worker object.\nconst run = async (url, count = 1, ms = 1500) => {\n  const w = new Worker(url, {name: 'wname'});\n  const data = [], errors = [];\n  let done;\n  const all = new Promise((r) => { done = r; });\n  w.onmessage = (e) => { data.push(e.data); if (data.length === count) done(); };\n  w.onerror = (e) => { e.preventDefault(); errors.push([e.constructor.name, e.message, (e.filename || '').split('/').pop(), e.lineno, e.colno]); };\n  await Promise.race([all, sleep(ms)]);\n  return {w, data, errors};\n};\n</script></body>",
+   "resources": {
+    "w.js": {
+     "text": "// What a descriptor says: `get`/`set` or `value`, then the flags that are true.\nconst flags = (o, k) => {\n  const d = Object.getOwnPropertyDescriptor(o, k);\n  const kind = 'value' in d ? (typeof d.value === 'function' ? 'function ' + d.value.length : typeof d.value) : (d.get ? 'get' : '') + (d.set ? ' set' : '');\n  return kind.trim() + ' ' + (d.writable ? 'w' : '') + (d.enumerable ? 'e' : '') + (d.configurable ? 'c' : '');\n};\nconst tryIt = (f) => { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return (e.name + ': ' + e.message).replace(/:[0-9]{4,5}\\//g, ':PORT/').replace(/:[0-9]{4,5}'/g, \":PORT'\").replace(/case-[0-9]+/g, 'case'); } };\nconst out = {};\nout.tag = [self, location, navigator, performance, crypto].map((o) => Object.prototype.toString.call(o));\nout.sameObject = [self.self === self, self.location === location, self.navigator === navigator, self.performance === performance, self.crypto === crypto, globalThis === this, (function () { return this; })() === self];\nout.values = {name, origin: origin.replace(/[0-9]+$/, 'PORT'), onmessage, onmessageerror, onerror: self.onerror, onlanguagechange: self.onlanguagechange, onrejectionhandled: self.onrejectionhandled, onunhandledrejection: self.onunhandledrejection};\nout.location = ['href', 'origin', 'protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash'].map((k) => [k, location[k].replace(/:[0-9]{4,5}/g, ':PORT').replace(/^[0-9]{4,5}$/, 'PORT').replace(/case-[0-9]+/, 'case')]);\nout.locationText = String(location) === location.href;\nout.locationKeys = Object.keys(location);\nout.locationOwn = Object.getOwnPropertyNames(location);\nout.setLocation = [tryIt(() => { location = 'x.js'; }), typeof location, tryIt(() => { 'use strict'; location.href = 'x'; }), location.href.split('/').pop()];\nout.setHrefStrict = tryIt(() => { 'use strict'; location.href = 'x'; });\nout.construct = [WorkerGlobalScope, DedicatedWorkerGlobalScope, WorkerLocation, WorkerNavigator].map((C) => [tryIt(() => new C()), tryIt(() => C())]);\nout.setPrototype = [tryIt(() => Object.setPrototypeOf(self, {})), tryIt(() => Object.setPrototypeOf(self, Object.getPrototypeOf(self)) === self), tryIt(() => Object.setPrototypeOf(WorkerGlobalScope.prototype, {})), tryIt(() => Object.setPrototypeOf(DedicatedWorkerGlobalScope.prototype, {})), tryIt(() => Object.setPrototypeOf(EventTarget.prototype, {}))];\nout.brand = [tryIt(() => postMessage.call({}, 1)), tryIt(() => setTimeout.call({}, () => {}, 0)), tryIt(() => Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, 'location').get.call({})), tryIt(() => typeof Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, 'location').get.call(undefined)), tryIt(() => Object.getOwnPropertyDescriptor(WorkerLocation.prototype, 'href').get.call({})), tryIt(() => Object.getOwnPropertyDescriptor(WorkerNavigator.prototype, 'language').get.call({})), tryIt(() => WorkerGlobalScope.prototype.self)];\nout.handlers = [(onmessage = 5, onmessage), (onmessage = {}, typeof onmessage), (onmessage = null, onmessage), (self.onerror = 'x', self.onerror)];\nout.postMessage = [tryIt(() => postMessage()), tryIt(() => postMessage(() => {})), tryIt(() => postMessage(Symbol('s'))), tryIt(() => postMessage(self)), tryIt(() => postMessage(location)), tryIt(() => postMessage(navigator)), tryIt(() => postMessage(1, [{}])), tryIt(() => postMessage(1, 'x')), tryIt(() => postMessage(1, 5)), tryIt(() => { const b = new ArrayBuffer(4); postMessage(1, [b, b]); })];\nout.detach = tryIt(() => { const b = new ArrayBuffer(4); postMessage('detach', [b]); return b.byteLength; });\nout.detachOptions = tryIt(() => { const b = new ArrayBuffer(4); postMessage('detach', {transfer: [b]}); return b.byteLength; });\nout.importScripts = [tryIt(() => importScripts()), tryIt(() => importScripts('http://[bad')), tryIt(() => importScripts('missing.js')), tryIt(() => importScripts('http://127.0.0.1:1/x.js')), tryIt(() => importScripts('ok.js', 'http://[bad')), typeof self.okLoaded, tryIt(() => importScripts(Symbol()))];\nout.fetch = [tryIt(() => fetch('http://[bad') instanceof Promise), tryIt(() => fetch() instanceof Promise)];\nout.url = [tryIt(() => new URL('a', location).pathname.replace(/case-[0-9]+/, 'case')), tryIt(() => new Request('a').url.split('/').pop()), tryIt(() => typeof URL.createObjectURL)];\nout.responseXML = ['responseXML' in XMLHttpRequest.prototype, 'timing' in performance, 'navigation' in performance];\nout.events = [tryIt(() => { let n = 0; self.addEventListener('x', function (e) { n += (this === self) + (e.target === self) + (e.currentTarget === self); }); dispatchEvent(new Event('x')); return n; }), typeof self.event, tryIt(() => { let p; addEventListener('y', (e) => { p = e.composedPath().length; }); dispatchEvent(new Event('y')); return p; })];\nout.clone = tryIt(() => structuredClone({a: [1]}).a[0]);\nout.base64 = [btoa('abc'), atob('YWJj'), tryIt(() => atob('*'))];\nout.random = crypto.getRandomValues(new Uint8Array(4)).length;\nout.entries = performance.getEntries().map((e) => e.entryType).filter((t) => t !== 'resource');\nout.performance = [Object.keys(performance.toJSON()), PerformanceObserver.supportedEntryTypes, tryIt(() => new PerformanceObserver(() => {}).observe({type: 'navigation', buffered: true}))];\nout.matrix = [tryIt(() => new DOMMatrix('scale(2)')), tryIt(() => String(new DOMMatrix())), tryIt(() => String(new DOMMatrix([1, 2, 3, 4, 5, 6]).b)), tryIt(() => new DOMMatrixReadOnly('scale(2)')), tryIt(() => new DOMMatrix('')), tryIt(() => DOMMatrix.fromMatrix({a: 2}).a), 'WebKitCSSMatrix' in self];\nout.messageEvent = [tryIt(() => new MessageEvent('m', {source: self}).source === self), tryIt(() => new MessageEvent('m', {source: performance}))];\nout.mark = performance.mark('m').entryType;\nout.setStrict = ['self', 'location', 'navigator', 'performance', 'crypto', 'origin', 'name'].map((k) => { const before = self[k]; const result = tryIt(() => { 'use strict'; self[k] = 7; }); return [k, result, self[k] === 7, Object.getOwnPropertyNames(self).includes(k), self[k] === before]; });\npostMessage(['out', out]);\n",
+     "content_type": "text/javascript"
+    },
+    "ok.js": {
+     "text": "self.okLoaded = true;",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const {w, data, errors} = await run('w.js', 3); w.terminate(); return data.length > 2 ? data[2] : {data, errors}; })()"
+    }
+   ]
+  },
+  {
+   "name": "worker-global-errors",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n// Runs the worker of the script `url`; resolves with the data of its first `count` messages (or what came within `ms`), and the error events of the Worker object.\nconst run = async (url, count = 1, ms = 1500) => {\n  const w = new Worker(url, {name: 'wname'});\n  const data = [], errors = [];\n  let done;\n  const all = new Promise((r) => { done = r; });\n  w.onmessage = (e) => { data.push(e.data); if (data.length === count) done(); };\n  w.onerror = (e) => { e.preventDefault(); errors.push([e.constructor.name, e.message, (e.filename || '').split('/').pop(), e.lineno, e.colno]); };\n  await Promise.race([all, sleep(ms)]);\n  return {w, data, errors};\n};\n</script></body>",
+   "resources": {
+    "w.js": {
+     "text": "const log = [];\nconst tail = (s) => (s ? s.split('/').pop() || s : 'empty');\nself.onerror = function (...args) {\n  log.push(['onerror', this === self, args.length, args[0], tail(args[1]), args[2], args[3], args[4] && args[4].message]);\n  return String(args[0]).includes('canceled');\n};\nself.addEventListener('error', (e) => log.push(['listener', e.constructor.name, e.message, tail(e.filename), e.lineno, e.colno, String(e.error), e.bubbles, e.cancelable, e.target === self, e.isTrusted, e.defaultPrevented]));\nself.addEventListener('unhandledrejection', (e) => { log.push(['unhandledrejection', e.constructor.name, String(e.reason), e.promise instanceof Promise, e.bubbles, e.cancelable, e.target === self]); });\nself.onunhandledrejection = (e) => { log.push(['onunhandledrejection', String(e.reason)]); };\nself.onrejectionhandled = (e) => { log.push(['onrejectionhandled', String(e.reason)]); };\nsetTimeout(() => { throw new Error('one'); }, 10);\nsetTimeout(() => { throw new Error('two canceled'); }, 20);\nsetTimeout(() => { throw 'a string'; }, 30);\nsetTimeout(() => { reportError(new TypeError('reported')); }, 40);\nlet late;\nsetTimeout(() => { late = Promise.reject(new Error('rejected')); }, 50);\nsetTimeout(() => { late.catch(() => {}); }, 80);\nsetTimeout(() => { queueMicrotask(() => { throw new RangeError('microtask'); }); }, 100);\nsetTimeout(() => { self.onerror = () => { throw new Error('inner'); }; throw new Error('outer'); }, 120);\nsetTimeout('throw new Error(\"code\")', 140);\nsetTimeout(() => postMessage(log), 200);\n",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const {w, data, errors} = await run('w.js'); w.terminate(); return {log: data[0], errors}; })()"
+    }
+   ]
+  },
+  {
+   "name": "worker-close-order",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n// Runs the worker of the script `url`; resolves with the data of its first `count` messages (or what came within `ms`), and the error events of the Worker object.\nconst run = async (url, count = 1, ms = 1500) => {\n  const w = new Worker(url, {name: 'wname'});\n  const data = [], errors = [];\n  let done;\n  const all = new Promise((r) => { done = r; });\n  w.onmessage = (e) => { data.push(e.data); if (data.length === count) done(); };\n  w.onerror = (e) => { e.preventDefault(); errors.push([e.constructor.name, e.message, (e.filename || '').split('/').pop(), e.lineno, e.colno]); };\n  await Promise.race([all, sleep(ms)]);\n  return {w, data, errors};\n};\n</script></body>",
+   "resources": {
+    "w.js": {
+     "text": "postMessage('start');\nonmessage = (e) => postMessage('message ' + e.data);\nsetTimeout(() => postMessage('timer 0'), 0);\nPromise.resolve().then(() => { postMessage('microtask'); return 0; }).then(() => postMessage('microtask 2'));\nclose();\nsetTimeout(() => postMessage('timer after close'), 0);\nPromise.reject(new Error('rejected after close'));\nqueueMicrotask(() => { postMessage('thrown next'); throw new Error('microtask after close'); });\npostMessage('after close');\nthrow new Error('thrown after close');\n",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const {w, data, errors} = await run('w.js', 99, 400); return {data, errors}; })()"
+    }
+   ]
+  }
+ ]
+}

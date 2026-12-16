@@ -779,6 +779,7 @@ fn op_set_matrix_value<H: DOMMatrixImpl>(rt: &mut swb_js::Runtime, call: &swb_js
 /// Creates the interface object and the prototype of `DOMMatrix` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: DOMMatrixImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
+    let traits = b::glue::realm_traits::<H>(rt, realm)?;
     let interface = rt.begin_interface(realm, super::DOM_MATRIX)?;
     let target = interface.prototype;
     let _ = target;
@@ -819,6 +820,8 @@ pub fn define<H: DOMMatrixImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js:
     rt.define_method(realm, target, "skewYSelf", 0, op_skew_y_self::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "translateSelf", 0, op_translate_self::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
-    rt.define_method(realm, target, "setMatrixValue", 1, op_set_matrix_value::<H>, swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::WINDOW) {
+        rt.define_method(realm, target, "setMatrixValue", 1, op_set_matrix_value::<H>, swb_js::Attributes::MEMBER)?;
+    }
     Ok(interface)
 }

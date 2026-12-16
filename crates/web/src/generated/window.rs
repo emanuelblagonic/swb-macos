@@ -156,9 +156,6 @@ pub trait WindowImpl: b::Host {
     /// `CSSStyleDeclaration getComputedStyle(any elt, optional DOMString? pseudoElt)`.
     fn get_computed_style(cx: &mut b::Cx<'_>, this: b::Platform, elt: swb_js::Value, pseudo_elt: Option<Option<String>>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
-    /// `Promise<Response> fetch(any input, optional RequestInit init)`.
-    fn fetch(cx: &mut b::Cx<'_>, this: b::Platform, input: swb_js::Value, init: super::types::RequestInit) -> b::Result<swb_js::Gc<swb_js::Object>>;
-
     /// `undefined postMessage(any message, USVString targetOrigin, optional sequence<object> transfer)`.
     fn post_message_1(cx: &mut b::Cx<'_>, this: b::Platform, message: swb_js::Value, target_origin: String, transfer: Vec<swb_js::Gc<swb_js::Object>>) -> b::Result<()>;
 
@@ -215,6 +212,9 @@ pub trait WindowImpl: b::Host {
 
     /// `any structuredClone(any value, optional StructuredSerializeOptions options)`.
     fn structured_clone(cx: &mut b::Cx<'_>, this: b::Platform, value: swb_js::Value, options: super::types::StructuredSerializeOptions) -> b::Result<swb_js::Value>;
+
+    /// `Promise<Response> fetch(any input, optional RequestInit init)`.
+    fn fetch(cx: &mut b::Cx<'_>, this: b::Platform, input: swb_js::Value, init: super::types::RequestInit) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `unsigned long requestAnimationFrame(FrameRequestCallback callback)`.
     fn request_animation_frame(cx: &mut b::Cx<'_>, this: b::Platform, callback: super::types::FrameRequestCallback) -> b::Result<u32>;
@@ -2654,19 +2654,6 @@ fn op_get_computed_style<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js:
     })
 }
 
-fn op_fetch<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
-    b::glue::run_promise(rt, call, b::Context::Operation("Window", "fetch"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::WINDOW)?;
-        b::glue::require_arguments(call, 1)?;
-        let v = rt.arg(call, 0);
-        let a0 = b::Result::Ok(v).map_err(|e| e.argument(0))?;
-        let v = rt.arg(call, 1);
-        let a1 = if v.is_undefined() { super::types::RequestInit::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::RequestInit::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
-        let result = <H as WindowImpl>::fetch(&mut b::Cx::new(rt, call, super::WINDOW), this, a0, a1)?;
-        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
-    })
-}
-
 fn op_post_message<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Window", "postMessage"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform_cross_origin(rt, call, super::WINDOW)?;
@@ -2908,6 +2895,19 @@ fn op_structured_clone<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::N
         let a1 = if v.is_undefined() { super::types::StructuredSerializeOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::StructuredSerializeOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
         let result = <H as WindowImpl>::structured_clone(&mut b::Cx::new(rt, call, super::WINDOW), this, a0, a1)?;
         Ok(swb_js::VmResult::Ok(result)?)
+    })
+}
+
+fn op_fetch<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run_promise(rt, call, b::Context::Operation("Window", "fetch"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::WINDOW)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::Result::Ok(v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { super::types::RequestInit::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::RequestInit::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
+        let result = <H as WindowImpl>::fetch(&mut b::Cx::new(rt, call, super::WINDOW), this, a0, a1)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
     })
 }
 

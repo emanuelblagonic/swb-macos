@@ -14,8 +14,7 @@
 // is `object toJSON()`: the generator has no default toJSON, and the binding
 // builds the object with the four attributes and the members of the
 // subinterface. `supportedEntryTypes` is a `static readonly attribute`
-// (`[SameObject]` is done by the binding). The interfaces are `Exposed=Window`
-// (swb has no workers).
+// (`[SameObject]` is done by the binding).
 
 partial interface Performance {
   PerformanceEntryList getEntries();
@@ -25,7 +24,7 @@ partial interface Performance {
 
 typedef sequence<PerformanceEntry> PerformanceEntryList;
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface PerformanceEntry {
   readonly attribute DOMString name;
   readonly attribute DOMString entryType;
@@ -38,7 +37,7 @@ callback PerformanceObserverCallback = undefined (PerformanceObserverEntryList e
                                                  PerformanceObserver observer,
                                                  optional PerformanceObserverCallbackOptions options = {});
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface PerformanceObserver {
   constructor(PerformanceObserverCallback callback);
   undefined observe(optional PerformanceObserverInit options = {});
@@ -57,7 +56,7 @@ dictionary PerformanceObserverInit {
   boolean buffered;
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface PerformanceObserverEntryList {
   PerformanceEntryList getEntries();
   PerformanceEntryList getEntriesByType(DOMString type);

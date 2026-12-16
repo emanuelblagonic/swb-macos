@@ -331,10 +331,13 @@ fn navigation_entry(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
     Ok(object)
 }
 
-/// The buffer of the document: the navigation entry first.
+/// The buffer of the document: the navigation entry first (a worker has
+/// none).
 pub(crate) fn buffer(cx: &mut Cx<'_>) -> b::Result<Vec<Gc<Object>>> {
-    let nav = navigation_entry(cx)?;
-    let mut all = vec![nav];
+    let mut all = Vec::new();
+    if !crate::worker_global::is_worker(cx.rt) {
+        all.push(navigation_entry(cx)?);
+    }
     all.extend(state(cx.rt)?.doc.perf.entries.iter().copied());
     Ok(all)
 }
@@ -384,6 +387,12 @@ impl g::performance::PerformanceImpl for WebState {
 
     fn to_json(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         let origin = <Self as g::performance::PerformanceImpl>::time_origin(cx, this)?;
+        if crate::worker_global::is_worker(cx.rt) {
+            let realm = cx.realm();
+            let object = cx.rt.new_plain_object(realm)?;
+            b::to_js::dictionary_member(cx.rt, object, "timeOrigin", Value::number(origin))?;
+            return Ok(object);
+        }
         let timing = <Self as g::performance::PerformanceImpl>::timing(cx, this)?;
         let navigation = <Self as g::performance::PerformanceImpl>::navigation(cx, this)?;
         let realm = cx.realm();

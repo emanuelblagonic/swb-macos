@@ -109,7 +109,7 @@ pub enum Member {
     /// A constructor operation (`constructor(...)`).
     Constructor(Operation),
     /// `stringifier;`.
-    Stringifier(Place),
+    Stringifier(ExtAttrs, Place),
     /// `iterable<V>` or `iterable<K, V>`.
     Iterable(Iterable),
 }

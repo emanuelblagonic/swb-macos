@@ -173,12 +173,21 @@ fn matrix_from_init(init: &DOMMatrixInit) -> b::Result<Matrix> {
     })
 }
 
-/// The matrix of the constructor argument.
+/// The matrix of the constructor argument. Text is for a window only
+/// (Geometry Interfaces §6.1: the parse needs CSS).
 fn matrix_from_constructor(
+    cx: &Cx<'_>,
     init: Option<DomStringOrUnrestrictedDoubleSequence>,
 ) -> b::Result<Matrix> {
     match init {
         None => Ok(Matrix::identity()),
+        Some(DomStringOrUnrestrictedDoubleSequence::DomString(_))
+            if crate::worker_global::is_worker(cx.rt) =>
+        {
+            Err(Exception::type_error(
+                "DOMMatrix can't be constructed with strings on workers.",
+            ))
+        }
         Some(DomStringOrUnrestrictedDoubleSequence::DomString(text)) => matrix_from_text(&text),
         Some(DomStringOrUnrestrictedDoubleSequence::UnrestrictedDoubleSequence(values)) => {
             Matrix::from_values(&values).ok_or_else(|| {
@@ -336,7 +345,7 @@ impl g::dom_matrix_read_only::DOMMatrixReadOnlyImpl for WebState {
         cx: &mut Cx<'_>,
         init: Option<DomStringOrUnrestrictedDoubleSequence>,
     ) -> b::Result<Gc<Object>> {
-        let matrix = matrix_from_constructor(init)?;
+        let matrix = matrix_from_constructor(cx, init)?;
         let data = cx.rt.alloc_host_data(MatrixData(matrix))?;
         Ok(cx.new_instance::<WebState>(data)?)
     }
@@ -583,7 +592,7 @@ impl g::dom_matrix::DOMMatrixImpl for WebState {
         cx: &mut Cx<'_>,
         init: Option<DomStringOrUnrestrictedDoubleSequence>,
     ) -> b::Result<Gc<Object>> {
-        let matrix = matrix_from_constructor(init)?;
+        let matrix = matrix_from_constructor(cx, init)?;
         let data = cx.rt.alloc_host_data(MatrixData(matrix))?;
         Ok(cx.new_instance::<WebState>(data)?)
     }

@@ -703,8 +703,9 @@ fn runtime(stress: bool) -> Runtime {
     let mut rt = Runtime::new(config).unwrap();
     generated::define_classes::<TestHost>(&mut rt).unwrap();
     rt.set_host_data(TestHost::default());
-    generated::create_interfaces::<TestHost>(&mut rt, 0).unwrap();
-    generated::init_global::<TestHost>(&mut rt, 0, HostData::Word(7)).unwrap();
+    generated::create_interfaces::<TestHost>(&mut rt, 0, swb_web::bindings::RealmTraits::WINDOW)
+        .unwrap();
+    generated::init_window::<TestHost>(&mut rt, 0, HostData::Word(7)).unwrap();
     let functions: [(&str, u32, swb_js::NativeFn); 5] = [
         ("makeElement", 1, make_element),
         ("makeNode", 0, make_node),

@@ -10,7 +10,10 @@
 //! measured the same: the 7th timer of a chain of `setTimeout(f, 0)` is the
 //! first that waits 4 ms). Chromium keeps the nesting level of a timer task
 //! in its microtasks, so a timer scheduled from a promise reaction of a
-//! timer callback nests too (measured); HTML would reset it.
+//! timer callback nests too (measured); HTML would reset it. Chromium does
+//! not clamp the timers of a worker (measured, case
+//! `worker-timers-and-microtasks` of `tools/probes/workers-hls.json`), and
+//! neither does swb.
 //!
 //! An interval keeps the grid of its first due time: its next run is due at
 //! the first beat of the grid after the start of its task, so a slow
@@ -21,7 +24,8 @@
 //! 120, 140, 160).
 //!
 //! A string handler is compiled and run as a classic script named after
-//! the document's URL when the timer fires. Its exceptions, and those of a
+//! the document's URL when the timer fires (in a worker it has no name:
+//! measured, case `worker-global-errors`). Its exceptions, and those of a
 //! function handler, are reported (an `error` event at the window).
 //!
 //! Limits: at most [`MAX_TIMER_UNITS`] timers and extra arguments and
@@ -200,7 +204,8 @@ fn initialize(
     let event_loop = &mut state.event_loop;
     let nesting = event_loop.nesting;
     let mut ms = f64::from(timeout.max(0));
-    if nesting > NESTING_THRESHOLD && ms < NESTED_MINIMUM_MS {
+    let clamped = nesting > NESTING_THRESHOLD && state.worker.is_none();
+    if clamped && ms < NESTED_MINIMUM_MS {
         ms = NESTED_MINIMUM_MS;
     }
     let due = match previous {
@@ -277,7 +282,11 @@ pub(crate) fn run_timer(rt: &mut Runtime, id: i32, handle: u64) -> Result<(), Sc
         .map_err(crate::runtime::task_error)?
         .event_loop
         .nesting = nesting;
-    let url = crate::scripts::document_url(rt);
+    let url = if crate::worker_global::is_worker(rt) {
+        String::new()
+    } else {
+        crate::scripts::document_url(rt)
+    };
     let result = match &handler {
         Handler::Function(f) => {
             let window = crate::state::window_proxy(rt).map_err(crate::runtime::task_error)?;

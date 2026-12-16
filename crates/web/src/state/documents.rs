@@ -439,9 +439,24 @@ pub(crate) fn add_document(
         }
         None => rt.new_window_proxy(frame, Some(global))?,
     };
+    state_mut(rt)?.window_proxies.insert(frame, proxy);
+    let key = add_record(rt, realm, frame, clock)?;
+    rt.set_global_this(realm, proxy)?;
+    Ok(key)
+}
+
+/// Registers the realm 0 of a worker's runtime: the record of its empty
+/// document. The global object stays the global this value of the realm (a
+/// worker has no `WindowProxy`).
+pub(crate) fn add_worker(rt: &mut Runtime, clock: DocumentClock) -> VmResult<()> {
+    add_record(rt, 0, 0, clock).map(drop)
+}
+
+/// The record of a new document of the realm `realm`, which has the host
+/// flag of a runtime with several documents if it is not the only one.
+fn add_record(rt: &mut Runtime, realm: u32, frame: u32, clock: DocumentClock) -> VmResult<DocKey> {
     let signal = rt.host_signal_cell();
     let state = state_mut(rt)?;
-    state.window_proxies.insert(frame, proxy);
     let first = state.realm_docs.is_empty();
     if first {
         state.mutation = crate::mutation_observer::MutationState::new(signal);
@@ -476,7 +491,6 @@ pub(crate) fn add_document(
     // comes from the registry.
     let several = state.docs.len() > 1 || frame != 0;
     rt.set_host_flag(several);
-    rt.set_global_this(realm, proxy)?;
     Ok(key)
 }
 

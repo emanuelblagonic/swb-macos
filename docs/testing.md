@@ -4411,6 +4411,37 @@ another directory, `WPT_URL` another repository.
   `chromium.json`; the report then shows Chromium's number per file, and `--diff` lists the tests that only
   Chromium passes, with swb's message.
 
+### The worker global (M22 step 3.1)
+
+`crates/engine/tests/worker_global.rs` compares the global object of a dedicated worker (ADR 0057 section 3) with
+Chromium 148: the cases of `tools/probes/worker-global.json` (all 6), `workers-hls.json` (`worker-global-members`,
+`worker-own-property-names`, `worker-timers-and-microtasks`) and `web-workers.json` (`worker-global-scope`,
+`worker-properties-and-events`, `timers-in-worker`). Chromium's values are in `tests/data/worker-global.json`; three
+runs gave the same bytes:
+
+```
+uv run --project tools swbtools probe --json --compact tools/probes/worker-global.json \
+    tools/probes/workers-hls.json tools/probes/web-workers.json --case NAME [--case NAME ...] \
+    > crates/engine/tests/data/worker-global.json
+```
+
+Nothing in swb starts a worker yet. The test has two runtimes on its thread with one virtual clock: the page's, with
+the script of the case and a wrapped `Worker`, and the worker's (`ScriptRuntime::for_worker` with a `WorkerHost`). It
+carries the messages and errors that the worker gives to its owner (`WorkerOwner`) to the page, so that each case gives
+the value that Chromium's page gives. Four lists in the test hold the differences: `MISSING` (the own property names
+of Chromium's global that swb lacks), `MISSING_MEMBERS` (the members of the four worker prototypes), `DEPARTURES` and
+`ABSENT` (other values, with the reason). A name that swb has and Chromium's worker does not fails the test, also a
+member of any other interface. An API that arrives in workers must leave the lists.
+
+For a new API: the `[Exposed]` and `[SecureContext]` of the standard go into the IDL file as they are, on the
+interface, the partial interface, the mixin or the member; `swb-webidl` gives the interface object or the member to the
+realms that may have it. The names and the order of the page's global are checked by
+`crates/web/tests/lazy_interfaces.rs` (`lazy_interfaces/globals.txt`).
+
+The cost of a new runtime (time, heap, resident memory): `cargo run --release -p swb-web --example runtime_cost
+page`, and the same with `worker`. M22 step 3.1 (release, 2026-12-16): a page 0.76 ms,
+499 KiB of heap, 714 KiB resident (0.75 ms, 499 KiB, 713 KiB before the step); a worker 0.58 ms, 347 KiB, 568 KiB.
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the

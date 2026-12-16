@@ -10,7 +10,6 @@
 // THIRD_PARTY_NOTICES.md for the license text.
 //
 // swb cut this file to the members that it implements (feature 10a of M8):
-// - `Exposed=(Window,Worker)` is `Exposed=Window` (swb has no workers).
 // - `HeadersInit`, `BodyInit`, `RequestInfo` and the dictionary members of
 //   these types are `any`: the code converts them as the standard says
 //   (a union of sequences, records, strings, buffers and objects that the
@@ -21,10 +20,8 @@
 //   `isReloadNavigation` (Chromium lacks it too); `isHistoryNavigation` is
 //   always false. `ResponseInit.status` has no [EnforceRange] in Chromium
 //   (measured: a status of `'a'` gives the RangeError of status 0).
-// - The partial interface mixin WindowOrWorkerGlobalScope of `fetch()` is a
-//   partial interface Window (the mixin is in html.idl).
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface Headers {
   constructor(optional any init);
 
@@ -48,7 +45,7 @@ interface mixin Body {
   [NewObject] Promise<USVString> text();
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface Request {
   constructor(any input, optional RequestInit init = {});
 
@@ -97,7 +94,7 @@ enum RequestRedirect { "follow", "error", "manual" };
 enum RequestDuplex { "half" };
 enum ReferrerPolicy { "", "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url" };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface Response {
   constructor(optional any body = null, optional ResponseInit init = {});
 
@@ -126,6 +123,6 @@ dictionary ResponseInit {
 
 enum ResponseType { "basic", "cors", "default", "error", "opaque", "opaqueredirect" };
 
-partial interface Window {
+partial interface mixin WindowOrWorkerGlobalScope {
   [NewObject] Promise<Response> fetch(any input, optional RequestInit init = {});
 };

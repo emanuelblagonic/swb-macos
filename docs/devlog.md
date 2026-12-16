@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M22 step 3.1, the worker global
+
+- The binding generator reads `[Exposed]`, `[SecureContext]` and
+  `[Global]` completely. One list of classes serves windows and workers;
+  the traits of a realm decide which names and members it has.
+- `ScriptRuntime::for_worker` makes a runtime whose global is a
+  `DedicatedWorkerGlobalScope`. It uses the binding state of a page over a
+  host with an empty document. Nothing starts a worker yet, and pages see
+  no change.
+- 12 probe cases compare the global with Chromium 148. What swb has is
+  equal in names, flags and messages; what it lacks is in lists in the
+  test.
+- Next: step 3.2, the state that threads share.
+
 ## 2026-12-16: M22 step 2, the ADRs for workers and streams
 
 - ADR 0057 (dedicated workers): a thread and a runtime per worker; the

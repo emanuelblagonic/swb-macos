@@ -29,10 +29,11 @@
 // (`tools/probes/web-navigator-connection.json`): on Linux `NetworkInformation`
 // has `downlink`, `effectiveType`, `rtt`, `saveData` and `onchange` (no `type`
 // and no `downlinkMax`), and `Navigator` has no `webkitConnection` or
-// `mozConnection`. No text of the specifications is copied.
+// `mozConnection`. No text of the specifications is copied. The two members
+// of `WorkerNavigator` are in workers.idl.
 enum EffectiveConnectionType { "slow-2g", "2g", "3g", "4g" };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface NetworkInformation : EventTarget {
   readonly attribute double downlink;
   readonly attribute EffectiveConnectionType effectiveType;

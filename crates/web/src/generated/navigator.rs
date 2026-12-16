@@ -305,10 +305,13 @@ fn op_java_enabled<H: NavigatorImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
 /// Creates the interface object and the prototype of `Navigator` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: NavigatorImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
+    let traits = b::glue::realm_traits::<H>(rt, realm)?;
     let interface = rt.begin_interface(realm, super::NAVIGATOR)?;
     let target = interface.prototype;
     let _ = target;
-    rt.define_accessor(realm, target, "clipboard", (Some(get_clipboard::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::EVERYWHERE.in_secure_context()) {
+        rt.define_accessor(realm, target, "clipboard", (Some(get_clipboard::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    }
     rt.define_accessor(realm, target, "userActivation", (Some(get_user_activation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "connection", (Some(get_connection::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "deviceMemory", (Some(get_device_memory::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;

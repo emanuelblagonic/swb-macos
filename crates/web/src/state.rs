@@ -213,6 +213,9 @@ pub(crate) struct WebState {
     /// The event types for which a listener or handler was ever added
     /// (`events/listened.rs`).
     pub(crate) listened: crate::events::Listened,
+    /// What the runtime of a worker has besides; `None` in the runtime of a
+    /// page (`worker_global.rs`).
+    pub(crate) worker: Option<Box<crate::worker_global::WorkerScope>>,
 }
 
 /// The binding state of one document and its `Window`.
@@ -234,8 +237,8 @@ pub(crate) struct DocState {
     /// True when a sandbox without `allow-scripts` stops the document's
     /// scripts; other documents can still reach its nodes.
     pub(crate) scripts_off: bool,
-    /// `window.name` in a runtime without a page; the page's frame registry
-    /// keeps the name otherwise.
+    /// `window.name` in a runtime without a page (the page's frame registry
+    /// keeps the name otherwise), or the name of the worker.
     pub(crate) own_name: String,
     /// The document while the engine lends it for a task; for a retired
     /// document, for the rest of the runtime's life.

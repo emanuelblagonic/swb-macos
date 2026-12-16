@@ -8,9 +8,8 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb changed this file as follows (feature 9a of M8): the interfaces are
-// `Exposed=Window` (swb has no workers); `contentBoxSize` comes before
-// `borderBoxSize`, the order of Chromium 148 (the accessors of a prototype
+// swb changed this file as follows (feature 9a of M8): `contentBoxSize`
+// comes before `borderBoxSize`, the order of Chromium 148 (the accessors of a prototype
 // follow the order of the IDL). The members are the specification's.
 
 enum ResizeObserverBoxOptions {

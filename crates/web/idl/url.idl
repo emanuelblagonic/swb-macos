@@ -12,9 +12,8 @@
 // (feature 8a1 of M8); the standard has no other interface. Both are
 // complete. Chromium's `URL` also has the static `createObjectURL` and
 // `revokeObjectURL` of the File API; they are in file-api.idl (feature 10b).
-// `Exposed=*` is `Exposed=Window` here (swb has no workers).
 
-[Exposed=Window]
+[Exposed=*]
 interface URL {
   constructor(USVString url, optional USVString base);
   static URL? parse(USVString url, optional USVString base);
@@ -36,7 +35,7 @@ interface URL {
   USVString toJSON();
 };
 
-[Exposed=Window]
+[Exposed=*]
 interface URLSearchParams {
   constructor(optional (sequence<sequence<USVString>> or record<USVString, USVString> or USVString) init = "");
 

@@ -13,7 +13,7 @@
 // swb has no secure-context concept, and Chromium hides it on an insecure
 // origin that is not local.
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface Crypto {
   ArrayBufferView getRandomValues(ArrayBufferView array);
   DOMString randomUUID();

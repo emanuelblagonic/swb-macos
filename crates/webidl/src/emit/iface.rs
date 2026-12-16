@@ -14,7 +14,8 @@ use std::fmt::Write as _;
 
 use crate::Error;
 use crate::ast::{Argument, Attribute, ExtValue, Member, Operation, Place, TypeKind};
-use crate::model::{Iface, Kind, exposed_in_window};
+use crate::exposure::Condition;
+use crate::model::{Iface, Kind};
 
 use super::Gen;
 use super::names::{constant, ident, literal, snake};
@@ -63,7 +64,7 @@ impl Gen<'_> {
         };
         for member in &iface.members {
             if let Member::Attribute(attr) = member {
-                if !member_exposed(&attr.ext_attrs) {
+                if iface.condition(&attr.ext_attrs) == Condition::Never {
                     continue;
                 }
                 self.attribute(iface, attr, &mut trait_items, &mut glue, &mut claim)?;
@@ -86,7 +87,9 @@ impl Gen<'_> {
             self.operation(iface, group, &mut trait_items, &mut glue, &mut claim)?;
         }
         if let Some(place) = iface.members.iter().find_map(|m| match m {
-            Member::Stringifier(place) => Some(place),
+            Member::Stringifier(attrs, place) if iface.condition(attrs) != Condition::Never => {
+                Some(place)
+            }
             _ => None,
         }) {
             claim("stringify", place)?;
@@ -387,12 +390,13 @@ impl Gen<'_> {
     /// §8.1.8.1, <https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-idl-attributes>):
     /// the host decides what the attribute holds (`Host::event_handler`
     /// and `Host::set_event_handler`), so that the interface has no trait
-    /// method for it. The target is the node, or the window for `Window`.
+    /// method for it. The target is the node, or the global object for the
+    /// interfaces of a global (`Window`, `WorkerGlobalScope`).
     fn event_handler_glue(&self, iface: &Iface, attr: &Attribute, glue: &mut String) {
         let getter = snake(&attr.name);
         let target = if self.model.is_node(&iface.name) {
             "b::HandlerTarget::Node(this)"
-        } else if iface.ext_attrs.has("Global") {
+        } else if self.model.is_global_scope(iface) {
             "b::HandlerTarget::Window"
         } else {
             "b::HandlerTarget::Object(this.object)"
@@ -843,7 +847,7 @@ impl Gen<'_> {
         out: &mut String,
     ) -> Result<(), Error> {
         let class = format!("super::{}", constant(&iface.name));
-        let global = iface.ext_attrs.has("Global");
+        let global = iface.global.is_some();
         let parent = iface.parent.as_deref().map_or_else(
             || "None".to_owned(),
             |p| format!("Some(super::{})", constant(p)),
@@ -858,6 +862,9 @@ impl Gen<'_> {
             "pub fn define<H: {}Impl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {{",
             iface.name
         );
+        let file = out;
+        let mut body = String::new();
+        let out = &mut body;
         let _ = writeln!(
             out,
             "    let interface = rt.begin_interface(realm, {class})?;"
@@ -874,7 +881,7 @@ impl Gen<'_> {
         out.push_str("    let _ = target;\n");
         // Unforgeable members go on a template (or on the global object).
         let unforgeable_attrs = iface.members.iter().any(|m| {
-            matches!(m, Member::Attribute(a) if a.ext_attrs.has("LegacyUnforgeable") && member_exposed(&a.ext_attrs))
+            matches!(m, Member::Attribute(a) if a.ext_attrs.has("LegacyUnforgeable") && iface.condition(&a.ext_attrs) != Condition::Never)
         });
         let unforgeable_ops = groups.iter().any(|g| {
             g.overloads
@@ -905,10 +912,14 @@ impl Gen<'_> {
         out.push_str(&last);
         out.push_str("    rt.end_interface(interface)?;\n");
         out.push_str(&late);
-        if exposed_in_window(&iface.ext_attrs) {
+        if iface.exposure.somewhere() {
             define_factories(factories, out);
         }
         out.push_str("    Ok(interface)\n}\n");
+        if body.contains(TRAITS) {
+            file.push_str("    let traits = b::glue::realm_traits::<H>(rt, realm)?;\n");
+        }
+        file.push_str(&body);
         Ok(())
     }
 
@@ -1007,13 +1018,29 @@ fn member_place(unforgeable: bool, global: bool) -> (&'static str, &'static str)
     }
 }
 
+/// The test of a member's condition in the code of `define`, up to the
+/// exposure (`traits` are the traits of the realm).
+const TRAITS: &str = "    if traits.allows(";
+
+/// The line `line` of `define`, under the condition of its member.
+fn guarded(condition: Condition, line: &str) -> String {
+    match condition {
+        Condition::Always => format!("{line}\n"),
+        Condition::In(exposure) => {
+            format!("{TRAITS}{}) {{\n    {line}\n    }}\n", exposure.rust())
+        }
+        Condition::Never => String::new(),
+    }
+}
+
 /// The accessor definitions of the attributes, in IDL order.
 fn define_attributes(iface: &Iface, global: bool, out: &mut String) {
     for member in &iface.members {
         let Member::Attribute(attr) = member else {
             continue;
         };
-        if !member_exposed(&attr.ext_attrs) {
+        let condition = iface.condition(&attr.ext_attrs);
+        if condition == Condition::Never {
             continue;
         }
         let getter = snake(&attr.name);
@@ -1041,11 +1068,11 @@ fn define_attributes(iface: &Iface, global: bool, out: &mut String) {
         } else {
             member_place(attr.ext_attrs.has("LegacyUnforgeable"), global)
         };
-        let _ = writeln!(
-            out,
+        let line = format!(
             "    rt.define_accessor(realm, {object}, {}, (Some({get} as swb_js::NativeFn), {set}), {attributes})?;",
             literal(&attr.name)
         );
+        out.push_str(&guarded(condition, &line));
     }
 }
 
@@ -1067,17 +1094,18 @@ fn define_constants(iface: &Iface, out: &mut String) -> Result<(), Error> {
             },
             _ => return Err(err(&c.place, "a constant needs a boolean or a number")),
         };
-        let _ = writeln!(
-            out,
+        let condition = iface.condition(&c.ext_attrs);
+        let line = format!(
             "    rt.define_value(interface.object, {0}, {value}, swb_js::Attributes::CONSTANT)?;",
             literal(&c.name)
         );
+        out.push_str(&guarded(condition, &line));
         if !iface.callback {
-            let _ = writeln!(
-                out,
+            let line = format!(
                 "    rt.define_value(interface.prototype, {0}, {value}, swb_js::Attributes::CONSTANT)?;",
                 literal(&c.name)
             );
+            out.push_str(&guarded(condition, &line));
         }
     }
     Ok(())
@@ -1119,25 +1147,29 @@ fn define_operations(
         } else {
             member_place(unforgeable, global)
         };
+        let line = format!(
+            "    rt.define_method(realm, {object}, {}, {length}, {func}, {attributes})?;",
+            literal(&group.name)
+        );
         definitions.push((
             group.name.clone(),
-            format!(
-                "    rt.define_method(realm, {object}, {}, {length}, {func}, {attributes})?;",
-                literal(&group.name)
-            ),
+            guarded(group_condition(iface, group)?, &line),
         ));
     }
     let stringifier_attr = iface.members.iter().find_map(|m| match m {
         Member::Attribute(a) if a.stringifier => Some(a),
         _ => None,
     });
-    let stringifier = stringifier_attr.is_some()
-        || iface
-            .members
-            .iter()
-            .any(|m| matches!(m, Member::Stringifier(_)));
+    let stringifier = iface.members.iter().find_map(|m| match m {
+        Member::Attribute(a) if a.stringifier => Some(&a.ext_attrs),
+        Member::Stringifier(attrs, _) => Some(attrs),
+        _ => None,
+    });
+    let stringifier = stringifier
+        .map(|attrs| iface.condition(attrs))
+        .filter(|&condition| condition != Condition::Never);
     definitions.sort_by(|a, b| a.0.cmp(&b.0));
-    if stringifier {
+    if let Some(condition) = stringifier {
         let func = stringifier_attr.map_or_else(
             || "op_to_string::<H>".to_owned(),
             |attr| format!("get_{}::<H>", snake(&attr.name)),
@@ -1146,12 +1178,10 @@ fn define_operations(
         // own property of each object (`Location`).
         let unforgeable = stringifier_attr.is_some_and(|a| a.ext_attrs.has("LegacyUnforgeable"));
         let (object, attributes) = member_place(unforgeable, global);
-        definitions.push((
-            "toString".to_owned(),
-            format!(
-                "    rt.define_method(realm, {object}, \"toString\", 0, {func}, {attributes})?;"
-            ),
-        ));
+        let line = format!(
+            "    rt.define_method(realm, {object}, \"toString\", 0, {func}, {attributes})?;"
+        );
+        definitions.push(("toString".to_owned(), guarded(condition, &line)));
     }
     // `[SwbLateMembers=(a, b)]`: operations (and `toString` of a
     // stringifier) that are defined after `constructor`. Chromium installs
@@ -1169,9 +1199,9 @@ fn define_operations(
     }
     for (name, line) in definitions {
         if late.contains(&name) {
-            let _ = writeln!(late_out, "{line}");
+            late_out.push_str(&line);
         } else {
-            let _ = writeln!(out, "{line}");
+            out.push_str(&line);
         }
     }
     Ok(())
@@ -1263,10 +1293,12 @@ fn op_groups(iface: &Iface) -> Vec<OpGroup<'_>> {
     let mut groups: Vec<OpGroup<'_>> = Vec::new();
     for member in &iface.members {
         let (name, op) = match member {
-            Member::Operation(op) if member_exposed(&op.ext_attrs) => match &op.name {
-                Some(name) => (name.clone(), op),
-                None => continue,
-            },
+            Member::Operation(op) if iface.condition(&op.ext_attrs) != Condition::Never => {
+                match &op.name {
+                    Some(name) => (name.clone(), op),
+                    None => continue,
+                }
+            }
             Member::Constructor(op) => (String::new(), op),
             _ => continue,
         };
@@ -1307,9 +1339,26 @@ fn op_fn(iface: &Iface, group: &OpGroup<'_>) -> String {
     }
 }
 
-/// Whether a member is exposed in `Window` (its own `[Exposed]`).
-fn member_exposed(attrs: &crate::ast::ExtAttrs) -> bool {
-    !attrs.has("Exposed") || exposed_in_window(attrs)
+/// The condition of an operation. Its overloads are one function object, so
+/// they need the same one.
+fn group_condition(iface: &Iface, group: &OpGroup<'_>) -> Result<Condition, Error> {
+    let mut conditions = group
+        .overloads
+        .iter()
+        .map(|op| (iface.condition(&op.ext_attrs), op));
+    let Some((first, _)) = conditions.next() else {
+        return Ok(Condition::Never);
+    };
+    match conditions.find(|&(condition, _)| condition != first) {
+        Some((_, op)) => Err(err(
+            &op.place,
+            format!(
+                "the overloads of '{}' have different [Exposed] or [SecureContext]",
+                group.name
+            ),
+        )),
+        None => Ok(first),
+    }
 }
 
 /// The number of arguments before the first optional or variadic one.

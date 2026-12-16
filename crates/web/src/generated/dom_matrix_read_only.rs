@@ -582,6 +582,7 @@ fn op_to_string<H: DOMMatrixReadOnlyImpl>(rt: &mut swb_js::Runtime, call: &swb_j
 /// Creates the interface object and the prototype of `DOMMatrixReadOnly` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: DOMMatrixReadOnlyImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
+    let traits = b::glue::realm_traits::<H>(rt, realm)?;
     let interface = rt.begin_interface(realm, super::DOM_MATRIX_READ_ONLY)?;
     let target = interface.prototype;
     let _ = target;
@@ -630,6 +631,8 @@ pub fn define<H: DOMMatrixReadOnlyImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     rt.define_method(realm, target, "transformPoint", 0, op_transform_point::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "translate", 0, op_translate::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
-    rt.define_method(realm, target, "toString", 0, op_to_string::<H>, swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::WINDOW) {
+        rt.define_method(realm, target, "toString", 0, op_to_string::<H>, swb_js::Attributes::MEMBER)?;
+    }
     Ok(interface)
 }

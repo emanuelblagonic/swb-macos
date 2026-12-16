@@ -10,7 +10,6 @@
 // THIRD_PARTY_NOTICES.md).
 //
 // swb changed this file as follows (feature 10b of M8):
-// - `Exposed=(Window,Worker)` is `Exposed=Window` (swb has no workers).
 // - The constructors take `any` for the parts (`sequence<BlobPart>` with
 //   buffer sources, which the generator cannot tell apart): the code
 //   converts them as the standard says.
@@ -24,7 +23,7 @@
 //   `any`: the code converts it, and other values throw Chromium's
 //   "parameter 1 is not of type 'Blob'." (a union would name the union).
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface Blob {
   constructor(optional any blobParts, optional BlobPropertyBag options = {});
 
@@ -47,7 +46,7 @@ dictionary BlobPropertyBag {
   EndingType endings = "transparent";
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface File : Blob {
   constructor(any fileBits, USVString fileName, optional FilePropertyBag options = {});
 
@@ -60,7 +59,7 @@ dictionary FilePropertyBag : BlobPropertyBag {
   long long lastModified;
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface FileReader : EventTarget {
   constructor();
   // async read methods
@@ -92,6 +91,7 @@ interface FileReader : EventTarget {
   attribute EventHandler onloadend;
 };
 
+[Exposed=(Window,DedicatedWorker,SharedWorker)]
 partial interface URL {
   static DOMString createObjectURL(any obj);
   static undefined revokeObjectURL(DOMString url);

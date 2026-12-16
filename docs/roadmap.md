@@ -11547,7 +11547,11 @@ Steps:
 3. Workers (ADR 0057; each with its probe cases and `just wpt workers`):
    1. The worker global: `[Exposed]` in the generator, the IDL, a host
       without a document, a test that runs a worker realm on the test's
-      thread (`implementer-hard`).
+      thread (`implementer-hard`). Done (2026-12-16): the global has 115
+      of the 334 own names of Chromium's worker, with equal flags, and no
+      name that Chromium lacks. A worker runtime costs 0.58 ms and 568
+      KiB; a page runtime 0.76 ms and 714 KiB (0.75 ms and 713 KiB
+      before).
    2. The state that threads share: the port hub, the Blob URL store, the
       budgets, the console buffer, the clock seed, the loader's clients.
       No change that a page can see; React's use of `MessageChannel` at
@@ -11708,6 +11712,17 @@ Step 1 (the survey):
   `DOMException`; since a change of the specification it is a
   `QuotaExceededError` object with `quota` and `requested` (9 web platform
   tests; Chromium passes them).
+
+Step 3.1 (the worker global):
+
+- `rejectionhandled` never fires, in workers and in pages (an older
+  backlog line); the case `worker-global-errors` of
+  `tools/probes/worker-global.json` has Chromium's answer.
+- In Chromium's worker and not in swb's: `FontFace`, `UserActivation`,
+  `onresourcetimingbufferfull`, `MessageEvent.userActivation`.
+- `PerformanceObserver` has no `resource` entries (also in pages).
+- `DOMMatrix` and `DOMRect` cannot be cloned in a message (Chromium takes
+  them; player-diagnosis 9.6; also in pages).
 
 ## Backlog from M21
 

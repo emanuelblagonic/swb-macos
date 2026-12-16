@@ -10,9 +10,8 @@
 //
 // swb cut this file to TextDecoder and TextEncoder with their mixins and
 // dictionaries (feature 8a2 of M8); it has no TextDecoderStream and no
-// TextEncoderStream (no streams). `Exposed=*` is `Exposed=Window` here
-// (swb has no workers). The buffer source types are `object` to the
-// generator, which checks them (`SwbBuffer`).
+// TextEncoderStream (no streams). The buffer source types are `object` to
+// the generator, which checks them (`SwbBuffer`).
 
 interface mixin TextDecoderCommon {
   readonly attribute DOMString encoding;
@@ -29,7 +28,7 @@ dictionary TextDecodeOptions {
   boolean stream = false;
 };
 
-[Exposed=Window]
+[Exposed=*]
 interface TextDecoder {
   constructor(optional DOMString label = "utf-8", optional TextDecoderOptions options = {});
 
@@ -46,7 +45,7 @@ dictionary TextEncoderEncodeIntoResult {
   unsigned long long written;
 };
 
-[Exposed=Window]
+[Exposed=*]
 interface TextEncoder {
   constructor();
 

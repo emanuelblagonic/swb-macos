@@ -10,8 +10,8 @@
 //
 // swb cut and changed this file (ADR 0048 section 1):
 //
-// - `Exposed=(Window,DedicatedWorker)` is `Exposed=Window` (swb has no
-//   workers); `MediaSource.handle` and `MediaSourceHandle` are absent, and
+// - `Exposed=(Window,DedicatedWorker)` is `Exposed=Window` (no Media
+//   Source Extensions in workers, ADR 0057 section 1); `MediaSource.handle` and `MediaSourceHandle` are absent, and
 //   so is `ManagedMediaSource` (Chromium has none).
 // - `SourceBuffer` has no `audioTracks`, `videoTracks` and `textTracks`
 //   (Chromium has none, diagnosis 9.3).

@@ -195,12 +195,17 @@ fn op_clear_measures<H: PerformanceImpl>(rt: &mut swb_js::Runtime, call: &swb_js
 /// Creates the interface object and the prototype of `Performance` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: PerformanceImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
+    let traits = b::glue::realm_traits::<H>(rt, realm)?;
     let interface = rt.begin_interface(realm, super::PERFORMANCE)?;
     let target = interface.prototype;
     let _ = target;
     rt.define_accessor(realm, target, "timeOrigin", (Some(get_time_origin::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "timing", (Some(get_timing::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "navigation", (Some(get_navigation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::WINDOW) {
+        rt.define_accessor(realm, target, "timing", (Some(get_timing::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    }
+    if traits.allows(b::Exposure::WINDOW) {
+        rt.define_accessor(realm, target, "navigation", (Some(get_navigation::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    }
     rt.define_method(realm, target, "clearMarks", 0, op_clear_marks::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearMeasures", 0, op_clear_measures::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearResourceTimings", 0, op_clear_resource_timings::<H>, swb_js::Attributes::MEMBER)?;

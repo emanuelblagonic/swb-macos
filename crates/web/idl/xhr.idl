@@ -12,8 +12,6 @@
 // THIRD_PARTY_NOTICES.md for the license text.
 //
 // swb cut this file to the members that it implements (feature 10b of M8):
-// - `Exposed=(Window,DedicatedWorker,SharedWorker)` is `Exposed=Window`
-//   (swb has no workers).
 // - `send()` takes `any`: the code converts a `Document`, a `Blob`, a
 //   buffer, a `FormData`, a `URLSearchParams` or a string as the standard
 //   says (the generator cannot tell the buffer types apart).
@@ -23,7 +21,7 @@
 //   "Interface ProgressEvent"), which replaced the W3C Progress Events
 //   specification.
 
-[Exposed=Window]
+[Exposed=(Window,DedicatedWorker,SharedWorker)]
 interface XMLHttpRequestEventTarget : EventTarget {
   // event handlers
   attribute EventHandler onloadstart;
@@ -35,7 +33,7 @@ interface XMLHttpRequestEventTarget : EventTarget {
   attribute EventHandler onloadend;
 };
 
-[Exposed=Window]
+[Exposed=(Window,DedicatedWorker,SharedWorker)]
 interface XMLHttpRequestUpload : XMLHttpRequestEventTarget {
 };
 
@@ -48,7 +46,7 @@ enum XMLHttpRequestResponseType {
   "text"
 };
 
-[Exposed=Window]
+[Exposed=(Window,DedicatedWorker,SharedWorker)]
 interface XMLHttpRequest : XMLHttpRequestEventTarget {
   constructor();
 
@@ -105,7 +103,7 @@ dictionary ProgressEventInit : EventInit {
 
 typedef (File or USVString) FormDataEntryValue;
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface FormData {
   constructor(optional [SwbAnyDocument] HTMLFormElement form, optional [SwbAnyDocument] HTMLElement? submitter = null);
 

@@ -8,6 +8,8 @@
 // - `FontFace` has no constructor, no setters and no `loaded`: the faces of
 //   `document.fonts` are the `@font-face` rules of the document, and a script
 //   cannot make others.
+// - Both are `Exposed=(Window,Worker)` in the standard (a worker has
+//   `self.fonts`); swb has no fonts in workers.
 // - `FontFaceSet` is no `EventTarget` (no `loading`, `loadingdone` or
 //   `loadingerror` events). It is `setlike<FontFace>` in the standard; swb
 //   has `size`, the value iterator through an indexed getter (so `length`

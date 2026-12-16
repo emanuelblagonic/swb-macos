@@ -205,8 +205,14 @@ fn register(rt: &mut Runtime, this: Platform) -> b::Result<()> {
 }
 
 impl g::performance_observer::PerformanceObserverImpl for WebState {
-    fn supported_entry_types(_cx: &mut Cx<'_>) -> b::Result<Vec<String>> {
-        Ok(SUPPORTED_TYPES.iter().map(|&t| t.to_owned()).collect())
+    /// A worker has no navigation entry (measured).
+    fn supported_entry_types(cx: &mut Cx<'_>) -> b::Result<Vec<String>> {
+        let worker = crate::worker_global::is_worker(cx.rt);
+        Ok(SUPPORTED_TYPES
+            .iter()
+            .filter(|&&kind| !worker || kind != EntryKind::Navigation.type_name())
+            .map(|&kind| kind.to_owned())
+            .collect())
     }
 
     fn constructor(

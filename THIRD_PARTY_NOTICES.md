@@ -175,8 +175,11 @@ https://creativecommons.org/licenses/by/4.0/. The changes are swb's.
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,
 copied on 18 November 2026, and `CanvasRenderingContext2D` with its
-mixins and settings, copied on 7 December 2026) and
-`crates/web/idl/webidl.idl` contain IDL blocks copied from the DOM Living
+mixins and settings, copied on 7 December 2026),
+`crates/web/idl/workers.idl` (the HTML Living Standard, section "Web
+workers": `Worker`, copied on 18 November 2026, and the worker global
+scopes, `WorkerNavigator` and `WorkerLocation`, copied on 16 December
+2026) and `crates/web/idl/webidl.idl` contain IDL blocks copied from the DOM Living
 Standard (https://dom.spec.whatwg.org/; `AbortController` and
 `AbortSignal` copied on 30 October 2026) and the Web IDL Living Standard
 (https://webidl.spec.whatwg.org/), both last updated 19 October 2026, the

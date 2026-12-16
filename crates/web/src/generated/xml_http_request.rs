@@ -348,6 +348,7 @@ fn op_override_mime_type<H: XMLHttpRequestImpl>(rt: &mut swb_js::Runtime, call: 
 /// Creates the interface object and the prototype of `XMLHttpRequest` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: XMLHttpRequestImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
+    let traits = b::glue::realm_traits::<H>(rt, realm)?;
     let interface = rt.begin_interface(realm, super::XML_HTTP_REQUEST)?;
     let target = interface.prototype;
     let _ = target;
@@ -362,7 +363,9 @@ pub fn define<H: XMLHttpRequestImpl>(rt: &mut swb_js::Runtime, realm: u32) -> sw
     rt.define_accessor(realm, target, "responseType", (Some(get_response_type::<H> as swb_js::NativeFn), Some(set_response_type::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "response", (Some(get_response::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "responseText", (Some(get_response_text::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "responseXML", (Some(get_response_xml::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::WINDOW) {
+        rt.define_accessor(realm, target, "responseXML", (Some(get_response_xml::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    }
     rt.define_value(interface.object, "UNSENT", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
     rt.define_value(interface.prototype, "UNSENT", swb_js::Value::Int(0), swb_js::Attributes::CONSTANT)?;
     rt.define_value(interface.object, "OPENED", swb_js::Value::Int(1), swb_js::Attributes::CONSTANT)?;

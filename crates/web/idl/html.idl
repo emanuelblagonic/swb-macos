@@ -1452,10 +1452,10 @@ interface mixin NavigatorID {
   readonly attribute DOMString appVersion;
   readonly attribute DOMString platform;
   readonly attribute DOMString product; // constant "Gecko"
-  readonly attribute DOMString productSub;
+  [Exposed=Window] readonly attribute DOMString productSub;
   readonly attribute DOMString userAgent;
-  readonly attribute DOMString vendor;
-  readonly attribute DOMString vendorSub; // constant ""
+  [Exposed=Window] readonly attribute DOMString vendor;
+  [Exposed=Window] readonly attribute DOMString vendorSub; // constant ""
 };
 
 interface mixin NavigatorLanguage {
@@ -1803,7 +1803,7 @@ interface MessagePort : EventTarget {
   attribute EventHandler onmessageerror;
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker,AudioWorklet)]
 interface MessageEvent : Event {
   constructor(DOMString type, optional MessageEventInit eventInitDict = {});
 

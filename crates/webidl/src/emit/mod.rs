@@ -2,9 +2,10 @@
 //! module per interface, `types.rs` with the dictionaries, enumerations,
 //! unions and callbacks, and `mod.rs` with the class numbers, the
 //! registration of the classes, the creation of the interfaces in a realm
-//! (eager for the `[Global]` interface and its ancestors, lazy for the
-//! others: the global properties, the dispatch from a class to its
-//! `define`; ADR 0028 section 5, "Lazy interfaces notes").
+//! (eager for the `[Global]` interface of the realm and its ancestors, lazy
+//! for the others: the global properties, the dispatch from a class to its
+//! `define`; ADR 0028 section 5, "Lazy interfaces notes"). What a realm has
+//! follows from its traits (`bindings::RealmTraits`, ADR 0057 section 3).
 //!
 //! The generated code calls the support code of `swb-web` (`bindings`),
 //! named by a path that the set chooses (`crate::bindings` inside
@@ -29,6 +30,7 @@ use std::fmt::Write as _;
 
 use crate::Error;
 use crate::ast::Type;
+use crate::exposure::GlobalKind;
 use crate::model::{Iface, Model};
 
 use names::{constant, literal, snake};
@@ -170,133 +172,75 @@ impl Gen<'_> {
             );
         }
         out.push_str("    Ok(())\n}\n\n");
-        let global = self
-            .model
-            .interfaces
-            .iter()
-            .find(|i| i.ext_attrs.has("Global"));
-        // The interfaces that are created with the runtime: the `[Global]`
-        // interface and its ancestors (the global object needs them).
-        let eager: Vec<&str> = global
-            .map(|g| {
-                self.model
-                    .chain(g)
-                    .iter()
-                    .map(|i| i.name.as_str())
-                    .collect()
-            })
-            .unwrap_or_default();
         self.globals_table(&mut out);
-        out.push_str("/// Registers the hooks of lazy creation, keeps the built-in objects that\n/// interfaces use, creates the interfaces of the `[Global]` interface and\n/// its ancestors in `realm`, and defines the properties of the global\n/// object for all exposed interfaces in their order: the interface objects\n/// of those interfaces, lazy properties for the others, whose interface is\n/// created at the first read or the first object of the class (ADR 0028\n/// section 5, \"Lazy interfaces notes\").\n#[allow(clippy::too_many_lines)]\npub fn create_interfaces<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<()> {\n    rt.set_lazy_hooks(swb_js::LazyHooks { interface: create_interface::<H>, global: global_value::<H> });\n    b::glue::keep_builtins::<H>(rt, realm)?;\n");
-        let mut id = 0;
-        for iface in &self.model.interfaces {
-            if !crate::model::exposed_in_window(&iface.ext_attrs) {
-                continue;
-            }
-            let factories = iface::factory_operations(iface);
-            if eager.contains(&iface.name.as_str()) {
-                let _ = writeln!(
-                    out,
-                    "    let interface = {}::define::<H>(rt, realm)?;",
-                    snake(&iface.name)
-                );
-                for (name, _) in &factories {
-                    let _ = writeln!(
-                        out,
-                        "    b::glue::expose_factory::<H>(rt, realm, {})?;",
-                        literal(name)
-                    );
-                }
-                let _ = writeln!(
-                    out,
-                    "    b::glue::expose(rt, realm, {}, interface)?;",
-                    literal(&iface.name)
-                );
-                let aliases = iface::window_aliases(iface);
-                for alias in &aliases {
-                    let _ = writeln!(
-                        out,
-                        "    b::glue::expose(rt, realm, {}, interface)?;",
-                        literal(alias)
-                    );
-                }
-                id += factories.len() + 1 + aliases.len();
-                continue;
-            }
-            for (name, _) in &factories {
-                let _ = writeln!(
-                    out,
-                    "    b::glue::expose_lazy(rt, realm, GLOBALS, {id})?; // {name}"
-                );
-                id += 1;
-            }
-            let _ = writeln!(
-                out,
-                "    b::glue::expose_lazy(rt, realm, GLOBALS, {id})?; // {}",
-                iface.name
-            );
-            id += 1;
-            for alias in iface::window_aliases(iface) {
-                let _ = writeln!(
-                    out,
-                    "    b::glue::expose_lazy(rt, realm, GLOBALS, {id})?; // {alias}"
-                );
-                id += 1;
-            }
-        }
-        if let Some(global) = global {
+        self.creation(&mut out);
+        self.lazy_hooks(&mut out);
+        out
+    }
+
+    /// `create_interfaces`, and for each `[Global]` interface the function
+    /// that makes a global object its instance.
+    fn creation(&self, out: &mut String) {
+        out.push_str("/// Registers the hooks of lazy creation and creates the interfaces of\n/// `realm`: those of its `[Global]` interface and of the ancestors now, the\n/// others at their first use. The global object gets the properties of\n/// [`GLOBALS`] that a realm with the traits `traits` has (ADR 0028 section\n/// 5, \"Lazy interfaces notes\"; ADR 0057 section 3).\npub fn create_interfaces<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, traits: b::RealmTraits) -> swb_js::VmResult<()> {\n    rt.set_lazy_hooks(swb_js::LazyHooks { interface: create_interface::<H>, global: global_value::<H> });\n    let chain: &[swb_js::ClassId] = match traits.global {\n");
+        for kind in GlobalKind::ALL {
             let chain: Vec<String> = self
                 .model
-                .chain(global)
+                .global(kind)
+                .map(|global| self.model.chain(global))
+                .unwrap_or_default()
                 .iter()
                 .map(|i| constant(&i.name))
                 .collect();
             let _ = writeln!(
                 out,
-                "    // Web IDL §3.7.3: the prototypes of a [Global] interface and of its\n    // ancestors are immutable prototype objects.\n    b::glue::immutable_prototypes(rt, realm, &[{}])?;",
+                "        b::GlobalKind::{} => &[{}],",
+                kind.variant(),
                 chain.join(", ")
             );
         }
-        out.push_str("    Ok(())\n}\n");
-        if let Some(global) = global {
+        out.push_str(
+            "    };\n    b::glue::create_globals::<H>(rt, realm, traits, GLOBALS, chain)\n}\n",
+        );
+        for global in GlobalKind::ALL.iter().filter_map(|&k| self.model.global(k)) {
             let _ = write!(
                 out,
-                "\n/// Makes the global object of `realm` an instance of `{0}` with `data`\n/// (after [`create_interfaces`]); it is an immutable prototype object\n/// (Web IDL §3.8.1).\npub fn init_global<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {{\n    rt.init_global(realm, {1}, data)?;\n    let global = rt.global(realm)?;\n    rt.set_immutable_prototype(global)\n}}\n",
+                "\n/// Makes the global object of `realm` an instance of `{0}` with `data`\n/// (after [`create_interfaces`]); it is an immutable prototype object\n/// (Web IDL §3.8.1).\npub fn init_{1}<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {{\n    b::glue::init_global(rt, realm, {2}, data)\n}}\n",
                 global.name,
+                snake(&global.name),
                 constant(&global.name)
             );
         }
-        self.lazy_hooks(&mut out);
-        out
     }
 
     /// `GLOBALS`: the properties that the exposed interfaces define on the
-    /// global object, in their order (the legacy factory functions of an
+    /// global objects, in their order (the legacy factory functions of an
     /// interface before its interface object, as the eager creation defined
-    /// them).
+    /// them), each with its exposure.
     fn globals_table(&self, out: &mut String) {
-        out.push_str("/// The properties of the global object that the exposed interfaces\n/// define, in their order (Web IDL §3.7.1, §3.7.2); the number of a lazy\n/// property is its index.\npub const GLOBALS: &[b::glue::GlobalName] = &[\n");
+        out.push_str("/// The properties of the global objects that the exposed interfaces\n/// define, in their order (Web IDL §3.7.1, §3.7.2); the number of a lazy\n/// property is its index. A realm has those that its traits\n/// allow.\npub const GLOBALS: &[b::glue::GlobalName] = &[\n");
         for iface in &self.model.interfaces {
-            if !crate::model::exposed_in_window(&iface.ext_attrs) {
+            if !iface.exposure.somewhere() {
                 continue;
             }
             let class = constant(&iface.name);
+            let exposure = iface.exposure.rust();
             for (name, _) in iface::factory_operations(iface) {
                 let _ = writeln!(
                     out,
-                    "    b::glue::GlobalName {{ name: {}, class: {class}, factory: true }},",
+                    "    b::glue::GlobalName {{ name: {}, class: {class}, factory: true, exposure: {exposure} }},",
                     literal(&name)
                 );
             }
             let _ = writeln!(
                 out,
-                "    b::glue::GlobalName {{ name: {}, class: {class}, factory: false }},",
+                "    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
                 literal(&iface.name)
             );
+            let exposure = iface.exposure.window_only().rust();
             for alias in iface::window_aliases(iface) {
                 let _ = writeln!(
                     out,
-                    "    b::glue::GlobalName {{ name: {}, class: {class}, factory: false }},",
+                    "    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
                     literal(&alias)
                 );
             }

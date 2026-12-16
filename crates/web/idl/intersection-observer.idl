@@ -7,10 +7,9 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb cut this file to what Chromium 148 has (feature 9a of M8): the
-// interfaces are `Exposed=Window` (swb has no workers); `IntersectionObserverEntry`
-// has no constructor and no `IntersectionObserverEntryInit` (Chromium: "Illegal
-// constructor"); Chromium's additions `scrollMargin`, `isVisible` and the
+// swb cut this file to what Chromium 148 has (feature 9a of M8):
+// `IntersectionObserverEntry` has no constructor and no
+// `IntersectionObserverEntryInit` (Chromium: "Illegal constructor"); Chromium's additions `scrollMargin`, `isVisible` and the
 // `delay` and `trackVisibility` members are here (swb accepts and reports the
 // options but does not apply them: ADR 0028, "Feature 9a notes").
 

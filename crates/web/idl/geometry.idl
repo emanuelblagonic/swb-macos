@@ -15,8 +15,8 @@
 // `DOMMatrix2DInit` and `DOMMatrixInit` (feature 11c1). Not included:
 // `DOMQuad`. Changes:
 //
-// - `[Exposed=(Window,Worker)]` and `[Serializable]` are `[Exposed=Window]`
-//   (no workers; `structuredClone` does not serialize these objects).
+// - The interfaces have no `[Serializable]` (`structuredClone` does not
+//   serialize these objects).
 // - `[Default] object toJSON()` is `object toJSON()`: the generator has no
 //   default toJSON; the binding builds the object with its members.
 // - `DOMRect` has no `[LegacyWindowAlias=SVGRect]` (Chromium 148 has no
@@ -32,7 +32,7 @@
 //   members with their own `[Exposed]`); the generator documents the
 //   attribute.
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface DOMRectReadOnly {
   constructor(optional unrestricted double x = 0, optional unrestricted double y = 0,
     optional unrestricted double width = 0, optional unrestricted double height = 0);
@@ -51,7 +51,7 @@ interface DOMRectReadOnly {
   object toJSON();
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface DOMRect : DOMRectReadOnly {
   constructor(optional unrestricted double x = 0, optional unrestricted double y = 0,
     optional unrestricted double width = 0, optional unrestricted double height = 0);
@@ -77,7 +77,7 @@ interface DOMRectList {
   getter DOMRect? item(unsigned long index);
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface DOMPointReadOnly {
   constructor(optional unrestricted double x = 0, optional unrestricted double y = 0,
     optional unrestricted double z = 0, optional unrestricted double w = 1);
@@ -94,7 +94,7 @@ interface DOMPointReadOnly {
   object toJSON();
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface DOMPoint : DOMPointReadOnly {
   constructor(optional unrestricted double x = 0, optional unrestricted double y = 0,
     optional unrestricted double z = 0, optional unrestricted double w = 1);
@@ -114,7 +114,7 @@ dictionary DOMPointInit {
   unrestricted double w = 1;
 };
 
-[Exposed=Window, SwbLateMembers=toString]
+[Exposed=(Window,Worker), SwbLateMembers=toString]
 interface DOMMatrixReadOnly {
   constructor(optional (DOMString or sequence<unrestricted double>) init);
 
@@ -174,10 +174,10 @@ interface DOMMatrixReadOnly {
   [NewObject] DOMMatrix translate(optional unrestricted double tx = 0, optional unrestricted double ty = 0,
     optional unrestricted double tz = 0);
 
-  stringifier;
+  [Exposed=Window] stringifier;
 };
 
-[Exposed=Window, LegacyWindowAlias=WebKitCSSMatrix, SwbLateMembers=setMatrixValue]
+[Exposed=(Window,Worker), LegacyWindowAlias=WebKitCSSMatrix, SwbLateMembers=setMatrixValue]
 interface DOMMatrix : DOMMatrixReadOnly {
   constructor(optional (DOMString or sequence<unrestricted double>) init);
 
@@ -227,7 +227,7 @@ interface DOMMatrix : DOMMatrixReadOnly {
   DOMMatrix translateSelf(optional unrestricted double tx = 0, optional unrestricted double ty = 0,
     optional unrestricted double tz = 0);
 
-  DOMMatrix setMatrixValue(DOMString transformList);
+  [Exposed=Window] DOMMatrix setMatrixValue(DOMString transformList);
 };
 
 dictionary DOMMatrix2DInit {

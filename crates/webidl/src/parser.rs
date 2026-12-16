@@ -275,7 +275,7 @@ impl Parser<'_> {
         }
         if self.eat_keyword("stringifier") {
             if self.eat_char(';') {
-                return Ok(Member::Stringifier(place));
+                return Ok(Member::Stringifier(ext_attrs, place));
             }
             let mut attribute = self.attribute_rest(ext_attrs, place)?;
             attribute.stringifier = true;

@@ -1,7 +1,8 @@
 // Source: HTML Living Standard, https://html.spec.whatwg.org/multipage/
-// workers.html#dedicated-workers-and-the-worker-interface (and the
-// `AbstractWorker` mixin of section 10.2.2), copied on 2026-11-18
-// (M12 feature 2).
+// workers.html: `Worker` with the `AbstractWorker` mixin, copied on
+// 2026-11-18 (M12 feature 2); `WorkerGlobalScope`,
+// `DedicatedWorkerGlobalScope`, `MessageEventTarget`, `WorkerNavigator` and
+// `WorkerLocation`, copied on 2026-12-16 (M22 step 3.1).
 //
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
 // licensed under the Creative Commons Attribution 4.0 International
@@ -10,13 +11,16 @@
 // 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
 // THIRD_PARTY_NOTICES.md for the license text.
 //
-// swb cut this file to `Worker` and `WorkerOptions`: the stand-in of M12
-// feature 2 (crates/web/src/workers.rs) takes messages and runs no script.
+// swb cut this file to dedicated workers; `SharedWorker` is not in swb.
+// `(TrustedScriptURL or USVString)` is `USVString` (no Trusted Types).
 // Departures from the standard that Chromium 148 shares (measured in
-// tools/probes/web-osm-gaps.json, case `worker-stand-in`): `Worker` has no
-// `onmessageerror`, and the constructor takes a `USVString` where the
-// standard says `(TrustedScriptURL or USVString)` (swb has no Trusted Types).
-// `SharedWorker` and the worker global scopes are not in swb.
+// tools/probes/web-osm-gaps.json, case `worker-stand-in`, and
+// tools/probes/worker-global.json): `Worker` has no `onmessageerror`,
+// `WorkerGlobalScope` has no `ononline` and no `onoffline`, and the members
+// are in the order of Chromium's prototypes. The mixins of `WorkerNavigator`
+// are in html.idl; `connection` (Network Information API) and `deviceMemory`
+// (Device Memory) are partial interfaces here, as those of `Navigator` in
+// navigator-extensions.idl.
 
 enum WorkerType { "classic", "module" };
 
@@ -26,7 +30,7 @@ dictionary WorkerOptions {
   DOMString name = "";
 };
 
-[Exposed=Window]
+[Exposed=(Window,DedicatedWorker,SharedWorker)]
 interface Worker : EventTarget {
   constructor(USVString scriptURL, optional WorkerOptions options = {});
 
@@ -39,4 +43,62 @@ interface Worker : EventTarget {
   attribute EventHandler onerror;
 
   attribute EventHandler onmessage;
+};
+
+[Exposed=Worker]
+interface WorkerGlobalScope : EventTarget {
+  readonly attribute WorkerGlobalScope self;
+  readonly attribute WorkerLocation location;
+  attribute OnErrorEventHandler onerror;
+  attribute EventHandler onlanguagechange;
+  readonly attribute WorkerNavigator navigator;
+  attribute EventHandler onrejectionhandled;
+  attribute EventHandler onunhandledrejection;
+  // From `WindowOrWorkerGlobalScope`; `Window` declares its own (html.idl).
+  [Replaceable] readonly attribute USVString origin;
+
+  undefined importScripts(USVString... urls);
+};
+WorkerGlobalScope includes WindowOrWorkerGlobalScope;
+
+[Global=(Worker,DedicatedWorker), Exposed=DedicatedWorker]
+interface DedicatedWorkerGlobalScope : WorkerGlobalScope {
+  [Replaceable] readonly attribute DOMString name;
+
+  undefined postMessage(any message, sequence<object> transfer);
+  undefined postMessage(any message, optional StructuredSerializeOptions options = {});
+
+  undefined close();
+};
+DedicatedWorkerGlobalScope includes MessageEventTarget;
+
+interface mixin MessageEventTarget {
+  attribute EventHandler onmessage;
+  attribute EventHandler onmessageerror;
+};
+
+[Exposed=Worker]
+interface WorkerNavigator {
+};
+WorkerNavigator includes NavigatorConcurrentHardware;
+WorkerNavigator includes NavigatorID;
+WorkerNavigator includes NavigatorLanguage;
+WorkerNavigator includes NavigatorOnLine;
+
+partial interface WorkerNavigator {
+  [SameObject] readonly attribute NetworkInformation connection;
+  readonly attribute double deviceMemory;
+};
+
+[Exposed=Worker]
+interface WorkerLocation {
+  readonly attribute USVString origin;
+  readonly attribute USVString protocol;
+  readonly attribute USVString host;
+  readonly attribute USVString hostname;
+  readonly attribute USVString port;
+  readonly attribute USVString pathname;
+  readonly attribute USVString search;
+  readonly attribute USVString hash;
+  stringifier readonly attribute USVString href;
 };

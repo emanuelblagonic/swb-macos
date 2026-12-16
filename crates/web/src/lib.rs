@@ -93,6 +93,9 @@
 //!   `message_port` and `messaging` (`MessageChannel`, `MessagePort`,
 //!   `postMessage` across runtimes), `storage_events` (the `storage` event)
 //!   and `page_budget` (the budgets that the runtimes of a page share).
+//! - Workers: `worker_global` (the global object of a dedicated worker, for
+//!   [`ScriptRuntime::for_worker`]; what the worker gives to its owner goes
+//!   through [`WorkerOwner`]; ADR 0057) and `workers` (the `Worker` object).
 
 mod abort;
 mod adopted;
@@ -166,6 +169,7 @@ mod url_api;
 mod webvtt;
 mod window;
 mod window_proxy;
+mod worker_global;
 mod workers;
 mod xhr;
 
@@ -195,3 +199,4 @@ pub use storage::{
 };
 pub use structured::Serialized;
 pub use swb_js::{ConsoleLevel, ScriptError, TimeZone};
+pub use worker_global::{WorkerError, WorkerOwner};

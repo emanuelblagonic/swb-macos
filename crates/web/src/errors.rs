@@ -17,12 +17,17 @@
 //! columns of an inline script of the parser count from the start of the
 //! document, as in Chromium (the script's start position goes to `js`
 //! with its source, feature 5c).
+//!
+//! In a worker "the window" is the worker's global object, and the errors that
+//! no listener canceled also go to the owner of the worker
+//! (`worker_global.rs`); unhandled rejections do not (measured).
 
 use swb_js::{Gc, Object, Runtime, ScriptError, SourceLocation, Value, VmError, VmResult};
 
 use crate::events::Extra;
 use crate::generated as g;
 use crate::state::state_mut;
+use crate::worker_global::WorkerError;
 
 /// What ran when an error happened.
 #[derive(Clone, Copy, Debug)]
@@ -297,6 +302,12 @@ fn report_exception_with(
 ) -> VmResult<()> {
     let state = state_mut(rt)?;
     let mut not_handled = true;
+    // A worker's owner gets what the worker does not handle.
+    let nested = state.doc.error_reporting;
+    let for_owner = state
+        .worker
+        .is_some()
+        .then(|| WorkerError::new(message, location.as_ref()));
     // A window whose frame is gone gets no event (measured, case
     // `errors-callbacks`: a function of a removed frame reports nowhere).
     if !state.doc.error_reporting && !state.doc.retired {
@@ -308,10 +319,27 @@ fn report_exception_with(
         let state = state_mut(rt)?;
         state.doc.error_reporting = false;
         state.event_loop.listener_checkpoints = checkpoints;
-        not_handled = fired?;
+        not_handled = match fired {
+            Ok(not_handled) => not_handled,
+            Err(error) => {
+                // The task ended in a listener (a time or heap limit, a
+                // stop), so nothing handled the exception.
+                if let (Some(report), Some(worker)) = (for_owner, &mut state.worker) {
+                    worker.report(Some(report));
+                }
+                return Err(error);
+            }
+        };
     }
     if not_handled {
         crate::runtime::report_line(rt, name, console);
+    }
+    if let (Some(error), Some(worker)) = (for_owner, &mut state_mut(rt)?.worker) {
+        if nested {
+            worker.hold(error);
+        } else {
+            worker.report(not_handled.then_some(error));
+        }
     }
     Ok(())
 }

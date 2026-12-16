@@ -10,6 +10,7 @@ use crate::ast::{
     Argument, CallbackFunction, Definition, Dictionary, DictionaryMember, Enum, ExtAttrs, ExtValue,
     Interface, Member, Place, Type, TypeKind,
 };
+use crate::exposure::{self, Condition, Exposure, GlobalKind};
 
 /// The extended attribute of legacy factory functions (`new Image()`).
 pub(crate) const FACTORY: &str = "LegacyFactoryFunction";
@@ -18,8 +19,7 @@ pub(crate) const FACTORY: &str = "LegacyFactoryFunction";
 /// the ones it ignores on purpose: `[SameObject]` and `[NewObject]` (the hand-written code keeps or makes
 /// the object), `[Serializable]` and `[Transferable]` (`structured.rs`
 /// clones the built-in types by hand; platform objects are not
-/// serialized), `[SecureContext]` (swb exposes these members
-/// everywhere).
+/// serialized).
 const INTERFACE_ATTRS: &[&str] = &[
     "Exposed",
     "Global",
@@ -35,6 +35,8 @@ const INTERFACE_ATTRS: &[&str] = &[
     "SwbNotANode",
     "SwbHtmlDda",
 ];
+/// The extended attributes of every kind of member.
+const MEMBER_ATTRS: &[&str] = &["Exposed", "SecureContext"];
 const ATTRIBUTE_ATTRS: &[&str] = &[
     "CEReactions",
     "SameObject",
@@ -102,11 +104,24 @@ pub(crate) struct Iface {
     pub(crate) ext_attrs: ExtAttrs,
     pub(crate) members: Vec<Member>,
     pub(crate) place: Place,
+    /// Where the interface is exposed.
+    pub(crate) exposure: Exposure,
+    /// The global of a `[Global]` interface.
+    pub(crate) global: Option<GlobalKind>,
     /// True for the interface object of a callback interface that has
     /// constants (Web IDL §3.7: such an interface has an interface object
     /// with the constants and no prototype): `members` holds the constants
     /// only.
     pub(crate) callback: bool,
+}
+
+impl Iface {
+    /// When a member with the extended attributes `attrs` exists in a realm
+    /// that has the interface.
+    pub(crate) fn condition(&self, attrs: &ExtAttrs) -> Condition {
+        exposure::of_member(self.exposure, attrs)
+            .expect("the model has checked the exposure of every member")
+    }
 }
 
 /// The checked model.
@@ -176,13 +191,18 @@ impl Model {
                         ext_attrs: i.ext_attrs.clone(),
                         members: i.members.clone(),
                         place: i.place.clone(),
+                        exposure: exposure::of_interface(&i.ext_attrs)?,
+                        global: exposure::of_global(&i.ext_attrs)?,
                         callback: false,
                     };
                     if i.mixin {
                         if mixins.iter().any(|m| m.name == i.name) {
                             return error(&i.place, format!("'{}' is defined twice", i.name));
                         }
-                        mixins.push(iface);
+                        mixins.push(Iface {
+                            members: exposure::inherit(&i)?,
+                            ..iface
+                        });
                     } else if i.callback {
                         declare(&i.name, Kind::CallbackInterface, &i.place)?;
                         interfaces.extend(constants_interface(&iface));
@@ -323,7 +343,7 @@ fn merge(
                     ),
                 );
             };
-            target.members.extend(partial.members);
+            target.members.extend(exposure::inherit(&partial)?);
         }
         for include in includes {
             let Some(mixin) = mixins.iter().find(|m| m.name == include.mixin) else {
@@ -351,6 +371,20 @@ impl Model {
     /// The interface named `name`.
     pub(crate) fn iface(&self, name: &str) -> Option<&Iface> {
         self.interfaces.iter().find(|i| i.name == name)
+    }
+
+    /// The `[Global]` interface of a kind of global.
+    pub(crate) fn global(&self, kind: GlobalKind) -> Option<&Iface> {
+        self.interfaces.iter().find(|i| i.global == Some(kind))
+    }
+
+    /// Whether the interface is a `[Global]` one or an ancestor of one: its
+    /// members act on the global object.
+    pub(crate) fn is_global_scope(&self, iface: &Iface) -> bool {
+        GlobalKind::ALL
+            .iter()
+            .filter_map(|&kind| self.global(kind))
+            .any(|global| self.chain(global).iter().any(|i| i.name == iface.name))
     }
 
     /// The dictionary named `name`.
@@ -445,6 +479,20 @@ impl Model {
         for iface in &self.interfaces {
             self.check_legacy(iface, false)?;
         }
+        for (i, iface) in self.interfaces.iter().enumerate() {
+            let same = |other: &&Iface| other.global == iface.global;
+            if iface.global.is_some()
+                && let Some(other) = self.interfaces[..i].iter().find(same)
+            {
+                return error(
+                    &iface.place,
+                    format!(
+                        "'{}' and '{}' are [Global] interfaces of the same global",
+                        other.name, iface.name
+                    ),
+                );
+            }
+        }
         for iface in &self.callback_interfaces {
             self.check_legacy(iface, true)?;
         }
@@ -477,11 +525,13 @@ impl Model {
     fn check_member(&self, iface: &Iface, member: &Member) -> Result<(), Error> {
         match member {
             Member::Const(c) => {
-                check_attrs(&c.ext_attrs, &[], &c.place, "constant")?;
+                check_attrs(&c.ext_attrs, MEMBER_ATTRS, &c.place, "constant")?;
+                exposure::of_member(iface.exposure, &c.ext_attrs)?;
                 self.check_type(&c.ty, &c.place)
             }
             Member::Attribute(a) => {
                 check_attrs(&a.ext_attrs, ATTRIBUTE_ATTRS, &a.place, "attribute")?;
+                exposure::of_member(iface.exposure, &a.ext_attrs)?;
                 if a.is_static && !a.readonly {
                     return error(&a.place, "only readonly static attributes are generated");
                 }
@@ -489,6 +539,10 @@ impl Model {
             }
             Member::Operation(op) | Member::Constructor(op) => {
                 check_attrs(&op.ext_attrs, OPERATION_ATTRS, &op.place, "operation")?;
+                exposure::of_member(iface.exposure, &op.ext_attrs)?;
+                if matches!(member, Member::Constructor(_)) || op.special.is_some() {
+                    exposure::check_unconditional(iface.exposure, op)?;
+                }
                 if iface.ext_attrs.has("Global") && op.is_static {
                     return error(
                         &op.place,
@@ -498,8 +552,12 @@ impl Model {
                 self.check_type(&op.ret, &op.place)?;
                 self.check_args(&op.args, &op.place)
             }
+            Member::Stringifier(attrs, place) => {
+                check_attrs(attrs, MEMBER_ATTRS, place, "stringifier")?;
+                exposure::of_member(iface.exposure, attrs).map(drop)
+            }
             // `legacy.rs` checks iterable declarations.
-            Member::Stringifier(_) | Member::Iterable(_) => Ok(()),
+            Member::Iterable(_) => Ok(()),
         }
     }
 
@@ -586,18 +644,6 @@ fn check_attrs(attrs: &ExtAttrs, allowed: &[&str], place: &Place, what: &str) ->
     }
     let _ = place;
     Ok(())
-}
-
-/// Whether an interface (by its `[Exposed]`) is exposed in `Window`.
-pub(crate) fn exposed_in_window(attrs: &ExtAttrs) -> bool {
-    match attrs.get("Exposed").map(|a| &a.value) {
-        None => true,
-        Some(ExtValue::Ident(name)) => name == "Window" || name == "*",
-        Some(ExtValue::List(items)) => items
-            .iter()
-            .any(|i| matches!(i, ExtValue::Ident(n) if n == "Window" || n == "*")),
-        Some(_) => false,
-    }
 }
 
 /// Orders the interfaces so that each parent comes before its children,

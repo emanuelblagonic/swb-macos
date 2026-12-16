@@ -73,6 +73,7 @@ interface PerformanceNavigation {
   object toJSON();
 };
 
+[Exposed=Window]
 partial interface Performance {
   [SameObject] readonly attribute PerformanceTiming timing;
   [SameObject] readonly attribute PerformanceNavigation navigation;

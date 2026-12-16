@@ -290,14 +290,16 @@ fn not_cloneable(rt: &Runtime, value: Value) -> Exception {
     Exception::dom("DataCloneError", format!("{text} could not be cloned."))
 }
 
-/// `HTMLBodyElement object` for a platform object, `#<Window>` for the
-/// global object; `None` for other objects.
+/// `HTMLBodyElement object` for a platform object, `#<Window>` or
+/// `#<DedicatedWorkerGlobalScope>` for the global object; `None` for other
+/// objects.
 fn platform_text(rt: &Runtime, object: Gc<Object>) -> Option<String> {
     let (class, _) = rt.host_object(object.into())?;
-    if class == g::WINDOW {
-        return Some("#<Window>".to_owned());
+    let name = rt.class_name(class)?;
+    if class == g::WINDOW || class == g::DEDICATED_WORKER_GLOBAL_SCOPE {
+        return Some(format!("#<{name}>"));
     }
-    Some(format!("{} object", rt.class_name(class)?))
+    Some(format!("{name} object"))
 }
 
 fn range_error() -> Exception {

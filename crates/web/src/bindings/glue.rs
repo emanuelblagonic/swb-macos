@@ -9,12 +9,12 @@
 //! built-in objects that interfaces use, kept from before any script.
 
 use swb_js::{
-    Attributes, ClassId, ClassSpec, Gc, Interface, NativeCall, NativeReturn, Object, Property,
-    PropertyDescriptor, Runtime, Value, VmError, VmResult,
+    Attributes, ClassId, ClassSpec, Gc, HostData, Interface, NativeCall, NativeReturn, Object,
+    Property, PropertyDescriptor, Runtime, Value, VmError, VmResult,
 };
 
 use super::exception::{Context, Exception, not_enough_arguments, throw};
-use super::{Host, NodeId, Platform, Result, glue_state, node_of};
+use super::{Exposure, Host, NodeId, Platform, RealmTraits, Result, glue_state, node_of};
 
 /// Runs the body of a member in the document of its `this`
 /// ([`crate::state::enter_call`]) and converts its exception
@@ -169,11 +169,11 @@ pub fn illegal_invocation() -> Exception {
 /// `TypeError: Illegal invocation` if `this` has other data.
 pub fn generic_data<T: swb_js::GenericData>(rt: &Runtime, this: Platform) -> Result<&T> {
     match this.data {
-        swb_js::HostData::Generic(handle) => rt
+        HostData::Generic(handle) => rt
             .heap()
             .generic::<T>(handle)
             .map_err(|_| illegal_invocation()),
-        swb_js::HostData::Word(_) => Err(illegal_invocation()),
+        HostData::Word(_) => Err(illegal_invocation()),
     }
 }
 
@@ -183,11 +183,11 @@ pub fn generic_data_mut<T: swb_js::GenericData>(
     this: Platform,
 ) -> Result<&mut T> {
     match this.data {
-        swb_js::HostData::Generic(handle) => rt
+        HostData::Generic(handle) => rt
             .heap_mut()
             .generic_mut::<T>(handle)
             .map_err(|_| illegal_invocation()),
-        swb_js::HostData::Word(_) => Err(illegal_invocation()),
+        HostData::Word(_) => Err(illegal_invocation()),
     }
 }
 
@@ -212,7 +212,7 @@ const CROSS_ORIGIN_THIS: u64 = u64::MAX - 1;
 /// True if `this` of a member is a cross-origin object.
 #[inline]
 pub fn is_cross_origin_this(this: Platform) -> bool {
-    matches!(this.data, swb_js::HostData::Word(CROSS_ORIGIN_THIS))
+    matches!(this.data, HostData::Word(CROSS_ORIGIN_THIS))
 }
 
 /// The brand check of `this` for a member that a cross-origin object has
@@ -251,7 +251,7 @@ fn cross_origin_platform(
         Value::Object(object) if crate::window_proxy::is_cross_origin_of(rt, object, class) => {
             Ok(Platform {
                 object,
-                data: swb_js::HostData::Word(CROSS_ORIGIN_THIS),
+                data: HostData::Word(CROSS_ORIGIN_THIS),
             })
         }
         _ => Err(error.into()),
@@ -280,13 +280,6 @@ pub fn define_class(rt: &mut Runtime, spec: ClassSpec, expected: ClassId) -> VmR
     Ok(())
 }
 
-/// Defines the interface object of an exposed interface as a property of
-/// the global object of `realm`.
-pub fn expose(rt: &mut Runtime, realm: u32, name: &str, interface: Interface) -> VmResult<()> {
-    let global = rt.global(realm)?;
-    rt.define_value(global, name, interface.object.into(), Attributes::HIDDEN)
-}
-
 /// A property of the global object that an interface defines (Web IDL
 /// §3.7.1, §3.7.2): the interface object of an exposed interface, or a
 /// legacy factory function (`Image`). The generated `GLOBALS` lists them
@@ -300,18 +293,68 @@ pub struct GlobalName {
     pub class: ClassId,
     /// True for a legacy factory function of the interface.
     pub factory: bool,
+    /// The realms that have the property.
+    pub exposure: Exposure,
 }
 
-/// Defines the property `id` of `globals` on the global object of `realm`
-/// with a value that is created at its first read (writable, not
-/// enumerable, configurable, as Web IDL §3.7 has it; ADR 0028 section 5,
-/// "Lazy interfaces notes").
-pub fn expose_lazy(rt: &mut Runtime, realm: u32, globals: &[GlobalName], id: u32) -> VmResult<()> {
-    let name = globals
-        .get(id as usize)
-        .ok_or(VmError::type_error("a lazy global without a name"))?
-        .name;
-    rt.define_lazy_global(realm, name, id)
+/// Creates what a realm with the traits `traits` has before any script runs:
+/// the [`Builtins`] are kept, the interfaces of `chain` (the `[Global]`
+/// interface of the realm and its ancestors, the interface first) are
+/// created, and the global object gets the properties of `globals` that the
+/// traits allow, in their order: the interface objects of `chain`, lazy
+/// properties for the others.
+pub fn create_globals<H: Host>(
+    rt: &mut Runtime,
+    realm: u32,
+    traits: RealmTraits,
+    globals: &[GlobalName],
+    chain: &[ClassId],
+) -> VmResult<()> {
+    keep_builtins::<H>(rt, realm)?;
+    let kept = &mut glue_state::<H>(rt)?.traits;
+    kept.retain(|(r, _)| *r != realm);
+    kept.push((realm, traits));
+    for (id, global) in globals.iter().enumerate() {
+        if !traits.allows(global.exposure) {
+            continue;
+        }
+        let id = u32::try_from(id).map_err(|_| VmError::type_error("too many interfaces"))?;
+        if chain.contains(&global.class) {
+            // The members of a `[Global]` interface go on the global object
+            // now, before the properties that follow.
+            let value = global_value::<H>(rt, realm, globals, id)?;
+            let object = rt.global(realm)?;
+            rt.define_value(object, global.name, value, Attributes::HIDDEN)?;
+        } else {
+            rt.define_lazy_global(realm, global.name, id)?;
+        }
+    }
+    // Web IDL §3.7.3: the prototypes of a `[Global]` interface and of its
+    // ancestors are immutable prototype objects.
+    for &class in chain {
+        let prototype = rt.interface_or_create(realm, class)?.prototype;
+        rt.set_immutable_prototype(prototype)?;
+    }
+    Ok(())
+}
+
+/// Makes the global object of `realm` an instance of the `[Global]`
+/// interface `class` with `data`; it is an immutable prototype object (Web
+/// IDL §3.8.1).
+pub fn init_global(rt: &mut Runtime, realm: u32, class: ClassId, data: HostData) -> VmResult<()> {
+    rt.init_global(realm, class, data)?;
+    let global = rt.global(realm)?;
+    rt.set_immutable_prototype(global)
+}
+
+/// The traits of `realm` ([`create_globals`] keeps them).
+pub fn realm_traits<H: Host>(rt: &mut Runtime, realm: u32) -> VmResult<RealmTraits> {
+    glue_state::<H>(rt)?
+        .traits
+        .iter()
+        .find(|(r, _)| *r == realm)
+        .map(|&(_, traits)| traits)
+        .ok_or(VmError::type_error("the traits of the realm are missing"))
 }
 
 /// The value of the lazy global property `id` of `globals` in `realm`:
@@ -334,8 +377,7 @@ pub fn global_value<H: Host>(
 }
 
 /// Keeps the function of a legacy factory function (`Image`) of `realm`
-/// in the glue state (traced from here on); the global object gets it as
-/// a lazy property ([`global_value`]) or with [`expose_factory`].
+/// in the glue state (traced from here on), where [`global_value`] finds it.
 pub fn keep_factory<H: Host>(
     rt: &mut Runtime,
     realm: u32,
@@ -357,15 +399,6 @@ fn factory<H: Host>(rt: &mut Runtime, realm: u32, name: &str) -> VmResult<Gc<Obj
         .find(|((r, n), _)| *r == realm && *n == name)
         .map(|&(_, function)| function)
         .ok_or(VmError::type_error("a legacy factory function is missing"))
-}
-
-/// Defines the legacy factory function `name` of an interface that is
-/// created with the runtime as a property of the global object of `realm`
-/// (Web IDL §3.7.2: writable, not enumerable, configurable).
-pub fn expose_factory<H: Host>(rt: &mut Runtime, realm: u32, name: &str) -> VmResult<()> {
-    let function = factory::<H>(rt, realm, name)?;
-    let global = rt.global(realm)?;
-    rt.define_value(global, name, function.into(), Attributes::HIDDEN)
 }
 
 /// The built-in objects of a realm that the interfaces use (Web IDL names
@@ -457,17 +490,6 @@ fn global_prototype(rt: &mut Runtime, realm: u32, name: &str) -> VmResult<Gc<Obj
         Value::Object(prototype) => Ok(prototype),
         _ => Err(VmError::type_error("a built-in prototype is missing")),
     }
-}
-
-/// Makes the prototypes of `classes` in `realm` immutable prototype
-/// objects (Web IDL §3.7.3: a `[Global]` interface and its ancestors).
-pub fn immutable_prototypes(rt: &mut Runtime, realm: u32, classes: &[ClassId]) -> VmResult<()> {
-    for &class in classes {
-        if let Some(interface) = rt.interface(realm, class) {
-            rt.set_immutable_prototype(interface.prototype)?;
-        }
-    }
-    Ok(())
 }
 
 /// Makes `%Error.prototype%` of `realm` the `[[Prototype]]` of the

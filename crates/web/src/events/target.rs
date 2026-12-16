@@ -136,6 +136,7 @@ pub(crate) fn has_listener_for(rt: &mut Runtime, object: Gc<Object>, types: &[&s
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TargetKind {
     Node(NodeId),
+    /// The window, or the global object of a worker.
     Window,
     /// A constructed `EventTarget`: the handle of its [`TargetData`].
     Constructed(Gc<Generic>),
@@ -162,6 +163,8 @@ pub(crate) fn kind_of(rt: &Runtime, object: Gc<Object>) -> VmResult<TargetKind> 
         swb_js::HostData::Generic(handle) if rt.heap().generic::<TargetData>(handle).is_ok() => {
             Ok(TargetKind::Constructed(handle))
         }
+        // The global object of a worker, whose runtime has one document.
+        _ if rt.implements(value, g::WORKER_GLOBAL_SCOPE) => Ok(TargetKind::Window),
         _ => Err(illegal()),
     }
 }

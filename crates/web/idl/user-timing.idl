@@ -7,8 +7,7 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// The file is complete (feature 8a2 of M8), with `Exposed=Window` (swb has
-// no workers).
+// The file is complete (feature 8a2 of M8).
 
 dictionary PerformanceMarkOptions {
   any detail;
@@ -29,13 +28,13 @@ partial interface Performance {
   undefined clearMeasures(optional DOMString measureName);
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface PerformanceMark : PerformanceEntry {
   constructor(DOMString markName, optional PerformanceMarkOptions markOptions = {});
   readonly attribute any detail;
 };
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface PerformanceMeasure : PerformanceEntry {
   readonly attribute any detail;
 };

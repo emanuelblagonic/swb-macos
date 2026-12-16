@@ -75,61 +75,44 @@ pub fn define_classes<H: Bindings>(rt: &mut swb_js::Runtime) -> swb_js::VmResult
     Ok(())
 }
 
-/// The properties of the global object that the exposed interfaces
+/// The properties of the global objects that the exposed interfaces
 /// define, in their order (Web IDL §3.7.1, §3.7.2); the number of a lazy
-/// property is its index.
+/// property is its index. A realm has those that its traits
+/// allow.
 pub const GLOBALS: &[b::glue::GlobalName] = &[
-    b::glue::GlobalName { name: "DOMException", class: DOM_EXCEPTION, factory: false },
-    b::glue::GlobalName { name: "Window", class: WINDOW, factory: false },
-    b::glue::GlobalName { name: "Node", class: NODE, factory: false },
-    b::glue::GlobalName { name: "TestElement", class: TEST_ELEMENT, factory: false },
-    b::glue::GlobalName { name: "Tester", class: TESTER, factory: false },
-    b::glue::GlobalName { name: "TestList", class: TEST_LIST, factory: false },
-    b::glue::GlobalName { name: "TestCollection", class: TEST_COLLECTION, factory: false },
-    b::glue::GlobalName { name: "TestOptionList", class: TEST_OPTION_LIST, factory: false },
-    b::glue::GlobalName { name: "TestStringMap", class: TEST_STRING_MAP, factory: false },
-    b::glue::GlobalName { name: "TestStorage", class: TEST_STORAGE, factory: false },
-    b::glue::GlobalName { name: "TestForm", class: TEST_FORM, factory: false },
-    b::glue::GlobalName { name: "TestHeaders", class: TEST_HEADERS, factory: false },
+    b::glue::GlobalName { name: "DOMException", class: DOM_EXCEPTION, factory: false, exposure: b::Exposure::EVERYWHERE },
+    b::glue::GlobalName { name: "Window", class: WINDOW, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Node", class: NODE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestElement", class: TEST_ELEMENT, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "Tester", class: TESTER, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestList", class: TEST_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestCollection", class: TEST_COLLECTION, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestOptionList", class: TEST_OPTION_LIST, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestStringMap", class: TEST_STRING_MAP, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestStorage", class: TEST_STORAGE, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestForm", class: TEST_FORM, factory: false, exposure: b::Exposure::WINDOW },
+    b::glue::GlobalName { name: "TestHeaders", class: TEST_HEADERS, factory: false, exposure: b::Exposure::WINDOW },
 ];
 
-/// Registers the hooks of lazy creation, keeps the built-in objects that
-/// interfaces use, creates the interfaces of the `[Global]` interface and
-/// its ancestors in `realm`, and defines the properties of the global
-/// object for all exposed interfaces in their order: the interface objects
-/// of those interfaces, lazy properties for the others, whose interface is
-/// created at the first read or the first object of the class (ADR 0028
-/// section 5, "Lazy interfaces notes").
-#[allow(clippy::too_many_lines)]
-pub fn create_interfaces<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<()> {
+/// Registers the hooks of lazy creation and creates the interfaces of
+/// `realm`: those of its `[Global]` interface and of the ancestors now, the
+/// others at their first use. The global object gets the properties of
+/// [`GLOBALS`] that a realm with the traits `traits` has (ADR 0028 section
+/// 5, "Lazy interfaces notes"; ADR 0057 section 3).
+pub fn create_interfaces<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, traits: b::RealmTraits) -> swb_js::VmResult<()> {
     rt.set_lazy_hooks(swb_js::LazyHooks { interface: create_interface::<H>, global: global_value::<H> });
-    b::glue::keep_builtins::<H>(rt, realm)?;
-    b::glue::expose_lazy(rt, realm, GLOBALS, 0)?; // DOMException
-    let interface = window::define::<H>(rt, realm)?;
-    b::glue::expose(rt, realm, "Window", interface)?;
-    b::glue::expose_lazy(rt, realm, GLOBALS, 2)?; // Node
-    b::glue::expose_lazy(rt, realm, GLOBALS, 3)?; // TestElement
-    b::glue::expose_lazy(rt, realm, GLOBALS, 4)?; // Tester
-    b::glue::expose_lazy(rt, realm, GLOBALS, 5)?; // TestList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 6)?; // TestCollection
-    b::glue::expose_lazy(rt, realm, GLOBALS, 7)?; // TestOptionList
-    b::glue::expose_lazy(rt, realm, GLOBALS, 8)?; // TestStringMap
-    b::glue::expose_lazy(rt, realm, GLOBALS, 9)?; // TestStorage
-    b::glue::expose_lazy(rt, realm, GLOBALS, 10)?; // TestForm
-    b::glue::expose_lazy(rt, realm, GLOBALS, 11)?; // TestHeaders
-    // Web IDL §3.7.3: the prototypes of a [Global] interface and of its
-    // ancestors are immutable prototype objects.
-    b::glue::immutable_prototypes(rt, realm, &[WINDOW])?;
-    Ok(())
+    let chain: &[swb_js::ClassId] = match traits.global {
+        b::GlobalKind::Window => &[WINDOW],
+        b::GlobalKind::DedicatedWorker => &[],
+    };
+    b::glue::create_globals::<H>(rt, realm, traits, GLOBALS, chain)
 }
 
 /// Makes the global object of `realm` an instance of `Window` with `data`
 /// (after [`create_interfaces`]); it is an immutable prototype object
 /// (Web IDL §3.8.1).
-pub fn init_global<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {
-    rt.init_global(realm, WINDOW, data)?;
-    let global = rt.global(realm)?;
-    rt.set_immutable_prototype(global)
+pub fn init_window<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, data: swb_js::HostData) -> swb_js::VmResult<()> {
+    b::glue::init_global(rt, realm, WINDOW, data)
 }
 
 /// Creates the interface of `class` in `realm` with its members, after the

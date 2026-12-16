@@ -17,7 +17,7 @@
 // Performance exist because pages call them without checks; with no
 // resource entries, they do nothing.
 
-[Exposed=Window]
+[Exposed=(Window,Worker)]
 interface PerformanceResourceTiming : PerformanceEntry {
   readonly attribute DOMString initiatorType;
   readonly attribute DOMString deliveryType;

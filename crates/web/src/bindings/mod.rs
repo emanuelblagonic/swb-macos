@@ -20,6 +20,7 @@ pub mod ce;
 pub mod convert;
 pub mod dom_exception;
 pub mod exception;
+mod exposure;
 pub mod glue;
 pub mod iterable;
 pub mod legacy;
@@ -28,6 +29,7 @@ pub mod reflect;
 pub mod to_js;
 
 pub use exception::{Context, Exception};
+pub use exposure::{Exposure, GlobalKind, RealmTraits};
 pub use swb_dom::NodeId;
 
 use swb_js::{
@@ -313,7 +315,7 @@ pub enum HandlerTarget {
 /// prototype objects of pair iterators, the legacy factory functions and
 /// the built-in objects that interfaces use, kept from before any script
 /// ran (interfaces are created at their first use, ADR 0028 section 5,
-/// "Lazy interfaces notes").
+/// "Lazy interfaces notes"), and the traits of the realms.
 #[derive(Debug, Default)]
 pub struct GlueState {
     pub(crate) unforgeable: Vec<((u32, ClassId), Gc<Object>)>,
@@ -324,6 +326,8 @@ pub struct GlueState {
     pub(crate) factories: Vec<((u32, &'static str), Gc<Object>)>,
     /// The built-in objects of each realm that the glue uses.
     pub(crate) builtins: Vec<(u32, glue::Builtins)>,
+    /// The traits of each realm.
+    pub(crate) traits: Vec<(u32, RealmTraits)>,
 }
 
 impl GlueState {
