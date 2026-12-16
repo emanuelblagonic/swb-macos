@@ -1,4 +1,4 @@
-//! M15 step 5 (ADR 0048 section 10): the Fullscreen API. The 16 cases of
+//! M15 step 5 (ADR 0048 section 10): the Fullscreen API. The 17 cases of
 //! `tools/probes/fullscreen-api.json` run in the engine in virtual time and
 //! every row is compared with Chromium 148's answer
 //! (`tests/data/fullscreen-api.json`: `swbtools probe --json`, three equal
@@ -256,6 +256,16 @@ fn style_and_the_viewport_match_chromium() {
         "pixels-in-fullscreen",
         "pixels-backdrop-and-video",
     ]);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// M21 step 1: the root as the fullscreen element, as `YouTube`'s player does
+/// (the page's cases of `root-fullscreen`): the root keeps its style, its box
+/// and the page stays visible. swb made the root an absolute box of width 0
+/// with `overflow: hidden`, so the page was empty.
+#[test]
+fn the_root_as_the_fullscreen_element_keeps_its_box_as_in_chromium() {
+    let failures = run(&["root-fullscreen"]);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

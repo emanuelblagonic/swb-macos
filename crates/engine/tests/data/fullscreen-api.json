@@ -1788,6 +1788,518 @@
           }
         }
       ]
+    },
+    {
+      "name": "root-fullscreen",
+      "viewport": [
+        640,
+        400
+      ],
+      "results": [
+        {
+          "kind": "js",
+          "label": "(async () => {\nconst root = document.documentElement;\nconst props = ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'display', 'overflow', 'inset', 'z-index', 'margin', 'transform', 'box-sizing', 'overlay'];\nconst pick = (el, pseudo) => { const s = getComputedStyle(el, pseudo); return Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])); };\nconst rect = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };\nconst snap = () => ({root: pick(root), rootBackdrop: pick(root, '::backdrop'), body: pick(document.body), app: pick(document.getElementById('app')), rects: ['app', 'cont', 'player', 'v'].map((id) => rect(document.getElementById(id))), rootRect: rect(root), bodyRect: rect(document.body), scroll: [document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight, scrollX, scrollY], matches: [root.matches(':fullscreen'), root.matches(':root:fullscreen')], vp: vp()});\nconst out = {before: snap()};\nout.request = await req(root);\nawait settle();\nroot.classList.add('fs');\nawait sleep(100);\nout.during = snap();\nout.fs = state();\nout.exit = await exit();\nawait settle();\nout.after = snap();\nreturn out;\n})()",
+          "value": {
+            "before": {
+              "root": {
+                "position": "static",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "640px",
+                "height": "0px",
+                "display": "block",
+                "overflow": "visible",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "rootBackdrop": {
+                "position": "absolute",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "auto",
+                "height": "auto",
+                "display": "block",
+                "overflow": "visible",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "body": {
+                "position": "static",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "640px",
+                "height": "0px",
+                "display": "block",
+                "overflow": "hidden",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "app": {
+                "position": "absolute",
+                "top": "0px",
+                "left": "0px",
+                "right": "0px",
+                "bottom": "40px",
+                "width": "640px",
+                "height": "360px",
+                "display": "block",
+                "overflow": "hidden",
+                "inset": "0px 0px 40px",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "rects": [
+                [
+                  0,
+                  0,
+                  640,
+                  360
+                ],
+                [
+                  0,
+                  0,
+                  640,
+                  216
+                ],
+                [
+                  0,
+                  0,
+                  640,
+                  216
+                ],
+                [
+                  0,
+                  0,
+                  160,
+                  90
+                ]
+              ],
+              "rootRect": [
+                0,
+                0,
+                640,
+                0
+              ],
+              "bodyRect": [
+                0,
+                0,
+                640,
+                0
+              ],
+              "scroll": [
+                640,
+                400,
+                0,
+                0
+              ],
+              "matches": [
+                false,
+                false
+              ],
+              "vp": [
+                640,
+                400,
+                640,
+                400
+              ]
+            },
+            "request": "resolved undefined",
+            "during": {
+              "root": {
+                "position": "static",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "640px",
+                "height": "0px",
+                "display": "block",
+                "overflow": "visible",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "auto"
+              },
+              "rootBackdrop": {
+                "position": "absolute",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "auto",
+                "height": "auto",
+                "display": "block",
+                "overflow": "visible",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "body": {
+                "position": "static",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "640px",
+                "height": "0px",
+                "display": "block",
+                "overflow": "hidden",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "app": {
+                "position": "absolute",
+                "top": "0px",
+                "left": "0px",
+                "right": "0px",
+                "bottom": "40px",
+                "width": "640px",
+                "height": "360px",
+                "display": "block",
+                "overflow": "hidden",
+                "inset": "0px 0px 40px",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "rects": [
+                [
+                  0,
+                  0,
+                  640,
+                  360
+                ],
+                [
+                  0,
+                  0,
+                  640,
+                  216
+                ],
+                [
+                  0,
+                  0,
+                  640,
+                  216
+                ],
+                [
+                  0,
+                  0,
+                  160,
+                  90
+                ]
+              ],
+              "rootRect": [
+                0,
+                0,
+                640,
+                0
+              ],
+              "bodyRect": [
+                0,
+                0,
+                640,
+                0
+              ],
+              "scroll": [
+                640,
+                400,
+                0,
+                0
+              ],
+              "matches": [
+                true,
+                true
+              ],
+              "vp": [
+                640,
+                400,
+                640,
+                400
+              ]
+            },
+            "fs": {
+              "fs": "HTML",
+              "wk": "el",
+              "vp": [
+                640,
+                400,
+                640,
+                400
+              ],
+              "screen": [
+                640,
+                400
+              ],
+              "active": false
+            },
+            "exit": "resolved undefined",
+            "after": {
+              "root": {
+                "position": "static",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "640px",
+                "height": "0px",
+                "display": "block",
+                "overflow": "visible",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "rootBackdrop": {
+                "position": "absolute",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "auto",
+                "height": "auto",
+                "display": "block",
+                "overflow": "visible",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "body": {
+                "position": "static",
+                "top": "auto",
+                "left": "auto",
+                "right": "auto",
+                "bottom": "auto",
+                "width": "640px",
+                "height": "0px",
+                "display": "block",
+                "overflow": "hidden",
+                "inset": "auto",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "app": {
+                "position": "absolute",
+                "top": "0px",
+                "left": "0px",
+                "right": "0px",
+                "bottom": "40px",
+                "width": "640px",
+                "height": "360px",
+                "display": "block",
+                "overflow": "hidden",
+                "inset": "0px 0px 40px",
+                "z-index": "auto",
+                "margin": "0px",
+                "transform": "none",
+                "box-sizing": "content-box",
+                "overlay": "none"
+              },
+              "rects": [
+                [
+                  0,
+                  0,
+                  640,
+                  360
+                ],
+                [
+                  0,
+                  0,
+                  640,
+                  216
+                ],
+                [
+                  0,
+                  0,
+                  640,
+                  216
+                ],
+                [
+                  0,
+                  0,
+                  160,
+                  90
+                ]
+              ],
+              "rootRect": [
+                0,
+                0,
+                640,
+                0
+              ],
+              "bodyRect": [
+                0,
+                0,
+                640,
+                0
+              ],
+              "scroll": [
+                640,
+                400,
+                0,
+                0
+              ],
+              "matches": [
+                false,
+                false
+              ],
+              "vp": [
+                640,
+                400,
+                640,
+                400
+              ]
+            }
+          }
+        },
+        {
+          "kind": "js",
+          "label": "(async () => {\nconst root = document.documentElement;\nconst r = await req(root);\nawait settle();\ndocument.documentElement.classList.add('fs');\nawait sleep(100);\nreturn {r, fs: state()};\n})()",
+          "value": {
+            "r": "resolved undefined",
+            "fs": {
+              "fs": "HTML",
+              "wk": "el",
+              "vp": [
+                640,
+                400,
+                640,
+                400
+              ],
+              "screen": [
+                640,
+                400
+              ],
+              "active": false
+            }
+          }
+        },
+        {
+          "kind": "pixels",
+          "label": "body[1]",
+          "pixels": [
+            [
+              170,
+              0,
+              170
+            ],
+            [
+              170,
+              0,
+              170
+            ],
+            [
+              170,
+              0,
+              170
+            ],
+            [
+              255,
+              204,
+              0
+            ],
+            [
+              255,
+              204,
+              0
+            ],
+            [
+              34,
+              51,
+              68
+            ],
+            [
+              34,
+              51,
+              68
+            ],
+            [
+              34,
+              51,
+              68
+            ]
+          ],
+          "points": [
+            [
+              2,
+              2
+            ],
+            [
+              100,
+              100
+            ],
+            [
+              320,
+              200
+            ],
+            [
+              320,
+              300
+            ],
+            [
+              600,
+              350
+            ],
+            [
+              320,
+              380
+            ],
+            [
+              2,
+              399
+            ],
+            [
+              639,
+              399
+            ]
+          ],
+          "area": [
+            0.0,
+            0.0,
+            640.0,
+            0.0
+          ]
+        }
+      ]
     }
   ]
 }

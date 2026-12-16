@@ -156,7 +156,9 @@ dialog:modal::backdrop { background: rgba(0, 0, 0, 0.1); }
 
 iframe:fullscreen:not(:root) { border: none !important; padding: 0 !important; }
 
-:fullscreen::backdrop {
+/* Not for the root: Chromium 148 gives the backdrop of a fullscreen root no
+   box style (case `root-fullscreen`). */
+:fullscreen:not(:root)::backdrop {
   display: block;
   position: fixed;
   inset: 0;

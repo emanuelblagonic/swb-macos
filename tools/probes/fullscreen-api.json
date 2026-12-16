@@ -384,6 +384,59 @@
      "js": "(async () => {\nreturn {ev: EV.splice(0), state: state()};\n})()"
     }
    ]
+  },
+  {
+   "name": "root-fullscreen",
+   "html": "<!DOCTYPE html><style>html{font-size:62.5%}body{margin:0;overflow:hidden;background:#ffffff}#app{position:absolute;top:0;left:0;bottom:10%;right:0;overflow:hidden;background:#ffcc00}#cont{position:relative;width:100%;height:60%;background:#0099ff}#player{position:absolute;top:0;left:0;width:100%;height:100%;background:#00aa33}html.fs #player{background:#aa00aa} html:fullscreen{background:#223344}</style><body><div id=app><div id=cont><div id=player><video id=v width=160 height=90 muted></video></div></div></div><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e); } };\nconst EV = [];\nconst vp = () => [innerWidth, innerHeight, document.documentElement.clientWidth, document.documentElement.clientHeight];\nconst state = () => ({fs: document.fullscreenElement ? (document.fullscreenElement.id || document.fullscreenElement.tagName) : null, wk: document.webkitFullscreenElement ? (document.webkitFullscreenElement.id || 'el') : null, vp: vp(), screen: [screen.width, screen.height], active: navigator.userActivation.isActive});\nfor (const t of ['fullscreenchange', 'fullscreenerror', 'webkitfullscreenchange', 'webkitfullscreenerror']) {\n  document.addEventListener(t, (e) => EV.push('doc.' + t + ' target=' + (e.target.id || e.target.tagName || 'doc') + ' fs=' + (document.fullscreenElement ? (document.fullscreenElement.id || document.fullscreenElement.tagName) : null)));\n}\nwindow.addEventListener('resize', () => EV.push('window.resize ' + innerWidth + 'x' + innerHeight));\nconst WATCHED = new WeakSet();\nfunction watch(el) { if (WATCHED.has(el)) return; WATCHED.add(el); for (const t of ['fullscreenchange', 'fullscreenerror', 'webkitfullscreenchange']) el.addEventListener(t, (e) => EV.push('el#' + el.id + '.' + t + ' bubbles=' + e.bubbles + ' type=' + e.constructor.name)); }\nconst settle = () => sleep(300);\nconst req = async (el, opts) => { try { const r = await el.requestFullscreen(opts); return 'resolved ' + String(r); } catch (e) { return 'rejected ' + errName(e) + ': ' + (e.message || '').slice(0, 70); } };\nconst exit = async () => { try { const r = await document.exitFullscreen(); return 'resolved ' + String(r); } catch (e) { return 'rejected ' + errName(e) + ': ' + (e.message || '').slice(0, 70); } };\n</script></body>",
+   "measure": [
+    {
+     "js": "(async () => {\nconst root = document.documentElement;\nconst props = ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'display', 'overflow', 'inset', 'z-index', 'margin', 'transform', 'box-sizing', 'overlay'];\nconst pick = (el, pseudo) => { const s = getComputedStyle(el, pseudo); return Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])); };\nconst rect = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };\nconst snap = () => ({root: pick(root), rootBackdrop: pick(root, '::backdrop'), body: pick(document.body), app: pick(document.getElementById('app')), rects: ['app', 'cont', 'player', 'v'].map((id) => rect(document.getElementById(id))), rootRect: rect(root), bodyRect: rect(document.body), scroll: [document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight, scrollX, scrollY], matches: [root.matches(':fullscreen'), root.matches(':root:fullscreen')], vp: vp()});\nconst out = {before: snap()};\nout.request = await req(root);\nawait settle();\nroot.classList.add('fs');\nawait sleep(100);\nout.during = snap();\nout.fs = state();\nout.exit = await exit();\nawait settle();\nout.after = snap();\nreturn out;\n})()"
+    },
+    {
+     "js": "(async () => {\nconst root = document.documentElement;\nconst r = await req(root);\nawait settle();\ndocument.documentElement.classList.add('fs');\nawait sleep(100);\nreturn {r, fs: state()};\n})()"
+    },
+    {
+     "pixels": "body",
+     "points": [
+      [
+       2,
+       2
+      ],
+      [
+       100,
+       100
+      ],
+      [
+       320,
+       200
+      ],
+      [
+       320,
+       300
+      ],
+      [
+       600,
+       350
+      ],
+      [
+       320,
+       380
+      ],
+      [
+       2,
+       399
+      ],
+      [
+       639,
+       399
+      ]
+     ]
+    }
+   ],
+   "viewport": [
+    640,
+    400
+   ]
   }
  ]
 }

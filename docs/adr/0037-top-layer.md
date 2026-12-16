@@ -1711,3 +1711,14 @@ The fullscreen element joins the top layer (`TOP_LAYER` and the new flag
 - The UA sheet gets `:fullscreen:not(:root)` rules with `!important` and
   `:fullscreen::backdrop` (section 8); the root's `overflow: hidden` is a fix-up of
   the cascade, not a `:has()` rule.
+
+**The root as the fullscreen element (M21 step 1, 2026-12-16).** `YouTube`'s player
+requests fullscreen for `document.documentElement`. Chromium 148 keeps the root's box
+then (`position: static`, its own `overflow`, `overlay: auto`; case `root-fullscreen` of
+`tools/probes/fullscreen-api.json`) and gives its `::backdrop` no style. So the cascade
+does not apply the fix-up of the top layer (`position` to `absolute`) to the root, the
+root's `overflow: hidden` applies only when another element is fullscreen, and the
+backdrop rule is `:fullscreen:not(:root)::backdrop`. Before, the root became an absolute
+box of width 0 with `overflow: hidden`: the page was empty. The rule covers every root in
+the top layer: a root that is a popover (`<html popover>`, `showPopover()`) keeps its
+`position` too, as in Chromium (measured in the review: `position: relative` stays).

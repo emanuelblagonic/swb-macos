@@ -858,7 +858,14 @@ impl<'a> Styler<'a> {
             Some((owner, fixup)),
         );
         let sharing = sharing.filter(|_| self.shareable_animated(owner, &style));
-        if top_layer {
+        if top_layer && is_root {
+            // The root keeps its box when it is in the top layer (it is the
+            // fullscreen element of `YouTube`'s player): the fix-up of
+            // `position` would make it an absolute box of width 0 and the
+            // page empty (M21 step 1; measured in Chromium 148, case
+            // `root-fullscreen`: `position: static`, `overlay: auto`).
+            style.overlay = crate::values::Overlay::Auto;
+        } else if top_layer {
             top_layer_fixup(&mut style, true);
         }
         apply_fixups(&mut style, is_root, layout_parent);
@@ -877,7 +884,7 @@ impl<'a> Styler<'a> {
             style.display = Display::None;
         }
         self.apply_modal_inert(&mut style, el.node_id(), is_root);
-        self.apply_fullscreen_root(&mut style, is_root);
+        self.apply_fullscreen_root(&mut style, is_root, data.is_fullscreen());
         // HTML rendering: `noscript { display: none !important }` when
         // scripting is enabled (the element is also not rendered if an
         // author sets `display`; measured in Chromium 148). Chromium keeps
@@ -1044,9 +1051,11 @@ impl<'a> Styler<'a> {
     }
 
     /// While an element of the document is fullscreen the root computes
-    /// `overflow: hidden` (measured in Chromium 148, `fullscreen-style`).
-    fn apply_fullscreen_root(&self, style: &mut ComputedStyle, is_root: bool) {
-        if is_root && self.fullscreen {
+    /// `overflow: hidden` (measured in Chromium 148, `fullscreen-style`),
+    /// unless the root is the fullscreen element itself: it then keeps its
+    /// own value (case `root-fullscreen`).
+    fn apply_fullscreen_root(&self, style: &mut ComputedStyle, is_root: bool, root_is_it: bool) {
+        if is_root && self.fullscreen && !root_is_it {
             style.overflow_x = Overflow::Hidden;
             style.overflow_y = Overflow::Hidden;
         }
@@ -1253,6 +1262,8 @@ impl<'a> Styler<'a> {
             kinds.push(PseudoKind::Marker);
         }
         // The backdrop of an element in the top layer (ADR 0037 section 8).
+        // (The user-agent sheet gives the backdrop of a fullscreen root no
+        // style: case `root-fullscreen`.)
         if data.in_top_layer() {
             kinds.push(PseudoKind::Backdrop);
         }

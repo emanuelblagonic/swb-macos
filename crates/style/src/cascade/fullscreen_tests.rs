@@ -95,7 +95,10 @@ fn the_root_does_not_get_the_box_rules_and_its_overflow_is_hidden() {
         (s.overflow_x, s.overflow_y),
         (Overflow::Hidden, Overflow::Hidden)
     );
-    // The root itself as the fullscreen element: no fixed box.
+    // The root itself as the fullscreen element (M21 step 1; `YouTube`'s
+    // player does it): it keeps its box (`position: static`, its own
+    // `overflow`), gets `overlay: auto` and no backdrop (case
+    // `root-fullscreen`).
     let mut doc = parse_html("<!DOCTYPE html><div id=box>b</div>");
     let root = doc.document_element().expect("root");
     assert!(doc.fullscreen_push(root));
@@ -108,7 +111,14 @@ fn the_root_does_not_get_the_box_rules_and_its_overflow_is_hidden() {
         &ElementStates::default(),
         &base,
     );
-    assert_ne!(map.get(root).expect("root style").position, Position::Fixed);
+    let s = map.get(root).expect("root style");
+    assert_eq!(s.position, Position::Static);
+    assert_eq!(
+        (s.overflow_x, s.overflow_y),
+        (Overflow::Visible, Overflow::Visible)
+    );
+    assert_eq!(s.overlay, Overlay::Auto);
+    assert!(map.pseudo(root, PseudoKind::Backdrop).is_none());
 }
 
 #[test]

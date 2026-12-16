@@ -474,3 +474,62 @@ fn the_app_starts_after_the_load_and_the_console_has_no_error() {
         }
     });
 }
+
+/// The player's fullscreen button (M21 step 1). `YouTube` requests fullscreen for the root
+/// element (`document.documentElement`, so the page's own `fullscreen` attribute styles the
+/// player to the whole viewport). Until M21 swb made the root an absolute box of width 0 with
+/// `overflow: hidden` (the top-layer fix-up of `position` and the root's `overflow` rule for
+/// fullscreen), and the page was empty. Chromium 148 (`swbtools replay youtube-watch` with
+/// the steps below; the same case in small is `root-fullscreen` of
+/// `tools/probes/fullscreen-api.json`): the fullscreen element is `HTML`, the root stays
+/// `position: static` with `overflow: visible`, and `#movie_player` is 1280 x 800 at the
+/// origin, as is every box of the chain from `ytd-app` to `#container`.
+#[test]
+fn the_player_goes_fullscreen_with_the_root_and_the_page_is_not_empty() {
+    let Some(dir) = fixture("youtube-watch") else {
+        eprintln!("skipped: fixtures/js/youtube-watch is missing");
+        return;
+    };
+    on_page_thread(move || {
+        let mut page = load_at_capture(&dir, Duration::from_millis(300));
+        let consent = capture_groups(&["reject consent"]);
+        run_steps(&mut page, &consent[0]).unwrap();
+        let fullscreen = [
+            serde_json::json!({"click": ".ytp-fullscreen-button"}),
+            serde_json::json!({"wait": 1500}),
+        ];
+        run_steps(&mut page, &fullscreen).unwrap();
+        let got = value(
+            &mut page,
+            r"(() => {
+                const rect = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+                const root = getComputedStyle(document.documentElement);
+                return {
+                    element: document.fullscreenElement && document.fullscreenElement.tagName,
+                    root: [root.position, root.overflow, root.width],
+                    player: rect('#movie_player'),
+                    app: rect('ytd-app'),
+                    container: rect('ytd-player #container'),
+                };
+            })()",
+        );
+        let want = serde_json::json!({
+            "element": "HTML",
+            "root": ["static", "visible", "1280px"],
+            "player": [0, 0, 1280, 800],
+            "app": [0, 0, 1280, 800],
+            "container": [0, 0, 1280, 800],
+        });
+        assert_eq!(got, want);
+        // The viewport shows the player: its dark background, not the white canvas.
+        let shot = page.screenshot(false).unwrap();
+        let px = shot.pixel(640, 100).unwrap();
+        assert!(
+            px.red() < 100 && px.green() < 100 && px.blue() < 100,
+            "the page is empty: ({}, {}, {})",
+            px.red(),
+            px.green(),
+            px.blue()
+        );
+    });
+}

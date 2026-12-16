@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M21 step 1, the root as the fullscreen element
+
+- M21 is only the fix of fullscreen during playback (owner decision).
+- The cause: YouTube's player requests fullscreen for the root element.
+  swb treated the root like any top-layer element (`position: absolute`,
+  `overflow: hidden`), so the root had no width and the page was empty.
+  Chromium keeps the root's box and draws no backdrop for it.
+- The local fixture showed the failure headless, so the live page was
+  not needed. The fix is about 20 lines in the cascade and the
+  user-agent sheet, with a probe case, a style test and a fixture test.
+- Learned: the first value that differs along the chain of computed
+  styles (here at the root) finds an empty page faster than the paint
+  code. A probe case without a new user activation tests the activation
+  rule, not the case that it names: the review's nested cases failed
+  their second request for that reason.
+- Next: the full check, the commit, the owner's try of fullscreen on the
+  live page.
+
 ## 2026-12-16: M20 done
 
 - The owner tried the live YouTube watch page in the GUI (media build)

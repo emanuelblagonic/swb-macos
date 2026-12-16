@@ -11331,6 +11331,71 @@ fullscreen during playback the window shows an empty page (the window
 goes to fullscreen, and Esc goes back). Target 14 stays in progress for
 M21 (playback). M20 is done.
 
+## M21: YouTube playback, the fullscreen fix (youtube.com/watch?v=9RKrSF9d2SE) — in progress
+
+Owner decision (2026-12-16, ground rules): playback already works on
+the live page (the owner's try after M20), so M21 is only the fix of
+fullscreen during playback. No playback fixture and no playback tests:
+a faithful recording of YouTube's video traffic is hard to make.
+
+### M21 plan
+
+Works list:
+
+1. On the live page in the GUI (media build), the player's fullscreen
+   button and the key `f` during playback show the video and the
+   player's controls in fullscreen, as Chromium does; Esc and the
+   button return to the page, which shows as before.
+2. A test reproduces the cause on a page in the repository (or, if only
+   the page shows it, on the local JS-on fixture) and compares the
+   result with Chromium's.
+3. The other targets keep their scores; the hostile set passes.
+4. The owner's try in the GUI.
+
+Steps:
+
+1. The diagnosis and the fix (`implementer`): reproduce the empty page
+   (the JS-on fixture first, headless and in a window on a private
+   Xvfb; the live page only if the fixture does not show it), compare
+   with Chromium's state in fullscreen (the probe tool), find the
+   cause, fix it with tests. A fix larger than a local change stops
+   after the diagnosis for a decision.
+   Done (2026-12-16; ADR 0037 "Update: fullscreen", last paragraph).
+2. The exit test (small: the works list, the runs of item 3), the
+   maintenance of the changed code, the owner's try.
+
+#### Step 1 results (2026-12-16; runs `out/m21-s1/`)
+
+- The cause: YouTube's player requests fullscreen for the root element
+  (`document.fullscreenElement` is `HTML` in Chromium and in swb). swb
+  gave the root the top-layer fix-up of `position` (`absolute`) and
+  `overflow: hidden`: an absolute root with no width made `html`,
+  `body`, `ytd-app` and `#movie_player` 0 wide, so the page was empty.
+  The local JS-on fixture shows it headless ("Reject all", then a click
+  on `.ytp-fullscreen-button`: a white screenshot); the live page was
+  not needed. The computed chain from the `video` up to the root equals
+  Chromium's replay up to the root, where Chromium has `position:
+  static`, `overflow: visible`, width 1280.
+- The fix (about 20 lines in `style/src/cascade.rs` and `ua.css`): a
+  root in the top layer keeps its box (only `overlay: auto`); the root's
+  `overflow: hidden` applies only when another element is fullscreen;
+  the backdrop rule is `:fullscreen:not(:root)::backdrop` (Chromium
+  draws no backdrop for a fullscreen root).
+- Tests: probe case `root-fullscreen` (`fullscreen-api.json`, Chromium
+  148, three equal runs) in `fullscreen_api.rs`; the style unit test of
+  the root; `youtube_watch.rs`
+  `the_player_goes_fullscreen_with_the_root_and_the_page_is_not_empty`
+  (the fixture: Chromium's boxes of the player chain and a pixel of the
+  player, not the white canvas). Each fails without the fix.
+- In a window on a private Xvfb (media build, no sound) the fixture's
+  page goes to fullscreen with the poster, the controls and "Press Esc
+  to exit full screen"; Esc returns to the page.
+- No other change: the snapshot of all fixtures and layout tests equals
+  461a4335's (412 files); the fullscreen, popover and dialog hostile
+  cases pass. The review found no defect; a root that is a popover
+  (`<html popover>`) now keeps `position: relative` as in Chromium
+  (before: `absolute`).
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11338,6 +11403,24 @@ M21 (playback). M20 is done.
   sizing; sticky offsets; two float helpers), Skia data and Servo
   (`collapsed_margin.rs`, MPL-2.0); kept with attribution for now
   (ADR 0021).
+
+## Backlog from M21
+
+Step 1 (the root as the fullscreen element):
+
+- Not measured in Chromium: the root fullscreen and then a child
+  fullscreen with a new user activation (the review's nested cases had
+  no new activation, so the second request failed for that reason), and
+  an author rule for `html::backdrop`.
+- A popover root: its `::backdrop` computes `width` and `height` `auto`
+  in swb and the viewport's size in Chromium (swb builds no backdrop box
+  for the root; the backdrop is transparent by default, so nothing
+  shows). With `html { float: right }` the root's x differs (526 in
+  Chromium, 263 in swb): the float handling of the root, not the top
+  layer.
+- In the headless replay (no video data, default build) the player
+  shows its error state; its bottom-right icon row sits a few pixels
+  lower than in Chromium's replay. Not examined.
 
 ## Backlog from M20
 

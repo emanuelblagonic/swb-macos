@@ -2807,7 +2807,7 @@ than once makes one call per query.
 | `workers-hls.json` | 15 | the Blob worker of hls.js (`(fn.toString())(true)` in a `Blob`) and of Sentry's replay (`new Blob([source])`), the members of the worker global, transferred buffers over 16 MB, typed arrays, `DataView`, the errors of the transfer list, message order between two workers and the page, the timing of the first message, an exception in a handler, `messageerror`, `close()`, `terminate()` in a loop, nested workers, Blob URLs across threads, 120 workers, timers |
 | `vtt-tracks.json` | 13 | the WebVTT parser (98 inputs: headers, timings, settings, ids, `NOTE`, `STYLE`, `REGION`, bad lines, BOM, CR LF, tags, entities, 2000 cues), `getCueAsHTML()`, `<track>` loading (`readyState`, `load` and `error`, `default`, `kind`, a CORS case, the thumbnails markup of videojs.org), `textTracks` and its events, `addTextTrack`, `VTTCue`, `activeCues` at paused times, `cuechange` after a seek and during playback, `pauseOnExit` |
 | `vtt-cues.json` | 5 | (step 4b) cue times on the media clock: edits of cues while they are current, seeks across two tracks, cues with equal starts, cues at position 0 before the first play or seek, short cues (10 ms, 1 ms, zero length, end before start) and `pauseOnExit` |
-| `fullscreen-api.json` | 16 | `requestFullscreen()` and `exitFullscreen()` (the promise, the events and their order, `fullscreenElement`, the `webkit` names), the user activation, requests that fail, `:fullscreen` and `::backdrop` (computed values and pixels), the viewport, removal of the element, a frame, a real click and the keys Escape and F11 |
+| `fullscreen-api.json` | 17 | `requestFullscreen()` and `exitFullscreen()` (the promise, the events and their order, `fullscreenElement`, the `webkit` names), the user activation, requests that fail, `:fullscreen` and `::backdrop` (computed values and pixels), the viewport, removal of the element, a frame, a real click and the keys Escape and F11 |
 
 | `fullscreen-focus.json` | 4 | the focus while an element is fullscreen: Chromium blurs the focused element outside it, `focus()` outside does nothing, Tab stays in the element |
 | `fullscreen-frames.json` | 9 | one activation for a frame tree, a navigation or the removal of the fullscreen frame, a modal `dialog` and two fullscreen levels, the `webkit` event names and the removal events |
@@ -2815,7 +2815,7 @@ than once makes one call per query.
 | `player-focus.json` | 5 | `focus()` in the animation frame after the content became rendered (the player's controls) |
 | `pointer-capture.json` | 7 | `setPointerCapture()`, `releasePointerCapture()`, `hasPointerCapture()` and the events around `gotpointercapture` and `lostpointercapture` |
 
-The 14 probe files of M15 (the rows above except `workers-*.json`) have 121
+The 14 probe files of M15 (the rows above except `workers-*.json`) have 122
 cases; the exit test (`m15_exit.rs`, item 11) checks that each has an answer and a
 test.
 
@@ -3670,7 +3670,7 @@ time slider was 936.6 px wide before step 5 (neither button; the pointer at 25 %
 
 **Fullscreen (M15 step 5).** Tests, in the order of the scope of ADR 0048 section 10:
 
-- `crates/engine/tests/fullscreen_api.rs` (default build) runs the 16 cases of
+- `crates/engine/tests/fullscreen_api.rs` (default build) runs the 17 cases of
   `tools/probes/fullscreen-api.json` (answers in `tests/data/fullscreen-api.json`: three equal
   runs) and the four cases of `tools/probes/fullscreen-focus.json` (Chromium blurs the focused
   element that is outside the fullscreen element, `focus()` outside does nothing and Tab stays in
@@ -4077,6 +4077,16 @@ The fixture test `crates/automation/tests/youtube_watch.rs` (local fixture; skip
 that the console has no error or warning and the runtime is alive (until M20 step 3a it accepted the
 messages of the heap limit). The stand-in `tools/probes/youtube-cdata-stub.js` is no longer needed.
 
+**The player's fullscreen (M21 step 1).** The test
+`the_player_goes_fullscreen_with_the_root_and_the_page_is_not_empty` clicks "Reject all" and then
+`.ytp-fullscreen-button`: `YouTube` requests fullscreen for the root element. It checks Chromium's
+values (`swbtools replay youtube-watch` with the same steps: `fullscreenElement` is `HTML`, the root
+is `position: static` with `overflow: visible`, `#movie_player`, `ytd-app` and its container are
+1280 x 800 at the origin) and that the screenshot shows the dark player, not the white canvas. The
+case `root-fullscreen` of `tools/probes/fullscreen-api.json` is the same in a small page (computed
+styles of the root, its backdrop, the chain, and eight colors of the canvas, the app and the player;
+test `the_root_as_the_fullscreen_element_keeps_its_box_as_in_chromium` in `fullscreen_api.rs`).
+
 **The comments (M20 step 6a).** The second test of that file,
 `the_comments_load_and_match_chromium_through_the_scroll`, replays the steps of
 `tools/probes/youtube-capture-steps.json` (consent, the description open and closed, the wheel to the
@@ -4351,7 +4361,7 @@ rule of `display_fits`, checked on Chromium's rows in `data/m15-exit-time.json` 
 `the_rule_of_the_time_display_holds_in_chromiums_rows`), `every_digit_seeks_to_its_tenth_as_in_chromium`
 (`data/videojs-player-digits.json`), `the_fullscreen_button_leaves_fullscreen_as_in_chromium`
 (`data/videojs-player-fullscreen-exit.json`, `plog.py fullscreen`). `every_case_of_the_probe_files_has_an_answer_and_a_test`
-reads the case lists of the 14 probe files of M15 (121 cases): each case needs an answer in
+reads the case lists of the 14 probe files of M15 (122 cases): each case needs an answer in
 `crates/engine/tests/data/`, and a test that names it or runs the whole file; a case that the test of its file skips
 is listed in the exit test with the reason and the covering test or backlog line. The new scenarios' steps are in
 `data/videojs-player-groups-steps.json` (`swb_run.py group-steps-data`; `GROUP_EXTRAS` has their waits). The

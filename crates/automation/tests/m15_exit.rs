@@ -751,6 +751,7 @@ mod item11_probe_files {
                 "enter_replace_exit_and_the_activation_match_chromium",
                 "failures_and_targets_match_chromium",
                 "style_and_the_viewport_match_chromium",
+                "the_root_as_the_fullscreen_element_keeps_its_box_as_in_chromium",
                 "removal_events_and_the_webkit_names_match_chromium",
                 "frames_and_the_keys_match_chromium",
             ],
@@ -958,7 +959,7 @@ mod item11_probe_files {
             })
             .sum();
         assert_eq!(
-            total, 121,
+            total, 122,
             "a probe file gained or lost a case: update the exit test"
         );
     }

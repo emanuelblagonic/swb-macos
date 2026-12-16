@@ -342,3 +342,7 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
 - In the same try the video played (play and pause, seek, sound,
   subtitles, theater mode, another audio track, the ads); fullscreen
   during playback showed an empty page.
+- M21 is only the fix of fullscreen during playback on the live page.
+  No playback fixture and no playback tests: a faithful recording of
+  YouTube's video traffic is hard to make. Target 14 is done after the
+  fix and the owner's try in the GUI.
