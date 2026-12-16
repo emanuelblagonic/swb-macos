@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M22 planned (workers, `crypto.subtle`, streams), M23 WebGL2
+
+- The owner chose the next two milestones. M22 is dedicated workers,
+  `crypto.subtle` as far as the pages in the tests use it, and streams;
+  its target page is git.kernel.org behind its Anubis challenge (target
+  15). M23 is WebGL2 with swb's own layer and its own shader checker, on
+  the system's OpenGL ES driver. The owner confirmed the works list of
+  M22 (roadmap, "M22 plan").
+- Learned from reading the challenge and the fixtures (swb did not run
+  on them): Anubis needs only workers, and `digest` for speed; its
+  worker runs one long task when it hashes in JavaScript, so workers
+  need their own time limits. hls.js takes `crypto.subtle` as soon as it
+  exists, so `digest` alone would break its encrypted streams. YouTube's
+  player takes another path once `ReadableStream` exists, and only the
+  owner's try covers its playback.
+- No code changed. Next: M22 step 1, the survey.
+
 ## 2026-12-16: M21 done, target 14 accepted
 
 - The owner tried fullscreen during playback on the live page after step

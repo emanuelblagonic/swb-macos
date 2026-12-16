@@ -11417,6 +11417,172 @@ Steps:
 
 Target 14 is accepted (2026-12-16; ground rules). M21 is done.
 
+## M22: Workers, `crypto.subtle`, streams (git.kernel.org) — planned
+
+Owner decisions (2026-12-16, ground rules): the order of the work, the
+limit of the `crypto.subtle` scope, and that passing Turnstile or
+reCAPTCHA is not a condition. The target page is
+https://git.kernel.org/ behind its Anubis challenge (target 15). The
+owner confirmed the works list below (2026-12-16).
+
+What is known before step 1 (static reading, 2026-12-16; swb did not run
+on the page):
+
+- The challenge (Anubis 1.28.2, method `fast`, difficulty 5): find a
+  nonce for which the SHA-256 of the challenge data and the nonce starts
+  with 5 hex zeros, about 1 million hashes on average. The page tests
+  `window.Worker` and `navigator.cookieEnabled`, fetches the worker's
+  source, and starts `hardwareConcurrency / 2` workers from a Blob URL (2
+  in swb, which reports 4). The `Worker` stand-in passes the test and
+  never answers, so the page should wait for ever.
+- The worker uses `crypto.subtle.digest` if `self.isSecureContext` is
+  true and the method exists, else SHA-256 in JavaScript. Its loop
+  awaits each hash. In JavaScript the search is one task with its
+  microtasks, which passes the 5 s limit of a task, and its progress
+  messages must leave the worker while that task runs.
+- swb has several runtimes per page (ADR 0031), structured clone records
+  without references to a heap, ports between runtimes, and a
+  termination handle that any thread can use. It lacks a worker global
+  (the generator knows only `Window`), and the port hub, the byte
+  budgets, the Blob data and the page clock are types of one thread
+  (`Rc`, `Cell`).
+- Calls in the scripts of the fixtures with JavaScript on (text search;
+  step 1 finds which of them run):
+  - `crypto.subtle`: `digest` (Ars Technica, Wikipedia, YouTube,
+    Craigslist); `importKey('raw')`, HMAC `sign` and AES-CTR `encrypt`
+    (YouTube, which uses them only if all three exist);
+    `importKey('raw')` and AES-CBC and AES-CTR `decrypt` (hls.js on
+    videojs.org); `importKey('spki')` and RSA `verify` with SHA-256
+    (BBC).
+  - hls.js takes `crypto.subtle` as soon as it exists, so a
+    `crypto.subtle` with `digest` only would break encrypted HLS
+    streams, for which it has its own AES code today (read in its
+    source, not tried). `crypto.subtle` therefore appears for pages with
+    all the methods of works item 4 at once.
+  - Streams: `new ReadableStream` (3 fixtures), `getReader` (7),
+    `TransformStream`, `pipeThrough` and `pipeTo` (1.fm, videojs.org,
+    Ars Technica), `TextDecoderStream` (3), `CompressionStream` (5),
+    byte stream readers (YouTube).
+- YouTube's player uses `XMLHttpRequest` because `ReadableStream` is
+  missing. It will take another path after M22, and no test covers
+  playback.
+- No fixture loads a Cloudflare challenge. The names of reCAPTCHA,
+  Turnstile and hCaptcha are in files of 7 fixtures; whether one of
+  them shows a challenge is not checked.
+
+### M22 plan
+
+Works list (confirmed by the owner, 2026-12-16):
+
+1. https://git.kernel.org/ in the GUI with JavaScript on: the challenge
+   shows its progress, solves itself, and the list of repositories
+   shows. A reload and a click on a repository show no new challenge
+   while the cookie is valid. Step 1 measures the time; the goal is a
+   mean below 30 s at difficulty 5.
+2. Dedicated workers behave as in Chromium on the probe cases
+   (`web-workers.json`, `workers-modules.json`, `workers-hls.json`; 36
+   cases) except for listed departures: classic and module scripts; file,
+   Blob and `data:` URLs; `importScripts`; messages with transfer;
+   errors; `close` and `terminate`; nested workers; timers, `fetch`,
+   `XMLHttpRequest` and Blob URLs in a worker.
+3. Workers have their own time limits: a long task of a worker does not
+   end at 5 s and does not stop the page, which stays responsive.
+   `terminate()`, a navigation and the end of the page stop the thread.
+   The number of workers and their memory are limited.
+4. `isSecureContext` in pages and workers, and `crypto.subtle` with the
+   calls that the pages in the tests use: `digest` (SHA-1, SHA-256,
+   SHA-384, SHA-512); `importKey('raw')` for HMAC, AES-CTR and AES-CBC;
+   HMAC `sign` and `verify`; AES-CTR and AES-CBC `encrypt` and
+   `decrypt`; RSA `verify` with a public key if step 1 finds that BBC
+   calls it. The published test vectors pass.
+5. `ReadableStream`, `WritableStream`, `TransformStream`, `pipeTo`,
+   `pipeThrough`, `tee`, async iteration, the queuing strategies,
+   `TextDecoderStream` and `TextEncoderStream`; `body` of `Request` and
+   `Response`, and `Blob.stream()`. The chosen subset of the web
+   platform tests for streams has a score that must not drop (as
+   test262).
+6. `fetch()` streams: a page reads the first part of a response before
+   its end; `cancel()` and an abort stop the download; a lost connection
+   fails the stream; a page that reads slowly does not fill the memory.
+7. The other targets keep their scores with JavaScript on and off, and
+   their interaction tests pass with the new APIs present.
+8. The hostile set passes, with new cases: many workers, endless worker
+   loops, message floods between threads, endless streams and endless
+   responses.
+9. The owner's try in the GUI: git.kernel.org, and again YouTube
+   playback and videojs.org on the live pages, whose scripts take new
+   paths.
+
+After M22 the owner tries pages with Cloudflare and reCAPTCHA
+challenges. The result does not decide about M22; missing APIs that it
+finds go to the backlog.
+
+Not in M22: the rest of `crypto.subtle` (key generation and export, key
+derivation, AES-GCM, elliptic curves, RSA private keys), `SharedWorker`,
+service workers, worklets, `SharedArrayBuffer`, `OffscreenCanvas`,
+WebAssembly, Media Source Extensions in workers, streams in
+`postMessage`, streams as request bodies. Open until step 1:
+`CompressionStream` and byte streams (in only if a page breaks without
+them once `ReadableStream` exists).
+
+Steps:
+
+1. The survey (`measurer`; no change of swb): the local fixture of
+   git.kernel.org (the challenge, its scripts, the answer to the
+   solution and the list; the challenge page holds the visitor's IP
+   address: remove it from the files). In Chromium, which of the new
+   APIs each target with JavaScript on calls, and with which arguments.
+   The hash rate of Anubis's JavaScript SHA-256 in `swb-js`. The subset
+   of the web
+   platform tests (streams, the `digest`, HMAC and AES files of
+   WebCryptoAPI; `.any.js` files, which run in a page and in a worker)
+   and how to run it (as `just test262`: a pinned copy outside the
+   repository, not a part of `just check`).
+2. The ADRs: 0057 workers (the runtime on its thread, the worker global
+   and the generator's `[Exposed]`, the shared state across threads,
+   message delivery while a task runs, limits, virtual time: results of
+   tests must not depend on the speed of the threads); 0058 streams and
+   bodies.
+3. Workers:
+   1. The worker global: `[Exposed]` in the generator, and a state
+      without a document (`implementer-hard`).
+   2. The thread, messages, errors, `terminate`, limits, virtual time.
+      The stand-in of M12 goes (`implementer-hard`).
+   3. Module workers, `importScripts`, nested workers, `fetch`,
+      `XMLHttpRequest` and Blob URLs in workers (`implementer`).
+4. `isSecureContext` and `crypto.subtle` (`implementer`). Then
+   git.kernel.org works: M22 can stop or split here.
+5. Streams on complete bodies:
+   1. `ReadableStream`, the strategies, `tee`, async iteration, the
+      runner of the web platform tests (`implementer-hard`: the order of
+      the promise reactions is visible to pages).
+   2. `WritableStream`, `TransformStream`, the pipes, the text streams,
+      `body` and `Blob.stream()` (`implementer`).
+6. `fetch()` streams from the network: parts of a body from the loader,
+   back pressure, abort, limits (`implementer-hard`).
+7. The GUI and the live pages, then the exit test and the hostile cases.
+8. The maintenance of M22, then the owner's try.
+
+## M23: WebGL2 — after M22
+
+Owner decision (2026-12-16, ground rules): after M22 is accepted; swb's
+own WebGL layer and its own shader checker, no `mozangle`, no code from
+Chromium or ANGLE. The plan comes after M22. Its starting points:
+
+- The system's OpenGL ES 3 driver draws into an image off screen, and
+  the canvas paints that image as Canvas 2D does. Mesa's software
+  renderer (llvmpipe) draws without a GPU and in tests.
+- First an experiment on a separate branch, with pages that we choose
+  (no checker needed): a triangle, a three.js scene and an endless
+  shader, with the NVIDIA driver and with llvmpipe. It measures the
+  speed, and what a hang or a crash of the driver does to swb. The owner
+  then decides about the milestone.
+- Proposed: WebGL is a Cargo feature, and it stays off by default until
+  the checker passes the shader tests of the Khronos conformance suite
+  and a set of hostile shaders.
+- The driver calls need `unsafe` code: an ADR first, as for FFmpeg (ADR
+  0047).
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -12221,8 +12387,9 @@ The maintenance of M19:
 
 ## Backlog from M15
 
-- Dedicated workers (owner, 2026-11-30: out of M15, because the
-  videojs.org player makes no worker). When a target needs them, they are
+- Dedicated workers: planned in M22 (2026-12-16), except Media Source
+  Extensions in workers. (Owner, 2026-11-30: out of M15, because the
+  videojs.org player makes no worker.) When a target needs them, they are
   real (ground rules, 2026-11-20): a script runtime per worker on its own
   thread, messages with transfer, Blob URLs, `importScripts`, module
   workers, errors, `terminate`, limits; an ADR first. They replace the

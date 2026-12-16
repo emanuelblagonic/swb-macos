@@ -348,3 +348,19 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
   fix and the owner's try in the GUI.
 - The owner tried fullscreen during playback on the live page after M21
   step 1 ("everything works") and accepted M21. Target 14 is done.
+
+## Decisions from 2026-12-16: workers, streams, crypto (M22), WebGL2 (M23)
+
+- M22 is browser APIs, in this order: workers with their own time
+  limits; `crypto.subtle.digest` and `isSecureContext` (the Anubis
+  challenge of https://git.kernel.org/ must work then, and M22 can stop
+  or split there); stream objects on top of complete bodies; streaming
+  in `fetch()`.
+- `crypto.subtle` gets only what Anubis, YouTube and the other pages in
+  the tests use. The rest of it is out of scope.
+- The owner confirmed the works list of M22 (roadmap, "M22 plan").
+- To pass Cloudflare Turnstile or reCAPTCHA is not a condition of M22.
+  After M22 the owner tries pages with these challenges by hand.
+- M23, after the owner accepted M22, is WebGL2. swb writes its own WebGL
+  layer and its own shader checker: no `mozangle`, and no code from
+  Chromium or ANGLE. The system's OpenGL ES driver draws.
