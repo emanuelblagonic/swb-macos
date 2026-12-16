@@ -346,3 +346,5 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
   No playback fixture and no playback tests: a faithful recording of
   YouTube's video traffic is hard to make. Target 14 is done after the
   fix and the owner's try in the GUI.
+- The owner tried fullscreen during playback on the live page after M21
+  step 1 ("everything works") and accepted M21. Target 14 is done.

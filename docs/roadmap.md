@@ -11331,7 +11331,7 @@ fullscreen during playback the window shows an empty page (the window
 goes to fullscreen, and Esc goes back). Target 14 stays in progress for
 M21 (playback). M20 is done.
 
-## M21: YouTube playback, the fullscreen fix (youtube.com/watch?v=9RKrSF9d2SE) — in progress
+## M21: YouTube playback, the fullscreen fix (youtube.com/watch?v=9RKrSF9d2SE) — done
 
 Owner decision (2026-12-16, ground rules): playback already works on
 the live page (the owner's try after M20), so M21 is only the fix of
@@ -11363,6 +11363,7 @@ Steps:
    Done (2026-12-16; ADR 0037 "Update: fullscreen", last paragraph).
 2. The exit test (small: the works list, the runs of item 3), the
    maintenance of the changed code, the owner's try.
+   Done (2026-12-16; `crates/automation/tests/m21_exit.rs`).
 
 #### Step 1 results (2026-12-16; runs `out/m21-s1/`)
 
@@ -11395,6 +11396,26 @@ Steps:
   cases pass. The review found no defect; a root that is a popover
   (`<html popover>`) now keeps `position: relative` as in Chromium
   (before: `absolute`).
+
+#### Step 2 results (2026-12-16; runs `out/m21-s2/`)
+
+- The owner tried fullscreen during playback on the live page with the
+  media build of f4a39da5: "everything works" (items 1 and 4).
+- The hostile set with that build (a copy, `out/m21-s2/bin/`): 778
+  cases, 777 ok and the known failure `nest-div-100000`; the media cases
+  (`--media`): 40 of 41 ok, and `media-range-lie-start` was "inactive"
+  once and passed 13 of 13 alone ("Load-sensitive tests"). With the
+  snapshot of step 1, item 3 is met.
+- `crates/automation/tests/m21_exit.rs` holds the verdicts of the 4
+  items (all met), the map of item 2 and its hostile cases, and two
+  guards (mutation-checked: a wrong test name and a wrong case name
+  fail them).
+- The maintenance of M21: the maintenance of M20 (737673b6) reviewed the
+  whole codebase the day before, and only step 1 changed code since. Its
+  review found no defect; the maintenance renamed one unclear parameter
+  (`apply_fullscreen_root`: `root_is_it` to `element_is_fullscreen`).
+
+Target 14 is accepted (2026-12-16; ground rules). M21 is done.
 
 ## Pending decisions
 
@@ -14460,6 +14481,15 @@ The maintenance of M19:
   M20 step 8b: `slow_replay.rs` `after_and_count_choose_the_late_requests`
   failed once in the implementer's `just check` (`/a/2` before `/a/1`);
   passed alone 3 of 3.
+  M21 step 2: the hostile case `media-range-lie-start` (a local server
+  that lies about byte ranges, virtual time) was "inactive" once in the
+  `--media` run that followed the 20-minute run of the whole set (where
+  it passed); it passed 13 of 13 alone. The cause is not examined: the
+  case mixes real sockets with virtual time. In the full `just check` of
+  M21 step 2 in main, `race_game.rs` failed: the case
+  `real-keys-menu-letters` reached a script limit in three runs and the
+  fourth passed the time limit; the test passed alone (318 s, no
+  retry).
 - `:focus-visible`: in Chromium a Shift key alone sets the keyboard
   modality, Control and Alt alone do not; swb sets it for every key.
   No input path sends a modifier key alone today.

@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M21 done, target 14 accepted
+
+- The owner tried fullscreen during playback on the live page after step
+  1: everything works. M21 and target 14 (the YouTube watch page) are
+  done.
+- The exit test `m21_exit.rs` holds the verdicts of the 4 works items,
+  the map of the tests of the cause, and two guards. The hostile set
+  passes with the media build (one media case failed once after the
+  20-minute run of the whole set and passed 13 of 13 alone; recorded
+  under "Load-sensitive tests").
+- The maintenance of M21 is small: the maintenance of M20 ran the day
+  before, and only the 20 lines of step 1 changed since. One parameter
+  got a clearer name.
+- Next: the owner picks the next target or milestone; no milestone after
+  M21 is planned.
+
 ## 2026-12-16: M21 step 1, the root as the fullscreen element
 
 - M21 is only the fix of fullscreen during playback (owner decision).

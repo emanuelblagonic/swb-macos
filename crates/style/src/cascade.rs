@@ -1053,9 +1053,15 @@ impl<'a> Styler<'a> {
     /// While an element of the document is fullscreen the root computes
     /// `overflow: hidden` (measured in Chromium 148, `fullscreen-style`),
     /// unless the root is the fullscreen element itself: it then keeps its
-    /// own value (case `root-fullscreen`).
-    fn apply_fullscreen_root(&self, style: &mut ComputedStyle, is_root: bool, root_is_it: bool) {
-        if is_root && self.fullscreen && !root_is_it {
+    /// own value (case `root-fullscreen`). `element_is_fullscreen`: the
+    /// element has the fullscreen flag.
+    fn apply_fullscreen_root(
+        &self,
+        style: &mut ComputedStyle,
+        is_root: bool,
+        element_is_fullscreen: bool,
+    ) {
+        if is_root && self.fullscreen && !element_is_fullscreen {
             style.overflow_x = Overflow::Hidden;
             style.overflow_y = Overflow::Hidden;
         }
