@@ -4,6 +4,16 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M20 done
+
+- The owner tried the live YouTube watch page in the GUI (media build)
+  and accepted M20: every action of the works list works. Works item 6
+  is met; target 14 stays in progress for M21.
+- The video also played, which no M20 step worked on; it probably rests
+  on the media and MSE code of M14 and M15 (not examined). Fullscreen
+  during playback shows an empty page.
+- Next: the owner decides the scope of M21 (playback).
+
 ## 2026-12-15: M20 maintenance
 
 - Two read-only reviews (source; tests, tools and docs) and one

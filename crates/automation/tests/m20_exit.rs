@@ -27,7 +27,7 @@
 //! | 3. Images | met with departures: no animated AVIF, ICC or HDR; a cap of 16 Mi pixels for AVIF; 8 pinned edge cases of GIF, WebP and APNG; `drawImage` of an animated image in a headless page that has not painted since the frame changed gives the last painted frame; the WebP poster (M21) and the storyboards only as single WebP files, in no page comparison |
 //! | 4. The interactions | met with departures: the scroll of a click on "Show less" (2044 px, Chromium 1504 px) |
 //! | 5. JavaScript off | met: pixels 0.9951 (at least 0.995), geometry 1.0000 |
-//! | 6. The GUI | partly met: the actions work in the window on the replay fixture and the frame times are measured (6.2 frames a second in the session; Chromium's frame callbacks 60); open: the live page, which the owner tries after the maintenance of M20 |
+//! | 6. The GUI | met: the actions work in the window on the replay fixture and the frame times are measured (6.2 frames a second in the session; Chromium's frame callbacks 60); the owner tried the live page in the GUI after the maintenance of M20 and every action of the item worked (2026-12-16) |
 //! | 7. Hostile pages and the other targets | met: 744 of 778 hostile cases ok (the known failure `nest-div-100000`, 33 media cases skipped); the other targets equal M19 but known noise |
 //!
 //! # The tests of this file
@@ -859,12 +859,13 @@ mod item5_javascript_off {
 mod item6_gui {
     //! Works item 6: in the GUI the owner can open the live page, close the consent dialog, scroll,
     //! and open the description and the comments; the frame times are measured against Chromium's.
-    //! Verdict: **partly met**. Met: the actions of the item (close the consent dialog, scroll,
-    //! open the description and the comments) work in the window on the replay fixture, with real
-    //! input on a private Xvfb (step 7a), and the frame times are measured against Chromium's
-    //! (steps 7a to 7c and 8a; Chromium's numbers are frame callbacks of a headless page, so the
-    //! comparison is not like for like). Open: the live page in the GUI, which the owner tries
-    //! after the maintenance of M20; no run of swb has opened the live page in the window.
+    //! Verdict: **met**. The actions of the item (close the consent dialog, scroll, open the
+    //! description and the comments) work in the window on the replay fixture, with real input on
+    //! a private Xvfb (step 7a), and the frame times are measured against Chromium's (steps 7a to
+    //! 7c and 8a; Chromium's numbers are frame callbacks of a headless page, so the comparison is
+    //! not like for like). The owner tried the live page in the GUI (media build) after the
+    //! maintenance of M20 (2026-12-16): every action of the item and of the capture's step groups
+    //! worked.
     //!
     //! The map. The runs are tools (real time, windows): `swbtools gui-latency youtube-watch --js
     //! --trace youtube-session --window 1280x840 --settle 20 --idle 10` (the trace
@@ -907,8 +908,8 @@ mod item6_gui {
     //! The window must give a viewport of 1280 x 800: the page's `next` request holds the height.
     //!
     //! What no test checks: the frame times (they are real-time runs; `just check` has no window),
-    //! the page in a window of another size, the live page (the owner's try), and the page with the
-    //! network (the fixture is a replay).
+    //! the page in a window of another size, the live page (only the owner's try), and the page
+    //! with the network (the fixture is a replay).
 
     use super::Named;
 

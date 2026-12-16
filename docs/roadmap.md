@@ -10507,7 +10507,7 @@ strategy game in the release build) pass.
 The owner played the game in the GUI and accepted target 13 (2026-12-09;
 ground rules). M19 is done.
 
-## M20: The YouTube watch page without playback (youtube.com/watch?v=9RKrSF9d2SE) — in progress
+## M20: The YouTube watch page without playback (youtube.com/watch?v=9RKrSF9d2SE) — done
 
 Owner decisions (2026-12-04, ground rules): M20 is the page without
 playback: the script error that stops the page, the script heap limit
@@ -11295,8 +11295,8 @@ with precise memory info, the value after `gc()`.
   met. 6 the GUI: partly met (the actions work in the window on the
   replay, and the frame times are measured: about 10 times fewer frames
   than Chromium's frame callbacks); open: the owner's try of the live
-  page, after the maintenance. 7 hostile pages and the other targets:
-  met.
+  page, after the maintenance (met on 2026-12-16, below). 7 hostile
+  pages and the other targets: met.
 
 Then the maintenance of M20. Done 2026-12-15: two read-only reviews (the
 Rust source of M20: 28 items; the tests, Python tools and docs: 15
@@ -11320,6 +11320,16 @@ all fixtures and layout tests equals 461a4335's, the 62 AVIF, animated
 image, line clamp, `document.all` and animation hostile cases pass, the
 help texts of the tools are equal, and the YouTube tests, the exit test
 and the tests of the changed crates pass.
+
+The owner tried the live page in the GUI (media build, 737673b6) and
+accepted M20 (2026-12-16; ground rules): every action of the works list
+and of the capture's step groups works, so item 6 is met. The live page
+also played its video in that try, which no step of M20 worked on:
+play and pause, seek, sound on and off, subtitles on and off, theater
+mode and back, another audio track, and the ads. One failure: in
+fullscreen during playback the window shows an empty page (the window
+goes to fullscreen, and Esc goes back). Target 14 stays in progress for
+M21 (playback). M20 is done.
 
 ## Pending decisions
 
@@ -11619,6 +11629,13 @@ The maintenance of M20:
 - `style/src/invalidation/keys.rs`: `ReachMap::candidates_of_keys`
   copies each list that it finds and, in quirks mode, lowercases with an
   allocation; `candidates` does neither.
+
+The owner's try of the live page (2026-12-16), for M21:
+
+- Fullscreen during playback shows an empty page: the window goes to
+  fullscreen and Esc goes back, but nothing paints. Not examined.
+- Playback works on the live page, but no test plays the video: the
+  JS-on fixture holds no video data.
 
 ## Backlog from M19
 

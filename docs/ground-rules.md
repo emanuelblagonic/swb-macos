@@ -333,3 +333,12 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
 - The script heap (step 3) gets the full fix: function bodies compile at
   their first call, one key index per key list, and a larger heap limit
   (512 MiB per runtime, 1 GiB per page).
+
+## Decisions from 2026-12-16: the YouTube watch page (M20)
+
+- The owner tried the live page in the GUI after the maintenance of M20
+  and accepted M20: every action of the works list works. Target 14
+  stays in progress for M21 (playback).
+- In the same try the video played (play and pause, seek, sound,
+  subtitles, theater mode, another audio track, the ads); fullscreen
+  during playback showed an empty page.

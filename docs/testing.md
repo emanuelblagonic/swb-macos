@@ -4451,8 +4451,8 @@ case in a probe file of M20 needs an entry in a module's `PROBES` (and its answe
 `the_youtube_watch_page_without_javascript_is_close_to_chromiums_screenshot` (at least 0.995 of the pixels within 32 levels of
 Chromium's screenshot: 0.9951) and `animated_images.rs` `draw_image_draws_the_current_frame`; the review added the record
 `CONSENT` to `youtube_watch.rs` `the_comments_load_and_match_chromium_through_the_scroll` (the consent dialog shows at the load
-and "Reject all" hides it, against Chromium's records in `CONSENT_CHROMIUM`). Item 6 is partly met: the owner's own try of the
-live page in the GUI comes after the maintenance of M20.
+and "Reject all" hides it, against Chromium's records in `CONSENT_CHROMIUM`). Item 6 is met since the owner's try of the live
+page in the GUI after the maintenance of M20 (2026-12-16); no test opens the live page.
 
 ## Hostile-page set
 
