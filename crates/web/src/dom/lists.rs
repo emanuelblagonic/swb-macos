@@ -393,14 +393,10 @@ fn is_all_named(e: &ElementData) -> bool {
 
 /// True if the element is in the document collection.
 fn document_collection_has(e: &ElementData, which: DocCollection) -> bool {
-    if which == DocCollection::All {
-        return true;
-    }
-    if !e.is_html() {
-        return false;
-    }
     let local = e.local_name();
     match which {
+        DocCollection::All => true,
+        _ if !e.is_html() => false,
         DocCollection::Images => *local == local_name!("img"),
         DocCollection::Embeds | DocCollection::Plugins => *local == local_name!("embed"),
         DocCollection::Links => {
@@ -409,7 +405,7 @@ fn document_collection_has(e: &ElementData, which: DocCollection) -> bool {
         DocCollection::Forms => *local == local_name!("form"),
         DocCollection::Scripts => *local == local_name!("script"),
         DocCollection::Anchors => *local == local_name!("a") && e.has_attr("name"),
-        DocCollection::Applets | DocCollection::All => false,
+        DocCollection::Applets => false,
     }
 }
 

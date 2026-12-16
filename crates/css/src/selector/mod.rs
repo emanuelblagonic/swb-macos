@@ -181,10 +181,8 @@ impl Selector {
     /// or the local name of the key. In quirks mode, IDs and classes match
     /// ASCII case-insensitively, so look them up in lowercase there.
     pub fn bucket_key(&self) -> BucketKey<'_> {
-        let subject = match self.shadow.as_deref() {
-            Some(ShadowPseudo::Slotted(argument)) => &argument[..],
-            Some(ShadowPseudo::Part { .. }) => return BucketKey::Universal,
-            None => matching::split_compound(&self.components).0,
+        let Some(subject) = self.subject_compound() else {
+            return BucketKey::Universal;
         };
         let mut class = None;
         let mut local_name = None;
@@ -217,12 +215,19 @@ impl Selector {
         if key != BucketKey::Universal {
             return key;
         }
-        let subject = match self.shadow.as_deref() {
-            Some(ShadowPseudo::Slotted(argument)) => &argument[..],
-            Some(ShadowPseudo::Part { .. }) => return BucketKey::Universal,
-            None => matching::split_compound(&self.components).0,
-        };
-        compound_attribute_key(subject).unwrap_or(BucketKey::Universal)
+        self.subject_compound()
+            .and_then(compound_attribute_key)
+            .unwrap_or(BucketKey::Universal)
+    }
+
+    /// The compound whose element the keys describe: the subject
+    /// compound, or the argument of `::slotted()`; `None` for `::part()`.
+    fn subject_compound(&self) -> Option<&[Component]> {
+        match self.shadow.as_deref() {
+            Some(ShadowPseudo::Slotted(argument)) => Some(&argument[..]),
+            Some(ShadowPseudo::Part { .. }) => None,
+            None => Some(matching::split_compound(&self.components).0),
+        }
     }
 
     /// The ID, class and type selectors that some ancestor of the subject

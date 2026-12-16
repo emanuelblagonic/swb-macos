@@ -37,6 +37,21 @@ fn pseudo_rank(pseudo: Option<PseudoKind>) -> u8 {
     }
 }
 
+/// The animation owners of a visibility test, by how it decides
+/// ([`DocumentState::sort_requests`]).
+#[derive(Default)]
+struct SortedRequests {
+    /// Visible without a test ([`Reach::Everywhere`], or a clip-reach
+    /// owner with no clipping ancestor).
+    visible: HashSet<NodeId>,
+    /// Owners of [`Reach::Subtree`].
+    subtree: HashSet<NodeId>,
+    /// Owners with a clipping ancestor: the ancestor.
+    clip_of: HashMap<NodeId, NodeId>,
+    /// Owners of [`Reach::Rotation`] with no clipping ancestor.
+    rotation: HashSet<NodeId>,
+}
+
 /// The nearest ancestor of `node` that clips it in both axes (`overflow`
 /// other than `visible`, or paint containment), for an animation of
 /// [`Reach::Clip`] or [`Reach::Rotation`]: the nearest one on the chain of
@@ -45,16 +60,12 @@ fn pseudo_rank(pseudo: Option<PseudoKind>) -> u8 {
 /// <https://drafts.csswg.org/css-overflow-3/#overflow-control>). The chain
 /// goes to the flat-tree parent, except from an absolutely positioned box:
 /// it goes to the nearest ancestor with a `position` other than `static`
-/// (an ancestor that a `transform`, a filter or containment makes the
-/// containing block is not looked for: the chain then skips it and the
-/// clip found is farther, but it is on the true chain too). `None` (the
+/// (ADR 0044 section 22 gives the rule and its reasons). `None` (the
 /// animation can paint anywhere) when there is none, when a fixed box is
-/// on the chain (its containing block is the viewport, or a transformed
-/// ancestor), or when an element has no style. An element without a box
+/// on the chain, or when an element has no style. An element without a box
 /// (`display: contents` or `none`) is neither a containing block nor a
-/// clip. `memo` keeps the answer of every element on the way (the chain
-/// from it is the rest of the same chain), so that many owners on one
-/// chain cost one walk.
+/// clip. `memo` keeps the answer of every element on the way, so that many
+/// owners on one chain cost one walk.
 fn clip_ancestor(
     dom: &Document,
     styles: &StyleMap,
@@ -162,7 +173,7 @@ fn nearest_owner(
 /// holds the squares of the rotating owners below it, not their boxes now,
 /// since they turn too: an inner owner reaches the distance from the outer
 /// origin to its own origin plus its radius (ADR 0044 section 22).
-fn rotation_discs(
+fn rotation_squares(
     styles: &StyleMap,
     bounds: &swb_paint::AnimationBounds,
     owners: &HashSet<NodeId>,
@@ -184,20 +195,20 @@ fn rotation_discs(
         .copied()
         .filter(|n| !children.contains_key(n))
         .collect();
-    let mut discs = HashMap::with_capacity(owners.len());
+    let mut squares = HashMap::with_capacity(owners.len());
     while let Some(node) = ready.pop() {
-        let disc = if unknown.contains(&node) {
+        let found = if unknown.contains(&node) {
             None
         } else {
             subtree
                 .get(&node)
-                .and_then(|rect| disc_of(styles, bounds, node, rect))
+                .and_then(|rect| square_of(styles, bounds, node, rect))
         };
-        discs.insert(node, disc);
+        squares.insert(node, found);
         let Some(&parent) = parent_of.get(&node) else {
             continue;
         };
-        match disc {
+        match found {
             Some(square) => {
                 subtree
                     .entry(parent)
@@ -216,14 +227,14 @@ fn rotation_discs(
             }
         }
     }
-    discs
+    squares
 }
 
 /// The bounding square of the disc that the subtree of the rotating owner
 /// `node`, with the painted bounds `subtree`, stays in
 /// ([`swb_paint::rotation_bound`]); `None` without a pivot, a style or a
 /// similarity.
-fn disc_of(
+fn square_of(
     styles: &StyleMap,
     bounds: &swb_paint::AnimationBounds,
     node: NodeId,
@@ -493,40 +504,50 @@ impl DocumentState {
         }
     }
 
+    /// Sorts the requests by what decides their visibility: owners that
+    /// count as visible without a test, owners whose subtree bounds
+    /// decide, owners with a clipping ancestor, and rotations without one.
+    fn sort_requests(&self, styles: &StyleMap, requests: &[(NodeId, Reach)]) -> SortedRequests {
+        let mut sorted = SortedRequests::default();
+        let mut chains = HashMap::new();
+        for &(node, reach) in requests {
+            match reach {
+                Reach::Subtree => {
+                    sorted.subtree.insert(node);
+                }
+                Reach::Rotation | Reach::Clip => {
+                    match clip_ancestor(&self.dom, styles, &mut chains, node) {
+                        Some(clip) => {
+                            sorted.clip_of.insert(node, clip);
+                        }
+                        None if reach == Reach::Rotation => {
+                            sorted.rotation.insert(node);
+                        }
+                        None => {
+                            sorted.visible.insert(node);
+                        }
+                    }
+                }
+                Reach::Everywhere => {
+                    sorted.visible.insert(node);
+                }
+            }
+        }
+        sorted
+    }
+
     /// The owners of `requests` whose animations can change visible pixels;
     /// `None` (all) without a layout or styles.
     fn visible_owners(&self, requests: &[(NodeId, Reach)]) -> Option<HashSet<NodeId>> {
         let (Some(fragments), Some(styles)) = (&self.fragments, &self.styles) else {
             return None;
         };
-        let mut visible = HashSet::new();
-        let mut subtree = HashSet::new();
-        let mut clip_of: HashMap<NodeId, NodeId> = HashMap::new();
-        let mut rotation = HashSet::new();
-        let mut chains = HashMap::new();
-        for &(node, reach) in requests {
-            match reach {
-                Reach::Subtree => {
-                    subtree.insert(node);
-                }
-                Reach::Rotation | Reach::Clip => {
-                    match clip_ancestor(&self.dom, styles, &mut chains, node) {
-                        Some(clip) => {
-                            clip_of.insert(node, clip);
-                        }
-                        None if reach == Reach::Rotation => {
-                            rotation.insert(node);
-                        }
-                        None => {
-                            visible.insert(node);
-                        }
-                    }
-                }
-                Reach::Everywhere => {
-                    visible.insert(node);
-                }
-            }
-        }
+        let SortedRequests {
+            mut visible,
+            subtree,
+            clip_of,
+            rotation,
+        } = self.sort_requests(styles, requests);
         if subtree.is_empty() && clip_of.is_empty() && rotation.is_empty() {
             return Some(visible);
         }
@@ -599,7 +620,7 @@ impl DocumentState {
 
     /// The owners of `rotation` (animations of rotations, no clipping
     /// ancestor) whose disc meets `viewport`, or whose disc is unknown
-    /// ([`rotation_discs`]; `rotation_of` is the memo of [`nearest_owner`]
+    /// ([`rotation_squares`]; `rotation_of` is the memo of [`nearest_owner`]
     /// over `rotation`).
     fn rotations_in_view(
         &self,
@@ -620,11 +641,11 @@ impl DocumentState {
                 Some((n, owner))
             })
             .collect();
-        let discs = rotation_discs(styles, bounds, rotation, &parent_of);
+        let squares = rotation_squares(styles, bounds, rotation, &parent_of);
         rotation
             .iter()
             .copied()
-            .filter(|n| match discs.get(n) {
+            .filter(|n| match squares.get(n) {
                 Some(Some(square)) => square.intersection(viewport).is_some(),
                 _ => true,
             })

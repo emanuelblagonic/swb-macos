@@ -59,8 +59,9 @@ pub struct LazyFunction {
     pub is_generator: bool,
     /// Whether it is async.
     pub is_async: bool,
-    /// Its range in the script.
+    /// The offset of its first byte in the script.
     pub start: u32,
+    /// The offset after its last byte in the script.
     pub end: u32,
     /// The offset of its parameter list (where a method's parse starts).
     pub params_start: u32,

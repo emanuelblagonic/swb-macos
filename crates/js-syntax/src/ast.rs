@@ -1007,16 +1007,6 @@ impl OuterContext {
     /// An arrow function in an expression without `in` (a `for` head).
     pub const NO_IN: u16 = 1 << 9;
 
-    /// A context from its flags.
-    pub const fn from_bits(bits: u16) -> Self {
-        OuterContext { bits }
-    }
-
-    /// The flags.
-    pub const fn bits(self) -> u16 {
-        self.bits
-    }
-
     /// Whether `flag` is set.
     pub const fn has(self, flag: u16) -> bool {
         self.bits & flag != 0

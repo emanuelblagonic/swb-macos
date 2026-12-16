@@ -2692,7 +2692,7 @@ matrix that the walk gives it: its transform and its ancestors', with the
 scroll, fixed and sticky offsets), and the painted bounds of the subtree
 (every fragment goes to the nearest rotating owner above it). The
 nested rotating owners fold into their parents, children before parents,
-in one pass (`rotation_discs`): a parent takes in the bounding square of
+in one pass (`rotation_squares`): a parent takes in the bounding square of
 each child's disc, not the child's boxes now, since the child turns too
 and reaches the distance from the parent's origin to its own origin plus
 its radius (the square holds that point). A child without a disc makes
@@ -2765,8 +2765,9 @@ nesting and of `display: contents` fail with the first version's code.
 - The rendering update runs without scripts when animations need it.
 - Departures: during an animation between non-legacy colors,
   `getComputedStyle` shows `rgb()` (Chromium: `oklab()`; the pixels are
-  equal); transforms are 2D; no `element.animate()`, no playback events, no
-  composite modes.
+  equal); transforms are 2D; no `element.animate()`, no `finish` or
+  `cancel` events of `Animation` (the CSS animation and transition events
+  are fired, section 6), no composite modes.
 - `--animations off` keeps the scores of the other targets independent of
   this code; the scores of videojs compare with the same convention as
   Chromium's references.

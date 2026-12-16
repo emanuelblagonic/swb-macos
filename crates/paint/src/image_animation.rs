@@ -30,7 +30,7 @@ use crate::image::premultiply;
 /// The largest canvas (pixels) of an image that animates. An animation holds up to four
 /// buffers of the canvas, and a frame decodes on the page's thread (ADR 0056 section 4); a
 /// larger image shows its first frame only.
-pub const MAX_ANIMATED_PIXELS: u64 = 4 * 1024 * 1024;
+pub(crate) const MAX_ANIMATED_PIXELS: u64 = 4 * 1024 * 1024;
 
 /// The least work (units) of one frame: a frame of a tiny canvas still costs its fixed
 /// overhead. The work of a frame is its canvas in pixels, but at least this.
@@ -39,7 +39,7 @@ const MIN_FRAME_WORK: u64 = 4096;
 /// The most work (frames x [`Animation::frame_work`]) of one play of an animation that
 /// animates: an animation over it shows its first frame only, so that one play (the most that
 /// any frame needs to be reached) costs about 3 s (ADR 0056 section 5).
-pub const MAX_PLAY_WORK: u64 = 1 << 30;
+pub(crate) const MAX_PLAY_WORK: u64 = 1 << 30;
 
 /// The canvas-size buffers that the decoder of each format and swb hold at the peak of a frame
 /// (read in the `image` crate 0.25.10, ADR 0056 section 2): the GIF decoder keeps the canvas
@@ -287,7 +287,14 @@ impl Animation {
                 Ok(Some(Ok(frame))) => Some(Ok(frame)),
                 Ok(Some(Err(e))) => Some(Err(e.to_string())),
                 Ok(None) => None,
-                Err(_) => Some(Err("the decoder panicked".to_owned())),
+                Err(_) => {
+                    log::warn!(
+                        "animated image: the {:?} decoder panicked at frame {}",
+                        self.format,
+                        self.next
+                    );
+                    Some(Err("the decoder panicked".to_owned()))
+                }
             };
             match next {
                 Some(Ok(frame)) => {

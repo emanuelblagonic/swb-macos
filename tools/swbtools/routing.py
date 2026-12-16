@@ -454,7 +454,7 @@ class Recorder(Interceptor):
         # when the request's `Content-Type` is `application/json` (YouTube's
         # queries then got "Root element must be a message", status 400).
         body = request_body_of(request)
-        fetched = await self._fetch(url, method, headers, body, body)
+        fetched = await self._fetch(url, method, headers, body)
         if fetched is None:
             await self.fail(event)
             return
@@ -466,7 +466,7 @@ class Recorder(Interceptor):
         its entry (None if the fetch failed or the limit refused it). It is
         for a capture that fetches URLs that the page did not request (the
         URIs of HLS playlists, `capture --hls-all`)."""
-        fetched = await self._fetch(url, method, headers, None, None)
+        fetched = await self._fetch(url, method, headers, None)
         return None if fetched is None else fetched[0]
 
     async def _fetch(
@@ -475,7 +475,6 @@ class Recorder(Interceptor):
         method: str,
         headers: dict[str, str],
         post_data: bytes | None,
-        request_body: bytes | None,
     ) -> tuple[Entry, bytes] | None:
         """The fetch and the record of `handle`. None: refused or failed."""
         if self.max_responses is not None and self._fetches >= self.max_responses:
@@ -500,7 +499,7 @@ class Recorder(Interceptor):
             self.failed.append(url)
             return None
         pairs = [(header["name"], header["value"]) for header in response.headers_array]
-        entry = self.fixture.record(method, url, response.status, pairs, body, request_body)
+        entry = self.fixture.record(method, url, response.status, pairs, body, post_data)
         if self.reuse_get and method == "GET" and 200 <= response.status < 300:
             self._reusable[url] = entry
         self.recorded.append(entry.url)

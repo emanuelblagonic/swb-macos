@@ -20,6 +20,7 @@ use swb_engine::{ClockMode, Key, Modifiers, MouseButton, Page, PageClock, Size, 
 use swb_net::Fetcher;
 
 mod common;
+use common::animation_pages::{nested_turning, turning_box};
 use common::damage::DamageOracle;
 use common::{SHIFT, TestSite, finish_loading, load_fixture, new_page, on_page_thread, pump_for};
 
@@ -425,33 +426,7 @@ fn moving_cases() -> Vec<AnimationCase> {
 
 /// A blue 100 px box at `top` that turns once a second about `origin`.
 fn turning(top: u32, origin: &str) -> String {
-    animation_page(
-        &format!(
-            "@keyframes k {{ to {{ transform: rotate(1turn) }} }} \
-             .a {{ position: absolute; top: {top}px; left: 100px; width: 100px; height: 100px; \
-             background: blue; transform-origin: {origin}; animation: k 1s linear infinite }}"
-        ),
-        "<div class=a></div>",
-    )
-}
-
-/// A red 20 px box at `top` that turns once a second about its center,
-/// with a blue 300 px bar whose origin is 100 px below that center and that
-/// turns back about it: the bar keeps pointing up while its origin circles,
-/// so it reaches 400 px from the center of the box, farther than any of its
-/// corners now (the review of M20 step 7c).
-fn nested_turning(top: u32) -> String {
-    animation_page(
-        &format!(
-            "@keyframes k {{ to {{ transform: rotate(1turn) }} }} \
-             @keyframes b {{ to {{ transform: rotate(-1turn) }} }} \
-             .o {{ position: absolute; top: {top}px; left: 100px; width: 20px; height: 20px; \
-               background: red; animation: k 1s linear infinite }} \
-             .i {{ position: absolute; left: 10px; top: -190px; width: 10px; height: 300px; \
-               background: blue; transform-origin: 0 100%; animation: b 1s linear infinite }}"
-        ),
-        "<div class=o><div class=i></div></div>",
-    )
+    turning_box(top, origin, 1)
 }
 
 /// A spinner of my own in the structure of a material spinner (a rotating
@@ -528,7 +503,7 @@ fn rotation_cases() -> Vec<AnimationCase> {
             // are farther than 147 px from the viewport; after half a turn
             // the bar spans y 250 to 550: pixels change, so frames.
             "nested rotations, the inner one swings in",
-            nested_turning(640),
+            nested_turning(640, false),
             waits(),
             6,
             usize::MAX,
@@ -537,7 +512,7 @@ fn rotation_cases() -> Vec<AnimationCase> {
             // The bar reaches y 510 at its highest; the disc of the outer
             // box, which holds the inner disc, reaches y 398.
             "nested rotations, out of reach",
-            nested_turning(900),
+            nested_turning(900, false),
             waits(),
             0,
             3,

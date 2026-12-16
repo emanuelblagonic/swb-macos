@@ -1,4 +1,4 @@
-//! The painted bounds of the boxes of animated elements (ADR 0044 section 8;
+//! The painted bounds of the boxes of animated elements (ADR 0044 sections 8 and 22;
 //! M13 feature 3c): what the visibility test of the frame loop intersects
 //! with the viewport. One walk of the fragment tree places every fragment
 //! as paint does (`FragmentTree::walk_painted`: scroll offsets, transforms,
@@ -6,6 +6,12 @@
 //! painted rectangle, grown by what the box paints outside it (shadows,
 //! outlines, filters), to the bounds of the keys that the caller names for
 //! it.
+//!
+//! The same walk gives the [`Pivot`] of each requested node (its border box
+//! and the matrix that places it), and [`rotation_bound`] turns a pivot and
+//! the painted bounds of a subtree into the bounding square of the disc
+//! that the subtree stays in while it rotates about its `transform-origin`
+//! (ADR 0044 section 22).
 
 use std::collections::{HashMap, HashSet};
 

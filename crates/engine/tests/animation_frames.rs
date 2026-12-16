@@ -14,6 +14,7 @@ use swb_engine::{ClockMode, Page, PageClock, Size, Url};
 use swb_net::Fetcher;
 
 mod common;
+use common::animation_pages::{nested_turning, turning_box};
 use common::{TestSite, finish_loading, new_page, on_page_thread, value};
 
 const URL: &str = "https://site.test/page.html";
@@ -369,29 +370,6 @@ fn an_element_without_a_box_is_no_clip_and_no_containing_block() {
     });
 }
 
-/// A 20 px box at `top` that turns about its center (absolutely positioned,
-/// or static with `static_outer`), with a 300 px bar whose origin is 100 px
-/// below that center and that turns back about it: the bar keeps pointing
-/// up while its origin circles, so it reaches 400 px from the center of the
-/// box (the review of M20 step 7c).
-fn nested_turning(top: u32, static_outer: bool) -> String {
-    let place = if static_outer {
-        format!("margin: {top}px 0 0 100px;")
-    } else {
-        format!("position: absolute; top: {top}px; left: 100px;")
-    };
-    format!(
-        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
-         .o {{ {place} width: 20px; height: 20px; background: red; \
-           animation: k 1s linear infinite }} \
-         .i {{ position: absolute; left: 10px; top: -190px; width: 10px; height: 300px; \
-           background: blue; transform-origin: 0 100%; animation: b 1s linear infinite }} \
-         @keyframes k {{ to {{ transform: rotate(1turn) }} }} \
-         @keyframes b {{ to {{ transform: rotate(-1turn) }} }}</style>\
-         <div class=o><div class=i></div></div>"
-    )
-}
-
 #[test]
 fn a_rotation_inside_a_rotation_counts_with_its_whole_disc() {
     on_page_thread(|| {
@@ -413,31 +391,20 @@ fn a_rotation_inside_a_rotation_counts_with_its_whole_disc() {
     });
 }
 
-/// A 100 px box that turns about its center, at `top` (the viewport is 300
-/// px high): its disc has the radius 72 px.
-fn turning_box(top: u32, origin: &str) -> String {
-    format!(
-        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
-         .b {{ position: absolute; left: 100px; top: {top}px; width: 100px; height: 100px; \
-           background: blue; transform-origin: {origin}; animation: t 10s linear infinite }} \
-         @keyframes t {{ to {{ transform: rotate(1turn) }} }}</style><div class=b></div>"
-    )
-}
-
 #[test]
 fn the_disc_of_a_rotation_is_tight() {
     on_page_thread(|| {
         // About the center: the farthest corner is 70.7 px away (the bound
         // adds 1 % and 1 px: 72.4).
         for (top, frames) in [(310, true), (320, true), (330, false), (400, false)] {
-            let updates = updates_in_a_second(&turning_box(top, "50% 50%"), 0.0);
+            let updates = updates_in_a_second(&turning_box(top, "50% 50%", 10), 0.0);
             assert_eq!(updates > 20, frames, "top {top}: {updates} updates");
         }
         // About the top left corner: the disc has the radius 141 px around
         // (100, top): at top 430 it ends at y 289; at 450 (y 309) it does not
         // reach the viewport.
         for (top, frames) in [(430, true), (450, false)] {
-            let updates = updates_in_a_second(&turning_box(top, "0 0"), 0.0);
+            let updates = updates_in_a_second(&turning_box(top, "0 0", 10), 0.0);
             assert_eq!(updates > 20, frames, "corner, top {top}: {updates} updates");
         }
     });

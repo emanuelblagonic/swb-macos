@@ -30,7 +30,7 @@ impl Runtime {
             .ok_or(VmError::invariant("a stub without its part"))?;
         let body = match lazy.body.get() {
             Some(body) => Rc::clone(body),
-            None => self.compile_stub(code, compiled)?,
+            None => self.compile_stub_and_store(code, compiled)?,
         };
         if let ObjectKind::Function(closure) = &mut self.heap.object_mut(function)?.kind {
             closure.compiled = Rc::clone(&body);
@@ -42,7 +42,7 @@ impl Runtime {
     /// script code and does not collect (ADR 0054 section 3); the new
     /// code objects of its nested functions are reachable through the
     /// stub's code object before this returns.
-    fn compile_stub(
+    fn compile_stub_and_store(
         &mut self,
         code: Gc<Generic>,
         stub: &Rc<FunctionCode>,

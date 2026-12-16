@@ -94,39 +94,23 @@ mod item1_first_view {
     //! thumbnails and durations; the player area shows swb's error box (playback is M21); no script
     //! error that Chromium does not have. Verdict: **met with departures**.
     //!
-    //! The map. Step 2: `dom_cdata.rs` (the 3 cases of `tools/probes/dom-cdata.json` against
-    //! Chromium's rows: `CDATASection` exists, `createCDATASection` throws in HTML documents, the
-    //! parser makes text and comments; one departure, a CDATA section in `foreignObject`, which the
-    //! HTML Standard turns into text and Chromium into a comment). Without it the page's ShadyDOM
-    //! polyfill threw and the app did not start; `youtube_watch.rs`
-    //! `the_app_starts_after_the_load_and_the_console_has_no_error` checks that the DOM has what
-    //! only the app's templates make (the `css-build:shady` comments, the description's snippet)
-    //! and that the console has no error or warning. Step 6a: `navigator.connection` and
-    //! `navigator.deviceMemory` (`web/tests/navigator_connection.rs`, the case of
-    //! `web-navigator-connection.json`, Chromium's values), which the page puts into its `next`
-    //! requests; with them the replay finds the comments' entries.
-    //! `the_comments_load_and_match_chromium_through_the_scroll` and
-    //! `the_interactions_match_chromium_and_the_heap_stays_below_its_mark` compare records with
-    //! Chromium's (`data/youtube-watch-comments.json`, `data/youtube-watch-interactions.json`,
-    //! made with `swbtools replay youtube-watch --steps ... --record`): the masthead and a related
-    //! lockup at the load, the comments' boxes and their first three threads, all within 0.05 px.
-    //! The consent dialog: `the_comments_load_and_match_chromium_through_the_scroll` compares the
-    //! record `CONSENT` with Chromium's (`CONSENT_CHROMIUM` in `youtube_watch.rs`, three equal
-    //! runs, step 8): at the load the dialog and its "Reject all" button show (the dialog's box
-    //! 700 x 800 px at x 290, one open backdrop), and after the group "reject consent" the dialog
-    //! is hidden (`display: none`, no backdrop), with the element still in the DOM, as in
-    //! Chromium. The review of step 8b found that no test checked it (the element count's
-    //! tolerance of 100 hid the dialog); the step added it.
-    //! Step 5: white space in flex and grid containers and `-webkit-line-clamp` (ADR 0046): the
-    //! probe files `flex-whitespace.json` (77 cases, all equal with `--with-swb`),
-    //! `webkit-line-clamp.json` (158 cases; all equal but the `<br>` ellipsis, the legacy
-    //! horizontal box and `direction: rtl`) and the baseline of an inline `<button>`
-    //! (`inline-block-baseline-scroll-child.json`, 16 rows, step 6b) are compared by the tool; the
-    //! committed answers are the layout tests (`tests/layout/flex-whitespace-text.html`,
-    //! `webkit-line-clamp.html` and the `inline-block-baseline*` files, run by
-    //! `layout_refs.rs`), the unit tests of `line_clamp_tests.rs`, the computed `display` of every
-    //! `-webkit-box` form (`legacy_box_display`) and `a_button_has_the_baseline_of_an_inline_block`.
-    //! The thumbnails (AVIF, item 3) are in the first view: `avif.rs` `every_file_matches_chromium`.
+    //! The map (the tests are in [`TESTS`]). Step 2: `dom_cdata.rs` compares the 3 cases of
+    //! `tools/probes/dom-cdata.json` with Chromium's rows (one departure: a CDATA section in
+    //! `foreignObject`, which the HTML Standard turns into text and Chromium into a comment);
+    //! without it the page's ShadyDOM polyfill threw and the app did not start. Step 6a:
+    //! `navigator.connection` and `navigator.deviceMemory` (Chromium's values), which the page puts
+    //! into its `next` requests; with them the replay finds the comments' entries. The two page
+    //! tests of `youtube_watch.rs` compare records with Chromium's (`data/youtube-watch-comments.json`,
+    //! `data/youtube-watch-interactions.json`, made with `swbtools replay youtube-watch --steps ...
+    //! --record`) within 0.05 px, and the first also compares the consent dialog's record
+    //! (`CONSENT_CHROMIUM`, three equal runs, step 8): shown at the load (700 x 800 px at x 290, one
+    //! open backdrop), `display: none` after "reject consent" with the element still in the DOM, as
+    //! in Chromium. Step 5 (ADR 0046): white space in flex and grid containers,
+    //! `-webkit-line-clamp` and the baseline of an inline `<button>` (step 6b): the tool compares
+    //! the probe files (77, 158 and 16 cases; `flex-whitespace.json` all equal, `webkit-line-clamp.json`
+    //! all equal but the `<br>` ellipsis, the legacy horizontal box and `direction: rtl`), and the
+    //! committed answers are the layout tests run by `layout_refs.rs` and the unit tests of
+    //! [`TESTS`]. The thumbnails (AVIF) are item 3's.
     //!
     //! Tool runs (release, step 8a): `compare --js youtube-watch` geometry 0.9843, pixels 0.9406,
     //! missing 7, extra 14 (9a99a7c6: geometry 0.0000, pixels 0.323; step 5: 0.4982 and 0.9405;
@@ -268,26 +252,21 @@ mod item2_heap {
     //! interactions of item 4 and 10 minutes without input; swb's heap is measured against
     //! Chromium's. Verdict: **met**.
     //!
-    //! The map. The limit is 512 MiB per runtime and 1 GiB per page since step 3a (ADR 0028
-    //! amendment of 2026-12-10, ADR 0031's table); the scripts' allocations fail at 90 % of it,
-    //! 460.8 MiB. `youtube_watch.rs` has three tests that sample the heap
-    //! (`page.script_heap_size()`, every 50 ms of page time for the first 1.5 s, then every
-    //! second) and assert that the runtime is alive and the peak is under `HEAP_BOUND`, 460 MiB:
-    //! the comments test (the load and the five capture groups), the interactions test (the load,
-    //! 14 groups and a minute) and `the_heap_stays_below_its_mark_in_ten_minutes_without_input`.
+    //! The map (the tests are in [`TESTS`]). The limit is 512 MiB per runtime and 1 GiB per page
+    //! since step 3a (ADR 0028 amendment of 2026-12-10, ADR 0031's table); the scripts'
+    //! allocations fail at 90 % of it, 460.8 MiB. Three tests of `youtube_watch.rs` sample the
+    //! heap (every 50 ms of page time for the first 1.5 s, then every second) and assert that the
+    //! runtime is alive and the peak is under `HEAP_BOUND`, 460 MiB; the guard
     //! [`super::guards::the_youtube_tests_assert_the_heap_bound_of_item_2`] reads the file for
     //! them, because they skip without the local fixture. The causes are fixed by step 3a (one key
-    //! index per key list instead of one per shape: `shape.rs` `prefix_shapes_share_one_index`, 14.9
-    //! MiB on the page) and step 3b (function bodies compile at their first call, ADR 0054:
-    //! `lazy_functions.rs`, 5 tests: later calls from other closures and after a collection,
-    //! generators, async functions and classes, the errors, positions and source text of the
-    //! eager compile, modules, and the recursion budget of a first call deep in native re-entry,
-    //! which is a departure of ADR 0054 section 5). `swb-js bench-compile --check-lazy` (tool, step
-    //! 3b) compiles each of the 211,780 stubs of the JS fixtures and compares the code with the
-    //! eager compile; test262 (41,842 pass; the stress subset 11,229 pass, 0 fail) and
+    //! index per key list instead of one per shape, 14.9 MiB on the page) and step 3b (function
+    //! bodies compile at their first call, ADR 0054; `lazy_functions.rs` checks the observable
+    //! behaviour of the eager compile; the recursion budget of a first call deep in native
+    //! re-entry is a departure of ADR 0054 section 5). `swb-js bench-compile --check-lazy` (tool,
+    //! step 3b) compiles each of the 211,780 stubs of the JS fixtures and compares the code with
+    //! the eager compile; test262 (41,842 pass; the stress subset 11,229 pass, 0 fail) and
     //! `compare --js` of 16 fixtures show that nothing else changed. A runtime that does reach the
-    //! limit is dropped and the page stays: `event_loop.rs`
-    //! `a_runtime_at_the_heap_limit_is_dropped_and_the_page_stays`, and the hostile cases of item 7.
+    //! limit is dropped and the page stays (`event_loop.rs`, and the hostile cases of item 7).
     //!
     //! Chromium's heap (step 1b and 1a, `usedJSHeapSize` with precise memory info): 109 MB at 4.8 s
     //! and 119 MB at 9.3 s, 92 MiB after `gc()`; 8,870 elements. swb (step 8a, release): 369 MiB
@@ -382,38 +361,24 @@ mod item3_images {
     //! storyboards are checked only as single WebP files: the poster belongs to the player (M21,
     //! "Not in M20"), and no page comparison shows the storyboards.
     //!
-    //! The map. AVIF (step 4a, ADR 0055, decoder `re_rav1d` behind swb's HEIF parser): `avif.rs`
-    //! `every_file_matches_chromium` decodes each of the 47 case files of `tests/data/avif/` (the
-    //! directory also holds the 4 `grid-tile-*` parts of the grid cases) and compares
-    //! the pixels with Chromium's canvas (`avif-chromium.json`, the 47 cases of
-    //! `tools/probes/avif-images.json`, run-length coded) within 3 levels of 255 (8-bit files within
-    //! 1); `the_departures_are_still_departures` pins the 6 files where the browsers differ
-    //! (`variant-brand-avis`, `variant-grid-too-large`, `variant-grid-tile-outside`,
-    //! `variant-identity-420`, `variant-identity-420-full`, `variant-ispe-mismatch`, ADR 0055
-    //! section 6). The size before the decode, detection by content, every prefix of three files,
-    //! 300 single-byte mutations of four, the grid tile outside the output and `colr` against the
-    //! sequence header have their tests. The 40 related thumbnails of the fixture match Chromium
-    //! within 1 level (step 4a). `avif-selection.json` (4 cases: the `Accept` header of an image
-    //! request, `<picture><source type="image/avif">`, `image-set()`) is compared by the tool
-    //! (`probe --with-swb`); the tests are `accept_header_depends_on_destination`,
-    //! `picture_sources_follow_chromium` and `source_types`. Animated images (step 4b, ADR 0056):
-    //! `animated.rs` `frames_match_chromium_at_the_middle_of_each_frame` (236 frames of the 94 files
-    //! of `tests/data/animated/` against `animated-chromium.json`, the cases of `animated-timing`,
-    //! `-loops` and `-frames`, within 3 levels; 8 pinned departures) and
-    //! `the_youtube_preview_matches_chromium` (the 18 frames of the hover preview, 25 points each,
-    //! within 1 level; skips without the local fixture; `animated-youtube-chromium.json`).
-    //! `animated_images.rs` runs the frame of the time in virtual time in all three formats, the
-    //! sharing of one URL by an image and a background, the frames that a GUI page asks for (about
-    //! 10 a second), an image out of view (no frames, the current frame when it comes into view), a
-    //! finite animation that stops, an idle page, the exact frame of a long headless catch-up, the
-    //! work bound, and (new in this step) `drawImage` of the current frame in a page that
-    //! paints frames. Unit tests:
-    //! `image_animation/tests.rs` (the delays raised to 100 ms, the loops, the scan of a GIF, the
-    //! budget, a damaged frame) and `engine/src/resources.rs` (the budget of frame documents). The
-    //! static lossy WebP of the poster and the storyboards is decoded by the same crate as the
-    //! preview: the cases `webp-single` and `webp-lossy` of `animated-frames.json` compare single
-    //! frames with Chromium; the poster is shown by the player (M21) and the storyboards are not in
-    //! the first view, so no page comparison has them.
+    //! The map (the tests are in [`TESTS`]). AVIF (step 4a, ADR 0055, decoder `re_rav1d` behind
+    //! swb's HEIF parser): `avif.rs` `every_file_matches_chromium` compares the pixels of each of
+    //! the 47 case files of `tests/data/avif/` with Chromium's canvas (`avif-chromium.json`, the 47
+    //! cases of `tools/probes/avif-images.json`) within 3 levels of 255 (8-bit files within 1);
+    //! `the_departures_are_still_departures` pins the 6 files where the browsers differ (ADR 0055
+    //! section 6). The other tests of `avif.rs` check the size before the decode, detection by
+    //! content, damaged files and the grid and `colr` rules. The 40 related thumbnails of the
+    //! fixture match Chromium within 1 level (step 4a). `avif-selection.json` (4 cases: the
+    //! `Accept` header, `<picture><source type="image/avif">`, `image-set()`) is compared by the
+    //! tool (`probe --with-swb`). Animated images (step 4b, ADR 0056): `animated.rs` compares 236
+    //! frames of the 94 files of `tests/data/animated/` with `animated-chromium.json` (the cases of
+    //! `animated-timing`, `-loops` and `-frames`) within 3 levels, with 8 pinned departures, and the
+    //! 18 frames of the YouTube hover preview within 1 level (`animated-youtube-chromium.json`;
+    //! skips without the local fixture). `animated_images.rs` and the unit tests check the engine's
+    //! use of the frames: virtual time, the GUI's frame requests, an image out of view, the bounds
+    //! and `drawImage` (new in step 8b). The static lossy WebP of the poster and the storyboards is
+    //! decoded by the same crate: the cases `webp-single` and `webp-lossy` of `animated-frames.json`
+    //! compare single frames with Chromium; no page comparison has them.
     //!
     //! Tool runs: `compare --js youtube-watch` after step 4a pixels 0.8433 to 0.9182 (the thumbnails;
     //! 0.9406 since step 6a); the preview takes 1.2 % of a core in the GUI (step 4b, Xvfb).
@@ -710,27 +675,22 @@ mod item4_interactions {
     //! search box shows suggestions, the guide menu opens, a hover on a related thumbnail shows its
     //! moving preview. Verdict: **met with departures**.
     //!
-    //! The map: the 10 groups of `tools/probes/youtube-capture-steps.json` (step 1a; they all work
-    //! in Chromium's replay). `the_comments_load_and_match_chromium_through_the_scroll` runs the
-    //! first five (consent, the description open and closed, the wheel to the comments, back to the
-    //! top) and compares the record of the comments with Chromium's (20 comments at the load, 32
-    //! after the wheel, the boxes of `ytd-comments` and its first three threads within 0.05 px;
-    //! both `next` requests find their entries). `the_interactions_match_chromium_and_the_heap_stays_below_its_mark`
-    //! runs the 15 groups of `data/youtube-watch-interactions-steps.json` (the capture groups, the
-    //! five that open and close split in two): after each, the record of
+    //! The map (the tests are in [`TESTS`]): the 10 groups of
+    //! `tools/probes/youtube-capture-steps.json` (step 1a; they all work in Chromium's replay). The
+    //! comments test runs the first five (consent, the description open and closed, the wheel to the
+    //! comments, back to the top) and compares the record of the comments with Chromium's (20
+    //! comments at the load, 32 after the wheel, the boxes of `ytd-comments` and its first three
+    //! threads within 0.05 px; both `next` requests find their entries). The interactions test runs
+    //! the 15 groups of `data/youtube-watch-interactions-steps.json`: after each, the record of
     //! `data/youtube-watch-interactions.js` (the boxes of the popup, the dialog, the suggestion
     //! list, the drawer and the preview, their counts, the focus, the page's boxes) equals
     //! Chromium's within 0.05 px (`data/youtube-watch-interactions.json`; three equal runs); the
-    //! page's reads (`guide`, `get_share_panel`, `/complete/search`, `next`) all have entries; the
-    //! console has no error. The share dialog's header shows since `document.all` (step 6c, ADR
-    //! 0028): `crates/js/tests/html_dda.rs` (6 tests of the operators, the call, the built-ins and
-    //! the dynamic scope), `crates/web/tests/document_all.rs` (the 6 cases of
+    //! page's reads all have entries; the console has no error. The share dialog's header shows
+    //! since `document.all` (step 6c, ADR 0028): `html_dda.rs`, `document_all.rs` (the 6 cases of
     //! `tools/probes/document-all.json`, 297 queries with the values of Chromium 148, with and
-    //! without the GC stress mode; the identity and cost tests) and
-    //! `crates/engine/tests/frames/document_all.rs` (the case of `document-all-frames.json`, 20
-    //! queries). The hover preview moves: `animated.rs` `the_youtube_preview_matches_chromium` and
-    //! item 3's tests. The `compare --js` of the page does not show the interactions (its first view
-    //! has no dialog).
+    //! without the GC stress mode) and `frames/document_all.rs` (20 queries). The hover preview
+    //! moves: item 3's tests. The `compare --js` of the page does not show the interactions (its
+    //! first view has no dialog).
     //!
     //! Departures: the interactions record has one departure, in the group "description close": the
     //! click scrolls the page to 2044 px in swb (it centers the element) and to 1504 px in Chromium
@@ -845,18 +805,16 @@ mod item5_javascript_off {
     //! Works item 5: with JavaScript off, the page renders as in Chromium (pixels 0.995 at the
     //! start, not lower). Verdict: **met**.
     //!
-    //! The map: the committed fixture `fixtures/pages/youtube-watch` (22 entries, 14 MB, the public IP
-    //! address replaced by `0.0.0.0`) with Chromium's `reference/boxes.json` and
-    //! `reference/screenshot.png`. `fixture_scores.rs` `fixture_geometry_scores_do_not_regress`
-    //! loads every row of `fixtures/scores.json` and compares the boxes with Chromium's (the row
-    //! of the page is geometry 1.0, pixels 0.995, relative 1.0, size 1.0);
-    //! `the_youtube_watch_page_without_javascript_is_close_to_chromiums_screenshot` (new in this
-    //! step) renders the page at 1280 x 800 and counts the pixels that differ from Chromium's
-    //! screenshot by more than 32 in a channel (the tool's threshold): 5,045 of 1,024,000, a score of
-    //! 0.9951, and the test fails below 0.995.
+    //! The map (the tests are in [`TESTS`]): the committed fixture `fixtures/pages/youtube-watch`
+    //! (22 entries, 14 MB, the public IP address replaced by `0.0.0.0`) with Chromium's
+    //! `reference/boxes.json` and `reference/screenshot.png`. `fixture_scores.rs` compares the boxes
+    //! of every row of `fixtures/scores.json` with Chromium's (the row of the page is geometry 1.0,
+    //! pixels 0.995, relative 1.0, size 1.0) and, new in step 8b, renders the page at 1280 x 800 and
+    //! counts the pixels that differ from Chromium's screenshot by more than 32 in a channel (the
+    //! tool's threshold): 5,045 of 1,024,000, a score of 0.9951; the test fails below 0.995.
     //! [`super::guards::the_javascript_off_row_of_the_page_is_at_least_its_score_of_the_works_list`]
     //! is the ratchet of the stored row. The layout changes of M20 that the page needed (steps 2 and
-    //! 5: `layout_refs.rs`) have layout tests against Chromium (item 1).
+    //! 5) have layout tests against Chromium (item 1).
     //!
     //! Tool runs (step 8a, release): `compare --all` with JavaScript off: `youtube-watch` geometry
     //! 1.0000, pixels 0.9951, missing 0, extra 0; the 11 older targets and the others equal to M19
@@ -920,22 +878,15 @@ mod item6_gui {
     //! GUI (M20 step 7)". In the window every state works (step 7a: screenshots of the Xvfb at 11
     //! times).
     //!
-    //! The deterministic tests are those of the three fixes that the runs led to: step 7a, a restyled
-    //! element that reads query containers no longer makes the restyle after a DOM change a full one
-    //! (`style/src/container.rs`: `a_log_holds_the_reads_of_a_log_with_fewer_reads`,
-    //! `a_log_holds_no_reads_of_a_container_with_other_axes_or_fonts`,
-    //! `a_wider_log_has_the_reads_and_the_sizes_of_the_other`; `restyle_oracle.rs`: the targeted
-    //! restyles equal the full ones on the page fixtures with and without JavaScript, and after
-    //! script changes); step 7b, an attribute key for compounds without an ID, a class or a type
-    //! (ADR 0042 amendment: `invalidation.rs` `attribute_key_sets`, `dom_tests.rs`
-    //! `attribute_keys_follow_the_case_rules`, `reach.rs` `attribute_keys`, `restyle_oracle.rs`
-    //! `script_attribute_only_compounds_equal_full_restyles` and
-    //! `script_moves_after_removals_equal_full_restyles`, which fails without the fix of the
-    //! removed nodes); step 7c, no frames for an animation out of view (ADR 0044 section 22:
-    //! `animation_frames.rs`, `frame_oracle.rs`, `frame_outdated.rs`, `animation_bounds.rs`, the
-    //! rotation reach in `visibility.rs`; the frame oracle checks that no frame is skipped that
-    //! would change a pixel). The hostile case
-    //! `animation-rotation-visibility-11000-offscreen` is item 7's.
+    //! The deterministic tests ([`TESTS`]) are those of the three fixes that the runs led to: step
+    //! 7a, a restyled element that reads query containers no longer makes the restyle after a DOM
+    //! change a full one (and `restyle_oracle.rs`: the targeted restyles equal the full ones on the
+    //! page fixtures, with and without JavaScript, and after script changes); step 7b, an attribute
+    //! key for compounds without an ID, a class or a type (ADR 0042 amendment; the removed-nodes
+    //! test of `restyle_oracle.rs` fails without its fix); step 7c, no frames for an animation out
+    //! of view (ADR 0044 section 22; the frame oracle checks that no frame is skipped that would
+    //! change a pixel). The hostile case `animation-rotation-visibility-11000-offscreen` is item
+    //! 7's.
     //!
     //! Tool runs (release, Xvfb, 1280 x 840; step 8a, two runs): 6.23 and 6.46 frames a second in
     //! the session (step 7a 4.4 to 4.7; 7b 6.6), CPU 35.4 and 34.2 %, pointer-move frames median 65
@@ -1082,23 +1033,19 @@ mod item7_hostile {
     //! `flex-white-space-*` cases are exactly those that the kinds name, and that every case whose
     //! description says "M20" is named. Step 8a (the whole default set, release build, 778
     //! cases): 744 ok, the known failure `nest-div-100000`, 33 skipped (media), none failed. The 11
-    //! AVIF cases end in 0.05 to 0.21 s, under 100 MiB (step 4a; the cap of 16 Mi pixels, the grid's
-    //! geometry checked before any tile decodes, an item with more than one AV1 frame refused
-    //! before the decoder sees it); the 15 animated cases in 0.05 to 5.1 s, at most 265 MiB (step
-    //! 4b); the line clamp cases in 0.05 to 1.2 s, at most 789 MiB (step 5; 100,000 white-space
-    //! nodes in a flex and a grid container took 1,933 MiB before); the `document-all-*` cases in
-    //! at most 1.1 s and 330 MiB, the change-and-read loop at its time limit as expected (step 6c;
-    //! 8.99 s in step 8a). The heap: step 3a ran the 157 hostile cases that fill heaps or loop with
-    //! the 512 MiB limit: all end within their limits, peak memory up to 1.83 times before (the
-    //! largest 1,085 MiB of 2,000), the longest 21 s. The cases that were sized for 256 MiB
-    //! changed (`messages-near-the-heap-limit-js-on`, the two `frames` message tests,
-    //! `image-data-huge-sizes`, `osm_gaps_limits.rs`). Step 8b: the settle of
+    //! AVIF cases end in 0.05 to 0.21 s, under 100 MiB (step 4a); the 15 animated cases in 0.05 to
+    //! 5.1 s, at most 265 MiB (step 4b); the line clamp cases in 0.05 to 1.2 s, at most 789 MiB
+    //! (step 5; 100,000 white-space nodes in a flex and a grid container took 1,933 MiB before);
+    //! the `document-all-*` cases in at most 1.1 s and 330 MiB, the change-and-read loop at its
+    //! time limit as expected (step 6c; 8.99 s in step 8a). The heap: step 3a ran the 157 hostile
+    //! cases that fill heaps or loop with the 512 MiB limit: all end within their limits, peak
+    //! memory up to 1.83 times before (the largest 1,085 MiB of 2,000), the longest 21 s; the cases
+    //! that were sized for 256 MiB changed. Step 8b: the settle of
     //! `large-message-to-a-frame-in-a-loop-js-on` (twelve messages of 200 MiB, 1.6 s on a quiet
     //! machine, 1,080 MiB) is 3,000 ms instead of 1,500 ms, so it no longer fails on a busy
     //! machine (7 of 7 failures under load in step 7c): 3 of 3 runs ok. What each case compares
     //! with Chromium: nothing (they check that swb does not crash, hang or grow). The unit tests
-    //! of the limits are those of the items (`avif.rs`, `animated.rs`, `image_animation/tests.rs`,
-    //! `html_dda.rs`, `line_clamp_tests.rs`).
+    //! of the limits are those of the other items.
     //!
     //! The other targets (step 8a, release build, against M19 step 6a, `out/m19-s6a/`): JavaScript
     //! off (`compare --all`): every older target equal; JavaScript on (`swbtools compare --js

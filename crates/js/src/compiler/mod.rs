@@ -327,30 +327,31 @@ impl CompileStats {
     }
 }
 
+/// What a compile may do besides the code of every function.
+#[derive(Clone, Copy)]
+pub(crate) struct CompileMode {
+    /// Whether the runtime has module hooks: without them, `import()` and
+    /// `import.meta` are refused (`support.rs`).
+    pub(crate) imports: bool,
+    /// Whether the functions that can wait get stubs and compile at their
+    /// first call (ADR 0054).
+    pub(crate) lazy: bool,
+}
+
 /// Compiles a parsed script or module. Returns the script's code object
 /// (not rooted: the caller runs it or roots it before the next safepoint)
 /// and its code. The recursion budget is restored when the compile ends.
-/// `imports` says whether the runtime has module hooks: without them,
-/// `import()` and `import.meta` are refused (`support.rs`). With `lazy`,
-/// the functions that can wait get stubs and compile at their first call
-/// (ADR 0054).
 pub(crate) fn compile_script(
     heap: &mut Heap,
     script: &Script,
     (source, name, start): (Str16<'_>, &str, (u32, u32)),
     budget: &mut RecursionBudget,
-    (imports, lazy): (bool, bool),
+    mode: CompileMode,
 ) -> CResult<(Gc<Generic>, Rc<FunctionCode>)> {
     let mut text = crate::bytecode::Source::new(source, Rc::from(name));
     text.start = start;
     let shared = Rc::new(text);
-    compile_code(
-        heap,
-        script,
-        (source, shared),
-        budget,
-        ((None, imports), lazy),
-    )
+    compile_code(heap, script, (source, shared), budget, (None, mode))
 }
 
 /// Compiles eval code (§19.2.1.1 `PerformEval`): its top-level function
@@ -366,13 +367,11 @@ pub(crate) fn compile_eval(
     (input, imports): (eval::EvalInput, bool),
 ) -> CResult<(Gc<Generic>, Rc<FunctionCode>)> {
     let shared = Rc::new(crate::bytecode::Source::eval_code(source, origin));
-    compile_code(
-        heap,
-        script,
-        (source, shared),
-        budget,
-        ((Some(input), imports), false),
-    )
+    let mode = CompileMode {
+        imports,
+        lazy: false,
+    };
+    compile_code(heap, script, (source, shared), budget, (Some(input), mode))
 }
 
 /// Compiles the source of a `Function` constructor call (parsed by
@@ -448,11 +447,11 @@ fn compile_code(
     script: &Script,
     (text, source): (Str16<'_>, Rc<crate::bytecode::Source>),
     budget: &mut RecursionBudget,
-    (input, lazy): ((Option<eval::EvalInput>, bool), bool),
+    (input, mode): (Option<eval::EvalInput>, CompileMode),
 ) -> CResult<(Gc<Generic>, Rc<FunctionCode>)> {
     let initial = *budget;
-    let result =
-        compile_functions(script, text, budget, input, lazy).and_then(|(builders, session)| {
+    let result = compile_functions(script, text, budget, (input, mode.imports), mode.lazy)
+        .and_then(|(builders, session)| {
             materialize(heap, script, builders, session, &source, script.top)
         });
     *budget = initial;
@@ -544,11 +543,11 @@ pub(crate) fn compile_stub_functions(
     let initial = *budget;
     let result = compile_planned(script, (text, base), budget, session, root, true).and_then(
         |(builders, session)| {
-            materialize_with(heap, script, (builders, session), source, (root, false))
+            materialize_stub_body(heap, script, (builders, session), source, root)
         },
     );
     *budget = initial;
-    result.map(|(_, code)| code)
+    result
 }
 
 /// The nesting depth of each function (the script is 0).
@@ -600,22 +599,39 @@ fn materialize(
     source: &Rc<crate::bytecode::Source>,
     result: FunctionId,
 ) -> CResult<(Gc<Generic>, Rc<FunctionCode>)> {
-    let (handle, code) =
-        materialize_with(heap, script, (builders, session), source, (result, true))?;
-    let handle = handle.ok_or(Error::invariant("the script has no code object"))?;
-    Ok((handle, code))
+    let (done, _) = finish_all(heap, script, (builders, session), source, None)?;
+    done.functions
+        .get(result.index())
+        .cloned()
+        .flatten()
+        .ok_or(CompileError::Heap(Error::invariant(
+            "the script has no code",
+        )))
 }
 
-/// [`materialize`] of the functions that have builders; `with_object`
-/// says whether the result gets a code object (the body of a stub has the
-/// stub's).
-fn materialize_with(
+/// [`materialize`] for the body of a stub: the code of `root` gets no
+/// code object (the stub has it), and the other functions get theirs.
+fn materialize_stub_body(
+    heap: &mut Heap,
+    script: &Script,
+    (builders, session): (Vec<Option<Builder>>, Session),
+    source: &Rc<crate::bytecode::Source>,
+    root: FunctionId,
+) -> CResult<Rc<FunctionCode>> {
+    let (_, body) = finish_all(heap, script, (builders, session), source, Some(root))?;
+    body.ok_or(CompileError::Heap(Error::invariant("the stub has no body")))
+}
+
+/// Makes the code of the functions that have builders, innermost first,
+/// and their code objects, except for `body_of`: the code of that
+/// function is returned, without an object.
+fn finish_all(
     heap: &mut Heap,
     script: &Script,
     (mut builders, mut session): (Vec<Option<Builder>>, Session),
     source: &Rc<crate::bytecode::Source>,
-    (result, with_object): (FunctionId, bool),
-) -> CResult<(Option<Gc<Generic>>, Rc<FunctionCode>)> {
+    body_of: Option<FunctionId>,
+) -> CResult<(Done, Option<Rc<FunctionCode>>)> {
     let depth = depths(script);
     let defaults = std::mem::take(&mut session.default_constructors);
     let mut order: Vec<FunctionId> = script
@@ -647,7 +663,7 @@ fn materialize_with(
             let debug_name = session.debug_names.get(&id).cloned();
             let code = finish_code(heap, builder, (name, debug_name), &done, source)?;
             let code = Rc::new(code);
-            if id == result && !with_object {
+            if body_of == Some(id) {
                 body = Some(code);
                 continue;
             }
@@ -656,20 +672,10 @@ fn materialize_with(
                 *slot = Some((handle, code));
             }
         }
-        if let Some(code) = body {
-            return Ok((None, code));
-        }
-        done.functions
-            .get(result.index())
-            .cloned()
-            .flatten()
-            .map(|(handle, code)| (Some(handle), code))
-            .ok_or(CompileError::Heap(Error::invariant(
-                "the script has no code",
-            )))
+        Ok(body)
     })();
     heap.restore_no_gc_depth(saved);
-    result
+    result.map(|body| (done, body))
 }
 
 /// The constant of a regular expression literal: the pattern as an atom;

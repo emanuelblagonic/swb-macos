@@ -65,7 +65,7 @@ pub use image::{
     DecodedImage, ImageError, SVG_MIME_TYPE, decode, decode_in_document, decode_with_type,
     is_supported_image_type, raster_size,
 };
-pub use image_animation::{Animation, MAX_ANIMATED_PIXELS, MAX_PLAY_WORK, Plays, Position, Timing};
+pub use image_animation::{Animation, Plays, Position, Timing};
 pub use mask::{MaskLayer, MaskLayerImage};
 pub use raster::{
     CacheStats, CullCounts, FrameContent, ImageSource, PixelRect, RasterCache, RasterParams,

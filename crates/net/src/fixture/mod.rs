@@ -356,19 +356,29 @@ pub(crate) fn read_manifest(dir: &Path) -> Result<Vec<Entry>, NetError> {
 /// The name of the optional metadata file of a page fixture.
 pub(crate) const META_FILE: &str = "fixture.json";
 
+/// Reads the value of `key` in the `fixture.json` of `dir`, with the path
+/// of the file for errors: `None` if the file or the key is missing. A
+/// file that is not JSON is an error.
+fn read_meta_key(dir: &Path, key: &str) -> Result<Option<(PathBuf, serde_json::Value)>, NetError> {
+    let path = dir.join(META_FILE);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(fixture_error(&path, &error)),
+    };
+    let mut value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| fixture_error(&path, &error))?;
+    Ok(value
+        .get_mut(key)
+        .map(serde_json::Value::take)
+        .map(|found| (path, found)))
+}
+
 /// Reads the `replay_patterns` of `fixture.json` in `dir`: empty if the
 /// file or the key is missing. A file that is not JSON, or a key that is
 /// not a list of strings, is an error.
 pub(crate) fn read_replay_patterns(dir: &Path) -> Result<Vec<String>, NetError> {
-    let path = dir.join(META_FILE);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(fixture_error(&path, &error)),
-    };
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| fixture_error(&path, &error))?;
-    let Some(patterns) = value.get("replay_patterns") else {
+    let Some((path, patterns)) = read_meta_key(dir, "replay_patterns")? else {
         return Ok(Vec::new());
     };
     let invalid = || fixture_error(&path, &"replay_patterns must be a list of strings");
@@ -385,15 +395,7 @@ pub(crate) fn read_replay_patterns(dir: &Path) -> Result<Vec<String>, NetError> 
 /// `{"url": REGEX, "keys": [NAME, ...]}`, or a pattern that does not
 /// compile, is an error.
 pub(crate) fn read_body_ignore(dir: &Path) -> Result<Vec<body_hash::BodyIgnore>, NetError> {
-    let path = dir.join(META_FILE);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(fixture_error(&path, &error)),
-    };
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| fixture_error(&path, &error))?;
-    let Some(rules) = value.get("request_body_ignore") else {
+    let Some((path, rules)) = read_meta_key(dir, "request_body_ignore")? else {
         return Ok(Vec::new());
     };
     let invalid = || fixture_error(&path, &"request_body_ignore must be a list of {url, keys}");

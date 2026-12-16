@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 from swbtools.mime import extract_essence
 
@@ -155,6 +155,11 @@ class BodyIgnore:
     url: re.Pattern[str]
     keys: frozenset[str]
 
+    @classmethod
+    def of(cls, url: str, keys: Iterable[str]) -> Self:
+        """The rule for the URL pattern `url` and the member names `keys`."""
+        return cls(re.compile(url), frozenset(keys))
+
     def normalize(self, body: bytes) -> bytes | None:
         """The canonical body without the ignored members, or None if the
         body is not JSON: also a corrupt or truncated gzip body, a body (plain
@@ -207,17 +212,23 @@ def body_ignore_of(data: object, source: Path) -> tuple[tuple[str, tuple[str, ..
     return tuple((r["url"], tuple(r["keys"])) for r in rules)
 
 
+def _read_meta(fixture: Path) -> tuple[object, Path] | None:
+    """The parsed `fixture.json` of the fixture and its path (None if the
+    file is missing). A file that is not JSON is an error."""
+    path = fixture / META_FILE
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), path
+    except FileNotFoundError:
+        return None
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
 def read_body_ignore(fixture: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """Reads the `request_body_ignore` rules of `fixture.json` (empty if the
     file or the key is missing)."""
-    path = fixture / META_FILE
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return ()
-    except json.JSONDecodeError as error:
-        raise ValueError(f"{path}: {error}") from error
-    return body_ignore_of(data, path)
+    meta = _read_meta(fixture)
+    return () if meta is None else body_ignore_of(*meta)
 
 
 def entry_url(url: str) -> str:
@@ -285,16 +296,8 @@ def replay_patterns_of(data: object, source: Path) -> tuple[str, ...]:
 def read_replay_patterns(fixture: Path) -> tuple[str, ...]:
     """Reads the `replay_patterns` of `fixture.json` (empty if the file or
     the key is missing). A file that is not JSON is an error."""
-    path = fixture / META_FILE
-    try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return ()
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as error:
-        raise ValueError(f"{path}: {error}") from error
-    return replay_patterns_of(data, path)
+    meta = _read_meta(fixture)
+    return () if meta is None else replay_patterns_of(*meta)
 
 
 def natural_key(url: str) -> tuple[tuple[int, int, str], ...]:
@@ -344,9 +347,7 @@ class Fixture:
         self.replay_patterns = tuple(
             (pattern, pattern_regex(pattern)) for pattern in read_replay_patterns(path)
         )
-        self.body_ignore = [
-            BodyIgnore(re.compile(url), frozenset(keys)) for url, keys in read_body_ignore(path)
-        ]
+        self.body_ignore = [BodyIgnore.of(url, keys) for url, keys in read_body_ignore(path)]
         if (path / MANIFEST_FILE).exists():
             for entry in read_manifest(path):
                 self.entries.setdefault(entry.key, entry)
@@ -439,7 +440,7 @@ class Fixture:
             status=status,
             headers=stored_headers(headers),
             body=f"{FILES_DIR}/{file_name}",
-            request_body=self.body_hash(url, request_body) if request_body else "",
+            request_body=self.body_hash(entry_url(url), request_body) if request_body else "",
         )
         self.entries[entry.key] = entry
         return entry

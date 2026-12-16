@@ -14,6 +14,7 @@ use swb_engine::{Key, Modifiers, MouseButton, Page, Pixmap, Point, Size, Url};
 use swb_net::{Fetcher, Headers, NetError, Request, Response};
 
 mod common;
+use common::animation_pages::turning_box;
 use common::{
     center, finish_loading, new_page, node, on_page_thread, rect, render_viewport, value,
 };
@@ -707,30 +708,19 @@ fn a_spinner_below_the_fold_draws_no_frames_and_one_in_view_does() {
     });
 }
 
-/// A 100 px box that turns about its center, at `top` (the viewport is 300
-/// px high): its disc has the radius 72 px.
-fn turning_box(top: u32) -> String {
-    format!(
-        "<!DOCTYPE html><style>body {{ margin: 0; height: 5000px }} \
-         .b {{ position: absolute; left: 100px; top: {top}px; width: 100px; height: 100px; \
-           background: blue; animation: t 10s linear infinite }} \
-         @keyframes t {{ to {{ transform: rotate(1turn) }} }}</style><div class=b></div>"
-    )
-}
-
 #[test]
 fn a_turning_box_just_below_the_viewport_draws_frames_when_its_corner_can_enter() {
     on_page_thread(|| {
         // The box starts at y 310, below the viewport; its corners reach
         // 70.7 px from its center, y 289 at 45 degrees: frames.
-        let mut page = load(&turning_box(310));
+        let mut page = load(&turning_box(310, "50% 50%", 10));
         page.set_paints_frames(true);
         draw(&mut page);
         for _ in 0..3 {
             wait_outdated(&mut page, "a frame of the box whose corner enters");
         }
         // At y 330 the corners stay below y 309: no frames.
-        let mut page = load(&turning_box(330));
+        let mut page = load(&turning_box(330, "50% 50%", 10));
         page.set_paints_frames(true);
         draw(&mut page);
         run(&mut page, Duration::from_millis(100));

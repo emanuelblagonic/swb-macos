@@ -168,7 +168,8 @@ def solid(width: int, height: int, index: int) -> bytes:
 # PNG and APNG
 
 
-def _chunk(kind: bytes, data: bytes) -> bytes:
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    """A PNG chunk: length, type, data and CRC."""
     crc = zlib.crc32(kind + data)
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
 
@@ -209,14 +210,14 @@ def apng(
     image (it must then cover the canvas); with one, the default image is not part of the
     animation."""
     out = bytearray(b"\x89PNG\r\n\x1a\n")
-    out += _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-    out += _chunk(b"acTL", struct.pack(">II", len(frames), plays))
+    out += png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+    out += png_chunk(b"acTL", struct.pack(">II", len(frames), plays))
     seq = 0
     first = default_image is None
     if default_image is not None:
-        out += _chunk(b"IDAT", _scanlines(width, height, default_image))
+        out += png_chunk(b"IDAT", _scanlines(width, height, default_image))
     for i, f in enumerate(frames):
-        out += _chunk(
+        out += png_chunk(
             b"fcTL",
             struct.pack(
                 ">IIIIIHHBB",
@@ -234,20 +235,20 @@ def apng(
         seq += 1
         data = _scanlines(f.width, f.height, f.pixels)
         if i == 0 and first:
-            out += _chunk(b"IDAT", data)
+            out += png_chunk(b"IDAT", data)
         else:
-            out += _chunk(b"fdAT", struct.pack(">I", seq) + data)
+            out += png_chunk(b"fdAT", struct.pack(">I", seq) + data)
             seq += 1
-    out += _chunk(b"IEND", b"")
+    out += png_chunk(b"IEND", b"")
     return bytes(out)
 
 
 def png(width: int, height: int, pixels: list[RGBA]) -> bytes:
     """A still PNG."""
     out = bytearray(b"\x89PNG\r\n\x1a\n")
-    out += _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-    out += _chunk(b"IDAT", _scanlines(width, height, pixels))
-    out += _chunk(b"IEND", b"")
+    out += png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+    out += png_chunk(b"IDAT", _scanlines(width, height, pixels))
+    out += png_chunk(b"IEND", b"")
     return bytes(out)
 
 

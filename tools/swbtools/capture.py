@@ -22,7 +22,6 @@ that the user gave: Playwright's request URLs have no fragment.
 
 import asyncio
 import logging
-import re
 import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -295,7 +294,7 @@ def capture(
             return 1
 
     fixture = Fixture(directory)
-    fixture.body_ignore = [BodyIgnore(re.compile(u), frozenset(k)) for u, k in body_ignore]
+    fixture.body_ignore = [BodyIgnore.of(url, keys) for url, keys in body_ignore]
     first_url, version = asyncio.run(
         chromium_pass(
             fixture,

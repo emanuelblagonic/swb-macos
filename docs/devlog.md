@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-15: M20 maintenance
+
+- Two read-only reviews (source; tests, tools and docs) and one
+  implementer. Two long files are split (the bytecode module, the style
+  invalidation index); the compile options, the code finish of scripts
+  and stubs, the `fixture.json` readers (Rust and Python) and the
+  rotating-box test pages each have one form now. `architecture.md`,
+  `testing.md` and ADR 0044 describe the M20 code; closed backlog items
+  are gone.
+- No behaviour change: the snapshot equals the one before (412 files),
+  and the YouTube, exit, animation and hostile tests pass.
+- Learned: a rename with `sed` and no word boundary also renamed
+  `_riff_chunk` to `_riffpng_chunk`; the main-tree diff read found it.
+  One review item would have dropped the ADR 0044 departure "no
+  `element.animate()`, no playback events" because CSS animation events
+  exist; `element.animate()` and the `Animation` events are still
+  missing, so the text was restated, not dropped.
+- Next: the owner tries the live page in the GUI (works item 6).
+
 ## 2026-12-15: M20 step 8, the exit test
 
 - The runs at 461a4335: every other target keeps its scores with

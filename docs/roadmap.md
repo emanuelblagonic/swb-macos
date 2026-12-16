@@ -11298,6 +11298,29 @@ with precise memory info, the value after `gc()`.
   page, after the maintenance. 7 hostile pages and the other targets:
   met.
 
+Then the maintenance of M20. Done 2026-12-15: two read-only reviews (the
+Rust source of M20: 28 items; the tests, Python tools and docs: 15
+items). One implementer session applied 28 of them, and the roadmap
+items (closed backlog entries, line counts) were done in main; 7 were
+checks without a finding, one (the line clamp bookkeeping, already in
+`ClampEnd` and `LineClamp`) stays as it is, and two are in the backlog
+("The maintenance of M20").
+Splits: `js/src/bytecode/mod.rs` (2,274 → 1,883 lines,
+`bytecode/code.rs` with `FunctionCode` and the code objects),
+`style/src/invalidation.rs` (1,493 → 1,039, `invalidation/keys.rs` with
+the key types). Other changes: `CompileMode` for the compile options,
+one `finish_all` for the code of a script and of a stub's body, one
+reader of `fixture.json` keys in Rust and in Python, `sort_requests` out
+of `visible_owners`, `rotation_squares` (was `rotation_discs`), the
+rotating-box test pages in `engine/tests/common/animation_pages.rs`, a
+warning when an image decoder panics, and shorter prose in
+`m20_exit.rs` (1,659 → 1,606 lines). `architecture.md`, `testing.md`
+and ADR 0044 describe the M20 code. No behaviour change: the snapshot of
+all fixtures and layout tests equals 461a4335's, the 62 AVIF, animated
+image, line clamp, `document.all` and animation hostile cases pass, the
+help texts of the tools are equal, and the YouTube tests, the exit test
+and the tests of the changed crates pass.
+
 ## Pending decisions
 
 - Clean-room rewrites of the code derived from Chromium (table layout
@@ -11447,7 +11470,6 @@ Step 6a (the `POST` match, the comments):
 
 Step 6b (the interactions):
 
-- `document.all` (`[IsHTMLDDA]`, `HTMLAllCollection`): done in step 6c.
 - The `click` step of `swb_automation` scrolls the element to the
   center; Playwright's click scrolls less (1504 px against swb's 2044 px
   for "description close"). The test skips the document height and the
@@ -11532,17 +11554,6 @@ Step 7b (attribute keys):
   when `outline-style` is `none`; Chromium gives 0px (seen in the
   review, not examined).
 - XHTML documents were not tested with attribute keys.
-- The hostile case `large-message-to-a-frame-in-a-loop-js-on` failed as
-  "inactive" (its limit warning was not logged) in the implementer's run,
-  with the 7b build and with afa268c8 alike; it passed in the
-  orchestrator's runs of 7a and 7b (1.6 s, 1,078 MiB). It depends on the
-  load or the order; not examined. In step 7c it failed in the full run
-  and in 7 of 7 runs alone, with the cd811f26 build and the 7c build
-  alike (1.7 to 1.9 s; the frame logs `frame got`, the top never logs
-  `large end`). The cause: the case sends twelve 200 MiB arrays in a
-  wall-clock settle of 1.5 s, and the run failed while another swb ran
-  and 3 GB were free; on the quiet machine it passed 4 of 4. Closed in
-  step 8b (a settle of 3 s; "Load-sensitive tests").
 
 Step 7c (rotations out of view):
 
@@ -11590,9 +11601,24 @@ Step 8 (the exit test):
   `object-fit-scaled` has no scaled-frame test.
 - The boxes inside the consent dialog and its pixels are compared by
   `compare --js` only.
-- `m20_exit.rs` (1,700 lines) names some tests both in its prose and in
-  its `TESTS` lists (item 6 repeats 23 names): the maintenance can cut
-  the prose.
+
+The maintenance of M20:
+
+- The AVIF container reader (`paint/src/avif/container.rs`) and the MSE
+  box reader (`media/src/mse/boxes.rs`) both read ISO BMFF box headers
+  and walk child boxes. They cannot share code now: `swb-paint` does not
+  depend on `swb-media`, and media is a Cargo feature. A small crate
+  with the box iterator (the size 0, 1 and `largesize` rules) could
+  serve both; it changes the dependency graph.
+- `web/src/dom/lists.rs`: `is_all_named`, `document_collection_has` and
+  `named_by_window` hold three similar tests of element names; one table
+  could serve them, after a measurement in Chromium of the elements that
+  each list takes. `HTMLAllCollectionImpl` repeats the bodies of
+  `index_count`, `has_index` and `indexed_getter` of
+  `HTMLCollectionImpl` (six one-line bodies).
+- `style/src/invalidation/keys.rs`: `ReachMap::candidates_of_keys`
+  copies each list that it finds and, in quirks mode, lowercases with an
+  allocation; `candidates` does neither.
 
 ## Backlog from M19
 
@@ -13003,11 +13029,6 @@ The maintenance of M19:
   data; the exact threshold is not measured.
 - CSS (feature 2a): `white-space-trim` does not exist (Chromium 148 has
   none either).
-- Layout (feature 2b): `-webkit-line-clamp` has no layout effect, and
-  `display: -webkit-box` computes to `flex` (Chromium: `-webkit-box`).
-  The plan and what to measure first are in ADR 0046. Tailwind's
-  `.line-clamp-2` exists on videojs.org; no element of the first view
-  uses it. (Done in M20 step 5.)
 - Layout (feature 2b): `grid-template-rows: subgrid` (and columns) is
   invalid in swb. The sponsors section of videojs.org uses it; its boxes
   are not among the worst matches. The plan (more than 600 lines, track
@@ -13752,7 +13773,7 @@ The maintenance of M19:
   `PerformanceObserver` does not support the types `resource` and
   `event`; the page reads these APIs that swb lacks and falls back
   without them: `navigation`, `document.prerendering`, `indexedDB`,
-  `IDBKeyRange`, `navigator.connection`, `BroadcastChannel`,
+  `IDBKeyRange`, `BroadcastChannel`,
   `document.wasDiscarded`, `trustedTypes`, `SuppressedError`,
   `navigator.storage`, `locks`, `serviceWorker`,
   `getInstalledRelatedApps`, `Intl.ListFormat`, `Intl.Locale`,
@@ -14071,9 +14092,9 @@ The maintenance of M19:
   - `document.hasStorageAccess` does not exist.
 - Traversal and BBC's consent dialog (feature 15; ADR 0028 "Feature 15a", ADR 0031 "Done
   (feature 15)"):
-  - `TreeWalker`, `Range`, `createProcessingInstruction` and `createCDATASection` do not
-    exist (Wikipedia's and GitHub's fixtures name `createTreeWalker`; no target needs it
-    yet).
+  - `TreeWalker`, `Range` and `createProcessingInstruction` do not
+    exist (Wikipedia's and GitHub's fixtures name `createTreeWalker`; no
+    target needs it yet). `createCDATASection` exists since M20 step 2.
   - Tab does not enter a frame that a script focused with `iframe.focus()`: the top
     document's focused element is then the `iframe`, and `Page::focused_frame`
     (`crates/engine/src/page/frame_focus.rs`) takes that for a focus in the top document
@@ -14866,8 +14887,8 @@ The maintenance of M19:
   Chromium has `Symbol.unscopables` on the prototypes of `Element`,
   `Document`, `DocumentFragment`, `CharacterData` and `DocumentType`.
 - `web` (found in feature 6a): `new Document()` (an XML document),
-  `createCDATASection`, `createProcessingInstruction`, `Attr` as a
-  `Node` (`nodeType` 2, `instanceof Node`), `Element.slot`, shadow
+  `createProcessingInstruction` (`createCDATASection` exists since M20
+  step 2), `Attr` as a `Node` (`nodeType` 2, `instanceof Node`), `Element.slot`, shadow
   roots. Older libraries read `attributes[i].nodeName` and `nodeValue`;
   `Attr` has neither yet.
 - `web` (found in feature 6a): with expandos, `Reflect.ownKeys` of a
@@ -15195,8 +15216,8 @@ The maintenance of M19:
   arrays with other own keys (regexp match results) between plain ones
   walk the chain again (measured: no slowdown); inline storage of small
   arrays in the object record would halve the allocations of `split`
-  results; lazy compilation (M7 13f) would save at most 1.6 G of the
-  page's 47.8 G instructions.
+  results; lazy compilation (M7 13f; done in M20 step 3b, ADR 0054)
+  would save at most 1.6 G of the page's 47.8 G instructions.
 - Allocator (found in feature 11a2, ADR 0029): find why mimalloc (2 and
   3) peaks at up to 2 GB in the hostile cases
   `xhr-retained-responses-js-on` and
@@ -15551,8 +15572,8 @@ not repeated here; the open items of each spike session are in M6 step
   - `padStart` and `padEnd` with more than 256 units still make a rope
     of the filler.
 - Compiler and memory (M7 13e):
-  - Lazy compilation (13f, not started): it would save at most the code
-    generation (BBC 100 ms of 176 ms) and part of the code objects (BBC
+  - Lazy compilation (13f; done in M20 step 3b, ADR 0054): it would
+    save at most the code generation (BBC 100 ms of 176 ms) and part of the code objects (BBC
     21.7 MB, 1.3 KB per function) of functions that never run. Decide
     with the engine integration, when a page has a load-time budget or a
     memory ceiling; cheaper first steps are a smaller instruction (12
@@ -15585,8 +15606,9 @@ not repeated here; the open items of each spike session are in M6 step
   - ADR 0026 has 3,400 lines; sections 14 and 15 are the record of
     the spike and of M7. A split needs the references by section number
     (roadmap, devlog, code comments) updated.
-  - Long files: `bytecode/mod.rs` 2,108 lines (`Insn` and
-    `FunctionCode`), `compiler/expr.rs` 1,421.
+  - Long files: `bytecode/mod.rs` 1,883 lines (`Insn`; `FunctionCode`
+    and the code objects are in `bytecode/code.rs` since the M20
+    maintenance), `compiler/expr.rs` 1,421.
   - `general_category_name` and `ScopeTree::dynamic_envs` have only
     test users.
 - `[[VarNames]]` (M7 3f, older): the global environment does not record

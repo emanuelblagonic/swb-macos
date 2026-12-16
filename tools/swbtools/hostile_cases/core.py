@@ -153,9 +153,7 @@ def stripes_png(width: int, height: int) -> bytes:
     import struct
     import zlib
 
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        body = kind + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    from swbtools.animated_files import png_chunk as chunk
 
     stripe = [b"\xff\x00\x00" if (x // 8) % 2 else b"\x00\x00\xff" for x in range(width)]
     row = b"\x00" + b"".join(stripe)

@@ -39,7 +39,7 @@ use swb_js_syntax::ParseError;
 use swb_js_text::{RecursionBudget, Str16, String16};
 
 use crate::bytecode::FunctionCode;
-use crate::compiler::{CompileError, CompileStats, compile_script};
+use crate::compiler::{CompileError, CompileMode, CompileStats, compile_script};
 use crate::error::{Error, InternalError, Termination, ThrowKind};
 use crate::heap::{Gc, GcStats, Generic, Heap, HeapConfig};
 use crate::object::{GetResult, Object};
@@ -239,7 +239,7 @@ pub struct Runtime {
     console: Option<ConsoleSink>,
     /// Compile `import()` and `import.meta` although no module hooks are
     /// set (the check of [`Runtime::lazy_check`], which runs nothing).
-    compile_imports: bool,
+    force_imports: bool,
 }
 
 /// The lengths of the VM's stacks and regions before a host run, to
@@ -297,7 +297,7 @@ impl Runtime {
             vm,
             budget: config.recursion_budget,
             console: None,
-            compile_imports: false,
+            force_imports: false,
         };
         runtime.create_realm().map_err(finish_error)?;
         Ok(runtime)
@@ -534,13 +534,16 @@ impl Runtime {
         self.heap
             .reserve(size, &self.vm)
             .map_err(|e| finish_error(e.into()))?;
-        let imports = self.compile_imports || self.vm.modules.has_hooks();
+        let imports = self.force_imports || self.vm.modules.has_hooks();
         let result = compile_script(
             &mut self.heap,
             &script,
             (source, name, start),
             &mut self.budget,
-            (imports, self.vm.lazy_functions),
+            CompileMode {
+                imports,
+                lazy: self.vm.lazy_functions,
+            },
         )
         .map_err(compile_error);
         // The time of each script, for the measurements of the load time
@@ -587,17 +590,13 @@ impl Runtime {
     pub fn lazy_check(&mut self, source: &str, module: bool) -> Result<LazyCheck, ScriptError> {
         // `import()` and `import.meta` compile, so that the bundles that use
         // them are compared too.
-        let before = std::mem::replace(&mut self.compile_imports, true);
-        let result = self.lazy_check_with_imports(source, module);
-        self.compile_imports = before;
+        let before = std::mem::replace(&mut self.force_imports, true);
+        let result = self.lazy_check_inner(source, module);
+        self.force_imports = before;
         result
     }
 
-    fn lazy_check_with_imports(
-        &mut self,
-        source: &str,
-        module: bool,
-    ) -> Result<LazyCheck, ScriptError> {
+    fn lazy_check_inner(&mut self, source: &str, module: bool) -> Result<LazyCheck, ScriptError> {
         let text = String16::from(source);
         let goal = if module { Goal::Module } else { Goal::Script };
         let (_, eager) = self.compile_eagerly(text.as_str16(), goal)?;
