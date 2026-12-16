@@ -358,7 +358,10 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
   in `fetch()`.
 - `crypto.subtle` gets only what Anubis, YouTube and the other pages in
   the tests use. The rest of it is out of scope.
-- The owner confirmed the works list of M22 (roadmap, "M22 plan").
+- The owner confirmed the works list of M22 (roadmap, "M22 plan") and,
+  after the survey of step 1, added AES-GCM to it: the script of AWS WAF
+  on Ars Technica uses it, and works today only because swb has no
+  `crypto.subtle`.
 - To pass Cloudflare Turnstile or reCAPTCHA is not a condition of M22.
   After M22 the owner tries pages with these challenges by hand.
 - M23, after the owner accepted M22, is WebGL2. swb writes its own WebGL

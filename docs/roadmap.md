@@ -11417,7 +11417,7 @@ Steps:
 
 Target 14 is accepted (2026-12-16; ground rules). M21 is done.
 
-## M22: Workers, `crypto.subtle`, streams (git.kernel.org) — planned
+## M22: Workers, `crypto.subtle`, streams (git.kernel.org) — in progress
 
 Owner decisions (2026-12-16, ground rules): the order of the work, the
 limit of the `crypto.subtle` scope, and that passing Turnstile or
@@ -11494,7 +11494,9 @@ Works list (confirmed by the owner, 2026-12-16):
    SHA-384, SHA-512); `importKey('raw')` for HMAC, AES-CTR and AES-CBC;
    HMAC `sign` and `verify`; AES-CTR and AES-CBC `encrypt` and
    `decrypt`; RSA `verify` with a public key if step 1 finds that BBC
-   calls it. The published test vectors pass.
+   calls it (it does not: not in M22). Also AES-GCM (`importKey('raw')`,
+   `encrypt`, `decrypt`), which Ars Technica calls (owner, 2026-12-16,
+   after step 1). The published test vectors pass.
 5. `ReadableStream`, `WritableStream`, `TransformStream`, `pipeTo`,
    `pipeThrough`, `tee`, async iteration, the queuing strategies,
    `TextDecoderStream` and `TextEncoderStream`; `body` of `Request` and
@@ -11518,12 +11520,12 @@ challenges. The result does not decide about M22; missing APIs that it
 finds go to the backlog.
 
 Not in M22: the rest of `crypto.subtle` (key generation and export, key
-derivation, AES-GCM, elliptic curves, RSA private keys), `SharedWorker`,
+derivation, elliptic curves, RSA private keys), `SharedWorker`,
 service workers, worklets, `SharedArrayBuffer`, `OffscreenCanvas`,
 WebAssembly, Media Source Extensions in workers, streams in
-`postMessage`, streams as request bodies. Open until step 1:
-`CompressionStream` and byte streams (in only if a page breaks without
-them once `ReadableStream` exists).
+`postMessage`, streams as request bodies. Also not in M22, decided by step
+1: `CompressionStream` and byte streams (no page breaks without them),
+RSA, `ReadableStream.from` (Chromium 148 has none).
 
 Steps:
 
@@ -11537,7 +11539,8 @@ Steps:
    platform tests (streams, the `digest`, HMAC and AES files of
    WebCryptoAPI; `.any.js` files, which run in a page and in a worker)
    and how to run it (as `just test262`: a pinned copy outside the
-   repository, not a part of `just check`).
+   repository, not a part of `just check`). Done (2026-12-16); the results
+   are below.
 2. The ADRs: 0057 workers (the runtime on its thread, the worker global
    and the generator's `[Exposed]`, the shared state across threads,
    message delivery while a task runs, limits, virtual time: results of
@@ -11561,7 +11564,101 @@ Steps:
 6. `fetch()` streams from the network: parts of a body from the loader,
    back pressure, abort, limits (`implementer-hard`).
 7. The GUI and the live pages, then the exit test and the hostile cases.
+   The outline of the challenge's progress bar must follow its
+   `border-radius` (step 1).
 8. The maintenance of M22, then the owner's try.
+
+### M22 step 1: the survey
+
+Tools and commands: testing.md, "The APIs of M22 and the web platform
+tests (M22 step 1)". Chromium is 148 (Playwright 1.60.0).
+
+**The challenge page** (fixture `fixtures/js/git-kernel-org-challenge`,
+recorded by swb with its own user agent):
+
+- swb shows the page as Chromium does (22 of 22 boxes within 0.6 px) and
+  waits at "Calculating... Speed: 0kH/s": `new Worker` gives the
+  stand-in of M12. One difference: the progress bar has an `outline` and
+  a `border-radius`; Chromium rounds the outline, swb does not.
+- The recorded challenge has one solution below 747,136: nonce 205,090.
+  With 2 workers it is found after 102,546 hashes of the first worker, so
+  a test has a fixed result.
+- The solution goes to `/.within.website/x/cmd/anubis/api/pass-challenge`
+  with the time that the page measured, the answer is a redirect back to
+  `/` with a cookie, and `/` then gives the list. A fixture holds one
+  answer per URL, so the test of the whole flow needs a small server that
+  checks the hash and the cookie (step 4). The answer of the live server
+  is not recorded: its first cookie has `Secure`, `SameSite=None` and
+  `Partitioned`.
+- git.kernel.org answers headless Chromium with status 403 because of its
+  user agent. Chromium therefore shows the pages only from the fixtures.
+- The page waits 10 s for its main script and then loads it again (up to
+  4 times), so a slow start of swb would be visible.
+
+**The list page** (fixture `fixtures/js/git-kernel-org`; a client that does
+not claim to be a browser gets it without a challenge): `compare --js`
+gives geometry 0.2455, size 0.9994, relative 0.9413, pixels 0.9824. The
+page looks the same. The cause of the geometry: 755 table rows are 0.01 px
+higher in swb, because Chromium rounds the padding (0.1em of 13.33 px) down
+to 1/64 px; after 190 rows the sum passes the tolerance of 2 px (backlog).
+
+**The hash rate** (`swb-js` with the recorded worker script, release
+build, one thread; the mean of the challenge is 1,048,576 hashes):
+
+| Path of the worker | swb-js | node --jitless | node |
+|---|---|---|---|
+| SHA-256 in JavaScript (`isSecureContext` false) | 5.0 kH/s (201 µs) | 19 kH/s | 348 kH/s |
+| The loop alone, `digest` and `encode` replaced by stubs | 780 kH/s (1.3 µs) | 2,350 kH/s | |
+
+- In JavaScript the challenge would take 105 s on average with 2 workers
+  (95 % end within 5 minutes). The goal of 30 s needs `digest`.
+- With `digest`, the cost per hash is the loop (1.3 µs), `TextEncoder`,
+  the hash of 135 bytes (below 1 µs) and the delivery of one promise. The
+  goal leaves 57 µs per hash. A `digest` that resolves its promise with
+  one task of the event loop is therefore fast enough if a task costs a
+  few µs.
+
+**The APIs that the targets call in Chromium** (the load and the recorded
+steps of each fixture; "reads" is a feature test):
+
+| Target | Workers | `crypto.subtle` | Streams |
+|---|---|---|---|
+| git.kernel.org (challenge) | classic workers from a Blob URL, `postMessage` of an object, `terminate` | `digest` (in the worker) | |
+| Ars Technica | reads | `importKey('raw', 32 bytes, AES-GCM)` and `encrypt` (AWS WAF, 4 at the load, 45 with the steps) | axios: `new Request` with a stream body, `body` of a `Response`; reads of `CompressionStream` and `TextDecoderStream` (ads) |
+| BBC | | | axios: the same, and `body` and `cancel()` of the request's stream |
+| Craigslist | reads `Worker`, `SharedWorker` | | |
+| GitHub | a module worker (`/assets-cdn/worker/...`, after a click) | | |
+| OpenStreetMap | a classic worker from a Blob URL, 116 messages (MapLibre) | | |
+| videojs.org | reads | reads (hls.js) | reads `CompressionStream`; the search dialog's module has a class that extends `TransformStream` |
+| YouTube | reads | reads | reads `ReadableStream` (the player, the app) |
+| 1.fm, Wikipedia, Hacker News, the owner's pages, the racing game | | | |
+
+What follows for the plan:
+
+- **AES-GCM.** The script of AWS WAF on Ars Technica has its own AES-GCM in
+  JavaScript and uses `crypto.subtle` if it has the methods. Tried in
+  Chromium's replay: the script gets its token with the whole
+  `crypto.subtle` and without any, but not when only AES-GCM is missing
+  (`importKey` rejects; there is no second try). A `crypto.subtle` with
+  the other methods of works item 4 and no AES-GCM would break what works
+  today. The text search for the plan did not see this call in the
+  obfuscated script. The owner added AES-GCM to the list (2026-12-16).
+- **RSA** is not called: BBC's `verify` is in the payment script of Piano,
+  for a storage mode that the page does not use. Not in M22.
+- **Byte streams** are not needed: YouTube's player asks for a `byob`
+  reader inside `try` and takes the normal reader if there is none.
+- **`CompressionStream`** is only tested for; the pages have another path.
+- **Request bodies that are streams** stay out. `new Request` and `fetch()`
+  must throw for a `ReadableStream` body: axios makes such a request
+  inside `try` to test for the feature, and an accepted but unsent body
+  would make it stream its uploads.
+- The search dialog of videojs.org stops today at the missing
+  `TransformStream`.
+
+**The web platform tests**: `just wpt` runs 256 pages (139 files, most of them
+in a page and in a worker) in 2 s. Baseline in swb (`tools/wpt/scores.json`):
+437 tests pass; in Chromium 4,607. One file crashes Chromium 148
+(`streams/piping/error-propagation-backward.any.js`).
 
 ## M23: WebGL2 — after M22
 
@@ -11590,6 +11687,19 @@ Chromium or ANGLE. The plan comes after M22. Its starting points:
   sizing; sticky offsets; two float helpers), Skia data and Servo
   (`collapsed_margin.rs`, MPL-2.0); kept with attribution for now
   (ADR 0021).
+
+## Backlog from M22
+
+Step 1 (the survey):
+
+- Table cells, and probably all boxes: Chromium rounds each padding down
+  to 1/64 px, swb keeps the `f32` value (ADR 0010). On a table of 755 rows
+  the difference is 8 px at the end (git.kernel.org, geometry 0.2455).
+  Nothing is visible.
+- `crypto.getRandomValues` with more than 65,536 bytes throws a
+  `DOMException`; since a change of the specification it is a
+  `QuotaExceededError` object with `quota` and `requested` (9 web platform
+  tests; Chromium passes them).
 
 ## Backlog from M21
 

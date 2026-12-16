@@ -51,6 +51,7 @@ from swbtools.scoring import DEFAULT_TOLERANCE, Scores
 from swbtools.substitute import substitute
 from swbtools.traces import TraceError, load_trace
 from swbtools.web_cases import write_web_cases
+from swbtools.wpt import SCOPES, wpt
 
 log = logging.getLogger("swbtools")
 
@@ -180,6 +181,11 @@ def cmd_jsdiff(args: argparse.Namespace) -> int:
 
 def cmd_jsbench(args: argparse.Namespace) -> int:
     return jsbench(args.directory, args.runs)
+
+
+def cmd_wpt(args: argparse.Namespace) -> int:
+    scopes = SCOPES if args.scope is None else (args.scope,)
+    return wpt(args.sets, args.dir, args.chromium, scopes, args.update, args.diff, args.swb)
 
 
 def cmd_hostile(args: argparse.Namespace) -> int:
@@ -450,6 +456,7 @@ def _add_commands(commands: Commands) -> None:
     _add_hostile(commands)
     _add_jsdiff(commands)
     _add_jsbench(commands)
+    _add_wpt(commands)
     _add_layout_refs(commands)
     _add_perf(commands)
     _add_gui_latency(commands)
@@ -654,6 +661,30 @@ def _add_jsdiff(commands: Commands) -> None:
     p.add_argument("files", nargs="+", type=Path, metavar="FILE")
     p.add_argument("--swb-js", type=Path, help="path of swb-js (default: $SWB_JS, target/release)")
     p.set_defaults(func=cmd_jsdiff)
+
+
+def _add_wpt(commands: Commands) -> None:
+    p = commands.add_parser(
+        "wpt",
+        help="run the subset of the web platform tests (tools/wpt/) in swb or Chromium and "
+        "compare with tools/wpt/scores.json",
+    )
+    p.add_argument(
+        "sets",
+        nargs="*",
+        metavar="SET",
+        help="a set of tools/wpt/subset.json or a file pattern such as 'streams/piping/*.any.js' "
+        "(default: all sets)",
+    )
+    p.add_argument("--dir", type=Path, help="the checkout (default: out/wpt)")
+    p.add_argument("--scope", choices=SCOPES, help="only pages or only workers (default: both)")
+    p.add_argument(
+        "--chromium", action="store_true", help="run Chromium and keep its results for --diff"
+    )
+    p.add_argument("--diff", action="store_true", help="list what passes only in Chromium")
+    p.add_argument("--update", action="store_true", help="write tools/wpt/scores.json")
+    p.add_argument("--swb", type=Path, help="path of the swb binary")
+    p.set_defaults(func=cmd_wpt)
 
 
 def _add_jsbench(commands: Commands) -> None:

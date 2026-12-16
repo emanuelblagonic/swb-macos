@@ -789,6 +789,14 @@ Format: source, license (for code), what it influenced.
   the runner in `js/src/test262/` follows the frontmatter rules of its
   `INTERPRETING.md` and loads its harness files `assert.js` and
   `sta.js`.
+- The web platform tests (BSD-3-Clause, web-platform-tests contributors),
+  commit 9d4b343 (2026-12-16) — tests of workers, streams, bodies and
+  `crypto.subtle` (M22). A separate checkout in `out/wpt`, not copied into
+  the repository; `tools/swbtools/wpt.py` makes the pages of the
+  `.any.js` files in the form that the project's documentation describes
+  and loads its `testharness.js`.
+- Anubis 1.28.2 (MIT, Xe Iaso) — the challenge of git.kernel.org (M22). Its
+  page scripts were read to find which APIs they use. No code copied.
 
 - `wuff` (MIT, Nico Burns; a port of Google's woff2 decoder, MIT) — a
   dependency for WOFF and WOFF2 decoding; its source was read for the

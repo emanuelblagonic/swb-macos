@@ -1,0 +1,536 @@
+{
+ "FileAPI/blob/Blob-array-buffer.any.js": {
+  "window": 5,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-bytes.any.js": {
+  "window": 5,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-constructor-detached-buffer.any.js": {
+  "window": 4,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-constructor-endings.any.js": {
+  "window": 11,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-constructor.any.js": {
+  "window": 69,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-newobject.any.js": {
+  "window": 3,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-slice-overflow.any.js": {
+  "window": 4,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-slice.any.js": {
+  "window": 150,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-stream.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-text.any.js": {
+  "window": 16,
+  "worker": 0
+ },
+ "FileAPI/blob/Blob-textStream.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/digest/digest.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/encrypt_decrypt/aes_cbc.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/encrypt_decrypt/aes_cbc_invalid_length.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/encrypt_decrypt/aes_ctr.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/encrypt_decrypt/aes_gcm.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/encrypt_decrypt/aes_gcm_256_iv.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "WebCryptoAPI/getRandomValues.any.js": {
+  "window": 30,
+  "worker": 0
+ },
+ "WebCryptoAPI/randomUUID.https.any.js": {
+  "window": 3,
+  "worker": 0
+ },
+ "WebCryptoAPI/sign_verify/hmac.https.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/backpressure.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-attributes.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-bad-chunks.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-ignore-bom.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-incomplete-input.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-non-utf8.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-split-character.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/decode-utf8.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/encode-bad-chunks.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/encode-utf8.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "encoding/streams/readable-writable-properties.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/body/formdata.any.js": {
+  "window": 3,
+  "worker": 0
+ },
+ "fetch/api/body/mime-type.any.js": {
+  "window": 20,
+  "worker": 0
+ },
+ "fetch/api/body/textstream.any.js": {
+  "window": 2,
+  "worker": 0
+ },
+ "fetch/api/response/json.any.js": {
+  "window": 2,
+  "worker": 0
+ },
+ "fetch/api/response/response-blob-realm.any.js": {
+  "window": 1
+ },
+ "fetch/api/response/response-cancel-stream.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-clone.any.js": {
+  "window": 3,
+  "worker": 0
+ },
+ "fetch/api/response/response-consume-empty.any.js": {
+  "window": 13,
+  "worker": 0
+ },
+ "fetch/api/response/response-consume-stream.any.js": {
+  "window": 2,
+  "worker": 0
+ },
+ "fetch/api/response/response-error-from-stream.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-error.any.js": {
+  "window": 10,
+  "worker": 0
+ },
+ "fetch/api/response/response-from-stream.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-headers-guard.any.js": {
+  "window": 1,
+  "worker": 0
+ },
+ "fetch/api/response/response-init-001.any.js": {
+  "window": 9,
+  "worker": 0
+ },
+ "fetch/api/response/response-init-002.any.js": {
+  "window": 7,
+  "worker": 0
+ },
+ "fetch/api/response/response-init-contenttype.any.js": {
+  "window": 16,
+  "worker": 0
+ },
+ "fetch/api/response/response-static-error.any.js": {
+  "window": 2,
+  "worker": 0
+ },
+ "fetch/api/response/response-static-json.any.js": {
+  "window": 16,
+  "worker": 0
+ },
+ "fetch/api/response/response-static-redirect.any.js": {
+  "window": 11,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-bad-chunk.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-1.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-2.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-3.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-4.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-5.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-6.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-disturbed-by-pipe.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "fetch/api/response/response-stream-with-broken-then.any.js": {
+  "window": 1,
+  "worker": 0
+ },
+ "streams/piping/abort.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/close-propagation-backward.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/close-propagation-forward.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/error-propagation-backward.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/error-propagation-forward.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/flow-control.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/general-addition.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/general.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/multiple-propagation.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/pipe-through.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/then-interception.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/throwing-options.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/piping/transform-streams.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/queuing-strategies.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/async-iterator.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/bad-strategies.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/bad-underlying-sources.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/cancel.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/constructor.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/count-queuing-strategy-integration.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/default-reader.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/floating-point-total-queue-size.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/garbage-collection.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/general.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/patched-global.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/reentrant-strategies.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/readable-streams/tee.any.js": {
+  "window": 1,
+  "worker": 0
+ },
+ "streams/readable-streams/templated.any.js": {
+  "window": 16,
+  "worker": 0
+ },
+ "streams/transform-streams/backpressure.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/cancel.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/errors.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/flush.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/general.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/lipfuzz.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/patched-global.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/properties.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/reentrant-strategies.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/strategies.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/transform-streams/terminate.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/aborting.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/bad-strategies.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/bad-underlying-sinks.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/byte-length-queuing-strategy.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/close.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/constructor.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/count-queuing-strategy.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/error.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/floating-point-total-queue-size.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/garbage-collection.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/general.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/properties.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/reentrant-strategy.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/start.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "streams/writable-streams/write.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "workers/Worker-base64.any.js": {
+  "worker": 0
+ },
+ "workers/Worker-constructor-proto.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "workers/Worker-custom-event.any.js": {
+  "worker": 0
+ },
+ "workers/Worker-formdata.any.js": {
+  "worker": 0
+ },
+ "workers/Worker-location.sub.any.js": {
+  "worker": 0
+ },
+ "workers/Worker-replace-event-handler.any.js": {
+  "worker": 0
+ },
+ "workers/Worker-replace-global-constructor.any.js": {
+  "worker": 0
+ },
+ "workers/Worker-replace-self.any.js": {
+  "worker": 0
+ },
+ "workers/WorkerNavigator-hardware-concurrency.any.js": {
+  "worker": 0
+ },
+ "workers/WorkerNavigator.any.js": {
+  "worker": 0
+ },
+ "workers/examples/general.any.js": {
+  "worker": 0
+ },
+ "workers/importscripts_mime.any.js": {
+  "worker": 0
+ },
+ "workers/importscripts_mime_local.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerGlobalScope/location/returns-same-object.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerGlobalScope/self.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/catch.sub.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/report-error-cross-origin.sub.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/report-error-redirect-to-cross-origin.sub.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/report-error-same-origin.sub.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-origin.sub.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js": {
+  "worker": 0
+ },
+ "workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js": {
+  "worker": 0
+ },
+ "workers/modules/dedicated-worker-import-blob-url.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "workers/modules/dedicated-worker-import-data-url.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "workers/modules/dedicated-worker-import.any.js": {
+  "window": 0,
+  "worker": 0
+ },
+ "workers/semantics/multiple-workers/exposure.any.js": {
+  "window": 1,
+  "worker": 0
+ }
+}

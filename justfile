@@ -107,6 +107,33 @@ test262 *ARGS:
     fi
     cargo run --release -q -p swb-js -- test262 --dir "$dir" {{ARGS}}
 
+# The commit of the web platform tests that `just wpt` uses (the only place that names it), and the directories that it checks out.
+wpt_commit := "9d4b343975d942eb1edc3569ee8a9cdf576ec317"
+wpt_url := env_var_or_default("WPT_URL", "https://github.com/web-platform-tests/wpt.git")
+wpt_dirs := "common encoding fetch/api FileAPI resources streams WebCryptoAPI workers"
+
+# Run a subset of the web platform tests (tools/wpt/subset.json) in swb and compare the pass counts with tools/wpt/scores.json (--update writes it). Example: just wpt streams --diff
+wpt *ARGS: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="${WPT_DIR:-out/wpt}"
+    # HEAD moves only at the end of a checkout, so this also repeats an interrupted one and follows a new wpt_commit.
+    if [ "$(git -C "$dir" rev-parse --verify --quiet HEAD 2>/dev/null)" != "{{wpt_commit}}" ] || [ ! -e "$dir/.git" ]; then
+        if [ -n "${WPT_DIR:-}" ] && [ -e "$dir/.git" ]; then
+            echo "warning: $dir is not at {{wpt_commit}}; the scores may not match" >&2
+        else
+            echo "fetching a part of the web platform tests into $dir at {{wpt_commit}}"
+            export GIT_CONFIG_GLOBAL=/dev/null
+            mkdir -p "$dir"
+            git -C "$dir" init --quiet
+            git -C "$dir" config remote.origin.url "{{wpt_url}}"
+            git -C "$dir" sparse-checkout set --cone {{wpt_dirs}}
+            git -C "$dir" fetch --quiet --depth 1 --filter=blob:none origin "{{wpt_commit}}"
+            git -C "$dir" checkout --quiet --force FETCH_HEAD
+        fi
+    fi
+    uv run --project tools swbtools wpt --dir "$dir" {{ARGS}}
+
 # Run JavaScript files in swb-js and Node.js 22 and diff stdout and the uncaught error. Example: just jsdiff a.js b.js
 jsdiff +FILES:
     cargo build --release -q -p swb-js

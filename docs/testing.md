@@ -172,6 +172,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just tools media-cpu FILE...` | `media-cpu FILE... [--window WxH] [--seconds N] [--out FILE]` | Chromium's CPU and memory while a media file plays, is paused and has ended (see "Media: test files, real files and probes"). |
 | `just tools media-fixture FIXTURE URL FILE` | `media-fixture FIXTURE URL FILE [--content-type TYPE]` | Records a media file as one whole response (status 200) to `GET URL` in a fixture directory; `capture` cannot record media. swb's replay answers `Range` requests from it (see "Media: test files, real files and probes"). |
 | `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
+| `just wpt [SET...]` | `wpt [SET...] [--scope window\|worker] [--chromium] [--diff] [--update] [--dir DIR] [--swb PATH]` | Runs a subset of the web platform tests in swb and compares the pass counts with `tools/wpt/scores.json` (see "The APIs of M22 and the web platform tests"). `just` builds swb and fetches the tests once. |
 | `just bindings`              |                                        | Regenerates the binding glue from the IDL files with `swb-webidl` (see "Web API bindings"). |
 | `just test262 [ARGS]`        |                                        | Runs the test262 subset in `swb-js` and compares the pass counts with `crates/js/test262/scores.json`; `--parse-only` runs only the front end over `test/language/`, `test/built-ins/` and `test/annexB/` against `parse-scores.json` (see "JavaScript engine tools"). |
 | `just jsdiff FILE...`        | `jsdiff FILE...`                       | Runs files in `swb-js` and in Node.js and diffs stdout and the uncaught error. |
@@ -4345,6 +4346,64 @@ The same session in swb's window and in Chromium; results: docs/performance.md, 
   1.3 % scrolled to the comments (renderer 0.9 to 1.2, GPU 0 to 0.1).
 - One notch on the X server of `gui-latency` is two window events of 48 px (96 px); the Chromium steps scroll 96 px
   per notch.
+
+### The APIs of M22 and the web platform tests (M22 step 1)
+
+**The fixtures of git.kernel.org** (local: they hold the site's scripts and images). The site's
+challenge (Anubis) and the list of repositories have the same URL, and a fixture holds one answer per
+URL, so there are two:
+
+- `fixtures/js/git-kernel-org-challenge`: the challenge page, its scripts (`main.mjs`, the worker
+  `sha256.mjs`), the texts and the images, recorded with `swb --headless --js --record DIR
+  --settle-ms 3000 https://git.kernel.org/`. The page has the visitor's IP address in its challenge data;
+  the recording has 192.0.2.1 in its place (the proof of work does not use it). In Chromium's replay the
+  page solves the challenge after about 1.5 s (nonce 205,090) and then requests `pass-challenge`, which the
+  fixture does not have. To look at the page before that, replace the worker: `replay ... --init-eval
+  'window.Worker = class { postMessage() {} terminate() {} };'`.
+- `fixtures/js/git-kernel-org`: the list, its files, and the page of one repository
+  (`/pub/scm/bluetooth/bluez.git/`), from plain `curl` requests: the site gives no challenge to a client
+  that does not claim to be a browser.
+
+`swbtools capture` does not work here: the site answers headless Chromium with status 403 because of its
+user agent. Do not change Chromium's user agent to pass; use swb or the fixtures.
+
+**The trace of the APIs**: `tools/probes/api-trace.js` is an init script for `swbtools replay` that
+reports which APIs of M22 a page reads and calls (workers, `crypto.subtle`, streams, `body`,
+`isSecureContext`, `OffscreenCanvas`), with the arguments (kinds and sizes) and the calling script:
+
+```
+just tools replay ars-technica --steps crates/automation/tests/data/ars-technica-steps.json \
+    --init-script tools/probes/api-trace.js --record '__apis()' --console-out out/ars-apis.txt
+```
+
+Each different call is one console line that starts with `[api]` (all frames); `__apis()` gives the
+counts of the top frame. `read NAME` is a read of the global, for example a feature test. The calls inside
+workers are not traced. A page can see the trace: the wrapped globals are accessors of `window`,
+`new Response().constructor` is not `Response`, and the calls are slower. 1.fm needs its live stream (`--live-route`) and `onefm-states.js` after the trace
+script in one file. Results: roadmap, "M22 step 1".
+
+**The web platform tests**: `just wpt [SET...]` (`tools/swbtools/wpt.py`). It is not a part of `just
+check`. The tests are in `out/wpt` (ignored by the repository): the first run fetches the directories that
+the subset needs (62 MB) at the commit named in the `justfile` (`wpt_commit`, the only place). `WPT_DIR` uses
+another directory, `WPT_URL` another repository.
+
+- `tools/wpt/subset.json` has the sets `crypto`, `streams`, `bodies` and `workers`: file patterns, a
+  `!` in front removes files. An argument of `just wpt` is a set or a pattern. Only `.any.js` files run: each has
+  a page form and a dedicated worker form (`--scope window` or `worker` runs one of them), as its line
+  `// META: global=` says. Not in the subset: byte streams, transferable streams, `ReadableStream.from`,
+  the streams of type `owning` (Chromium 148 has none of the last two).
+- The tool serves the checkout on 127.0.0.1 (a secure context) and makes the two pages of a file as
+  the server of the web platform tests does, with a `testharnessreport.js` that keeps the results in the
+  page. The Python handlers of the tests do not run, so the tests that ask the server for something fail in
+  both browsers.
+- swb runs each page in its own process with the virtual clock (60 s of page time, the harness's limit for a
+  file with `META: timeout=long`; it is 10 s for the others).
+- `tools/wpt/scores.json` has the number of tests that pass per file and scope. A run that has fewer
+  ends with status 1 and prints `FEWER:` lines; `just wpt --update` writes the file (without an argument it
+  also removes the files that left the subset). Commit it with the change that moves the numbers.
+- `just wpt --chromium` runs the same pages in Chromium (about 10 s). Both runs write `out/wpt-results/swb.json` and
+  `chromium.json`; the report then shows Chromium's number per file, and `--diff` lists the tests that only
+  Chromium passes, with swb's message.
 
 ### Exit tests (M15 to M21)
 

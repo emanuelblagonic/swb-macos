@@ -1,0 +1,29 @@
+{
+ "crypto": [
+  "WebCryptoAPI/digest/digest.https.any.js",
+  "WebCryptoAPI/encrypt_decrypt/aes_cbc*.any.js",
+  "WebCryptoAPI/encrypt_decrypt/aes_ctr.https.any.js",
+  "WebCryptoAPI/encrypt_decrypt/aes_gcm*.any.js",
+  "WebCryptoAPI/getRandomValues.any.js",
+  "WebCryptoAPI/randomUUID.https.any.js",
+  "WebCryptoAPI/sign_verify/hmac.https.any.js"
+ ],
+ "streams": [
+  "streams/piping/*.any.js",
+  "streams/queuing-strategies.any.js",
+  "streams/readable-streams/*.any.js",
+  "streams/transform-streams/*.any.js",
+  "streams/writable-streams/*.any.js",
+  "!streams/readable-streams/from.any.js",
+  "!streams/readable-streams/owning-type*.any.js"
+ ],
+ "bodies": [
+  "FileAPI/blob/*.any.js",
+  "encoding/streams/*.any.js",
+  "fetch/api/body/*.any.js",
+  "fetch/api/response/*.any.js"
+ ],
+ "workers": [
+  "workers/**/*.any.js"
+ ]
+}

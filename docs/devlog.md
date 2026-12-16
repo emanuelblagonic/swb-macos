@@ -4,6 +4,30 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M22 step 1, the survey
+
+- The challenge page of git.kernel.org and its list of repositories are
+  local fixtures. swb shows the challenge page as Chromium does and waits
+  for ever, because its `Worker` is a stand-in. Results: roadmap, "M22 step
+  1".
+- Anubis's SHA-256 in JavaScript runs at 5 kH/s per thread in swb: 105 s on
+  average. The goal of 30 s needs `crypto.subtle.digest`; the rest of the
+  worker's loop costs 1.3 µs per hash.
+- Traces in Chromium show what the targets really call, which is less than
+  the text search of the plan found: workers on GitHub and OpenStreetMap,
+  AES-GCM on Ars Technica, feature tests of streams elsewhere. No page
+  calls RSA, byte streams or `CompressionStream`.
+- Learned: the text search of the plan missed the AES-GCM calls in the
+  obfuscated script of Ars Technica. A `crypto.subtle` without AES-GCM
+  would break that script, which works today without `crypto.subtle`. To
+  find what pages call, trace them.
+- The site refuses headless Chromium (status 403). The fixtures come from
+  swb's own recorder and from plain requests.
+- New tool: `just wpt` runs a subset of the web platform tests in 2 s.
+  437 tests pass in swb today, 4,607 in Chromium.
+- The owner added AES-GCM to the works list of M22.
+- Next: step 2 (ADR 0057 workers, ADR 0058 streams and bodies).
+
 ## 2026-12-16: M22 planned (workers, `crypto.subtle`, streams), M23 WebGL2
 
 - The owner chose the next two milestones. M22 is dedicated workers,
