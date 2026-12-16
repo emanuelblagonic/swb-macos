@@ -289,10 +289,15 @@ impl Page {
         if self.runtime_count() >= MAX_AGENTS {
             return None;
         }
+        let loader = &self.loader;
         let shared = self
             .agents
             .shared
-            .get_or_insert_with(AgentShared::default)
+            .get_or_insert_with(|| {
+                let shared = AgentShared::default();
+                shared.set_page_waker(loader.waker());
+                shared
+            })
             .clone();
         let mut runtime =
             match ScriptRuntime::for_frame(self.clock.clone(), frame.number(), &shared) {
@@ -371,18 +376,14 @@ impl Page {
         }
     }
 
-    /// Hands what the last task left for other runtimes to them (ADR 0031 section 7): a
-    /// task only queues, and no script runs here. A message whose target has no document
+    /// Hands what the last task left for other runtimes to them (ADR 0031 section 7), and
+    /// what other threads left for the page's runtimes (ADR 0057 section 6): a task only
+    /// queues, and no script runs here. A message whose target has no document
     /// in a runtime goes, with its bytes and the ports in it. A page without such a
-    /// message pays one comparison.
+    /// message pays two comparisons.
     #[inline]
     pub(super) fn hand_over_mail(&mut self) {
-        if self
-            .agents
-            .shared
-            .as_ref()
-            .is_some_and(AgentShared::has_mail)
-        {
+        if self.has_mail() {
             self.hand_over_all_mail();
         }
     }
@@ -408,7 +409,24 @@ impl Page {
                 }
             }
         }
+        for mail in shared.take_port_mail() {
+            if let Some(runtime) = self
+                .all_runtimes_mut()
+                .find(|r| r.mail_tag() == mail.home())
+            {
+                runtime.receive_port_mail(mail);
+            }
+        }
         shared.settle_ports();
+    }
+
+    /// True if a mail for a runtime of the page waits: only one of another thread can,
+    /// between two operations of the page.
+    pub(super) fn has_mail(&self) -> bool {
+        self.agents
+            .shared
+            .as_ref()
+            .is_some_and(AgentShared::has_mail)
     }
 
     /// A runtime went: its heap dropped its port objects, and its queues dropped their

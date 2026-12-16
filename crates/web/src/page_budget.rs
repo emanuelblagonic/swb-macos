@@ -1,62 +1,87 @@
-//! The byte budgets that the runtimes of a page's frames share (ADR 0031 section 11).
-//! The heap limit does not count these bytes, so a budget per runtime would multiply
-//! by the number of runtimes: 32 sandboxed frames with 256 MiB of Blob URLs each hold
-//! 8 GiB with their heaps almost empty. The top level's runtime has a count of its
-//! own, so that frames cannot take its budget, as with the heap.
+//! The budgets that the runtimes of a page share (ADR 0031 section 11, ADR 0057
+//! section 9). The heap limit does not count these bytes, so a budget per runtime would
+//! multiply by the number of runtimes: 32 sandboxed frames with 256 MiB of Blob URLs each
+//! hold 8 GiB with their heaps almost empty. The top level's runtime has a count of its
+//! own, so that frames cannot take its budget, as with the heap; the frames have one
+//! count together, and so have the workers.
 //!
-//! The counters are in [`crate::AgentShared`]. Each runtime has a [`ByteShare`] of a
+//! The counters are in [`crate::PageShared`]. Each runtime has a [`ByteShare`] of a
 //! counter, and what it holds goes back when the runtime goes.
+//!
+//! The runtimes of workers run on threads of their own, so the counters are atomic, and a
+//! budget is taken in one step ([`take`]): a test and then an addition would let all
+//! threads pass the test together. The counters order nothing else in memory, so `Relaxed`
+//! is enough. Nothing here takes a lock, so a budget can go back under any lock.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-/// The bytes that the runtimes of a page's frames hold together, per budget.
+/// A number of bytes that several runtimes count in.
+pub(crate) type ByteCount = Arc<AtomicU64>;
+
+/// The bytes that a group of runtimes (those of the frames, those of the workers) holds
+/// together, per budget.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PageBudgets {
     /// [`crate::file_api::MAX_BLOB_URL_BYTES`].
-    pub(crate) blob_urls: Rc<Cell<u64>>,
+    pub(crate) blob_urls: ByteCount,
     /// [`crate::file_api::MAX_HELD_BYTES`].
-    pub(crate) held_blobs: Rc<Cell<u64>>,
+    pub(crate) held_blobs: ByteCount,
     /// `MAX_BYTES` in `message_port/hub.rs`.
-    pub(crate) messages: Rc<Cell<u64>>,
+    pub(crate) messages: ByteCount,
     /// [`crate::mutation_registry::MAX_RECORD_BYTES`].
-    pub(crate) mutation_records: Rc<Cell<u64>>,
+    pub(crate) mutation_records: ByteCount,
 }
 
-/// One runtime's part of a byte budget of its page.
+/// Takes `n` from a budget of `limit` whose use `count` is, if it fits.
+pub(crate) fn take(count: &AtomicU64, n: u64, limit: u64) -> bool {
+    count
+        .try_update(Relaxed, Relaxed, |used| {
+            used.checked_add(n).filter(|&sum| sum <= limit)
+        })
+        .is_ok()
+}
+
+/// One runtime's part of a byte budget of its page. The count of the page is never below
+/// the sum of its shares.
 #[derive(Debug, Default)]
 pub(crate) struct ByteShare {
-    page: Rc<Cell<u64>>,
+    page: ByteCount,
     mine: u64,
 }
 
 impl ByteShare {
-    /// Counts in the budget `page` from now on.
-    pub(crate) fn join(&mut self, page: &Rc<Cell<u64>>) {
-        self.page.set(self.page.get().saturating_sub(self.mine));
-        page.set(page.get().saturating_add(self.mine));
-        self.page = Rc::clone(page);
+    /// An empty share of the budget `page`.
+    pub(crate) fn new(page: &ByteCount) -> ByteShare {
+        ByteShare {
+            page: Arc::clone(page),
+            mine: 0,
+        }
     }
 
-    /// True if `bytes` more stay within `limit` for the count that it is in.
-    pub(crate) fn fits(&self, bytes: u64, limit: u64) -> bool {
-        self.page.get().saturating_add(bytes) <= limit
+    /// Takes `bytes` if the count that the share is in stays within `limit`.
+    pub(crate) fn try_add(&mut self, bytes: u64, limit: u64) -> bool {
+        let taken = take(&self.page, bytes, limit);
+        if taken {
+            self.mine += bytes;
+        }
+        taken
     }
 
-    /// The runtime holds `bytes` more.
-    pub(crate) fn add(&mut self, bytes: u64) {
-        self.mine = self.mine.saturating_add(bytes);
-        self.page.set(self.page.get().saturating_add(bytes));
-    }
-
-    /// The runtime holds `bytes` less.
+    /// Gives `bytes` back (at most what the runtime holds).
     pub(crate) fn remove(&mut self, bytes: u64) {
         let bytes = bytes.min(self.mine);
         self.mine -= bytes;
-        self.page.set(self.page.get().saturating_sub(bytes));
+        self.page.fetch_sub(bytes, Relaxed);
+    }
+
+    /// Gives everything back.
+    pub(crate) fn clear(&mut self) {
+        self.remove(self.mine);
     }
 
     /// The bytes that this runtime holds.
+    #[cfg(test)]
     pub(crate) fn mine(&self) -> u64 {
         self.mine
     }
@@ -64,39 +89,65 @@ impl ByteShare {
 
 impl Drop for ByteShare {
     fn drop(&mut self) {
-        self.page.set(self.page.get().saturating_sub(self.mine));
+        self.clear();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Barrier;
+    use std::thread;
 
     #[test]
     fn two_runtimes_share_a_budget_and_a_dropped_one_gives_back() {
-        let page = Rc::new(Cell::new(0));
-        let mut one = ByteShare::default();
-        let mut two = ByteShare::default();
-        one.join(&page);
-        two.join(&page);
-        one.add(60);
-        assert!(two.fits(40, 100));
-        assert!(!two.fits(41, 100));
-        two.add(40);
-        assert_eq!((one.mine(), two.mine(), page.get()), (60, 40, 100));
+        let page = ByteCount::default();
+        let mut one = ByteShare::new(&page);
+        let mut two = ByteShare::new(&page);
+        assert!(one.try_add(60, 100));
+        assert!(!two.try_add(41, 100));
+        assert!(two.try_add(40, 100));
+        assert_eq!((one.mine(), two.mine(), page.load(Relaxed)), (60, 40, 100));
         drop(one);
-        assert_eq!(page.get(), 40);
-        assert!(two.fits(60, 100));
+        assert_eq!(page.load(Relaxed), 40);
+        assert!(two.try_add(60, 100));
         two.remove(1000);
-        assert_eq!((two.mine(), page.get()), (0, 0));
+        assert_eq!((two.mine(), page.load(Relaxed)), (0, 0));
+        assert!(!two.try_add(u64::MAX, u64::MAX - 1));
+        assert_eq!(page.load(Relaxed), 0);
     }
 
+    /// 64 threads, each with a share of its own, take from one budget at the same time:
+    /// the count never passes the limit (a test and then an addition fails this), all of
+    /// it is given out, and it returns to 0.
     #[test]
-    fn joining_moves_what_the_runtime_holds() {
-        let page = Rc::new(Cell::new(5));
-        let mut share = ByteShare::default();
-        share.add(10);
-        share.join(&page);
-        assert_eq!(page.get(), 15);
+    fn a_budget_that_64_threads_fill_stays_within_its_limit() {
+        const THREADS: u64 = 64;
+        const LIMIT: u64 = 1000;
+        for _ in 0..20 {
+            let page = ByteCount::default();
+            let start = Barrier::new(THREADS as usize);
+            let full = Barrier::new(THREADS as usize);
+            thread::scope(|scope| {
+                for _ in 0..THREADS {
+                    scope.spawn(|| {
+                        let mut share = ByteShare::new(&page);
+                        start.wait();
+                        while share.try_add(3, LIMIT) {
+                            assert!(page.load(Relaxed) <= LIMIT);
+                        }
+                        full.wait();
+                        // Every thread saw the budget full and none gave back.
+                        assert_eq!(page.load(Relaxed), LIMIT - LIMIT % 3);
+                        full.wait();
+                        share.remove(3);
+                        while share.try_add(1, LIMIT) {
+                            assert!(page.load(Relaxed) <= LIMIT);
+                        }
+                    });
+                }
+            });
+            assert_eq!(page.load(Relaxed), 0);
+        }
     }
 }

@@ -28,6 +28,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_dom::{Document, NodeData, NodeId, ns};
 use swb_js::{ClassId, Gc, HostData, HostState, Object, Runtime, Tracer, Value, VmError, VmResult};
@@ -38,7 +39,7 @@ use crate::event_loop::EventLoop;
 use crate::events::{Handlers, Listeners};
 use crate::generated as g;
 use crate::host::EngineHost;
-use crate::runtime::ConsoleMessage;
+use crate::runtime::ConsoleBuffer;
 use crate::timers::Timers;
 
 mod documents;
@@ -176,19 +177,17 @@ pub(crate) struct WebState {
     /// `closest`, by text (the page that calls them in a loop parses each
     /// string once).
     pub(crate) selectors: HashMap<String, Rc<swb_css::SelectorList>>,
-    /// The console buffer of the runtime (also written by the reports of
+    /// The console buffer of the page (also written by the reports of
     /// exceptions in event listeners).
-    pub(crate) console: Rc<RefCell<VecDeque<ConsoleMessage>>>,
-    /// The console lines and reports written to the log so far.
-    pub(crate) console_logged: Rc<Cell<usize>>,
+    pub(crate) console: Arc<ConsoleBuffer>,
     /// The task queue and the state of the microtask checkpoint and the
     /// error reports. A task remembers its document.
     pub(crate) event_loop: EventLoop,
     /// The store of the runtime when the engine lends none (`storage.rs`).
     pub(crate) own_storage: Option<crate::storage::SharedStorage>,
-    /// The Blob URLs of the agent (`file_api/mod.rs`; same-origin documents
-    /// resolve each other's).
-    pub(crate) blob_urls: crate::file_api::BlobUrls,
+    /// The Blob URLs of the agent (`file_api/urls.rs`; same-origin documents
+    /// and their workers resolve each other's).
+    pub(crate) blob_urls: crate::file_api::BlobUrlStore,
     /// The blob vectors that Blob URL requests and `FileReader` reads hold
     /// until their task runs (`file_api/mod.rs`).
     pub(crate) held_blobs: crate::file_api::HeldBlobs,

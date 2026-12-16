@@ -36,6 +36,7 @@ use crate::state::{WebState, engine, engine_mut, state_mut};
 fn drop_message(cx: &mut Cx<'_>, message: swb_js::Value, transfer: &[Gc<Object>]) -> b::Result<()> {
     let record = crate::structured::serialize_for_transfer(cx.rt, message, transfer, None)?;
     crate::structured::detach_transfer(cx.rt, transfer)?;
+    crate::message_port::abandon_ports(cx.rt, record.ports());
     log::trace!(
         "Worker.postMessage: {} bytes dropped",
         record.message_bytes()

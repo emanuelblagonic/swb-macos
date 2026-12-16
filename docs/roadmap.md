@@ -11555,7 +11555,10 @@ Steps:
    2. The state that threads share: the port hub, the Blob URL store, the
       budgets, the console buffer, the clock seed, the loader's clients.
       No change that a page can see; React's use of `MessageChannel` at
-      most 5 % slower (`implementer-hard`).
+      most 5 % slower (`implementer-hard`). Done (2026-12-16): a message
+      of a `MessageChannel` takes 2.8 % more time and the same number of
+      instructions, a new runtime costs the same. No thread of a worker
+      exists yet.
    3. The thread: start, messages, errors, `close`, `terminate`, limits,
       in real time. In virtual time the stand-in of M12 stays
       (`implementer-hard`).

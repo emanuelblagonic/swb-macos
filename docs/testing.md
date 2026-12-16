@@ -4442,6 +4442,18 @@ The cost of a new runtime (time, heap, resident memory): `cargo run --release -p
 page`, and the same with `worker`. M22 step 3.1 (release, 2026-12-16): a page 0.76 ms,
 499 KiB of heap, 714 KiB resident (0.75 ms, 499 KiB, 713 KiB before the step); a worker 0.58 ms, 347 KiB, 568 KiB.
 
+**State that threads share (M22 step 3.2).** Unit tests with several threads: `crates/web/src/message_port/thread_tests.rs`
+(the port hub; also two runtimes on two threads that talk through a port, and the list of the types that must be `Send` and
+`Sync`), `page_budget.rs`, `file_api/urls.rs`, `runtime/console.rs`, `clock.rs`, and the handles in
+`crates/net/src/loader.rs`. They take less than 1 s together. A race can pass a single run, so repeat them after a change of
+the shared state:
+
+    cargo test -p swb-web --lib --no-run    # prints the path of the test binary
+    for i in $(seq 200); do BINARY thread_tests page_budget urls:: console:: > tmp/race.log || break; done
+
+`Registry::check` (tests only) is the rule of ADR 0057 for the ports: each has one place, a home, a queue or the flight.
+A new path that moves ports needs a test that runs it while another thread sweeps and checks.
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the

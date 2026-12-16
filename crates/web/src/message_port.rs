@@ -3,14 +3,15 @@
 //! ADR 0031 section 7).
 //!
 //! **Hub and runtimes.** A page has one [`PortHub`] of plain data, which its runtimes
-//! share (`AgentShared`): each port has an id that is unique in the page and never
-//! reused, and an `Entry` (`hub.rs`): the entangled port, the queue of waiting messages
-//! (serialization records, [`Serialized`]), whether the queue is enabled, and the
-//! tag of the runtime that holds its object (`None` while the port travels in a
-//! message). A record holds port ids and no object, so it can go to any runtime as
-//! it is, and the queue of a port stays where it is when the port moves. What belongs
-//! to one runtime is in that runtime's [`Ports`]: the table of port objects (a `Gc`
-//! and a realm), which is the only way from an id to an object, and the budget.
+//! share (`PageShared`), also those of workers on threads of their own: each port has an
+//! id that is unique in the page and never reused, and an `Entry` (`hub.rs`): the
+//! entangled port, the queue of waiting messages (serialization records, [`Serialized`]),
+//! whether the queue is enabled, and the tag of the runtime that holds its object (`None`
+//! while the port travels in a message). A record holds port ids and no object, so it can
+//! go to any runtime as it is, and the queue of a port stays where it is when the port
+//! moves. What belongs to one runtime is in that runtime's [`Ports`]: the table of port
+//! objects (a `Gc` and a realm), which is the only way from an id to an object, and the
+//! budget.
 //!
 //! The port object is a host object of its realm; its [`PortState`] (in the generic
 //! data of the event target) holds the id and a share of the [`Ports`]. A transfer
@@ -19,9 +20,15 @@
 //! closed port has no entry.
 //!
 //! **Across runtimes.** A message to a port of another runtime goes to the queue of
-//! that port at once, because the queue is plain data; the sender's task leaves a
-//! [`crate::messaging::Mail`] for the task of the port, and the page hands it to that
-//! runtime between tasks. No script of another runtime runs inside a native.
+//! that port at once, because the queue is plain data, and the sender leaves a mail for the
+//! task of the port. No script of another runtime runs inside a native. Between two
+//! runtimes of the page, which share a thread, it is a [`crate::messaging::Mail`] with the
+//! sequence number of the call; the page hands it over after the sender's task. If one of
+//! the two has a thread of its own (a worker, ADR 0057 section 6), it is a [`PortMail`]:
+//! for the worker it goes to the mailbox that the worker registered, for the page to the
+//! hub, which wakes the page's loop. The receiver then gives the sequence number
+//! ([`receive_mail_of_thread`]). Everything else is the same code for all runtimes. The
+//! rules for the locks of the hub are in `hub.rs`.
 //!
 //! **Lifetime.** The entries are outside the JavaScript heaps, so the collectors and
 //! the hub cooperate:
@@ -46,12 +53,12 @@
 //!   close too ([`Ports::close_realm`]).
 //! - A port that travels has no object, so no collector can free it.
 //!   `Registry::sweep` removes the travelling entries that nothing can deliver: those
-//!   that no entry with an object or a task, and no window message that waits, reaches
-//!   through the queued records. A port that travels only in the queue of a travelling
-//!   port (`c.port1.postMessage(1, [c.port2])`) is removed this way. A port with a
-//!   listener whose partner travels is a root of the collector; the sweep removes the
-//!   unreachable partner, and the next collection frees the port (at most two
-//!   collections, each followed by a sweep).
+//!   that no entry with an object or a task, no window message that waits and no port in
+//!   flight (`hub.rs`, "Ports in flight") reaches through the queued records. A port that
+//!   travels only in the queue of a travelling port (`c.port1.postMessage(1, [c.port2])`)
+//!   is removed this way. A port with a listener whose partner travels is a root of the
+//!   collector; the sweep removes the unreachable partner, and the next collection frees
+//!   the port (at most two collections, each followed by a sweep).
 //! - A runtime makes at most [`MAX_PORTS`] live ports, wherever they are now.
 //!   `new MessageChannel()` past it first forces a collection (a page that makes a
 //!   channel per call in a loop, as some `setImmediate` polyfills do, has garbage
@@ -82,6 +89,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmResult};
 
@@ -90,28 +98,44 @@ use crate::event_loop::{Task, page_now};
 use crate::events::TargetData;
 use crate::generated as g;
 use crate::generated::types::StructuredSerializeOptions;
-use crate::messaging::Mail;
+use crate::messaging::{Mail, PageMail};
 use crate::state::{WebState, state, state_mut};
 use crate::structured::{Serialized, detach_transfer, serialize_for_transfer};
 
 mod hub;
+#[cfg(test)]
+mod thread_tests;
 
-use hub::{
-    COLLECT_EVERY, IdBuild, MAX_PORTS, MAX_WAITING, Message, MessageBudget, WAITING_OVERHEAD,
-};
-pub(crate) use hub::{Charge, PortHub, RuntimeTag};
+use hub::{COLLECT_EVERY, IdBuild, MAX_PORTS, MAX_WAITING, Message, PortPlace, Pump};
+pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag};
+pub use hub::{PortMail, PortMailbox};
 
 // ----- What belongs to a runtime -----
+
+/// How the mails of other runtimes reach a runtime, and how its own leave it.
+#[derive(Debug)]
+pub(crate) enum Post {
+    /// A runtime of the page: the mails between the page's runtimes wait here until the
+    /// page hands them over.
+    Page(Rc<PageMail>),
+    /// A runtime on a thread of its own.
+    Thread(PortMailbox),
+}
 
 /// The port objects and the budget of one runtime.
 #[derive(Debug)]
 pub(crate) struct Ports {
-    hub: Rc<PortHub>,
+    hub: Arc<PortHub>,
     tag: RuntimeTag,
     /// The objects of the ports whose home is this runtime, with their realms. The only
     /// way from an id to an object. An object that the collector frees leaves it.
     objects: RefCell<HashMap<u64, (Gc<Object>, u32), IdBuild>>,
-    budget: Rc<MessageBudget>,
+    budget: Arc<MessageBudget>,
+    /// The queue of the page's mails; `None` in a runtime on a thread of its own.
+    page_mail: Option<Rc<PageMail>>,
+    /// The number of the task that this runtime runs, among the tasks of all runtimes of
+    /// the page ([`PortHub::start_task`]).
+    task: Cell<u64>,
     /// True after the warning about the port limit, until a channel fits again.
     warned: Cell<bool>,
     /// Channels made since the collection that the limit forced.
@@ -120,28 +144,35 @@ pub(crate) struct Ports {
 
 impl Default for Ports {
     fn default() -> Ports {
-        Ports::new(Rc::default())
+        Ports::new(
+            Arc::default(),
+            MessageBudget::default(),
+            Post::Page(Rc::default()),
+        )
     }
 }
 
 impl Ports {
     /// The ports of a new runtime of the page of `hub`.
-    pub(crate) fn new(hub: Rc<PortHub>) -> Ports {
-        let tag = hub.next_tag.get();
-        hub.next_tag.set(tag.wrapping_add(1));
+    pub(crate) fn new(hub: Arc<PortHub>, budget: MessageBudget, post: Post) -> Ports {
+        let tag = hub.new_tag();
+        let page_mail = match post {
+            Post::Page(mail) => Some(mail),
+            Post::Thread(mailbox) => {
+                hub.register_mailbox(tag, mailbox);
+                None
+            }
+        };
         Ports {
             hub,
             tag,
             objects: RefCell::default(),
-            budget: Rc::default(),
+            budget: Arc::new(budget),
+            page_mail,
+            task: Cell::new(0),
             warned: Cell::new(false),
             since_collect: Cell::new(0),
         }
-    }
-
-    /// Counts the waiting bytes in the budget of the page's frames.
-    pub(crate) fn join_page(&self, page: &Rc<Cell<u64>>) {
-        self.budget.bytes.borrow_mut().join(page);
     }
 
     /// The tag of this runtime in the hub.
@@ -150,8 +181,28 @@ impl Ports {
     }
 
     /// The hub of the page.
-    pub(crate) fn hub(&self) -> &Rc<PortHub> {
+    pub(crate) fn hub(&self) -> &Arc<PortHub> {
         &self.hub
+    }
+
+    /// The queue of the page's mails, in a runtime of the page.
+    pub(crate) fn page_mail(&self) -> Option<&PageMail> {
+        self.page_mail.as_deref()
+    }
+
+    /// True if the page has a mail to hand over: a runtime of the page ends its slice. A
+    /// runtime on a thread of its own has no page that takes mails.
+    #[inline]
+    pub(crate) fn page_has_mail(&self) -> bool {
+        self.page_mail
+            .as_ref()
+            .is_some_and(|mail| mail.waiting() || self.hub.has_page_mail())
+    }
+
+    /// A task of this runtime starts.
+    #[inline]
+    pub(crate) fn start_task(&self) {
+        self.task.set(self.hub.start_task());
     }
 
     /// Counts a message of `bytes` that this runtime is about to leave waiting; `None`
@@ -163,23 +214,22 @@ impl Ports {
     /// [`Ports::admit`] for something else that waits in the same budget (a `storage`
     /// event); `what` names it in the warning.
     pub(crate) fn admit_as(&self, bytes: usize, what: &str) -> Option<Charge> {
-        let bytes = bytes.saturating_add(WAITING_OVERHEAD);
-        self.budget.admit_as(bytes, what).then(|| Charge {
-            budget: Rc::clone(&self.budget),
-            bytes,
-            settled: false,
-        })
+        self.budget
+            .admit(bytes.saturating_add(hub::WAITING_OVERHEAD), what)
     }
 
     /// Reports the port objects that the collector must keep (see the module comment).
     /// Nothing is borrowed while the heap allocates, so a failed borrow cannot happen; it
-    /// would only hide roots.
+    /// would only hide roots. The registry is locked and not tried: another thread can
+    /// have it, and then a failed try would hide roots.
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        let (Ok(registry), Ok(objects)) =
-            (self.hub.registry.try_borrow(), self.objects.try_borrow())
-        else {
+        let Ok(objects) = self.objects.try_borrow() else {
             return;
         };
+        if objects.is_empty() {
+            return;
+        }
+        let registry = self.hub.registry();
         for (id, (object, _)) in objects.iter() {
             let Some(entry) = registry.entries.get(id) else {
                 continue;
@@ -202,12 +252,12 @@ impl Ports {
 
     /// The number of messages that this runtime sent and that wait.
     pub(crate) fn waiting(&self) -> usize {
-        self.budget.waiting.get()
+        self.budget.waiting()
     }
 
     /// The bytes of the messages that this runtime sent and that wait.
     pub(crate) fn waiting_bytes(&self) -> u64 {
-        self.budget.bytes.borrow().mine()
+        self.budget.waiting_bytes()
     }
 
     /// The window of `realm` lost its document: its ports close, wherever their partners
@@ -243,6 +293,57 @@ impl Ports {
     }
 }
 
+impl Drop for Ports {
+    /// The last port object of the runtime is gone, and its id is on the list of the hub.
+    /// The page settles the hub itself when one of its runtimes goes.
+    fn drop(&mut self) {
+        if self.page_mail.is_none() {
+            self.hub.remove_mailbox(self.tag);
+            self.hub.reap();
+        }
+    }
+}
+
+/// A record that owns the ports that it carries: when it goes, they close, unless a realm
+/// adopted them all ([`OwnedRecord::forget_ports`]). So no path from the sender to the
+/// delivery can leave a port in flight.
+#[derive(Debug)]
+pub(crate) struct OwnedRecord {
+    record: Serialized,
+    /// `None` for a record without ports.
+    hub: Option<Arc<PortHub>>,
+}
+
+impl OwnedRecord {
+    pub(crate) fn new(hub: &Arc<PortHub>, record: Serialized) -> OwnedRecord {
+        OwnedRecord {
+            hub: (!record.ports().is_empty()).then(|| Arc::clone(hub)),
+            record,
+        }
+    }
+
+    /// A realm adopted the ports.
+    pub(crate) fn forget_ports(&mut self) {
+        self.record.forget_ports();
+    }
+}
+
+impl std::ops::Deref for OwnedRecord {
+    type Target = Serialized;
+
+    fn deref(&self) -> &Serialized {
+        &self.record
+    }
+}
+
+impl Drop for OwnedRecord {
+    fn drop(&mut self) {
+        if let Some(hub) = &self.hub {
+            hub.doom(self.record.ports());
+        }
+    }
+}
+
 /// The state of a `MessagePort` object, in the data of its event target.
 pub(crate) struct PortState {
     id: u64,
@@ -268,18 +369,14 @@ impl PortState {
         if self.detached.get() {
             return;
         }
-        let (Ok(registry), Ok(objects)) = (
-            self.ports.hub.registry.try_borrow(),
-            self.ports.objects.try_borrow(),
-        ) else {
+        let Ok(objects) = self.ports.objects.try_borrow() else {
             return;
         };
-        let partner = registry
-            .entries
-            .get(&self.id)
-            .and_then(|e| e.partner)
-            .and_then(|id| objects.get(&id));
-        if let Some((object, _)) = partner {
+        let partner = {
+            let registry = self.ports.hub.registry();
+            registry.entries.get(&self.id).and_then(|e| e.partner)
+        };
+        if let Some((object, _)) = partner.and_then(|id| objects.get(&id)) {
             tracer.object(*object);
         }
     }
@@ -339,18 +436,17 @@ fn new_port_object(
     rt.new_host_object(realm, g::MESSAGE_PORT, data)
 }
 
-/// Queues the task of port `id` if it has a message and no task, in its home. A home
-/// that is another runtime gets it from the page, between tasks.
-fn schedule(rt: &mut Runtime, ports: &Ports, id: u64) -> VmResult<()> {
-    let wanted = ports.hub.registry.borrow_mut().want_pump(id);
-    let Some(home) = wanted else {
+/// Queues the task `pump` of a port in its home. A home that is another runtime gets it
+/// as a mail: from the page between tasks, or from another thread.
+fn queue_pump(rt: &mut Runtime, ports: &Ports, pump: Option<Pump>) -> VmResult<()> {
+    let Some(Pump { id, home, mailbox }) = pump else {
         return Ok(());
     };
     let now = page_now(rt);
-    let several = rt.host_flag();
-    let state = state_mut(rt)?;
-    let seq = state.event_loop.tasks.take_seq();
     if home == ports.tag {
+        let several = rt.host_flag();
+        let state = state_mut(rt)?;
+        let seq = state.event_loop.tasks.take_seq();
         let document = if several {
             document_of_port(state, ports, id)
         } else {
@@ -360,8 +456,16 @@ fn schedule(rt: &mut Runtime, ports: &Ports, id: u64) -> VmResult<()> {
             .event_loop
             .tasks
             .push_for(document, now, seq, Task::PortMessage(id));
-    } else {
-        ports.hub.post_mail(Mail::port(home, id, now, seq));
+        return Ok(());
+    }
+    let mail = PortMail { home, id, due: now };
+    match (mailbox, &ports.page_mail) {
+        (Some(mailbox), _) => mailbox.deliver(mail),
+        (None, Some(page)) => {
+            let seq = state_mut(rt)?.event_loop.tasks.take_seq();
+            page.push(Mail::port(home, id, now, seq));
+        }
+        (None, None) => ports.hub.mail_to_page(mail),
     }
     Ok(())
 }
@@ -392,6 +496,19 @@ pub(crate) fn receive_pump(rt: &mut Runtime, id: u64, due: f64, seq: u64) -> VmR
     Ok(())
 }
 
+/// Takes a mail of another thread: the task of its port gets the next sequence number, and
+/// the time of the sender, or now if this runtime is past it, so that the messages of
+/// different threads run in the order of their arrival.
+pub(crate) fn receive_mail_of_thread(rt: &mut Runtime, mail: PortMail) -> VmResult<()> {
+    let due = mail.due.max(page_now(rt));
+    let state = state_mut(rt)?;
+    if state.ports.tag != mail.home {
+        return Ok(());
+    }
+    let seq = state.event_loop.tasks.take_seq();
+    receive_pump(rt, mail.id, due, seq)
+}
+
 // ----- MessageChannel -----
 
 /// The data of a `MessageChannel`.
@@ -412,21 +529,22 @@ impl GenericData for ChannelData {
 }
 
 /// Makes room for one more channel: at the limit, forces a collection
-/// (rarely) and counts again.
-fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<()> {
+/// (rarely) and counts again. The places of its two ports.
+fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<[PortPlace; 2]> {
     let hub = &ports.hub;
     hub.reap();
     let since_collect = ports.since_collect.get() + 1;
     ports.since_collect.set(since_collect);
+    // A full queue of waiting messages also asks for a collection and a
+    // sweep (garbage may hold the budget), but does not stop the
+    // channel. This is only a hint: the places are taken below, in one step.
+    let full = |budget: &MessageBudget| {
+        budget.ports() + 2 > MAX_PORTS || budget.waiting() + 2 > MAX_WAITING
+    };
     let force = {
-        let mut registry = hub.registry.borrow_mut();
+        let mut registry = hub.registry();
         registry.sweep_if_due();
-        // A full queue of waiting messages also asks for a collection and a
-        // sweep (garbage may hold the budget), but does not stop the
-        // channel.
-        let full = ports.budget.ports.get() + 2 > MAX_PORTS
-            || ports.budget.waiting.get() + 2 > MAX_WAITING;
-        let force = full && since_collect >= COLLECT_EVERY;
+        let force = full(&ports.budget) && since_collect >= COLLECT_EVERY;
         if force {
             ports.since_collect.set(0);
             registry.sweep();
@@ -438,14 +556,14 @@ fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<()> {
         // partner kept alive (`Ports::trace`) go in this collection.
         cx.rt.collect();
         hub.reap();
-        hub.registry.borrow_mut().sweep();
+        hub.registry().sweep();
     }
-    let live = ports.budget.ports.get();
-    if live + 2 <= MAX_PORTS {
+    if let Some(places) = ports.budget.admit_pair() {
         ports.warned.set(false);
-        return Ok(());
+        return Ok(places);
     }
     if !ports.warned.replace(true) {
+        let live = ports.budget.ports();
         log::warn!("MessageChannel: {live} message ports are live; no further channel is made");
     }
     Err(Exception::range_error(format!(
@@ -456,10 +574,10 @@ fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<()> {
 impl g::message_channel::MessageChannelImpl for WebState {
     fn constructor(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
         let ports = ports_of(cx.rt)?;
-        make_room(cx, &ports)?;
+        let places = make_room(cx, &ports)?;
         let realm = cx.realm();
         let (first, second) = {
-            let mut registry = ports.hub.registry.borrow_mut();
+            let mut registry = ports.hub.registry();
             (registry.fresh_id(), registry.fresh_id())
         };
         // The objects are in the scope of the call until the channel holds
@@ -470,9 +588,8 @@ impl g::message_channel::MessageChannelImpl for WebState {
         let channel = cx.new_instance::<WebState>(data)?;
         ports
             .hub
-            .registry
-            .borrow_mut()
-            .insert_pair(first, second, ports.tag, &ports.budget);
+            .registry()
+            .insert_pair(first, second, ports.tag, places);
         let mut objects = ports.objects.borrow_mut();
         objects.insert(first, (port1, realm));
         objects.insert(second, (port2, realm));
@@ -526,12 +643,14 @@ impl g::message_port::MessagePortImpl for WebState {
         if !info.detached {
             let ports = ports_of(cx.rt)?;
             ports.hub.reap();
-            let mut registry = ports.hub.registry.borrow_mut();
-            if registry.entries.contains_key(&info.id) {
-                registry.remove(info.id);
-                // The partner may travel with nothing else to reach it.
-                registry.churn += 1;
-                registry.sweep_if_due();
+            {
+                let mut registry = ports.hub.registry();
+                if registry.entries.contains_key(&info.id) {
+                    registry.remove(info.id);
+                    // The partner may travel with nothing else to reach it.
+                    registry.churn += 1;
+                    registry.sweep_if_due();
+                }
             }
             ports.objects.borrow_mut().remove(&info.id);
         }
@@ -550,7 +669,14 @@ fn post(cx: &mut Cx<'_>, this: Platform, message: Value, transfer: &[Gc<Object>]
     };
     let ports = ports_of(cx.rt)?;
     ports.hub.reap();
-    if info.detached || ports.hub.registry.borrow().post_does_nothing(info.id) {
+    if info.detached {
+        return Ok(());
+    }
+    let nothing = {
+        let registry = ports.hub.registry();
+        registry.post_does_nothing(info.id, ports.task.get())
+    };
+    if nothing {
         return Ok(());
     }
     let record = serialize_for_transfer(cx.rt, message, transfer, Some(this.object))?;
@@ -558,18 +684,16 @@ fn post(cx: &mut Cx<'_>, this: Platform, message: Value, transfer: &[Gc<Object>]
     let Some(charge) = ports.admit(record.message_bytes()) else {
         return Ok(());
     };
-    // A failure here drops the charge: the message does not wait.
+    // A failure here drops the charge: the message does not wait. After it the ports are
+    // in flight until `route`, and nothing between can fail.
     detach_transfer(cx.rt, transfer)?;
-    let target = ports
-        .hub
-        .registry
-        .borrow_mut()
-        .route(info.id, Message { record, charge });
+    let (target, pump) = {
+        let mut registry = ports.hub.registry();
+        let target = registry.route(info.id, Message { record, charge });
+        (target, target.and_then(|id| registry.want_pump(id)))
+    };
     log::trace!("MessagePort.postMessage: port {} to {target:?}", info.id);
-    if let Some(target) = target {
-        schedule(cx.rt, &ports, target)?;
-    }
-    Ok(())
+    Ok(queue_pump(cx.rt, &ports, pump)?)
 }
 
 /// Enables the queue of the port `object` (`start()`, a set `onmessage`)
@@ -584,10 +708,14 @@ pub(crate) fn enable(rt: &mut Runtime, object: Gc<Object>) -> VmResult<()> {
     }
     let ports = ports_of(rt)?;
     ports.hub.reap();
-    if let Some(entry) = ports.hub.registry.borrow_mut().entries.get_mut(&info.id) {
-        entry.enabled = true;
-    }
-    schedule(rt, &ports, info.id)
+    let pump = {
+        let mut registry = ports.hub.registry();
+        if let Some(entry) = registry.entries.get_mut(&info.id) {
+            entry.enabled = true;
+        }
+        registry.want_pump(info.id)
+    };
+    queue_pump(rt, &ports, pump)
 }
 
 /// The setter of `onmessage` or `onmessageerror` on a `MessagePort`: the
@@ -619,11 +747,7 @@ pub(crate) fn detach_ports(rt: &mut Runtime, list: &[Gc<Object>]) -> VmResult<()
             port.detached.set(true);
         }
         ports.objects.borrow_mut().remove(&info.id);
-        if let Some(entry) = ports.hub.registry.borrow_mut().entries.get_mut(&info.id) {
-            entry.home = None;
-            entry.enabled = false;
-            entry.pumps = 0;
-        }
+        ports.hub.registry().detach(info.id);
     }
     Ok(())
 }
@@ -635,8 +759,9 @@ pub(crate) fn adopt(rt: &mut Runtime, realm: u32, id: u64) -> VmResult<Gc<Object
     let ports = ports_of(rt)?;
     ports.hub.reap();
     let object = new_port_object(rt, &ports, realm, id)?;
-    if let Some(entry) = ports.hub.registry.borrow_mut().entries.get_mut(&id) {
-        entry.home = Some(ports.tag);
+    // A mail for the port can come from now on; this thread takes it later.
+    let open = ports.hub.registry().adopt(id, ports.tag);
+    if open {
         ports.objects.borrow_mut().insert(id, (object, realm));
     }
     Ok(object)
@@ -649,9 +774,18 @@ pub(crate) fn release_ports(rt: &Runtime, ids: &[u64]) {
         return;
     };
     ports.hub.reap();
-    let mut registry = ports.hub.registry.borrow_mut();
-    for id in registry.travelling(ids) {
-        registry.remove(id);
+    ports.hub.registry().close_travelling(ids);
+}
+
+/// Nobody delivers the ports `ids` of a record and nobody closes them: the next sweep of
+/// the hub takes them. For the stand-in of workers, until step 3.3 of M22 sends the
+/// messages of a worker through the hub.
+pub(crate) fn abandon_ports(rt: &Runtime, ids: &[u64]) {
+    if ids.is_empty() {
+        return;
+    }
+    if let Ok(ports) = ports_of(rt) {
+        ports.hub.registry().abandon(ids);
     }
 }
 
@@ -666,29 +800,32 @@ pub(crate) fn deliver(rt: &mut Runtime, id: u64) -> VmResult<()> {
     let Some((object, realm)) = object else {
         return Ok(());
     };
-    let next = ports.hub.registry.borrow_mut().take_message(id, ports.tag);
+    let next = ports.hub.registry().take_message(id, ports.tag);
     let result = match next {
         Some(Message { record, mut charge }) => {
             charge.settle();
-            fire(rt, object, realm, &record)
+            fire(rt, object, realm, OwnedRecord::new(&ports.hub, record))
         }
         None => Ok(()),
     };
-    if let Some(entry) = ports.hub.registry.borrow_mut().entries.get_mut(&id) {
-        entry.pumps = entry.pumps.saturating_sub(1);
-    }
+    let pump = {
+        let mut registry = ports.hub.registry();
+        registry.end_pump(id, ports.tag);
+        // After an error no task is queued, so none is counted.
+        result.is_ok().then(|| registry.want_pump(id)).flatten()
+    };
     result?;
-    schedule(rt, &ports, id)
+    queue_pump(rt, &ports, pump)
 }
 
 /// Fires `message` (or `messageerror`) at the port `object`.
-fn fire(rt: &mut Runtime, object: Gc<Object>, realm: u32, record: &Serialized) -> VmResult<()> {
-    let received = crate::messaging::receive_message(rt, realm, record, |rt| {
-        // HTML "message port post message steps": the data cannot be
-        // deserialized. Ports that it adopted before that close too.
-        release_ports(rt, record.ports());
-        ports_of(rt)?.hub.doom(record.ports());
-        Ok(())
-    })?;
+fn fire(rt: &mut Runtime, object: Gc<Object>, realm: u32, mut record: OwnedRecord) -> VmResult<()> {
+    let received = crate::messaging::receive_message(rt, realm, &record)?;
+    if received.kind == "message" {
+        record.forget_ports();
+    }
+    // HTML "message port post message steps": if the data cannot be deserialized, the
+    // ports close, also those that it adopted before that.
+    drop(record);
     crate::messaging::fire_message(rt, object, received, String::new(), None)
 }

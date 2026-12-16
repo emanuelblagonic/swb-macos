@@ -65,6 +65,19 @@ struct ClockState {
     time_zone: RefCell<Option<swb_js::TimeZone>>,
 }
 
+/// What makes a clock with the page time of another one on another thread
+/// ([`PageClock::seed`], ADR 0057 section 5): plain data.
+#[derive(Clone, Debug)]
+pub struct ClockSeed {
+    mode: ClockMode,
+    start_wall: f64,
+    fixed_start: bool,
+    start: Instant,
+    /// The page time in virtual mode when the seed was taken.
+    virtual_now: f64,
+    time_zone: Option<swb_js::TimeZone>,
+}
+
 /// The page time that one step of the interpreter's countdown takes in
 /// virtual time: 5 ns. A step of the fastest loop takes about 12 ns in swb's
 /// release build and a step of a loop that calls functions or fills arrays 50
@@ -88,16 +101,44 @@ impl PageClock {
     /// the epoch), or the system time now.
     pub fn new(mode: ClockMode, start: Option<f64>) -> PageClock {
         let start = start.filter(|t| t.is_finite() && t.abs() <= MAX_TIME_MS);
-        PageClock(Rc::new(ClockState {
+        PageClock::from_seed(ClockSeed {
             mode,
             start_wall: start.unwrap_or_else(system_time_ms),
             fixed_start: start.is_some(),
             start: Instant::now(),
-            virtual_now: Cell::new(0.0),
+            virtual_now: 0.0,
+            time_zone: None,
+        })
+    }
+
+    /// The seed of a clock for another thread, with the page time now. In real time the
+    /// two clocks show the same time from then on. In virtual time the new clock starts at
+    /// the time of the seed and then moves only with the work of its own scripts and its
+    /// own jumps.
+    pub fn seed(&self) -> ClockSeed {
+        let state = &self.0;
+        ClockSeed {
+            mode: state.mode,
+            start_wall: state.start_wall,
+            fixed_start: state.fixed_start,
+            start: state.start,
+            virtual_now: if self.is_virtual() { self.now() } else { 0.0 },
+            time_zone: self.time_zone(),
+        }
+    }
+
+    /// A clock from the seed of another one.
+    pub fn from_seed(seed: ClockSeed) -> PageClock {
+        PageClock(Rc::new(ClockState {
+            mode: seed.mode,
+            start_wall: seed.start_wall,
+            fixed_start: seed.fixed_start,
+            start: seed.start,
+            virtual_now: Cell::new(seed.virtual_now),
             work: Arc::default(),
             work_seen: Cell::new(0),
-            virtual_shared: Arc::new(AtomicU64::new(0.0_f64.to_bits())),
-            time_zone: RefCell::new(None),
+            virtual_shared: Arc::new(AtomicU64::new(seed.virtual_now.to_bits())),
+            time_zone: RefCell::new(seed.time_zone),
         }))
     }
 
@@ -342,6 +383,48 @@ mod tests {
         let real = PageClock::real();
         real.work_meter().fetch_add(1 << 40, Ordering::Relaxed);
         assert!(real.now() < 1e6);
+    }
+
+    #[test]
+    fn a_seed_makes_a_clock_with_the_same_time_on_another_thread() {
+        let zone = swb_js::TimeZone::from_spec("Europe/Zagreb");
+        let clock = PageClock::new(ClockMode::Virtual, Some(1_000_000.0));
+        if let Ok(zone) = zone {
+            clock.set_time_zone(zone);
+        }
+        clock.advance_to(20.0);
+        clock.work_meter().fetch_add(200_000, Ordering::Relaxed);
+        let seed = clock.seed();
+        let (zone, times) = std::thread::spawn(move || {
+            let other = PageClock::from_seed(seed);
+            let start = (other.now(), other.wall_now(), other.mode());
+            other.work_meter().fetch_add(400_000, Ordering::Relaxed);
+            (format!("{:?}", other.time_zone()), (start, other.now()))
+        })
+        .join()
+        .unwrap();
+        assert_eq!(zone, format!("{:?}", clock.time_zone()));
+        assert_eq!(times, ((21.0, 1_000_021.0, ClockMode::Virtual), 23.0));
+        // The time and the work of one do not move the other.
+        assert_eq!(clock.now(), 21.0);
+        let other = PageClock::from_seed(clock.seed());
+        clock.advance_to(30.0);
+        assert_eq!(other.now(), 21.0);
+        // In real time both count from the same instant, also with a fixed start.
+        for start in [None, Some(7_000_000.0)] {
+            let real = PageClock::new(ClockMode::Real, start);
+            let seed = real.seed();
+            let before = real.now();
+            let (other, wall) = std::thread::spawn(move || {
+                let clock = PageClock::from_seed(seed);
+                (clock.now(), clock.wall_now())
+            })
+            .join()
+            .unwrap();
+            assert!(before <= other && other <= real.now());
+            assert!(wall <= real.wall_now());
+            assert_eq!(real.unix_source().is_some(), start.is_some());
+        }
     }
 
     #[test]

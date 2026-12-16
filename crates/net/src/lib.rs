@@ -64,7 +64,10 @@ pub use escape::escape_html;
 pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
-pub use loader::{API_WORKERS, ClientId, Completion, Loader, NO_CLIENT, RequestId, WAKE_CLIENT};
+pub use loader::{
+    API_WORKERS, ClientId, Completion, CompletionSink, Loader, LoaderHandle, NO_CLIENT, RequestId,
+    WAKE_CLIENT,
+};
 pub use media::{
     MediaHandle, MediaOptions, MediaResource, MediaStats, OwnerNotify, ReadAhead,
     STREAM_WINDOW_SECONDS,

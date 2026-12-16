@@ -29,12 +29,23 @@
 //! [`Completion`], so that the page hands the completion to the document of
 //! the client. [`Loader::cancel_client`] cancels the queued requests of one
 //! client (a frame that is removed or navigates).
+//!
+//! *Handles* (ADR 0057 section 5): a script that runs on another thread (a
+//! worker) starts its requests through a [`LoaderHandle`]
+//! ([`Loader::handle`]), so that a long task of the page does not stop them.
+//! It uses the second pool, the fetcher and the cookie jar of the loader, and
+//! its completions go to a function of its own ([`CompletionSink`]) and never
+//! to the loader's channel. The page does not see its requests: they have ids
+//! of their own range, count in no number of the loader that the page reads
+//! for its clock, and [`Loader::cancel_all`] does not touch them. A handle
+//! holds no end of the queue: when the loader goes, the threads stop, the
+//! requests of handles that wait fail, and a later request fails at once.
 
 use std::collections::HashMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -66,6 +77,12 @@ pub const NO_CLIENT: ClientId = 0;
 /// The client of the completions that [`Loader::waker`] queues: a wake-up
 /// of the loop that waits for completions, not the answer to a request.
 pub const WAKE_CLIENT: ClientId = ClientId::MAX;
+
+/// The first id of the requests of [`LoaderHandle`]s. The page brackets its
+/// own requests by their ids ([`Loader::next_request_id`]), so those of other
+/// threads must not come between. Below 2^62, where the local requests of the
+/// script bindings start.
+const FIRST_HANDLE_ID: RequestId = 1 << 61;
 
 /// The number of worker threads for the requests of [`Loader::start_api`].
 pub const API_WORKERS: usize = 8;
@@ -118,6 +135,28 @@ impl Completion {
 /// A callback that a worker calls after it queues a completion.
 type Notify = Arc<dyn Fn() + Send + Sync>;
 
+/// Where the completions of a [`LoaderHandle`] go. The network threads call
+/// it, several at the same time, so it must not block. A panic in it is a bug;
+/// it loses that completion and ends no network thread.
+pub type CompletionSink = Arc<dyn Fn(Completion) + Send + Sync>;
+
+/// The owner of a request: where its completion goes.
+enum Owner {
+    /// The owner of the loader.
+    Loader,
+    Handle(Arc<HandleState>),
+}
+
+/// What a handle and its requests share.
+struct HandleState {
+    /// The client of its requests.
+    client: ClientId,
+    sink: CompletionSink,
+    /// The requests that were started and whose completion the sink does not
+    /// have yet.
+    unsent: AtomicUsize,
+}
+
 /// The pool that runs a job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PoolKind {
@@ -128,6 +167,7 @@ enum PoolKind {
 struct Job {
     id: RequestId,
     client: ClientId,
+    owner: Owner,
     /// The value of [`Shared::generation`] when the job was queued.
     generation: u64,
     request: Request,
@@ -149,10 +189,24 @@ enum JobState {
     Detached,
 }
 
-/// What the loader and its workers share.
+/// What the loader, its handles and its workers share. Each lock is held for
+/// one look or change of its table, and no code takes a second one under it,
+/// calls a fetcher, a sink or `notify`, or waits; only an idle worker waits for
+/// a job under the lock of its pool's receiver, which nobody else takes.
 struct Shared {
     /// The fetcher of the workers.
     fetcher: Arc<dyn Fetcher>,
+    page: Pool,
+    api: Pool,
+    /// Starts the threads of `api` with its first request. A `Once`, so that a
+    /// second thread waits until they run.
+    api_start: Once,
+    next_id: AtomicU64,
+    /// The next id of a request of a handle.
+    next_handle_id: AtomicU64,
+    next_client: AtomicU64,
+    /// The numbers of the threads that were started after the first ones.
+    spawned: AtomicUsize,
     completions: Sender<Completion>,
     notify: Notify,
     /// Incremented by [`Loader::cancel_all`].
@@ -186,36 +240,168 @@ impl Shared {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn pool(&self, kind: PoolKind) -> &Pool {
+        match kind {
+            PoolKind::Page => &self.page,
+            PoolKind::Api => &self.api,
+        }
+    }
+
+    /// The thread pool for API requests, with its threads.
+    fn api_pool(self: &Arc<Self>) -> &Pool {
+        self.api_start.call_once(|| {
+            for index in 0..API_WORKERS {
+                self.api.spawn_worker(self, index);
+            }
+        });
+        &self.api
+    }
+
+    /// Queues `request` of `owner` in `pool`.
+    fn enqueue(&self, pool: &Pool, client: ClientId, owner: Owner, request: Request) -> RequestId {
+        let (ids, unsent) = match &owner {
+            Owner::Loader => (&self.next_id, &self.unsent),
+            Owner::Handle(handle) => (&self.next_handle_id, &handle.unsent),
+        };
+        let id = ids.fetch_add(1, Ordering::Relaxed);
+        unsent.fetch_add(1, Ordering::Relaxed);
+        // The slow replay rules count the request here, on the caller's
+        // thread, so that `after` follows the order of the requests.
+        let claim = self
+            .fetcher
+            .slow_rules()
+            .and_then(|rules| rules.claim(&request.url));
+        self.states().insert(id, JobState::Queued);
+        if client != NO_CLIENT {
+            self.clients().insert(id, client);
+        }
+        let job = Job {
+            id,
+            client,
+            owner,
+            generation: self.generation.load(Ordering::Relaxed),
+            request,
+            claim,
+        };
+        if let Err(job) = pool.send(job) {
+            let error = if self.shutdown.load(Ordering::Relaxed) {
+                NetError::Aborted
+            } else {
+                // No worker could start.
+                warn!("no network worker thread is running");
+                NetError::Internal("no network worker thread is running".to_string())
+            };
+            self.finish(id);
+            self.complete_request(&job.owner, Completion::failed(id, client, error));
+        }
+        id
+    }
+
+    /// Cancels the request `id`: see [`Loader::cancel`].
+    fn cancel(self: &Arc<Self>, id: RequestId) -> bool {
+        let kind = {
+            let mut states = self.states();
+            match states.get(&id).copied() {
+                Some(JobState::Queued) => {
+                    states.insert(id, JobState::Cancelled);
+                    return false;
+                }
+                Some(JobState::Running(kind)) => {
+                    if !self.may_detach() {
+                        return false;
+                    }
+                    states.insert(id, JobState::Detached);
+                    kind
+                }
+                _ => return false,
+            }
+        };
+        let index = self.spawned.fetch_add(1, Ordering::Relaxed);
+        if self.pool(kind).spawn_worker(self, 1000 + index) {
+            return true;
+        }
+        // No thread for the replacement: the worker stays.
+        let mut states = self.states();
+        if states.get(&id) == Some(&JobState::Detached) {
+            states.insert(id, JobState::Running(kind));
+            self.detached.fetch_sub(1, Ordering::Relaxed);
+        }
+        false
+    }
+
+    /// Takes a place among the [`MAX_DETACHED_WORKERS`], in one step: several
+    /// threads can cancel.
+    fn may_detach(&self) -> bool {
+        self.detached
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n < MAX_DETACHED_WORKERS).then_some(n + 1)
+            })
+            .is_ok()
+    }
+
+    /// The requests of `client` that no worker has finished.
+    fn requests_of(&self, client: ClientId) -> Vec<RequestId> {
+        self.clients()
+            .iter()
+            .filter(|&(_, &c)| c == client)
+            .map(|(&id, _)| id)
+            .collect()
+    }
+
+    /// A handle with `sink`: see [`Loader::handle`].
+    fn handle(self: &Arc<Self>, sink: CompletionSink) -> LoaderHandle {
+        LoaderHandle {
+            shared: Arc::clone(self),
+            state: Arc::new(HandleState {
+                client: self.next_client.fetch_add(1, Ordering::Relaxed),
+                sink,
+                unsent: AtomicUsize::new(0),
+            }),
+        }
+    }
+
     /// Removes the entry of `id`; true if its worker was detached.
     fn finish(&self, id: RequestId) -> bool {
         self.clients().remove(&id);
         self.states().remove(&id) == Some(JobState::Detached)
     }
 
-    /// Sends a completion to the loader's owner.
-    fn complete(&self, completion: Completion) -> bool {
-        if self.completions.send(completion).is_err() {
-            return false;
+    /// Sends a completion to the loader's owner, if it is still there.
+    fn complete(&self, completion: Completion) {
+        if self.completions.send(completion).is_ok() {
+            (self.notify)();
         }
-        (self.notify)();
-        true
     }
 
-    /// [`Shared::complete`] for the completion of a started request: it is
-    /// in the channel afterwards, and no longer counts as unsent.
-    fn complete_request(&self, completion: Completion) -> bool {
-        let sent = self.complete(completion);
-        self.unsent.fetch_sub(1, Ordering::Release);
-        sent
+    /// Gives the completion of a started request to its owner: it is there
+    /// afterwards, and no longer counts as unsent.
+    fn complete_request(&self, owner: &Owner, completion: Completion) {
+        match owner {
+            Owner::Loader => {
+                self.complete(completion);
+                self.unsent.fetch_sub(1, Ordering::Release);
+            }
+            Owner::Handle(handle) => {
+                // As for a fetcher: a panic must not end the worker, and the
+                // request must not count for ever.
+                let id = completion.id;
+                let sent = panic::catch_unwind(AssertUnwindSafe(|| (handle.sink)(completion)));
+                if sent.is_err() {
+                    warn!("the receiver of the completion of request {id} panicked");
+                }
+                handle.unsent.fetch_sub(1, Ordering::Release);
+            }
+        }
     }
 }
 
 /// The queue of one pool.
 struct Pool {
     kind: PoolKind,
-    /// `None` only during drop.
-    jobs: Option<Sender<Job>>,
-    receiver: Arc<Mutex<Receiver<Job>>>,
+    /// The only sender. `None` after the loader went: the workers take what is
+    /// in the queue and end.
+    jobs: Mutex<Option<Sender<Job>>>,
+    receiver: Mutex<Receiver<Job>>,
     /// The threads that started. The pool keeps the receiver, so a send
     /// succeeds without workers; a pool where no thread could start fails
     /// its requests instead (workers stop only at shutdown or after a
@@ -228,17 +414,32 @@ impl Pool {
         let (sender, receiver) = mpsc::channel();
         Pool {
             kind,
-            jobs: Some(sender),
-            receiver: Arc::new(Mutex::new(receiver)),
+            jobs: Mutex::new(Some(sender)),
+            receiver: Mutex::new(receiver),
             started: AtomicUsize::new(0),
         }
+    }
+
+    /// Queues `job`; gives it back if no worker will take it.
+    fn send(&self, job: Job) -> Result<(), Box<Job>> {
+        if self.started.load(Ordering::Relaxed) == 0 {
+            return Err(Box::new(job));
+        }
+        match &*self.jobs.lock().unwrap_or_else(PoisonError::into_inner) {
+            Some(jobs) => jobs.send(job).map_err(|error| Box::new(error.0)),
+            None => Err(Box::new(job)),
+        }
+    }
+
+    /// The loader goes: no more jobs. The workers that wait for one wake up.
+    fn close(&self) {
+        *self.jobs.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// Starts one worker thread.
     fn spawn_worker(&self, shared: &Arc<Shared>, index: usize) -> bool {
         let worker = Worker {
             shared: Arc::clone(shared),
-            jobs: Arc::clone(&self.receiver),
             kind: self.kind,
         };
         let name = match self.kind {
@@ -268,14 +469,7 @@ impl Pool {
 /// wait for it. Requests that have not started are dropped.
 pub struct Loader {
     shared: Arc<Shared>,
-    page: Pool,
-    api: Pool,
-    api_started: AtomicBool,
     completions: Receiver<Completion>,
-    next_id: AtomicU64,
-    next_client: AtomicU64,
-    /// The numbers of the threads that were started after the first ones.
-    spawned: AtomicUsize,
     /// The threads of the media byte source (at most 16), apart from the
     /// two pools above (M14 feature 4).
     media_pool: Arc<MediaPool>,
@@ -296,6 +490,13 @@ impl Loader {
         let (completion_sender, completions) = mpsc::channel();
         let shared = Arc::new(Shared {
             fetcher,
+            page: Pool::new(PoolKind::Page),
+            api: Pool::new(PoolKind::Api),
+            api_start: Once::new(),
+            next_id: AtomicU64::new(1),
+            next_handle_id: AtomicU64::new(FIRST_HANDLE_ID),
+            next_client: AtomicU64::new(NO_CLIENT + 1),
+            spawned: AtomicUsize::new(0),
             completions: completion_sender,
             notify,
             generation: AtomicU64::new(0),
@@ -308,19 +509,12 @@ impl Loader {
             unsent: AtomicUsize::new(0),
             cancellations: AtomicU64::new(0),
         });
-        let page = Pool::new(PoolKind::Page);
         for index in 0..workers.max(1) {
-            page.spawn_worker(&shared, index);
+            shared.page.spawn_worker(&shared, index);
         }
         Loader {
             shared,
-            page,
-            api: Pool::new(PoolKind::Api),
-            api_started: AtomicBool::new(false),
             completions,
-            next_id: AtomicU64::new(1),
-            next_client: AtomicU64::new(NO_CLIENT + 1),
-            spawned: AtomicUsize::new(0),
             media_pool: MediaPool::new(),
             media_budget: ByteBudget::new(PAGE_BUDGET_BYTES),
         }
@@ -329,14 +523,21 @@ impl Loader {
     /// The id that the next started request gets. Ids grow with each
     /// request, so the requests that started between two calls are those
     /// with an id from the first result up to, not including, the second.
+    /// The requests of a [`LoaderHandle`] are not among them.
     pub fn next_request_id(&self) -> RequestId {
-        self.next_id.load(Ordering::Relaxed)
+        self.shared.next_id.load(Ordering::Relaxed)
     }
 
     /// A new client number; never [`NO_CLIENT`] and never one returned
     /// before.
     pub fn new_client(&self) -> ClientId {
-        self.next_client.fetch_add(1, Ordering::Relaxed)
+        self.shared.next_client.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// A handle for the requests of another thread, whose completions go to
+    /// `sink` (module comment, "Handles").
+    pub fn handle(&self, sink: CompletionSink) -> LoaderHandle {
+        self.shared.handle(sink)
     }
 
     /// Queues `request` and returns its id. A worker fetches it and follows
@@ -348,7 +549,8 @@ impl Loader {
     /// [`Loader::start`] for `client`: the completion carries it, and
     /// [`Loader::cancel_client`] cancels the request.
     pub fn start_for(&self, client: ClientId, request: Request) -> RequestId {
-        self.enqueue(&self.page, client, request)
+        self.shared
+            .enqueue(&self.shared.page, client, Owner::Loader, request)
     }
 
     /// Like [`Loader::start`], on the pool of the script's API calls
@@ -359,51 +561,8 @@ impl Loader {
 
     /// [`Loader::start_api`] for `client` (see [`Loader::start_for`]).
     pub fn start_api_for(&self, client: ClientId, request: Request) -> RequestId {
-        if !self.api_started.swap(true, Ordering::Relaxed) {
-            for index in 0..API_WORKERS {
-                self.api.spawn_worker(&self.shared, index);
-            }
-        }
-        self.enqueue(&self.api, client, request)
-    }
-
-    fn enqueue(&self, pool: &Pool, client: ClientId, request: Request) -> RequestId {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        // The slow replay rules count the request here, on the caller's
-        // thread, so that `after` follows the order of the requests.
-        let claim = self
-            .shared
-            .fetcher
-            .slow_rules()
-            .and_then(|rules| rules.claim(&request.url));
-        let job = Job {
-            id,
-            client,
-            generation: self.shared.generation.load(Ordering::Relaxed),
-            request,
-            claim,
-        };
-        self.shared.unsent.fetch_add(1, Ordering::Relaxed);
-        self.shared.states().insert(id, JobState::Queued);
-        if client != NO_CLIENT {
-            self.shared.clients().insert(id, client);
-        }
-        let sent = pool.started.load(Ordering::Relaxed) > 0
-            && pool
-                .jobs
-                .as_ref()
-                .is_some_and(|jobs| jobs.send(job).is_ok());
-        if !sent {
-            // No worker could start (or the loader is being dropped).
-            warn!("no network worker thread is running");
-            self.shared.finish(id);
-            self.shared.complete_request(Completion::failed(
-                id,
-                client,
-                NetError::Internal("no network worker thread is running".to_string()),
-            ));
-        }
-        id
+        self.shared
+            .enqueue(self.shared.api_pool(), client, Owner::Loader, request)
     }
 
     /// Cancels the requests of `client` that no worker has started: they
@@ -415,13 +574,7 @@ impl Loader {
         if client == NO_CLIENT {
             return 0;
         }
-        let ids: Vec<RequestId> = self
-            .shared
-            .clients()
-            .iter()
-            .filter(|&(_, &c)| c == client)
-            .map(|(&id, _)| id)
-            .collect();
+        let ids = self.shared.requests_of(client);
         let mut states = self.shared.states();
         let mut cancelled = 0;
         for id in ids {
@@ -467,43 +620,11 @@ impl Loader {
     /// finished.
     pub fn cancel(&self, id: RequestId) -> bool {
         self.shared.cancellations.fetch_add(1, Ordering::Relaxed);
-        let pool = {
-            let mut states = self.shared.states();
-            match states.get(&id).copied() {
-                Some(JobState::Queued) => {
-                    states.insert(id, JobState::Cancelled);
-                    return false;
-                }
-                Some(JobState::Running(kind)) => {
-                    if self.shared.detached.load(Ordering::Relaxed) >= MAX_DETACHED_WORKERS {
-                        return false;
-                    }
-                    states.insert(id, JobState::Detached);
-                    self.shared.detached.fetch_add(1, Ordering::Relaxed);
-                    kind
-                }
-                _ => return false,
-            }
-        };
-        let pool = match pool {
-            PoolKind::Page => &self.page,
-            PoolKind::Api => &self.api,
-        };
-        let index = self.spawned.fetch_add(1, Ordering::Relaxed);
-        if pool.spawn_worker(&self.shared, 1000 + index) {
-            return true;
-        }
-        // No thread for the replacement: the worker stays.
-        let mut states = self.shared.states();
-        if states.get(&id) == Some(&JobState::Detached) {
-            states.insert(id, JobState::Running(pool.kind));
-            self.shared.detached.fetch_sub(1, Ordering::Relaxed);
-        }
-        false
+        self.shared.cancel(id)
     }
 
     /// The number of requests that the loader keeps an entry for (started
-    /// and not finished by a worker).
+    /// and not finished by a worker), with those of its handles.
     pub fn tracked_requests(&self) -> usize {
         self.shared.states().len()
     }
@@ -593,15 +714,82 @@ impl Loader {
 impl Drop for Loader {
     fn drop(&mut self) {
         self.shared.shutdown.store(true, Ordering::Relaxed);
-        // Workers that wait for a job get an error from `recv` and stop.
-        self.page.jobs = None;
-        self.api.jobs = None;
+        // Workers that wait for a job get an error from `recv` and stop, also
+        // when handles are left.
+        self.shared.page.close();
+        self.shared.api.close();
+    }
+}
+
+/// The way of another thread to a [`Loader`]: see the module comment,
+/// "Handles". Its drop cancels its requests.
+pub struct LoaderHandle {
+    shared: Arc<Shared>,
+    state: Arc<HandleState>,
+}
+
+impl LoaderHandle {
+    /// Starts `request` on the pool for API requests, as
+    /// [`Loader::start_api`]. The completion goes to the sink of the handle,
+    /// also when the loader has gone ([`NetError::Aborted`]); the sink can get
+    /// it before this call returns.
+    pub fn start(&self, request: Request) -> RequestId {
+        let owner = Owner::Handle(Arc::clone(&self.state));
+        // After the end of the loader no threads start for a request that
+        // they would not take.
+        let pool = if self.shared.shutdown.load(Ordering::Relaxed) {
+            &self.shared.api
+        } else {
+            self.shared.api_pool()
+        };
+        self.shared.enqueue(pool, self.state.client, owner, request)
+    }
+
+    /// Cancels the request `id` of this handle, as [`Loader::cancel`] does. A
+    /// request of another handle or of the loader stays.
+    pub fn cancel(&self, id: RequestId) -> bool {
+        let own = self.shared.clients().get(&id) == Some(&self.state.client);
+        own && self.shared.cancel(id)
+    }
+
+    /// [`LoaderHandle::cancel`] for each request of this handle.
+    pub fn cancel_all(&self) {
+        for id in self.shared.requests_of(self.state.client) {
+            self.shared.cancel(id);
+        }
+    }
+
+    /// The client of the completions of this handle.
+    pub fn client(&self) -> ClientId {
+        self.state.client
+    }
+
+    /// The requests of this handle whose completion the sink does not have
+    /// yet.
+    pub fn unsent_requests(&self) -> usize {
+        self.state.unsent.load(Ordering::Acquire)
+    }
+
+    /// The cookie jar of the fetcher, if it has one.
+    pub fn cookie_jar(&self) -> Option<&CookieJar> {
+        self.shared.fetcher.cookie_jar()
+    }
+
+    /// Another handle of the same loader, for a thread that this one starts.
+    #[must_use]
+    pub fn sibling(&self, sink: CompletionSink) -> LoaderHandle {
+        self.shared.handle(sink)
+    }
+}
+
+impl Drop for LoaderHandle {
+    fn drop(&mut self) {
+        self.cancel_all();
     }
 }
 
 struct Worker {
     shared: Arc<Shared>,
-    jobs: Arc<Mutex<Receiver<Job>>>,
     kind: PoolKind,
 }
 
@@ -665,13 +853,16 @@ impl Worker {
     fn run(self) {
         loop {
             let job = self
-                .jobs
+                .shared
+                .pool(self.kind)
+                .receiver
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .recv();
             let Ok(Job {
                 id,
                 client,
+                owner,
                 generation,
                 request,
                 claim,
@@ -680,9 +871,18 @@ impl Worker {
                 return;
             };
             if self.shared.shutdown.load(Ordering::Relaxed) {
-                return;
+                // Nobody waits for the loader's own requests; those of the
+                // handles fail. The queue ends after the last one.
+                self.shared.finish(id);
+                if matches!(owner, Owner::Handle(_)) {
+                    let completion = Completion::failed(id, client, NetError::Aborted);
+                    self.shared.complete_request(&owner, completion);
+                }
+                continue;
             }
-            if generation != self.shared.generation.load(Ordering::Relaxed) {
+            if matches!(owner, Owner::Loader)
+                && generation != self.shared.generation.load(Ordering::Relaxed)
+            {
                 // Cancelled by `Loader::cancel_all` before it started.
                 self.shared.finish(id);
                 self.shared.unsent.fetch_sub(1, Ordering::Release);
@@ -696,10 +896,7 @@ impl Worker {
                 Completion::failed(id, client, NetError::Aborted)
             };
             let detached = self.shared.finish(id);
-            if !self.shared.complete_request(completion) {
-                // The loader is gone.
-                return;
-            }
+            self.shared.complete_request(&owner, completion);
             if detached {
                 // `Loader::cancel` started another thread for this one.
                 self.shared.detached.fetch_sub(1, Ordering::Relaxed);
@@ -1094,6 +1291,207 @@ mod tests {
         assert!(loader.shared.clients().is_empty());
     }
 
+    /// A sink that sends to a channel.
+    fn channel_sink() -> (CompletionSink, Receiver<Completion>) {
+        let (sender, receiver) = mpsc::channel();
+        let sink: CompletionSink = Arc::new(move |completion| {
+            let _ = sender.send(completion);
+        });
+        (sink, receiver)
+    }
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn the_types_for_other_threads_can_go_there() {
+        fn shared<T: Send + Sync>() {}
+        shared::<LoaderHandle>();
+        shared::<Completion>();
+        shared::<CompletionSink>();
+    }
+
+    #[test]
+    fn a_handle_on_another_thread_gets_its_completions_and_the_page_does_not() {
+        let (fetcher, _release) = echo();
+        let notified = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&notified);
+        let notify: Notify = Arc::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        let loader = Loader::new(fetcher, 1, notify);
+        let first = loader.next_request_id();
+        thread::scope(|scope| {
+            // Two handles, the second one made by the first one's thread.
+            let (sink, done) = channel_sink();
+            let handle = loader.handle(sink);
+            scope.spawn(move || {
+                let (sink, other_done) = channel_sink();
+                let other = handle.sibling(sink);
+                assert_ne!(handle.client(), other.client());
+                let pairs = [(handle, done), (other, other_done)];
+                for (handle, done) in &pairs {
+                    let mut expected: HashSet<RequestId> = (0..10)
+                        .map(|i| handle.start(request(&format!("/{i}"))))
+                        .collect();
+                    while !expected.is_empty() {
+                        let completion = done.recv_timeout(WAIT).unwrap();
+                        assert!(expected.remove(&completion.id));
+                        assert_eq!(completion.client, handle.client());
+                        assert!(completion.result.is_ok());
+                    }
+                    wait_for("nothing is unsent", || handle.unsent_requests() == 0);
+                }
+            });
+        });
+        // The page's numbers do not know the requests.
+        assert_eq!(loader.next_request_id(), first);
+        assert_eq!((loader.unsent_requests(), loader.cancellations()), (0, 0));
+        assert!(loader.try_recv().is_none());
+        assert_eq!(notified.load(Ordering::Relaxed), 0);
+        assert_eq!(loader.tracked_requests(), 0);
+    }
+
+    /// More panics than the pool has threads: each would end one without the guard.
+    #[test]
+    fn a_sink_that_panics_ends_no_worker() {
+        let (fetcher, _release) = echo();
+        let loader = Loader::new(fetcher, 1, no_notify());
+        let bad = loader.handle(Arc::new(|_| panic!("test panic")));
+        for _ in 0..API_WORKERS + 2 {
+            bad.start(request("/bad"));
+        }
+        wait_for("nothing is unsent", || bad.unsent_requests() == 0);
+        let (sink, done) = channel_sink();
+        let good = loader.handle(sink);
+        let id = good.start(request("/good"));
+        let completion = done.recv_timeout(WAIT).unwrap();
+        assert_eq!(completion.id, id);
+        assert!(completion.result.is_ok());
+    }
+
+    /// Many threads make the first API request at the same time: each waits for the
+    /// threads of the pool, and none fails.
+    #[test]
+    fn the_first_requests_of_many_handles_wait_for_the_pool() {
+        let (fetcher, _release) = echo();
+        let start = std::sync::Barrier::new(16);
+        let loader = Loader::new(fetcher, 1, no_notify());
+        thread::scope(|scope| {
+            for _ in 0..16 {
+                let (sink, done) = channel_sink();
+                let (handle, start) = (loader.handle(sink), &start);
+                scope.spawn(move || {
+                    start.wait();
+                    handle.start(request("/x"));
+                    assert!(done.recv_timeout(WAIT).unwrap().result.is_ok());
+                });
+            }
+        });
+        assert_eq!(
+            loader.shared.api.started.load(Ordering::Relaxed),
+            API_WORKERS
+        );
+    }
+
+    /// A handle cancels its own requests only, the running ones too, and the page's
+    /// `cancel_all` (a navigation) leaves them.
+    #[test]
+    fn a_handle_cancels_its_own_requests() {
+        let (fetcher, release) = echo();
+        let loader = Loader::new(fetcher, 1, no_notify());
+        let (sink, done) = channel_sink();
+        let handle = loader.handle(sink);
+        let (other_sink, other_done) = channel_sink();
+        let other = loader.handle(other_sink);
+        let blocked: Vec<RequestId> = (0..API_WORKERS)
+            .map(|_| other.start(request("/block")))
+            .collect();
+        wait_for("all threads are busy", || {
+            blocked.iter().all(|&id| running(&loader, id))
+        });
+        let (first, second) = (handle.start(request("/1")), handle.start(request("/2")));
+        let page = loader.start_api(request("/page"));
+        // Not its own: nothing happens.
+        assert!(!handle.cancel(page) && !handle.cancel(blocked[0]));
+        assert!(!handle.cancel(first));
+        loader.cancel_client(handle.client() + 1000);
+        loader.cancel_all();
+        // A cancelled running request gives its place to a new thread, which takes the
+        // requests that wait.
+        assert!(other.cancel(blocked[0]));
+        let results: HashMap<_, _> = (0..2)
+            .map(|_| done.recv_timeout(WAIT).unwrap())
+            .map(|c| (c.id, c.result))
+            .collect();
+        assert!(matches!(results[&first], Err(NetError::Aborted)));
+        assert!(results[&second].is_ok());
+        wait_for("the page's request is dropped", || {
+            loader.unsent_requests() == 0
+        });
+        assert!(loader.try_recv().is_none());
+        // The drop of a handle cancels the rest: the pool has its threads again.
+        drop(other);
+        handle.start(request("/3"));
+        assert!(done.recv_timeout(WAIT).unwrap().result.is_ok());
+        for _ in 0..API_WORKERS {
+            release.send(()).unwrap();
+        }
+        for _ in 0..API_WORKERS {
+            assert!(other_done.recv_timeout(WAIT).is_ok());
+        }
+        wait_for("no entry is left", || loader.tracked_requests() == 0);
+    }
+
+    /// The loader goes first: its threads end although the handle is there, the request
+    /// that runs completes, those that wait fail, and so does a later one.
+    #[test]
+    fn a_handle_that_outlives_the_loader_keeps_no_thread() {
+        let (fetcher, release) = echo();
+        let loader = Loader::new(fetcher, 1, no_notify());
+        let (sink, done) = channel_sink();
+        let handle = loader.handle(sink);
+        let blocked: Vec<RequestId> = (0..API_WORKERS)
+            .map(|_| handle.start(request("/block")))
+            .collect();
+        wait_for("all threads are busy", || {
+            blocked.iter().all(|&id| running(&loader, id))
+        });
+        let waiting = handle.start(request("/waits"));
+        let shared = Arc::downgrade(&loader.shared);
+        drop(loader);
+        let after = handle.start(request("/after"));
+        let failed = done.recv_timeout(WAIT).unwrap();
+        assert_eq!(failed.id, after);
+        assert!(matches!(failed.result, Err(NetError::Aborted)));
+        for _ in 0..API_WORKERS {
+            release.send(()).unwrap();
+        }
+        for _ in 0..=API_WORKERS {
+            let completion = done.recv_timeout(WAIT).unwrap();
+            match completion.result {
+                Ok(_) => assert!(blocked.contains(&completion.id)),
+                Err(error) => {
+                    assert_eq!(completion.id, waiting);
+                    assert!(matches!(error, NetError::Aborted));
+                }
+            }
+        }
+        // Each thread of the pools holds the shared state: only the handle's is left.
+        wait_for("the threads end", || shared.strong_count() == 1);
+        assert_eq!(handle.unsent_requests(), 0);
+        drop(handle);
+        assert_eq!(shared.strong_count(), 0);
+        // A handle whose first request comes after the end starts no thread.
+        let (fetcher, _release) = echo();
+        let loader = Loader::new(fetcher, 1, no_notify());
+        let (sink, done) = channel_sink();
+        let handle = loader.handle(sink);
+        drop(loader);
+        handle.start(request("/x"));
+        assert!(done.try_recv().unwrap().result.is_err());
+        assert_eq!(handle.shared.api.started.load(Ordering::Relaxed), 0);
+    }
+
     #[test]
     fn zero_workers_means_one() {
         let (fetcher, _release) = echo();
@@ -1108,7 +1506,9 @@ mod tests {
         let (fetcher, _release) = echo();
         let loader = Loader::new(fetcher, 1, no_notify());
         let empty = Pool::new(PoolKind::Api);
-        let id = loader.enqueue(&empty, NO_CLIENT, request("/x"));
+        let id = loader
+            .shared
+            .enqueue(&empty, NO_CLIENT, Owner::Loader, request("/x"));
         let completion = loader.try_recv().expect("the failure is queued at once");
         assert_eq!(completion.id, id);
         assert!(matches!(completion.result, Err(NetError::Internal(_))));

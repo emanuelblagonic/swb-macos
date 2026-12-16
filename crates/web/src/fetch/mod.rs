@@ -44,7 +44,7 @@ use swb_js::{Gc, Object, Runtime, ThrowKind, Tracer, Value, VmResult};
 
 use crate::bindings::{self as b, Cx, Exception};
 use crate::generated::types::RequestInit;
-use crate::state::{engine_mut, state_mut};
+use crate::state::{engine_mut, state, state_mut};
 
 /// A call of `fetch()` in flight.
 #[derive(Debug)]
@@ -277,7 +277,7 @@ pub(crate) fn start_request(rt: &mut Runtime, request: swb_net::Request) -> VmRe
     if request.url.scheme() != "blob" {
         return Ok(engine_mut(rt)?.start_api_fetch(request));
     }
-    let entry = state_mut(rt)?.blob_urls.get(request.url.as_str());
+    let entry = state(rt)?.blob_urls.get(request.url.as_str());
     let local = match entry {
         Some((bytes, kind)) if request.method == swb_net::Method::Get => Local::Blob {
             url: request.url,

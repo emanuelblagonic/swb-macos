@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-16: M22 step 3.2, the state that threads share
+
+- Several threads can now use the port hub, the Blob URL store, the
+  budgets and the console buffer (ADR 0057 section 5). `PortMail`,
+  `ClockSeed`, `WorkerShared` and `LoaderHandle` are what the thread of a
+  worker gets. No such thread exists yet, and pages see no change.
+- Ports on their way from one runtime to another are in a set of the hub,
+  so that the sweep of another thread cannot take them. A record that is
+  dropped on its way closes its ports.
+- Tests with several threads post, transfer, close and sweep at the same
+  time; two runtimes on two threads talk through a port.
+- Learned: the flag that stops the loader does not wake a thread that
+  waits for a request. The loader takes the only sender away when it goes.
+- Next: step 3.3, the thread of a worker.
+
 ## 2026-12-16: M22 step 3.1, the worker global
 
 - The binding generator reads `[Exposed]`, `[SecureContext]` and

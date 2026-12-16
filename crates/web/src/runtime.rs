@@ -17,9 +17,8 @@
 //! runtime), or when its long tasks used the budget of the document
 //! ([`SCRIPT_BUDGET`]; ADR 0028 sections 7 and 16).
 
-use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use swb_dom::NodeId;
@@ -31,18 +30,26 @@ use crate::clock::{DocumentClock, PageClock};
 use crate::errors::Site;
 use crate::event_loop::Task;
 use crate::events::{DispatchTarget, TrustedEvent};
+use crate::file_api::{BlobUrlStore, HeldBlobs, UrlGlobal};
 use crate::generated as g;
 use crate::host::{EngineHost, FrameHost};
 use crate::html::popover::ToggleKind;
+use crate::message_port::{MessageBudget, PortMail, Ports, Post};
+use crate::page_budget::PageBudgets;
 use crate::state::{DocState, WebState, state_mut};
 use crate::worker_global::{WorkerOwner, WorkerScope};
 
+mod console;
 mod documents;
 mod evaluate;
 mod rendering;
+mod shared;
 
+pub(crate) use console::ConsoleBuffer;
+pub use console::ConsoleMessage;
 pub use evaluate::EVALUATION_TIMEOUT;
 use evaluate::SERIALIZER;
+pub use shared::{AgentShared, PageShared, WorkerShared};
 
 /// The time limit of a task (ADR 0028 section 16).
 pub const TASK_TIME_LIMIT: Duration = Duration::from_secs(5);
@@ -65,26 +72,6 @@ const MAX_TIMEOUTS: u32 = 3;
 /// `unhandledrejection` listener that rejects a new promise) keeps virtual
 /// time still, and a wait for page time never ends.
 const VIRTUAL_TASK_TIME: f64 = 0.01;
-
-/// The most console messages that the buffer keeps (the oldest go first).
-const MAX_CONSOLE_MESSAGES: usize = 1000;
-
-/// The longest text of a console message in the buffer, in bytes (longer
-/// texts are cut at a character boundary).
-const MAX_CONSOLE_TEXT: usize = 16 << 10;
-
-/// A line that a script wrote to the console, or an error report of the
-/// runtime (uncaught exceptions are `Error` lines).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConsoleMessage {
-    /// The method that wrote it.
-    pub level: ConsoleLevel,
-    /// The text.
-    pub text: String,
-    /// The number of the frame of the document that wrote it (0 for the top
-    /// level; [`crate::FrameHost`]).
-    pub frame: u32,
-}
 
 /// The result of [`ScriptRuntime::evaluate`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,54 +135,43 @@ impl DocumentKey {
     }
 }
 
-/// What the runtimes of one page share (ADR 0031 sections 6, 7 and 11): the console
-/// buffer, so that its messages keep their order across runtimes, the count of
-/// its lines for the log, the sequence counter of the tasks, the byte budgets
-/// of the frames' runtimes, which the heap limit does not count, and the message ports
-/// with what the page has to hand from one runtime to another.
-#[derive(Clone, Default)]
-pub struct AgentShared {
-    console: Rc<RefCell<VecDeque<ConsoleMessage>>>,
-    console_logged: Rc<Cell<usize>>,
-    task_counter: Rc<Cell<u64>>,
-    budgets: crate::page_budget::PageBudgets,
-    port_hub: Rc<crate::message_port::PortHub>,
+/// What a new runtime gets from its page.
+struct Surroundings {
+    shared: AgentShared,
+    /// How the mails of other runtimes reach it.
+    post: Post,
+    /// The Blob URLs of its agent.
+    blob_urls: BlobUrlStore,
+    /// The budgets that it shares with others; `None` for one with a count of its own.
+    budgets: Option<PageBudgets>,
 }
 
-impl AgentShared {
-    /// The console messages of all runtimes of the page (at most the last
-    /// 1,000).
-    pub fn console_messages(&self) -> Vec<ConsoleMessage> {
-        self.console.borrow().iter().cloned().collect()
+impl Surroundings {
+    /// For a runtime on the page's thread whose first document belongs to `frame`. The top
+    /// level's runtime keeps its own count of the bytes (ADR 0031 section 11).
+    fn of_page(shared: &AgentShared, frame: u32) -> Surroundings {
+        let budgets = (frame != TOP_FRAME).then(|| shared.page.frames.clone());
+        Surroundings {
+            shared: shared.clone(),
+            post: Post::Page(Rc::clone(&shared.mail)),
+            blob_urls: budgets.as_ref().map_or_else(BlobUrlStore::default, |b| {
+                BlobUrlStore::in_page(&b.blob_urls)
+            }),
+            budgets,
+        }
     }
 
-    /// True if a task left something for another runtime.
-    #[inline]
-    pub fn has_mail(&self) -> bool {
-        self.port_hub.has_mail()
-    }
-
-    /// What the tasks left for other runtimes, in the order of the calls. The page gives
-    /// each to its runtime ([`ScriptRuntime::receive_mail`]) or drops it.
-    pub fn take_mail(&self) -> VecDeque<crate::messaging::Mail> {
-        self.port_hub.take_mail()
-    }
-
-    /// Does what the runtimes that went and the messages that were dropped left to do:
-    /// disentangles and closes their ports.
-    pub fn settle_ports(&self) {
-        self.port_hub.reap();
-    }
-
-    /// The bytes of the waiting messages that the frames' runtimes sent (tests and
-    /// measurements).
-    pub fn frames_message_bytes(&self) -> u64 {
-        self.budgets.messages.get()
-    }
-
-    /// The live message ports of the page (tests and measurements).
-    pub fn live_message_ports(&self) -> usize {
-        self.port_hub.live()
+    /// For a worker on a thread of its own. Its tasks have a counter of their own.
+    fn of_worker(shared: WorkerShared) -> Surroundings {
+        Surroundings {
+            post: Post::Thread(shared.mailbox),
+            blob_urls: shared.blob_urls,
+            budgets: Some(shared.page.workers.clone()),
+            shared: AgentShared {
+                page: shared.page,
+                ..AgentShared::default()
+            },
+        }
     }
 }
 
@@ -205,6 +181,8 @@ pub struct ScriptRuntime {
     pub(crate) rt: Runtime,
     /// What this runtime shares with the other runtimes of its page.
     shared: AgentShared,
+    /// The message ports of the runtime (shared with the binding state).
+    ports: Rc<Ports>,
     /// The page clock (shared with the binding state).
     clock: PageClock,
     /// The time limit of a task.
@@ -262,7 +240,8 @@ impl ScriptRuntime {
         clock: PageClock,
     ) -> Result<ScriptRuntime, ScriptError> {
         let global = FirstGlobal::Window { frame: TOP_FRAME };
-        ScriptRuntime::build(config, clock, global, &AgentShared::default())
+        let around = Surroundings::of_page(&AgentShared::default(), TOP_FRAME);
+        ScriptRuntime::build(config, clock, global, around)
     }
 
     /// The runtime of another origin of a page: its first document belongs to
@@ -276,7 +255,8 @@ impl ScriptRuntime {
     ) -> Result<ScriptRuntime, ScriptError> {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
-        ScriptRuntime::build(config, clock, FirstGlobal::Window { frame }, shared)
+        let around = Surroundings::of_page(shared, frame);
+        ScriptRuntime::build(config, clock, FirstGlobal::Window { frame }, around)
     }
 
     /// The runtime of a dedicated worker named `name` (ADR 0057 section 3):
@@ -284,11 +264,32 @@ impl ScriptRuntime {
     /// and its document, which the owner lends
     /// ([`ScriptRuntime::lend`]), has the URL of the script and no nodes.
     /// What the worker posts and the errors that it does not handle go to
-    /// `owner`.
+    /// `owner`. It shares nothing with a page.
     pub fn for_worker(
         clock: PageClock,
         name: &str,
         owner: Box<dyn WorkerOwner>,
+    ) -> Result<ScriptRuntime, ScriptError> {
+        let around = Surroundings::of_page(&AgentShared::default(), TOP_FRAME);
+        ScriptRuntime::build_worker(clock, name, owner, around)
+    }
+
+    /// [`ScriptRuntime::for_worker`] for a worker of a page, with what it shares with the
+    /// page. Called on the thread of the worker, with a clock from a [`crate::ClockSeed`].
+    pub fn for_worker_of_page(
+        clock: PageClock,
+        name: &str,
+        owner: Box<dyn WorkerOwner>,
+        shared: WorkerShared,
+    ) -> Result<ScriptRuntime, ScriptError> {
+        ScriptRuntime::build_worker(clock, name, owner, Surroundings::of_worker(shared))
+    }
+
+    fn build_worker(
+        clock: PageClock,
+        name: &str,
+        owner: Box<dyn WorkerOwner>,
+        around: Surroundings,
     ) -> Result<ScriptRuntime, ScriptError> {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
@@ -296,14 +297,14 @@ impl ScriptRuntime {
             name,
             scope: WorkerScope::new(owner),
         };
-        ScriptRuntime::build(config, clock, global, &AgentShared::default())
+        ScriptRuntime::build(config, clock, global, around)
     }
 
     fn build(
         config: RuntimeConfig,
         clock: PageClock,
         global: FirstGlobal<'_>,
-        shared: &AgentShared,
+        around: Surroundings,
     ) -> Result<ScriptRuntime, ScriptError> {
         let frame = match &global {
             FirstGlobal::Window { frame } => *frame,
@@ -346,33 +347,38 @@ impl ScriptRuntime {
             .pinned
             .push(serializer);
         let state = state_mut(&mut rt).map_err(|e| internal(&e))?;
-        state.console = Rc::clone(&shared.console);
-        state.console_logged = Rc::clone(&shared.console_logged);
+        let Surroundings {
+            shared,
+            post,
+            blob_urls,
+            budgets,
+        } = around;
+        state.console = Arc::clone(&shared.page.console);
         state
             .event_loop
             .tasks
             .set_counter(Rc::clone(&shared.task_counter));
-        state.ports = Rc::new(crate::message_port::Ports::new(Rc::clone(&shared.port_hub)));
-        // The top level's runtime keeps its own count of these bytes (ADR 0031
-        // section 11).
-        if frame != TOP_FRAME {
-            state.blob_urls.join_page(&shared.budgets.blob_urls);
-            state.held_blobs.join_page(&shared.budgets.held_blobs);
-            state.ports.join_page(&shared.budgets.messages);
-            state.mutation.join_page(&shared.budgets.mutation_records);
+        state.blob_urls = blob_urls;
+        let mut messages = MessageBudget::default();
+        if let Some(budgets) = &budgets {
+            messages = MessageBudget::in_page(&budgets.messages);
+            state.held_blobs = HeldBlobs::in_page(&budgets.held_blobs);
+            state.mutation.join_page(&budgets.mutation_records);
         }
+        let hub = Arc::clone(&shared.page.port_hub);
+        let ports = Rc::new(Ports::new(hub, messages, post));
+        state.ports = Rc::clone(&ports);
         state.console_frame.set(frame);
-        let shared = shared.clone();
-        let sink = Rc::clone(&state.console);
-        let logged = Rc::clone(&state.console_logged);
+        let console = Arc::clone(&state.console);
         let frame = Rc::clone(&state.console_frame);
         rt.set_console(Box::new(move |level, line| {
-            log_console(&logged, level, line);
-            push_message(&sink, frame.get(), level, line);
+            console.log_console(level, line);
+            console.push(frame.get(), level, line);
         }));
         Ok(ScriptRuntime {
             rt,
             shared,
+            ports,
             clock,
             time_limit: TASK_TIME_LIMIT,
             timeouts: 0,
@@ -403,6 +409,22 @@ impl ScriptRuntime {
     /// What this runtime shares with the other runtimes of its page.
     pub fn shared(&self) -> AgentShared {
         self.shared.clone()
+    }
+
+    /// The Blob URLs of the agent, for a worker that one of its documents makes
+    /// ([`WorkerShared`]).
+    pub fn blob_urls(&self) -> BlobUrlStore {
+        crate::state::state(&self.rt)
+            .map_or_else(|_| BlobUrlStore::default(), |s| s.blob_urls.clone())
+    }
+
+    /// The global object of the document `key` ends: its Blob URLs go. For the end of a
+    /// worker; the page keeps the URLs of its documents as long as the runtime.
+    pub fn remove_blob_urls_of(&self, key: DocumentKey) {
+        self.blob_urls().remove_global(UrlGlobal {
+            runtime: self.ports.tag(),
+            document: key.raw(),
+        });
     }
 
     /// The real time of the long tasks of the runtime so far.
@@ -718,7 +740,7 @@ impl ScriptRuntime {
                 state_mut(&mut self.rt).is_ok_and(|s| std::mem::take(&mut s.frame_load_due));
             // A message for another runtime has an earlier number than the next task of
             // this one: the page hands it over first.
-            if self.shared.has_mail()
+            if self.ports.page_has_mail()
                 || started.elapsed() >= budget
                 || frame_load
                 || (!load_due && self.load_event_due())
@@ -729,9 +751,9 @@ impl ScriptRuntime {
         ran
     }
 
-    /// The tag of this runtime in [`crate::Mail`].
+    /// The tag of this runtime in [`crate::Mail`] and [`PortMail`].
     pub fn mail_tag(&self) -> u32 {
-        crate::state::state(&self.rt).map_or(u32::MAX, |s| s.ports.tag())
+        self.ports.tag()
     }
 
     /// The page hands `mail` to this runtime, between tasks: for the document `document`
@@ -744,6 +766,17 @@ impl ScriptRuntime {
         let document = document.map(DocumentKey::raw);
         if let Err(error) = crate::messaging::receive(&mut self.rt, document, mail) {
             log::warn!("cannot queue a message of another runtime: {error:?}");
+        }
+    }
+
+    /// The loop of this runtime hands it a mail of another thread, between tasks. A stopped
+    /// runtime, and a worker that closes, run no task, so the mail goes.
+    pub fn receive_port_mail(&mut self, mail: PortMail) {
+        if self.ended() {
+            return;
+        }
+        if let Err(error) = crate::message_port::receive_mail_of_thread(&mut self.rt, mail) {
+            log::warn!("cannot queue a message of another thread: {error:?}");
         }
     }
 
@@ -928,19 +961,19 @@ impl ScriptRuntime {
     /// The number of live message ports of this runtime: those that were
     /// made and not closed or collected (for tests and measurements).
     pub fn live_message_ports(&self) -> usize {
-        crate::state::state(&self.rt).map_or(0, |s| s.ports.live())
+        self.ports.live()
     }
 
     /// The number of messages that this runtime sent and that wait in the queues of the
     /// ports and of `window.postMessage()` (for tests and measurements).
     pub fn waiting_messages(&self) -> usize {
-        crate::state::state(&self.rt).map_or(0, |s| s.ports.waiting())
+        self.ports.waiting()
     }
 
     /// The bytes of the messages that this runtime sent and that wait (for tests and
     /// measurements).
     pub fn waiting_message_bytes(&self) -> u64 {
-        crate::state::state(&self.rt).map_or(0, |s| s.ports.waiting_bytes())
+        self.ports.waiting_bytes()
     }
 
     /// Runs a full collection (for tests).
@@ -963,7 +996,7 @@ impl ScriptRuntime {
         if self.ended() {
             return Err(STOPPED);
         }
-        self.shared.port_hub.next_task();
+        self.ports.start_task();
         if let Ok(host) = crate::state::engine_mut(&mut self.rt) {
             host.begin_task();
         }
@@ -1197,17 +1230,12 @@ pub(crate) fn report_line(rt: &Runtime, name: &str, text: &str) {
         log::warn!(target: "console", "{name}: {text}");
         return;
     };
-    log_line(
-        &state.console_logged,
-        log::Level::Warn,
-        &format!("{name}: {text}"),
-    );
-    push_message(
-        &state.console,
-        state.console_frame.get(),
-        ConsoleLevel::Error,
-        text,
-    );
+    state
+        .console
+        .log_line(log::Level::Warn, &format!("{name}: {text}"));
+    state
+        .console
+        .push(state.console_frame.get(), ConsoleLevel::Error, text);
 }
 
 /// The text of a script error, `Name: message`. The engine reads the
@@ -1310,64 +1338,4 @@ fn internal(error: &VmError) -> ScriptError {
     ScriptError::Internal(swb_js::InternalError::Invariant(
         "a call of the host into the runtime failed",
     ))
-}
-
-/// Writes a console line to the log (target `console`).
-fn log_console(logged: &Cell<usize>, level: ConsoleLevel, line: &str) {
-    let level = match level {
-        ConsoleLevel::Debug => log::Level::Debug,
-        ConsoleLevel::Log | ConsoleLevel::Info => log::Level::Info,
-        ConsoleLevel::Warn => log::Level::Warn,
-        ConsoleLevel::Error => log::Level::Error,
-    };
-    log_line(logged, level, line);
-}
-
-/// The most console lines and error reports of a document that the log
-/// gets at their own level; the next ones go to the debug level, so that a
-/// loop of `console.error` does not flood standard error.
-const MAX_LOGGED_LINES: usize = 1000;
-
-/// Writes a line to the log at `level`, or at the debug level after the
-/// first [`MAX_LOGGED_LINES`] lines of the document (counted in `logged`).
-fn log_line(logged: &Cell<usize>, level: log::Level, line: &str) {
-    let count = logged.get();
-    logged.set(count.saturating_add(1));
-    if count < MAX_LOGGED_LINES {
-        log::log!(target: "console", level, "{line}");
-        return;
-    }
-    if count == MAX_LOGGED_LINES {
-        log::warn!(
-            target: "console",
-            "the document wrote {MAX_LOGGED_LINES} console lines; the next ones go to the debug log"
-        );
-    }
-    log::debug!(target: "console", "{line}");
-}
-
-/// Adds a message to the buffer, within its limits.
-fn push_message(
-    buffer: &RefCell<VecDeque<ConsoleMessage>>,
-    frame: u32,
-    level: ConsoleLevel,
-    line: &str,
-) {
-    let mut text = line;
-    if text.len() > MAX_CONSOLE_TEXT {
-        let mut end = MAX_CONSOLE_TEXT;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text = &text[..end];
-    }
-    let mut buffer = buffer.borrow_mut();
-    if buffer.len() >= MAX_CONSOLE_MESSAGES {
-        buffer.pop_front();
-    }
-    buffer.push_back(ConsoleMessage {
-        level,
-        text: text.to_owned(),
-        frame,
-    });
 }

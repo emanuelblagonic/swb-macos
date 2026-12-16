@@ -253,7 +253,7 @@ fn forget_removed_buffers(rt: &mut Runtime, source: MseId) -> VmResult<()> {
 /// Lets the collector free the source wrapper `id` when it is closed and
 /// has no object URL.
 fn unpin_source(rt: &mut Runtime, id: MseId) -> VmResult<()> {
-    if state_mut(rt)?.blob_urls.has_source(id) {
+    if crate::state::state(rt)?.blob_urls.has_source(id) {
         return Ok(());
     }
     if engine_mut(rt)?.media_source_info(id).state == SourceState::Closed {
@@ -269,7 +269,10 @@ pub(crate) fn create_object_url(cx: &mut Cx<'_>, source: Platform) -> b::Result<
     reap(cx.rt)?;
     let id = source_id(cx.rt, source)?;
     let url = crate::file_api::new_blob_url(cx)?;
-    if !state_mut(cx.rt)?.blob_urls.add_source(url.clone(), id) {
+    if !crate::state::state(cx.rt)?
+        .blob_urls
+        .add_source(url.clone(), id)
+    {
         log::warn!("a document has too many Blob URLs");
         return Err(Exception::dom(
             "QuotaExceededError",

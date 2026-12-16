@@ -133,7 +133,9 @@ impl Page {
             started.elapsed(),
             runtime.heap_size()
         );
-        self.agents.shared = Some(runtime.shared());
+        let shared = runtime.shared();
+        shared.set_page_waker(self.loader.waker());
+        self.agents.shared = Some(shared);
         self.agents.top = self.agents.new_id();
         self.script = Some(runtime);
     }
@@ -954,6 +956,10 @@ impl Page {
     /// Runs the tasks that are due now (at most [`PUMP_BUDGET`]). Returns
     /// how many ran.
     pub(super) fn run_due_tasks(&mut self) -> usize {
+        if !self.lent {
+            // What other threads left since the last turn; they woke the loop.
+            self.hand_over_mail();
+        }
         if !self.agents.others.is_empty() {
             return self.run_due_tasks_across_agents();
         }
@@ -1088,6 +1094,7 @@ impl Page {
             || self.has_media_held()
             || self.media_pending()
             || self.has_late()
+            || self.has_mail()
         {
             return false;
         }

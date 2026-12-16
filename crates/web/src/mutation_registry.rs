@@ -26,6 +26,7 @@
 //! limit of the task, because native work does not tick the countdown of
 //! the VM.
 
+use crate::page_budget::{ByteCount, ByteShare};
 use crate::state::Place;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -152,7 +153,7 @@ pub(crate) struct Registry {
     /// that "notify mutation observers" visits, in creation order.
     notify: BTreeSet<u32>,
     waiting: usize,
-    waiting_bytes: crate::page_budget::ByteShare,
+    waiting_bytes: ByteShare,
     /// The transient registered observers that exist.
     transients: usize,
     /// True when the runtime stopped or went: a document's sink outlives it, and no
@@ -252,9 +253,10 @@ impl Registry {
         Rc::clone(&self.request)
     }
 
-    /// Counts the bytes of the waiting records in the budget of the page's frames.
-    pub(crate) fn join_page(&mut self, page: &Rc<Cell<u64>>) {
-        self.waiting_bytes.join(page);
+    /// The bytes of the waiting records count in `page`, the count of a group of runtimes.
+    /// For a registry without records.
+    pub(crate) fn join_page(&mut self, page: &ByteCount) {
+        self.waiting_bytes = ByteShare::new(page);
     }
 
     /// No script can read records any more: those that wait go, and no more come.
@@ -265,7 +267,7 @@ impl Registry {
         }
         self.notify.clear();
         self.waiting = 0;
-        self.waiting_bytes.remove(self.waiting_bytes.mine());
+        self.waiting_bytes.clear();
     }
 
     /// The `observe()` algorithm of DOM §4.3.2, after the checks of its
@@ -638,27 +640,28 @@ impl Registry {
             } else {
                 full_cost - old_bytes
             };
-            if !self.has_room(cost) {
+            if !self.take_room(cost) {
                 continue;
             }
             let mut record = proto.clone();
             if !old {
                 record.old_value = None;
             }
-            self.push(observer, record);
+            self.push(observer, record, cost);
         }
     }
 
-    /// True if a record of `cost` fits in the limits; else warns once.
-    fn has_room(&mut self, cost: usize) -> bool {
+    /// Takes room for a record of `cost` in the limits; else warns once.
+    fn take_room(&mut self, cost: usize) -> bool {
         if self.closed {
             return false;
         }
         if self.waiting < MAX_RECORDS
             && self
                 .waiting_bytes
-                .fits(cost as u64, MAX_RECORD_BYTES as u64)
+                .try_add(cost as u64, MAX_RECORD_BYTES as u64)
         {
+            self.waiting += 1;
             return true;
         }
         if !self.warned {
@@ -671,18 +674,15 @@ impl Registry {
         false
     }
 
-    /// Appends a record to the queue of an observer, if the limits allow.
-    fn push(&mut self, observer: u32, record: Record) {
-        let cost = record.cost();
-        if !self.has_room(cost) {
-            return;
-        }
+    /// Appends a record to the queue of an observer. Its `cost` has its room
+    /// ([`Registry::take_room`]).
+    fn push(&mut self, observer: u32, record: Record, cost: usize) {
         let Some(entry) = self.entries.get_mut(&observer) else {
+            self.waiting -= 1;
+            self.waiting_bytes.remove(cost as u64);
             return;
         };
         entry.records.push(record);
-        self.waiting += 1;
-        self.waiting_bytes.add(cost as u64);
         self.notify.insert(observer);
         self.microtask_wanted = true;
         self.request.set(true);
@@ -784,6 +784,8 @@ fn namespace_of(name: &QualName) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering::Relaxed;
+
     use super::*;
 
     fn options(child_list: bool, subtree: bool) -> Options {
@@ -937,7 +939,7 @@ mod tests {
     /// went must not stay in the budget of the page's frames.
     #[test]
     fn a_closed_registry_gives_its_bytes_back_and_takes_no_more() {
-        let page = Rc::new(Cell::new(0));
+        let page = ByteCount::default();
         let mut registry = Registry::default();
         registry.join_page(&page);
         let doc = Document::new();
@@ -955,12 +957,12 @@ mod tests {
         };
         registry.change(0, &doc, &change);
         assert_eq!(registry.waiting(), 1);
-        assert!(page.get() > 0);
+        assert!(page.load(Relaxed) > 0);
         registry.close();
-        assert_eq!((registry.waiting(), page.get()), (0, 0));
+        assert_eq!((registry.waiting(), page.load(Relaxed)), (0, 0));
         assert_eq!(registry.take_notify_set(), Vec::<u32>::new());
         registry.change(0, &doc, &change);
-        assert_eq!((registry.waiting(), page.get()), (0, 0));
+        assert_eq!((registry.waiting(), page.load(Relaxed)), (0, 0));
     }
 
     #[test]

@@ -81,8 +81,8 @@ impl MutationState {
         }
     }
 
-    /// Counts the bytes of the waiting records in the budget of the page's frames.
-    pub(crate) fn join_page(&self, page: &Rc<Cell<u64>>) {
+    /// The bytes of the waiting records count in `page` ([`Registry::join_page`]).
+    pub(crate) fn join_page(&self, page: &crate::page_budget::ByteCount) {
         self.registry.borrow_mut().join_page(page);
     }
 

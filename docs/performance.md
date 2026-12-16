@@ -3307,6 +3307,25 @@ of 100,000 ports in queues 136 MiB, a message of 200 MiB in a loop 675 MiB, a fl
 that navigates in a loop 253 MiB, of a frame that is removed 95 MiB, messages to a top level
 near the room for messages 317 MiB, a runtime at the heap limit with waiting messages 359 MiB.
 
+### The port hub behind a lock (M22 step 3.2)
+
+ADR 0057 section 5: the hub, its counters and the budgets are shared by threads. Release, base
+fee087c4, on a page with one runtime. Instructions with callgrind, the method above in virtual
+time (`--js --virtual-time --settle-ms 5000`), two runs. Instructions do not show the cost of
+atomic operations, so also the time of 400,000 messages in real time (a page that plays them
+through one channel and logs the difference of `Date.now()`), five alternating runs.
+
+| | Base | New |
+|---|---|---|
+| Instructions per message | 15,497 and 15,470 | 15,481 and 15,413 (−0.2 %) |
+| 400,000 messages, median | 499 ms | 513 ms (+2.8 %) |
+
+The limit was 5 %. A first version had +4.7 %: each message then took its two counts with one
+atomic operation each, and each delivery counted a share of the hub. Now the number and the
+bytes of the messages that wait are one atomic number, and only a record with ports holds the
+hub. A new page runtime costs the same as before (0.74 ms, 714 KiB), and so does a worker's
+(0.57 ms, 568 KiB).
+
 ### Storage keys and `storage` events (M9 feature 14b)
 
 ADR 0031 "Done (feature 14b)". Release, callgrind, base 2776872, on the final code.

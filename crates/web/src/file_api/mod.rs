@@ -28,8 +28,8 @@
 //!
 //! # Blob URLs
 //!
-//! `URL.createObjectURL` stores the bytes and the type in the binding state
-//! ([`BlobUrls`], at most [`MAX_BLOB_URLS`] URLs and [`MAX_BLOB_URL_BYTES`]
+//! `URL.createObjectURL` stores the bytes and the type in the store of the agent
+//! ([`BlobUrlStore`], which the agent's workers share; at most [`MAX_BLOB_URLS`] URLs and [`MAX_BLOB_URL_BYTES`]
 //! bytes that the entries keep alive); `revokeObjectURL` removes the entry. The store lives as
 //! long as the document. `fetch()` and `XMLHttpRequest` load a `blob:` URL
 //! of the document's origin from the store (`fetch/mod.rs`); `img` elements
@@ -50,24 +50,26 @@
 
 mod form_data;
 mod reader;
+mod urls;
 
-use std::cell::Cell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Slots, Tracer, Value};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{BlobPropertyBag, EndingType, FilePropertyBag};
-use crate::page_budget::ByteShare;
-use crate::state::{WebState, state_mut};
+use crate::page_budget::{ByteCount, ByteShare};
+use crate::state::{WebState, state};
 
 pub(crate) use form_data::{
     is_form_data, multipart_body, new_form_data, parse_multipart, submission_entries,
     urlencoded_entries,
 };
 pub(crate) use reader::{ReaderState, reader_task};
+pub use urls::BlobUrlStore;
+pub(crate) use urls::UrlGlobal;
 
 /// The longest blob: a larger one throws a `RangeError`.
 pub(crate) const MAX_BLOB_BYTES: u64 = 64 << 20;
@@ -80,7 +82,7 @@ const MAX_PIECES: usize = 1024;
 /// uses and these are longer than this.
 const SLICE_COPY_MIN: u64 = 64 << 10;
 
-/// The most Blob URLs of a runtime.
+/// The most Blob URLs of an agent.
 pub(crate) const MAX_BLOB_URLS: usize = 16_384;
 
 /// The most bytes that Blob URLs keep alive (the sizes of the vectors,
@@ -91,7 +93,8 @@ pub(crate) const MAX_BLOB_URL_BYTES: u64 = 256 << 20;
 /// A slice of a shared byte vector.
 #[derive(Clone, Debug)]
 struct Piece {
-    data: Rc<Vec<u8>>,
+    /// Shared, also by the threads of workers.
+    data: Arc<Vec<u8>>,
     start: usize,
     end: usize,
 }
@@ -121,7 +124,7 @@ impl BlobBytes {
         }
         BlobBytes {
             pieces: vec![Piece {
-                data: Rc::new(bytes),
+                data: Arc::new(bytes),
                 start: 0,
                 end: len,
             }],
@@ -151,7 +154,7 @@ impl BlobBytes {
         let mut vectors: Vec<(usize, u64)> = self
             .pieces
             .iter()
-            .map(|p| (Rc::as_ptr(&p.data) as usize, p.data.len() as u64))
+            .map(|p| (Arc::as_ptr(&p.data) as usize, p.data.len() as u64))
             .collect();
         vectors.sort_unstable_by_key(|v| v.0);
         vectors.dedup_by_key(|v| v.0);
@@ -180,7 +183,7 @@ impl BlobBytes {
         }
         for piece in &other.pieces {
             match self.pieces.last_mut() {
-                Some(last) if Rc::ptr_eq(&last.data, &piece.data) && last.end == piece.start => {
+                Some(last) if Arc::ptr_eq(&last.data, &piece.data) && last.end == piece.start => {
                     last.end = piece.end;
                 }
                 _ => self.pieces.push(piece.clone()),
@@ -545,62 +548,6 @@ impl g::file::FileImpl for WebState {
 
 // ----- Blob URLs -----
 
-/// A Blob URL's entry: the bytes and the type.
-#[derive(Debug)]
-struct BlobUrlEntry {
-    bytes: BlobBytes,
-    kind: String,
-    /// The bytes that the entry keeps alive ([`BlobBytes::backing_len`]),
-    /// counted against [`MAX_BLOB_URL_BYTES`].
-    charge: u64,
-}
-
-/// The Blob URL store of a runtime.
-#[derive(Debug, Default)]
-pub(crate) struct BlobUrls {
-    entries: HashMap<String, BlobUrlEntry>,
-    /// The URLs of `MediaSource` objects (Media Source Extensions,
-    /// `media_source.rs`): the id of the source. A request of one is a
-    /// network error.
-    sources: HashMap<String, u64>,
-    bytes: ByteShare,
-}
-
-impl BlobUrls {
-    /// Counts in the budget of the page's frames.
-    pub(crate) fn join_page(&mut self, page: &Rc<Cell<u64>>) {
-        self.bytes.join(page);
-    }
-
-    /// Adds the URL `url` of the `MediaSource` `id`; false when the store
-    /// is full.
-    pub(crate) fn add_source(&mut self, url: String, id: u64) -> bool {
-        if self.entries.len() + self.sources.len() >= MAX_BLOB_URLS {
-            return false;
-        }
-        self.sources.insert(url, id);
-        true
-    }
-
-    /// Removes the URL `url` if it is a `MediaSource`'s: its id.
-    pub(crate) fn remove_source(&mut self, url: &str) -> Option<u64> {
-        self.sources.remove(url.split('#').next().unwrap_or(url))
-    }
-
-    /// True if a URL of the `MediaSource` `id` is in the store.
-    pub(crate) fn has_source(&self, id: u64) -> bool {
-        self.sources.values().any(|&s| s == id)
-    }
-
-    /// The bytes and the type of the entry for `url`.
-    pub(crate) fn get(&self, url: &str) -> Option<(BlobBytes, String)> {
-        let url = url.split('#').next().unwrap_or(url);
-        self.entries
-            .get(url)
-            .map(|e| (e.bytes.clone(), e.kind.clone()))
-    }
-}
-
 /// The origin part of a Blob URL for the document at `document_url`.
 fn blob_origin(document_url: &str) -> String {
     match swb_net::Url::parse(document_url) {
@@ -614,41 +561,33 @@ pub(crate) fn create_object_url(cx: &mut Cx<'_>, obj: Platform) -> b::Result<Str
     {
         let blob = blob_platform(cx.rt, obj)?;
         let (bytes, kind) = (blob.bytes.clone(), blob.kind.clone());
-        let charge = bytes.backing_len();
         let document_url = crate::scripts::document_url(cx.rt);
         let uuid = crate::crypto::random_uuid()?;
         let url = format!("blob:{}/{uuid}", blob_origin(&document_url));
-        let urls = &mut state_mut(cx.rt)?.blob_urls;
-        if urls.entries.len() + urls.sources.len() >= MAX_BLOB_URLS
-            || !urls.bytes.fits(charge, MAX_BLOB_URL_BYTES)
-        {
+        let state = state(cx.rt)?;
+        let global = UrlGlobal {
+            runtime: state.ports.tag(),
+            document: state.doc.key,
+        };
+        if !state.blob_urls.add(url.clone(), bytes, kind, global) {
             log::warn!("a document has too many Blob URLs");
             return Err(Exception::dom(
                 "QuotaExceededError",
                 "Too many Blob URLs are in use.",
             ));
         }
-        urls.bytes.add(charge);
-        urls.entries.insert(
-            url.clone(),
-            BlobUrlEntry {
-                bytes,
-                kind,
-                charge,
-            },
-        );
         Ok(url)
     }
 }
 
 /// `URL.revokeObjectURL(url)`.
 pub(crate) fn revoke_object_url(cx: &mut Cx<'_>, url: &str) -> b::Result<()> {
-    let urls = &mut state_mut(cx.rt)?.blob_urls;
-    let key = url.split('#').next().unwrap_or(url);
-    if let Some(entry) = urls.entries.remove(key) {
-        urls.bytes.remove(entry.charge);
-    }
-    if let Some(id) = urls.remove_source(key) {
+    let urls = state(cx.rt)?.blob_urls.clone();
+    urls.revoke(url);
+    if !crate::worker_global::is_worker(cx.rt)
+        && let Some(id) = urls.remove_source(url)
+    {
+        let key = url.split('#').next().unwrap_or(url);
         crate::media_source::url_revoked(cx, id, key)?;
     }
     Ok(())
@@ -685,9 +624,12 @@ pub(crate) struct HeldBlobs {
 }
 
 impl HeldBlobs {
-    /// Counts in the budget of the page's frames.
-    pub(crate) fn join_page(&mut self, page: &Rc<Cell<u64>>) {
-        self.bytes.join(page);
+    /// No held blob yet; the bytes count in `page`, the count of a group of runtimes.
+    pub(crate) fn in_page(page: &ByteCount) -> HeldBlobs {
+        HeldBlobs {
+            bytes: ByteShare::new(page),
+            ..HeldBlobs::default()
+        }
     }
 
     /// Takes a hold on the vectors of `blob`. False, with one warning per
@@ -699,7 +641,7 @@ impl HeldBlobs {
             .filter(|(address, _)| !self.vectors.contains_key(address))
             .map(|(_, len)| *len)
             .sum();
-        if !self.bytes.fits(added, MAX_HELD_BYTES) {
+        if !self.bytes.try_add(added, MAX_HELD_BYTES) {
             if !self.warned {
                 self.warned = true;
                 log::warn!(
@@ -711,7 +653,6 @@ impl HeldBlobs {
         for (address, len) in vectors {
             self.vectors.entry(address).or_insert((0, len)).0 += 1;
         }
-        self.bytes.add(added);
         true
     }
 
@@ -746,7 +687,7 @@ mod tests {
         assert_eq!(text(&middle), "bcde");
         assert_eq!(text(&middle.slice(1, 3)), "cd");
         assert_eq!(middle.len(), 4);
-        assert!(Rc::ptr_eq(&blob.pieces[0].data, &middle.pieces[0].data));
+        assert!(Arc::ptr_eq(&blob.pieces[0].data, &middle.pieces[0].data));
     }
 
     #[test]
@@ -807,10 +748,10 @@ mod tests {
         let tiny = blob.slice(0, 1);
         assert_eq!(tiny.len(), 1);
         assert_eq!(tiny.backing_len(), 1);
-        assert!(!Rc::ptr_eq(&blob.pieces[0].data, &tiny.pieces[0].data));
+        assert!(!Arc::ptr_eq(&blob.pieces[0].data, &tiny.pieces[0].data));
         // More than half of the vector: shared, and charged for the vector.
         let big = blob.slice(0, 700_000);
-        assert!(Rc::ptr_eq(&blob.pieces[0].data, &big.pieces[0].data));
+        assert!(Arc::ptr_eq(&blob.pieces[0].data, &big.pieces[0].data));
         assert_eq!(big.backing_len(), 1 << 20);
         // A small vector is shared whatever the slice.
         let small = BlobBytes::from_vec(vec![1u8; 100]);

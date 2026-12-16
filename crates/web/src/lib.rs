@@ -173,8 +173,9 @@ mod worker_global;
 mod workers;
 mod xhr;
 
-pub use clock::{ClockMode, PageClock};
+pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
+pub use file_api::BlobUrlStore;
 pub use host::{
     AnimationCommand, AnimationInfo, ControlSnapshot, ControlValidity, ControlWrite, CueCause,
     CueClock, DomRect, EndOfStreamKind, EngineHost, EventOrigins, FontFaceInfo, FontFaceStatus,
@@ -187,10 +188,12 @@ pub use host::{
     SourceCommand, SourceInfo, SourceState, SvgTimelineCommand, Viewport,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
+pub use message_port::{PortMail, PortMailbox};
 pub use messaging::{Mail, MailTarget};
 pub use runtime::{
     AgentShared, ConsoleMessage, DocumentKey, EVALUATION_TIMEOUT, Evaluation, EvaluationId,
-    EvaluationStart, HEAP_LIMIT, JsonForm, SCRIPT_BUDGET, ScriptRuntime, TASK_TIME_LIMIT,
+    EvaluationStart, HEAP_LIMIT, JsonForm, PageShared, SCRIPT_BUDGET, ScriptRuntime,
+    TASK_TIME_LIMIT, WorkerShared,
 };
 pub use scripts::{FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type};
 pub use storage::{

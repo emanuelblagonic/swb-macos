@@ -165,7 +165,7 @@ see. If a worker native needs a distinction, it asks the realm's traits.
 | Bytes of a Blob | `Rc<Vec<u8>>` | `Arc<Vec<u8>>` |
 | Console buffer | `Rc<RefCell<..>>` | behind a `Mutex`, still the last 1,000 lines |
 | Page clock | `Rc<ClockState>` | stays per thread; a `ClockSeed` (mode, start, time zone) makes a clock with the same page time on another thread |
-| Loader | owned by the page, one channel of completions | `Loader::handle(sink)` gives a `LoaderHandle` that is `Send`: the same pools, cookie jar and fetcher, its own destination for completions. A handle that outlives the loader does not keep the pool's threads: they also test the `shutdown` flag |
+| Loader | owned by the page, one channel of completions | `Loader::handle(sink)` gives a `LoaderHandle` that is `Send`: the same pools, cookie jar and fetcher, its own destination for completions. A handle that outlives the loader does not keep the pool's threads: the loader takes away the only sender of their queue when it goes (step 3.2: a thread that waits for a request does not see a flag). Requests of handles have ids from 2^61 and are in none of the counts that the page reads |
 
 Rules for the locks:
 
@@ -195,6 +195,17 @@ it whenever it has neither a home nor a place in a queue:
   the locked step that takes its message out of a queue for delivery;
 - it leaves in the locked step that puts its message into a queue, that
   gives it a home (adoption), or that closes it.
+
+Notes from step 3.2:
+
+- A record that is in no queue belongs to an `OwnedRecord`. Its drop
+  closes the ports that no realm adopted.
+- Until step 3.3 the stand-in of the workers leaves the ports of its
+  messages to the sweep (`abandon_ports`): a page could see that they
+  close at once.
+- A mail from another thread is due at the later of the sender's time and
+  the receiver's now. With the sender's time alone, the late mail of a
+  slow thread would run before an earlier arrival.
 
 **Task numbers.** The hub compares the task in which a port closed with
 the running task. The counter becomes atomic; each runtime keeps the

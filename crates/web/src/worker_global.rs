@@ -161,6 +161,7 @@ pub(crate) fn is_closing(rt: &Runtime) -> bool {
 fn post_message(cx: &mut Cx<'_>, message: Value, transfer: &[Gc<Object>]) -> b::Result<()> {
     let record = crate::structured::serialize_for_transfer(cx.rt, message, transfer, None)?;
     crate::structured::detach_transfer(cx.rt, transfer)?;
+    crate::message_port::abandon_ports(cx.rt, record.ports());
     if let Some(worker) = &mut state_mut(cx.rt)?.worker {
         worker.owner.message(record);
     }

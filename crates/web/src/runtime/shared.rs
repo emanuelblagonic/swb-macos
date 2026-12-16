@@ -1,0 +1,121 @@
+//! What the runtimes of a page share (ADR 0031 sections 6, 7 and 11, ADR 0057 section 5).
+//! It has two parts: [`PageShared`] for all threads of the page, and [`AgentShared`], the
+//! first with what only the runtimes on the page's thread share.
+
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::console::{ConsoleBuffer, ConsoleMessage};
+use crate::file_api::BlobUrlStore;
+use crate::message_port::{PortHub, PortMail, PortMailbox};
+use crate::messaging::{Mail, PageMail};
+use crate::page_budget::PageBudgets;
+
+/// What all runtimes of a page share, also those of its workers, on whatever thread: the
+/// console buffer, so that its messages keep their order, with the count of its lines for
+/// the log; the byte budgets, which the heap limit does not count; and the message ports.
+/// Cloning shares it. Each part has its own lock, and no code takes one of them while it
+/// holds another; the rules are in `message_port/hub.rs`.
+#[derive(Clone, Debug, Default)]
+pub struct PageShared {
+    pub(super) console: Arc<ConsoleBuffer>,
+    /// What the runtimes of the page's frames hold together.
+    pub(super) frames: PageBudgets,
+    /// What the runtimes of the page's workers hold together.
+    pub(super) workers: PageBudgets,
+    pub(super) port_hub: Arc<PortHub>,
+}
+
+impl PageShared {
+    /// Does what the runtimes that went and the messages that were dropped left to do:
+    /// disentangles and closes their ports.
+    pub fn settle_ports(&self) {
+        self.port_hub.reap();
+    }
+
+    /// The live message ports of the page (tests and measurements).
+    pub fn live_message_ports(&self) -> usize {
+        self.port_hub.live()
+    }
+}
+
+/// What the runtimes on the page's thread share: [`PageShared`], the sequence counter of
+/// their tasks, and what the page has to hand from one of them to another.
+#[derive(Clone, Debug, Default)]
+pub struct AgentShared {
+    pub(super) page: PageShared,
+    pub(super) task_counter: Rc<Cell<u64>>,
+    pub(super) mail: Rc<PageMail>,
+}
+
+impl AgentShared {
+    /// The part that the threads of the page's workers may have.
+    pub fn page(&self) -> &PageShared {
+        &self.page
+    }
+
+    /// The function that wakes the page's loop, from any thread, when another thread left
+    /// a port mail for a runtime of the page ([`AgentShared::take_port_mail`]). The page
+    /// sets it once, before it starts a worker.
+    pub fn set_page_waker(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        self.page.port_hub.set_page_waker(wake);
+    }
+
+    /// The console messages of all runtimes of the page (at most the last
+    /// 1,000).
+    pub fn console_messages(&self) -> Vec<ConsoleMessage> {
+        self.page.console.messages()
+    }
+
+    /// True if a task, or another thread, left something for a runtime of the page.
+    #[inline]
+    pub fn has_mail(&self) -> bool {
+        self.mail.waiting() || self.page.port_hub.has_page_mail()
+    }
+
+    /// What the tasks left for other runtimes of the page, in the order of the calls. The
+    /// page gives each to its runtime ([`crate::ScriptRuntime::receive_mail`]) or drops it.
+    pub fn take_mail(&self) -> VecDeque<Mail> {
+        self.mail.take()
+    }
+
+    /// The port mails that other threads left for runtimes of the page, in the order of
+    /// their arrival. The page gives each to the runtime with its tag
+    /// ([`crate::ScriptRuntime::receive_port_mail`]) or drops it.
+    pub fn take_port_mail(&self) -> Vec<PortMail> {
+        self.page.port_hub.take_page_mail()
+    }
+
+    /// [`PageShared::settle_ports`].
+    pub fn settle_ports(&self) {
+        self.page.settle_ports();
+    }
+
+    /// The bytes of the waiting messages that the frames' runtimes sent (tests and
+    /// measurements).
+    pub fn frames_message_bytes(&self) -> u64 {
+        let messages = &self.page.frames.messages;
+        messages.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The live message ports of the page (tests and measurements).
+    pub fn live_message_ports(&self) -> usize {
+        self.page.live_message_ports()
+    }
+}
+
+/// What the runtime of a worker on a thread of its own gets from its page
+/// ([`crate::ScriptRuntime::for_worker_of_page`]).
+#[derive(Clone, Debug)]
+pub struct WorkerShared {
+    /// What all runtimes of the page share.
+    pub page: PageShared,
+    /// The Blob URLs of the agent that made the worker
+    /// ([`crate::ScriptRuntime::blob_urls`]).
+    pub blob_urls: BlobUrlStore,
+    /// Where the port mails for the worker go. The worker's loop gives each to its runtime
+    /// ([`crate::ScriptRuntime::receive_port_mail`]).
+    pub mailbox: PortMailbox,
+}

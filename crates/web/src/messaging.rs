@@ -40,8 +40,8 @@
 //! detach its transfer list. A flood thus ends with the bound and not with the heap, and
 //! it uses up the budget of its sender and not the target's.
 
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use swb_js::{Gc, Object, Runtime, Termination, Tracer, Value, VmError, VmResult};
@@ -52,7 +52,7 @@ use crate::bindings::{self as b, Cx, Exception};
 use crate::event_loop::{Task, page_now};
 use crate::events::{Extra, fire_at_object, misc::Other};
 use crate::generated as g;
-use crate::message_port::{self, Charge, PortHub, RuntimeTag};
+use crate::message_port::{self, Charge, OwnedRecord, RuntimeTag};
 use crate::state::{DocKey, document_mut, engine, state, state_mut};
 use crate::structured::{
     Serialized, deserialize_with_ports, detach_transfer, serialize_for_transfer,
@@ -82,29 +82,18 @@ enum Source {
     Proxy(Gc<Object>),
 }
 
-/// A message that waits for its task. Its drop gives its bytes back and closes the ports
-/// of its record that no realm adopted.
+/// A message that waits for its task. Its drop gives its bytes back ([`Charge`]) and
+/// closes the ports of its record that no realm adopted ([`OwnedRecord`]).
 #[derive(Debug)]
 pub(crate) struct Posted {
     /// The sequence number of the call.
     seq: u64,
-    record: Serialized,
+    record: OwnedRecord,
     charge: Charge,
     target: Target,
     /// The serialized origin of the sender (`MessageEvent.origin`).
     origin: String,
     source: Source,
-    hub: Weak<PortHub>,
-}
-
-impl Drop for Posted {
-    fn drop(&mut self) {
-        if !self.record.ports().is_empty()
-            && let Some(hub) = self.hub.upgrade()
-        {
-            hub.doom(self.record.ports());
-        }
-    }
 }
 
 /// The messages that wait for a window, by sequence number (each has a
@@ -131,8 +120,10 @@ impl Messages {
     }
 }
 
-/// What the page hands from one runtime to another between tasks. It holds nothing that
-/// belongs to a runtime.
+/// What the page hands from one of its runtimes to another between tasks. It holds nothing
+/// that belongs to a runtime while it waits, but a window message can hold an object later
+/// ([`Source::Proxy`]), so it stays on the page's thread; what crosses threads is a
+/// [`crate::PortMail`].
 #[derive(Debug)]
 pub struct Mail {
     due: f64,
@@ -146,6 +137,35 @@ enum MailKind {
     Window { frame: u32, posted: Box<Posted> },
     /// The port `id` of the runtime `home` has a message: its task.
     Port { home: RuntimeTag, id: u64 },
+}
+
+/// The mails between the runtimes of a page, in the order of the calls, until the page
+/// hands them over ([`crate::AgentShared::take_mail`]).
+#[derive(Debug, Default)]
+pub(crate) struct PageMail {
+    queue: RefCell<VecDeque<Mail>>,
+    /// True if the queue has something: the test of each task of a runtime.
+    waiting: Cell<bool>,
+}
+
+impl PageMail {
+    /// Leaves `mail` for the page.
+    pub(crate) fn push(&self, mail: Mail) {
+        self.queue.borrow_mut().push_back(mail);
+        self.waiting.set(true);
+    }
+
+    /// True if the page has something to hand over.
+    #[inline]
+    pub(crate) fn waiting(&self) -> bool {
+        self.waiting.get()
+    }
+
+    /// What the page has to hand over.
+    pub(crate) fn take(&self) -> VecDeque<Mail> {
+        self.waiting.set(false);
+        std::mem::take(&mut *self.queue.borrow_mut())
+    }
 }
 
 /// Which runtime a [`Mail`] is for.
@@ -226,11 +246,10 @@ pub(crate) fn post(
     };
     // A failure here drops the charge: the message does not wait.
     detach_transfer(cx.rt, transfer)?;
+    let record = OwnedRecord::new(state(cx.rt)?.ports.hub(), record);
     let now = page_now(cx.rt);
     let state = state_mut(cx.rt)?;
-    let hub = state.ports.hub();
-    hub.hold_for_window(record.ports());
-    let weak = Rc::downgrade(hub);
+    state.ports.hub().hold_for_window(record.ports());
     let tasks = &mut state.event_loop.tasks;
     let seq = tasks.take_seq();
     let key = state.doc.key;
@@ -242,7 +261,6 @@ pub(crate) fn post(
         target,
         origin,
         source: Source::Document(source),
-        hub: weak,
     });
     Ok(())
 }
@@ -300,12 +318,16 @@ pub(crate) fn post_across_runtimes(
     );
     // A failure here drops the charge: the message does not wait.
     detach_transfer(cx.rt, transfer)?;
+    let record = OwnedRecord::new(state(cx.rt)?.ports.hub(), record);
     let due = page_now(cx.rt);
     let state = state_mut(cx.rt)?;
     let seq = state.event_loop.tasks.take_seq();
-    let hub = Rc::clone(state.ports.hub());
-    hub.hold_for_window(record.ports());
-    hub.post_mail(Mail {
+    let Some(page) = state.ports.page_mail() else {
+        // Only the page's runtimes have windows.
+        return Ok(());
+    };
+    state.ports.hub().hold_for_window(record.ports());
+    page.push(Mail {
         due,
         seq,
         kind: MailKind::Window {
@@ -317,7 +339,6 @@ pub(crate) fn post_across_runtimes(
                 target,
                 origin,
                 source: Source::Frame(source_frame),
-                hub: Rc::downgrade(&hub),
             }),
         },
     });
@@ -507,9 +528,11 @@ pub(crate) fn deliver(rt: &mut Runtime) -> VmResult<()> {
         return Ok(());
     };
     posted.charge.settle();
-    if let Some(hub) = posted.hub.upgrade() {
-        hub.unhold_for_window(posted.record.ports());
-    }
+    // The ports are in flight; `posted` closes them if no realm adopts them.
+    state(rt)?
+        .ports
+        .hub()
+        .unhold_for_window(posted.record.ports());
     if let Source::Proxy(proxy) = posted.source {
         // It is out of the queue: the collector no longer sees it there.
         b::keep(rt, Value::Object(proxy));
@@ -530,7 +553,7 @@ pub(crate) fn deliver(rt: &mut Runtime) -> VmResult<()> {
         return Ok(());
     }
     let realm = crate::state::doc_realm(rt)?;
-    let received = receive_message(rt, realm, &posted.record, |_| Ok(()))?;
+    let received = receive_message(rt, realm, &posted.record)?;
     if received.kind == "message" {
         // The ports have their objects now: the record no longer holds them.
         posted.record.forget_ports();
@@ -550,13 +573,12 @@ pub(crate) struct Received {
 }
 
 /// Deserializes `record` in the realm `realm` for a `message` event. If the data cannot
-/// come into the realm, `on_error` runs and the result is a `messageerror`. A
-/// termination or an internal error passes on.
+/// come into the realm, the result is a `messageerror`. A termination or an internal
+/// error passes on. In both cases the owner of the record closes its ports.
 pub(crate) fn receive_message(
     rt: &mut Runtime,
     realm: u32,
     record: &Serialized,
-    on_error: impl FnOnce(&mut Runtime) -> VmResult<()>,
 ) -> VmResult<Received> {
     match deserialize_message(rt, realm, record) {
         Ok((data, ports)) => {
@@ -568,14 +590,11 @@ pub(crate) fn receive_message(
             })
         }
         Err(Exception::Js(error @ (VmError::Terminated(_) | VmError::Internal(_)))) => Err(error),
-        Err(_) => {
-            on_error(rt)?;
-            Ok(Received {
-                kind: "messageerror",
-                data: Value::Null,
-                ports: Vec::new(),
-            })
-        }
+        Err(_) => Ok(Received {
+            kind: "messageerror",
+            data: Value::Null,
+            ports: Vec::new(),
+        }),
     }
 }
 

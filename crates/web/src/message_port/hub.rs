@@ -1,16 +1,40 @@
-//! The plain data of the message ports (ADR 0031 sections 7 and 11): the limits,
-//! the byte budget of the waiting messages ([`MessageBudget`], [`Charge`]), the
-//! entries of the ports and their queues ([`Registry`]) and the hub that the
-//! runtimes of a page share ([`PortHub`]). Nothing here holds a `Runtime` or an
-//! object; `super` has the port objects and the natives.
+//! The plain data of the message ports (ADR 0031 sections 7 and 11, ADR 0057 section 5):
+//! the limits, the byte budget of the waiting messages ([`MessageBudget`], [`Charge`]),
+//! the entries of the ports and their queues ([`Registry`]) and the hub that the runtimes
+//! of a page share ([`PortHub`]). Nothing here holds a `Runtime` or an object; `super` has
+//! the port objects and the natives.
+//!
+//! **Threads.** The hub is shared by the page's thread and the threads of its workers.
+//! The rules for its locks, which the compiler does not check:
+//!
+//! - No code holds a lock of the hub while it calls a script, allocates in a script heap,
+//!   charges steps or runs the time check, or takes a second lock (the two locks here
+//!   too, and those of a mailbox or of the page's wake function). A native copies what it
+//!   needs. The collector takes the lock of the registry (`Ports::trace`), so a collection
+//!   under the lock would never end.
+//! - What is dropped under the lock (a message with its charge, a port entry with its
+//!   place in the budget) touches only atomic counters. A [`crate::messaging::Posted`]
+//!   dooms ports in its drop, so it is never in the registry.
+//! - A poisoned lock is used as it is: the data has no state that a panic in the middle
+//!   can break for another thread.
+//!
+//! **Ports in flight.** A port has a home, or a place in a queue (of a port, or of a
+//! window: `Registry::window_ports`), or it is in `Registry::in_flight`. It changes from
+//! one to the next in one locked step, so at no moment can a sweep of another thread take
+//! a port that is on its way. It enters `in_flight` when it is detached from its runtime
+//! and when its message is taken out of a queue for the delivery. It leaves when its
+//! message comes into a queue, when a runtime adopts it, and when it is closed. The holder
+//! of a record in flight must bring its ports to one of these ends: see
+//! [`super::OwnedRecord`]. The one exception is `Registry::abandon`, for the stand-in of
+//! the workers.
 
-use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use crate::messaging::Mail;
-use crate::page_budget::ByteShare;
+use crate::page_budget::{ByteCount, take};
 use crate::structured::Serialized;
 
 /// The most live ports that one runtime has made.
@@ -20,7 +44,7 @@ pub(crate) const MAX_PORTS: usize = 65_536;
 pub(crate) const MAX_WAITING: usize = 65_536;
 
 /// The most bytes of serialized messages that wait (256 MiB): for the top level's
-/// runtime, and for the runtimes of the page's frames together.
+/// runtime, for the runtimes of the page's frames together, and for its workers together.
 pub(crate) const MAX_BYTES: usize = 256 << 20;
 
 /// What the budget counts for a waiting message besides its record: the message, its
@@ -63,51 +87,100 @@ pub(super) type IdBuild = BuildHasherDefault<IdHasher>;
 /// What one runtime has sent or made and what is still there: the messages that wait
 /// (with the `storage` events that it wrote, `storage_events.rs`) and the live ports. The
 /// counts live as long as something counts in them, which can be longer than the runtime:
-/// a message that waits in another runtime stays counted until it is delivered or dropped.
+/// a message that waits in another runtime stays counted until it is delivered or dropped,
+/// on whatever thread.
 #[derive(Debug, Default)]
 pub(crate) struct MessageBudget {
-    pub(super) waiting: Cell<usize>,
-    pub(super) bytes: RefCell<ByteShare>,
+    /// The messages that wait, in units of [`ONE_MESSAGE`], plus their bytes: one number,
+    /// because each message changes both.
+    waiting: AtomicU64,
+    /// The count of the page that the bytes are in too. Each message gives back what it
+    /// took ([`Charge`]), so the drop of the budget has nothing to give back.
+    page: ByteCount,
     /// True after the warning about a full queue, until nothing waits.
-    pub(super) warned: Cell<bool>,
+    warned: AtomicBool,
     /// The live ports that this runtime made.
-    pub(super) ports: Cell<usize>,
+    ports: AtomicU64,
 }
 
+/// One message in [`MessageBudget::waiting`]: above the bytes, which are at most
+/// [`MAX_BYTES`].
+const ONE_MESSAGE: u64 = 1 << 32;
+
+const _: () = assert!((MAX_BYTES as u64) < ONE_MESSAGE);
+
 impl MessageBudget {
-    /// Counts a message that is about to wait. False (with one warning per full queue)
-    /// if a bound is reached: the caller drops the message.
-    #[cfg(test)]
-    pub(super) fn admit(&self, bytes: usize) -> bool {
-        self.admit_as(bytes, "message")
+    /// A budget whose bytes count in `page`, the count of a group of runtimes.
+    pub(crate) fn in_page(page: &ByteCount) -> MessageBudget {
+        MessageBudget {
+            page: Arc::clone(page),
+            ..MessageBudget::default()
+        }
     }
 
-    /// [`MessageBudget::admit`] for something else that waits in the same budget (`what`
-    /// names it in the warning).
-    pub(super) fn admit_as(&self, bytes: usize, what: &str) -> bool {
-        let mut share = self.bytes.borrow_mut();
-        if self.waiting.get() >= MAX_WAITING || !share.fits(bytes as u64, MAX_BYTES as u64) {
-            if !self.warned.replace(true) {
-                log::warn!(
-                    "{} messages ({} bytes) wait; further {what}s are dropped until none waits",
-                    self.waiting.get(),
-                    share.mine()
-                );
+    /// Counts a message of `bytes` that is about to wait; `what` names it in the warning.
+    /// `None` (with one warning per full queue) if a bound is reached: the caller drops
+    /// the message.
+    pub(super) fn admit(self: &Arc<Self>, bytes: usize, what: &str) -> Option<Charge> {
+        let bytes = bytes as u64;
+        // The bytes of the page first: `waiting` then never counts a message that is
+        // refused, and `release` sees the last one that waits.
+        if take(&self.page, bytes, MAX_BYTES as u64) {
+            // The bytes of this runtime are at most those of the page, which fit.
+            let end = MAX_WAITING as u64 * ONE_MESSAGE;
+            let counted =
+                self.waiting
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |waiting| {
+                        (waiting < end).then(|| waiting + ONE_MESSAGE + bytes)
+                    });
+            if counted.is_ok() {
+                return Some(Charge {
+                    budget: Arc::clone(self),
+                    bytes,
+                    settled: false,
+                });
             }
-            return false;
+            self.page.fetch_sub(bytes, Ordering::Relaxed);
         }
-        self.waiting.set(self.waiting.get() + 1);
-        share.add(bytes as u64);
-        true
+        if !self.warned.swap(true, Ordering::Relaxed) {
+            log::warn!(
+                "{} messages ({} bytes) wait; further {what}s are dropped until none waits",
+                self.waiting(),
+                self.waiting_bytes()
+            );
+        }
+        None
     }
 
     /// Counts a message that no longer waits.
-    pub(super) fn release(&self, bytes: usize) {
-        self.waiting.set(self.waiting.get().saturating_sub(1));
-        self.bytes.borrow_mut().remove(bytes as u64);
-        if self.waiting.get() == 0 {
-            self.warned.set(false);
+    fn release(&self, bytes: u64) {
+        let one = ONE_MESSAGE + bytes;
+        let before = self.waiting.fetch_sub(one, Ordering::Relaxed);
+        self.page.fetch_sub(bytes, Ordering::Relaxed);
+        if before == one {
+            self.warned.store(false, Ordering::Relaxed);
         }
+    }
+
+    /// The messages that this runtime sent and that wait.
+    pub(super) fn waiting(&self) -> usize {
+        (self.waiting.load(Ordering::Relaxed) / ONE_MESSAGE) as usize
+    }
+
+    /// Their bytes.
+    pub(super) fn waiting_bytes(&self) -> u64 {
+        self.waiting.load(Ordering::Relaxed) % ONE_MESSAGE
+    }
+
+    /// The live ports that this runtime made.
+    pub(super) fn ports(&self) -> usize {
+        self.ports.load(Ordering::Relaxed) as usize
+    }
+
+    /// Counts the two ports of a new channel; `None` at the limit of [`MAX_PORTS`].
+    pub(super) fn admit_pair(self: &Arc<Self>) -> Option<[PortPlace; 2]> {
+        take(&self.ports, 2, MAX_PORTS as u64)
+            .then(|| [PortPlace(Arc::clone(self)), PortPlace(Arc::clone(self))])
     }
 }
 
@@ -115,9 +188,9 @@ impl MessageBudget {
 /// no path can leave it counted.
 #[derive(Debug)]
 pub(crate) struct Charge {
-    pub(super) budget: Rc<MessageBudget>,
-    pub(super) bytes: usize,
-    pub(super) settled: bool,
+    budget: Arc<MessageBudget>,
+    bytes: u64,
+    settled: bool,
 }
 
 impl Charge {
@@ -136,6 +209,78 @@ impl Drop for Charge {
     }
 }
 
+/// The place of one port in the budget of the runtime that made it. Its drop gives it
+/// back.
+#[derive(Debug)]
+pub(super) struct PortPlace(Arc<MessageBudget>);
+
+impl Drop for PortPlace {
+    fn drop(&mut self) {
+        self.0.ports.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+// ----- Port mails -----
+
+/// The port `id` of the runtime `home` has a message: the runtime queues the task of the
+/// port ([`crate::ScriptRuntime::receive_port_mail`]). Plain data for a runtime on another
+/// thread, in both directions. The message itself waits in the queue of the port. The
+/// receiver gives the sequence number when it takes the mail, so the messages of one
+/// sender arrive in their order, and those of different threads in the order of their
+/// arrival. If the port has left the runtime in the meantime, the mail does nothing: the
+/// runtime that adopts the port asks for a new one when it starts it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PortMail {
+    pub(crate) home: RuntimeTag,
+    pub(crate) id: u64,
+    /// The page time of the call that sent the message.
+    pub(crate) due: f64,
+}
+
+impl PortMail {
+    /// The tag of the runtime that it is for ([`crate::ScriptRuntime::mail_tag`]).
+    pub fn home(&self) -> u32 {
+        self.home
+    }
+
+    /// The page time of the call that sent the message.
+    pub fn due(&self) -> f64 {
+        self.due
+    }
+}
+
+/// Where the port mails for a runtime on a thread of its own go. The function is called
+/// on the thread of the sender, with no lock of the hub held.
+#[derive(Clone)]
+pub struct PortMailbox(Arc<dyn Fn(PortMail) + Send + Sync>);
+
+impl PortMailbox {
+    /// A mailbox that `deliver` fills. It must not call a script.
+    pub fn new(deliver: impl Fn(PortMail) + Send + Sync + 'static) -> PortMailbox {
+        PortMailbox(Arc::new(deliver))
+    }
+
+    /// Puts `mail` into the mailbox.
+    pub(crate) fn deliver(&self, mail: PortMail) {
+        (self.0)(mail);
+    }
+}
+
+impl fmt::Debug for PortMailbox {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PortMailbox")
+    }
+}
+
+/// The task that a port with a message wants ([`Registry::want_pump`]).
+#[derive(Debug)]
+pub(super) struct Pump {
+    pub(super) id: u64,
+    pub(super) home: RuntimeTag,
+    /// The mailbox of the home; `None` for a runtime of the page.
+    pub(super) mailbox: Option<PortMailbox>,
+}
+
 // ----- The hub -----
 
 /// A message that waits in the queue of a port.
@@ -148,42 +293,41 @@ pub(super) struct Message {
 /// A port of the hub. See the module comment.
 #[derive(Debug)]
 pub(super) struct Entry {
-    /// The runtime that holds the port object, or `None` while the port travels in a
-    /// message.
+    /// The runtime that holds the port object, or `None` while the port travels.
     pub(super) home: Option<RuntimeTag>,
     /// The entangled port, if it is not closed.
     pub(super) partner: Option<u64>,
     pub(super) queue: VecDeque<Message>,
     /// HTML "port message queue" enabled.
     pub(super) enabled: bool,
-    /// The tasks of this port in the event loop of its home ([`Task::PortMessage`]).
+    /// The tasks of this port in the event loop of its home ([`Task::PortMessage`]), with
+    /// those that a mail on its way will queue.
     pub(super) pumps: u32,
-    /// The task in which the partner closed ([`Registry::task`]).
+    /// The number of the task that had started last when the partner closed
+    /// ([`Registry::task`]).
     pub(super) partner_closed_in: u64,
-    /// The budget of the runtime that made the port.
-    pub(super) maker: Rc<MessageBudget>,
-}
-
-impl Drop for Entry {
-    fn drop(&mut self) {
-        self.maker
-            .ports
-            .set(self.maker.ports.get().saturating_sub(1));
-    }
+    /// The place in the budget of the runtime that made the port. Held for its drop.
+    pub(super) _place: PortPlace,
 }
 
 /// The ports of a page.
 #[derive(Debug, Default)]
 pub(super) struct Registry {
     pub(super) entries: HashMap<u64, Entry, IdBuild>,
-    pub(super) next_id: u64,
+    next_id: u64,
     /// The ports in the records of the window messages that wait (roots of
     /// [`Registry::sweep`]).
-    pub(super) window_ports: HashSet<u64, IdBuild>,
+    window_ports: HashSet<u64, IdBuild>,
+    /// The ports that have neither a home nor a place in a queue (roots of
+    /// [`Registry::sweep`]; module comment, "Ports in flight"). Each has an entry.
+    in_flight: HashSet<u64, IdBuild>,
     /// Entries removed (closed or collected) since the last sweep.
     pub(super) churn: usize,
-    /// The number of the running task of the page.
-    pub(super) task: u64,
+    /// The number of the task that started last, on whatever thread, when the lock was
+    /// taken ([`PortHub::registry`]).
+    task: u64,
+    /// The mailboxes of the runtimes that are not on the page's thread.
+    mailboxes: HashMap<RuntimeTag, PortMailbox>,
 }
 
 impl Registry {
@@ -199,6 +343,7 @@ impl Registry {
         let mut work = vec![id];
         while let Some(id) = work.pop() {
             self.window_ports.remove(&id);
+            self.in_flight.remove(&id);
             let Some(mut entry) = self.entries.remove(&id) else {
                 continue;
             };
@@ -215,11 +360,9 @@ impl Registry {
     }
 
     /// Removes the travelling entries that nothing can deliver any more (module
-    /// comment, "Lifetime"). An entry is reachable if it has a port object or a queued
-    /// task, or if it travels in a window message that waits or in a record in the
-    /// queue of a reachable entry. One pass with a worklist. Call it only where no
-    /// record is in flight (not between the serialization of a message and its queuing,
-    /// and not inside the adoption of the ports of a record).
+    /// comment of `super`, "Lifetime"). An entry is reachable if it has a port object or a
+    /// queued task, if it is in flight, or if it travels in a window message that waits or
+    /// in a record in the queue of a reachable entry. One pass with a worklist.
     pub(super) fn sweep(&mut self) {
         self.churn = 0;
         let mut reached: HashSet<u64, IdBuild> = HashSet::default();
@@ -229,6 +372,7 @@ impl Registry {
             .filter(|(_, e)| e.home.is_some() || e.pumps > 0)
             .map(|(&id, _)| id)
             .chain(self.window_ports.iter().copied())
+            .chain(self.in_flight.iter().copied())
             .collect();
         while let Some(id) = work.pop() {
             if !reached.insert(id) {
@@ -268,7 +412,7 @@ impl Registry {
     }
 
     /// The ids among `ports` that travel (they have an entry, no home).
-    pub(super) fn travelling(&self, ports: &[u64]) -> Vec<u64> {
+    fn travelling(&self, ports: &[u64]) -> Vec<u64> {
         ports
             .iter()
             .copied()
@@ -276,38 +420,126 @@ impl Registry {
             .collect()
     }
 
-    /// The home of the port `id` if it has a message to deliver and no task: the caller
-    /// queues one, which this counts.
-    pub(super) fn want_pump(&mut self, id: u64) -> Option<RuntimeTag> {
+    /// Closes those of `ports` that travel: a record that is not delivered.
+    pub(super) fn close_travelling(&mut self, ports: &[u64]) {
+        for id in self.travelling(ports) {
+            self.remove(id);
+        }
+    }
+
+    // ----- Ports in flight: each entry and exit is a part of the change it belongs to. -----
+
+    /// The port `id` leaves its runtime (HTML "transfer steps"): it is in flight, with its
+    /// queue, which is no longer enabled. A closed port stays closed.
+    pub(super) fn detach(&mut self, id: u64) {
+        if let Some(entry) = self.entries.get_mut(&id) {
+            entry.home = None;
+            entry.enabled = false;
+            entry.pumps = 0;
+            self.in_flight.insert(id);
+        }
+    }
+
+    /// The runtime `home` adopts the port `id`; false if the port was closed on its way.
+    pub(super) fn adopt(&mut self, id: u64, home: RuntimeTag) -> bool {
+        self.in_flight.remove(&id);
+        let Some(entry) = self.entries.get_mut(&id) else {
+            return false;
+        };
+        entry.home = Some(home);
+        true
+    }
+
+    /// The ports `ids` are in flight: their message left a queue.
+    fn enter_flight(&mut self, ids: &[u64]) {
+        for &id in ids {
+            if self.entries.contains_key(&id) {
+                self.in_flight.insert(id);
+            }
+        }
+    }
+
+    /// The ports `ids` are no longer in flight: their message came into a queue.
+    fn leave_flight(&mut self, ids: &[u64]) {
+        for id in ids {
+            self.in_flight.remove(id);
+        }
+    }
+
+    /// The window message that carries the ports `ids` waits in a queue.
+    pub(super) fn hold_for_window(&mut self, ids: &[u64]) {
+        self.leave_flight(ids);
+        self.window_ports.extend(ids.iter().copied());
+    }
+
+    /// The window message that carries the ports `ids` left its queue.
+    pub(super) fn unhold_for_window(&mut self, ids: &[u64]) {
+        for id in ids {
+            self.window_ports.remove(id);
+        }
+        self.enter_flight(ids);
+    }
+
+    /// Nobody will deliver the ports `ids`, and nobody closes them: the next sweep takes
+    /// them, as if their record was in the queue of an unreachable port.
+    pub(super) fn abandon(&mut self, ids: &[u64]) {
+        self.leave_flight(ids);
+    }
+
+    /// The ports on their way: in flight or in a window message (tests).
+    #[cfg(test)]
+    pub(super) fn travellers(&self) -> impl Iterator<Item = &u64> {
+        self.in_flight.iter().chain(&self.window_ports)
+    }
+
+    // ----- Messages -----
+
+    /// The task that the port `id` wants if it has a message to deliver and no task: the
+    /// caller queues it, which this counts.
+    pub(super) fn want_pump(&mut self, id: u64) -> Option<Pump> {
         let entry = self.entries.get_mut(&id)?;
         let home = entry.home?;
         if entry.enabled && !entry.queue.is_empty() && entry.pumps == 0 {
             entry.pumps = 1;
-            return Some(home);
+            return Some(Pump {
+                id,
+                home,
+                mailbox: self.mailboxes.get(&home).cloned(),
+            });
         }
         None
     }
 
-    /// True if `postMessage()` of the port `id` does nothing, not even the checks: the
-    /// port is closed, or it has started and saw in an earlier task that its partner
-    /// closed (measured, cases `port-partner-closed-*`: in the same task, and for a port
-    /// that has not started at any time, the call serializes and transfers).
-    pub(super) fn post_does_nothing(&self, id: u64) -> bool {
+    /// The end of a task of the port `id` in the runtime `home`. The listener may have sent
+    /// the port away, and then the count is that of another runtime.
+    pub(super) fn end_pump(&mut self, id: u64, home: RuntimeTag) {
+        if let Some(entry) = self.entries.get_mut(&id)
+            && entry.home == Some(home)
+        {
+            entry.pumps = entry.pumps.saturating_sub(1);
+        }
+    }
+
+    /// True if `postMessage()` of the port `id` does nothing in the task `task` (the
+    /// number of the task that the caller runs), not even the checks: the port is closed,
+    /// or it has started and its partner closed before the task started (measured, cases
+    /// `port-partner-closed-*`: in the same task, and for a port that has not started at
+    /// any time, the call serializes and transfers).
+    pub(super) fn post_does_nothing(&self, id: u64, task: u64) -> bool {
         self.entries.get(&id).is_none_or(|entry| {
-            entry.enabled && entry.partner.is_none() && entry.partner_closed_in < self.task
+            entry.enabled && entry.partner.is_none() && entry.partner_closed_in < task
         })
     }
 
-    /// Entangles two new ports of the runtime `home`.
+    /// Entangles two new ports of the runtime `home`, with their places in the budget.
     pub(super) fn insert_pair(
         &mut self,
         first: u64,
         second: u64,
         home: RuntimeTag,
-        maker: &Rc<MessageBudget>,
+        places: [PortPlace; 2],
     ) {
-        maker.ports.set(maker.ports.get() + 2);
-        for (id, partner) in [(first, second), (second, first)] {
+        for ((id, partner), place) in [(first, second), (second, first)].into_iter().zip(places) {
             self.entries.insert(
                 id,
                 Entry {
@@ -317,7 +549,7 @@ impl Registry {
                     enabled: false,
                     pumps: 0,
                     partner_closed_in: 0,
-                    maker: Rc::clone(maker),
+                    _place: place,
                 },
             );
         }
@@ -327,110 +559,188 @@ impl Registry {
     /// of that port. `None` if the sender has no partner: the message is dropped, its
     /// count is released and the ports in it are closed.
     pub(super) fn route(&mut self, from: u64, message: Message) -> Option<u64> {
-        let partner = self.entries.get(&from).and_then(|e| e.partner);
-        let target = partner.filter(|p| self.entries.contains_key(p));
-        let Some(target) = target else {
-            for id in self.travelling(message.record.ports()) {
-                self.remove(id);
-            }
+        let target = self.entries.get(&from).and_then(|e| e.partner);
+        // The partner of a port has an entry until it is closed, and then it is no
+        // partner any more.
+        let Some(entry) = target.and_then(|id| self.entries.get_mut(&id)) else {
+            self.close_travelling(message.record.ports());
             return None;
         };
-        if let Some(entry) = self.entries.get_mut(&target) {
-            entry.queue.push_back(message);
+        for id in message.record.ports() {
+            self.in_flight.remove(id);
         }
-        Some(target)
+        entry.queue.push_back(message);
+        target
     }
 
-    /// Takes the next message of `id` if a task of the runtime `home` can deliver it.
+    /// Takes the next message of `id` if a task of the runtime `home` can deliver it. Its
+    /// ports are in flight from now on.
     pub(super) fn take_message(&mut self, id: u64, home: RuntimeTag) -> Option<Message> {
         let entry = self.entries.get_mut(&id)?;
         if !entry.enabled || entry.home != Some(home) {
             return None;
         }
-        entry.queue.pop_front()
+        let message = entry.queue.pop_front()?;
+        self.enter_flight(message.record.ports());
+        Some(message)
     }
 }
 
 /// What the runtimes of a page share about messages: plain data, which holds nothing
-/// that belongs to one runtime.
-#[derive(Debug, Default)]
+/// that belongs to one runtime. See the module comment for the rules of the locks.
+#[derive(Default)]
 pub(crate) struct PortHub {
-    pub(super) registry: RefCell<Registry>,
+    registry: Mutex<Registry>,
     /// Ports to remove: their objects were freed, or a record that held them was
     /// dropped ([`PortHub::reap`]).
-    pub(super) doomed: RefCell<Vec<u64>>,
-    /// What the page has to hand to other runtimes.
-    pub(super) mail: RefCell<VecDeque<Mail>>,
-    /// True if [`PortHub::mail`] has something: the test of each task of a runtime.
-    pub(super) has_mail: Cell<bool>,
-    pub(super) next_tag: Cell<RuntimeTag>,
+    doomed: Mutex<Vec<u64>>,
+    /// True if [`PortHub::doomed`] has something: the test of each operation.
+    has_doomed: AtomicBool,
+    /// The port mails of other threads for runtimes of the page.
+    page_mail: Mutex<Vec<PortMail>>,
+    /// True if [`PortHub::page_mail`] has something: the test of each task of the page.
+    has_page_mail: AtomicBool,
+    /// Wakes the page's loop, from any thread.
+    wake_page: OnceLock<Arc<dyn Fn() + Send + Sync>>,
+    next_tag: AtomicU32,
+    /// The tasks that the runtimes of the page have started, on all threads.
+    tasks: AtomicU64,
+}
+
+impl fmt::Debug for PortHub {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PortHub")
+            .field("tasks", &self.tasks)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PortHub {
-    /// A task of a runtime of the page starts. What the last one left to remove belongs
-    /// to that task.
-    #[inline]
-    pub(crate) fn next_task(&self) {
-        self.reap();
-        self.registry.borrow_mut().task += 1;
+    /// The registry, locked. The next call of a native, an allocation in a heap, another
+    /// lock: only after the guard is gone (module comment, "Threads").
+    pub(super) fn registry(&self) -> MutexGuard<'_, Registry> {
+        let mut registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
+        registry.task = self.tasks.load(Ordering::Relaxed);
+        registry
     }
 
-    /// The ports `ids` will be removed by the next operation of the hub.
+    /// The tag of a new runtime.
+    pub(super) fn new_tag(&self) -> RuntimeTag {
+        self.next_tag.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// A task of a runtime starts: its number. What the last one left to remove belongs
+    /// to that task. A port that closes from now on closes in no earlier task.
+    #[inline]
+    pub(super) fn start_task(&self) -> u64 {
+        self.reap();
+        self.tasks.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// The ports `ids` will be removed by the next operation of the hub. The collector
+    /// calls it, and the drop of a window message, so it does not take the registry.
     pub(crate) fn doom(&self, ids: &[u64]) {
-        self.doomed.borrow_mut().extend_from_slice(ids);
+        if ids.is_empty() {
+            return;
+        }
+        let mut doomed = self.doomed.lock().unwrap_or_else(PoisonError::into_inner);
+        doomed.extend_from_slice(ids);
+        self.has_doomed.store(true, Ordering::Release);
     }
 
     /// Removes the entries of the ports on the list. Called at the start of each
-    /// operation, with no borrow held.
+    /// operation, with no lock held.
+    #[inline]
     pub(crate) fn reap(&self) {
-        let doomed = std::mem::take(&mut *self.doomed.borrow_mut());
-        if doomed.is_empty() {
-            return;
+        if self.has_doomed.load(Ordering::Acquire) {
+            self.reap_doomed();
         }
-        let mut registry = self.registry.borrow_mut();
+    }
+
+    #[cold]
+    fn reap_doomed(&self) {
+        let doomed = {
+            let mut doomed = self.doomed.lock().unwrap_or_else(PoisonError::into_inner);
+            self.has_doomed.store(false, Ordering::Release);
+            std::mem::take(&mut *doomed)
+        };
+        let mut registry = self.registry();
         registry.churn += doomed.len();
         for id in doomed {
             registry.remove(id);
         }
     }
 
-    /// Leaves `mail` for the page.
-    pub(crate) fn post_mail(&self, mail: Mail) {
-        self.mail.borrow_mut().push_back(mail);
-        self.has_mail.set(true);
+    // ----- Mails between threads -----
+
+    /// The mails for the runtime `tag` go to `mailbox`: the runtime is not on the page's
+    /// thread. Before the runtime gets a port.
+    pub(super) fn register_mailbox(&self, tag: RuntimeTag, mailbox: PortMailbox) {
+        self.registry().mailboxes.insert(tag, mailbox);
     }
 
-    /// True if the page has something to hand over.
+    /// The runtime `tag` goes.
+    pub(super) fn remove_mailbox(&self, tag: RuntimeTag) {
+        let mailbox = self.registry().mailboxes.remove(&tag);
+        // The drop of the function runs foreign code: without the lock.
+        drop(mailbox);
+    }
+
+    /// The function that wakes the page's loop after a post of another thread. The first
+    /// one stays.
+    pub(crate) fn set_page_waker(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        if self.wake_page.set(wake).is_err() {
+            log::debug!("the port hub of a page has its wake function already");
+        }
+    }
+
+    /// Leaves `mail` of another thread for a runtime of the page, and wakes the page.
+    pub(super) fn mail_to_page(&self, mail: PortMail) {
+        {
+            let mut mails = self
+                .page_mail
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            mails.push(mail);
+            self.has_page_mail.store(true, Ordering::Release);
+        }
+        if let Some(wake) = self.wake_page.get() {
+            wake();
+        }
+    }
+
+    /// True if another thread left a mail for the page.
     #[inline]
-    pub(crate) fn has_mail(&self) -> bool {
-        self.has_mail.get()
+    pub(crate) fn has_page_mail(&self) -> bool {
+        self.has_page_mail.load(Ordering::Acquire)
     }
 
-    /// What the page has to hand over, in the order of the calls.
-    pub(crate) fn take_mail(&self) -> VecDeque<Mail> {
-        self.has_mail.set(false);
-        std::mem::take(&mut *self.mail.borrow_mut())
+    /// The mails of other threads for the page, in the order of their arrival.
+    pub(crate) fn take_page_mail(&self) -> Vec<PortMail> {
+        if !self.has_page_mail() {
+            return Vec::new();
+        }
+        let mut mails = self
+            .page_mail
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.has_page_mail.store(false, Ordering::Release);
+        std::mem::take(&mut *mails)
     }
 
     /// The ports `ids` travel in a window message that waits (a root of the sweep) until
     /// it is delivered or dropped.
     pub(crate) fn hold_for_window(&self, ids: &[u64]) {
         if !ids.is_empty() {
-            self.registry
-                .borrow_mut()
-                .window_ports
-                .extend(ids.iter().copied());
+            self.registry().hold_for_window(ids);
         }
     }
 
-    /// The window message that carried the ports `ids` left its queue: the caller adopts
-    /// or closes them.
+    /// The window message that carried the ports `ids` left its queue: they are in flight,
+    /// and the caller adopts or closes them.
     pub(crate) fn unhold_for_window(&self, ids: &[u64]) {
         if !ids.is_empty() {
-            let mut registry = self.registry.borrow_mut();
-            for id in ids {
-                registry.window_ports.remove(id);
-            }
+            self.registry().unhold_for_window(ids);
         }
     }
 
@@ -438,7 +748,7 @@ impl PortHub {
     /// that wait (tests and measurements).
     pub(crate) fn live(&self) -> usize {
         self.reap();
-        let mut registry = self.registry.borrow_mut();
+        let mut registry = self.registry();
         registry.sweep();
         registry.entries.len()
     }
@@ -455,8 +765,8 @@ mod tests {
 
     /// An entry without an object, as a port that travels.
     fn travelling_entry(partner: Option<u64>) -> Entry {
-        let maker: Rc<MessageBudget> = Rc::default();
-        maker.ports.set(1);
+        let maker: Arc<MessageBudget> = Arc::default();
+        let [place, _] = maker.admit_pair().unwrap();
         Entry {
             home: None,
             partner,
@@ -464,27 +774,22 @@ mod tests {
             enabled: false,
             pumps: 0,
             partner_closed_in: 0,
-            maker,
+            _place: place,
         }
     }
 
     /// A message of `bytes` counted in `budget`.
-    fn message(budget: &Rc<MessageBudget>, ports: &[u64], bytes: usize) -> Message {
-        assert!(budget.admit(bytes));
+    fn message(budget: &Arc<MessageBudget>, ports: &[u64], bytes: usize) -> Message {
         Message {
             record: record_with(ports),
-            charge: Charge {
-                budget: Rc::clone(budget),
-                bytes,
-                settled: false,
-            },
+            charge: budget.admit(bytes, "message").unwrap(),
         }
     }
 
     #[test]
     fn removal_disentangles_the_partner_and_frees_the_queue() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         registry.entries.insert(1, travelling_entry(Some(2)));
         registry.entries.insert(2, travelling_entry(Some(1)));
         let queued = message(&budget, &[], 10);
@@ -497,13 +802,13 @@ mod tests {
         registry.remove(2);
         assert!(!registry.entries.contains_key(&2));
         assert_eq!(registry.entries[&1].partner, None);
-        assert_eq!((budget.waiting.get(), budget.bytes.borrow().mine()), (0, 0));
+        assert_eq!((budget.waiting(), budget.waiting_bytes()), (0, 0));
     }
 
     #[test]
     fn removal_closes_the_ports_in_the_dropped_messages() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         // Port 3 travels in a message that waits in the queue of 2; its
         // partner 4 is a port with an object (here: also travelling, to
         // keep the test free of the heap), and the pair 1 and 2 is closed.
@@ -522,53 +827,57 @@ mod tests {
         registry.remove(2);
         assert!(!registry.entries.contains_key(&3));
         assert_eq!(registry.entries[&4].partner, None);
-        assert_eq!(budget.waiting.get(), 0);
+        assert_eq!(budget.waiting(), 0);
     }
 
     #[test]
     fn a_message_to_a_closed_port_is_dropped_with_its_ports() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         registry.entries.insert(1, travelling_entry(None));
         registry.entries.insert(3, travelling_entry(None));
         assert_eq!(registry.route(1, message(&budget, &[3], 7)), None);
         assert!(!registry.entries.contains_key(&3));
-        assert_eq!(budget.waiting.get(), 0);
+        assert_eq!(budget.waiting(), 0);
     }
 
     #[test]
     fn a_message_goes_to_the_queue_of_the_partner() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         registry.entries.insert(1, travelling_entry(Some(2)));
         registry.entries.insert(2, travelling_entry(Some(1)));
         assert_eq!(registry.route(1, message(&budget, &[], 1)), Some(2));
         assert_eq!(registry.entries[&2].queue.len(), 1);
         assert!(registry.entries[&1].queue.is_empty());
         // No home and not enabled: no task is wanted.
-        assert_eq!(registry.want_pump(2), None);
+        assert!(registry.want_pump(2).is_none());
     }
 
     #[test]
     fn the_budget_bounds_messages_and_bytes_and_warns_once() {
-        let budget = MessageBudget::default();
-        for _ in 0..MAX_WAITING {
-            assert!(budget.admit(1));
-        }
-        assert!(!budget.admit(1));
-        assert!(budget.warned.get());
-        budget.release(1);
-        assert!(budget.admit(1));
-        let budget = MessageBudget::default();
-        assert!(budget.admit(MAX_BYTES));
-        assert!(!budget.admit(1));
-        budget.release(MAX_BYTES);
-        assert!(!budget.warned.get());
-        assert!(budget.admit(MAX_BYTES));
+        let budget: Arc<MessageBudget> = Arc::default();
+        let warned = |budget: &MessageBudget| budget.warned.load(Ordering::Relaxed);
+        let admit = |bytes| budget.admit(bytes, "message");
+        let mut charges: Vec<Charge> = (0..MAX_WAITING).map(|_| admit(1).unwrap()).collect();
+        assert!(admit(1).is_none());
+        assert!(warned(&budget));
+        charges.pop();
+        assert!(warned(&budget), "until none waits");
+        charges.push(admit(1).unwrap());
+        charges.clear();
+        assert!(!warned(&budget));
+        let all = admit(MAX_BYTES).unwrap();
+        assert!(admit(1).is_none());
+        assert_eq!(budget.waiting(), 1, "a refused message does not count");
+        drop(all);
+        assert!(!warned(&budget));
+        assert!(admit(MAX_BYTES).is_some());
+        assert_eq!((budget.waiting(), budget.waiting_bytes()), (0, 0));
     }
 
     /// A message with `ports` in the queue of `id`, counted in the budget.
-    fn queue_message(registry: &mut Registry, budget: &Rc<MessageBudget>, id: u64, ports: &[u64]) {
+    fn queue_message(registry: &mut Registry, budget: &Arc<MessageBudget>, id: u64, ports: &[u64]) {
         let queued = message(budget, ports, 3);
         registry
             .entries
@@ -581,31 +890,31 @@ mod tests {
     #[test]
     fn a_sweep_frees_a_port_that_only_its_own_queue_holds() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         registry.entries.insert(1, travelling_entry(None));
         queue_message(&mut registry, &budget, 1, &[1]);
         registry.sweep();
         assert!(registry.entries.is_empty());
-        assert_eq!((budget.waiting.get(), budget.bytes.borrow().mine()), (0, 0));
+        assert_eq!((budget.waiting(), budget.waiting_bytes()), (0, 0));
     }
 
     #[test]
     fn a_sweep_frees_a_cycle_of_travelling_ports() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         registry.entries.insert(1, travelling_entry(None));
         registry.entries.insert(2, travelling_entry(None));
         queue_message(&mut registry, &budget, 1, &[2]);
         queue_message(&mut registry, &budget, 2, &[1]);
         registry.sweep();
         assert!(registry.entries.is_empty());
-        assert_eq!(budget.waiting.get(), 0);
+        assert_eq!(budget.waiting(), 0);
     }
 
     #[test]
     fn a_sweep_keeps_what_a_root_reaches() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         // 1 has a task (root); its queue carries 2, whose queue carries 3.
         // 4 travels in a window message. 5 is garbage.
         for id in 1..=5 {
@@ -619,7 +928,7 @@ mod tests {
         let mut kept: Vec<u64> = registry.entries.keys().copied().collect();
         kept.sort_unstable();
         assert_eq!(kept, [1, 2, 3, 4]);
-        assert_eq!(budget.waiting.get(), 2);
+        assert_eq!(budget.waiting(), 2);
     }
 
     #[test]
@@ -649,7 +958,7 @@ mod tests {
     #[test]
     fn a_long_chain_of_ports_in_queues_goes_without_recursion() {
         let mut registry = Registry::default();
-        let budget: Rc<MessageBudget> = Rc::default();
+        let budget: Arc<MessageBudget> = Arc::default();
         let last = 1_000_000;
         for id in 1..=last {
             registry.entries.insert(id, travelling_entry(None));
@@ -668,12 +977,12 @@ mod tests {
     }
 
     /// A message that carries the port `id`, outside the bound of the budget.
-    fn message_unbounded(budget: &Rc<MessageBudget>, id: u64) -> Message {
-        budget.waiting.set(budget.waiting.get() + 1);
+    fn message_unbounded(budget: &Arc<MessageBudget>, id: u64) -> Message {
+        budget.waiting.fetch_add(ONE_MESSAGE, Ordering::Relaxed);
         Message {
             record: record_with(&[id]),
             charge: Charge {
-                budget: Rc::clone(budget),
+                budget: Arc::clone(budget),
                 bytes: 0,
                 settled: false,
             },
@@ -682,28 +991,28 @@ mod tests {
 
     #[test]
     fn a_message_that_counts_for_its_sender_goes_back_with_its_drop() {
-        let sender: Rc<MessageBudget> = Rc::default();
-        let other: Rc<MessageBudget> = Rc::default();
+        let sender: Arc<MessageBudget> = Arc::default();
+        let other: Arc<MessageBudget> = Arc::default();
         let mut registry = Registry::default();
         registry.entries.insert(1, travelling_entry(Some(2)));
         registry.entries.insert(2, travelling_entry(Some(1)));
         registry.route(1, message(&sender, &[], 100));
-        assert_eq!(sender.bytes.borrow().mine(), 100);
-        assert_eq!(other.bytes.borrow().mine(), 0);
+        assert_eq!(sender.waiting_bytes(), 100);
+        assert_eq!(other.waiting_bytes(), 0);
         registry.remove(2);
-        assert_eq!(sender.bytes.borrow().mine(), 0);
+        assert_eq!(sender.waiting_bytes(), 0);
     }
 
     #[test]
     fn a_port_counts_for_the_runtime_that_made_it() {
-        let maker: Rc<MessageBudget> = Rc::default();
+        let maker: Arc<MessageBudget> = Arc::default();
         let mut registry = Registry::default();
-        registry.insert_pair(1, 2, 7, &maker);
-        assert_eq!(maker.ports.get(), 2);
+        registry.insert_pair(1, 2, 7, maker.admit_pair().unwrap());
+        assert_eq!(maker.ports(), 2);
         registry.entries.get_mut(&1).unwrap().home = Some(8);
         registry.remove(1);
-        assert_eq!(maker.ports.get(), 1);
+        assert_eq!(maker.ports(), 1);
         registry.remove(2);
-        assert_eq!(maker.ports.get(), 0);
+        assert_eq!(maker.ports(), 0);
     }
 }

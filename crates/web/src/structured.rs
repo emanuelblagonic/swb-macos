@@ -207,6 +207,24 @@ impl Serialized {
         self.ports.clear();
     }
 
+    /// The record of a number (tests).
+    #[cfg(test)]
+    pub(crate) fn number(number: u32) -> Serialized {
+        Serialized {
+            root: Val::Number(f64::from(number)),
+            ..Serialized::null()
+        }
+    }
+
+    /// The number of [`Serialized::number`].
+    #[cfg(test)]
+    pub(crate) fn as_number(&self) -> Option<u32> {
+        match self.root {
+            Val::Number(number) => Some(number as u32),
+            _ => None,
+        }
+    }
+
     /// A record of `null` that carries the ports `ids` (tests).
     #[cfg(test)]
     pub(crate) fn with_ports(mut self, ids: Vec<u64>) -> Serialized {
