@@ -34,6 +34,19 @@ use crate::generated::types::{
 };
 use crate::state::{WebState, state, state_mut};
 
+/// The input of a call whose work the time check follows.
+const CHECKED_BYTES: usize = 16 << 10;
+
+/// The time check after work in proportion to `bytes`, which the countdown of the
+/// interpreter does not see: a loop of few large calls must reach the time limit, or the
+/// stop flag of a worker.
+fn check_time_after(cx: &mut Cx<'_>, bytes: usize) -> b::Result<()> {
+    if bytes >= CHECKED_BYTES {
+        cx.rt.check_time()?;
+    }
+    Ok(())
+}
+
 /// The frame of `this` if it is a cross-origin `Window`.
 #[inline]
 fn remote_frame(cx: &Cx<'_>, this: Platform) -> Option<u32> {
@@ -288,12 +301,16 @@ impl g::window::WindowImpl for WebState {
         crate::crypto::crypto_object(cx)
     }
 
-    fn btoa(_cx: &mut Cx<'_>, _this: Platform, data: String) -> b::Result<String> {
-        crate::base64::encode(&data).ok_or_else(crate::base64::encode_error)
+    fn btoa(cx: &mut Cx<'_>, _this: Platform, data: String) -> b::Result<String> {
+        let text = crate::base64::encode(&data);
+        check_time_after(cx, data.len())?;
+        text.ok_or_else(crate::base64::encode_error)
     }
 
-    fn atob(_cx: &mut Cx<'_>, _this: Platform, data: String) -> b::Result<String> {
-        crate::base64::decode(&data).map_err(crate::base64::decode_error)
+    fn atob(cx: &mut Cx<'_>, _this: Platform, data: String) -> b::Result<String> {
+        let text = crate::base64::decode(&data);
+        check_time_after(cx, data.len())?;
+        text.map_err(crate::base64::decode_error)
     }
 
     fn request_idle_callback(

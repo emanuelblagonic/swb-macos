@@ -577,8 +577,9 @@ pub(crate) fn retire_document(
         record.host = Some(doc);
     }
     record.retired = true;
-    if record.forward.is_none() {
-        ports.close_realm(record.realm);
+    let ended = record.forward.is_none().then_some(record.realm);
+    if let Some(realm) = ended {
+        ports.close_realm(realm);
     }
     record.messages = crate::messaging::Messages::default();
     record.storage_events = crate::storage_events::StorageEvents::default();
@@ -591,6 +592,9 @@ pub(crate) fn retire_document(
     record.scripts.retire();
     if let Some(host) = record.host.as_deref_mut() {
         host.retire();
+    }
+    if let Some(realm) = ended {
+        state.workers.end_realm(realm);
     }
     Ok(())
 }

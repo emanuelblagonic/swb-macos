@@ -31,6 +31,10 @@ pub(crate) struct PageBudgets {
     pub(crate) messages: ByteCount,
     /// [`crate::mutation_registry::MAX_RECORD_BYTES`].
     pub(crate) mutation_records: ByteCount,
+    /// [`crate::timers::MAX_TIMER_UNITS`], of workers.
+    pub(crate) timer_units: ByteCount,
+    /// [`crate::timers::MAX_CODE_BYTES`], of workers.
+    pub(crate) timer_code: ByteCount,
 }
 
 /// Takes `n` from a budget of `limit` whose use `count` is, if it fits.

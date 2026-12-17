@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use swb_js::ConsoleLevel;
 
@@ -28,8 +28,10 @@ pub struct ConsoleMessage {
     /// The text.
     pub text: String,
     /// The number of the frame of the document that wrote it (0 for the top
-    /// level; [`crate::FrameHost`]).
+    /// level; [`crate::FrameHost`]). For a worker, the frame of its owner.
     pub frame: u32,
+    /// The URL of the worker that wrote it; `None` for a document.
+    pub worker: Option<Arc<str>>,
 }
 
 /// The console of a page. All threads of the page write to it. The lock is held for one
@@ -53,7 +55,13 @@ impl ConsoleBuffer {
     }
 
     /// Adds a message to the buffer, within its limits.
-    pub(crate) fn push(&self, frame: u32, level: ConsoleLevel, line: &str) {
+    pub(crate) fn push(
+        &self,
+        frame: u32,
+        worker: Option<&Arc<str>>,
+        level: ConsoleLevel,
+        line: &str,
+    ) {
         let mut text = line;
         if text.len() > MAX_CONSOLE_TEXT {
             let mut end = MAX_CONSOLE_TEXT;
@@ -66,6 +74,7 @@ impl ConsoleBuffer {
             level,
             text: text.to_owned(),
             frame,
+            worker: worker.cloned(),
         };
         let mut messages = self.lock();
         if messages.len() >= MAX_CONSOLE_MESSAGES {
@@ -74,15 +83,19 @@ impl ConsoleBuffer {
         messages.push_back(message);
     }
 
-    /// Writes a console line to the log (target `console`).
-    pub(crate) fn log_console(&self, level: ConsoleLevel, line: &str) {
+    /// Writes a console line to the log (target `console`), with the URL of the worker in
+    /// front if one wrote it.
+    pub(crate) fn log_console(&self, worker: Option<&str>, level: ConsoleLevel, line: &str) {
         let level = match level {
             ConsoleLevel::Debug => log::Level::Debug,
             ConsoleLevel::Log | ConsoleLevel::Info => log::Level::Info,
             ConsoleLevel::Warn => log::Level::Warn,
             ConsoleLevel::Error => log::Level::Error,
         };
-        self.log_line(level, line);
+        match worker {
+            Some(url) => self.log_line(level, &format!("[{}] {line}", short_url(url))),
+            None => self.log_line(level, line),
+        }
     }
 
     /// Writes a line to the log at `level`, or at the debug level after the
@@ -103,6 +116,19 @@ impl ConsoleBuffer {
     }
 }
 
+/// The longest URL of a worker in a line of the log, in bytes: a `data:` URL holds the
+/// whole script.
+const MAX_LOGGED_URL: usize = 120;
+
+/// The start of `url`, for the log.
+pub(crate) fn short_url(url: &str) -> &str {
+    let mut end = url.len().min(MAX_LOGGED_URL);
+    while !url.is_char_boundary(end) {
+        end -= 1;
+    }
+    &url[..end]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,7 +143,7 @@ mod tests {
                 let console = &console;
                 scope.spawn(move || {
                     for i in 0..900 {
-                        console.push(frame, ConsoleLevel::Log, &i.to_string());
+                        console.push(frame, None, ConsoleLevel::Log, &i.to_string());
                     }
                 });
             }
@@ -137,7 +163,12 @@ mod tests {
     #[test]
     fn a_long_text_is_cut_at_a_character() {
         let console = ConsoleBuffer::default();
-        console.push(3, ConsoleLevel::Warn, &"\u{20ac}".repeat(MAX_CONSOLE_TEXT));
+        console.push(
+            3,
+            None,
+            ConsoleLevel::Warn,
+            &"\u{20ac}".repeat(MAX_CONSOLE_TEXT),
+        );
         let message = console.messages().remove(0);
         assert_eq!(message.text.len(), MAX_CONSOLE_TEXT - 1);
         assert_eq!((message.frame, message.level), (3, ConsoleLevel::Warn));

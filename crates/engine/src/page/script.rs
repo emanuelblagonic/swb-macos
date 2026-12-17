@@ -1081,13 +1081,17 @@ impl Page {
         self.run_until(None, timeout, |page| page.is_idle(quiet))
     }
 
-    /// True if nothing is loading and no task is due within `quiet` of page
-    /// time. A frame that only runs animation frame callbacks does not
+    /// True if nothing is loading, no task is due within `quiet` of page
+    /// time, and no worker has a due task, a message or a request (its later timers do
+    /// not count). A frame that only runs animation frame callbacks does not
     /// count: a page with a `requestAnimationFrame` loop can be idle.
     pub fn is_idle(&mut self, quiet: Duration) -> bool {
         // A late completion of a cancelled request is no work.
         self.purge_late();
-        if self.is_loading()
+        // The workers before the mail: what one of them posted before it became idle is
+        // there then.
+        if self.workers.are_busy()
+            || self.is_loading()
             || !self.traversals.is_empty()
             || self.frames_busy()
             || self.has_held_requests()
@@ -1123,6 +1127,19 @@ impl Page {
         &mut self,
         page_time: Option<Duration>,
         timeout: Duration,
+        done: impl FnMut(&mut Page) -> bool,
+    ) -> bool {
+        // The last worker that becomes idle wakes the wait below.
+        self.workers.watch(true);
+        let result = self.run_until_done(page_time, timeout, done);
+        self.workers.watch(false);
+        result
+    }
+
+    fn run_until_done(
+        &mut self,
+        page_time: Option<Duration>,
+        timeout: Duration,
         mut done: impl FnMut(&mut Page) -> bool,
     ) -> bool {
         let deadline = Instant::now().checked_add(timeout);
@@ -1148,12 +1165,19 @@ impl Page {
                 LateWait::Only => true,
                 LateWait::No => false,
             };
+            // The workers before the mail: what one of them posted since the pump, before it
+            // became idle, is there then.
+            let workers_act = self.workers.can_act();
+            if self.has_mail() {
+                continue;
+            }
             let next = self.next_task_time();
             let loading = !late_only
                 && (self.is_loading()
                     || self.has_pending_api_fetches()
                     || self.frames_busy()
-                    || self.media_pending());
+                    || self.media_pending()
+                    || workers_act);
             // A completion that waits for a rendering update (`completions.rs`)
             // is pending work that only the next frame ends: time may jump.
             let held = self.held_completions_ready();

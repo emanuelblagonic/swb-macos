@@ -284,7 +284,7 @@ pub(crate) fn start_request(rt: &mut Runtime, request: swb_net::Request) -> VmRe
             bytes,
             kind,
         },
-        // A revoked or unknown URL, a method other than `GET`.
+        // A revoked or unknown URL, one of another origin, a method other than `GET`.
         _ => Local::Done(Err(swb_net::NetError::UnsupportedScheme("blob".to_owned()))),
     };
     if let Local::Blob { bytes, .. } = &local {

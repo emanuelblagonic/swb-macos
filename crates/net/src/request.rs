@@ -238,6 +238,8 @@ pub enum Destination {
     Audio,
     /// The text track file of a `track` element (M15 step 4a).
     Track,
+    /// The script of a dedicated worker.
+    Worker,
     /// Anything else.
     Other,
 }
@@ -255,6 +257,7 @@ impl Destination {
             Destination::Video => "video",
             Destination::Audio => "audio",
             Destination::Track => "track",
+            Destination::Worker => "worker",
             Destination::Other => "other",
         }
     }

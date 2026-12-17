@@ -92,6 +92,7 @@ use crate::selection::{Selection, TreeOrder};
 use crate::web_fonts::WebFonts;
 use swb_dom::LiveRange;
 
+pub(crate) use api_fetches::API_BUDGET;
 pub(crate) use derived::Derived;
 pub(crate) use history_api::{HistoryInfo, StateChange};
 pub(crate) use media::MediaGeometry;
@@ -100,6 +101,7 @@ pub(crate) use pipeline::Rendering;
 pub use queries::ElementScroll;
 pub(crate) use queries::{indicated, rendered_test};
 pub(crate) use script_actions::{MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+pub(crate) use scripts::{decode_script, script_type_is_refused};
 
 /// What the document knows of its viewport: the page sets it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -286,6 +288,9 @@ pub struct DocumentState {
     pub(crate) script_fetches: ScriptFetches,
     /// The `fetch()` calls of scripts (they do not delay the load event).
     pub(crate) api_fetches: ApiFetches,
+    /// What starts the workers of the page; `None` without workers (virtual time, a
+    /// document without a page).
+    pub(crate) workers: Option<Arc<crate::workers::WorkerPool>>,
     /// The `load` and `error` events of images and style sheets that wait
     /// for the script runtime.
     pub(crate) element_events: element_events::ElementEvents,
@@ -556,6 +561,7 @@ impl DocumentState {
             dom: init.dom,
             parser: init.parser,
             loader: init.loader,
+            workers: None,
             client: init.client,
             origin_override: init.origin,
             creator_url: init.creator_url,
@@ -794,6 +800,22 @@ impl swb_web::EngineHost for DocumentState {
 
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
+    }
+
+    fn starts_workers(&self) -> bool {
+        self.workers.is_some() && !self.retired
+    }
+
+    fn start_worker(
+        &mut self,
+        start: swb_web::WorkerStart,
+    ) -> Option<Arc<dyn swb_web::WorkerHandle>> {
+        let pool = self.workers.as_ref().filter(|_| !self.retired)?;
+        let origin = crate::workers::WorkerOrigin {
+            origin: self.origin(),
+            site_for_cookies: self.site_for_cookies.clone(),
+        };
+        Some(pool.start(start, origin, &self.loader))
     }
 
     fn element_states(&mut self, controls: bool) -> ElementStates {

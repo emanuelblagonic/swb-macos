@@ -93,9 +93,11 @@
 //!   `message_port` and `messaging` (`MessageChannel`, `MessagePort`,
 //!   `postMessage` across runtimes), `storage_events` (the `storage` event)
 //!   and `page_budget` (the budgets that the runtimes of a page share).
-//! - Workers: `worker_global` (the global object of a dedicated worker, for
-//!   [`ScriptRuntime::for_worker`]; what the worker gives to its owner goes
-//!   through [`WorkerOwner`]; ADR 0057) and `workers` (the `Worker` object).
+//! - Workers (ADR 0057): `workers` (the `Worker` object, and the plain data
+//!   [`WorkerStart`] with which the engine starts a thread) and `worker_global`
+//!   (the global object of a dedicated worker, for
+//!   [`ScriptRuntime::for_worker_of_page`]). The two talk through a pair of
+//!   message ports.
 
 mod abort;
 mod adopted;
@@ -188,7 +190,7 @@ pub use host::{
     SourceCommand, SourceInfo, SourceState, SvgTimelineCommand, Viewport,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
-pub use message_port::{PortMail, PortMailbox};
+pub use message_port::{PortMail, PortMailbox, WorkerPort};
 pub use messaging::{Mail, MailTarget};
 pub use runtime::{
     AgentShared, ConsoleMessage, DocumentKey, EVALUATION_TIMEOUT, Evaluation, EvaluationId,
@@ -201,5 +203,5 @@ pub use storage::{
     SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore, TOTAL_LIMIT_BYTES,
 };
 pub use structured::Serialized;
-pub use swb_js::{ConsoleLevel, ScriptError, TimeZone};
-pub use worker_global::{WorkerError, WorkerOwner};
+pub use swb_js::{ConsoleLevel, ScriptError, TerminationHandle, TimeZone};
+pub use workers::{HeldBlob, WorkerHandle, WorkerScript, WorkerStart, WorkerSurroundings};

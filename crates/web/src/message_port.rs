@@ -74,7 +74,11 @@
 //! ([`Task::PortMessage`]) in its home runtime: at most one unless the port came back
 //! to a runtime that still had a task for it. The task has no timer clamping and the
 //! event loop orders it with the others by queuing time, so timers, rendering and input
-//! get their turns in an endless ping-pong.
+//! get their turns in an endless ping-pong. The two ends of a worker differ: each message
+//! has its task from its arrival on (measured; `Entry::task_for_each`).
+//!
+//! **Workers.** A worker and its owner have a pair of ports without `MessagePort` objects:
+//! `worker_ends.rs` has their objects, their root rule and what else differs.
 //!
 //! **Queue.** Setting `onmessage` or `onmessageerror` (to any value; measured) enables
 //! the queue, `start()` does too; `addEventListener` does not. A received port is not
@@ -105,10 +109,13 @@ use crate::structured::{Serialized, detach_transfer, serialize_for_transfer};
 mod hub;
 #[cfg(test)]
 mod thread_tests;
+pub(crate) mod worker_ends;
 
-use hub::{COLLECT_EVERY, IdBuild, MAX_PORTS, MAX_WAITING, Message, PortPlace, Pump};
-pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag};
+use hub::{COLLECT_EVERY, Content, IdBuild, MAX_PORTS, MAX_WAITING, Message, PortPlace, Pump};
+pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag, WorkerReport};
 pub use hub::{PortMail, PortMailbox};
+use worker_ends::Role;
+pub use worker_ends::WorkerPort;
 
 // ----- What belongs to a runtime -----
 
@@ -122,6 +129,25 @@ pub(crate) enum Post {
     Thread(PortMailbox),
 }
 
+/// The object of a port whose home is this runtime.
+#[derive(Debug)]
+struct PortObject {
+    object: Gc<Object>,
+    realm: u32,
+    role: Role,
+}
+
+impl PortObject {
+    /// The object and the realm of a `MessagePort`.
+    fn port(object: Gc<Object>, realm: u32) -> PortObject {
+        PortObject {
+            object,
+            realm,
+            role: Role::Port,
+        }
+    }
+}
+
 /// The port objects and the budget of one runtime.
 #[derive(Debug)]
 pub(crate) struct Ports {
@@ -129,7 +155,7 @@ pub(crate) struct Ports {
     tag: RuntimeTag,
     /// The objects of the ports whose home is this runtime, with their realms. The only
     /// way from an id to an object. An object that the collector frees leaves it.
-    objects: RefCell<HashMap<u64, (Gc<Object>, u32), IdBuild>>,
+    objects: RefCell<HashMap<u64, PortObject, IdBuild>>,
     budget: Arc<MessageBudget>,
     /// The queue of the page's mails; `None` in a runtime on a thread of its own.
     page_mail: Option<Rc<PageMail>>,
@@ -230,19 +256,34 @@ impl Ports {
             return;
         }
         let registry = self.hub.registry();
-        for (id, (object, _)) in objects.iter() {
+        for (id, PortObject { object, role, .. }) in objects.iter() {
             let Some(entry) = registry.entries.get(id) else {
                 continue;
             };
-            let partner_elsewhere = entry.enabled
-                && entry
+            let partner_elsewhere = || {
+                entry
                     .partner
                     .and_then(|id| registry.entries.get(&id))
-                    .is_some_and(|partner| partner.home != Some(self.tag));
-            if entry.pumps > 0 || partner_elsewhere {
+                    .is_some_and(|partner| partner.home != Some(self.tag))
+            };
+            if entry.pumps > 0 || (role.is_root(entry, tracer) && partner_elsewhere()) {
                 tracer.object(*object);
             }
         }
+    }
+
+    /// True if a `MessagePort` of this runtime can still get or send a message: its
+    /// partner is open. A worker that nobody can reach stays for it.
+    pub(crate) fn has_open_port(&self) -> bool {
+        let objects = self.objects.borrow();
+        let registry = self.hub.registry();
+        objects.iter().any(|(id, object)| {
+            matches!(object.role, Role::Port)
+                && registry
+                    .entries
+                    .get(id)
+                    .is_some_and(|entry| entry.partner.is_some())
+        })
     }
 
     /// The number of live ports of the page (entries).
@@ -266,7 +307,7 @@ impl Ports {
         let mut objects = self.objects.borrow_mut();
         let ids: Vec<u64> = objects
             .iter()
-            .filter(|(_, (_, r))| *r == realm)
+            .filter(|(_, object)| object.realm == realm)
             .map(|(&id, _)| id)
             .collect();
         if ids.is_empty() {
@@ -294,10 +335,13 @@ impl Ports {
 }
 
 impl Drop for Ports {
-    /// The last port object of the runtime is gone, and its id is on the list of the hub.
-    /// The page settles the hub itself when one of its runtimes goes.
+    /// The last port object of the runtime is gone, and its id is on the list of the hub;
+    /// the end of a worker's own port goes here. The page settles the hub itself when one
+    /// of its runtimes goes.
     fn drop(&mut self) {
         if self.page_mail.is_none() {
+            let left: Vec<u64> = self.objects.get_mut().keys().copied().collect();
+            self.hub.doom(&left);
             self.hub.remove_mailbox(self.tag);
             self.hub.reap();
         }
@@ -363,6 +407,20 @@ impl fmt::Debug for PortState {
 }
 
 impl PortState {
+    /// The state of an object for the port `id`.
+    pub(crate) fn new(id: u64, ports: &Rc<Ports>) -> PortState {
+        PortState {
+            id,
+            ports: Rc::clone(ports),
+            detached: Cell::new(false),
+        }
+    }
+
+    /// The id of the port.
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     /// A port holds its entangled port if that is in this heap (module comment,
     /// "Lifetime").
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
@@ -376,8 +434,8 @@ impl PortState {
             let registry = self.ports.hub.registry();
             registry.entries.get(&self.id).and_then(|e| e.partner)
         };
-        if let Some((object, _)) = partner.and_then(|id| objects.get(&id)) {
-            tracer.object(*object);
+        if let Some(partner) = partner.and_then(|id| objects.get(&id)) {
+            tracer.object(partner.object);
         }
     }
 }
@@ -415,7 +473,7 @@ pub(crate) fn port_info(rt: &Runtime, object: Gc<Object>) -> Option<PortInfo> {
     })
 }
 
-fn ports_of(rt: &Runtime) -> VmResult<Rc<Ports>> {
+pub(crate) fn ports_of(rt: &Runtime) -> VmResult<Rc<Ports>> {
     Ok(Rc::clone(&state(rt)?.ports))
 }
 
@@ -427,11 +485,7 @@ fn new_port_object(
     id: u64,
 ) -> VmResult<Gc<Object>> {
     let mut data = TargetData::default();
-    data.port = Some(Box::new(PortState {
-        id,
-        ports: Rc::clone(ports),
-        detached: Cell::new(false),
-    }));
+    data.port = Some(Box::new(PortState::new(id, ports)));
     let data = rt.alloc_host_data(data)?;
     rt.new_host_object(realm, g::MESSAGE_PORT, data)
 }
@@ -474,7 +528,7 @@ fn queue_pump(rt: &mut Runtime, ports: &Ports, pump: Option<Pump>) -> VmResult<(
 /// sent the message (measured: a frame that goes after its message does not take the
 /// message with it, case `port-sender-removed-same`).
 fn document_of_port(state: &WebState, ports: &Ports, id: u64) -> crate::state::DocKey {
-    let realm = ports.objects.borrow().get(&id).map(|&(_, realm)| realm);
+    let realm = ports.objects.borrow().get(&id).map(|object| object.realm);
     realm.map_or(state.doc.key, |realm| {
         crate::state::document_of_realm(state, realm)
     })
@@ -591,8 +645,8 @@ impl g::message_channel::MessageChannelImpl for WebState {
             .registry()
             .insert_pair(first, second, ports.tag, places);
         let mut objects = ports.objects.borrow_mut();
-        objects.insert(first, (port1, realm));
-        objects.insert(second, (port2, realm));
+        objects.insert(first, PortObject::port(port1, realm));
+        objects.insert(second, PortObject::port(port2, realm));
         Ok(channel)
     }
 
@@ -680,20 +734,33 @@ fn post(cx: &mut Cx<'_>, this: Platform, message: Value, transfer: &[Gc<Object>]
         return Ok(());
     }
     let record = serialize_for_transfer(cx.rt, message, transfer, Some(this.object))?;
+    send(cx.rt, &ports, info.id, record, transfer)
+}
+
+/// The second half of `postMessage()` of the port `from`: the record of the message goes to
+/// the queue of the partner, and the transfer list detaches. Without a partner only the
+/// list detaches; with a full budget nothing happens.
+pub(crate) fn send(
+    rt: &mut Runtime,
+    ports: &Ports,
+    from: u64,
+    record: Serialized,
+    transfer: &[Gc<Object>],
+) -> b::Result<()> {
     ports.hub.reap();
     let Some(charge) = ports.admit(record.message_bytes()) else {
         return Ok(());
     };
     // A failure here drops the charge: the message does not wait. After it the ports are
     // in flight until `route`, and nothing between can fail.
-    detach_transfer(cx.rt, transfer)?;
+    detach_transfer(rt, transfer)?;
     let (target, pump) = {
         let mut registry = ports.hub.registry();
-        let target = registry.route(info.id, Message { record, charge });
+        let target = registry.route(from, Message::new(record, charge));
         (target, target.and_then(|id| registry.want_pump(id)))
     };
-    log::trace!("MessagePort.postMessage: port {} to {target:?}", info.id);
-    Ok(queue_pump(cx.rt, &ports, pump)?)
+    log::trace!("postMessage: port {from} to {target:?}");
+    Ok(queue_pump(rt, ports, pump)?)
 }
 
 /// Enables the queue of the port `object` (`start()`, a set `onmessage`)
@@ -706,16 +773,24 @@ pub(crate) fn enable(rt: &mut Runtime, object: Gc<Object>) -> VmResult<()> {
     if info.detached {
         return Ok(());
     }
+    enable_id(rt, info.id)
+}
+
+/// [`enable`] for the port `id` of this runtime.
+fn enable_id(rt: &mut Runtime, id: u64) -> VmResult<()> {
     let ports = ports_of(rt)?;
     ports.hub.reap();
-    let pump = {
-        let mut registry = ports.hub.registry();
-        if let Some(entry) = registry.entries.get_mut(&info.id) {
-            entry.enabled = true;
+    if let Some(entry) = ports.hub.registry().entries.get_mut(&id) {
+        entry.enabled = true;
+    }
+    loop {
+        // The end of a worker wants a task for each message.
+        let pump = ports.hub.registry().want_pump(id);
+        if pump.is_none() {
+            return Ok(());
         }
-        registry.want_pump(info.id)
-    };
-    queue_pump(rt, &ports, pump)
+        queue_pump(rt, &ports, pump)?;
+    }
 }
 
 /// The setter of `onmessage` or `onmessageerror` on a `MessagePort`: the
@@ -762,7 +837,10 @@ pub(crate) fn adopt(rt: &mut Runtime, realm: u32, id: u64) -> VmResult<Gc<Object
     // A mail for the port can come from now on; this thread takes it later.
     let open = ports.hub.registry().adopt(id, ports.tag);
     if open {
-        ports.objects.borrow_mut().insert(id, (object, realm));
+        ports
+            .objects
+            .borrow_mut()
+            .insert(id, PortObject::port(object, realm));
     }
     Ok(object)
 }
@@ -777,34 +855,34 @@ pub(crate) fn release_ports(rt: &Runtime, ids: &[u64]) {
     ports.hub.registry().close_travelling(ids);
 }
 
-/// Nobody delivers the ports `ids` of a record and nobody closes them: the next sweep of
-/// the hub takes them. For the stand-in of workers, until step 3.3 of M22 sends the
-/// messages of a worker through the hub.
-pub(crate) fn abandon_ports(rt: &Runtime, ids: &[u64]) {
-    if ids.is_empty() {
-        return;
-    }
-    if let Ok(ports) = ports_of(rt) {
-        ports.hub.registry().abandon(ids);
-    }
-}
-
 // ----- Delivery -----
 
 /// The task of a port ([`Task::PortMessage`]): fires `message` for the next
-/// waiting message, then queues the task for the one after it.
+/// waiting message, then queues the task for the one after it. The report of a worker
+/// fires `error` at its `Worker`.
 pub(crate) fn deliver(rt: &mut Runtime, id: u64) -> VmResult<()> {
     let ports = ports_of(rt)?;
     ports.hub.reap();
-    let object = ports.objects.borrow().get(&id).copied();
+    let object = ports.objects.borrow().get(&id).map(|o| (o.object, o.realm));
     let Some((object, realm)) = object else {
         return Ok(());
     };
+    // This task can be all that held the object of a worker's end, and the message allocates
+    // before its listener runs.
+    b::keep(rt, Value::Object(object));
     let next = ports.hub.registry().take_message(id, ports.tag);
     let result = match next {
-        Some(Message { record, mut charge }) => {
+        Some(Message {
+            content,
+            mut charge,
+        }) => {
             charge.settle();
-            fire(rt, object, realm, OwnedRecord::new(&ports.hub, record))
+            match content {
+                Content::Record(record) => {
+                    fire(rt, object, realm, OwnedRecord::new(&ports.hub, record))
+                }
+                Content::Report(report) => crate::workers::fire_report(rt, object, report),
+            }
         }
         None => Ok(()),
     };
@@ -818,7 +896,8 @@ pub(crate) fn deliver(rt: &mut Runtime, id: u64) -> VmResult<()> {
     queue_pump(rt, &ports, pump)
 }
 
-/// Fires `message` (or `messageerror`) at the port `object`.
+/// Fires `message` (or `messageerror`) at `object`: the port, the `Worker` or the global
+/// object of a worker.
 fn fire(rt: &mut Runtime, object: Gc<Object>, realm: u32, mut record: OwnedRecord) -> VmResult<()> {
     let received = crate::messaging::receive_message(rt, realm, &record)?;
     if received.kind == "message" {

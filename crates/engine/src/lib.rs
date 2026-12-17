@@ -53,4 +53,4 @@ pub use swb_web::{
     ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation, EvaluationId,
     EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime, TimeZone, TrustedEvent,
 };
-pub use workers::WorkerHost;
+pub use workers::{WorkerHost, WorkerLimits, WorkerThreads};

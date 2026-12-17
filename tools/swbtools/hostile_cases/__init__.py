@@ -50,6 +50,7 @@ MODULES = (
     "inline_alignment",
     "style_invalidation",
     "osm_gaps",
+    "workers",
     "static_css",
     "animations",
     "transitions",

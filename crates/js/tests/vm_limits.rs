@@ -712,6 +712,31 @@ fn another_thread_can_end_a_script() {
     });
 }
 
+/// A request for the end of all scripts stays: no check clears it, also one that was made
+/// before the runtime existed or after a request for one script.
+#[test]
+fn a_host_can_end_every_later_script() {
+    on_big_stack(|| {
+        let handle = swb_js::TerminationHandle::default();
+        let mut rt = runtime(false);
+        rt.set_termination_handle(handle.clone());
+        handle.terminate();
+        let ended = Err(ScriptError::Terminated(Termination::HostRequest));
+        assert_eq!(rt.eval("for (;;) {}"), ended);
+        assert!(!handle.is_requested() && !rt.ends_always());
+        handle.terminate();
+        handle.terminate_always();
+        for _ in 0..3 {
+            let script = "for (;;) { try { for (;;) {} } finally { for (;;) {} } }";
+            assert_eq!(rt.eval(script), ended);
+        }
+        handle.terminate();
+        assert!(handle.is_final() && rt.ends_always());
+        assert_eq!(rt.eval("for (;;) {}"), ended);
+        assert_clean(&rt);
+    });
+}
+
 #[test]
 fn a_million_throws_keep_memory_steady() {
     on_big_stack(|| {

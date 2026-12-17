@@ -502,6 +502,7 @@ fn accept(destination: Destination) -> &'static str {
         | Destination::Video
         | Destination::Audio
         | Destination::Track
+        | Destination::Worker
         | Destination::Other => ACCEPT_OTHER,
     }
 }

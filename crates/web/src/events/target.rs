@@ -54,6 +54,18 @@ pub(crate) struct TargetData {
     pub(crate) mse: Option<Box<crate::media_source::MseData>>,
     /// What a text track object is (`text_tracks.rs`).
     pub(crate) text_track: Option<Box<crate::text_tracks::TrackData>>,
+    /// The worker of a `Worker` (`workers.rs`).
+    pub(crate) worker: Option<Box<crate::workers::WorkerObject>>,
+}
+
+impl TargetData {
+    /// True if a listener or a handler gets something of a worker: the root rule of a
+    /// `Worker`.
+    pub(crate) fn hears_worker(&self) -> bool {
+        ["message", "messageerror", "error"]
+            .iter()
+            .any(|kind| self.listeners.has_kind(kind))
+    }
 }
 
 impl GenericData for TargetData {

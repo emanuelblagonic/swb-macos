@@ -27,18 +27,22 @@
 //! properties stay), `Date`, `RegExp` (without `lastIndex`), `Map`, `Set`,
 //! `ArrayBuffer` (also resizable), typed arrays and `DataView` (sharing
 //! their buffer), errors (name, message, `stack`, `cause`) and
-//! `DOMException`, `ImageData`. Everything else is a `DataCloneError`. `transfer` moves
+//! `DOMException`, `ImageData`, `Blob` and `File` (their bytes are shared, not
+//! copied; measured, case `clone-blob-and-file` of
+//! `tools/probes/workers-thread.json`). Everything else is a `DataCloneError`. `transfer` moves
 //! `ArrayBuffer`s.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use swb_js::{
-    Gc, JsString, Object, Property, PropertyDescriptor, PropertyKey, Runtime, Slots, ThrowKind,
+    Gc, GenericData, JsString, Object, Property, PropertyDescriptor, PropertyKey, Runtime, Slots,
+    ThrowKind,
 };
 use swb_js::{Value, VmError};
 
 use crate::bindings::{self as b, Cx, Exception, dom_exception};
+use crate::file_api::BlobData;
 use crate::generated as g;
 use crate::generated::types::StructuredSerializeOptions;
 use crate::message_port;
@@ -126,6 +130,8 @@ enum Item {
         display_p3: bool,
         bytes: Vec<u8>,
     },
+    /// A `Blob` or a `File`.
+    Blob(Box<BlobData>),
 }
 
 /// The error constructors whose prototype a cloned error gets.
@@ -230,6 +236,14 @@ impl Serialized {
     pub(crate) fn with_ports(mut self, ids: Vec<u64>) -> Serialized {
         self.ports = ids;
         self
+    }
+
+    /// The record without its data: what keeps its ports.
+    pub(crate) fn only_ports(self) -> Serialized {
+        Serialized {
+            ports: self.ports,
+            ..Serialized::null()
+        }
     }
 
     /// An estimate of the bytes that the record holds, without its properties and
@@ -498,6 +512,12 @@ impl Serializer {
                 display_p3: pixels.display_p3,
                 bytes: pixels.bytes,
             });
+        }
+        if let Some(blob) = crate::file_api::blob_of(rt, value) {
+            let blob = Box::new(blob.clone());
+            // What the record keeps alive.
+            self.add_bytes(blob.heap_size())?;
+            return Ok(Item::Blob(blob));
         }
         if rt.implements(value, g::MESSAGE_PORT) {
             return match self.ports.iter().position(|(port, _)| *port == object) {
@@ -848,6 +868,7 @@ fn shell(
             display_p3,
             bytes,
         } => crate::image_data::create(rt, realm, *width, *height, *display_p3, bytes.clone())?,
+        Item::Blob(data) => crate::file_api::new_blob_object(rt, realm, (**data).clone())?,
     })
 }
 

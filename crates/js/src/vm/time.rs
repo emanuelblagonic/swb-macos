@@ -11,7 +11,7 @@
 //! and no `finally` block runs).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Instant;
 
 use crate::error::Termination;
@@ -41,25 +41,55 @@ pub(crate) const BYTES_PER_STEP: usize = 128;
 /// A handle that asks a runtime to end its running script. It can be
 /// cloned and sent to other threads. A request ends the script that runs
 /// at the next time check (or the next script that runs, if none runs);
-/// the check clears the request.
+/// the check clears the request. [`TerminationHandle::terminate_always`]
+/// makes a request that stays: each script ends at its first time check.
 #[derive(Clone, Debug, Default)]
-pub struct TerminationHandle(Arc<AtomicBool>);
+pub struct TerminationHandle(Arc<AtomicU8>);
+
+/// The states of a [`TerminationHandle`]: no request, one for the running
+/// script, one for every script from now on.
+const NO_REQUEST: u8 = 0;
+const ONCE: u8 = 1;
+const ALWAYS: u8 = 2;
 
 impl TerminationHandle {
     /// Asks the runtime to end its running script.
     pub fn terminate(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.0.fetch_max(ONCE, Ordering::Relaxed);
+    }
+
+    /// Asks the runtime to end its running script and every later one: the
+    /// host does not use it any more. A short script that reaches no time
+    /// check still runs, so the host asks [`TerminationHandle::is_final`]
+    /// before it starts one.
+    pub fn terminate_always(&self) {
+        self.0.store(ALWAYS, Ordering::Relaxed);
     }
 
     /// Whether a request is pending. (For embedders and tests; the engine
     /// itself does not call it.)
     pub fn is_requested(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.0.load(Ordering::Relaxed) != NO_REQUEST
     }
 
-    /// Takes a pending request (clears it).
+    /// Whether [`TerminationHandle::terminate_always`] was called.
+    pub fn is_final(&self) -> bool {
+        self.0.load(Ordering::Relaxed) == ALWAYS
+    }
+
+    /// Takes a pending request; one that stays is not cleared.
     fn take(&self) -> bool {
-        self.0.swap(false, Ordering::Relaxed)
+        match self.0.load(Ordering::Relaxed) {
+            NO_REQUEST => false,
+            ONCE => {
+                // It can have become one that stays: then it stays.
+                let _ =
+                    self.0
+                        .compare_exchange(ONCE, NO_REQUEST, Ordering::Relaxed, Ordering::Relaxed);
+                true
+            }
+            _ => true,
+        }
     }
 }
 

@@ -166,6 +166,16 @@ impl BlobBytes {
         MAX_PIECES + usize::try_from(self.flat_len >> 10).unwrap_or(usize::MAX)
     }
 
+    /// True if `other` is the same list of slices of the same vectors.
+    pub(crate) fn same_pieces(&self, other: &BlobBytes) -> bool {
+        self.pieces.len() == other.pieces.len()
+            && self
+                .pieces
+                .iter()
+                .zip(&other.pieces)
+                .all(|(a, b)| Arc::ptr_eq(&a.data, &b.data) && a.start == b.start && a.end == b.end)
+    }
+
     /// The bytes copied into one vector.
     pub(crate) fn to_vec(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.len as usize);
@@ -231,15 +241,22 @@ impl BlobBytes {
     }
 }
 
+/// Blobs are equal if their bytes are.
+impl PartialEq for BlobBytes {
+    fn eq(&self, other: &BlobBytes) -> bool {
+        self.len == other.len && (self.same_pieces(other) || self.to_vec() == other.to_vec())
+    }
+}
+
 /// The name and the modification time of a `File`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FileInfo {
     pub(crate) name: String,
     pub(crate) last_modified: i64,
 }
 
 /// The data of a `Blob` or `File` object.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BlobData {
     pub(crate) bytes: BlobBytes,
     /// `type`.
@@ -556,14 +573,23 @@ fn blob_origin(document_url: &str) -> String {
     }
 }
 
+/// The origin in the Blob URLs of the running realm. A worker has that of its owner, or an
+/// opaque one: its own URL does not tell (`blob:`, `data:`).
+fn own_blob_origin(rt: &Runtime) -> String {
+    if crate::worker_global::is_worker(rt) {
+        crate::state::engine(rt)
+            .map_or_else(|_| "null".to_owned(), crate::host::EngineHost::origin_text)
+    } else {
+        blob_origin(&crate::scripts::document_url(rt))
+    }
+}
+
 /// `URL.createObjectURL(blob)`.
 pub(crate) fn create_object_url(cx: &mut Cx<'_>, obj: Platform) -> b::Result<String> {
     {
         let blob = blob_platform(cx.rt, obj)?;
         let (bytes, kind) = (blob.bytes.clone(), blob.kind.clone());
-        let document_url = crate::scripts::document_url(cx.rt);
-        let uuid = crate::crypto::random_uuid()?;
-        let url = format!("blob:{}/{uuid}", blob_origin(&document_url));
+        let url = new_blob_url(cx)?;
         let state = state(cx.rt)?;
         let global = UrlGlobal {
             runtime: state.ports.tag(),
@@ -593,11 +619,10 @@ pub(crate) fn revoke_object_url(cx: &mut Cx<'_>, url: &str) -> b::Result<()> {
     Ok(())
 }
 
-/// A new Blob URL (`blob:ORIGIN/UUID`) of the current document.
+/// A new Blob URL (`blob:ORIGIN/UUID`) of the running realm.
 pub(crate) fn new_blob_url(cx: &mut Cx<'_>) -> b::Result<String> {
-    let document_url = crate::scripts::document_url(cx.rt);
     let uuid = crate::crypto::random_uuid()?;
-    Ok(format!("blob:{}/{uuid}", blob_origin(&document_url)))
+    Ok(format!("blob:{}/{uuid}", own_blob_origin(cx.rt)))
 }
 
 // ----- Blobs held by waiting operations -----

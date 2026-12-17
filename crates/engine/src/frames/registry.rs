@@ -60,6 +60,8 @@ pub(crate) struct DocumentMaker {
     /// What the media elements of the page's documents share (the bound on
     /// open pipelines).
     pub(crate) media: crate::media::MediaContext,
+    /// What starts the workers of the page's documents.
+    pub(crate) workers: Arc<crate::workers::WorkerPool>,
     /// The page's user activations ([`super::ActivationLog`]), shared with
     /// each new frame document.
     pub(crate) activations: Rc<super::ActivationLog>,
@@ -90,6 +92,12 @@ pub(crate) struct FrameDocument {
 }
 
 impl DocumentMaker {
+    /// What starts the workers of a new document. In virtual time there are none (until step
+    /// 3.4 of M22): a thread runs in real time.
+    pub(crate) fn workers_for_document(&self) -> Option<Arc<crate::workers::WorkerPool>> {
+        (!self.clock.borrow().is_virtual()).then(|| Arc::clone(&self.workers))
+    }
+
     /// A new frame document.
     pub(crate) fn make(&self, init: FrameDocument) -> Box<DocumentState> {
         let scroll_target = init
@@ -134,6 +142,7 @@ impl DocumentMaker {
         }));
         doc.history = init.history;
         doc.activations = Rc::clone(&self.activations);
+        doc.workers = self.workers_for_document();
         doc.sandboxed_origin = init.sandboxed_origin;
         doc.storage_partition = init.storage_partition;
         doc.referrer = init.referrer;

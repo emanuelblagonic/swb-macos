@@ -248,7 +248,7 @@ impl ScriptRuntime {
             if self.stopped {
                 return;
             }
-            self.in_animation_frame = exempt_time < self.time_limit;
+            self.in_animation_frame = self.time_limit.is_none_or(|limit| exempt_time < limit);
             let started = Instant::now();
             // Errors are reported.
             let _ = self.task("an animation frame callback", |rt| {

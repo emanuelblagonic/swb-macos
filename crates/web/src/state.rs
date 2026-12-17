@@ -212,6 +212,13 @@ pub(crate) struct WebState {
     /// The event types for which a listener or handler was ever added
     /// (`events/listened.rs`).
     pub(crate) listened: crate::events::Listened,
+    /// What the runtimes of the page share, for the workers that this one makes.
+    pub(crate) page: crate::runtime::PageShared,
+    /// The workers that the documents of the runtime made (`workers.rs`).
+    pub(crate) workers: crate::workers::OwnedWorkers,
+    /// The URL of the worker, for the lines of the console; `None` in the runtime of a
+    /// page.
+    pub(crate) console_worker: Option<Arc<str>>,
     /// What the runtime of a worker has besides; `None` in the runtime of a
     /// page (`worker_global.rs`).
     pub(crate) worker: Option<Box<crate::worker_global::WorkerScope>>,

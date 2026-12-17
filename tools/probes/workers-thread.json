@@ -1,0 +1,291 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "post-after-the-end",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// What `postMessage` of a `Worker` still does after terminate() and after close() of the worker.\nconst out = {};\nconst calls = (w) => {\n  const buffer = new ArrayBuffer(8);\n  const channel = new MessageChannel();\n  return {\n    function: tryIt(() => { w.postMessage(() => 1); return 'sent'; }),\n    buffer: tryIt(() => { w.postMessage(buffer, [buffer]); return buffer.byteLength; }),\n    badList: tryIt(() => { w.postMessage(1, [1]); return 'sent'; }),\n    port: tryIt(() => { w.postMessage(1, [channel.port1]); return tryIt(() => { structuredClone(1, {transfer: [channel.port1]}); return 'kept'; }); }),\n    terminate: w.terminate(),\n  };\n};\n{\n  const w = mk('onmessage = (e) => postMessage(e.data)');\n  await ended(w);\n  w.terminate();\n  out.terminated = calls(w);\n  await sleep(50);\n  out.terminatedLater = calls(w);\n}\n{\n  const w = mk('onmessage = (e) => { postMessage(e.data); close(); }');\n  await ended(w);\n  await sleep(200);\n  out.closed = calls(w);\n}\n{\n  const w = new Worker(blobUrl('x').slice(0, -3) + 'abc');\n  out.failed = (await once(w, 'error')).constructor.name;\n  out.afterFailure = calls(w);\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "terminate-drops-what-waits",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Messages and errors that the worker sent before terminate() and that no task delivered yet.\nconst out = {};\nconst src = 'onmessage = (e) => { for (let i = 0; i < 5; i++) postMessage(i); setTimeout(() => { throw new Error(\"late\") }); e.data.postMessage(\"all sent\"); };';\n{\n  // The page is busy until the worker has sent everything.\n  const w = mk(src);\n  const log = [];\n  w.onmessage = (e) => log.push(e.data);\n  w.onerror = (e) => { log.push('error'); e.preventDefault(); };\n  const c = new MessageChannel();\n  w.postMessage(c.port2, [c.port2]);\n  const end = performance.now() + 300;\n  while (performance.now() < end);\n  w.terminate();\n  await sleep(200);\n  out.busy = log;\n}\n{\n  // In the listener of the first message.\n  const w = mk(src);\n  const log = [];\n  const c = new MessageChannel();\n  w.onmessage = (e) => { log.push(e.data); const end = performance.now() + 200; while (performance.now() < end); w.terminate(); };\n  w.onerror = (e) => { log.push('error'); e.preventDefault(); };\n  w.postMessage(c.port2, [c.port2]);\n  await sleep(500);\n  out.inListener = log;\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "errors-and-messages-in-order",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// The errors of a worker keep their place among its messages, also if the page is busy.\nconst w = mk(`\nonmessage = (e) => {\n  if (e.data === '__end') { postMessage('__end'); return; }\n  postMessage('a ' + e.data); postMessage('b ' + e.data);\n  if (e.data % 2) throw new Error('odd ' + e.data);\n  postMessage('c ' + e.data);\n};`);\nconst log = [];\nw.addEventListener('message', (e) => log.push(e.data));\nw.addEventListener('error', (e) => { log.push(e.message); e.preventDefault(); });\nfor (let i = 0; i < 4; i++) w.postMessage(i);\nconst end = performance.now() + 200;\nwhile (performance.now() < end);\nawait ended(w);\nw.terminate();\nreturn log;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "error-reaches-the-window",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "throws.js": {
+     "text": "\n  throw new Error('boom');",
+     "content_type": "text/javascript"
+    },
+    "syntax.js": {
+     "text": "let a;\nlet a;",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// An error that the `Worker` does not cancel goes to the window, once.\nconst out = {};\nconst show = (v) => v instanceof Error ? String(v) : v;\nconst run = async (label, src, setup) => {\n  const log = [];\n  const onWindow = (e) => { log.push(['window', ...D(e), show(e.error), e.target === window]); };\n  window.addEventListener('error', onWindow);\n  window.onerror = (...args) => { log.push(['onerror', args[0], file(args[1]), ...args.slice(2, 4), show(args[4])]); };\n  const w = new Worker(src);\n  setup(w, log);\n  await sleep(250);\n  window.removeEventListener('error', onWindow);\n  window.onerror = null;\n  w.terminate();\n  out[label] = log;\n};\nawait run('plain', 'throws.js', (w, log) => w.addEventListener('error', (e) => log.push(['worker', ...D(e), show(e.error)])));\nawait run('prevented', 'throws.js', (w, log) => w.addEventListener('error', (e) => { log.push('worker'); e.preventDefault(); }));\nawait run('onerrorFalse', 'throws.js', (w, log) => { w.onerror = (e) => { log.push('false'); return false; }; });\nawait run('onerrorTrue', 'throws.js', (w, log) => { w.onerror = (e) => { log.push('true'); return true; }; });\nawait run('noListener', 'throws.js', () => {});\nawait run('timer', blobUrl('setTimeout(() => {\\n  throw new TypeError(\"in a timer\"); });'), () => {});\nawait run('microtask', blobUrl('queueMicrotask(() => { throw \"text\"; });'), () => {});\nawait run('reportError', blobUrl('reportError(new RangeError(\"reported\"));'), () => {});\nawait run('syntax', 'syntax.js', (w, log) => w.addEventListener('error', (e) => log.push(['worker', ...D(e)])));\nawait run('missing', 'missing.js', (w, log) => w.addEventListener('error', (e) => log.push(['worker', ...D(e)])));\nawait run('listenerThrows', 'throws.js', (w, log) => { w.onerror = () => { throw new Error('in onerror'); }; });\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "script-responses",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "js": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/javascript"
+    },
+    "js-charset": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "application/x-javascript; charset=iso-8859-1"
+    },
+    "plain": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/plain"
+    },
+    "html": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/html"
+    },
+    "json": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "application/json"
+    },
+    "octet": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "application/octet-stream"
+    },
+    "empty-type": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": ";"
+    },
+    "nosniff": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/plain",
+     "headers": {
+      "X-Content-Type-Options": "nosniff"
+     }
+    },
+    "csv": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/csv"
+    },
+    "image": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "image/png"
+    },
+    "nosniff-js": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/javascript",
+     "headers": {
+      "X-Content-Type-Options": "nosniff"
+     }
+    },
+    "404": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/javascript",
+     "status": 404
+    },
+    "500": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/javascript",
+     "status": 500
+    },
+    "204": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 204
+    },
+    "206": {
+     "text": "postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/javascript",
+     "status": 206
+    },
+    "empty": {
+     "text": "postMessage('empty')",
+     "content_type": "text/javascript"
+    },
+    "bom": {
+     "text": "﻿postMessage([location.pathname.split('/').pop() + location.search + location.hash, location.origin === origin, 'é'.length]);",
+     "content_type": "text/javascript"
+    },
+    "redirect": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "js?to"
+     }
+    },
+    "redirect-other": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/js"
+     }
+    },
+    "redirect-loop": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "redirect-loop"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Which responses run as the script of a classic worker, and the URL of the worker.\nconst out = {};\nfor (const url of ['js', 'js-charset', 'plain', 'html', 'json', 'empty-type', 'octet', 'csv', 'image', 'nosniff', 'nosniff-js', '404', '500', '204', '206', 'empty', 'redirect', 'redirect#hash', 'redirect-other', 'redirect-loop', 'js#frag', 'bom']) {\n  const w = new Worker(url);\n  const got = await Promise.race([once(w, 'message'), once(w, 'error')]);\n  out[url] = got.timeout ? got : got.type === 'message' ? got.data : D(got);\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "data-url-workers",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Workers of `data:` URLs: their origin is opaque.\nconst out = {};\nconst src = 'postMessage([location.protocol, location.origin, location.href.length > 10, tryIt(() => new URL(\"a.js\", location.href).href)]); function tryIt(f) { try { return f(); } catch (e) { return e.name; } }';\nconst urls = {\n  text: 'data:text/javascript,' + encodeURIComponent(src),\n  plain: 'data:text/plain,' + encodeURIComponent(src),\n  none: 'data:,' + encodeURIComponent(src),\n  base64: 'data:text/javascript;base64,' + btoa(src),\n  fragment: 'data:text/javascript,' + encodeURIComponent(src) + '#x',\n  badBase64: 'data:text/javascript;base64,***',\n  noComma: 'data:text/javascript',\n  utf8: 'data:text/javascript;charset=utf-8,' + encodeURIComponent('postMessage(\"é€\")'),\n  latin1: 'data:text/javascript;charset=iso-8859-1,postMessage(\"%E9\")',\n};\nfor (const [name, url] of Object.entries(urls)) {\n  const w = new Worker(url);\n  const got = await Promise.race([once(w, 'message'), once(w, 'error')]);\n  out[name] = got.timeout ? got : got.type === 'message' ? [got.data, got.origin] : D(got);\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "blob-url-workers",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Workers of Blob URLs: the type of the Blob gives the encoding; the URL is read in the constructor.\nconst out = {};\nconst run = async (name, parts, type, after = () => {}) => {\n  const url = URL.createObjectURL(new Blob(parts, {type}));\n  const w = new Worker(url);\n  after(url);\n  const got = await Promise.race([once(w, 'message'), once(w, 'error')]);\n  out[name] = got.timeout ? got : got.type === 'message' ? got.data : D(got);\n  w.terminate();\n};\nconst latin = [new Uint8Array([0x70, 0x6f, 0x73, 0x74, 0x4d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x28, 0x22, 0xe9, 0x22, 0x29])];\nawait run('latin1Type', latin, 'text/javascript;charset=iso-8859-1');\nawait run('latin1Untyped', latin, '');\nawait run('utf8', ['postMessage(\"\\u00e9\")'], '');\nawait run('bom', ['\\ufeffpostMessage(\"bom\")'], 'text/javascript;charset=iso-8859-1');\nawait run('image', ['postMessage(\"image\")'], 'image/png');\nawait run('csv', ['postMessage(\"csv\")'], 'text/csv');\nawait run('fragment', ['postMessage(location.hash)'], '');\nawait run('revokedAfter', ['postMessage(\"ran\")'], '', (url) => URL.revokeObjectURL(url));\n{\n  const url = blobUrl('postMessage([location.hash, name, location.protocol, location.origin === origin])');\n  const w = new Worker(url + '#x', {name: 'a name'});\n  out.hash = (await once(w, 'message')).data;\n  w.terminate();\n  URL.revokeObjectURL(url);\n  const gone = new Worker(url);\n  out.revokedBefore = D(await once(gone, 'error'));\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "clone-blob-and-file",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// `Blob` and `File` in messages and in structuredClone().\nconst w = mk(`onmessage = async (e) => {\n  const {blob, file, both, list} = e.data;\n  postMessage({\n    kinds: [blob, file].map((b) => [b.constructor.name, b instanceof Blob, b instanceof File, b.size, b.type]),\n    name: file.name, modified: file.lastModified, path: file.webkitRelativePath,\n    text: await blob.text(), fileText: await file.text(), same: both[0] === both[1], inMap: list.get('k').size,\n    blob, file, made: new Blob(['made in the worker'], {type: 'a/b'}),\n  });\n};`);\nconst blob = new Blob(['hello ', new Uint8Array([119, 111, 114, 108, 100])], {type: 'Text/Plain'});\nconst sliced = blob.slice(6, 9, 'x/y');\nconst f = new File(['file data'], 'name é.txt', {type: 'text/html', lastModified: 1234});\nblob.extra = 1;\nw.postMessage({blob: sliced, file: f, both: [blob, blob], list: new Map([['k', blob]])});\nconst {data} = await once(w, 'message');\nw.terminate();\nconst clone = structuredClone({blob, f});\nconst out = {\n  kinds: data.kinds, name: data.name, modified: data.modified, path: data.path, text: data.text, fileText: data.fileText, same: data.same, inMap: data.inMap,\n  back: [await data.blob.text(), data.blob.type, await data.file.text(), data.file.name, data.file.lastModified, await data.made.text(), data.made.type],\n  clone: [clone.blob !== blob, clone.blob.extra, clone.blob.type, await clone.blob.text(), clone.f.name, clone.f.lastModified, clone.f instanceof File],\n  transfer: tryIt(() => { structuredClone(blob, {transfer: [blob]}); return 'ok'; }),\n};\nhistory.replaceState({blob, f}, '');\nout.state = [await history.state.blob.text(), history.state.f.name];\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "messages-without-a-listener",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Messages that reach a worker without a listener are lost; those before the script ran wait for it.\nconst out = {};\n{\n  const w = mk('setTimeout(() => { onmessage = (e) => postMessage(e.data); postMessage(\"ready\"); }, 100);');\n  w.postMessage('lost');\n  await once(w, 'message');\n  w.postMessage('got');\n  out.late = (await once(w, 'message')).data;\n  w.terminate();\n}\n{\n  // addEventListener does not need start(), in both directions.\n  const w = mk('addEventListener(\"message\", (e) => postMessage([e.data, e.origin, e.source, e.ports.length, e.lastEventId, e.target === self, e.isTrusted, e.constructor.name]));');\n  const got = once(w, 'message');\n  w.postMessage('x');\n  const e = await got;\n  out.events = [e.data, e.origin, e.source, e.ports.length, e.target === w, e.currentTarget, e.isTrusted, e.cancelable, e.bubbles];\n  w.terminate();\n}\n{\n  // The message event of a frozen listener list: a listener that throws does not stop the others.\n  const w = mk('addEventListener(\"message\", () => { throw new Error(\"one\"); }); addEventListener(\"message\", () => postMessage(\"two\"));');\n  const log = [];\n  w.onmessage = (e) => log.push(e.data);\n  w.onerror = (e) => { log.push(e.message); e.preventDefault(); };\n  w.postMessage(1);\n  await sleep(200);\n  out.throwing = log;\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "ports-through-workers",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// A port goes from the page to a worker and from there to another one, with messages that wait in it.\nconst forward = `let peer; onmessage = (e) => { if (e.data === 'peer') { peer = e.ports[0]; postMessage('has peer'); return; } peer.postMessage('a port', e.ports); };`;\nconst receive = `onmessage = (e) => { e.ports[0].onmessage = (m) => { m.ports[0].onmessage = (n) => m.ports[0].postMessage('got ' + n.data); }; postMessage('ready'); };`;\nconst a = mk(forward), b = mk(receive);\nconst road = new MessageChannel(), data = new MessageChannel();\nconst ready = once(b, 'message'), has = once(a, 'message');\na.postMessage('peer', [road.port1]);\nb.postMessage(0, [road.port2]);\nawait ready; await has;\ndata.port1.postMessage('before 1');\ndata.port1.postMessage('before 2');\na.postMessage('send', [data.port2]);\ndata.port1.postMessage('after');\nconst log = [];\nawait new Promise((res) => { data.port1.onmessage = (e) => { log.push(e.data); if (log.length === 3) res(); }; setTimeout(res, 3000); });\na.terminate(); b.terminate();\nreturn log;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "each-message-is-a-task",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// The messages that wait are tasks in the order of their arrival, in both directions: what\n// the listener of the first one queues comes after the others.\nconst out = {};\nconst c = new MessageChannel();\nconst w = mk(`const log = []; let done = 0;\nonmessage = (e) => {\n  if (e.data === 'report') { setTimeout(() => postMessage(log), 20); return; }\n  log.push(e.data);\n  if (e.data === 0) { setTimeout(() => log.push('timer'), 0); e.ports[0].onmessage = (m) => log.push(m.data); Promise.reject(1); }\n};\nonunhandledrejection = () => log.push('rejection');\nconst end = performance.now() + 200; while (performance.now() < end);\nfor (let i = 0; i < 3; i++) postMessage(i);\nsetTimeout(() => postMessage('sent'), 0);`);\nw.postMessage(0, [c.port2]);\nw.postMessage(1);\nc.port1.postMessage('port a');\nc.port1.postMessage('port b');\nw.postMessage(2);\nw.postMessage('report');\nconst log = [];\nawait new Promise((res) => {\n  w.onmessage = (e) => {\n    if (Array.isArray(e.data)) { out.worker = e.data; res(); return; }\n    log.push(e.data);\n    if (e.data === 0) setTimeout(() => log.push('timer'), 0);\n  };\n  // The worker has posted all by then.\n  const end = performance.now() + 500;\n  while (performance.now() < end);\n});\nw.terminate();\nout.page = log;\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "blob-worker-of-an-opaque-origin",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 3000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst tryIt = (f) => { try { return f(); } catch (e) { return e.name + ': ' + e.message; } };\nconst blobUrl = (src, type = 'text/javascript') => URL.createObjectURL(new Blob([src], {type}));\nconst mk = (src) => new Worker(blobUrl(src));\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.split('/').pop();\nconst D = (e) => e && e.timeout ? e : [e.type, e.constructor.name, e.message, e.filename === undefined ? null : file(e.filename), e.lineno, e.colno, e.cancelable, e.bubbles, e.isTrusted];\n// A worker that answers '__end' to the same message: all that it posted before has arrived.\nconst ended = (w) => new Promise((res) => { const h = (e) => { if (e.data === '__end') { w.removeEventListener('message', h); res(); } }; w.addEventListener('message', h); w.postMessage('__end'); });\n</script></body>",
+   "resources": {
+    "blank.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// A document in a sandbox has an opaque origin. A Blob URL of its own makes a worker, another\n// one does not.\nconst frame = document.createElement('iframe');\nframe.sandbox = 'allow-scripts';\nconst answer = new Promise((res) => { onmessage = (e) => res(e.data); setTimeout(() => res('timeout'), 3000); });\nframe.srcdoc = `<script>\nconst src = 'postMessage([location.protocol, location.origin, self.origin])';\nconst url = URL.createObjectURL(new Blob([src]));\nconst out = [url.slice(0, 10)];\nconst tryIt = (f) => { try { f(); return 'made'; } catch (e) { return String(e); } };\nout.push(tryIt(() => new Worker('blob:null/6d7f1b4e-0000-4000-8000-000000000000')));\nout.push(tryIt(() => new Worker('blob:http://a.test/6d7f1b4e-0000-4000-8000-000000000000')));\nconst w = new Worker(url);\nw.onmessage = (e) => parent.postMessage([...out, e.data], '*');\nw.onerror = (e) => parent.postMessage([...out, 'error'], '*');\n</scr` + `ipt>`;\ndocument.body.append(frame);\nreturn await answer;\n})()"
+    }
+   ]
+  }
+ ]
+}

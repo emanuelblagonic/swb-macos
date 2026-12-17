@@ -1,0 +1,194 @@
+//! The thread of a worker (HTML "run a worker",
+//! <https://html.spec.whatwg.org/multipage/workers.html#run-a-worker>; ADR 0057 sections 4,
+//! 8 and 9): the start, the loop and the end.
+//!
+//! The loop takes the mail, runs one due task, and waits for mail or the next timer when
+//! nothing is due; it does not poll. The stop flag decides about the end: it is tested before
+//! each task and after each wait, and the interpreter tests it at its time checks. No task has
+//! a time limit. The worker ends
+//!
+//! - when its owner said so (`terminate()`, the end of the owner or of the page);
+//! - after the task in which a script called `close()`;
+//! - when its runtime reached the limit of the heap;
+//! - when no script can reach its `Worker` object and it has no task, no timer, no request
+//!   and no open port.
+
+use std::time::{Duration, Instant};
+
+use swb_web::{DocumentKey, PageClock, PortMailbox, ScriptRuntime, WorkerShared, WorkerStart};
+
+use super::control::{Activity, Control, Mail};
+use super::{HeapUse, Job, WorkerHost, script};
+
+/// How long a worker that only a port keeps does nothing before it looks with a collection
+/// whether a script still has the port: not after each message, which would cost a
+/// collection each.
+const QUIET_BEFORE_COLLECTION: Duration = Duration::from_secs(1);
+
+/// Runs a worker from its start to its end, on its thread.
+pub(super) fn run(job: Job) {
+    let Job {
+        // Dropped last: the runtime is gone then.
+        ending,
+        start,
+        url,
+        origin,
+        network,
+    } = job;
+    let control = &ending.0;
+    if control.stopped() {
+        return;
+    }
+    let WorkerStart {
+        script,
+        name,
+        clock,
+        surroundings,
+        port,
+        ..
+    } = start;
+    let shared = WorkerShared {
+        surroundings,
+        mailbox: {
+            let control = std::sync::Arc::clone(control);
+            PortMailbox::new(move |mail| control.push(Mail::Port(mail)))
+        },
+        stop: control.stop(),
+    };
+    let mut heap = HeapUse::new(control.pool());
+    let mut runtime =
+        match ScriptRuntime::for_worker_of_page(PageClock::from_seed(clock), &name, shared) {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                log::warn!("cannot create the script runtime of a worker: {error}");
+                port.fail();
+                return;
+            }
+        };
+    heap.publish(runtime.heap_size());
+    let Some(script) = script::load(control, url, script, origin, network, &mut heap) else {
+        // Nobody hears it after `terminate()`: the other end is closed.
+        port.fail();
+        return;
+    };
+    if control.stopped() {
+        return;
+    }
+    let name = script.url.to_string();
+    log::debug!("worker {}: {} runs", control.number(), short(&name));
+    runtime.lend(Box::new(WorkerHost::new(script.url, script.origin)));
+    if let Err(error) = runtime.adopt_worker_port(port) {
+        log::warn!("a worker cannot get its port: {error}");
+        return;
+    }
+    let mut worker = Worker {
+        control,
+        runtime,
+        heap,
+        collect_at: Some(Instant::now()),
+    };
+    worker.share_heap();
+    // An exception is reported, and the worker goes on (measured).
+    let _ = worker.runtime.run_classic_script(&script.source, &name);
+    drop(script.source);
+    worker.heap.hold(0);
+    worker.runtime.start_worker_port();
+    worker.serve();
+    log::debug!("worker {}: ends", control.number());
+}
+
+impl Drop for Worker<'_> {
+    /// The global of the worker ends, and so do its Blob URLs.
+    fn drop(&mut self) {
+        self.runtime.remove_blob_urls_of(DocumentKey::FIRST);
+    }
+}
+
+/// The start of a URL, for the log: a `data:` URL holds the whole script.
+pub(super) fn short(url: &str) -> &str {
+    url.get(..120).unwrap_or(url)
+}
+
+/// A worker whose script ran.
+struct Worker<'a> {
+    control: &'a Control,
+    runtime: ScriptRuntime,
+    heap: HeapUse,
+    /// When a collection looks for ports that no script can reach ([`Worker::is_done`]);
+    /// `None` after it, until a task runs.
+    collect_at: Option<Instant>,
+}
+
+impl Worker<'_> {
+    /// The loop, until the worker ends.
+    fn serve(&mut self) {
+        loop {
+            self.heap.publish(self.runtime.heap_size());
+            if self.has_ended() {
+                return;
+            }
+            for mail in self.control.take() {
+                match mail {
+                    Mail::Port(mail) => self.runtime.receive_port_mail(mail),
+                    // The script was the only request.
+                    Mail::Response(_) => {}
+                }
+            }
+            self.share_heap();
+            // One task: the stop flag and the mail come between two.
+            let released = self.control.released();
+            if self.runtime.run_due_tasks(Duration::ZERO) > 0 {
+                if released {
+                    self.collect_at = Some(Instant::now() + QUIET_BEFORE_COLLECTION);
+                }
+                continue;
+            }
+            if released && self.is_done() {
+                log::debug!(
+                    "worker {}: no script can reach it and it has nothing to do",
+                    self.control.number()
+                );
+                return;
+            }
+            self.wait(released);
+        }
+    }
+
+    /// True if no task runs any more.
+    fn has_ended(&self) -> bool {
+        self.control.stopped() || self.runtime.worker_closing() || self.runtime.stopped()
+    }
+
+    /// Waits for mail, the next timer or the next collection of [`Worker::is_done`].
+    fn wait(&self, released: bool) {
+        let next = self.runtime.next_task_time();
+        let timer: Option<Instant> = next.map(|time| self.runtime.clock().instant_of(time));
+        let activity = if next.is_some() {
+            Activity::Timer
+        } else {
+            Activity::Idle
+        };
+        // With a timer the worker is not done, so nothing looks for its ports.
+        let collection = self.collect_at.filter(|_| released);
+        self.control.wait(timer.or(collection), activity, released);
+    }
+
+    /// The limit of the heap for the next task.
+    fn share_heap(&mut self) {
+        self.runtime.set_heap_limit(self.heap.limit());
+    }
+
+    /// True if a worker that nobody can reach has nothing to do any more. An open port
+    /// keeps it: a message can come. One collection after each quiet time looks whether a
+    /// script still has the port.
+    fn is_done(&mut self) -> bool {
+        if self.runtime.next_task_time().is_some() {
+            return false;
+        }
+        if self.runtime.has_open_port() && self.collect_at.is_some_and(|at| at <= Instant::now()) {
+            self.collect_at = None;
+            self.runtime.collect();
+        }
+        self.runtime.next_task_time().is_none() && !self.runtime.has_open_port()
+    }
+}

@@ -25,8 +25,7 @@
 //! and when its message is taken out of a queue for the delivery. It leaves when its
 //! message comes into a queue, when a runtime adopts it, and when it is closed. The holder
 //! of a record in flight must bring its ports to one of these ends: see
-//! [`super::OwnedRecord`]. The one exception is `Registry::abandon`, for the stand-in of
-//! the workers.
+//! [`super::OwnedRecord`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
@@ -36,6 +35,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use crate::page_budget::{ByteCount, take};
 use crate::structured::Serialized;
+use crate::worker_global::WorkerError;
 
 /// The most live ports that one runtime has made.
 pub(crate) const MAX_PORTS: usize = 65_536;
@@ -283,11 +283,58 @@ pub(super) struct Pump {
 
 // ----- The hub -----
 
-/// A message that waits in the queue of a port.
+/// What waits in the queue of a port.
+#[derive(Debug)]
+pub(super) enum Content {
+    /// A message of `postMessage()`.
+    Record(Serialized),
+    /// What a worker tells its owner. It goes through the pair of ports between the two
+    /// (`worker_ends.rs`), so it keeps its place among the messages of the worker.
+    Report(WorkerReport),
+}
+
+/// What the owner of a worker gets besides messages (ADR 0057 section 7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum WorkerReport {
+    /// An exception that the worker did not handle.
+    Error(WorkerError),
+    /// The script of the worker did not come, or the worker ended at a limit: an `error`
+    /// event without details.
+    Failed,
+}
+
+impl WorkerReport {
+    /// The bytes that the report holds while it waits.
+    pub(super) fn bytes(&self) -> usize {
+        match self {
+            WorkerReport::Error(error) => error.message.len() + error.filename.len(),
+            WorkerReport::Failed => 0,
+        }
+    }
+}
+
+/// A message or a report that waits in the queue of a port.
 #[derive(Debug)]
 pub(super) struct Message {
-    pub(super) record: Serialized,
+    pub(super) content: Content,
     pub(super) charge: Charge,
+}
+
+impl Message {
+    pub(super) fn new(record: Serialized, charge: Charge) -> Message {
+        Message {
+            content: Content::Record(record),
+            charge,
+        }
+    }
+
+    /// The ids of the ports that it carries.
+    pub(super) fn ports(&self) -> &[u64] {
+        match &self.content {
+            Content::Record(record) => record.ports(),
+            Content::Report(_) => &[],
+        }
+    }
 }
 
 /// A port of the hub. See the module comment.
@@ -300,6 +347,11 @@ pub(super) struct Entry {
     pub(super) queue: VecDeque<Message>,
     /// HTML "port message queue" enabled.
     pub(super) enabled: bool,
+    /// True for the two ends of a worker: each message has its task from its arrival on. A
+    /// `MessagePort` gets the task of the next message after the listener of the last one
+    /// (measured, case `each-message-is-a-task` of `tools/probes/workers-thread.json`, and
+    /// the module comment of `super`, "Tasks").
+    pub(super) task_for_each: bool,
     /// The tasks of this port in the event loop of its home ([`Task::PortMessage`]), with
     /// those that a mail on its way will queue.
     pub(super) pumps: u32,
@@ -354,7 +406,7 @@ impl Registry {
                 partner.partner_closed_in = self.task;
             }
             for message in std::mem::take(&mut entry.queue) {
-                work.extend(self.travelling(message.record.ports()));
+                work.extend(self.travelling(message.ports()));
             }
         }
     }
@@ -384,7 +436,6 @@ impl Registry {
             for message in &entry.queue {
                 work.extend(
                     message
-                        .record
                         .ports()
                         .iter()
                         .copied()
@@ -480,12 +531,6 @@ impl Registry {
         self.enter_flight(ids);
     }
 
-    /// Nobody will deliver the ports `ids`, and nobody closes them: the next sweep takes
-    /// them, as if their record was in the queue of an unreachable port.
-    pub(super) fn abandon(&mut self, ids: &[u64]) {
-        self.leave_flight(ids);
-    }
-
     /// The ports on their way: in flight or in a window message (tests).
     #[cfg(test)]
     pub(super) fn travellers(&self) -> impl Iterator<Item = &u64> {
@@ -494,13 +539,19 @@ impl Registry {
 
     // ----- Messages -----
 
-    /// The task that the port `id` wants if it has a message to deliver and no task: the
-    /// caller queues it, which this counts.
+    /// The task that the port `id` wants if it has a message to deliver and no task for it: the
+    /// caller queues it, which this counts. A port with a task for each message can want
+    /// more than one.
     pub(super) fn want_pump(&mut self, id: u64) -> Option<Pump> {
         let entry = self.entries.get_mut(&id)?;
         let home = entry.home?;
-        if entry.enabled && !entry.queue.is_empty() && entry.pumps == 0 {
-            entry.pumps = 1;
+        let most = if entry.task_for_each {
+            entry.queue.len()
+        } else {
+            entry.queue.len().min(1)
+        };
+        if entry.enabled && (entry.pumps as usize) < most {
+            entry.pumps += 1;
             return Some(Pump {
                 id,
                 home,
@@ -515,6 +566,7 @@ impl Registry {
     pub(super) fn end_pump(&mut self, id: u64, home: RuntimeTag) {
         if let Some(entry) = self.entries.get_mut(&id)
             && entry.home == Some(home)
+            && !entry.task_for_each
         {
             entry.pumps = entry.pumps.saturating_sub(1);
         }
@@ -547,6 +599,7 @@ impl Registry {
                     partner: Some(partner),
                     queue: VecDeque::new(),
                     enabled: false,
+                    task_for_each: false,
                     pumps: 0,
                     partner_closed_in: 0,
                     _place: place,
@@ -563,10 +616,10 @@ impl Registry {
         // The partner of a port has an entry until it is closed, and then it is no
         // partner any more.
         let Some(entry) = target.and_then(|id| self.entries.get_mut(&id)) else {
-            self.close_travelling(message.record.ports());
+            self.close_travelling(message.ports());
             return None;
         };
-        for id in message.record.ports() {
+        for id in message.ports() {
             self.in_flight.remove(id);
         }
         entry.queue.push_back(message);
@@ -581,7 +634,11 @@ impl Registry {
             return None;
         }
         let message = entry.queue.pop_front()?;
-        self.enter_flight(message.record.ports());
+        if entry.task_for_each {
+            // Its task is this one: a message that comes now gets its own at once.
+            entry.pumps = entry.pumps.saturating_sub(1);
+        }
+        self.enter_flight(message.ports());
         Some(message)
     }
 }
@@ -772,6 +829,7 @@ mod tests {
             partner,
             queue: VecDeque::new(),
             enabled: false,
+            task_for_each: false,
             pumps: 0,
             partner_closed_in: 0,
             _place: place,
@@ -780,10 +838,7 @@ mod tests {
 
     /// A message of `bytes` counted in `budget`.
     fn message(budget: &Arc<MessageBudget>, ports: &[u64], bytes: usize) -> Message {
-        Message {
-            record: record_with(ports),
-            charge: budget.admit(bytes, "message").unwrap(),
-        }
+        Message::new(record_with(ports), budget.admit(bytes, "message").unwrap())
     }
 
     #[test]
@@ -852,6 +907,31 @@ mod tests {
         assert!(registry.entries[&1].queue.is_empty());
         // No home and not enabled: no task is wanted.
         assert!(registry.want_pump(2).is_none());
+    }
+
+    /// The end of a worker has a task for each message that waits, also for one that comes
+    /// while a task runs; a `MessagePort` has one.
+    #[test]
+    fn the_end_of_a_worker_has_a_task_for_each_message() {
+        for (task_for_each, first, during) in [(true, 3, 1), (false, 1, 0)] {
+            let mut registry = Registry::default();
+            let budget: Arc<MessageBudget> = Arc::default();
+            registry.insert_pair(1, 2, 7, budget.admit_pair().unwrap());
+            for _ in 0..3 {
+                registry.route(1, message(&budget, &[], 1));
+            }
+            let entry = registry.entries.get_mut(&2).unwrap();
+            (entry.enabled, entry.task_for_each) = (true, task_for_each);
+            let tasks =
+                |registry: &mut Registry| std::iter::from_fn(|| registry.want_pump(2)).count();
+            assert_eq!(tasks(&mut registry), first);
+            assert!(registry.take_message(2, 7).is_some());
+            registry.route(1, message(&budget, &[], 1));
+            assert_eq!(tasks(&mut registry), during);
+            registry.end_pump(2, 7);
+            assert_eq!(tasks(&mut registry), 1 - during);
+            assert_eq!(registry.entries[&2].pumps as usize, first);
+        }
     }
 
     #[test]
@@ -979,14 +1059,14 @@ mod tests {
     /// A message that carries the port `id`, outside the bound of the budget.
     fn message_unbounded(budget: &Arc<MessageBudget>, id: u64) -> Message {
         budget.waiting.fetch_add(ONE_MESSAGE, Ordering::Relaxed);
-        Message {
-            record: record_with(&[id]),
-            charge: Charge {
+        Message::new(
+            record_with(&[id]),
+            Charge {
                 budget: Arc::clone(budget),
                 bytes: 0,
                 settled: false,
             },
-        }
+        )
     }
 
     #[test]

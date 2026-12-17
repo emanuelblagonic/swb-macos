@@ -4425,9 +4425,9 @@ uv run --project tools swbtools probe --json --compact tools/probes/worker-globa
     > crates/engine/tests/data/worker-global.json
 ```
 
-Nothing in swb starts a worker yet. The test has two runtimes on its thread with one virtual clock: the page's, with
-the script of the case and a wrapped `Worker`, and the worker's (`ScriptRuntime::for_worker` with a `WorkerHost`). It
-carries the messages and errors that the worker gives to its owner (`WorkerOwner`) to the page, so that each case gives
+The test starts no thread: it has two runtimes on its own thread with one virtual clock. The page's runtime runs the
+script of the case with a host that takes each `new Worker` as the engine does (`EngineHost::start_worker`); the test
+makes the worker's runtime (`ScriptRuntime::for_worker_of_page` with a `WorkerHost`) and carries the port mails, so each case gives
 the value that Chromium's page gives. Four lists in the test hold the differences: `MISSING` (the own property names
 of Chromium's global that swb lacks), `MISSING_MEMBERS` (the members of the four worker prototypes), `DEPARTURES` and
 `ABSENT` (other values, with the reason). A name that swb has and Chromium's worker does not fails the test, also a
@@ -4453,6 +4453,42 @@ the shared state:
 
 `Registry::check` (tests only) is the rule of ADR 0057 for the ports: each has one place, a home, a queue or the flight.
 A new path that moves ports needs a test that runs it while another thread sweeps and checks.
+
+### Workers on their threads (M22 step 3.3)
+
+`crates/engine/tests/workers.rs` runs dedicated workers with their threads, in real time (ADR 0057).
+
+- `the_probe_cases_match_chromium` runs the cases of `tools/probes/web-workers.json`, `workers-modules.json`,
+  `workers-hls.json` and `workers-thread.json` (new: the ends, the order of errors and messages, the responses and
+  encodings of scripts, Blobs in messages, opaque origins) and compares each value with Chromium's
+  (`tests/data/workers.json`). `STEP_3_5` lists the cases that wait for step 3.5 of M22, `OF_THE_GLOBAL` those that
+  `worker_global.rs` compares, `DEPARTURES` the other values. The cases sleep in their page; one that differs runs again
+  with longer sleeps, because a machine under load can be too slow for them, and the run prints the differences.
+  `SWB_WORKER_CASES=a,b` runs some cases. The answers (three runs were equal):
+
+```
+uv run --project tools swbtools probe --json --compact tools/probes/web-workers.json \
+    tools/probes/workers-modules.json tools/probes/workers-hls.json tools/probes/workers-thread.json \
+    > crates/engine/tests/data/workers.json
+```
+
+- `tests/workers/threads.rs`: the life of the threads (the ends by `terminate()`, `close()`, the end of a document, of a
+  runtime and of the page), the collection of `Worker` objects, the loop of the page (the wake-up by a worker, the idle
+  state), ports that travel between workers while the page sweeps the hub, and the challenge page of git.kernel.org
+  (local fixture). `tests/workers/limits.rs`: the limits of ADR 0057 section 9.
+- These tests wait for conditions with a limit of 120 s, never for a fixed time. `Page::worker_threads` gives the number
+  of threads, also after the end of the page. Repeat them after a change of the threads, also with a busy machine:
+
+```
+cargo test -p swb-engine --test workers --no-run    # prints the path of the test binary
+cd crates/engine; for i in $(seq 100); do BINARY --skip the_probe_cases > ../../tmp/w.log 2>&1 || break; done
+```
+
+- Hostile cases: `hostile_cases/workers.py` (128 endless workers, 2,000 workers in a loop with and without
+  `terminate()`, message floods, 8 MiB messages of 128 workers at once, full heaps, 128 workers of one script of
+  60 MiB, ports in a circle, timer floods, scripts that resist `terminate()`). They run in real time.
+
+`RUST_LOG=swb_engine::workers=debug` logs the start and the end of each worker.
 
 ### Exit tests (M15 to M21)
 

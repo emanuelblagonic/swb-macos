@@ -4,6 +4,31 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-17: M22 step 3.3, the thread of a dedicated worker
+
+- `new Worker(url)` runs a classic script on its own thread in real time
+  (the GUI). The page and the worker talk through a pair of ports of the
+  hub, whose objects are the `Worker` and the worker's global. An uncaught
+  error is an entry of the same queue, so it keeps its place among the
+  messages.
+- One flag ends a worker: the termination handle of its runtime has a
+  state that nothing clears. The page never waits for a worker's thread.
+- Limits for all workers of a page together: 128 threads, 1,024 that
+  wait, 512 MiB of heap, 256 MiB of messages, one document's timers, 4
+  requests.
+- Measured in Chromium (`workers-thread.json`): a same-origin script of
+  type text/plain or text/html runs as a worker, the charset of its type
+  counts, `postMessage()` still detaches after the end of the worker, and
+  each message is a task of its own.
+- Found: a loop of `reportError()` with a getter that does not end never
+  ended, also on a page. Fixed.
+- The review found that the scripts of many workers of one large Blob were
+  counted nowhere (130 MiB for each worker), that `atob()` in a loop
+  delayed `terminate()` by 13 s, and that the worker of a `data:` URL could
+  revoke the page's Blob URLs. All fixed. While fixing: Blob URLs that a
+  worker of a Blob made had the origin `null`.
+- Next: step 3.4, virtual time.
+
 ## 2026-12-16: M22 step 3.2, the state that threads share
 
 - Several threads can now use the port hub, the Blob URL store, the

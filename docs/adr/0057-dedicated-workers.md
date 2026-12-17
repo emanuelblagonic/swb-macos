@@ -155,6 +155,12 @@ see. If a worker native needs a distinction, it asks the realm's traits.
    (measured: a message sent before that is lost if the listener comes
    after the `await`).
 
+Note from step 3.3 (measured): for a classic script of the same origin
+Chromium does not ask for a JavaScript MIME type. Only `image/*`,
+`audio/*`, `video/*`, `text/csv`, and other types under `nosniff`, are an
+error: the rule of the classic scripts of a page. The charset of the type
+(response, Blob, `data:` URL) decodes the script. swb does the same.
+
 ### 5. State that threads share
 
 | State | Now | With workers |
@@ -260,6 +266,10 @@ order there either).
 **Structured clone.** `Blob` and `File` become items of the record (the
 bytes are shared, not copied), because Chromium takes them.
 
+**Tasks** (note from step 3.3, measured). Each message of the two ends is a
+task from its arrival on. A `MessagePort` gets the task of the next
+message after the listener.
+
 ### 7. Errors
 
 An exception that the worker does not handle fires `error` at its global
@@ -273,6 +283,10 @@ script that cannot be fetched or parsed as a module fires a plain
 
 Console lines of a worker go into the page's buffer and the log with the
 worker's URL.
+
+Note from step 3.3: the report of an error is an entry in the queue of the
+port, not a mail of its own. So it keeps its place among the messages
+(measured), and it goes with the port at `terminate()`.
 
 ### 8. The life of a worker
 
@@ -290,6 +304,8 @@ queued -> starting -> running -> closing -> ended
   it before every task and after every wait, because the interpreter
   clears the request of the termination handle when it ends one run. The
   end of a run by `terminate()` writes nothing to the console.
+  Note from step 3.3: the stop flag and the termination handle are one
+  state, which no run clears (`TerminationHandle::terminate_always`).
 - **The owner's end**: the removal or navigation of the document, the end
   of its runtime (also by the heap limit), or the end of a parent worker
   terminates its workers.
@@ -334,7 +350,7 @@ workers.
 | Depth of nested workers | 16 | the same |
 | Script heaps of all workers of a page | 512 MiB, besides the 1 GiB of the page's runtimes | the worker that reaches its limit ends (section 8) |
 | Messages that wait | 65,536 per sender as now; 256 MiB for the workers of a page together | dropped, with one warning until none waits, as now |
-| Blob URLs | the limits of ADR 0031 for the shared store | as now |
+| Blob URLs | the limits of ADR 0031 for the shared store. A worker of a `data:` URL has an opaque origin: it can neither read nor revoke the URLs of the page (step 3.3) | as now |
 | Requests | the limits of one document for all workers of a page together: 256 MiB, 16,384 that wait; 4 that run (section 5) | as now |
 | Timers | the limits of one document for all workers of a page together (1 Mi units, 32 MiB of handler code) | as now |
 
@@ -349,6 +365,11 @@ same rest to each of them. Before each task, a worker's limit is its own
 size plus the free part of the 512 MiB divided by the number of workers
 that run. One worker can take all of it; 100 workers that grow at the same
 time stay near the total.
+
+Note from step 3.3: the script of a worker counts in the same 512 MiB,
+besides the copy in its heap, from its load to the end of its first run. A
+script that does not fit gives an `error` event. Without this, 128 workers
+of one large Blob held many copies that no limit counted.
 
 **Cores.** swb does not limit how many workers run at the same time: the
 kernel shares the cores. `navigator.hardwareConcurrency` stays 4, so pages
@@ -415,6 +436,8 @@ in an atomic counter.
 - A worker whose `Worker` object was collected ends when it is idle.
   Chromium's rule was not measured.
 - A `fetch()` of a worker can wait behind 4 others of the page's workers.
+- Chromium still fires an `error` event that the worker sent before
+  `terminate()`; swb drops it (section 8; step 3.3).
 
 ### 12. Tests
 

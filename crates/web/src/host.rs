@@ -1020,6 +1020,20 @@ pub trait EngineHost: Any {
         let _ = id;
     }
 
+    /// True if the engine can start a worker for the document
+    /// ([`EngineHost::start_worker`]). Without it a `Worker` is a stand-in.
+    fn starts_workers(&self) -> bool {
+        false
+    }
+
+    /// Starts a worker on a thread of its own (ADR 0057 section 4) and
+    /// returns at once. A worker that cannot run gets its `error` event
+    /// ([`crate::WorkerPort::fail`]). `None`: there are no workers.
+    fn start_worker(&mut self, start: crate::WorkerStart) -> Option<Arc<dyn crate::WorkerHandle>> {
+        drop(start);
+        None
+    }
+
     /// The states that selectors see (`:hover`, `:focus`, ...), for
     /// `matches`, `closest` and `querySelector*`. With `controls`, the
     /// states of the form controls (`:checked`, `:valid`, ...) are

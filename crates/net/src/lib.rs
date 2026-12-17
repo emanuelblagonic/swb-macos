@@ -58,7 +58,7 @@ pub use cookies::{Cookie, CookieJar, SameSite, TimeSource};
 pub use cors::{
     CorsFailure, ResponseKind, console_message, filter_response, is_cors_safelisted_header,
 };
-pub use data_url::percent_decode;
+pub use data_url::{decode as decode_data_url, percent_decode};
 pub use error::{CorsError, NetError};
 pub use escape::escape_html;
 pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};

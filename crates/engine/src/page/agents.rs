@@ -140,7 +140,18 @@ impl Page {
         self.agents.limits = limits;
     }
 
-    /// The number of script runtimes of the page.
+    /// Sets the limits of the page's workers (tests).
+    pub fn set_worker_limits(&mut self, limits: crate::WorkerLimits) {
+        self.workers.set_limits(limits);
+    }
+
+    /// The threads of the page's workers, also after the end of the page (tests and
+    /// measurements).
+    pub fn worker_threads(&self) -> crate::WorkerThreads {
+        self.workers.counter()
+    }
+
+    /// The number of script runtimes of the page's documents.
     pub fn runtime_count(&self) -> usize {
         self.all_runtimes().count()
     }

@@ -12,13 +12,13 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Duration;
 
-use super::hub::{Message, MessageBudget, PortHub, Registry};
+use super::hub::{Content, Message, MessageBudget, PortHub, Registry};
 use super::{OwnedRecord, PortMail, PortMailbox, RuntimeTag};
 use crate::page_budget::ByteCount;
 use crate::structured::Serialized;
 use crate::{
-    BlobUrlStore, ClockMode, ClockSeed, PageClock, PageShared, ScriptRuntime, WorkerError,
-    WorkerOwner, WorkerShared,
+    BlobUrlStore, ClockMode, ClockSeed, PageClock, PageShared, ScriptRuntime, TerminationHandle,
+    WorkerPort, WorkerShared, WorkerStart, WorkerSurroundings,
 };
 
 /// The types that go to another thread, or that several threads use, can do so. The
@@ -40,7 +40,9 @@ fn the_types_that_threads_share_can_be_shared() {
     shared::<BlobUrlStore>();
     shared::<crate::file_api::BlobBytes>();
     shared::<ClockSeed>();
-    shared::<WorkerError>();
+    shared::<WorkerStart>();
+    shared::<WorkerPort>();
+    shared::<super::WorkerReport>();
 }
 
 impl Registry {
@@ -52,7 +54,7 @@ impl Registry {
         let queued = self
             .entries
             .values()
-            .flat_map(|e| e.queue.iter().flat_map(|m| m.record.ports()));
+            .flat_map(|e| e.queue.iter().flat_map(Message::ports));
         for id in homes
             .map(|(id, _)| id)
             .chain(queued)
@@ -135,13 +137,7 @@ impl Side {
         }
         let pump = {
             let mut registry = self.hub.registry();
-            let target = registry.route(
-                from,
-                Message {
-                    record,
-                    charge: charge.unwrap(),
-                },
-            );
+            let target = registry.route(from, Message::new(record, charge.unwrap()));
             target.and_then(|id| registry.want_pump(id))
         };
         send(pump);
@@ -150,8 +146,14 @@ impl Side {
     /// The task of the port `id`: its next message, if it still lives here.
     fn deliver(&self, id: u64) -> Option<OwnedRecord> {
         let message = self.hub.registry().take_message(id, self.tag)?;
-        let Message { record, mut charge } = message;
+        let Message {
+            content,
+            mut charge,
+        } = message;
         charge.settle();
+        let Content::Record(record) = content else {
+            panic!("{content:?}");
+        };
         Some(OwnedRecord::new(&self.hub, record))
     }
 
@@ -413,16 +415,6 @@ fn many_threads_fill_the_budget_of_messages() {
 
 // ----- Runtimes -----
 
-struct Nobody;
-
-impl WorkerOwner for Nobody {
-    fn message(&mut self, _message: Serialized) {}
-
-    fn error(&mut self, error: WorkerError) {
-        panic!("{error:?}");
-    }
-}
-
 /// A runtime of a page with a clock in `mode`.
 fn page(mode: ClockMode) -> ScriptRuntime {
     ScriptRuntime::new(PageClock::new(mode, Some(0.0))).unwrap()
@@ -431,9 +423,15 @@ fn page(mode: ClockMode) -> ScriptRuntime {
 /// What a worker of `page` gets, and the mails for it.
 fn worker_parts(page: &ScriptRuntime) -> (ClockSeed, WorkerShared, Receiver<PortMail>) {
     let (sender, mails) = mpsc::channel();
-    let shared = WorkerShared {
+    let surroundings = WorkerSurroundings {
         page: page.shared().page().clone(),
         blob_urls: page.blob_urls(),
+        frame: 0,
+        url: Arc::from("http://a.test/w.js"),
+    };
+    let shared = WorkerShared {
+        surroundings,
+        stop: TerminationHandle::default(),
         mailbox: PortMailbox::new(move |mail| {
             let _ = sender.send(mail);
         }),
@@ -443,7 +441,7 @@ fn worker_parts(page: &ScriptRuntime) -> (ClockSeed, WorkerShared, Receiver<Port
 
 fn worker(seed: ClockSeed, shared: WorkerShared) -> ScriptRuntime {
     let clock = PageClock::from_seed(seed);
-    ScriptRuntime::for_worker_of_page(clock, "w", Box::new(Nobody), shared).unwrap()
+    ScriptRuntime::for_worker_of_page(clock, "w", shared).unwrap()
 }
 
 fn run(runtime: &mut ScriptRuntime, source: &str) {

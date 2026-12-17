@@ -395,6 +395,21 @@ impl Runtime {
         self.vm.termination.clone()
     }
 
+    /// Whether the host asked for the end of every run
+    /// ([`TerminationHandle::terminate_always`]).
+    #[inline]
+    pub fn ends_always(&self) -> bool {
+        self.vm.termination.is_final()
+    }
+
+    /// Makes `handle` the termination handle of the runtime, so that a
+    /// request can be made before the runtime exists. The handles of
+    /// [`Runtime::termination_handle`] from before the call have no effect
+    /// any more.
+    pub fn set_termination_handle(&mut self, handle: TerminationHandle) {
+        self.vm.termination = handle;
+    }
+
     /// The number of frame records and of values in the value stack (for
     /// diagnostics and tests: both are 0 between host runs).
     pub fn stack_depths(&self) -> (usize, usize) {

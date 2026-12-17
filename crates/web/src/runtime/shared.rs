@@ -7,11 +7,13 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use swb_js::TerminationHandle;
+
 use super::console::{ConsoleBuffer, ConsoleMessage};
-use crate::file_api::BlobUrlStore;
-use crate::message_port::{PortHub, PortMail, PortMailbox};
+use crate::message_port::{MessageBudget, PortHub, PortMail, PortMailbox};
 use crate::messaging::{Mail, PageMail};
-use crate::page_budget::PageBudgets;
+use crate::page_budget::{ByteCount, PageBudgets};
+use crate::workers::WorkerSurroundings;
 
 /// What all runtimes of a page share, also those of its workers, on whatever thread: the
 /// console buffer, so that its messages keep their order, with the count of its lines for
@@ -29,6 +31,16 @@ pub struct PageShared {
 }
 
 impl PageShared {
+    /// The budget of the messages of a runtime of a worker.
+    pub(crate) fn worker_messages(&self) -> MessageBudget {
+        MessageBudget::in_page(&self.workers.messages)
+    }
+
+    /// The bytes of Blobs that the workers of the page hold.
+    pub(crate) fn worker_blobs(&self) -> &ByteCount {
+        &self.workers.held_blobs
+    }
+
     /// Does what the runtimes that went and the messages that were dropped left to do:
     /// disentangles and closes their ports.
     pub fn settle_ports(&self) {
@@ -106,16 +118,17 @@ impl AgentShared {
     }
 }
 
-/// What the runtime of a worker on a thread of its own gets from its page
+/// What the runtime of a worker on a thread of its own gets
 /// ([`crate::ScriptRuntime::for_worker_of_page`]).
 #[derive(Clone, Debug)]
 pub struct WorkerShared {
-    /// What all runtimes of the page share.
-    pub page: PageShared,
-    /// The Blob URLs of the agent that made the worker
-    /// ([`crate::ScriptRuntime::blob_urls`]).
-    pub blob_urls: BlobUrlStore,
+    /// What the worker shares with its page ([`crate::WorkerStart`]).
+    pub surroundings: WorkerSurroundings,
     /// Where the port mails for the worker go. The worker's loop gives each to its runtime
     /// ([`crate::ScriptRuntime::receive_port_mail`]).
     pub mailbox: PortMailbox,
+    /// The end of the worker, from any thread
+    /// ([`TerminationHandle::terminate_always`]): the running task stops at its next time
+    /// check, with nothing in the console, and no other starts.
+    pub stop: TerminationHandle,
 }

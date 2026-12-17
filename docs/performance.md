@@ -3326,6 +3326,31 @@ bytes of the messages that wait are one atomic number, and only a record with po
 hub. A new page runtime costs the same as before (0.74 ms, 714 KiB), and so does a worker's
 (0.57 ms, 568 KiB).
 
+### The threads of workers (M22 step 3.3)
+
+Release, 20 cores, real time, 2026-12-17; three runs, equal within 10 %.
+
+| | |
+|---|---|
+| `new Worker` of a Blob URL to its first message, median of 50 | 1.2 ms |
+| 120 workers at once, until all have answered | 41 ms |
+| A message to a worker and back | 9.2 µs |
+| A message to a worker and back, 60,000 at once | 2.4 µs |
+| A timer of 10 ms on the page, the largest gap in 2.5 s: no worker, and 128 workers in endless loops | 13.7 ms and 13.9 ms |
+| `terminate()` of 129 workers in endless loops | 0.2 ms |
+
+A flood: 8 workers that post without end. A timer of 1.5 s on the page is 1.2 to 1.8 s late (8
+runs), because about 400,000 messages (256 MiB with their overhead) can wait before it; in Chromium
+148 the same page is 3.3 to 3.9 s late (3 runs).
+
+128 endless workers take about 300 MiB more resident memory (2.3 MiB each, with the stacks). The
+challenge page of git.kernel.org hashes with its two workers at 9.4 kH/s.
+
+Pages without workers against the base b5d6ec4a, five alternating runs, median: 400,000 messages of
+a `MessageChannel` 532 and 529 ms; 300,000 `setTimeout` with `clearTimeout` 118 and 123 ms (the two
+counts of the timers are atomic, because the workers of a page share theirs). A new runtime costs
+the same as before.
+
 ### Storage keys and `storage` events (M9 feature 14b)
 
 ADR 0031 "Done (feature 14b)". Release, callgrind, base 2776872, on the final code.

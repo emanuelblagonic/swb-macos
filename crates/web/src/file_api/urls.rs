@@ -3,6 +3,12 @@
 //! the page and the workers that its documents made, so that each resolves the URLs of the
 //! other (measured). Runtimes of other origins have a store of their own.
 //!
+//! The worker of a `data:` URL has an opaque origin of its own, but its URLs count in the
+//! limits of the agent that made it. It gets a handle with another origin
+//! ([`BlobUrlStore::with_own_origin`]): a handle sees only the URLs of its origin (Fetch
+//! "scheme fetch" for `blob` and File API `revokeObjectURL` compare the origins). The text
+//! of the URL does not tell: all opaque origins are `null` there.
+//!
 //! The store is shared by threads. Rules for its lock: no code holds it while it calls a
 //! script, allocates in a script heap, charges steps, runs the time check or takes another
 //! lock. The methods of [`BlobUrlStore`] keep the lock for themselves, and the entries
@@ -31,6 +37,8 @@ struct Entry {
     /// counted against [`MAX_BLOB_URL_BYTES`].
     charge: u64,
     global: UrlGlobal,
+    /// [`BlobUrlStore::origin`] of the handle that added it.
+    origin: u64,
 }
 
 #[derive(Debug, Default)]
@@ -41,6 +49,8 @@ struct Urls {
     /// network error. The sources belong to the page's runtime.
     sources: HashMap<String, u64>,
     bytes: ByteShare,
+    /// The last number of an origin ([`BlobUrlStore::with_own_origin`]).
+    last_origin: u64,
 }
 
 impl Urls {
@@ -52,7 +62,11 @@ impl Urls {
 /// The Blob URLs of an agent: a handle, which a worker of the agent can have on its
 /// thread.
 #[derive(Clone, Debug, Default)]
-pub struct BlobUrlStore(Arc<Mutex<Urls>>);
+pub struct BlobUrlStore {
+    urls: Arc<Mutex<Urls>>,
+    /// The number of the origin whose URLs the handle sees: 0 for the agent's.
+    origin: u64,
+}
 
 /// The URL without its fragment.
 fn without_fragment(url: &str) -> &str {
@@ -62,14 +76,31 @@ fn without_fragment(url: &str) -> &str {
 impl BlobUrlStore {
     /// An empty store whose bytes count in `page`, the count of a group of runtimes.
     pub(crate) fn in_page(page: &ByteCount) -> BlobUrlStore {
-        BlobUrlStore(Arc::new(Mutex::new(Urls {
-            bytes: ByteShare::new(page),
-            ..Urls::default()
-        })))
+        BlobUrlStore {
+            urls: Arc::new(Mutex::new(Urls {
+                bytes: ByteShare::new(page),
+                ..Urls::default()
+            })),
+            origin: 0,
+        }
+    }
+
+    /// A handle of the store with a new origin: it sees no URL of the others, and they see
+    /// none of its URLs.
+    pub(crate) fn with_own_origin(&self) -> BlobUrlStore {
+        let origin = {
+            let mut urls = self.lock();
+            urls.last_origin += 1;
+            urls.last_origin
+        };
+        BlobUrlStore {
+            urls: Arc::clone(&self.urls),
+            origin,
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Urls> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.urls.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Adds the URL `url` of a blob of `global`; false when the store is full.
@@ -86,6 +117,7 @@ impl BlobUrlStore {
             kind,
             charge,
             global,
+            origin: self.origin,
         };
         let mut urls = self.lock();
         if urls.is_full() || !urls.bytes.try_add(charge, MAX_BLOB_URL_BYTES) {
@@ -101,14 +133,20 @@ impl BlobUrlStore {
         self.lock()
             .entries
             .get(without_fragment(url))
+            .filter(|e| e.origin == self.origin)
             .map(|e| (e.bytes.clone(), e.kind.clone()))
     }
 
-    /// Removes the URL `url` of a blob, whichever global made it.
+    /// Removes the URL `url` of a blob, whichever global of the origin made it.
     pub(crate) fn revoke(&self, url: &str) {
+        let url = without_fragment(url);
         let removed = {
             let mut urls = self.lock();
-            let removed = urls.entries.remove(without_fragment(url));
+            let own = urls
+                .entries
+                .get(url)
+                .is_some_and(|e| e.origin == self.origin);
+            let removed = own.then(|| urls.entries.remove(url)).flatten();
             if let Some(entry) = &removed {
                 urls.bytes.remove(entry.charge);
             }
@@ -207,6 +245,35 @@ mod tests {
         store.revoke("blob:a/1");
         assert_eq!(page.load(Relaxed), 5);
         drop(store);
+        assert_eq!(page.load(Relaxed), 0);
+    }
+
+    /// Handles with different origins do not see the URLs of each other, whatever the text of
+    /// the URL is, and count together.
+    #[test]
+    fn a_handle_sees_the_urls_of_its_origin() {
+        let page = ByteCount::default();
+        let agent = BlobUrlStore::in_page(&page);
+        let (one, two) = (agent.with_own_origin(), agent.with_own_origin());
+        let handles = [&agent, &one, &two, &one.with_own_origin()];
+        for (i, store) in handles.iter().enumerate() {
+            assert!(add(store, &format!("blob:null/{i}"), "text", WORKER));
+        }
+        for (i, store) in handles.iter().enumerate() {
+            for url in 0..handles.len() {
+                let url = format!("blob:null/{url}");
+                let own = url.ends_with(&i.to_string());
+                assert_eq!(store.get(&url).is_some(), own);
+                assert_eq!(BlobUrlStore::clone(store).get(&url).is_some(), own);
+                if !own {
+                    store.revoke(&url);
+                }
+            }
+        }
+        assert_eq!(page.load(Relaxed), 16);
+        one.revoke("blob:null/1");
+        assert_eq!(page.load(Relaxed), 12);
+        agent.remove_global(WORKER);
         assert_eq!(page.load(Relaxed), 0);
     }
 

@@ -10,8 +10,8 @@
 //! handlers, the timers, the error reports) is the global object. So this
 //! module has only what a worker has besides: the members of the four
 //! interfaces, most of which call the functions of `Window`, and the
-//! [`WorkerScope`]: the end of the runtime that its owner sees
-//! ([`WorkerOwner`]).
+//! [`WorkerScope`]. What the worker gives to its owner goes through its end of
+//! their pair of ports (`message_port/worker_ends.rs`).
 //!
 //! The global object is its own `this` value; there is no `WindowProxy`.
 //! The members of `DedicatedWorkerGlobalScope` are own properties of the
@@ -40,21 +40,21 @@ use crate::generated::types::{
     DomStringOrFunction, RequestInit, StructuredSerializeOptions, VoidFunction,
 };
 use crate::generated::window::WindowImpl;
+use crate::message_port::{WorkerReport, worker_ends};
 use crate::state::{NOT_A_NODE, WebState, engine_mut, no_data, state, state_mut, window_object};
-use crate::structured::Serialized;
 
 /// An exception that a worker did not handle (HTML "report an exception":
 /// what the owner's `ErrorEvent` at the `Worker` gets).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WorkerError {
+pub(crate) struct WorkerError {
     /// The message, with Chromium's `Uncaught ` in front.
-    pub message: String,
+    pub(crate) message: String,
     /// The URL of the script; empty if it is not known.
-    pub filename: String,
+    pub(crate) filename: String,
     /// The line from 1 (0 if it is not known).
-    pub line: u32,
+    pub(crate) line: u32,
     /// The column from 1 (0 if it is not known).
-    pub column: u32,
+    pub(crate) column: u32,
 }
 
 impl WorkerError {
@@ -67,19 +67,15 @@ impl WorkerError {
             column: location.map_or(0, |l| l.column),
         }
     }
-}
 
-/// What a worker's runtime gives to its owner, in the order in which it
-/// happens. The calls come in the middle of a task, so they must not enter
-/// the runtime.
-pub trait WorkerOwner {
-    /// `postMessage()` of the worker: the record of the message. Its
-    /// transfer list is already detached in the worker, so the owner has the
-    /// record's buffers and ports.
-    fn message(&mut self, message: Serialized);
-
-    /// An exception that the worker did not handle.
-    fn error(&mut self, error: WorkerError);
+    /// Where it was thrown.
+    pub(crate) fn location(&self) -> SourceLocation {
+        SourceLocation {
+            name: self.filename.clone(),
+            line: self.line,
+            column: self.column,
+        }
+    }
 }
 
 /// The most errors of `error` listeners that wait for the end of one report
@@ -87,8 +83,11 @@ pub trait WorkerOwner {
 const MAX_NESTED_ERRORS: usize = 1000;
 
 /// What the runtime of a worker has besides the state of a document.
+#[derive(Debug, Default)]
 pub(crate) struct WorkerScope {
-    owner: Box<dyn WorkerOwner>,
+    /// The worker's end of the pair of ports with its owner; `None` in a worker
+    /// without an owner (tests).
+    pub(crate) port: Option<u64>,
     /// HTML "closing" flag.
     closing: bool,
     /// The errors that happened while the global was in error reporting mode.
@@ -96,14 +95,6 @@ pub(crate) struct WorkerScope {
 }
 
 impl WorkerScope {
-    pub(crate) fn new(owner: Box<dyn WorkerOwner>) -> WorkerScope {
-        WorkerScope {
-            owner,
-            closing: false,
-            nested: Vec::new(),
-        }
-    }
-
     /// An error of an `error` listener: it waits for the end of the report
     /// that called the listener ([`WorkerScope::report`]).
     pub(crate) fn hold(&mut self, error: WorkerError) {
@@ -118,29 +109,37 @@ impl WorkerScope {
         }
     }
 
-    /// The end of a report: `error` if nothing handled it, then the errors
-    /// of its listeners.
-    pub(crate) fn report(&mut self, error: Option<WorkerError>) {
-        for error in error.into_iter().chain(std::mem::take(&mut self.nested)) {
-            self.owner.error(error);
+    /// The end of a report: what the owner gets, `error` if nothing handled it,
+    /// then the errors of its listeners.
+    pub(crate) fn take_reports(&mut self, error: Option<WorkerError>) -> Vec<WorkerError> {
+        let mut errors: Vec<WorkerError> = error.into_iter().collect();
+        errors.append(&mut self.nested);
+        errors
+    }
+}
+
+/// Sends the errors of a report to the owner of the worker. A console line for
+/// each that nobody can get: the owner writes one for the others if nothing
+/// cancels their `error` events.
+pub(crate) fn report_errors(rt: &mut Runtime, errors: Vec<WorkerError>) -> VmResult<()> {
+    for error in errors {
+        let message = error.message.clone();
+        if !worker_ends::report(rt, WorkerReport::Error(error))? && !crate::runtime::is_ended(rt) {
+            crate::runtime::report_line(rt, "a worker", &message);
         }
     }
+    Ok(())
 }
 
 /// Makes the realm 0 of a new runtime the realm of a worker named `name`
 /// (the classes are registered).
-pub(crate) fn install(
-    rt: &mut Runtime,
-    clock: DocumentClock,
-    name: &str,
-    scope: WorkerScope,
-) -> VmResult<()> {
+pub(crate) fn install(rt: &mut Runtime, clock: DocumentClock, name: &str) -> VmResult<()> {
     g::create_interfaces::<WebState>(rt, 0, RealmTraits::DEDICATED_WORKER)?;
     g::init_dedicated_worker_global_scope::<WebState>(rt, 0, NOT_A_NODE)?;
     crate::state::add_worker(rt, clock)?;
     let state = state_mut(rt)?;
     name.clone_into(&mut state.doc.own_name);
-    state.worker = Some(Box::new(scope));
+    state.worker = Some(Box::default());
     Ok(())
 }
 
@@ -156,16 +155,13 @@ pub(crate) fn is_closing(rt: &Runtime) -> bool {
     state(rt).is_ok_and(|s| s.worker.as_ref().is_some_and(|w| w.closing))
 }
 
-/// `postMessage()`: the checks, the record and the transfer of HTML "message
-/// port post message steps"; the record goes to the owner.
+/// `postMessage()` (HTML "message port post message steps" of the worker's end).
 fn post_message(cx: &mut Cx<'_>, message: Value, transfer: &[Gc<Object>]) -> b::Result<()> {
     let record = crate::structured::serialize_for_transfer(cx.rt, message, transfer, None)?;
-    crate::structured::detach_transfer(cx.rt, transfer)?;
-    crate::message_port::abandon_ports(cx.rt, record.ports());
-    if let Some(worker) = &mut state_mut(cx.rt)?.worker {
-        worker.owner.message(record);
-    }
-    Ok(())
+    let ports = crate::message_port::ports_of(cx.rt)?;
+    let port = state(cx.rt)?.worker.as_ref().and_then(|w| w.port);
+    // Without an owner the message goes where that of a closed port goes.
+    crate::message_port::send(cx.rt, &ports, port.unwrap_or(0), record, transfer)
 }
 
 /// `importScripts(...urls)` (HTML "import scripts into worker global
@@ -408,14 +404,6 @@ mod tests {
     use crate::bindings::{Exposure, GlobalKind};
     use crate::{ClockMode, PageClock, ScriptRuntime};
 
-    struct Nobody;
-
-    impl WorkerOwner for Nobody {
-        fn message(&mut self, _message: Serialized) {}
-
-        fn error(&mut self, _error: WorkerError) {}
-    }
-
     /// The name of a class says nothing about the creation of its interface:
     /// each class of the list gets its interface in both kinds of realm (a
     /// wrapper that the bindings make needs a prototype, whether a script can
@@ -425,7 +413,7 @@ mod tests {
     fn every_interface_can_be_created_in_every_realm() {
         let clock = || PageClock::new(ClockMode::Virtual, None);
         let page = ScriptRuntime::new(clock()).unwrap();
-        let worker = ScriptRuntime::for_worker(clock(), "", Box::new(Nobody)).unwrap();
+        let worker = ScriptRuntime::for_worker(clock(), "").unwrap();
         for (mut runtime, traits, hidden) in [
             (page, RealmTraits::WINDOW, "WorkerLocation"),
             (worker, RealmTraits::DEDICATED_WORKER, "Node"),

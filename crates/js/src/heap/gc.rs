@@ -32,7 +32,7 @@ use std::time::Instant;
 use std::collections::VecDeque;
 
 use crate::heap::arena::MarkBits;
-use crate::heap::{Arenas, Gc, GcStats, Generic, HandleMap, Heap, RootSource};
+use crate::heap::{Arenas, Gc, GcStats, Generic, GenericData, HandleMap, Heap, RootSource};
 use crate::object::{
     Elements, KeyList, Object, ObjectKind, Property, Registry, Shape, ShapeKind, WeakKey,
 };
@@ -193,6 +193,13 @@ impl Tracer<'_> {
         ) {
             self.work.push(Work::Object(object.index()));
         }
+    }
+
+    /// The generic data of `handle`, if it has the type `T`: a root source
+    /// can decide by the state of an object whether the object is a root.
+    pub fn peek<T: GenericData>(&self, handle: Gc<Generic>) -> Option<&T> {
+        let data: &dyn std::any::Any = &*self.arenas.generic.get(handle).ok()?.0;
+        data.downcast_ref()
     }
 
     /// Marks a string (and through the work list the children of a rope).

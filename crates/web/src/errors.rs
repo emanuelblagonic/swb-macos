@@ -325,23 +325,52 @@ fn report_exception_with(
                 // The task ended in a listener (a time or heap limit, a
                 // stop), so nothing handled the exception.
                 if let (Some(report), Some(worker)) = (for_owner, &mut state.worker) {
-                    worker.report(Some(report));
+                    let errors = worker.take_reports(Some(report));
+                    crate::worker_global::report_errors(rt, errors)?;
                 }
                 return Err(error);
             }
         };
     }
-    if not_handled {
-        crate::runtime::report_line(rt, name, console);
-    }
     if let (Some(error), Some(worker)) = (for_owner, &mut state_mut(rt)?.worker) {
         if nested {
             worker.hold(error);
         } else {
-            worker.report(not_handled.then_some(error));
+            let errors = worker.take_reports(not_handled.then_some(error));
+            crate::worker_global::report_errors(rt, errors)?;
         }
+    } else if not_handled {
+        crate::runtime::report_line(rt, name, console);
+    }
+    check_end(rt)
+}
+
+/// Ends the script that made the report if its time is over. The text of a thrown object
+/// is made without its failures (`runtime::thrown_value_text`), also if a getter of the
+/// object ran until the limit: a loop of `reportError()` with such an object would reach no
+/// time check of its own.
+fn check_end(rt: &mut Runtime) -> VmResult<()> {
+    let late = || {
+        rt.deadline()
+            .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+    };
+    if crate::runtime::is_ended(rt) || late() {
+        rt.check_time()?;
     }
     Ok(())
+}
+
+/// Reports the exception `error` of a worker at the global of its owner, after its
+/// `Worker` did not cancel it (HTML "report an exception" with "omit error"): the event
+/// has the place in the worker's script and no error object.
+pub(crate) fn report_worker_error(rt: &mut Runtime, error: &WorkerError) -> VmResult<()> {
+    report_exception(
+        rt,
+        crate::runtime::short_url(&error.filename),
+        Value::Null,
+        &error.message,
+        Some(error.location()),
+    )
 }
 
 /// Fires the `error` event at the window; false if a listener canceled it.
@@ -393,7 +422,7 @@ pub(crate) fn report_rejection(rt: &mut Runtime, promise: Value, reason: Value) 
         );
         crate::runtime::report_line(rt, "a promise", &text);
     }
-    Ok(())
+    check_end(rt)
 }
 
 /// Fires a trusted, cancelable event that does not bubble at the window;

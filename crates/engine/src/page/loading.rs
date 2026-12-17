@@ -457,6 +457,7 @@ impl Page {
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
+        doc.workers = self.maker.workers_for_document();
         top.origin = Some(doc.origin());
         top.storage_site = site;
         self.doc = Some(Box::new(doc));

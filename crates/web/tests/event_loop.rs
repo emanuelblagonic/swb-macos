@@ -151,6 +151,36 @@ fn an_endless_timer_and_microtask_chain_end_at_the_time_limit() {
     });
 }
 
+/// The getters of a thrown object run until the limit for the text of its report. The report
+/// goes on without them, and the script that made it ends: before, such a loop never did.
+#[test]
+fn a_loop_of_reports_with_endless_getters_ends_at_the_time_limit() {
+    on_big_stack(|| {
+        let page = "<!DOCTYPE html><script>setTimeout(() => { const o = { get message() { for (;;); } }; for (;;) { try { reportError(o); } catch {} } }, 1); setTimeout(() => { window.last = 1; }, 2);</script>";
+        let mut rt = load_in(page, false, ClockMode::Virtual);
+        rt.set_time_limit(Duration::from_millis(100));
+        settle(&mut rt, 10);
+        assert_eq!(answer(&mut rt, "window.last"), expected("1"));
+    });
+}
+
+/// One call of `atob()` or `btoa()` with a long text takes longer than the limit, and the
+/// script ends after it: a loop of such calls has too few steps for the countdown.
+#[test]
+fn long_base64_calls_reach_the_time_limit() {
+    on_big_stack(|| {
+        let page = "<!DOCTYPE html><script>const text = 'A'.repeat(1 << 22); setTimeout(() => { atob(text); window.decoded = 1; }, 1); setTimeout(() => { btoa(text); window.encoded = 1; }, 2); setTimeout(() => { window.last = [window.decoded, window.encoded]; }, 3);</script>";
+        let mut rt = load_in(page, false, ClockMode::Virtual);
+        rt.set_time_limit(Duration::from_millis(1));
+        settle(&mut rt, 10);
+        rt.set_time_limit(Duration::from_secs(5));
+        assert_eq!(
+            answer(&mut rt, "window.last.map((v) => v ?? null)"),
+            expected("[null, null]")
+        );
+    });
+}
+
 #[test]
 fn long_tasks_use_the_budget_of_the_document() {
     on_big_stack(|| {

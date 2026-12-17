@@ -34,6 +34,44 @@ use swb_web::{ModuleFetch, ScriptFetchMode};
 use super::DocumentState;
 use crate::resources::{MAX_SCRIPT_FETCHES, Pending, ScriptTarget};
 
+/// True if a response may not run as a script because of its MIME type (the module
+/// comment), with a warning. A module needs a JavaScript type (HTML "fetch a single module
+/// script": a response with another MIME type essence is a network error), with or without
+/// `nosniff`.
+pub(crate) fn script_type_is_refused(response: &Response, module: bool) -> bool {
+    let content_type = response.content_type();
+    let essence = content_type.as_ref().map_or("", |c| c.essence.as_str());
+    let blocked = essence.starts_with("audio/")
+        || essence.starts_with("image/")
+        || essence.starts_with("video/")
+        || essence == "text/csv";
+    let nosniff = response
+        .headers
+        .get("x-content-type-options")
+        .and_then(|v| v.split(',').next())
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("nosniff"));
+    let refused = blocked || ((nosniff || module) && !swb_web::is_javascript_mime_type(essence));
+    if refused {
+        log::warn!(
+            "script {} refused: its MIME type ('{essence}') is not executable",
+            response.url
+        );
+    }
+    refused
+}
+
+/// The text of a script: decoded with its byte order mark, else `charset`, else `fallback`.
+pub(crate) fn decode_script(
+    body: &[u8],
+    charset: Option<&str>,
+    fallback: &'static Encoding,
+) -> String {
+    let encoding = charset
+        .and_then(|label| Encoding::for_label(label.as_bytes()))
+        .unwrap_or(fallback);
+    encoding.decode(body).0.into_owned()
+}
+
 impl DocumentState {
     /// Starts the fetch of the script at `url` for the script element
     /// `node`, or queues it. False if the document may not load it.
@@ -177,40 +215,18 @@ impl DocumentState {
             log::warn!("script {} failed: HTTP {}", response.url, response.status);
             return None;
         }
-        let content_type = response.content_type();
-        let essence = content_type.as_ref().map_or("", |c| c.essence.as_str());
-        let blocked = essence.starts_with("audio/")
-            || essence.starts_with("image/")
-            || essence.starts_with("video/")
-            || essence == "text/csv";
-        let nosniff = response
-            .headers
-            .get("x-content-type-options")
-            .and_then(|v| v.split(',').next())
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("nosniff"));
         let module = matches!(mode, ScriptFetchMode::Module { .. });
-        // A module needs a JavaScript type (HTML "fetch a single module
-        // script": a response with another MIME type essence is a network
-        // error), with or without `nosniff`.
-        if blocked || ((nosniff || module) && !swb_web::is_javascript_mime_type(essence)) {
-            log::warn!(
-                "script {} refused: its MIME type ('{essence}') is not executable",
-                response.url
-            );
+        if script_type_is_refused(response, module) {
             return None;
         }
-        let encoding = content_type
-            .as_ref()
-            .and_then(|c| c.charset.as_deref())
-            .and_then(|label| Encoding::for_label(label.as_bytes()))
-            .unwrap_or(if module {
-                encoding_rs::UTF_8
-            } else {
-                self.encoding
-            });
-        let (text, _, _) = encoding.decode(&response.body);
+        let charset = response.content_type().and_then(|c| c.charset);
+        let fallback = if module {
+            encoding_rs::UTF_8
+        } else {
+            self.encoding
+        };
         Some(swb_web::FetchedScript {
-            source: text.into_owned(),
+            source: decode_script(&response.body, charset.as_deref(), fallback),
             url: response.url.to_string(),
         })
     }

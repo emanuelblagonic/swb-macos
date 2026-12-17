@@ -398,6 +398,8 @@ pub struct Page {
     /// The other script runtimes of the page, one per origin (ADR 0031
     /// section 5).
     agents: agents::Agents,
+    /// The workers of the page's documents (ADR 0057). Its drop is their end.
+    workers: crate::workers::PageWorkers,
     /// The page may run scripts ([`PageConfig::scripts_allowed`]).
     scripts_allowed: bool,
     /// True if the current document's runtime was dropped after it reached
@@ -517,6 +519,7 @@ impl Page {
             frames.activations = Rc::clone(&activations);
             frames
         };
+        let workers = crate::workers::PageWorkers::new(loader.waker());
         let maker = Rc::new(crate::frames::registry::DocumentMaker {
             activations: Rc::clone(&activations),
             loader: Rc::clone(&loader),
@@ -532,6 +535,7 @@ impl Page {
             clock: RefCell::new(swb_web::PageClock::real()),
             animation_room: swb_style::animation::DocumentAnimations::page_room(),
             media: crate::media::MediaContext::new(),
+            workers: Arc::clone(workers.pool()),
         });
         let view = View {
             viewport,
@@ -563,6 +567,7 @@ impl Page {
             doc: None,
             script: None,
             agents: agents::Agents::default(),
+            workers,
             scripts_allowed: config.scripts_allowed,
             scripts_dropped: false,
             evaluation_activation: true,

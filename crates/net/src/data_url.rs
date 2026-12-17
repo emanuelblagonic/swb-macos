@@ -5,6 +5,7 @@
 use url::{Position, Url};
 
 use crate::mime::MimeType;
+use crate::response::ContentType;
 
 /// The result of processing a data: URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +43,12 @@ pub(crate) fn process(url: &Url) -> Option<DataUrl> {
         mime_type: mime_type.unwrap_or_else(MimeType::text_plain_us_ascii),
         body,
     })
+}
+
+/// The type and the bytes of a `data:` URL, without a request; `None` if the URL is not
+/// valid.
+pub fn decode(url: &Url) -> Option<(ContentType, Vec<u8>)> {
+    process(url).map(|data| (data.mime_type.into(), data.body))
 }
 
 /// If `mime_type` ends with `;`, zero or more spaces, and `base64` (ASCII

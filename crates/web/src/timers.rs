@@ -29,9 +29,9 @@
 //! function handler, are reported (an `error` event at the window).
 //!
 //! Limits: at most [`MAX_TIMER_UNITS`] timers and extra arguments and
-//! [`MAX_CODE_BYTES`] of string handlers per document; one more ends the
-//! task (the timers live outside the JavaScript heap, ADR 0028 section
-//! 16).
+//! [`MAX_CODE_BYTES`] of string handlers per document, and for all workers
+//! of a page together; one more ends the task (the timers live outside the
+//! JavaScript heap, ADR 0028 section 16, ADR 0057 section 9).
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -41,15 +41,16 @@ use swb_js::{Gc, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult}
 use crate::bindings::{self as b, Cx, Platform};
 use crate::event_loop::{Task, TaskKey};
 use crate::generated::types::{DomStringOrFunction, VoidFunction};
+use crate::page_budget::{ByteShare, PageBudgets};
 use crate::state::{state, state_mut};
 
 /// The most timers and extra arguments of the active timers of a
 /// document (a timer counts one, each extra argument one more).
-pub(crate) const MAX_TIMER_UNITS: usize = 1 << 20;
+pub(crate) const MAX_TIMER_UNITS: u64 = 1 << 20;
 
 /// The most bytes of the string handlers of the active timers of a
 /// document (each timer keeps its own copy of the code).
-pub(crate) const MAX_CODE_BYTES: usize = 32 << 20;
+pub(crate) const MAX_CODE_BYTES: u64 = 32 << 20;
 
 /// The nesting level above which a timeout below 4 ms becomes 4 ms.
 const NESTING_THRESHOLD: u32 = 5;
@@ -69,10 +70,10 @@ pub(crate) enum Handler {
 
 impl Handler {
     /// The bytes of a string handler (0 for a function).
-    fn code_bytes(&self) -> usize {
+    fn code_bytes(&self) -> u64 {
         match self {
             Handler::Function(_) => 0,
-            Handler::Code(code) => code.len(),
+            Handler::Code(code) => code.len() as u64,
         }
     }
 }
@@ -108,17 +109,24 @@ pub(crate) struct Timers {
     /// The last id given.
     last_id: i32,
     /// The timers and extra arguments of the active timers.
-    units: usize,
+    units: ByteShare,
     /// The bytes of the string handlers of the active timers.
-    code_bytes: usize,
+    code_bytes: ByteShare,
 }
 
 impl Timers {
     /// The window lost its document for good: no timer runs any more.
     pub(crate) fn retire(&mut self) {
         self.active.clear();
-        self.units = 0;
-        self.code_bytes = 0;
+        self.units.clear();
+        self.code_bytes.clear();
+    }
+
+    /// The timers count in `page`, together with those of the other workers of the page
+    /// (ADR 0057 section 9). Before the first timer.
+    pub(crate) fn join_page(&mut self, page: &PageBudgets) {
+        self.units = ByteShare::new(&page.timer_units);
+        self.code_bytes = ByteShare::new(&page.timer_code);
     }
 
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
@@ -154,8 +162,8 @@ impl Timers {
     /// Removes a timer; returns the key of its task.
     fn remove(&mut self, id: i32) -> Option<TaskKey> {
         let timer = self.active.remove(&id)?;
-        self.units = self.units.saturating_sub(1 + timer.arguments.len());
-        self.code_bytes = self.code_bytes.saturating_sub(timer.handler.code_bytes());
+        self.units.remove(1 + timer.arguments.len() as u64);
+        self.code_bytes.remove(timer.handler.code_bytes());
         Some(timer.key)
     }
 }
@@ -186,16 +194,17 @@ fn initialize(
         // `scripted-sandbox-scripts`).
         return Ok(state.doc.timers.new_id());
     }
-    let units = 1 + arguments.len();
+    let units = 1 + arguments.len() as u64;
     let code_bytes = handler.code_bytes();
     let timers = &mut state.doc.timers;
-    if timers.units + units > MAX_TIMER_UNITS {
+    if !timers.units.try_add(units, MAX_TIMER_UNITS) {
         log::warn!(
             "the timers of the document reached the limit of {MAX_TIMER_UNITS}; the task ends"
         );
         return Err(rt.terminate(LIMIT_REASON));
     }
-    if timers.code_bytes + code_bytes > MAX_CODE_BYTES {
+    if !timers.code_bytes.try_add(code_bytes, MAX_CODE_BYTES) {
+        timers.units.remove(units);
         log::warn!(
             "the string handlers of the timers of the document reached the limit of {MAX_CODE_BYTES} bytes; the task ends"
         );
@@ -218,8 +227,6 @@ fn initialize(
     };
     let handle = event_loop.tasks.next_seq();
     let key = event_loop.tasks.push(due, Task::Timer { id, handle });
-    timers.units += units;
-    timers.code_bytes += code_bytes;
     timers.active.insert(
         id,
         Timer {

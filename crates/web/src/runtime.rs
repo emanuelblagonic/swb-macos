@@ -23,7 +23,9 @@ use std::time::{Duration, Instant};
 
 use swb_dom::NodeId;
 
-use swb_js::{ConsoleLevel, Runtime, RuntimeConfig, ScriptError, Value, VmError};
+use swb_js::{
+    ConsoleLevel, Runtime, RuntimeConfig, ScriptError, TerminationHandle, Value, VmError,
+};
 
 use crate::bindings::RealmTraits;
 use crate::clock::{DocumentClock, PageClock};
@@ -34,10 +36,10 @@ use crate::file_api::{BlobUrlStore, HeldBlobs, UrlGlobal};
 use crate::generated as g;
 use crate::host::{EngineHost, FrameHost};
 use crate::html::popover::ToggleKind;
-use crate::message_port::{MessageBudget, PortMail, Ports, Post};
+use crate::message_port::{MessageBudget, PortMail, Ports, Post, WorkerReport};
+use crate::message_port::{WorkerPort, worker_ends};
 use crate::page_budget::PageBudgets;
 use crate::state::{DocState, WebState, state_mut};
-use crate::worker_global::{WorkerOwner, WorkerScope};
 
 mod console;
 mod documents;
@@ -45,8 +47,8 @@ mod evaluate;
 mod rendering;
 mod shared;
 
-pub(crate) use console::ConsoleBuffer;
 pub use console::ConsoleMessage;
+pub(crate) use console::{ConsoleBuffer, short_url};
 pub use evaluate::EVALUATION_TIMEOUT;
 use evaluate::SERIALIZER;
 pub use shared::{AgentShared, PageShared, WorkerShared};
@@ -109,11 +111,12 @@ pub(crate) fn init_window(rt: &mut Runtime, realm: u32) -> Result<(), VmError> {
 }
 
 /// The global object of a new runtime's first realm.
+#[derive(Clone, Copy)]
 enum FirstGlobal<'a> {
     /// The `Window` of a document of this frame.
     Window { frame: u32 },
-    /// The `DedicatedWorkerGlobalScope` of a worker.
-    Worker { name: &'a str, scope: WorkerScope },
+    /// The `DedicatedWorkerGlobalScope` of a worker with this name.
+    Worker(&'a str),
 }
 
 /// The key of a document in a runtime (ADR 0031 section 5).
@@ -144,6 +147,16 @@ struct Surroundings {
     blob_urls: BlobUrlStore,
     /// The budgets that it shares with others; `None` for one with a count of its own.
     budgets: Option<PageBudgets>,
+    /// For the runtime of a worker on a thread of its own.
+    thread: Option<ThreadParts>,
+}
+
+/// What the runtime of a worker on a thread of its own has besides.
+struct ThreadParts {
+    /// The frame of the owner and the URL of the worker, for the console.
+    frame: u32,
+    url: Arc<str>,
+    stop: TerminationHandle,
 }
 
 impl Surroundings {
@@ -158,17 +171,28 @@ impl Surroundings {
                 BlobUrlStore::in_page(&b.blob_urls)
             }),
             budgets,
+            thread: None,
         }
     }
 
     /// For a worker on a thread of its own. Its tasks have a counter of their own.
     fn of_worker(shared: WorkerShared) -> Surroundings {
+        let WorkerShared {
+            surroundings,
+            mailbox,
+            stop,
+        } = shared;
         Surroundings {
-            post: Post::Thread(shared.mailbox),
-            blob_urls: shared.blob_urls,
-            budgets: Some(shared.page.workers.clone()),
+            post: Post::Thread(mailbox),
+            blob_urls: surroundings.blob_urls,
+            budgets: Some(surroundings.page.workers.clone()),
+            thread: Some(ThreadParts {
+                frame: surroundings.frame,
+                url: surroundings.url,
+                stop,
+            }),
             shared: AgentShared {
-                page: shared.page,
+                page: surroundings.page,
                 ..AgentShared::default()
             },
         }
@@ -185,8 +209,9 @@ pub struct ScriptRuntime {
     ports: Rc<Ports>,
     /// The page clock (shared with the binding state).
     clock: PageClock,
-    /// The time limit of a task.
-    time_limit: Duration,
+    /// The time limit of a task; `None` without one (a worker, ADR 0057 section 9),
+    /// and then the budget of long tasks does not count either.
+    time_limit: Option<Duration>,
     /// The tasks that reached the time limit.
     timeouts: u32,
     /// True when the document runs no more scripts.
@@ -261,43 +286,55 @@ impl ScriptRuntime {
 
     /// The runtime of a dedicated worker named `name` (ADR 0057 section 3):
     /// its one realm has a `DedicatedWorkerGlobalScope` as its global object,
-    /// and its document, which the owner lends
-    /// ([`ScriptRuntime::lend`]), has the URL of the script and no nodes.
-    /// What the worker posts and the errors that it does not handle go to
-    /// `owner`. It shares nothing with a page.
-    pub fn for_worker(
-        clock: PageClock,
-        name: &str,
-        owner: Box<dyn WorkerOwner>,
-    ) -> Result<ScriptRuntime, ScriptError> {
+    /// and its document, which the caller lends
+    /// ([`ScriptRuntime::lend`]), has the URL of the script and no nodes. A task has no
+    /// time limit. It shares nothing with a page and has no owner.
+    pub fn for_worker(clock: PageClock, name: &str) -> Result<ScriptRuntime, ScriptError> {
         let around = Surroundings::of_page(&AgentShared::default(), TOP_FRAME);
-        ScriptRuntime::build_worker(clock, name, owner, around)
+        ScriptRuntime::build_worker(clock, name, around)
     }
 
     /// [`ScriptRuntime::for_worker`] for a worker of a page, with what it shares with the
     /// page. Called on the thread of the worker, with a clock from a [`crate::ClockSeed`].
+    /// Its end of the pair of ports with its owner comes with
+    /// [`ScriptRuntime::adopt_worker_port`].
     pub fn for_worker_of_page(
         clock: PageClock,
         name: &str,
-        owner: Box<dyn WorkerOwner>,
         shared: WorkerShared,
     ) -> Result<ScriptRuntime, ScriptError> {
-        ScriptRuntime::build_worker(clock, name, owner, Surroundings::of_worker(shared))
+        ScriptRuntime::build_worker(clock, name, Surroundings::of_worker(shared))
     }
 
     fn build_worker(
         clock: PageClock,
         name: &str,
-        owner: Box<dyn WorkerOwner>,
         around: Surroundings,
     ) -> Result<ScriptRuntime, ScriptError> {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
-        let global = FirstGlobal::Worker {
-            name,
-            scope: WorkerScope::new(owner),
-        };
-        ScriptRuntime::build(config, clock, global, around)
+        let mut runtime = ScriptRuntime::build(config, clock, FirstGlobal::Worker(name), around)?;
+        runtime.time_limit = None;
+        Ok(runtime)
+    }
+
+    /// The worker gets its end of the pair of ports: `postMessage()` and the errors that it
+    /// does not handle go through it. Before the script runs.
+    pub fn adopt_worker_port(&mut self, port: WorkerPort) -> Result<(), ScriptError> {
+        worker_ends::adopt_inside(&mut self.rt, port).map_err(|e| internal(&e))
+    }
+
+    /// The worker's end starts to deliver the messages of the owner, also those that wait:
+    /// after the script ran.
+    pub fn start_worker_port(&mut self) {
+        if let Err(error) = worker_ends::start_inside(&mut self.rt) {
+            log::warn!("cannot start the port of a worker: {error:?}");
+        }
+    }
+
+    /// True if a `MessagePort` of the runtime can still get or send a message.
+    pub fn has_open_port(&self) -> bool {
+        self.ports.has_open_port()
     }
 
     fn build(
@@ -308,7 +345,7 @@ impl ScriptRuntime {
     ) -> Result<ScriptRuntime, ScriptError> {
         let frame = match &global {
             FirstGlobal::Window { frame } => *frame,
-            FirstGlobal::Worker { .. } => TOP_FRAME,
+            FirstGlobal::Worker(_) => around.thread.as_ref().map_or(TOP_FRAME, |t| t.frame),
         };
         let mut rt = Runtime::new(config)?;
         let document_clock = DocumentClock::new(clock.clone());
@@ -323,8 +360,8 @@ impl ScriptRuntime {
                     init_window(rt, 0)?;
                     crate::state::add_document(rt, 0, frame, document_clock).map(drop)
                 }
-                FirstGlobal::Worker { name, scope } => {
-                    crate::worker_global::install(rt, document_clock, name, scope)
+                FirstGlobal::Worker(name) => {
+                    crate::worker_global::install(rt, document_clock, name)
                 }
             }
         };
@@ -352,8 +389,10 @@ impl ScriptRuntime {
             post,
             blob_urls,
             budgets,
+            thread,
         } = around;
         state.console = Arc::clone(&shared.page.console);
+        state.page = shared.page.clone();
         state
             .event_loop
             .tasks
@@ -371,16 +410,25 @@ impl ScriptRuntime {
         state.console_frame.set(frame);
         let console = Arc::clone(&state.console);
         let frame = Rc::clone(&state.console_frame);
+        let mut worker = None;
+        if let Some(thread) = thread {
+            if let Some(budgets) = &budgets {
+                state.doc.timers.join_page(budgets);
+            }
+            worker = Some(thread.url);
+            state.console_worker.clone_from(&worker);
+            rt.set_termination_handle(thread.stop);
+        }
         rt.set_console(Box::new(move |level, line| {
-            console.log_console(level, line);
-            console.push(frame.get(), level, line);
+            console.log_console(worker.as_deref(), level, line);
+            console.push(frame.get(), worker.as_ref(), level, line);
         }));
         Ok(ScriptRuntime {
             rt,
             shared,
             ports,
             clock,
-            time_limit: TASK_TIME_LIMIT,
+            time_limit: Some(TASK_TIME_LIMIT),
             timeouts: 0,
             stopped: false,
             failed: false,
@@ -392,7 +440,7 @@ impl ScriptRuntime {
 
     /// Sets the time limit of a task (tests use a short one).
     pub fn set_time_limit(&mut self, limit: Duration) {
-        self.time_limit = limit;
+        self.time_limit = Some(limit);
     }
 
     /// Sets the heap limit in bytes (tests use a small one).
@@ -461,10 +509,10 @@ impl ScriptRuntime {
         crate::worker_global::is_closing(&self.rt)
     }
 
-    /// True if no task runs any more: the scripts are stopped, or the worker
-    /// closes.
+    /// True if no task runs any more: the scripts are stopped, the worker
+    /// closes, or its thread was told to end ([`WorkerShared::stop`]).
     fn ended(&self) -> bool {
-        self.stopped || self.worker_closing()
+        self.stopped || self.worker_closing() || is_ended(&self.rt)
     }
 
     /// The page clock.
@@ -1009,23 +1057,26 @@ impl ScriptRuntime {
         let started = Instant::now();
         let collections = self.rt.heap().stats().collections;
         // An animation frame callback is not bound by the budget: only by the time limit.
-        let limit = if self.in_animation_frame {
-            self.time_limit
-        } else {
-            let remaining = self.script_budget.saturating_sub(self.long_task_time) + LONG_TASK;
-            self.time_limit.min(remaining)
-        };
-        self.rt.set_deadline(started.checked_add(limit));
+        let deadline = self.time_limit.and_then(|limit| {
+            let limit = if self.in_animation_frame {
+                limit
+            } else {
+                let remaining = self.script_budget.saturating_sub(self.long_task_time) + LONG_TASK;
+                limit.min(remaining)
+            };
+            started.checked_add(limit)
+        });
+        self.rt.set_deadline(deadline);
         let scope = self.rt.heap_mut().open_scope();
         let result = body(&mut self.rt);
         let body_done = started.elapsed();
         if let Err(error @ (ScriptError::Terminated(_) | ScriptError::Internal(_))) = &result {
-            report_line(&self.rt, name, &error.to_string());
-            self.count_termination(error);
+            self.note_end_of_run(name, error);
         }
-        if let Err(error) = crate::event_loop::microtask_checkpoint(&mut self.rt) {
-            report_line(&self.rt, name, &error.to_string());
-            self.count_termination(&error);
+        if is_ended(&self.rt) {
+            self.rt.clear_jobs();
+        } else if let Err(error) = crate::event_loop::microtask_checkpoint(&mut self.rt) {
+            self.note_end_of_run(name, &error);
         }
         let microtasks_done = started.elapsed();
         if let Err(error) = self.rt.heap_mut().close_scope(scope) {
@@ -1147,10 +1198,19 @@ impl ScriptRuntime {
         );
     }
 
+    /// A limit or an error of the engine ended a run of the task `name`. The end that the
+    /// owner of a worker asked for writes nothing.
+    fn note_end_of_run(&mut self, name: &str, error: &ScriptError) {
+        if !is_ended(&self.rt) {
+            report_line(&self.rt, name, &error.to_string());
+            self.count_termination(error);
+        }
+    }
+
     /// Adds the time of a long task to the document's total; stops the
     /// document's scripts when the total reaches the budget.
     fn count_time(&mut self, elapsed: Duration) {
-        if elapsed < LONG_TASK || self.in_animation_frame {
+        if elapsed < LONG_TASK || self.in_animation_frame || self.time_limit.is_none() {
             return;
         }
         self.long_task_time += elapsed;
@@ -1173,6 +1233,11 @@ impl ScriptRuntime {
             ScriptError::Terminated(Termination::HeapLimit | Termination::OutOfMemory) => {
                 self.timeouts = MAX_TIMEOUTS;
                 self.failed = true;
+                // The owner of a worker gets an `error` event (ADR 0057 section 8),
+                // before the end closes the port.
+                if let Err(error) = worker_ends::report(&mut self.rt, WorkerReport::Failed) {
+                    log::warn!("cannot report the end of a worker: {error:?}");
+                }
             }
             _ => return,
         }
@@ -1195,8 +1260,15 @@ impl ScriptRuntime {
                 doc.messages = crate::messaging::Messages::default();
             }
             state.ports.close_all();
+            state.workers.end_all();
         }
     }
+}
+
+/// True if the host asked for the end of all runs: the worker of the runtime is
+/// terminated.
+pub(crate) fn is_ended(rt: &Runtime) -> bool {
+    rt.ends_always()
 }
 
 /// The time of a task from which it counts against the document's budget
@@ -1233,9 +1305,12 @@ pub(crate) fn report_line(rt: &Runtime, name: &str, text: &str) {
     state
         .console
         .log_line(log::Level::Warn, &format!("{name}: {text}"));
-    state
-        .console
-        .push(state.console_frame.get(), ConsoleLevel::Error, text);
+    state.console.push(
+        state.console_frame.get(),
+        state.console_worker.as_ref(),
+        ConsoleLevel::Error,
+        text,
+    );
 }
 
 /// The text of a script error, `Name: message`. The engine reads the

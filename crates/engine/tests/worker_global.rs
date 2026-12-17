@@ -1,29 +1,32 @@
 //! The global object of a dedicated worker (M22 step 3.1, ADR 0057 section
 //! 3) against Chromium 148.
 //!
-//! Nothing in swb starts a worker yet, so the test is the owner: it runs the
-//! probe cases of `tools/probes/worker-global.json`, `workers-hls.json` and
-//! `web-workers.json` with two script runtimes on its thread and one virtual
-//! clock. The page's runtime runs the script of the case. Its `Worker` is the
-//! stand-in of swb, wrapped so that the test sees each constructor and each
-//! message. The worker's runtime runs the script with a [`WorkerHost`]; what
-//! it gives to its owner goes to the page as `message` and `error` events at
-//! the `Worker` object. So each case gives the value that Chromium's page
+//! The test runs the probe cases of `tools/probes/worker-global.json`,
+//! `workers-hls.json` and `web-workers.json` with two script runtimes on its
+//! thread and one virtual clock, so the results do not depend on threads
+//! (`tests/workers.rs` has the real ones). The page's runtime runs the script of
+//! the case; its host ([`PageHost`]) takes each `new Worker` as the engine does,
+//! and the test makes the worker's runtime with a [`WorkerHost`] and carries the
+//! port mails between the two. So each case gives the value that Chromium's page
 //! gives; `tests/data/worker-global.json` has Chromium's values (docs/testing.md,
 //! "The worker global").
 
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "a test program")]
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use swb_dom::{Document, NodeId};
 use swb_engine::{Url, WorkerHost};
 use swb_web::{
-    ClockMode, DispatchTarget, Evaluation, EvaluationStart, EventInterface, JsonForm, PageClock,
-    ScriptRuntime, Serialized, TrustedEvent, WorkerError, WorkerOwner,
+    ClockMode, EngineHost, Evaluation, EvaluationStart, JsonForm, PageClock, PortMail, PortMailbox,
+    ScriptRuntime, TerminationHandle, WorkerHandle, WorkerScript, WorkerShared, WorkerStart,
 };
 
 mod common;
@@ -179,75 +182,164 @@ const ABSENT: &[(&str, &str, usize, &str)] = &[(
     "rejectionhandled never fires (backlog, also in pages)",
 )];
 
-/// What the page's runtime runs before the script of a case: `Worker` and
-/// `Blob` keep what the test needs, and `__deliver` is the owner's side of the
-/// events of a worker.
-const HARNESS: &str = r"
-globalThis.__started = [];
-globalThis.__workers = [];
-globalThis.__sent = [];
-(() => {
-  const texts = new Map();
-  const { createObjectURL } = URL;
-  const parts = new WeakMap();
-  globalThis.Blob = new Proxy(Blob, { construct(target, args, newTarget) {
-    const blob = Reflect.construct(target, args, newTarget);
-    parts.set(blob, args[0].join(''));
-    return blob;
-  } });
-  URL.createObjectURL = (blob) => {
-    const url = createObjectURL.call(URL, blob);
-    texts.set(url, parts.get(blob));
-    return url;
-  };
-  globalThis.Worker = new Proxy(Worker, { construct(target, args, newTarget) {
-    const worker = Reflect.construct(target, args, newTarget);
-    const number = __workers.push(worker) - 1;
-    worker.postMessage = (message) => __sent.push([number, message]);
-    const url = new URL(args[0], document.baseURI).href;
-    __started.push([url, (args[1] || {}).name || '', texts.get(url)]);
-    return worker;
-  } });
-  addEventListener('popstate', (event) => { __data = event.state; });
-})();
-var __data;
-";
+/// The workers that the page's script made and that do not run yet.
+type Started = Rc<RefCell<Vec<WorkerStart>>>;
 
-/// What the worker gave to its owner, in order.
-enum Given {
-    Message(Serialized),
-    Error(WorkerError),
+/// The engine's side of the page: that of a worker, which has no document either, and the
+/// start of workers.
+struct PageHost {
+    host: WorkerHost,
+    started: Started,
 }
 
-/// The owner of a worker: it keeps what it gets.
-struct Owner(Rc<RefCell<Vec<Given>>>);
-
-impl WorkerOwner for Owner {
-    fn message(&mut self, message: Serialized) {
-        self.0.borrow_mut().push(Given::Message(message));
-    }
-
-    fn error(&mut self, error: WorkerError) {
-        self.0.borrow_mut().push(Given::Error(error));
+impl PageHost {
+    fn new(url: &str, started: &Started) -> PageHost {
+        let url = Url::parse(url).unwrap();
+        let origin = url.origin();
+        PageHost {
+            host: WorkerHost::new(url, origin),
+            started: Rc::clone(started),
+        }
     }
 }
 
-/// A worker that runs: its runtime and what it gave since the last look.
+impl EngineHost for PageHost {
+    fn dom(&self) -> &Document {
+        self.host.dom()
+    }
+
+    fn dom_mut(&mut self) -> &mut Document {
+        self.host.dom_mut()
+    }
+
+    fn url(&self) -> String {
+        self.host.url()
+    }
+
+    fn origin_text(&self) -> String {
+        self.host.origin_text()
+    }
+
+    fn base_url(&mut self) -> String {
+        self.host.base_url()
+    }
+
+    fn parse_url(&mut self, value: &str) -> Option<String> {
+        self.host.parse_url(value)
+    }
+
+    fn character_set(&self) -> &'static str {
+        self.host.character_set()
+    }
+
+    fn content_type(&self) -> &'static str {
+        "text/html"
+    }
+
+    fn client_metrics(&mut self, element: NodeId) -> [i32; 4] {
+        self.host.client_metrics(element)
+    }
+
+    fn starts_workers(&self) -> bool {
+        true
+    }
+
+    fn start_worker(&mut self, start: WorkerStart) -> Option<Arc<dyn WorkerHandle>> {
+        self.started.borrow_mut().push(start);
+        Some(Arc::new(Handle(TerminationHandle::default())))
+    }
+
+    fn into_any(self: Box<Self>) -> Box<dyn Any> {
+        self
+    }
+}
+
+/// The handle of a worker that this test runs.
+#[derive(Debug)]
+struct Handle(TerminationHandle);
+
+impl WorkerHandle for Handle {
+    fn terminate(&self) {
+        self.0.terminate_always();
+    }
+
+    fn release(&self) {}
+
+    fn ended(&self) -> bool {
+        self.0.is_final()
+    }
+}
+
+/// A page: its runtime, and the workers that its script made.
+struct Pages {
+    runtime: ScriptRuntime,
+    started: Started,
+}
+
+impl Pages {
+    fn new(clock: &PageClock, url: &str) -> Pages {
+        let mut runtime = ScriptRuntime::new(clock.clone()).unwrap();
+        let started = Started::default();
+        runtime.lend(Box::new(PageHost::new(url, &started)));
+        Pages { runtime, started }
+    }
+
+    /// Hands what the workers posted to the runtime.
+    fn receive(&mut self) {
+        for mail in self.runtime.shared().take_port_mail() {
+            self.runtime.receive_port_mail(mail);
+        }
+    }
+}
+
+/// A worker that runs: its runtime and the mails for it.
 struct Running {
     runtime: ScriptRuntime,
-    given: Rc<RefCell<Vec<Given>>>,
+    mails: Receiver<PortMail>,
 }
 
 impl Running {
-    /// The runtime of the worker of the script `url`, before the script.
-    fn start(clock: &PageClock, url: &str, name: &str) -> Running {
-        let given = Rc::default();
-        let owner = Box::new(Owner(Rc::clone(&given)));
-        let mut runtime = ScriptRuntime::for_worker(clock.clone(), name, owner).unwrap();
+    /// The worker of `start`, before its script.
+    fn start(clock: &PageClock, start: WorkerStart) -> Running {
+        let (sender, mails) = mpsc::channel();
+        let shared = WorkerShared {
+            surroundings: start.surroundings,
+            mailbox: PortMailbox::new(move |mail| {
+                let _ = sender.send(mail);
+            }),
+            stop: TerminationHandle::default(),
+        };
+        let mut runtime =
+            ScriptRuntime::for_worker_of_page(clock.clone(), &start.name, shared).unwrap();
+        let url = Url::parse(&start.url).unwrap();
+        let origin = url.origin();
+        runtime.lend(Box::new(WorkerHost::new(url, origin)));
+        runtime.adopt_worker_port(start.port).unwrap();
+        Running { runtime, mails }
+    }
+
+    /// A worker without an owner.
+    fn alone(clock: &PageClock, url: &str) -> Running {
+        let mut runtime = ScriptRuntime::for_worker(clock.clone(), "n").unwrap();
         let url = Url::parse(url).unwrap();
         let origin = url.origin();
         runtime.lend(Box::new(WorkerHost::new(url, origin)));
-        Running { runtime, given }
+        Running {
+            runtime,
+            mails: mpsc::channel().1,
+        }
+    }
+
+    /// Runs the script of the worker; then its messages come.
+    fn run(&mut self, script: &str, url: &str) {
+        let _ = self.runtime.run_classic_script(script, url);
+        self.runtime.start_worker_port();
+    }
+
+    fn receive(&mut self) {
+        while let Ok(mail) = self.mails.try_recv() {
+            self.runtime.receive_port_mail(mail);
+        }
     }
 
     fn eval(&mut self, source: &str) -> Value {
@@ -262,26 +354,41 @@ fn evaluate(runtime: &mut ScriptRuntime, source: &str) -> Value {
     }
 }
 
-/// A worker runtime with a script that ran.
-fn worker(script: &str) -> Running {
+/// The URL of the worker of [`owned`].
+const WORKER: &str = "http://a.test/w.js";
+
+/// A worker that the page made, before its script; the page keeps what it gets.
+fn owned() -> (Pages, Running) {
     let clock = PageClock::new(ClockMode::Virtual, None);
-    let mut worker = Running::start(&clock, "http://a.test/w.js", "n");
-    let _ = worker
-        .runtime
-        .run_classic_script(script, "http://a.test/w.js");
-    worker
+    let mut page = Pages::new(&clock, "http://a.test/page.html");
+    let script = "var got = []; const w = new Worker('w.js');
+        w.onmessage = (e) => got.push('message ' + e.data);
+        w.onerror = (e) => {
+            got.push(`${e.message} ${e.filename}:${e.lineno}:${e.colno}`);
+            e.preventDefault();
+        };";
+    page.runtime
+        .run_classic_script(script, "http://a.test/page.html")
+        .unwrap();
+    let start = page.started.borrow_mut().pop().unwrap();
+    (page, Running::start(&clock, start))
 }
 
-/// The messages and the errors that a worker gave, as text.
-fn given(worker: &Running) -> Vec<String> {
-    let given = worker.given.borrow();
-    given
-        .iter()
-        .map(|given| match given {
-            Given::Message(message) => format!("message of {} bytes", message.byte_size()),
-            Given::Error(e) => format!("{} {}:{}:{}", e.message, e.filename, e.line, e.column),
-        })
-        .collect()
+/// A page and its worker with a script that ran.
+fn worker(script: &str) -> (Pages, Running) {
+    let (page, mut worker) = owned();
+    worker.run(script, WORKER);
+    (page, worker)
+}
+
+/// The messages and the errors that the page got so far, as text.
+fn given(page: &mut Pages) -> Vec<String> {
+    loop {
+        page.receive();
+        if page.runtime.run_due_tasks(Duration::from_secs(1)) == 0 {
+            return strings(&evaluate(&mut page.runtime, "got"));
+        }
+    }
 }
 
 /// A probe case: the script of its page, its worker scripts and its query.
@@ -322,89 +429,54 @@ fn chromium(name: &str) -> Value {
 fn swb(name: &str) -> Value {
     let case = case(name);
     let clock = PageClock::new(ClockMode::Virtual, None);
-    let mut page = ScriptRuntime::new(clock.clone()).unwrap();
-    let url = Url::parse(PAGE).unwrap();
-    let origin = url.origin();
-    page.lend(Box::new(WorkerHost::new(url, origin)));
-    page.run_classic_script(HARNESS, PAGE).unwrap();
-    page.run_classic_script(&case.page_script, PAGE).unwrap();
-    let id = match page.start_evaluation(&case.query, JsonForm::Strict) {
+    let mut page = Pages::new(&clock, PAGE);
+    page.runtime
+        .run_classic_script(&case.page_script, PAGE)
+        .unwrap();
+    let id = match page.runtime.start_evaluation(&case.query, JsonForm::Strict) {
         EvaluationStart::Pending(id) => id,
         EvaluationStart::Done(result) => panic!("{name}: {result:?}"),
     };
     let mut workers: Vec<Running> = Vec::new();
     loop {
-        for started in evaluate(&mut page, "__started.splice(0)")
-            .as_array()
-            .unwrap()
-        {
-            let url = started[0].as_str().unwrap();
-            let file = url.rsplit('/').next().unwrap();
-            let script = started[2]
-                .as_str()
-                .or_else(|| case.resources[file]["text"].as_str())
-                .unwrap();
-            let mut worker = Running::start(&clock, url, started[1].as_str().unwrap());
-            let _ = worker.runtime.run_classic_script(script, url);
+        for start in page.started.take() {
+            let url = start.url.clone();
+            let script = match &start.script {
+                WorkerScript::Blob(blob) => {
+                    String::from_utf8(blob.as_ref().unwrap().to_vec()).unwrap()
+                }
+                WorkerScript::Url => {
+                    let file = url.rsplit('/').next().unwrap();
+                    case.resources[file]["text"].as_str().unwrap().to_owned()
+                }
+            };
+            let mut worker = Running::start(&clock, start);
+            worker.run(&script, &url);
             workers.push(worker);
         }
-        for sent in evaluate(&mut page, "__sent.splice(0)").as_array().unwrap() {
-            let worker = &mut workers[sent[0].as_u64().unwrap() as usize];
-            worker.eval(&format!(
-                "dispatchEvent(new MessageEvent('message', {{data: {}}}))",
-                sent[1]
-            ));
-        }
-        for (number, worker) in workers.iter_mut().enumerate() {
-            for given in worker.given.take() {
-                deliver(&mut page, number, given);
-            }
-        }
-        if let Some(result) = page.poll_evaluation(id, JsonForm::Strict) {
+        page.receive();
+        if let Some(result) = page.runtime.poll_evaluation(id, JsonForm::Strict) {
             return match result {
                 Evaluation::Value(text) => serde_json::from_str(&text).unwrap(),
                 Evaluation::Error(error) => panic!("{name}: {error}"),
             };
         }
-        let mut ran = page.run_due_tasks(Duration::from_secs(1));
+        let mut ran = page.runtime.run_due_tasks(Duration::from_secs(1));
         for worker in &mut workers {
+            worker.receive();
             ran += worker.runtime.run_due_tasks(Duration::from_secs(1));
         }
-        if ran == 0 {
+        if ran == 0 && page.started.borrow().is_empty() {
             let next = workers
                 .iter()
                 .map(|worker| &worker.runtime)
-                .chain([&page])
+                .chain([&page.runtime])
                 .filter_map(ScriptRuntime::next_task_time)
                 .min_by(f64::total_cmp)
                 .unwrap_or_else(|| panic!("{name}: nothing left to run"));
             clock.advance_to(next);
         }
     }
-}
-
-/// Fires the event of `given` at the `Worker` object `number` of the page.
-fn deliver(page: &mut ScriptRuntime, number: usize, given: Given) {
-    let event = match given {
-        Given::Message(record) => {
-            // The way to give a record to a script from outside: a session
-            // history entry.
-            let mut event = TrustedEvent::new("popstate");
-            event.interface = EventInterface::PopState {
-                state: Some(Rc::new(record)),
-            };
-            page.dispatch_event(DispatchTarget::Window, &event).unwrap();
-            "new MessageEvent('message', {data: __data})".to_owned()
-        }
-        Given::Error(error) => format!(
-            "new ErrorEvent('error', {})",
-            json!({
-                "message": error.message, "filename": error.filename,
-                "lineno": error.line, "colno": error.column, "cancelable": true,
-            })
-        ),
-    };
-    evaluate(page, &format!("__workers[{number}].dispatchEvent({event})"));
 }
 
 /// The differences between two values, as `pointer: Chromium's | swb's`.
@@ -616,7 +688,7 @@ fn messages_in_both_directions() {
 #[test]
 fn the_owner_sees_the_end_of_a_worker() {
     on_page_thread(|| {
-        let mut closed = worker("setTimeout(() => postMessage(1), 5);");
+        let (mut page, mut closed) = worker("setTimeout(() => postMessage(1), 5);");
         assert!(!closed.runtime.worker_closing());
         assert!(closed.runtime.next_task_time().is_some());
         closed.eval("close(); postMessage(2)");
@@ -627,16 +699,16 @@ fn the_owner_sees_the_end_of_a_worker() {
         assert_eq!(closed.runtime.run_due_tasks(Duration::from_secs(1)), 0);
         let again = closed.runtime.run_classic_script("postMessage(3)", "x");
         assert!(again.is_err());
-        assert_eq!(given(&closed).len(), 1);
+        assert_eq!(given(&mut page), ["message 2"]);
     });
 }
 
 #[test]
 fn a_script_that_does_not_compile_gives_an_error() {
     on_page_thread(|| {
-        let worker = worker("var a = 1;\n  let b = ;");
+        let (mut page, _worker) = worker("var a = 1;\n  let b = ;");
         assert_eq!(
-            given(&worker),
+            given(&mut page),
             ["Uncaught SyntaxError: Unexpected token ';' http://a.test/w.js:2:11"]
         );
     });
@@ -646,10 +718,10 @@ fn a_script_that_does_not_compile_gives_an_error() {
 #[test]
 fn errors_of_error_listeners_have_a_limit() {
     on_page_thread(|| {
-        let worker = worker(
+        let (mut page, _worker) = worker(
             "onerror = () => { for (let i = 0; i < 5000; i++) reportError(i); }; throw 'first';",
         );
-        let given = given(&worker);
+        let given = given(&mut page);
         assert!(given[0].starts_with("Uncaught first"), "{}", given[0]);
         assert!(given[1].starts_with("Uncaught 0"), "{}", given[1]);
         assert!(given.len() < 1100, "{}", given.len());
@@ -657,28 +729,25 @@ fn errors_of_error_listeners_have_a_limit() {
 }
 
 /// The owner gets the error whose `error` listener the time limit ended, and the
-/// error that the listener made before, in this order.
+/// error that the listener made before, in this order. A worker has no time limit of its
+/// own.
 #[test]
 fn an_error_whose_listener_is_stopped_reaches_the_owner() {
     on_page_thread(|| {
-        let clock = PageClock::new(ClockMode::Virtual, None);
-        let url = "http://a.test/w.js";
-        let mut worker = Running::start(&clock, url, "n");
+        let (mut page, mut worker) = owned();
         worker.runtime.set_time_limit(Duration::from_millis(200));
-        let _ = worker.runtime.run_classic_script(
+        worker.run(
             "onerror = () => { reportError('second'); for (;;); }; throw 'first';",
-            url,
+            WORKER,
         );
-        let errors = given(&worker);
+        let errors = given(&mut page);
         assert_eq!(errors.len(), 2, "{errors:?}");
         assert!(errors[0].starts_with("Uncaught first"), "{errors:?}");
         assert!(errors[1].starts_with("Uncaught second"), "{errors:?}");
         // Nothing is left for the next report.
         worker.runtime.set_time_limit(Duration::from_secs(5));
-        let _ = worker
-            .runtime
-            .run_classic_script("onerror = null; throw 'third';", url);
-        let errors = given(&worker);
+        worker.run("onerror = null; throw 'third';", WORKER);
+        let errors = given(&mut page);
         assert_eq!(errors.len(), 3, "{errors:?}");
         assert!(errors[2].starts_with("Uncaught third"), "{errors:?}");
     });
@@ -688,7 +757,7 @@ fn an_error_whose_listener_is_stopped_reaches_the_owner() {
 #[test]
 fn requests_fail_without_network() {
     on_page_thread(|| {
-        let mut worker = worker("");
+        let (_page, mut worker) = worker("");
         assert_eq!(
             worker.eval("fetch('a.txt').catch(String)"),
             "TypeError: Failed to fetch"
@@ -715,7 +784,7 @@ fn urls_without_a_path() {
             ("blob:http://a.test/8d8e6d2e", "http://a.test"),
             ("data:text/javascript,1", "null"),
         ] {
-            let mut worker = Running::start(&clock, url, "");
+            let mut worker = Running::alone(&clock, url);
             assert_eq!(worker.eval("origin"), origin);
             assert_eq!(worker.eval("location.href"), url);
             assert_eq!(
@@ -730,7 +799,7 @@ fn urls_without_a_path() {
 #[test]
 fn the_objects_of_the_global_live_as_long_as_it() {
     on_page_thread(|| {
-        let mut worker = worker(
+        let (_page, mut worker) = worker(
             "location.x = 1; navigator.x = 2; performance.x = 3; crypto.x = 4; onmessage = () => {}; onmessage.x = 5;",
         );
         worker.runtime.collect();

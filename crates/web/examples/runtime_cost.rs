@@ -16,16 +16,7 @@
 
 use std::time::Instant;
 
-use swb_web::{ClockMode, PageClock, ScriptRuntime, Serialized, WorkerError, WorkerOwner};
-
-/// An owner that drops what the worker gives.
-struct Nobody;
-
-impl WorkerOwner for Nobody {
-    fn message(&mut self, _message: Serialized) {}
-
-    fn error(&mut self, _error: WorkerError) {}
-}
+use swb_web::{ClockMode, PageClock, ScriptRuntime};
 
 /// The runtimes that are alive at the same time.
 const COUNT: usize = 200;
@@ -69,7 +60,7 @@ fn main() {
         }),
         Some("worker") => measure("worker", || {
             let clock = PageClock::new(ClockMode::Real, None);
-            ScriptRuntime::for_worker(clock, "", Box::new(Nobody)).unwrap()
+            ScriptRuntime::for_worker(clock, "").unwrap()
         }),
         _ => println!("usage: runtime_cost page|worker"),
     }

@@ -11561,7 +11561,14 @@ Steps:
       exists yet.
    3. The thread: start, messages, errors, `close`, `terminate`, limits,
       in real time. In virtual time the stand-in of M12 stays
-      (`implementer-hard`).
+      (`implementer-hard`). Done (2026-12-17): classic workers from
+      `blob:`, `data:` and http(s) URLs run on their own threads in the
+      GUI. The probe cases of the scope match Chromium 148, with 12
+      listed departures. 128 endless workers do not slow the page's
+      timers. Both workers of the challenge page hash and post their
+      progress (9.4 kH/s together; step 4 makes it fast). `just wpt
+      workers` is the same as before: its pages need `importScripts` or
+      modules (step 3.5).
    4. Virtual time: the page and its workers run one at a time in the
       order of page time. The stand-in goes (`implementer-hard`).
    5. Module workers, `importScripts`, synchronous requests, nested
@@ -11726,6 +11733,25 @@ Step 3.1 (the worker global):
 - `PerformanceObserver` has no `resource` entries (also in pages).
 - `DOMMatrix` and `DOMRect` cannot be cloned in a message (Chromium takes
   them; player-diagnosis 9.6; also in pages).
+
+Step 3.3 (the threads of workers):
+
+- A message from another thread that arrives during a long task of the
+  page is due at the end of that task. A timer that came due during the
+  task then runs first; Chromium keeps the order of arrival.
+- `self.origin` of a `data:` worker is the page's origin in Chromium and
+  `null` in swb.
+- A worker whose `Worker` object was collected and that throws reports
+  only to the console. Chromium's rule was not measured.
+- The heap share of the workers (ADR 0057 section 9). A large worker heap
+  near the end of the shared 512 MiB can end a small worker at its next
+  collection. With many idle workers, one task can add little (64 workers:
+  about 7 MiB). And what a worker adds in an endless task counts only after
+  the task, so workers that start one after the other can pass the total
+  (128 of them: at most about 2.8 GiB by calculation). A reservation of
+  the part that a task may add would close the last point.
+- No test covers a thread that the system refuses to start (the next
+  worker in the queue gets its turn, and the `Worker` an `error` event).
 
 ## Backlog from M21
 
@@ -14738,6 +14764,11 @@ The maintenance of M19:
   (`import-call-base-inserted`: two modules in the other order) failed
   once in the full check of fix round 2; passed alone 3 of 3. Again in
   the full check of M18 step 4 in main (passed alone 3 of 3).
+  M22 step 3.3: `script_location.rs`
+  `at_most_sixty_four_traversals_wait_and_reloads_are_one` failed once in
+  the implementer's `just check` (passed alone 3 of 3). Its binary also
+  fails without load: 10 of 120 runs on the base, 5 of 120 with the step.
+  The assertion that fails is the one on at most 3 requests.
   M19 step 2: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
   failed once in the implementer's `just check`; passed alone 1 of 1.
   M17 step 4a: `large-message-to-a-frame-in-a-loop-js-on` inactive once in
