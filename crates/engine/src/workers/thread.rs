@@ -12,18 +12,24 @@
 //! - when its runtime reached the limit of the heap;
 //! - when no script can reach its `Worker` object and it has no task, no timer, no request
 //!   and no open port.
+//!
+//! In virtual time all of this happens in the turns of the worker (`turns.rs`), from the
+//! start of its runtime to the drop of it.
 
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
+use swb_net::Url;
 use swb_web::{DocumentKey, PageClock, PortMailbox, ScriptRuntime, WorkerShared, WorkerStart};
 
 use super::control::{Activity, Control, Mail};
-use super::{HeapUse, Job, WorkerHost, script};
+use super::script::{self, Network};
+use super::{HeapUse, Job, WorkerHost, WorkerOrigin};
 
 /// How long a worker that only a port keeps does nothing before it looks with a collection
 /// whether a script still has the port: not after each message, which would cost a
-/// collection each.
-const QUIET_BEFORE_COLLECTION: Duration = Duration::from_secs(1);
+/// collection each. In milliseconds of page time.
+const QUIET_BEFORE_COLLECTION: f64 = 1000.0;
 
 /// Runs a worker from its start to its end, on its thread.
 pub(super) fn run(job: Job) {
@@ -36,13 +42,25 @@ pub(super) fn run(job: Job) {
         network,
     } = job;
     let control = &ending.0;
-    if control.stopped() {
-        return;
+    let clock = PageClock::from_seed(start.clock.clone());
+    control.wait_for_start(&clock);
+    if !control.stopped() {
+        run_worker(control, &clock, start, url, origin, network);
     }
+    control.note_end(&clock);
+}
+
+fn run_worker(
+    control: &Arc<Control>,
+    clock: &PageClock,
+    start: WorkerStart,
+    url: Url,
+    origin: WorkerOrigin,
+    network: Option<Network>,
+) {
     let WorkerStart {
         script,
         name,
-        clock,
         surroundings,
         port,
         ..
@@ -50,25 +68,28 @@ pub(super) fn run(job: Job) {
     let shared = WorkerShared {
         surroundings,
         mailbox: {
-            let control = std::sync::Arc::clone(control);
+            let control = Arc::clone(control);
             PortMailbox::new(move |mail| control.push(Mail::Port(mail)))
         },
         stop: control.stop(),
     };
     let mut heap = HeapUse::new(control.pool());
-    let mut runtime =
-        match ScriptRuntime::for_worker_of_page(PageClock::from_seed(clock), &name, shared) {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                log::warn!("cannot create the script runtime of a worker: {error}");
-                port.fail();
-                return;
-            }
-        };
+    let mut runtime = match ScriptRuntime::for_worker_of_page(clock.clone(), &name, shared) {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            log::warn!("cannot create the script runtime of a worker: {error}");
+            port.fail(clock.now());
+            return;
+        }
+    };
+    if control.takes_turns() {
+        let (control, clock) = (Arc::clone(control), clock.clone());
+        runtime.set_time_gate(Box::new(move || control.check_turn(&clock)));
+    }
     heap.publish(runtime.heap_size());
-    let Some(script) = script::load(control, url, script, origin, network, &mut heap) else {
+    let Some(script) = script::load(control, clock, url, script, origin, network, &mut heap) else {
         // Nobody hears it after `terminate()`: the other end is closed.
-        port.fail();
+        port.fail(clock.now());
         return;
     };
     if control.stopped() {
@@ -85,7 +106,7 @@ pub(super) fn run(job: Job) {
         control,
         runtime,
         heap,
-        collect_at: Some(Instant::now()),
+        collect_at: Some(clock.now()),
     };
     worker.share_heap();
     // An exception is reported, and the worker goes on (measured).
@@ -114,9 +135,9 @@ struct Worker<'a> {
     control: &'a Control,
     runtime: ScriptRuntime,
     heap: HeapUse,
-    /// When a collection looks for ports that no script can reach ([`Worker::is_done`]);
-    /// `None` after it, until a task runs.
-    collect_at: Option<Instant>,
+    /// The page time at which a collection looks for ports that no script can reach
+    /// ([`Worker::is_done`]); `None` after it, until a task runs.
+    collect_at: Option<f64>,
 }
 
 impl Worker<'_> {
@@ -124,6 +145,7 @@ impl Worker<'_> {
     fn serve(&mut self) {
         loop {
             self.heap.publish(self.runtime.heap_size());
+            self.control.check_turn(self.runtime.clock());
             if self.has_ended() {
                 return;
             }
@@ -139,7 +161,7 @@ impl Worker<'_> {
             let released = self.control.released();
             if self.runtime.run_due_tasks(Duration::ZERO) > 0 {
                 if released {
-                    self.collect_at = Some(Instant::now() + QUIET_BEFORE_COLLECTION);
+                    self.collect_at = Some(self.runtime.clock().now() + QUIET_BEFORE_COLLECTION);
                 }
                 continue;
             }
@@ -161,16 +183,17 @@ impl Worker<'_> {
 
     /// Waits for mail, the next timer or the next collection of [`Worker::is_done`].
     fn wait(&self, released: bool) {
-        let next = self.runtime.next_task_time();
-        let timer: Option<Instant> = next.map(|time| self.runtime.clock().instant_of(time));
-        let activity = if next.is_some() {
+        let timer = self.runtime.next_task_time();
+        let activity = if timer.is_some() {
             Activity::Timer
         } else {
             Activity::Idle
         };
         // With a timer the worker is not done, so nothing looks for its ports.
         let collection = self.collect_at.filter(|_| released);
-        self.control.wait(timer.or(collection), activity, released);
+        let until = timer.or(collection);
+        self.control
+            .wait(self.runtime.clock(), until, activity, released);
     }
 
     /// The limit of the heap for the next task.
@@ -185,7 +208,8 @@ impl Worker<'_> {
         if self.runtime.next_task_time().is_some() {
             return false;
         }
-        if self.runtime.has_open_port() && self.collect_at.is_some_and(|at| at <= Instant::now()) {
+        let now = self.runtime.clock().now();
+        if self.runtime.has_open_port() && self.collect_at.is_some_and(|at| at <= now) {
             self.collect_at = None;
             self.runtime.collect();
         }

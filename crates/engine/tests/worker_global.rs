@@ -240,10 +240,6 @@ impl EngineHost for PageHost {
         self.host.client_metrics(element)
     }
 
-    fn starts_workers(&self) -> bool {
-        true
-    }
-
     fn start_worker(&mut self, start: WorkerStart) -> Option<Arc<dyn WorkerHandle>> {
         self.started.borrow_mut().push(start);
         Some(Arc::new(Handle(TerminationHandle::default())))

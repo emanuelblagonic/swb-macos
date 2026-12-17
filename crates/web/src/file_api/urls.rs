@@ -99,6 +99,12 @@ impl BlobUrlStore {
         }
     }
 
+    /// True if the lock is not held now, by any thread.
+    #[cfg(test)]
+    pub(crate) fn is_unlocked(&self) -> bool {
+        self.urls.try_lock().is_ok()
+    }
+
     fn lock(&self) -> MutexGuard<'_, Urls> {
         self.urls.lock().unwrap_or_else(PoisonError::into_inner)
     }

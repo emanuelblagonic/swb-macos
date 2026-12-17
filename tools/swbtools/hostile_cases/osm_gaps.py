@@ -1,4 +1,4 @@
-"""`ImageData`, the `Worker` stand-in, a GIF without a color table (M12 feature 2), the hover update
+"""`ImageData`, many `Worker` objects, a GIF without a color table (M12 feature 2), the hover update
 after the content under the pointer changes (M12 feature 3a) and blend groups in rounded clips
 (M12 feature 4d)."""
 
@@ -35,7 +35,7 @@ def image_data_huge_sizes() -> Page:
 
 
 @case(
-    "10,000 `new Worker` stand-ins that each get a message of 300 objects (and a "
+    "10,000 `new Worker` objects that each get a message of 300 objects (and a "
     "transferred `ArrayBuffer`): each message is serialized and dropped, nothing "
     "waits for an answer, and a script logs `workers ok` (M12 feature 2)",
     time_limit_s=30,

@@ -427,6 +427,25 @@ worker. "The page is idle" (`wait_until_idle`) then also asks that no
 worker has a due task, a message or a request; each worker publishes this
 in an atomic counter.
 
+Notes from step 3.4:
+
+- A worker in the queue has no work until it gets a thread: else 128
+  endless workers and one more would stop the clock. It starts at the
+  page time at which the worker that had the thread ended.
+- A terminated worker ends in its turn, not at once: its end closes ports
+  and gives its thread away, which a page can see. After the end of the
+  page there are no turns.
+- A worker gets its answer from the network when the page would wait or
+  jump and no other worker waits for an answer, in the order of the
+  table. So the order does not depend on the network threads. A page that
+  is busy for 100 ms of page time lets the answers through.
+- Each wait of the page for a worker has the deadline of the loop that the
+  page runs. After it, the page goes on and logs a warning, and the result
+  of that run depends on the machine.
+- The real cost of an endless worker depends on its code: 0.7 s for one
+  second of page time in the fastest loop, 4.6 s in a loop of calls, 85 s
+  in the hash of the challenge page (docs/performance.md).
+
 ### 11. Departures
 
 - The limits of section 9.
@@ -473,8 +492,10 @@ each large enough for one of their own:
 3. The thread: start, messages, errors, `close`, `terminate`, limits, in
    real time. In virtual time the stand-in stays (`implementer-hard`).
 4. Virtual time (section 10). The stand-in goes (`implementer-hard`).
-5. Module workers, `importScripts`, synchronous requests, nested workers,
-   network and Blob URLs in workers (`implementer`).
+5. The network in workers: `importScripts`, `fetch`, `XMLHttpRequest`
+   (also synchronous), the shared request limits (`implementer-hard`).
+6. Module workers, `import()` in workers, nested workers (`implementer`).
+   Features 5 and 6 were one at first (split 2026-12-17).
 
 ## Consequences
 

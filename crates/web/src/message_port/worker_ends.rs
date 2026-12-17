@@ -73,9 +73,9 @@ pub struct WorkerPort {
 }
 
 impl WorkerPort {
-    /// The worker cannot run: an `error` event without details at the `Worker`. Any
-    /// thread.
-    pub fn fail(self) {
+    /// The worker cannot run: an `error` event without details at the `Worker`, at the page
+    /// time `now` or later. Any thread.
+    pub fn fail(self, now: f64) {
         let report = WorkerReport::Failed;
         let Some(charge) = self.budget.admit(super::hub::WAITING_OVERHEAD, "report") else {
             return;
@@ -90,11 +90,10 @@ impl WorkerPort {
             target.and_then(|id| registry.want_pump(id))
         };
         if let Some(pump) = pump {
-            // The receiver takes it at its own time.
             let mail = PortMail {
                 home: pump.home,
                 id: pump.id,
-                due: 0.0,
+                due: now,
             };
             match pump.mailbox {
                 Some(mailbox) => mailbox.deliver(mail),

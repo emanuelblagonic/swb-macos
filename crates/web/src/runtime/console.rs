@@ -45,6 +45,12 @@ pub(crate) struct ConsoleBuffer {
 }
 
 impl ConsoleBuffer {
+    /// True if the lock is not held now, by any thread.
+    #[cfg(test)]
+    pub(crate) fn is_unlocked(&self) -> bool {
+        self.messages.try_lock().is_ok()
+    }
+
     fn lock(&self) -> MutexGuard<'_, VecDeque<ConsoleMessage>> {
         self.messages.lock().unwrap_or_else(PoisonError::into_inner)
     }

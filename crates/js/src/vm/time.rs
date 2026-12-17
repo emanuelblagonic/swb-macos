@@ -8,7 +8,8 @@
 //! jump or a call, so no script runs without a check. At zero, the check
 //! reads the termination request of the host and compares the clock with
 //! the deadline; either ends the script with a termination (no handler
-//! and no `finally` block runs).
+//! and no `finally` block runs). Before that it calls the time gate of the
+//! host, if there is one ([`Runtime::set_time_gate`]).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -45,6 +46,17 @@ pub(crate) const BYTES_PER_STEP: usize = 128;
 /// makes a request that stays: each script ends at its first time check.
 #[derive(Clone, Debug, Default)]
 pub struct TerminationHandle(Arc<AtomicU8>);
+
+/// What the host set for the time check. In a box, because only the check
+/// reads it: with one more word in the [`Vm`] itself a loop of calls took 9 %
+/// more time (measured).
+#[derive(Default)]
+pub(crate) struct TimeLimits {
+    /// The deadline of the running task.
+    pub(crate) deadline: Option<Instant>,
+    /// The hook at each time check ([`Runtime::set_time_gate`]).
+    pub(crate) gate: Option<Box<dyn Fn()>>,
+}
 
 /// The states of a [`TerminationHandle`]: no request, one for the running
 /// script, one for every script from now on.
@@ -182,14 +194,90 @@ impl Vm {
         let used = TIME_CHECK_INTERVAL.saturating_sub(self.countdown.get());
         self.work.fetch_add(u64::from(used), Ordering::Relaxed);
         self.countdown.set(TIME_CHECK_INTERVAL);
+        // Before the request: the host can make one while the gate waits.
+        if let Some(gate) = &self.limits.gate {
+            gate();
+        }
         if self.termination.take() {
             return Err(Termination::HostRequest);
         }
-        if let Some(deadline) = self.deadline
+        if let Some(deadline) = self.limits.deadline
             && Instant::now() >= deadline
         {
             return Err(Termination::TimeLimit);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::*;
+    use crate::runtime::{RuntimeConfig, ScriptError};
+
+    /// The gate is called at each time check, at the same steps in every run, after the
+    /// work is counted, and not any more after its removal.
+    #[test]
+    fn the_time_gate_is_called_at_each_time_check() {
+        let calls = || {
+            let mut rt = Runtime::new(RuntimeConfig::default()).unwrap();
+            let meter = Arc::new(AtomicU64::new(0));
+            rt.set_work_meter(Arc::clone(&meter));
+            let seen: Rc<Cell<Vec<u64>>> = Rc::default();
+            let (list, work) = (Rc::clone(&seen), Arc::clone(&meter));
+            rt.set_time_gate(Some(Box::new(move || {
+                let mut calls = list.take();
+                calls.push(work.load(Ordering::Relaxed));
+                list.set(calls);
+            })));
+            rt.eval("for (let i = 0; i < 95000; i++);").unwrap();
+            rt.eval("Array.from({length: 50000}, (_, i) => i)").unwrap();
+            rt.set_time_gate(None);
+            rt.eval("for (let i = 0; i < 95000; i++);").unwrap();
+            seen.take()
+        };
+        let first = calls();
+        assert!(first.len() >= 14, "{first:?}");
+        assert!(first.windows(2).all(|w| w[0] < w[1]), "{first:?}");
+        assert_eq!(first, calls());
+    }
+
+    /// The gate can block, and a request of another thread that comes while it blocks ends
+    /// the script at once, also inside a `try` block.
+    #[test]
+    fn a_request_while_the_gate_blocks_ends_the_script() {
+        let mut rt = Runtime::new(RuntimeConfig::default()).unwrap();
+        let stop = rt.termination_handle();
+        let (blocked, is_blocked) = std::sync::mpsc::channel();
+        let (go, may_go) = std::sync::mpsc::channel::<()>();
+        let calls = Rc::new(Cell::new(0));
+        let count = Rc::clone(&calls);
+        rt.set_time_gate(Some(Box::new(move || {
+            count.set(count.get() + 1);
+            if count.get() == 3 {
+                blocked.send(()).unwrap();
+                let _ = may_go.recv();
+            }
+        })));
+        let other = std::thread::spawn(move || {
+            is_blocked.recv().unwrap();
+            stop.terminate_always();
+            go.send(()).unwrap();
+        });
+        let result = rt.eval("for (;;) { try { for (;;); } catch {} }");
+        other.join().unwrap();
+        assert!(
+            matches!(
+                result,
+                Err(ScriptError::Terminated(Termination::HostRequest))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(calls.get(), 3);
     }
 }

@@ -681,6 +681,14 @@ impl PortHub {
         registry
     }
 
+    /// True if no lock of the hub is held now, by any thread.
+    #[cfg(test)]
+    pub(super) fn is_unlocked(&self) -> bool {
+        self.registry.try_lock().is_ok()
+            && self.doomed.try_lock().is_ok()
+            && self.page_mail.try_lock().is_ok()
+    }
+
     /// The tag of a new runtime.
     pub(super) fn new_tag(&self) -> RuntimeTag {
         self.next_tag.fetch_add(1, Ordering::Relaxed)

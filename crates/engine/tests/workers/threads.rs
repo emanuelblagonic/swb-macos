@@ -55,6 +55,11 @@ impl Site {
         assert!(!timeout.timed_out(), "{} requests wait", silent.0);
     }
 
+    /// The silent requests that wait now.
+    pub(crate) fn silent_now(&self) -> usize {
+        self.silent.lock().unwrap().0
+    }
+
     /// The most silent requests that waited at one time.
     pub(crate) fn most_silent(&self) -> usize {
         self.silent.lock().unwrap().1
@@ -97,7 +102,7 @@ impl Fetcher for Site {
 
 /// What the pages of the tests have: `mk` makes a worker of a source text, and `log` keeps
 /// what it sends.
-const SETUP: &str = "
+pub(crate) const SETUP: &str = "
     var log = [];
     var urls = [];
     var mk = (source, options) => {
@@ -827,33 +832,6 @@ fn a_sandboxed_frame_cannot_use_the_blob_urls_of_another() {
             ),
             json!([true, "SecurityError", "SecurityError", "runs", "runs"])
         );
-    });
-}
-
-/// In virtual time a `Worker` is still the stand-in (until step 3.4): no thread starts.
-#[test]
-fn virtual_time_has_no_threads() {
-    on_page_thread(|| {
-        let mut page = crate::common::new_page(Arc::new(Site::new("")), 2, Size::new(400.0, 300.0));
-        page.set_javascript(true);
-        page.set_clock(swb_engine::PageClock::new(
-            swb_engine::ClockMode::Virtual,
-            None,
-        ));
-        page.navigate(Url::parse(PAGE).unwrap());
-        assert!(page.wait_until_loaded(LONG));
-        evaluate_json(&mut page, SETUP);
-        let value = evaluate_json(
-            &mut page,
-            "(async () => { const w = mk('postMessage(1)'); const c = new MessageChannel(); const b = new ArrayBuffer(4); \
-               w.postMessage(b, [b, c.port2]); await new Promise((r) => setTimeout(r, 1000)); \
-               const d = new ArrayBuffer(4); c.port1.start(); \
-               await new Promise((r) => setTimeout(r, 10)); c.port1.postMessage(d, [d]); \
-               return [log, b.byteLength, d.byteLength]; })()",
-        );
-        // The port in the message stays open, as with a worker that does not use it.
-        assert_eq!(value, json!([[], 0, 0]));
-        assert_eq!(page.worker_threads().count(), 0);
     });
 }
 

@@ -1,8 +1,9 @@
-"""Dedicated workers with their threads, in real time (M22 step 3.3, ADR 0057 sections 8, 9
-and 12): the limits of the threads, the queue, the heaps, the messages and the timers of all
-workers of a page together. The page goes on in each case: it counts its own timers while the
-workers run, and swb ends at the end of the case without waiting for a thread. The cases of
-nested workers, `importScripts` and synchronous requests come with step 3.5."""
+"""Dedicated workers with their threads (ADR 0057 sections 8 to 10 and 12): the limits of the
+threads, the queue, the heaps, the messages and the timers of all workers of a page together.
+The first cases run in real time (M22 step 3.3), those at the end in virtual time (step 3.4).
+The page goes on in each case: it counts its own timers while the workers run, and swb ends at
+the end of the case without waiting for a thread. The cases of nested workers, `importScripts`
+and synchronous requests come with step 3.5."""
 
 from swbtools.hostile_cases.core import Page, case, doc
 
@@ -11,6 +12,12 @@ def real_run(settle_ms: int) -> tuple[str, ...]:
     """The swb options of a page with scripts in real time, which runs for `settle_ms` after
     its load."""
     return ("--js", "--settle-ms", str(settle_ms))
+
+
+def virtual_run(settle_ms: int) -> tuple[str, ...]:
+    """The swb options of a page with scripts in virtual time, which runs for `settle_ms` of
+    page time after its load."""
+    return ("--js", "--virtual-time", "--settle-ms", str(settle_ms))
 
 
 SETUP = (
@@ -212,4 +219,119 @@ def workers_that_resist_terminate() -> Page:
         " setTimeout(() => { for (const w of all) w.terminate(); made += all.length;"
         " if (made < 600) step(); }, 20); }; step();"
         "report(5000, () => made);"
+    )
+
+
+# In virtual time the page and its workers take turns (ADR 0057 section 10): the page waits for
+# each worker before it moves its clock. `ticks` counts timers of 10 ms, so `alive` needs more
+# than 200 ms of page time; the cases with endless workers print `late`.
+
+
+@case(
+    "Virtual time: 128 endless workers and 100 that wait for a thread. The clock moves by the 10 "
+    "ms that the run asks for, and `terminate()` of some lets others start",
+    time_limit_s=40,
+    swb_args=virtual_run(10),
+    expect_log=("the page has 128 workers, the limit", "workers done late 64"),
+)
+def workers_virtual_128_endless() -> Page:
+    return page(
+        "const all = []; let up = 0; for (let i = 0; i < 228; i++) {"
+        " const w = mk(i < 128 ? 'for (;;);' : 'postMessage(1); for (;;);');"
+        " w.onmessage = () => up++; all.push(w); }"
+        "setTimeout(() => { for (const w of all.slice(0, 64)) w.terminate(); }, 3);"
+        "report(8, () => up);"
+    )
+
+
+@case(
+    "Virtual time: an endless worker and one that posts in an endless loop: the page's clock "
+    "moves by the 20 ms that the run asks for, and the page gets messages. (The time limit of a "
+    "run beside an endless worker: `the_timeout_of_a_run_holds` in `tests/workers/turns.rs`)",
+    time_limit_s=40,
+    swb_args=virtual_run(20),
+    expect_log="workers seen true",
+)
+def workers_virtual_endless_posts() -> Page:
+    return page(
+        "let got = 0; mk('for (;;);');"
+        "mk('for (;;) postMessage(1);').onmessage = () => {"
+        " if (++got === 1000) console.warn('workers seen true'); };"
+    )
+
+
+@case(
+    "Virtual time: 2,000 endless workers, each terminated at once, then 20 that answer: the "
+    "threads end in their turns, and the places come back",
+    time_limit_s=20,
+    swb_args=virtual_run(300),
+    expect_log="workers done alive 20",
+)
+def workers_virtual_2000_terminated_at_once() -> Page:
+    return page(
+        "for (let i = 0; i < 2000; i++) mk('for (;;);').terminate();"
+        "let up = 0; for (let i = 0; i < 20; i++) mk('postMessage(1)').onmessage = () => up++;"
+        "report(250, () => up);"
+    )
+
+
+@case(
+    "Virtual time: 200,000 messages to a busy worker, and 4 workers that post 100,000 messages "
+    "each: each post ends a turn, the messages that wait stay within 65,536 for each sender, and "
+    "the page gets through them (0.01 ms of page time for each task)",
+    time_limit_s=40,
+    rss_limit_mib=1536,
+    swb_args=virtual_run(6000),
+    expect_log=("messages (", "workers done alive true"),
+)
+def workers_virtual_message_floods() -> Page:
+    return page(
+        "const busy = mk('for (let i = 0; i < 1e6; i++); onmessage = () => {};');"
+        "for (let i = 0; i < 200000; i++) busy.postMessage({i});"
+        "let got = 0; for (let i = 0; i < 4; i++)"
+        " mk('for (let i = 0; i < 100000; i++) postMessage({i});').onmessage = () => got++;"
+        "report(5000, () => got > 100000);"
+    )
+
+
+@case(
+    "Virtual time: the workers that resist `terminate()`, 120 in turn, and 4 that fill their heaps",
+    time_limit_s=40,
+    swb_args=virtual_run(400),
+    expect_log=("after a task reached a limit", "workers done alive 120 4"),
+)
+def workers_virtual_that_resist_terminate() -> Page:
+    return page(
+        "const sources = ['for (;;) { try { for (;;); } catch {} finally { for (;;); } }',"
+        "'const f = () => Promise.resolve().then(f); f();',"
+        "'onerror = () => { for (;;); }; throw 1;',"
+        "'const o = { get message() { for (;;); } }; for (;;) reportError(o);',"
+        "'onunhandledrejection = () => { for (;;); }; Promise.reject(1);',"
+        "'const f = () => { setTimeout(f); setTimeout(f); }; f();'];"
+        "let made = 0, full = 0; const step = () => { const all = sources.map(mk);"
+        " setTimeout(() => { for (const w of all) w.terminate(); made += all.length;"
+        " if (made < 120) step(); }, 2); }; step();"
+        "for (let i = 0; i < 4; i++)"
+        " mk('const keep = []; for (;;) keep.push(new Array(1000).fill(1.5));')"
+        ".onerror = () => full++;"
+        "report(350, () => made + ' ' + full);"
+    )
+
+
+@case(
+    "Virtual time: 2,000 nested `new Worker` calls in each of 8 workers, and 40 workers with a "
+    "syntax error: the errors come, and nothing waits",
+    time_limit_s=20,
+    swb_args=virtual_run(300),
+    expect_log="workers done alive 8 40",
+)
+def workers_virtual_nested_and_errors() -> Page:
+    return page(
+        "let up = 0, errors = 0; for (let i = 0; i < 8; i++)"
+        " mk('const url = URL.createObjectURL(new Blob([]));"
+        " for (let i = 0; i < 2000; i++) new Worker(url).postMessage(i); postMessage(1);')"
+        ".onmessage = () => up++;"
+        "for (let i = 0; i < 40; i++)"
+        " new Worker('data:text/javascript,(').onerror = (e) => { errors++; e.preventDefault(); };"
+        "report(250, () => up + ' ' + errors);"
     )

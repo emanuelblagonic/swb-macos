@@ -1,5 +1,5 @@
 //! The small gaps of M12 feature 2 (openstreetmap.org): `ImageData`, `Attr`
-//! as a `Node`, the `Worker` stand-in, `HTMLCanvasElement.getContext`, the
+//! as a `Node`, the checks of `Worker`, `HTMLCanvasElement.getContext`, the
 //! GIF without a color table, and the scroll of a text field after a
 //! script sets its value.
 //!

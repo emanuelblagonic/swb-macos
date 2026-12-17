@@ -1,5 +1,5 @@
 //! Dedicated workers with their threads, in real time (M22 step 3.3, ADR 0057
-//! sections 4 to 9), against Chromium 148.
+//! sections 4 to 9) and in virtual time (step 3.4, section 10), against Chromium 148.
 //!
 //! The probe cases of `tools/probes/web-workers.json`, `workers-modules.json`,
 //! `workers-hls.json` and `workers-thread.json` run as they are, and each value
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use swb_engine::{Evaluation, JsonForm, Page, Size, Url};
+use swb_engine::{ClockMode, Evaluation, JsonForm, Page, PageClock, Size, Url};
 use swb_net::{Fetcher, Headers, NetError, Request, Response};
 
 mod common;
@@ -24,6 +24,7 @@ use common::{evaluate_json, json_differences, new_page, on_page_threads};
 mod workers {
     pub(crate) mod limits;
     pub(crate) mod threads;
+    pub(crate) mod turns;
 }
 
 use workers::threads;
@@ -36,7 +37,7 @@ const PROBES: [&str; 4] = [
 ];
 const CHROMIUM: &str = include_str!("data/workers.json");
 
-/// The cases that need what step 3.5 of M22 brings.
+/// The cases that need what steps 3.5 and 3.6 of M22 bring.
 const STEP_3_5: &[(&str, &str)] = &[
     ("import-scripts", "importScripts"),
     ("fetch-and-xhr-in-worker", "the network in workers"),
@@ -115,7 +116,7 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-const MODULES: &str = "module workers: step 3.5 of M22";
+const MODULES: &str = "module workers: step 3.6 of M22";
 const NO_API: &str = "the API is missing";
 const GEOMETRY: &str = "the geometry interfaces are not serializable (backlog)";
 
@@ -125,6 +126,23 @@ const PLAIN_ERROR: &str =
 const NO_MATRIX: &str = r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': DOMMatrix object could not be clone""#;
 const NO_RECT: &str = r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': DOMRect object could not be cloned.""#;
 const SIX_OBJECTS: &str = r#"["{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}"]"#;
+
+/// The cases whose page or worker waits in a loop that reads the clock: a minute of real time
+/// in virtual time, because each step counts as 5 ns. `SWB_WORKER_CASES` runs them.
+const BUSY_WAITS: [&str; 5] = [
+    "first-message-timing",
+    "transfer-large-buffers",
+    "errors-and-messages-in-order",
+    "terminate-drops-what-waits",
+    "each-message-is-a-task",
+];
+
+/// Where virtual time differs from Chromium: the case, the path, and why.
+const VIRTUAL_DEPARTURES: &[(&str, &str, &str)] = &[(
+    "worker-time-origin",
+    ".pageNow",
+    "less than 0.1 ms of page time has passed, which performance.now() rounds to 0",
+)];
 
 /// The factors of the sleeps of a case, one for each run.
 const SLEEPS: [u32; 3] = [1, 4, 12];
@@ -183,11 +201,13 @@ fn cases() -> BTreeMap<String, Value> {
 }
 
 /// The value of the query of `case` in swb, with the sleeps of its page `factor` times as
-/// long.
-fn swb(case: &Value, factor: u32) -> Value {
+/// long and the page's `performance.now()` as much slower, for the limits of a case.
+fn swb(case: &Value, factor: u32, mode: ClockMode) -> Value {
     let sleeps = format!(
         "<script>{{ const real = setTimeout; \
-         window.setTimeout = (f, ms, ...args) => real(f, ms * {factor}, ...args); }}</script>"
+         window.setTimeout = (f, ms, ...args) => real(f, ms * {factor}, ...args); \
+         const now = performance.now.bind(performance); \
+         if ({factor} > 1) performance.now = () => now() / {factor}; }}</script>"
     );
     let html = case["html"]
         .as_str()
@@ -197,7 +217,7 @@ fn swb(case: &Value, factor: u32) -> Value {
         html,
         resources: case["resources"].clone(),
     };
-    let mut page = open(Arc::new(site), &format!("{ORIGIN}/case-1/page.html"));
+    let mut page = open_in(mode, Arc::new(site), &format!("{ORIGIN}/case-1/page.html"));
     let query = case["measure"][0]["js"].as_str().unwrap();
     // `undefined` is `null` in the answers of the probe tool.
     let source = format!("({query}).then((value) => value === undefined ? null : value)");
@@ -211,8 +231,16 @@ fn swb(case: &Value, factor: u32) -> Value {
 /// A page at `url` with scripts, in real time, loaded. Its own tasks have no short limits:
 /// they can take long on a machine under load.
 pub(crate) fn open(site: Arc<dyn Fetcher>, url: &str) -> Page {
+    open_in(ClockMode::Real, site, url)
+}
+
+/// [`open`] with a clock of `mode`; a virtual one starts at a fixed time.
+pub(crate) fn open_in(mode: ClockMode, site: Arc<dyn Fetcher>, url: &str) -> Page {
     let mut page = new_page(site, 2, Size::new(400.0, 300.0));
     page.set_javascript(true);
+    if mode == ClockMode::Virtual {
+        page.set_clock(PageClock::new(mode, Some(1_700_000_000_000.0)));
+    }
     page.navigate(Url::parse(url).unwrap());
     assert!(page.wait_until_loaded(threads::LONG));
     let runtime = page.script_runtime_mut().unwrap();
@@ -226,20 +254,8 @@ pub(crate) fn open(site: Arc<dyn Fetcher>, url: &str) -> Page {
 fn failures(name: &str, case: &Value, chromium: &Value) -> Vec<String> {
     let mut best: Option<Vec<String>> = None;
     for factor in SLEEPS {
-        let value = swb(case, factor);
-        let mut found = Vec::new();
-        json_differences("", &value, chromium, &mut found);
-        let mut failures = Vec::new();
-        for (_, path, want, _) in DEPARTURES.iter().filter(|d| d.0 == name) {
-            let before = found.len();
-            // The path, or a part of the value there.
-            found.retain(|(at, _)| at.strip_prefix(path).is_none_or(|rest| !is_part(rest)));
-            let now = at_path(&value, path).to_string();
-            if before == found.len() || now != *want {
-                failures.push(format!("{name}{path}: the departure is now {now}"));
-            }
-        }
-        failures.extend(found.iter().map(|(at, d)| format!("{name}{at}: {d}")));
+        let value = swb(case, factor, ClockMode::Real);
+        let failures = differences(name, &value, chromium);
         if failures.is_empty() {
             return failures;
         }
@@ -249,6 +265,24 @@ fn failures(name: &str, case: &Value, chromium: &Value) -> Vec<String> {
         }
     }
     best.unwrap()
+}
+
+/// The differences of `value` from Chromium's in the case `name` that no departure explains.
+fn differences(name: &str, value: &Value, chromium: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    json_differences("", value, chromium, &mut found);
+    let mut failures = Vec::new();
+    for (_, path, want, _) in DEPARTURES.iter().filter(|d| d.0 == name) {
+        let before = found.len();
+        // The path, or a part of the value there.
+        found.retain(|(at, _)| at.strip_prefix(path).is_none_or(|rest| !is_part(rest)));
+        let now = at_path(value, path).to_string();
+        if before == found.len() || now != *want {
+            failures.push(format!("{name}{path}: the departure is now {now}"));
+        }
+    }
+    failures.extend(found.iter().map(|(at, d)| format!("{name}{at}: {d}")));
+    failures
 }
 
 /// True if `rest` follows a whole path: its end, or a key or an index below it.
@@ -268,8 +302,11 @@ fn at_path<'a>(value: &'a Value, path: &str) -> &'a Value {
     at
 }
 
-#[test]
-fn the_probe_cases_match_chromium() {
+/// Calls `run` for each case of the scope (or those of `SWB_WORKER_CASES`) with Chromium's
+/// value, a few at a time: some cases start 120 threads. Returns the failures.
+fn for_each_case(
+    run: impl Fn(&str, &Value, &Value) -> Vec<String> + Clone + Send + 'static,
+) -> String {
     let cases = cases();
     let data: Value = serde_json::from_str(CHROMIUM).unwrap();
     let only = std::env::var("SWB_WORKER_CASES").unwrap_or_default();
@@ -283,21 +320,49 @@ fn the_probe_cases_match_chromium() {
         }
         let case = cases[&name].clone();
         let chromium = answer["results"][0]["value"].clone();
-        runs.push(move || failures(&name, &case, &chromium));
+        let run = run.clone();
+        runs.push(move || run(&name, &case, &chromium));
     }
-    let count = runs.len();
+    assert!(runs.len() >= 30 || !only.is_empty(), "{} cases", runs.len());
     let mut failures = Vec::new();
-    // A few at a time: some cases start 120 threads.
     while !runs.is_empty() {
         let rest = runs.split_off(runs.len().min(6));
-        failures.extend(
-            on_page_threads(std::mem::replace(&mut runs, rest))
-                .into_iter()
-                .flatten(),
-        );
+        let some = on_page_threads(std::mem::replace(&mut runs, rest));
+        failures.extend(some.into_iter().flatten());
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(count >= 30 || !only.is_empty(), "{count} cases");
+    failures.join("\n")
+}
+
+#[test]
+fn the_probe_cases_match_chromium() {
+    let failures = for_each_case(failures);
+    assert!(failures.is_empty(), "{failures}");
+}
+
+/// In virtual time the cases give the same values, and two runs give equal ones.
+#[test]
+fn the_probe_cases_match_chromium_in_virtual_time() {
+    let chosen = std::env::var_os("SWB_WORKER_CASES").is_some();
+    let failures = for_each_case(move |name, case, chromium| {
+        if BUSY_WAITS.contains(&name) && !chosen {
+            return Vec::new();
+        }
+        let first = swb(case, 1, ClockMode::Virtual);
+        let second = swb(case, 1, ClockMode::Virtual);
+        let mut failures = differences(name, &first, chromium);
+        for (_, path, why) in VIRTUAL_DEPARTURES.iter().filter(|d| d.0 == name) {
+            let before = failures.len();
+            failures.retain(|f| !f.starts_with(&format!("{name}{path}: ")));
+            if before == failures.len() {
+                failures.push(format!("{name}{path}: not a departure any more ({why})"));
+            }
+        }
+        if first != second {
+            failures.push(format!("{name}: two runs differ: {first}\n{second}"));
+        }
+        failures
+    });
+    assert!(failures.is_empty(), "{failures}");
 }
 
 /// Each name in the lists is a case, so a case that was renamed does not hide.
@@ -306,7 +371,13 @@ fn the_lists_name_cases() {
     let cases = cases();
     let names = STEP_3_5.iter().map(|(name, _)| *name);
     let departures = DEPARTURES.iter().map(|d| d.0);
-    for name in names.chain(OF_THE_GLOBAL).chain(departures) {
+    let virtual_time = VIRTUAL_DEPARTURES.iter().map(|d| d.0);
+    for name in names
+        .chain(OF_THE_GLOBAL)
+        .chain(departures)
+        .chain(BUSY_WAITS)
+        .chain(virtual_time)
+    {
         assert!(cases.contains_key(name), "{name}");
     }
     assert_eq!(at_path(&json!({"a": [1, {"b": 2}]}), ".a[1].b"), &json!(2));

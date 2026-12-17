@@ -1020,15 +1020,10 @@ pub trait EngineHost: Any {
         let _ = id;
     }
 
-    /// True if the engine can start a worker for the document
-    /// ([`EngineHost::start_worker`]). Without it a `Worker` is a stand-in.
-    fn starts_workers(&self) -> bool {
-        false
-    }
-
     /// Starts a worker on a thread of its own (ADR 0057 section 4) and
     /// returns at once. A worker that cannot run gets its `error` event
-    /// ([`crate::WorkerPort::fail`]). `None`: there are no workers.
+    /// ([`crate::WorkerPort::fail`]). `None`: the host starts no workers (a
+    /// worker until step 3.6 of M22), and the `Worker` does nothing.
     fn start_worker(&mut self, start: crate::WorkerStart) -> Option<Arc<dyn crate::WorkerHandle>> {
         drop(start);
         None

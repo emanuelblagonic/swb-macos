@@ -619,6 +619,52 @@ fn a_mail_for_a_port_that_moved_does_nothing() {
     assert_eq!(value(&mut page, "log"), "[1,\"timer\",2]");
 }
 
+/// No lock is held at a time check, where the thread of a worker can wait for its turn while
+/// the page goes on (ADR 0057 sections 5 and 10). The gate tries each lock of the hub and of
+/// the store of Blob URLs, in scripts whose time is spent in the natives that use them.
+#[test]
+fn no_lock_is_held_at_a_time_check() {
+    let mut page = page(ClockMode::Virtual);
+    let (seed, shared, _mails) = worker_parts(&page);
+    let mut worker = worker(seed, shared);
+    run(
+        &mut page,
+        "const c = new MessageChannel(); var port2 = c.port2;",
+    );
+    let record = transfer(&mut page, "port2");
+    receive(&mut worker, record);
+    let hub = Arc::clone(crate::state::state(&worker.rt).unwrap().ports.hub());
+    let urls = worker.blob_urls();
+    let console = Arc::clone(&crate::state::state(&worker.rt).unwrap().console);
+    let checks = Arc::new(AtomicU64::new(0));
+    let count = Arc::clone(&checks);
+    worker.set_time_gate(Box::new(move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        assert!(hub.is_unlocked(), "a lock of the hub is held");
+        assert!(urls.is_unlocked(), "the lock of the Blob URLs is held");
+        assert!(console.is_unlocked(), "the console is locked");
+    }));
+    for script in [
+        "for (let i = 0; i < 20000; i++) port.postMessage({i, a: [1, 2, 3]});",
+        "for (let i = 0; i < 300; i++) port.postMessage('x'.repeat(100000) + i);",
+        "for (let i = 0; i < 300; i++) { const b = new ArrayBuffer(1e6); port.postMessage(b, [b]); }",
+        "for (let i = 0; i < 5000; i++) { const c = new MessageChannel(); port.postMessage(0, [c.port1]); c.port2.postMessage(i); }",
+        "for (let i = 0; i < 3000; i++) { const c = new MessageChannel(); c.port1.onmessage = () => {}; \
+           for (let k = 0; k < 10; k++) c.port2.postMessage(k); c.port1.close(); }",
+        "for (let i = 0; i < 3000; i++) URL.revokeObjectURL(URL.createObjectURL(new Blob(['x'.repeat(20000)])));",
+        "for (let i = 0; i < 1000; i++) console.log({i, list: new Array(100).fill('text')});",
+        "for (let i = 0; i < 3000; i++) structuredClone({m: new Map([[i, [i]]]), b: new Uint8Array(50000)});",
+        "for (let i = 0; i < 3000; i++) setTimeout(() => {}, i);",
+    ] {
+        let before = checks.load(Ordering::Relaxed);
+        run(&mut worker, script);
+        worker.run_due_tasks(FOR_EVER);
+        let these = checks.load(Ordering::Relaxed) - before;
+        println!("{these} checks: {script}");
+    }
+    assert!(checks.load(Ordering::Relaxed) > 100);
+}
+
 /// A port whose partner closed "in an earlier task": before the task of the runtime that
 /// asks started, on whatever thread it closed.
 #[test]

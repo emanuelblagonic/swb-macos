@@ -1,5 +1,5 @@
-//! Dedicated workers in real time (ADR 0057 sections 4, 8 and 9): the threads of a page's
-//! workers and their limits.
+//! Dedicated workers (ADR 0057 sections 4 and 8 to 10): the threads of a page's workers and
+//! their limits.
 //!
 //! `new Worker` on a page gives the engine a [`WorkerStart`]. The [`WorkerPool`] of the page
 //! starts a thread for it, or queues it. The states of a worker:
@@ -13,20 +13,24 @@
 //!
 //! The `Worker` object of the page has the [`Control`] of its worker: the stop flag, the
 //! mailbox and what the collector says (`control.rs`). No method of the pool or of a control
-//! waits for a thread of a worker, so the page never does, also not when it is dropped.
+//! waits for a thread of a worker, so in real time the page never does, also not when it is
+//! dropped.
 //!
-//! **Locks.** The pool has two: [`WorkerPool::threads`] and the places of the requests
-//! (`script.rs`); each control has one, its inbox. No code holds one of them while it takes
-//! another lock, starts a thread, drops a job (which closes a port) or calls into a runtime;
-//! what is counted for the page is in atomic counters.
+//! **Locks.** The pool has three: [`WorkerPool::threads`], the places of the requests
+//! (`script.rs`) and the table of the turns; each control has one, its inbox. No code holds
+//! one of them while it takes another lock, starts a thread, drops a job (which closes a
+//! port) or calls into a runtime; what is counted for the page is in atomic counters.
 //!
-//! **Virtual time.** A page with a virtual clock has no pool (until step 3.4 of M22), so its
-//! workers are the stand-in of `swb_web`.
+//! **Virtual time.** The workers of a page with a virtual clock take turns with the page
+//! (`turns.rs`): the page's loop waits for them, in the order of the page time, and only
+//! there ([`PageWorkers::catch_up`], [`PageWorkers::pass`]).
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use swb_net::{Loader, Origin, Url};
 use swb_web::{WorkerHandle, WorkerScript, WorkerStart};
@@ -35,11 +39,13 @@ mod control;
 mod host;
 mod script;
 mod thread;
+mod turns;
 
 pub use host::WorkerHost;
 
 use control::{Control, Ending};
 use script::{Network, WorkerRequests};
+use turns::{Advance, Turns};
 
 /// The limits of the workers of a page (ADR 0057 section 9). Tests use smaller ones
 /// ([`crate::Page::set_worker_limits`]).
@@ -94,8 +100,6 @@ struct Threads {
     queue: VecDeque<Job>,
     /// True after the end of the page: no thread starts any more.
     page_ended: bool,
-    /// The number of the next worker.
-    next: u64,
     /// True after the warning about a worker that waits, and about a full queue.
     warned_waits: bool,
     warned_full: bool,
@@ -113,6 +117,10 @@ enum Place {
 /// until they have ended, which can be after the end of the page.
 pub(crate) struct WorkerPool {
     threads: Mutex<Threads>,
+    /// The workers that were made.
+    made: AtomicU64,
+    /// The workers in virtual time.
+    turns: Turns,
     /// The workers that have something to do: they start, run a task, have mail or wait for
     /// a response.
     busy: AtomicUsize,
@@ -144,10 +152,11 @@ impl WorkerPool {
                 count: 0,
                 queue: VecDeque::new(),
                 page_ended: false,
-                next: 1,
                 warned_waits: false,
                 warned_full: false,
             }),
+            made: AtomicU64::new(0),
+            turns: Turns::default(),
             busy: AtomicUsize::new(0),
             timers: AtomicUsize::new(0),
             watched: AtomicBool::new(false),
@@ -169,7 +178,8 @@ impl WorkerPool {
         origin: WorkerOrigin,
         loader: &Loader,
     ) -> Arc<dyn WorkerHandle> {
-        let control = Control::new(self);
+        let control = Control::new(self, &start.clock);
+        let now = start.clock.page_time();
         let handle: Arc<dyn WorkerHandle> = Arc::clone(&control) as Arc<dyn WorkerHandle>;
         let ending = Ending(control);
         if start.module {
@@ -177,16 +187,16 @@ impl WorkerPool {
                 "new Worker({}): module workers are not supported yet; the script does not run",
                 thread::short(&start.url)
             );
-            start.port.fail();
+            start.port.fail(now);
             return handle;
         }
         let Ok(url) = Url::parse(&start.url) else {
-            start.port.fail();
+            start.port.fail(now);
             return handle;
         };
         if matches!(start.script, WorkerScript::Blob(None)) {
             log::warn!("new Worker({url}): the Blob URL is not there; the script does not run");
-            start.port.fail();
+            start.port.fail(now);
             return handle;
         }
         let network = (matches!(start.script, WorkerScript::Url) && url.scheme() != "data")
@@ -199,9 +209,12 @@ impl WorkerPool {
             network,
         };
         match self.place(job) {
-            Place::Start(job) => self.spawn(*job),
+            Place::Start(job) => {
+                self.turns.place(job.ending.0.number(), false);
+                self.spawn(*job);
+            }
             Place::Queued => {}
-            Place::Refused(job) => job.start.port.fail(),
+            Place::Refused(job) => job.start.port.fail(now),
         }
         handle
     }
@@ -209,8 +222,6 @@ impl WorkerPool {
     /// Counts a thread for `job`, or puts it into the queue.
     fn place(&self, job: Job) -> Place {
         let mut threads = self.threads();
-        job.ending.0.set_number(threads.next);
-        threads.next += 1;
         if threads.page_ended {
             return Place::Refused(Box::new(job));
         }
@@ -240,7 +251,7 @@ impl WorkerPool {
     /// Starts the thread of `job`, which is counted.
     fn spawn(self: &Arc<Self>, job: Job) {
         let number = job.ending.0.number();
-        let counted = Counted(Arc::clone(self));
+        let counted = Counted(Arc::clone(self), number);
         // The job comes back if there is no thread for it.
         let job = Arc::new(Mutex::new(Some(job)));
         let take =
@@ -259,7 +270,8 @@ impl WorkerPool {
         if let Err(error) = spawned {
             log::warn!("cannot start the thread of a worker: {error}");
             if let Some(job) = take(&job) {
-                job.start.port.fail();
+                let now = job.start.clock.page_time();
+                job.start.port.fail(now);
             }
         }
     }
@@ -279,6 +291,7 @@ impl WorkerPool {
             next
         };
         if let Some(job) = next {
+            self.turns.place(job.ending.0.number(), true);
             self.spawn(job);
         }
     }
@@ -306,15 +319,18 @@ impl WorkerPool {
             std::mem::take(&mut threads.queue)
         };
         drop(queue);
+        self.turns.end_page();
     }
 }
 
-/// The place of a thread in [`Threads::count`].
-struct Counted(Arc<WorkerPool>);
+/// The place of a thread in [`Threads::count`], and the number of its worker.
+struct Counted(Arc<WorkerPool>, u64);
 
 impl Drop for Counted {
     fn drop(&mut self) {
         self.0.thread_ended();
+        // After the next worker of the queue has its place.
+        self.0.turns.leave(self.1);
     }
 }
 
@@ -412,54 +428,181 @@ impl Drop for HeapUse {
 
 // ----- The page's end -----
 
+/// The most real time that the page waits for its workers outside a loop of its own, in
+/// virtual time: an event of the user, an evaluation. (The time limit of a task.)
+const CATCH_UP: Duration = Duration::from_secs(5);
+
+/// How far the page follows its workers at a time when it has nothing to do itself, in
+/// milliseconds of page time.
+const FOLLOW_MS: f64 = 10.0;
+
+/// Until when the page waits for its workers in virtual time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Patience {
+    /// No loop of the page runs: at most [`CATCH_UP`].
+    Task,
+    /// A loop of the page runs until this time.
+    Loop(Option<Instant>),
+    /// The time of the last loop was over while a worker ran: no wait until the next loop.
+    Over,
+}
+
 /// The page's hold on its workers. Its drop is the end of the page: no worker starts any
 /// more, and nothing waits for those that still end.
 #[derive(Debug)]
-pub(crate) struct PageWorkers(Arc<WorkerPool>);
+pub(crate) struct PageWorkers {
+    pool: Arc<WorkerPool>,
+    patience: Cell<Patience>,
+    /// True after the warning about a wait that was too long.
+    warned: Cell<bool>,
+}
 
 impl PageWorkers {
     /// No workers yet; `wake` wakes the page's loop, from any thread.
     pub(crate) fn new(wake: Arc<dyn Fn() + Send + Sync>) -> PageWorkers {
-        PageWorkers(Arc::new(WorkerPool::new(wake)))
+        PageWorkers {
+            pool: Arc::new(WorkerPool::new(wake)),
+            patience: Cell::new(Patience::Task),
+            warned: Cell::new(false),
+        }
+    }
+
+    /// What a mail of another thread for the page calls: it wakes the page's loop. In virtual
+    /// time it also ends the turn of the worker that posted.
+    pub(crate) fn waker(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let pool = Arc::clone(&self.pool);
+        Arc::new(move || {
+            pool.turns.page_has_work();
+            (pool.wake)();
+        })
     }
 
     /// The pool, for the documents.
     pub(crate) fn pool(&self) -> &Arc<WorkerPool> {
-        &self.0
+        &self.pool
     }
 
     /// Sets the limits (tests).
     pub(crate) fn set_limits(&self, limits: WorkerLimits) {
-        self.0.threads().limits = limits;
-        self.0.heap.limit.store(limits.heap, Ordering::Relaxed);
+        self.pool.threads().limits = limits;
+        self.pool.heap.limit.store(limits.heap, Ordering::Relaxed);
     }
 
-    /// True if a worker has a due task, mail or a request, or starts.
-    pub(crate) fn are_busy(&self) -> bool {
-        self.0.busy.load(Ordering::Acquire) > 0
+    /// True if a worker has a due task at the page time `now`, mail or a request, or starts.
+    pub(crate) fn are_busy(&self, now: f64) -> bool {
+        self.any_busy() || (self.take_turns() && self.pool.turns.are_busy(now))
     }
 
-    /// True if a worker can still do something without the page: it is busy or waits for a
-    /// timer.
+    fn any_busy(&self) -> bool {
+        self.pool.busy.load(Ordering::Acquire) > 0
+    }
+
+    /// True if a worker in real time can still do something without the page: it is busy or
+    /// waits for a timer.
     pub(crate) fn can_act(&self) -> bool {
-        self.are_busy() || self.0.timers.load(Ordering::Acquire) > 0
+        self.any_busy() || self.pool.timers.load(Ordering::Acquire) > 0
     }
 
     /// A loop of the page waits (`true`) for what the workers do: the last worker that has
     /// nothing more to do wakes it.
     pub(crate) fn watch(&self, watched: bool) {
-        self.0.watched.store(watched, Ordering::Release);
+        self.pool.watched.store(watched, Ordering::Release);
+    }
+
+    // ----- Virtual time: each worker of the page has its turns (`turns.rs`) -----
+
+    /// True if a worker of the page is in virtual time. All that other pages pay.
+    #[inline]
+    pub(crate) fn take_turns(&self) -> bool {
+        self.pool.turns.any()
+    }
+
+    /// A loop of the page starts and waits for its workers until `deadline`. Returns what
+    /// [`PageWorkers::leave_loop`] needs.
+    pub(crate) fn enter_loop(&self, deadline: Option<Instant>) -> Patience {
+        self.patience.replace(Patience::Loop(deadline))
+    }
+
+    /// The loop ended.
+    pub(crate) fn leave_loop(&self, before: Patience) {
+        let after = match (before, self.patience.get()) {
+            (Patience::Loop(_), _) => before,
+            (_, Patience::Over) => Patience::Over,
+            _ => Patience::Task,
+        };
+        self.patience.set(after);
+    }
+
+    /// Gives turns to the workers that have work before the page time `until`.
+    fn advance(&self, until: f64, stop_for_page: bool) -> Advance {
+        let deadline = match self.patience.get() {
+            Patience::Over => return Advance::Late,
+            Patience::Loop(deadline) => deadline,
+            Patience::Task => Instant::now().checked_add(CATCH_UP),
+        };
+        let advance = self.pool.turns.advance(until, stop_for_page, deadline);
+        if advance == Advance::Late {
+            if !self.warned.replace(true) {
+                log::warn!(
+                    "the time of the run is over before the workers of the page reached {until:.1} ms; the result depends on the machine"
+                );
+            }
+            self.patience.set(Patience::Over);
+        }
+        advance
+    }
+
+    /// The page runs a task at its time `now`: the workers do what they have before.
+    pub(crate) fn catch_up(&self, now: f64) {
+        self.pool.turns.release_old_answers(now);
+        self.advance(now, false);
+    }
+
+    /// The page wants to jump to the time `target`: the workers do what they have before.
+    /// False if it may not jump yet: a worker made work for the page, the time is over, or a
+    /// worker waits for the network now, unless the page jumps in spite of requests
+    /// (`with_requests`).
+    pub(crate) fn pass(&self, target: f64, with_requests: bool) -> bool {
+        if !self.take_turns() {
+            return true;
+        }
+        matches!(self.advance(target, true), Advance::Clear(_))
+            && (with_requests || !self.wait_for_network())
+    }
+
+    /// The page has nothing to do at its time `now` but to wait for the network: the workers
+    /// do what they have now, and get their answers. Returns true if one did something.
+    pub(crate) fn settle(&self, now: f64) -> bool {
+        let answered = self.pool.turns.release_answers();
+        let advance = self.advance(now.next_up(), true);
+        advance != Advance::Late && (answered || advance != Advance::Clear(false))
+    }
+
+    /// The page has nothing to do at all, and goes on with its workers: to the time of their
+    /// next work, which `jump` sets. False if they have none.
+    pub(crate) fn follow(&self, jump: impl FnOnce(f64)) -> bool {
+        let Some(next) = self.pool.turns.next_time() else {
+            return false;
+        };
+        jump(next);
+        self.advance(next + FOLLOW_MS, true);
+        true
+    }
+
+    /// True if a worker in virtual time waits for the network: the clock does not jump.
+    pub(crate) fn wait_for_network(&self) -> bool {
+        self.take_turns() && self.pool.turns.network_pending()
     }
 
     /// The threads, for tests that outlive the page.
     pub(crate) fn counter(&self) -> WorkerThreads {
-        WorkerThreads(Arc::clone(&self.0))
+        WorkerThreads(Arc::clone(&self.pool))
     }
 }
 
 impl Drop for PageWorkers {
     fn drop(&mut self) {
-        self.0.end();
+        self.pool.end();
     }
 }
 
@@ -483,6 +626,34 @@ impl WorkerThreads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A loop that is over leaves no wait for the tasks after it, until a loop ends in time;
+    /// a loop around it goes on.
+    #[test]
+    fn the_patience_of_the_page_follows_its_loops() {
+        let workers = PageWorkers::new(Arc::new(|| {}));
+        workers
+            .pool
+            .turns
+            .add(1, 0.0, swb_web::TerminationHandle::default());
+        workers.pool.turns.place(1, false);
+        let is_over = || matches!(workers.patience.get(), Patience::Over);
+        let outer = workers.enter_loop(None);
+        // No thread takes the turn, so the wait ends with the time of the loop.
+        let soon = Instant::now() + Duration::from_millis(1);
+        let inner = workers.enter_loop(Some(soon));
+        assert!(!workers.pass(1.0, false));
+        assert!(is_over() && !workers.pass(1.0, false));
+        workers.leave_loop(inner);
+        assert!(matches!(workers.patience.get(), Patience::Loop(None)));
+        workers.enter_loop(Some(soon));
+        workers.catch_up(1.0);
+        workers.leave_loop(outer);
+        assert!(is_over());
+        let before = workers.enter_loop(None);
+        workers.leave_loop(before);
+        assert!(matches!(workers.patience.get(), Patience::Task));
+    }
 
     /// What workers hold besides their heaps takes from the share, never passes it, and goes
     /// back with the worker, also when its thread panics.

@@ -3351,6 +3351,32 @@ a `MessageChannel` 532 and 529 ms; 300,000 `setTimeout` with `clearTimeout` 118 
 counts of the timers are atomic, because the workers of a page share theirs). A new runtime costs
 the same as before.
 
+### Workers in virtual time (M22 step 3.4)
+
+Release, 20 cores, 2026-12-17; three runs, equal within 10 %. The page and its workers run one at a
+time, so the real time of a run is the sum of their work.
+
+| Virtual time | Real time of the process |
+|---|---|
+| 1 s of page time with one endless worker, `for (;;);` | 0.7 s |
+| the same, a loop that calls a function | 4.6 s |
+| 10 ms of the challenge page of git.kernel.org, whose two workers hash | 1.9 s |
+| 20,000 messages to a worker and back | 0.23 s (11 µs each, two changes of the thread) |
+| 120 workers that each post one message | 0.15 s |
+
+The challenge page takes 0.17 s for each millisecond of page time: a step of the interpreter counts
+as 5 ns, and a step of the hash (a loop of long straight code) takes 430 ns. The fixture's challenge
+(difficulty 5) has its answer after 235 ms of page time, 205,090 hashes, in 40 s. A run of 1.5 s of
+page time would take 4 minutes without the answer.
+
+Pages without workers against the base 20579fb0, alternating runs. Four loops of `swb-js` (30 million
+additions, 6 million calls, 3 million objects, 1 million strings), median of seven, ms: base 283, 271,
+469, 192; new 285, 270, 471, 190. A first version had the hook of the time check as one more word in
+the `Vm` struct, and the loop of calls took 297 ms (+9 %); the deadline and the hook are now in a box.
+Six fixtures in virtual time (dump and screenshot, median of five runs, base and new, s): Hacker News
+0.06 and 0.06, Wikipedia 0.39 and 0.38, BBC 3.04 and 3.01, Craigslist 2.59 and 2.62, videojs.org 0.55 and
+0.54, YouTube 6.96 and 6.98.
+
 ### Storage keys and `storage` events (M9 feature 14b)
 
 ADR 0031 "Done (feature 14b)". Release, callgrind, base 2776872, on the final code.

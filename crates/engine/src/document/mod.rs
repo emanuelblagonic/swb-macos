@@ -288,8 +288,7 @@ pub struct DocumentState {
     pub(crate) script_fetches: ScriptFetches,
     /// The `fetch()` calls of scripts (they do not delay the load event).
     pub(crate) api_fetches: ApiFetches,
-    /// What starts the workers of the page; `None` without workers (virtual time, a
-    /// document without a page).
+    /// What starts the workers of the page; `None` for a document without a page.
     pub(crate) workers: Option<Arc<crate::workers::WorkerPool>>,
     /// The `load` and `error` events of images and style sheets that wait
     /// for the script runtime.
@@ -800,10 +799,6 @@ impl swb_web::EngineHost for DocumentState {
 
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
-    }
-
-    fn starts_workers(&self) -> bool {
-        self.workers.is_some() && !self.retired
     }
 
     fn start_worker(

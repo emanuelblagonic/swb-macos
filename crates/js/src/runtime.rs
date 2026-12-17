@@ -271,7 +271,7 @@ impl Runtime {
             error_offset: None,
             countdown: std::cell::Cell::new(TIME_CHECK_INTERVAL),
             work: std::sync::Arc::default(),
-            deadline: None,
+            limits: Box::default(),
             termination: TerminationHandle::default(),
             join_stack: Vec::new(),
             random: crate::vm::random::RandomSource::new(),
@@ -381,12 +381,12 @@ impl Runtime {
     /// (checked every few thousand steps, see `TIME_CHECK_INTERVAL`).
     /// `None` removes it.
     pub fn set_deadline(&mut self, deadline: Option<std::time::Instant>) {
-        self.vm.deadline = deadline;
+        self.vm.limits.deadline = deadline;
     }
 
     /// The deadline of the runs.
     pub fn deadline(&self) -> Option<std::time::Instant> {
-        self.vm.deadline
+        self.vm.limits.deadline
     }
 
     /// A handle that another thread can use to end the running script
@@ -408,6 +408,17 @@ impl Runtime {
     /// any more.
     pub fn set_termination_handle(&mut self, handle: TerminationHandle) {
         self.vm.termination = handle;
+    }
+
+    /// Calls `gate` at each time check (every `TIME_CHECK_INTERVAL` steps of
+    /// a script, so at the same places in each run), after the work is added to
+    /// the meter and before the check for a request or the deadline. The gate may
+    /// block the thread: no collection runs then, and a native of the host that
+    /// charges steps must hold no lock. The host uses it to run the threads of several
+    /// runtimes one at a time in virtual time (ADR 0057 section 10). `None`
+    /// removes it; without a gate the check costs one comparison more.
+    pub fn set_time_gate(&mut self, gate: Option<Box<dyn Fn()>>) {
+        self.vm.limits.gate = gate;
     }
 
     /// The number of frame records and of values in the value stack (for

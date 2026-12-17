@@ -4454,16 +4454,17 @@ the shared state:
 `Registry::check` (tests only) is the rule of ADR 0057 for the ports: each has one place, a home, a queue or the flight.
 A new path that moves ports needs a test that runs it while another thread sweeps and checks.
 
-### Workers on their threads (M22 step 3.3)
+### Workers on their threads (M22 steps 3.3 and 3.4)
 
-`crates/engine/tests/workers.rs` runs dedicated workers with their threads, in real time (ADR 0057).
+`crates/engine/tests/workers.rs` runs dedicated workers with their threads, in real time and in virtual time (ADR 0057).
 
 - `the_probe_cases_match_chromium` runs the cases of `tools/probes/web-workers.json`, `workers-modules.json`,
   `workers-hls.json` and `workers-thread.json` (new: the ends, the order of errors and messages, the responses and
   encodings of scripts, Blobs in messages, opaque origins) and compares each value with Chromium's
-  (`tests/data/workers.json`). `STEP_3_5` lists the cases that wait for step 3.5 of M22, `OF_THE_GLOBAL` those that
+  (`tests/data/workers.json`). `STEP_3_5` lists the cases that wait for steps 3.5 and 3.6 of M22, `OF_THE_GLOBAL` those that
   `worker_global.rs` compares, `DEPARTURES` the other values. The cases sleep in their page; one that differs runs again
-  with longer sleeps, because a machine under load can be too slow for them, and the run prints the differences.
+  with longer sleeps and a page clock that is as much slower, because a machine under load can be too slow for them, and
+  the run prints the differences.
   `SWB_WORKER_CASES=a,b` runs some cases. The answers (three runs were equal):
 
 ```
@@ -4477,16 +4478,32 @@ uv run --project tools swbtools probe --json --compact tools/probes/web-workers.
   state), ports that travel between workers while the page sweeps the hub, and the challenge page of git.kernel.org
   (local fixture). `tests/workers/limits.rs`: the limits of ADR 0057 section 9.
 - These tests wait for conditions with a limit of 120 s, never for a fixed time. `Page::worker_threads` gives the number
-  of threads, also after the end of the page. Repeat them after a change of the threads, also with a busy machine:
+  of threads, also after the end of the page. Repeat them after a change of the threads, also with a busy machine (eight
+  copies of the binary at once):
 
 ```
 cargo test -p swb-engine --test workers --no-run    # prints the path of the test binary
 cd crates/engine; for i in $(seq 100); do BINARY --skip the_probe_cases > ../../tmp/w.log 2>&1 || break; done
 ```
 
+- **Virtual time** (ADR 0057 section 10). `the_probe_cases_match_chromium_in_virtual_time` runs the same cases twice in
+  virtual time: both runs must be equal and match Chromium, except `VIRTUAL_DEPARTURES`. It leaves out `BUSY_WAITS`, five
+  cases that wait in a loop that reads the clock (a minute in all; `SWB_WORKER_CASES=first-message-timing` runs one).
+  `tests/workers/turns.rs`: 50 runs of four workers with equal logs, also with twice as many busy threads as cores; the
+  order at equal times and from the queue; `terminate()`, the end of the document and of the page in each state; answers of
+  a server that take a different time in each run; a silent server; endless workers; the timeout of a run. The unit tests of
+  `crates/engine/src/workers/turns.rs` drive the table with plain threads (also one that panics). `no_lock_is_held_at_a_time_check`
+  (`crates/web/src/message_port/thread_tests.rs`) tries the locks of the hub, the Blob URLs and the console at each time
+  check: a native that charges steps under a lock fails it. A new shared lock belongs in that test.
+- A page with a worker takes real time in virtual time: an endless worker needs 0.7 s for one second of page time in the
+  fastest loop, 4.6 s in a loop of calls, and 85 s in the hash of the challenge page (docs/performance.md). When the time of a run is over first, swb
+  logs one warning, "the time of the run is over before the workers of the page reached ...", and the result then
+  depends on the machine.
+
 - Hostile cases: `hostile_cases/workers.py` (128 endless workers, 2,000 workers in a loop with and without
   `terminate()`, message floods, 8 MiB messages of 128 workers at once, full heaps, 128 workers of one script of
-  60 MiB, ports in a circle, timer floods, scripts that resist `terminate()`). They run in real time.
+  60 MiB, ports in a circle, timer floods, scripts that resist `terminate()`) in real time, and six cases
+  `workers-virtual-*` in virtual time.
 
 `RUST_LOG=swb_engine::workers=debug` logs the start and the end of each worker.
 
@@ -4847,7 +4864,7 @@ build.
 M12 feature 2 added three cases (`hostile_cases/osm_gaps.py`):
 `image-data-huge-sizes` (sizes past the limit of `ImageData` and 500 failed
 allocations of 1 GB), `workers-10000-with-large-messages` (10,000 `Worker`
-stand-ins that each get 300 objects and a transferred buffer) and
+objects that each get 300 objects and a transferred buffer) and
 `gif-without-color-table-large-screen` (GIFs of 65,535 x 65,535 and 16,000 x
 16,000 pixels without a color table and without pixel data: refused from the
 header; one of 4,000 x 4,000: decoded).

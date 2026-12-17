@@ -17,12 +17,11 @@
 //! the runtime stop, and with the runtime. A `Worker` that the collector frees only lets its
 //! worker go ([`WorkerHandle::release`]); `Role::is_root` says which ones it may free.
 //!
-//! **The stand-in.** A host that starts no worker (virtual time until step 3.4 of M22, a
-//! worker until step 3.5, a runtime without an engine) gets a `Worker` that checks its
-//! arguments and then does nothing: the script does not run, a message is serialized and
-//! goes nowhere, and no event fires. The first one of a document is logged as a warning,
-//! because the page expects a script to run. The ports in its messages stay open, as with a
-//! worker that does not use them.
+//! **A host without workers.** `new Worker` in a worker (until step 3.6 of M22) and in a
+//! runtime without an engine gives an object that does nothing: the script does not run, a
+//! message is serialized and goes nowhere, and no event fires. The first one of a global is
+//! logged as a warning. The ports in its messages stay open, as with a worker that does not
+//! use them.
 //!
 //! Checks of the constructor (measured, probe case `worker-stand-in` in
 //! `tools/probes/web-osm-gaps.json`): the URL is parsed against the document
@@ -235,7 +234,7 @@ pub(crate) enum WorkerObject {
         port: PortState,
         handle: Arc<dyn WorkerHandle>,
     },
-    /// Nothing runs. The ports that its messages carried.
+    /// The host starts no workers: nothing runs. The ports that its messages carried.
     StandIn { ports: Vec<OwnedRecord> },
 }
 
@@ -331,7 +330,8 @@ fn script_of(rt: &Runtime, url: &str) -> VmResult<WorkerScript> {
     Ok(WorkerScript::Blob(held))
 }
 
-/// Starts the worker of the `Worker` object `data`: its end of the pair of ports.
+/// Starts the worker for `url`: the owner's end of the pair of ports, and the worker. `None`
+/// if the host starts no workers.
 fn start(
     cx: &mut Cx<'_>,
     url: String,
@@ -373,14 +373,14 @@ fn start(
     Ok(handle.map(|handle| (id, handle)))
 }
 
-/// Logs that `new Worker(url)` runs nothing: a warning for the first one of a document.
+/// Logs that `new Worker(url)` runs nothing: a warning for the first one of a global.
 fn note_stand_in(rt: &mut Runtime, url: &str) -> VmResult<()> {
     let warned = &mut state_mut(rt)?.doc.warned_no_workers;
     if std::mem::replace(warned, true) {
         log::debug!("new Worker({}): a stand-in", short_url(url));
     } else {
         log::warn!(
-            "new Worker({}): no workers here; the script does not run and the worker never answers",
+            "new Worker({}): no workers here (workers in workers are not supported yet); the script does not run",
             short_url(url)
         );
     }
@@ -411,12 +411,7 @@ impl g::worker::WorkerImpl for WebState {
         data.worker = Some(Box::new(WorkerObject::StandIn { ports: Vec::new() }));
         let data = cx.rt.alloc_host_data(data)?;
         let object = cx.new_instance::<WebState>(data)?;
-        let started = if engine(cx.rt)?.starts_workers() {
-            start(cx, resolved.clone(), options)?
-        } else {
-            None
-        };
-        match started {
+        match start(cx, resolved.clone(), options)? {
             Some((id, handle)) => bind(cx, object, id, handle)?,
             None => note_stand_in(cx.rt, &resolved)?,
         }
@@ -475,13 +470,13 @@ fn bind(
 
 /// True if `url` is a Blob URL of a document of the opaque origin `origin` (`file:`, a
 /// sandbox): the store of its agent has it (measured, case
-/// `blob-worker-of-an-opaque-origin` of `tools/probes/workers-thread.json`). Not for a
-/// stand-in, which keeps its answers until it goes.
+/// `blob-worker-of-an-opaque-origin` of `tools/probes/workers-thread.json`).
 fn is_own_blob(rt: &Runtime, url: &str, origin: &str) -> VmResult<bool> {
-    Ok(origin == "null"
-        && url.starts_with("blob:null/")
-        && engine(rt)?.starts_workers()
-        && state(rt)?.blob_urls.get(url).is_some())
+    Ok(
+        origin == "null"
+            && url.starts_with("blob:null/")
+            && state(rt)?.blob_urls.get(url).is_some(),
+    )
 }
 
 /// True if a document of `origin` (serialized; `"null"` for an opaque one)

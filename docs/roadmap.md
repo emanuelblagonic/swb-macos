@@ -11568,12 +11568,21 @@ Steps:
       timers. Both workers of the challenge page hash and post their
       progress (9.4 kH/s together; step 4 makes it fast). `just wpt
       workers` is the same as before: its pages need `importScripts` or
-      modules (step 3.5).
+      modules (steps 3.5 and 3.6).
    4. Virtual time: the page and its workers run one at a time in the
-      order of page time. The stand-in goes (`implementer-hard`).
-   5. Module workers, `importScripts`, synchronous requests, nested
-      workers, `fetch`, `XMLHttpRequest` and Blob URLs in workers
-      (`implementer`).
+      order of page time. The stand-in goes (`implementer-hard`). Done
+      (2026-12-17): the probe cases give Chromium's values in virtual
+      time, with one listed departure, and two runs are equal; 50 runs of
+      a page with four workers have the same log, also on a busy machine.
+      The fixtures are unchanged, except the challenge page: it now
+      solves its challenge (235 ms of page time, 40 s of real time) and
+      goes to an address that the fixture does not have.
+   5. The network in workers: `importScripts`, `fetch`, `XMLHttpRequest`
+      (also synchronous), the request limits that all workers of a page
+      share (`implementer-hard`: the order of the answers in virtual
+      time).
+   6. Module workers, `import()` in workers, nested workers
+      (`implementer`). Step 3.5 was split for its size (2026-12-17).
 4. `isSecureContext` and `crypto.subtle` (`implementer`). Then
    git.kernel.org works: M22 can stop or split here.
 5. Streams on complete bodies (ADR 0058):
@@ -11752,6 +11761,29 @@ Step 3.3 (the threads of workers):
   the part that a task may add would close the last point.
 - No test covers a thread that the system refuses to start (the next
   worker in the queue gets its turn, and the `Worker` an `error` event).
+
+Step 3.4 (workers in virtual time):
+
+- A document in a sandbox that comes from http(s) makes Blob URLs
+  `blob:http://...` instead of `blob:null/...`, so it cannot make a worker
+  of its own Blob (`SecurityError`). A `srcdoc` document is right. Older
+  than this step. Not measured in Chromium.
+- `Page::pump` stops its tasks after 16 ms of real time also in virtual
+  time. On a page without workers the place of a frame or of a completion
+  among many due tasks then depends on the machine. A budget in page
+  time, as for pages with workers, would end that (`PUMP_BUDGET`,
+  `page/script.rs`). It can be the cause of the two orders of
+  `ars-technica` and of the differences of `senko-rts` under load.
+- Five probe cases of the workers do not run in virtual time
+  (`BUSY_WAITS` in `crates/engine/tests/workers.rs`): they wait in a loop
+  that reads the clock, which takes a minute in all. They are the cases
+  with the most messages between a page and a worker that both run. Cases
+  with shorter waits would close the gap.
+- The step model is cheap for long straight code: a step of the challenge
+  page's hash takes 430 ns and counts as 5 ns of page time, so one second
+  of page time takes 170 s with two workers. `swb compare --js` of that
+  fixture needs a short settle time, or an answer for `pass-challenge` in
+  the fixture.
 
 ## Backlog from M21
 
@@ -14769,6 +14801,25 @@ The maintenance of M19:
   the implementer's `just check` (passed alone 3 of 3). Its binary also
   fails without load: 10 of 120 runs on the base, 5 of 120 with the step.
   The assertion that fails is the one on at most 3 requests.
+  M22 step 3.4: it failed again in the implementer's test run while
+  another program used 8 cores; at that load the binary failed in 55 of
+  180 runs on the base and in 63 of 180 with the step. At the same load
+  `tools/tests/test_wpt.py::test_chromium_runs_the_worker_page`, which
+  runs only Chromium, failed in 3 of 8 runs.
+  The full checks of step 3.4 in main ran beside a Chrome of another
+  program that used 8 cores, and tests with many scripts took 1.3 to 1.6
+  times as long. `range.rs` `probe_cases` failed on the 5 s limit, also
+  alone, until the load fell (then 2 of 2); without the step's changes of
+  `js` and `web` it failed in 1 of 2 runs. Six hostile cases were
+  `inactive`: `shadow-styles-100000`, `shadow-adopted-push-pop-loop`,
+  `canvas-gradients-many-large`, `canvas-stroke-curve-spans`,
+  `flood-of-a-frame-that-navigates-in-a-loop-js-on` and
+  `workers-large-scripts` (its page reports after 4 s). The binary of M21
+  failed the first five in the same way at that load; all six passed twice
+  after it.
+  `race_game.rs` failed on script limits there and in two more runs
+  beside that Chrome (65 retries in the second); on the quiet machine it
+  passed without a retry.
   M19 step 2: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
   failed once in the implementer's `just check`; passed alone 1 of 1.
   M17 step 4a: `large-message-to-a-frame-in-a-loop-js-on` inactive once in

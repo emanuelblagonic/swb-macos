@@ -28,6 +28,12 @@
 //! the evaluation of a promise block and run the loop themselves. All of
 //! them follow the page clock: in virtual time the clock jumps to the next
 //! task when nothing runs and no request is pending.
+//!
+//! **Workers in virtual time** take turns with the page (ADR 0057 section 10,
+//! `workers/turns.rs`). Each task of the page first lets them do what they
+//! have before its time ([`Page::run_agent_task`]), each jump of the clock what
+//! they have before the target, and a loop that would wait for the network what
+//! they have now. A page without such workers pays one comparison at each place.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -50,6 +56,10 @@ use crate::resources::ScriptTarget;
 /// The most real time that one [`Page::pump`] spends on tasks (a frame at
 /// 60 Hz), so that the embedder's loop stays responsive.
 const PUMP_BUDGET: Duration = Duration::from_millis(16);
+
+/// The page time that one [`Page::pump`] spends on tasks on a page whose workers take turns:
+/// a budget in real time would make the order depend on the machine.
+const PUMP_PAGE_TIME: f64 = 16.0;
 
 /// The error of an evaluation after the document's runtime was dropped.
 const DROPPED: &str = "Error: the scripts of the document were stopped";
@@ -134,7 +144,7 @@ impl Page {
             runtime.heap_size()
         );
         let shared = runtime.shared();
-        shared.set_page_waker(self.loader.waker());
+        shared.set_page_waker(self.workers.waker());
         self.agents.shared = Some(shared);
         self.agents.top = self.agents.new_id();
         self.script = Some(runtime);
@@ -481,6 +491,9 @@ impl Page {
             return self.outside_exchange(|page, _| page.run_agent_task(agent, task));
         }
         self.runtime_of(agent)?;
+        if self.workers.take_turns() && !self.lent {
+            self.workers.catch_up(self.clock.now());
+        }
         let top = agent == self.agents.top;
         self.set_limits_for_task(agent);
         let state = self.take_document_state()?;
@@ -960,6 +973,9 @@ impl Page {
             // What other threads left since the last turn; they woke the loop.
             self.hand_over_mail();
         }
+        if self.workers.take_turns() {
+            return self.run_due_tasks_with_turns();
+        }
         if !self.agents.others.is_empty() {
             return self.run_due_tasks_across_agents();
         }
@@ -998,6 +1014,40 @@ impl Page {
             }
         }
         ran
+    }
+
+    /// [`Page::run_due_tasks`] with workers in virtual time: before each task the workers do
+    /// what they have before the time of the page, and their messages come to their place
+    /// among the tasks.
+    fn run_due_tasks_with_turns(&mut self) -> usize {
+        let end = self.clock.now() + PUMP_PAGE_TIME;
+        let mut ran = 0;
+        while !self.lent {
+            let now = self.clock.now();
+            self.workers.catch_up(now);
+            self.hand_over_mail();
+            let Some((agent, before)) = self.first_due_agent(now) else {
+                break;
+            };
+            let done = self
+                .run_agent_task(agent, |runtime| {
+                    runtime.run_due_tasks_before(Duration::ZERO, before)
+                })
+                .unwrap_or(0);
+            ran += done;
+            self.check_frame_loads();
+            self.check_load_event();
+            if done == 0 || self.clock.now() >= end {
+                break;
+            }
+        }
+        ran
+    }
+
+    /// The page would wait for the network now: its workers in virtual time do what they
+    /// have at its time. Returns true if one did something: the caller runs its loop again.
+    pub(super) fn settle_workers(&self) -> bool {
+        self.workers.take_turns() && self.workers.settle(self.clock.now())
     }
 
     /// Runs the first traversal of the session history that scripts asked
@@ -1090,7 +1140,7 @@ impl Page {
         self.purge_late();
         // The workers before the mail: what one of them posted before it became idle is
         // there then.
-        if self.workers.are_busy()
+        if self.workers.are_busy(self.clock.now())
             || self.is_loading()
             || !self.traversals.is_empty()
             || self.frames_busy()
@@ -1129,9 +1179,12 @@ impl Page {
         timeout: Duration,
         done: impl FnMut(&mut Page) -> bool,
     ) -> bool {
+        let deadline = Instant::now().checked_add(timeout);
         // The last worker that becomes idle wakes the wait below.
         self.workers.watch(true);
-        let result = self.run_until_done(page_time, timeout, done);
+        let before = self.workers.enter_loop(deadline);
+        let result = self.run_until_done(page_time, deadline, done);
+        self.workers.leave_loop(before);
         self.workers.watch(false);
         result
     }
@@ -1139,10 +1192,9 @@ impl Page {
     fn run_until_done(
         &mut self,
         page_time: Option<Duration>,
-        timeout: Duration,
+        deadline: Option<Instant>,
         mut done: impl FnMut(&mut Page) -> bool,
     ) -> bool {
-        let deadline = Instant::now().checked_add(timeout);
         let end = page_time.map(|d| self.clock.now() + d.as_secs_f64() * 1000.0);
         loop {
             if done(self) {
@@ -1172,12 +1224,13 @@ impl Page {
                 continue;
             }
             let next = self.next_task_time();
-            let loading = !late_only
-                && (self.is_loading()
-                    || self.has_pending_api_fetches()
-                    || self.frames_busy()
-                    || self.media_pending()
-                    || workers_act);
+            let loading = self.workers.wait_for_network()
+                || !late_only
+                    && (self.is_loading()
+                        || self.has_pending_api_fetches()
+                        || self.frames_busy()
+                        || self.media_pending()
+                        || workers_act);
             // A completion that waits for a rendering update (`completions.rs`)
             // is pending work that only the next frame ends: time may jump.
             let held = self.held_completions_ready();
@@ -1189,15 +1242,22 @@ impl Page {
                     // is active) cannot end the wait by a jump: do not
                     // block for it.
                     Some(target) if !held || target > self.clock.now() => {
-                        self.clock.advance_to(target);
+                        // The workers first: what they post can be due earlier.
+                        if self.workers.pass(target, held) {
+                            self.clock.advance_to(target);
+                        }
                         continue;
                     }
+                    None if self.workers.follow(|time| self.clock.advance_to(time)) => continue,
                     _ => return done(self),
                 }
             }
             if !loading && next.is_none() && end.is_none() {
                 // Nothing can happen any more.
                 return done(self);
+            }
+            if self.settle_workers() {
+                continue;
             }
             let mut until = deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(3600));
             if !self.clock.is_virtual() {

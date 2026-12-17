@@ -418,8 +418,8 @@ pub(crate) struct Vm {
     /// time check (`vm/time.rs`); the host can share it to count the work of
     /// the scripts ([`crate::Runtime::set_work_meter`]).
     pub(crate) work: std::sync::Arc<std::sync::atomic::AtomicU64>,
-    /// The deadline of the running task (set by the host).
-    pub(crate) deadline: Option<std::time::Instant>,
+    /// The deadline and the hook of the time check (set by the host).
+    pub(crate) limits: Box<time::TimeLimits>,
     /// The termination request of the host (another thread can set it).
     pub(crate) termination: TerminationHandle,
     /// The arrays that `Array.prototype.join` is joining (V8's cycle

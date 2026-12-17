@@ -78,6 +78,21 @@ pub struct ClockSeed {
     time_zone: Option<swb_js::TimeZone>,
 }
 
+impl ClockSeed {
+    /// True for the clock of a page in virtual time.
+    pub fn is_virtual(&self) -> bool {
+        self.mode == ClockMode::Virtual
+    }
+
+    /// The page time in milliseconds: now, or in virtual time when the seed was taken.
+    pub fn page_time(&self) -> f64 {
+        match self.mode {
+            ClockMode::Real => self.start.elapsed().as_secs_f64() * 1000.0,
+            ClockMode::Virtual => self.virtual_now,
+        }
+    }
+}
+
 /// The page time that one step of the interpreter's countdown takes in
 /// virtual time: 5 ns. A step of the fastest loop takes about 12 ns in swb's
 /// release build and a step of a loop that calls functions or fills arrays 50
@@ -395,6 +410,8 @@ mod tests {
         clock.advance_to(20.0);
         clock.work_meter().fetch_add(200_000, Ordering::Relaxed);
         let seed = clock.seed();
+        assert!(seed.is_virtual());
+        assert_eq!(seed.page_time(), 21.0);
         let (zone, times) = std::thread::spawn(move || {
             let other = PageClock::from_seed(seed);
             let start = (other.now(), other.wall_now(), other.mode());

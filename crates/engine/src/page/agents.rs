@@ -300,13 +300,13 @@ impl Page {
         if self.runtime_count() >= MAX_AGENTS {
             return None;
         }
-        let loader = &self.loader;
+        let workers = &self.workers;
         let shared = self
             .agents
             .shared
             .get_or_insert_with(|| {
                 let shared = AgentShared::default();
-                shared.set_page_waker(loader.waker());
+                shared.set_page_waker(workers.waker());
                 shared
             })
             .clone();

@@ -258,9 +258,9 @@ const INTERACTION_RECTANGLES: &[&str] =
     &["activeRect", "bodyTail", "dialogs", "inputs", "popovers"];
 
 /// The prefix of the URLs of the page's worker chunks. Chromium requests
-/// them (its `Worker` exists, the chunk is not in the fixture); swb's
-/// `Worker` is a stand-in that fetches and runs nothing (M12 feature 2), so
-/// the page takes its worker path, gets no answer and requests nothing.
+/// them (its `Worker` exists, the chunk is not in the fixture). They are
+/// module workers, which swb does not run yet (step 3.6 of M22): the page gets
+/// an `error` event and swb requests nothing.
 const WORKER_CHUNKS: &str = "https://github.com/assets-cdn/worker/";
 
 /// The page's warning when `Worker` does not exist. Since M12 feature 2 swb
@@ -469,9 +469,9 @@ fn github_interactions_match_chromium() {
 
         // The console: the page's errors (the rejections of the requests
         // that the fixture lacks) are Chromium's, in number; the page does
-        // not warn about missing workers (swb has the stand-in), and
-        // the only other message is the warning of the stand-in, which is
-        // not on the page's console.
+        // not warn about missing workers, and the only other message is
+        // swb's warning about a module worker, which is not on the
+        // page's console.
         let chromium: Vec<String> =
             serde_json::from_str(include_str!("data/github-swb-interactions-errors.json")).unwrap();
         let messages: Vec<String> = page

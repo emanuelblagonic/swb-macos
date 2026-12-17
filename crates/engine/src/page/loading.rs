@@ -16,6 +16,7 @@
 //! after a layout.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
@@ -128,6 +129,13 @@ impl Page {
         }
         // A timeout too large to represent means "no deadline".
         let deadline = Instant::now().checked_add(timeout);
+        let before = self.workers.enter_loop(deadline);
+        let loaded = self.wait_until_loaded_until(deadline);
+        self.workers.leave_loop(before);
+        loaded
+    }
+
+    fn wait_until_loaded_until(&mut self, deadline: Option<Instant>) -> bool {
         loop {
             // A removed frame no longer delays the `load` event.
             self.check_load_after_frame_removal();
@@ -164,14 +172,24 @@ impl Page {
                 LateWait::Only => {
                     let due = self.late_next_due().unwrap_or(f64::INFINITY);
                     let target = self.next_task_time().map_or(due, |time| time.min(due));
-                    if target.is_finite() {
-                        self.clock.advance_to(target);
-                        self.release_due_late();
+                    if target.is_finite() && !self.workers.wait_for_network() {
+                        if self.workers.pass(target, false) {
+                            self.clock.advance_to(target);
+                            self.release_due_late();
+                        }
                         self.run_due_tasks();
                         continue;
                     }
                 }
                 LateWait::No => {}
+            }
+            // The question for the next task walks the frames: only with such workers.
+            if self.workers.take_turns()
+                && self.next_task_instant().is_none()
+                && self.settle_workers()
+            {
+                self.run_due_tasks();
+                continue;
             }
             if let Some(completion) = self.loader.recv_timeout(remaining) {
                 match completion.late {
@@ -457,7 +475,7 @@ impl Page {
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
-        doc.workers = self.maker.workers_for_document();
+        doc.workers = Some(Arc::clone(self.workers.pool()));
         top.origin = Some(doc.origin());
         top.storage_site = site;
         self.doc = Some(Box::new(doc));

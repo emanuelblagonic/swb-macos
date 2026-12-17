@@ -1,15 +1,18 @@
 //! The control of a worker: what other threads tell it (ADR 0057 sections 6 and 8). The
 //! `Worker` object of the page has it as its [`WorkerHandle`], the worker's loop waits on it,
 //! and the hub of the ports and the network put their mail into it.
+//!
+//! In real time the mailbox is here, and the worker sleeps until its next timer. In virtual
+//! time it is in the table of the turns (`turns.rs`), and the worker waits for its turn.
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use swb_net::Completion;
-use swb_web::{PortMail, TerminationHandle, WorkerHandle};
+use swb_web::{ClockSeed, PageClock, PortMail, TerminationHandle, WorkerHandle};
 
 use super::WorkerPool;
 
@@ -42,8 +45,11 @@ struct Inbox {
 
 /// See the module comment.
 pub(super) struct Control {
-    /// The number of the worker in its page; 0 before it has one.
-    number: AtomicU64,
+    /// The number of the worker in its page: the order of the constructors.
+    number: u64,
+    /// True for a worker in virtual time: it takes turns, and `inbox` and `ready` are not
+    /// used.
+    turns: bool,
     /// The stop flag, and the end of the running script at its next time check: one state,
     /// which nothing clears ([`TerminationHandle::terminate_always`]).
     stop: TerminationHandle,
@@ -65,12 +71,21 @@ impl fmt::Debug for Control {
 }
 
 impl Control {
-    /// The control of a new worker, which is busy until it waits for the first time.
-    pub(super) fn new(pool: &Arc<WorkerPool>) -> Arc<Control> {
-        pool.busy.fetch_add(1, Ordering::AcqRel);
+    /// The control of a new worker, which is busy until it waits for the first time. `clock`
+    /// is that of its owner.
+    pub(super) fn new(pool: &Arc<WorkerPool>, clock: &ClockSeed) -> Arc<Control> {
+        let number = pool.made.fetch_add(1, Ordering::Relaxed) + 1;
+        let stop = TerminationHandle::default();
+        let turns = clock.is_virtual();
+        if turns {
+            pool.turns.add(number, clock.page_time(), stop.clone());
+        } else {
+            pool.busy.fetch_add(1, Ordering::AcqRel);
+        }
         Arc::new(Control {
-            number: AtomicU64::new(0),
-            stop: TerminationHandle::default(),
+            number,
+            turns,
+            stop,
             ended: AtomicBool::new(false),
             inbox: Mutex::new(Inbox {
                 mail: VecDeque::new(),
@@ -83,11 +98,12 @@ impl Control {
     }
 
     pub(super) fn number(&self) -> u64 {
-        self.number.load(Ordering::Relaxed)
+        self.number
     }
 
-    pub(super) fn set_number(&self, number: u64) {
-        self.number.store(number, Ordering::Relaxed);
+    /// True in virtual time.
+    pub(super) fn takes_turns(&self) -> bool {
+        self.turns
     }
 
     pub(super) fn pool(&self) -> &Arc<WorkerPool> {
@@ -139,6 +155,14 @@ impl Control {
     /// Puts `mail` into the mailbox and wakes the worker. Any thread. After the end the
     /// mail goes.
     pub(super) fn push(&self, mail: Mail) {
+        if self.turns {
+            let (refused, wake_page) = self.pool.turns.push(self.number, mail);
+            drop(refused);
+            if wake_page {
+                (self.pool.wake)();
+            }
+            return;
+        }
         let refused = {
             let mut inbox = self.inbox();
             if inbox.activity.is_some() {
@@ -156,17 +180,72 @@ impl Control {
 
     /// The mail that came, in its order.
     pub(super) fn take(&self) -> VecDeque<Mail> {
+        if self.turns {
+            return self.pool.turns.take(self.number);
+        }
         std::mem::take(&mut self.inbox().mail)
     }
 
     /// True after [`WorkerHandle::release`].
     pub(super) fn released(&self) -> bool {
+        if self.turns {
+            return self.pool.turns.released(self.number);
+        }
         self.inbox().released
     }
 
+    /// The thread of the worker starts: in virtual time it waits for its first turn.
+    pub(super) fn wait_for_start(&self, clock: &PageClock) {
+        if self.turns {
+            clock.advance_to(self.pool.turns.wait_for_start(self.number));
+        }
+    }
+
+    /// A time check of the worker, in a script or between two tasks: in virtual time it waits
+    /// for its next turn if this one has ended. The caller holds no lock.
+    pub(super) fn check_turn(&self, clock: &PageClock) {
+        if self.turns {
+            self.pool.turns.check(self.number, clock.now());
+        }
+    }
+
+    /// The worker ends at this time of its clock.
+    pub(super) fn note_end(&self, clock: &PageClock) {
+        if self.turns {
+            self.pool.turns.note_time(self.number, clock.now());
+        }
+    }
+
     /// Waits for mail, the stop flag, a change of [`Control::released`] (from
-    /// `released`) or the time `until`; meanwhile the worker has the activity `meanwhile`.
-    pub(super) fn wait(&self, until: Option<Instant>, meanwhile: Activity, released: bool) {
+    /// `released`) or the page time `until`; meanwhile the worker has the activity
+    /// `meanwhile`.
+    pub(super) fn wait(
+        &self,
+        clock: &PageClock,
+        until: Option<f64>,
+        meanwhile: Activity,
+        released: bool,
+    ) {
+        if self.turns {
+            let until = until.unwrap_or(f64::INFINITY);
+            let turns = &self.pool.turns;
+            clock.advance_to(turns.wait(self.number, clock.now(), until, released));
+            return;
+        }
+        let until = until.map(|time| clock.instant_of(time));
+        self.wait_in_real_time(until, meanwhile, released);
+    }
+
+    /// Waits for an answer of the network, or for the stop flag.
+    pub(super) fn wait_for_network(&self, clock: &PageClock) {
+        if self.turns {
+            self.pool.turns.wait_for_network(self.number, clock.now());
+        } else {
+            self.wait_in_real_time(None, Activity::Busy, self.released());
+        }
+    }
+
+    fn wait_in_real_time(&self, until: Option<Instant>, meanwhile: Activity, released: bool) {
         let mut inbox = self.inbox();
         let something =
             |inbox: &Inbox| !inbox.mail.is_empty() || self.stopped() || inbox.released != released;
@@ -201,6 +280,10 @@ impl Control {
     /// The worker has ended: it gets no more mail.
     fn end(&self) {
         self.ended.store(true, Ordering::Release);
+        if self.turns {
+            drop(self.pool.turns.remove(self.number));
+            return;
+        }
         let left = {
             let mut inbox = self.inbox();
             self.set_activity(&mut inbox, None);
@@ -224,11 +307,19 @@ impl WorkerHandle for Control {
             return;
         }
         self.stop.terminate_always();
-        self.pool.forget(self.number());
-        self.wake();
+        self.pool.forget(self.number);
+        if self.turns {
+            self.pool.turns.terminate(self.number);
+        } else {
+            self.wake();
+        }
     }
 
     fn release(&self) {
+        if self.turns {
+            self.pool.turns.release(self.number);
+            return;
+        }
         {
             let mut inbox = self.inbox();
             inbox.released = true;

@@ -4,6 +4,30 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-17: M22 step 3.4, workers in virtual time
+
+- Tests and `--virtual-time` run the workers of a page for real: one at a
+  time with the page, in the order of the page time. The page gives turns
+  to its workers before each task, each jump of the clock and each wait
+  for the network. A hook at the time check of the interpreter stops a
+  worker in the middle of a task. So a run gives the same result on any
+  machine.
+- Departures from ADR 0057 section 10: a worker that waits for a thread
+  does not hold the clock; a terminated worker ends in its turn; the
+  answers of the network come to the workers together, in their order.
+- The stand-in of M12 is gone, except for a `Worker` in a worker (step
+  3.6).
+- Found: one more word in the `Vm` struct made a loop of calls 9 % slower.
+  The deadline and the hook are in a box now.
+- The review found no deadlock. It found two rules of the turns that no
+  test checked (a message to another worker ends the turn of its sender; a
+  worker of the queue starts when the thread is free) and two tests that
+  failed with eight copies at once: one gave a worker 50 ms of real time to
+  start, one has a limit of 5 s in the probe case. All four are fixed; 24
+  runs, eight at a time, pass.
+- Next: step 3.5, `importScripts` and the network in workers; then step
+  3.6, module workers and nested workers.
+
 ## 2026-12-17: M22 step 3.3, the thread of a dedicated worker
 
 - `new Worker(url)` runs a classic script on its own thread in real time

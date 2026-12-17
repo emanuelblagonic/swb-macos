@@ -25,9 +25,9 @@ use swb_net::{
     API_WORKERS, ByteBudget, Completion, ContentType, CredentialsMode, Destination, Loader,
     LoaderHandle, Request, RequestId, RequestMode, Reservation, Url,
 };
-use swb_web::WorkerScript;
+use swb_web::{PageClock, WorkerScript};
 
-use super::control::{Activity, Control, Mail};
+use super::control::{Control, Mail};
 use super::{HeapUse, Origin, WorkerOrigin};
 use crate::document::{API_BUDGET, decode_script, script_type_is_refused};
 
@@ -73,6 +73,7 @@ fn decode(
 /// none, or if the worker was told to end. `heap` holds the text.
 pub(super) fn load(
     control: &Control,
+    clock: &PageClock,
     url: Url,
     script: WorkerScript,
     owner: WorkerOrigin,
@@ -104,7 +105,7 @@ pub(super) fn load(
         }
         WorkerScript::Url => {
             let network = network?;
-            let completion = network.fetch(control, &url, &owner)?;
+            let completion = network.fetch(control, clock, &url, &owner)?;
             let response = match completion.result {
                 Ok(response) => response,
                 Err(error) => {
@@ -256,7 +257,13 @@ impl Network {
 
     /// Fetches the script at `url` and waits for it. `None` if the worker was told to end,
     /// or if the budget is full.
-    fn fetch(&self, control: &Control, url: &Url, owner: &WorkerOrigin) -> Option<Completion> {
+    fn fetch(
+        &self,
+        control: &Control,
+        clock: &PageClock,
+        url: &Url,
+        owner: &WorkerOrigin,
+    ) -> Option<Completion> {
         let mut request = Request::get(url.clone(), Destination::Worker);
         request.mode = RequestMode::SameOrigin;
         request.credentials = CredentialsMode::SameOrigin;
@@ -282,6 +289,9 @@ impl Network {
             }),
         );
         loop {
+            // The wait first: in virtual time an answer that is there already comes at the same
+            // place as a later one.
+            control.wait_for_network(clock);
             if control.stopped() {
                 return None;
             }
@@ -291,7 +301,6 @@ impl Network {
                     return Some(*completion);
                 }
             }
-            control.wait(None, Activity::Busy, control.released());
         }
     }
 }

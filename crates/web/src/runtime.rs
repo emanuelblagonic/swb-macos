@@ -332,6 +332,13 @@ impl ScriptRuntime {
         }
     }
 
+    /// Calls `gate` at each time check of the scripts, which is every 10,000 steps, at the
+    /// same places in each run ([`swb_js::Runtime::set_time_gate`]). It may block the thread
+    /// of the worker: no native holds a lock at a time check (ADR 0057 section 5).
+    pub fn set_time_gate(&mut self, gate: Box<dyn Fn()>) {
+        self.rt.set_time_gate(Some(gate));
+    }
+
     /// True if a `MessagePort` of the runtime can still get or send a message.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()

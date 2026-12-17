@@ -16,7 +16,7 @@
 //! | `language`, `languages` | `en-US`, `["en-US"]` | the same |
 //! | `onLine` | true (swb does not watch the connection) | true |
 //! | `cookieEnabled` | true | true |
-//! | `hardwareConcurrency` | 4 (swb has no workers; a constant keeps runs equal) | the machine's cores |
+//! | `hardwareConcurrency` | 4 (a constant keeps runs equal; ADR 0057 section 9) | the machine's cores |
 //! | `deviceMemory` | 32 (a constant, see [`DEVICE_MEMORY`]) | the host's memory class |
 //! | `connection` | a `NetworkInformation`: `4g`, `downlink` 10, `rtt` 0, `saveData` false | the same, with the measured `downlink` |
 //! | `maxTouchPoints` | 0 | 0 |

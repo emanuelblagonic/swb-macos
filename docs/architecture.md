@@ -416,10 +416,21 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
   mail or a timer) and the end; `script.rs` the script from a `blob:`,
   `data:` or `http(s)` URL and the 4 places of the workers' requests at the
   API pool; `host.rs` the `EngineHost` of a worker. The stop flag is a
-  `TerminationHandle` that stays set (`terminate_always`). The page's thread
-  never waits for a worker's, also not in a drop. `Page::is_idle` asks that no
-  worker is busy, and `Page::run_until` waits while one can act. In virtual
-  time there are no threads (until step 3.4).
+  `TerminationHandle` that stays set (`terminate_always`). In real time the page's
+  thread never waits for a worker's, also not in a drop. `Page::is_idle` asks that no
+  worker is busy, and `Page::run_until` waits while one can act.
+- In virtual time the page and its workers run one at a time, in the order of
+  the page time (M22 step 3.4, ADR 0057 section 10). `workers/turns.rs`
+  (`Turns`) has one table of all workers of the page with the time of the next
+  work of each, and their mailboxes, behind one lock. The page's thread gives
+  the turns and waits for the end of each: before a task (`run_agent_task`),
+  before a jump of the clock and before a wait for the network (`run_until`,
+  `wait_until_loaded`). A turn ends at the next work of the others plus 1 ms: the
+  time gate of the interpreter (`Runtime::set_time_gate`, every 10,000 steps)
+  blocks the worker's thread in the middle of a task. The end of a worker's
+  thread is a part of its turn. Each wait of the page has the deadline of its
+  loop. A page without such workers pays one atomic read at each place, and in
+  real time there is no gate.
 - What the page's thread and the threads of its workers share
   (ADR 0057 section 5) is in
   `swb_web::PageShared` (`web/src/runtime/shared.rs`): the port hub and the
