@@ -27,10 +27,19 @@
 //! or `send()`); `load` and `loadend` fire without the check (XHR "handle
 //! response end-of-body").
 //!
+//! # Synchronous requests
+//!
+//! In a worker `open(…, false)` is allowed: `send()` waits for the answer on
+//! the worker's thread ([`send_and_wait`]; ADR 0057 section 9). No task and no
+//! microtask runs meanwhile. Events (measured, case `sync-xhr-in-worker` of
+//! `tools/probes/workers-network.json`): `readystatechange` 4, `load` and
+//! `loadend`, none at `upload`; a network error, a `timeout` and an `abort()`
+//! in the listener of `readystatechange` make `send()` throw and fire nothing.
+//!
 //! # Deviations
 //!
-//! - Synchronous requests (`open(…, false)`) throw `InvalidAccessError` (ADR
-//!   0028 section 12) and log a warning.
+//! - Synchronous requests of a page throw `InvalidAccessError` (ADR 0028
+//!   section 12) and log a warning.
 //! - One `progress` event; Chromium fires one per chunk of a large body and
 //!   a last one with `readyState` 4.
 //! - `responseXML` and `responseType` `"document"` are `null` for an XML
@@ -57,7 +66,7 @@ use swb_js::{Gc, HostData, Object, Runtime, Tracer, Value, VmResult};
 use crate::bindings::{self as b, Cx, Exception, NodeId, Platform};
 use crate::event_loop::{Task, TaskKey};
 use crate::events::{Extra, TargetData};
-use crate::fetch::{body, headers};
+use crate::fetch::{WaitedFetch, body, headers};
 use crate::generated as g;
 use crate::generated::types::XMLHttpRequestResponseType as ResponseType;
 use crate::state::{WebState, dom_mut, engine_mut, state_mut};
@@ -77,6 +86,8 @@ pub(crate) struct XhrState {
     state: u16,
     /// The `send()` flag.
     send: bool,
+    /// The "synchronous flag".
+    sync: bool,
     /// Counts the requests, `abort()` and `open()`, so that a sequence of
     /// events can tell that it is over.
     generation: u64,
@@ -113,6 +124,7 @@ impl XhrState {
         XhrState {
             state: 0,
             send: false,
+            sync: false,
             generation: 0,
             method: String::new(),
             url: String::new(),
@@ -228,9 +240,16 @@ impl XhrState {
     }
 
     /// The loaded and total bytes and whether the length is computable, as
-    /// the events of the response report them.
+    /// the events of the response report them. The total of a `HEAD` request
+    /// is the length that the server gave (measured).
     fn progress(&self) -> (u64, u64, bool) {
         let len = self.bytes.len() as u64;
+        if self.method == "HEAD"
+            && let Some(total) = self.header("content-length").and_then(|v| v.parse().ok())
+            && total > 0
+        {
+            return (0, total, true);
+        }
         if len > 0 {
             (len, len, true)
         } else {
@@ -451,15 +470,20 @@ pub(crate) fn completed(
     match result {
         Ok(response) => handle_response(rt, xhr, gen_, response),
         Err(error) => {
-            match error.console_message("XMLHttpRequest") {
-                Some(message) => crate::runtime::report_line(rt, "XMLHttpRequest", &message),
-                None if matches!(error, swb_net::NetError::OverBudget { .. }) => {
-                    log::warn!("XMLHttpRequest failed: {error}");
-                }
-                None => log::debug!("XMLHttpRequest failed: {error}"),
-            }
+            log_failure(rt, &error);
             request_error(rt, xhr, "error")
         }
+    }
+}
+
+/// Writes a network error to the console or the log.
+fn log_failure(rt: &mut Runtime, error: &swb_net::NetError) {
+    match error.console_message("XMLHttpRequest") {
+        Some(message) => crate::runtime::report_line(rt, "XMLHttpRequest", &message),
+        None if matches!(error, swb_net::NetError::OverBudget { .. }) => {
+            log::warn!("XMLHttpRequest failed: {error}");
+        }
+        None => log::debug!("XMLHttpRequest failed: {error}"),
     }
 }
 
@@ -519,7 +543,7 @@ fn normalize_method(method: &str) -> String {
     method.to_owned()
 }
 
-fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str) -> b::Result<()> {
+fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str, sync: bool) -> b::Result<()> {
     if !swb_net::is_token(method) {
         return Err(Exception::dom(
             "SyntaxError",
@@ -542,6 +566,7 @@ fn open(cx: &mut Cx<'_>, this: Platform, method: &str, url: &str) -> b::Result<(
         s.request_headers = Vec::new();
         s.headers_warned = false;
         s.send = false;
+        s.sync = sync;
         s.upload_len = None;
         s.upload_complete = false;
         s.clear_response();
@@ -629,14 +654,15 @@ fn build_request(
 fn start(rt: &mut Runtime, xhr: Gc<Object>, request: swb_net::Request) -> b::Result<()> {
     let scheme = request.url.scheme().to_owned();
     let id = if matches!(scheme.as_str(), "http" | "https" | "data" | "blob") {
+        // The engine warns about a request that it refuses.
         crate::fetch::start_request(rt, request)?
     } else {
+        log::warn!("XMLHttpRequest to {scheme}: URL was refused");
         None
     };
     let id = if let Some(id) = id {
         id
     } else {
-        log::warn!("XMLHttpRequest to {scheme}: URL was refused");
         let error = swb_net::NetError::UnsupportedScheme(scheme);
         crate::fetch::finish_locally(rt, Err(error))?
     };
@@ -671,12 +697,70 @@ fn send(cx: &mut Cx<'_>, this: Platform, value: Value) -> b::Result<()> {
     let upload = xhr_mut(cx.rt, xhr)?.upload;
     let upload_listener = crate::events::has_listener_for(cx.rt, upload, &UPLOAD_EVENTS);
     let (request, upload_len) = build_request(xhr_mut(cx.rt, xhr)?, extracted, upload_listener)?;
+    if xhr_mut(cx.rt, xhr)?.sync {
+        return send_and_wait(cx.rt, xhr, request);
+    }
     let gen_ = xhr_mut(cx.rt, xhr)?.generation;
     // A listener of `loadstart` may have aborted or reopened.
     if !fire_loadstart(cx.rt, xhr, gen_, upload_len)? {
         return Ok(());
     }
     start(cx.rt, xhr, request)
+}
+
+/// `send()` of a synchronous request (XHR "send", step 12): waits for the answer, stores it and
+/// fires the last events.
+fn send_and_wait(rt: &mut Runtime, xhr: Gc<Object>, request: swb_net::Request) -> b::Result<()> {
+    // Before any listener: one can open the object again.
+    let failure = |name, url: &str| Exception::dom(name, format!("Failed to load '{url}'."));
+    let (gen_, url, timeout) = {
+        let s = xhr_mut(rt, xhr)?;
+        (s.generation, s.url.clone(), s.timeout)
+    };
+    let timeout = (timeout > 0).then(|| f64::from(timeout));
+    let (answer, held) = crate::fetch::fetch_and_wait(rt, request, timeout)?;
+    let error = match answer {
+        WaitedFetch::Answer(completion) => match completion.result {
+            Ok(response) => {
+                let stored = xhr_resize(rt, xhr, |s| {
+                    store_response(s, response);
+                    s.state = 4;
+                });
+                // The body is in the heap now.
+                drop(completion.reservation);
+                if let Some(bytes) = held {
+                    state_mut(rt)?.held_blobs.release(&bytes);
+                }
+                stored?;
+                fire_plain(rt, xhr, "readystatechange")?;
+                if still(rt, xhr, gen_, 4) {
+                    xhr_mut(rt, xhr)?.send = false;
+                    fire_at_request(rt, xhr, "load")?;
+                    fire_at_request(rt, xhr, "loadend")?;
+                    return Ok(());
+                }
+                // `abort()` or `open()` in the listener.
+                return Err(failure("NetworkError", &url));
+            }
+            Err(error) => {
+                log_failure(rt, &error);
+                "NetworkError"
+            }
+        },
+        WaitedFetch::TimedOut => "TimeoutError",
+        WaitedFetch::Refused => "NetworkError",
+        WaitedFetch::Ended => {
+            // The time check sees the end and throws what no script can catch.
+            rt.check_time()?;
+            "NetworkError"
+        }
+    };
+    xhr_resize(rt, xhr, |s| {
+        s.state = 4;
+        s.send = false;
+        s.clear_response();
+    })?;
+    Err(failure(error, &url))
 }
 
 /// The `loadstart` events of `send()`, with a check after each: a listener
@@ -830,6 +914,10 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
     }
 
     fn set_response_type(cx: &mut Cx<'_>, this: Platform, value: ResponseType) -> b::Result<()> {
+        if value == ResponseType::Document && crate::worker_global::is_worker(cx.rt) {
+            // XHR "responseType", step 1 of the setter.
+            return Ok(());
+        }
         let s = xhr_mut(cx.rt, this.object)?;
         if matches!(s.state, 3 | 4) {
             return Err(Exception::dom(
@@ -940,7 +1028,7 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
     }
 
     fn open_1(cx: &mut Cx<'_>, this: Platform, method: String, url: String) -> b::Result<()> {
-        open(cx, this, &method, &url)
+        open(cx, this, &method, &url, false)
     }
 
     fn open_2(
@@ -952,14 +1040,14 @@ impl g::xml_http_request::XMLHttpRequestImpl for WebState {
         _username: Option<String>,
         _password: Option<String>,
     ) -> b::Result<()> {
-        if !async_ {
+        if !async_ && !crate::worker_global::is_worker(cx.rt) {
             log::warn!("synchronous XMLHttpRequest is not supported: open({method}, {url}, false)");
             return Err(Exception::dom(
                 "InvalidAccessError",
                 "Synchronous requests are not supported.",
             ));
         }
-        open(cx, this, &method, &url)
+        open(cx, this, &method, &url, !async_)
     }
 
     fn set_request_header(

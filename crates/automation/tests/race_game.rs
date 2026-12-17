@@ -5,10 +5,11 @@
 //! Each case page is built from the case's `html` and `files` (the game's 17 scripts, the pixel
 //! font and the init script `tools/probes/race-init.js`, which makes the frames, `performance.now`
 //! and `Math.random` depend only on the number of frames) over `file:`, runs in virtual time with
-//! the case's `now` and time zone, and takes the case's steps through `swb_automation::run_steps`:
-//! the `wait`, `eval`, `key`, `keydown` and `keyup` steps of the probe tool, the keys through swb's
-//! own input path (`menu-real-keys-to-race` and the `real-keys-*` cases). The test lives in
-//! `swb-automation` for that reason: the step runner is there.
+//! the case's `now` and time zone, and takes the case's steps through
+//! `swb_automation::run_steps_within`: the `wait`, `eval`, `key`, `keydown` and `keyup` steps of the
+//! probe tool, the keys through swb's own input path (`menu-real-keys-to-race` and the
+//! `real-keys-*` cases). The test lives in `swb-automation` for that reason: the step runner is
+//! there.
 //!
 //! The rows run in order. A `js` row that returns the probe's `__look` object is compared in
 //! parts: the `state` (screen, selection, time, every car's position and speed, ...) exactly; the
@@ -30,10 +31,11 @@
 mod common;
 
 use common::game_probe::{
-    CASE_PAGE, CaseSite, Measure, PixelRule, Row, add_console_errors, assert_verdict, case_files,
-    check_outcomes, color_difference, open_site, run_cases, state_differences,
+    CASE_PAGE, CaseSite, Measure, PixelRule, Row, ScriptLimits, add_console_errors, assert_verdict,
+    case_files, check_outcomes, color_difference, game_answer, open_site, run_cases,
+    state_differences, take_steps,
 };
-use common::{answer, iso_utc_ms, repo_root};
+use common::{iso_utc_ms, repo_root};
 use serde_json::Value;
 use swb_engine::{ClockMode, Page, PageClock, TimeZone};
 
@@ -115,9 +117,9 @@ const DEPARTURES: &[PixelRule] = &[
 ];
 
 /// The cases that the test does not run, with the reason: each has a task of the game that takes
-/// 3.9 s or more in the release build (1.25 times that in the test profile), and the time limit
-/// of a task is 5 s. The ignored test runs them in the release build, where they pass;
-/// `SWB_RACE_CASES=name` runs a case anyway. ADR 0051 section 14.
+/// 3.9 s or more in the release build (1.25 times that in the test profile), close to the 5 s that
+/// the browser gives a task. The ignored test runs them in the release build with the browser's
+/// limits, where they pass; `SWB_RACE_CASES=name` runs a case anyway. ADR 0051 section 14.
 const EXCLUDED: &[(&str, &str)] = &[
     (
         "demo-t75-finish",
@@ -129,8 +131,9 @@ const EXCLUDED: &[(&str, &str)] = &[
     ),
 ];
 
-/// The page of `case`, loaded in virtual time with the case's clock and zone.
-fn open(case: &Value, results: &Value) -> Page {
+/// The page of `case`, loaded in virtual time with the case's clock and zone, with `limits` for
+/// its scripts.
+fn open(case: &Value, results: &Value, limits: ScriptLimits) -> Page {
     let site = CaseSite {
         html: case["html"].as_str().unwrap().to_owned(),
         files: case_files(case),
@@ -141,7 +144,8 @@ fn open(case: &Value, results: &Value) -> Page {
         clock.set_time_zone(TimeZone::from_spec(zone).unwrap());
     }
     let query = case["query"].as_str().unwrap_or("");
-    open_site(site, results, clock, &format!("{CASE_PAGE}{query}"))
+    let url = format!("{CASE_PAGE}{query}");
+    open_site(site, results, clock, &url, limits)
 }
 
 /// The largest difference of a list of colours of `key` (`grid` or `blocks`) of a `__lookg`
@@ -263,7 +267,7 @@ fn measure_boxes(page: &mut Page, result: &Value, notes: &mut Vec<String>) -> Me
     let expression = format!(
         "(() => {{ const e = document.querySelectorAll('*')[{index}]; const r = e.getBoundingClientRect(); return [e.localName, r.x + scrollX, r.y + scrollY, r.width, r.height]; }})()"
     );
-    let got = answer(page, &expression);
+    let got = game_answer(page, &expression);
     let want = result["rect"].as_array().unwrap();
     let ok = got.as_array().is_some_and(|g| {
         g.first() == Some(&result["tag"])
@@ -281,17 +285,17 @@ fn measure_boxes(page: &mut Page, result: &Value, notes: &mut Vec<String>) -> Me
 }
 
 /// The rows of one case: the steps, then each row of Chromium's answer in order.
-fn run_case(case: &Value, results: &Value) -> Result<Vec<Row>, String> {
-    let mut page = open(case, results);
+fn run_case(case: &Value, results: &Value, limits: ScriptLimits) -> Result<Vec<Row>, String> {
+    let mut page = open(case, results, limits);
     let steps = case["steps"].as_array().cloned().unwrap_or_default();
-    swb_automation::run_steps(&mut page, &steps)?;
+    take_steps(&mut page, &steps)?;
     let mut rows = Vec::new();
     for (index, result) in results["results"].as_array().unwrap().iter().enumerate() {
         let mut notes = Vec::new();
         let label = result["label"].as_str().unwrap().to_owned();
         let measure = match result["kind"].as_str().unwrap() {
             "js" => {
-                let got = answer(&mut page, &label);
+                let got = game_answer(&mut page, &label);
                 measure_js(&got, &result["value"], &mut notes)
             }
             "pixels" => measure_pixels(&mut page, result, &mut notes),
@@ -353,13 +357,21 @@ fn check_cases(excluded: bool) {
             (case, answer)
         })
         .collect();
-    // Each case boots the game (3 to 4 s of one core in this profile, against the 5 s limit of a
-    // task): few cases at once. `SWB_RACE_WORKERS=n` changes it.
+    // Each case boots the game (3 to 4 s of one core in this profile): few cases at once.
+    // `SWB_RACE_WORKERS=n` changes it.
     let workers = std::env::var("SWB_RACE_WORKERS")
         .ok()
         .and_then(|n| n.parse().ok())
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(3)));
-    let outcomes = run_cases(&cases, workers, run_case);
+    // The excluded cases run to see that the game stays within the browser's limits.
+    let limits = if excluded {
+        ScriptLimits::Browser
+    } else {
+        ScriptLimits::Long
+    };
+    let outcomes = run_cases(&cases, workers, |case, results| {
+        run_case(case, results, limits)
+    });
     let verdict = check_outcomes(&outcomes, DEPARTURES, report);
     eprintln!(
         "race-game.json: {} of {} cases equal to Chromium",

@@ -38,7 +38,7 @@ fn log(page: &mut Page) -> Value {
 }
 
 /// Busy threads beside `test`, twice as many as the machine has cores.
-fn under_load<R>(test: impl FnOnce() -> R) -> R {
+pub(crate) fn under_load<R>(test: impl FnOnce() -> R) -> R {
     let stop = AtomicBool::new(false);
     let cores = std::thread::available_parallelism().map_or(8, usize::from);
     std::thread::scope(|scope| {

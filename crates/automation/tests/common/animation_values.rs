@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use swb_engine::{Page, Size, Url};
+use swb_engine::{ClockMode, Page, Size, Url};
 
-use super::{DataUrls, OnePage, SKIP_QUERY as SKIP, open_script_page};
+use super::{DataUrls, OnePage, SKIP_QUERY as SKIP, open_script_page_in};
 
 /// A line of an expected value that any line matches.
 pub(crate) const ANY_LINE: &str = "\u{1}any";
@@ -209,6 +209,8 @@ pub(crate) fn same(want: &Value, got: &Value) -> bool {
     }
 }
 
+/// The page of `case` in virtual time: the rows read values at times after the start of an
+/// animation, which a busy machine would pass in real time.
 pub(crate) fn open(case: &Value) -> Page {
     let url = "file:///case.html";
     let fetcher = DataUrls(OnePage {
@@ -217,7 +219,8 @@ pub(crate) fn open(case: &Value) -> Page {
     });
     let default = serde_json::json!([400, 300]);
     let viewport = case.get("viewport").unwrap_or(&default).as_array().unwrap();
-    open_script_page(
+    open_script_page_in(
+        ClockMode::Virtual,
         Arc::new(fetcher),
         Url::parse(url).unwrap(),
         Size::new(
@@ -297,10 +300,7 @@ pub(crate) fn open_running(case: &Value) -> Page {
     page.set_javascript(true);
     page.set_animations(true);
     page.set_paints_frames(true);
-    page.set_clock(swb_engine::PageClock::new(
-        swb_engine::ClockMode::Virtual,
-        None,
-    ));
+    page.set_clock(swb_engine::PageClock::new(ClockMode::Virtual, None));
     page.navigate(Url::parse(url).unwrap());
     assert!(page.wait_until_loaded(std::time::Duration::from_secs(30)));
     page

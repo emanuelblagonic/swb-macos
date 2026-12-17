@@ -35,14 +35,28 @@ use swb_engine::{Evaluation, FrameId, JsonForm, Page};
 
 use crate::methods::{Outcome, execute};
 
+/// How long the due tasks after a step may run, in real time ([`run_steps`]).
+const STEP_PATIENCE: Duration = Duration::from_secs(5);
+
 /// Runs the steps in order. Returns the first error with its step number.
 /// The tasks that are due run after each step, as they do in Chromium while
 /// Playwright waits for its next call (a `javascript:` URL of a link, a
 /// `setTimeout(0)` of a listener).
 pub fn run_steps(page: &mut Page, steps: &[Value]) -> Result<(), String> {
+    run_steps_within(page, steps, STEP_PATIENCE)
+}
+
+/// [`run_steps`], where the due tasks after a step may run for `patience` of real time (and a
+/// `wait` step for that much more than its own time). A test of a slow page gives more than the
+/// default, so that a busy machine does not end a step early.
+pub fn run_steps_within(
+    page: &mut Page,
+    steps: &[Value],
+    patience: Duration,
+) -> Result<(), String> {
     for (number, step) in steps.iter().enumerate() {
-        run_step(page, step).map_err(|error| format!("step {}: {error}", number + 1))?;
-        page.run_event_loop(Duration::from_micros(1), Duration::from_secs(5));
+        run_step(page, step, patience).map_err(|error| format!("step {}: {error}", number + 1))?;
+        page.run_event_loop(Duration::from_micros(1), patience);
     }
     Ok(())
 }
@@ -262,7 +276,7 @@ fn point_step(page: &mut Page, kind: &str, mut params: Value) -> Result<(), Stri
     Ok(())
 }
 
-fn run_step(page: &mut Page, step: &Value) -> Result<(), String> {
+fn run_step(page: &mut Page, step: &Value, patience: Duration) -> Result<(), String> {
     let object = step.as_object().ok_or("a step is an object")?;
     let modifiers = object
         .get("modifiers")
@@ -291,11 +305,11 @@ fn run_step(page: &mut Page, step: &Value) -> Result<(), String> {
             point_step(page, kind, params)?;
         }
         "mousedown" | "mouseup" => mouse_button_step(page, kind, argument)?,
-        "type" => type_text(page, argument)?,
+        "type" => type_text(page, argument, patience)?,
         "key" => key_step(page, argument)?,
         "keydown" | "keyup" => key_hold_step(page, kind, argument)?,
         "wheel" => wheel_step(page, argument)?,
-        "wait" => wait_step(page, argument)?,
+        "wait" => wait_step(page, argument, patience)?,
         "focus" => {
             let selector = argument.as_str().ok_or("focus needs a selector")?;
             focus(page, selector)?;
@@ -336,14 +350,14 @@ fn mouse_button_step(page: &mut Page, kind: &str, button: &Value) -> Result<(), 
 }
 
 /// The `type` step: types the text.
-fn type_text(page: &mut Page, argument: &Value) -> Result<(), String> {
+fn type_text(page: &mut Page, argument: &Value, patience: Duration) -> Result<(), String> {
     let text = argument.as_str().ok_or("type needs text")?;
     // One character at a time, with the due tasks between: Playwright
     // awaits each key, so a task queued by one character (a
     // `selectionchange`) runs before the next.
     for ch in text.chars() {
         call(page, "input.type", json!({ "text": ch.to_string() }))?;
-        page.run_event_loop(Duration::from_micros(1), Duration::from_secs(5));
+        page.run_event_loop(Duration::from_micros(1), patience);
     }
     Ok(())
 }
@@ -386,12 +400,10 @@ fn wheel_step(page: &mut Page, argument: &Value) -> Result<(), String> {
 }
 
 /// The `wait` step: runs the event loop for the given milliseconds.
-fn wait_step(page: &mut Page, argument: &Value) -> Result<(), String> {
+fn wait_step(page: &mut Page, argument: &Value, patience: Duration) -> Result<(), String> {
     let ms = argument.as_u64().ok_or("wait needs milliseconds")?;
-    page.run_event_loop(
-        Duration::from_millis(ms),
-        Duration::from_millis(ms.saturating_add(5000)),
-    );
+    let time = Duration::from_millis(ms);
+    page.run_event_loop(time, time.saturating_add(patience));
     Ok(())
 }
 

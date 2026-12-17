@@ -4,14 +4,46 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-17: M22 step 3.5, the network in workers
+
+- Workers use the network: `importScripts`, `fetch()`, asynchronous and
+  synchronous `XMLHttpRequest`, also with Blob and `data:` URLs. The
+  requests go from the worker's thread to the loader, not through the
+  page. All workers of a page share 4 of the 8 threads and take turns.
+- A synchronous call blocks the thread of the worker alone; `terminate()`
+  and the end of the page end it at once.
+- In virtual time all answers come together in a fixed order, and a task
+  that runs goes on for 20 ms of page time before the workers wait.
+- Found: `terminate()` of many workers started their waiting requests one
+  after the other; the URLs of scripts were not counted in any limit.
+- The review found that a worker could read the errors of a script of
+  another origin after it had imported 65,536 other scripts: the check
+  looked for the script's URL in a table that was full. The place of an
+  error now has the number of its script, also for code from `eval` and
+  `Function`. It also found copies of Blobs that no limit counted, and
+  timers of the page that ran up to 15 ms of page time late beside a
+  worker that waits for the network. All fixed.
+- Tests that depended on the load of the machine (the owner's remark): the
+  tests that compare values with Chromium ran with the browser's limit of
+  5 s for a task, and some sites need 3 to 4 s in the test profile. They
+  have 60 s now (`AgentLimits::for_tests`), and the stress tests of the
+  collector 120 s. The retries of the game tests are gone.
+  `script_location.rs` failed for another reason: it counted requests
+  that the next navigation may cancel before a thread takes them. It now
+  has a part with exact numbers for each rule. The rows of the animation
+  tests run in virtual time.
+- Next: step 3.6, module workers, `import()` in workers, nested workers.
+
 ## 2026-12-17: M22 step 3.4, workers in virtual time
 
 - Tests and `--virtual-time` run the workers of a page for real: one at a
   time with the page, in the order of the page time. The page gives turns
   to its workers before each task, each jump of the clock and each wait
   for the network. A hook at the time check of the interpreter stops a
-  worker in the middle of a task. So a run gives the same result on any
-  machine.
+  worker in the middle of a task. So the order of what the page and its
+  workers do is the same in each run. (Corrected 2026-12-17: this entry
+  said "the same result on any machine". The limits of time of scripts
+  stay in real time, so a busy machine can still change a result.)
 - Departures from ADR 0057 section 10: a worker that waits for a thread
   does not hold the clock; a terminated worker ends in its turn; the
   answers of the network come to the workers together, in their order.

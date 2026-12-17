@@ -257,13 +257,30 @@ impl Shared {
         &self.api
     }
 
-    /// Queues `request` of `owner` in `pool`.
+    /// Queues `request` of `owner` in `pool`, with a new id.
     fn enqueue(&self, pool: &Pool, client: ClientId, owner: Owner, request: Request) -> RequestId {
-        let (ids, unsent) = match &owner {
-            Owner::Loader => (&self.next_id, &self.unsent),
-            Owner::Handle(handle) => (&self.next_handle_id, &handle.unsent),
+        let ids = match &owner {
+            Owner::Loader => &self.next_id,
+            Owner::Handle(_) => &self.next_handle_id,
         };
         let id = ids.fetch_add(1, Ordering::Relaxed);
+        self.enqueue_as(id, pool, client, owner, request);
+        id
+    }
+
+    /// [`Shared::enqueue`] with the id `id`, which no request had before.
+    fn enqueue_as(
+        &self,
+        id: RequestId,
+        pool: &Pool,
+        client: ClientId,
+        owner: Owner,
+        request: Request,
+    ) {
+        let unsent = match &owner {
+            Owner::Loader => &self.unsent,
+            Owner::Handle(handle) => &handle.unsent,
+        };
         unsent.fetch_add(1, Ordering::Relaxed);
         // The slow replay rules count the request here, on the caller's
         // thread, so that `after` follows the order of the requests.
@@ -294,7 +311,6 @@ impl Shared {
             self.finish(id);
             self.complete_request(&job.owner, Completion::failed(id, client, error));
         }
-        id
     }
 
     /// Cancels the request `id`: see [`Loader::cancel`].
@@ -734,6 +750,20 @@ impl LoaderHandle {
     /// also when the loader has gone ([`NetError::Aborted`]); the sink can get
     /// it before this call returns.
     pub fn start(&self, request: Request) -> RequestId {
+        let id = self.reserve_id();
+        self.start_as(id, request);
+        id
+    }
+
+    /// An id for a request that [`LoaderHandle::start_as`] starts later, on any thread. Each
+    /// is larger than the ones before.
+    pub fn reserve_id(&self) -> RequestId {
+        self.shared.next_handle_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// [`LoaderHandle::start`] with an id of [`LoaderHandle::reserve_id`], so that the sink
+    /// knows the request before it can get the completion. Each id starts once.
+    pub fn start_as(&self, id: RequestId, request: Request) {
         let owner = Owner::Handle(Arc::clone(&self.state));
         // After the end of the loader no threads start for a request that
         // they would not take.
@@ -742,7 +772,8 @@ impl LoaderHandle {
         } else {
             self.shared.api_pool()
         };
-        self.shared.enqueue(pool, self.state.client, owner, request)
+        self.shared
+            .enqueue_as(id, pool, self.state.client, owner, request);
     }
 
     /// Cancels the request `id` of this handle, as [`Loader::cancel`] does. A
@@ -1440,6 +1471,30 @@ mod tests {
             assert!(other_done.recv_timeout(WAIT).is_ok());
         }
         wait_for("no entry is left", || loader.tracked_requests() == 0);
+    }
+
+    /// The sink of a request that was started with a reserved id gets that id, in whatever
+    /// order the ids start.
+    #[test]
+    fn a_request_starts_with_its_reserved_id() {
+        let (fetcher, _release) = echo();
+        let loader = Loader::new(fetcher, 1, no_notify());
+        let (sender, receiver) = mpsc::channel();
+        let sender = Mutex::new(sender);
+        let handle = loader.handle(Arc::new(move |completion| {
+            sender.lock().unwrap().send(completion).unwrap();
+        }));
+        let first = handle.reserve_id();
+        let second = handle.start(request("/2"));
+        assert!(first < second);
+        handle.start_as(first, request("/1"));
+        let mut paths = HashMap::new();
+        for _ in 0..2 {
+            let completion = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+            paths.insert(completion.id, completion.result.unwrap().body);
+        }
+        assert_eq!(paths[&first], b"/1");
+        assert_eq!(paths[&second], b"/2");
     }
 
     /// The loader goes first: its threads end although the handle is there, the request

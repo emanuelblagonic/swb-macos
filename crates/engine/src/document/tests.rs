@@ -726,7 +726,9 @@ fn hanging_doc(hang: &Arc<Hang>) -> DocumentState {
 
 #[test]
 fn api_fetches_run_up_to_the_limit_and_the_rest_wait() {
-    use super::api_fetches::{MAX_API_FETCHES, MAX_QUEUED_API_FETCHES};
+    use crate::request_queue::DOCUMENT_LIMITS;
+    const MAX_API_FETCHES: usize = DOCUMENT_LIMITS.places;
+    const MAX_QUEUED_API_FETCHES: usize = DOCUMENT_LIMITS.waiting;
     let hang = Arc::new(Hang::default());
     let mut doc = hanging_doc(&hang);
     let total = MAX_API_FETCHES + 6;
@@ -769,7 +771,7 @@ fn api_fetches_run_up_to_the_limit_and_the_rest_wait() {
 
 #[test]
 fn api_fetches_to_one_host_leave_places_for_the_others() {
-    use super::api_fetches::MAX_API_PER_HOST;
+    const MAX_API_PER_HOST: usize = crate::request_queue::DOCUMENT_LIMITS.per_host;
     let hang = Arc::new(Hang::default());
     let mut doc = hanging_doc(&hang);
     for i in 0..MAX_API_PER_HOST + 4 {
@@ -788,7 +790,8 @@ fn api_fetches_to_one_host_leave_places_for_the_others() {
 
 #[test]
 fn api_fetches_are_limited_by_a_byte_budget() {
-    use super::api_fetches::{API_BUDGET, MAX_API_FETCHES};
+    use crate::request_queue::{API_BUDGET, DOCUMENT_LIMITS};
+    const MAX_API_FETCHES: usize = DOCUMENT_LIMITS.places;
     let hang = Arc::new(Hang::default());
     let mut doc = hanging_doc(&hang);
     // Fill the places so that the next requests queue.

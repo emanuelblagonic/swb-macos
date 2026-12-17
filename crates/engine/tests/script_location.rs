@@ -415,25 +415,35 @@ fn an_empty_host_throws_as_chromium_does() {
 fn at_most_sixty_four_traversals_wait_and_reloads_are_one() {
     on_page_thread(|| {
         let (mut page, site) = open(B_PAGE);
+        let requests = || site.requests().len();
         value(
             &mut page,
-            "for (let i = 0; i < 3; i++) history.pushState(i, '', '?p=' + i); LOG.length = 0",
+            "for (let i = 0; i < 3; i++) history.pushState(i, '', '?p=' + i); history.back()",
         );
         settle(&mut page);
         let started = std::time::Instant::now();
+        // An entry before and one after the current one: each traversal stays in the document
+        // and fires one `popstate`. The calls over the bound are dropped.
+        value(
+            &mut page,
+            "LOG.length = 0; for (let i = 0; i < 200000; i++) { history.back(); history.forward(); }",
+        );
+        settle(&mut page);
+        assert_eq!(value(&mut page, "LOG.length"), "64");
+        assert_eq!(requests(), 1);
+        // The reloads of a task are one.
+        value(&mut page, "for (let i = 0; i < 200000; i++) history.go(0)");
+        settle(&mut page);
+        assert_eq!(requests(), 2);
+        // Both: while the reload waits for its answer, each traversal is a load that cancels
+        // the load before it. How many of the 64 reach the site depends on the network threads.
         value(
             &mut page,
             "for (let i = 0; i < 200000; i++) { history.back(); history.go(0); history.forward(); }",
         );
         settle(&mut page);
+        assert!(requests() <= 2 + 64, "{}", requests());
         assert!(started.elapsed() < Duration::from_secs(20));
-        // Each traversal within the document fires one `popstate`; the
-        // calls over the bound were dropped. One reload was made.
-        let pops = value(&mut page, "window.LOG ? LOG.length : 0")
-            .parse::<usize>()
-            .unwrap();
-        assert!(pops <= 64, "{pops}");
-        assert!(site.requests().len() <= 3, "{:?}", site.requests());
     });
 }
 

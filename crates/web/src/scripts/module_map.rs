@@ -212,10 +212,50 @@ pub(crate) struct ScriptBase {
 pub(crate) struct ScriptBases {
     bases: Vec<ScriptBase>,
     numbers: HashMap<ScriptBase, u32>,
+    /// The bytes of the URLs: no heap counts them, and a `data:` URL can be long.
+    bytes: usize,
     limit_warned: bool,
 }
 
 impl ScriptBases {
+    /// The number of `base`, a new one if it is not there. Past the limits, with one warning,
+    /// `None`, but for a muted base the number of the one entry that stands for all later muted
+    /// bases of its realm: what is muted stays so ([`is_muted`]).
+    fn number(&mut self, base: ScriptBase) -> Option<u32> {
+        if let Some(&number) = self.numbers.get(&base) {
+            return Some(number);
+        }
+        let bytes = self.bytes.saturating_add(2 * base.url.len());
+        if self.bases.len() >= MAX_SCRIPT_BASES || bytes > MAX_SCRIPT_BASE_BYTES {
+            if !std::mem::replace(&mut self.limit_warned, true) {
+                log::warn!(
+                    "{} script base URLs with {} bytes are in use, the limit: later scripts \
+                     resolve import() against the document's URL",
+                    self.bases.len(),
+                    self.bytes
+                );
+            }
+            if !base.muted {
+                return None;
+            }
+            let rest = ScriptBase {
+                url: String::new(),
+                ..base
+            };
+            let number = self.numbers.get(&rest).copied();
+            return Some(number.unwrap_or_else(|| self.add(rest)));
+        }
+        self.bytes = bytes;
+        Some(self.add(base))
+    }
+
+    fn add(&mut self, base: ScriptBase) -> u32 {
+        self.bases.push(base.clone());
+        let number = self.bases.len() as u32;
+        self.numbers.insert(base, number);
+        number
+    }
+
     /// The base of the classic script with the number `number`.
     pub(crate) fn get(&self, number: u32) -> Option<&ScriptBase> {
         let at = number.checked_sub(1)?;
@@ -230,6 +270,9 @@ pub(crate) const DOCUMENT_REFERRER: u32 = 0;
 /// The most distinct script bases a runtime numbers (ADR 0034 section 11
 /// spirit: the table is bounded); later scripts count as the document.
 const MAX_SCRIPT_BASES: usize = 65_536;
+
+/// The most bytes that the URLs of the distinct script bases of a runtime hold.
+const MAX_SCRIPT_BASE_BYTES: usize = 32 << 20;
 
 impl ModuleMap {
     /// Reports the records, the error values of the entries and the functions
@@ -323,8 +366,8 @@ pub(crate) fn map_mut(rt: &mut Runtime) -> VmResult<&mut ModuleMap> {
 /// The number that stands for the classic script base `url` (`muted`: see
 /// [`ScriptBase`]) of the current document in `eval_named_at`: the same base
 /// in the same realm gets the same number. A runtime with more than
-/// [`MAX_SCRIPT_BASES`] distinct bases gets [`DOCUMENT_REFERRER`] for the
-/// later ones, with one warning.
+/// [`MAX_SCRIPT_BASES`] distinct bases, or [`MAX_SCRIPT_BASE_BYTES`] of them, gets
+/// [`DOCUMENT_REFERRER`] for the later ones that are not muted, with one warning.
 pub(crate) fn script_number(rt: &mut Runtime, url: &str, muted: bool) -> VmResult<u32> {
     let realm = crate::state::doc_realm(rt)?;
     let table = &mut crate::state::state_mut(rt)?.script_bases;
@@ -333,22 +376,13 @@ pub(crate) fn script_number(rt: &mut Runtime, url: &str, muted: bool) -> VmResul
         muted,
         realm,
     };
-    if let Some(&number) = table.numbers.get(&base) {
-        return Ok(number);
-    }
-    if table.bases.len() >= MAX_SCRIPT_BASES {
-        if !std::mem::replace(&mut table.limit_warned, true) {
-            log::warn!(
-                "{MAX_SCRIPT_BASES} script base URLs are in use, the limit: later scripts \
-                 resolve import() against the document's URL"
-            );
-        }
-        return Ok(DOCUMENT_REFERRER);
-    }
-    table.bases.push(base.clone());
-    let number = table.bases.len() as u32;
-    table.numbers.insert(base, number);
-    Ok(number)
+    Ok(table.number(base).unwrap_or(DOCUMENT_REFERRER))
+}
+
+/// True if the classic script with the number `number` has muted errors.
+pub(crate) fn is_muted(rt: &Runtime, number: u32) -> VmResult<bool> {
+    let bases = &crate::state::state(rt)?.script_bases;
+    Ok(bases.get(number).is_some_and(|base| base.muted))
 }
 
 /// The URL without its fragment.
@@ -673,15 +707,15 @@ fn parse_text(
             let error = rt.new_error(kind, &message)?;
             // As `errors::report` places a compile error.
             let (line, column) = Runtime::source_location(source, offset);
-            let location = SourceLocation {
-                name: name.to_owned(),
-                line: line.saturating_add(start.0),
-                column: if line == 1 {
+            let location = SourceLocation::new(
+                name.to_owned(),
+                line.saturating_add(start.0),
+                if line == 1 {
                     column.saturating_add(start.1)
                 } else {
                     column
                 },
-            };
+            );
             map_mut(rt)?
                 .errors
                 .insert(error, ErrorKind::Parse(location));
@@ -822,6 +856,49 @@ pub(crate) fn abort_fetches(rt: &mut Runtime) -> VmResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Long URLs reach the limit of bytes before that of the number, and a base that is there
+    /// keeps its number.
+    #[test]
+    fn the_script_bases_have_a_limit_of_bytes() {
+        let mut table = ScriptBases::default();
+        let base = |n: usize| ScriptBase {
+            url: format!("data:,{n}{}", "x".repeat(1 << 20)),
+            muted: false,
+            realm: 0,
+        };
+        assert_eq!(table.number(base(1)), Some(1));
+        let numbers: Vec<_> = (2..40).map(|n| table.number(base(n))).collect();
+        assert_eq!(numbers[13], Some(15));
+        assert!(numbers[14..].iter().all(Option::is_none));
+        assert_eq!(table.number(base(1)), Some(1));
+        let short = ScriptBase {
+            url: "http://a.test/".to_owned(),
+            muted: true,
+            realm: 0,
+        };
+        assert_eq!(table.number(short), Some(16));
+    }
+
+    /// Past the limit of the number, a muted base is still muted: one entry stands for all of
+    /// them.
+    #[test]
+    fn a_muted_base_past_the_limit_is_muted() {
+        let mut table = ScriptBases::default();
+        let base = |n: usize, muted| ScriptBase {
+            url: format!("http://a.test/{n}"),
+            muted,
+            realm: 0,
+        };
+        for n in 0..MAX_SCRIPT_BASES {
+            assert!(table.number(base(n, false)).is_some());
+        }
+        assert_eq!(table.number(base(MAX_SCRIPT_BASES, false)), None);
+        let number = table.number(base(1, true));
+        assert!(table.get(number.unwrap()).unwrap().muted);
+        assert_eq!(table.number(base(MAX_SCRIPT_BASES, true)), number);
+        assert_eq!(table.number(base(1, false)), Some(2));
+    }
 
     #[test]
     fn module_urls_keep_the_fragment_of_the_entry() {

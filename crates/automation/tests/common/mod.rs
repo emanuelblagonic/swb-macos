@@ -22,8 +22,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 use swb_engine::{
-    ClockMode, ConsoleLevel, Evaluation, FontContext, JsonForm, Page, PageClock, PageConfig, Size,
-    Url,
+    AgentLimits, ClockMode, ConsoleLevel, Evaluation, FontContext, JsonForm, Page, PageClock,
+    PageConfig, Size, Url,
 };
 use swb_net::{CookieJar, Fetcher, Headers, NetError, ReplayFetcher, Request, Response};
 
@@ -59,7 +59,16 @@ pub(crate) fn iso_utc_ms(text: &str) -> Option<f64> {
 
 /// The answer to `expression` as JSON: an error is the string `error: MESSAGE`.
 pub(crate) fn answer(page: &mut Page, expression: &str) -> Value {
-    match page.evaluate(expression, JsonForm::Strict) {
+    json_of(page.evaluate(expression, JsonForm::Strict))
+}
+
+/// [`answer`], waiting for a promise for at most `timeout` of real time.
+pub(crate) fn answer_within(page: &mut Page, expression: &str, timeout: Duration) -> Value {
+    json_of(page.evaluate_with_timeout(expression, JsonForm::Strict, timeout))
+}
+
+fn json_of(evaluation: Option<Evaluation>) -> Value {
+    match evaluation {
         Some(Evaluation::Value(text)) => serde_json::from_str(&text).unwrap(),
         Some(Evaluation::Error(text)) => Value::String(format!("error: {text}")),
         None => Value::String("error: no script runtime".to_owned()),
@@ -123,6 +132,16 @@ impl Fetcher for DataUrls {
 /// A page with JavaScript on and test fonts, of `size`, that loads `url`
 /// from `fetcher` (30 s at most).
 pub(crate) fn open_script_page(fetcher: Arc<dyn Fetcher>, url: Url, size: Size) -> Page {
+    open_script_page_in(ClockMode::Real, fetcher, url, size)
+}
+
+/// [`open_script_page`] with a clock of `mode`.
+pub(crate) fn open_script_page_in(
+    mode: ClockMode,
+    fetcher: Arc<dyn Fetcher>,
+    url: Url,
+    size: Size,
+) -> Page {
     let config = PageConfig {
         fetcher,
         notify: Arc::new(|| {}),
@@ -132,7 +151,9 @@ pub(crate) fn open_script_page(fetcher: Arc<dyn Fetcher>, url: Url, size: Size) 
     let mut page = Page::new(config, FontContext::for_tests(), size, 1.0);
     // The tests of a binary run in parallel: own places for media pipelines.
     page.isolate_media(Duration::ZERO);
+    page.set_agent_limits(AgentLimits::for_tests());
     page.set_javascript(true);
+    page.set_clock(PageClock::new(mode, None));
     page.navigate(url);
     assert!(page.wait_until_loaded(Duration::from_secs(30)));
     page
@@ -348,6 +369,7 @@ pub(crate) fn replay_page_with(
     );
     // The tests of a binary run in parallel: own places for media pipelines.
     page.isolate_media(Duration::ZERO);
+    page.set_agent_limits(AgentLimits::for_tests());
     page.set_javascript(javascript);
     // Chromium's references are taken with animations off (ADR 0044
     // section 10, docs/testing.md "Animations in the references").

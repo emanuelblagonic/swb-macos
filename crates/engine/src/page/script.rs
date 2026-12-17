@@ -138,6 +138,7 @@ impl Page {
         };
         let registry: Rc<RefCell<dyn swb_web::FrameHost>> = self.registry.clone();
         runtime.set_frame_host(registry, Rc::clone(&self.frames.count_cell));
+        self.agents.limit_top_runtime(&mut runtime);
         log::debug!(
             "script runtime created in {:?} (heap {} bytes)",
             started.elapsed(),
@@ -1045,9 +1046,13 @@ impl Page {
     }
 
     /// The page would wait for the network now: its workers in virtual time do what they
-    /// have at its time. Returns true if one did something: the caller runs its loop again.
-    pub(super) fn settle_workers(&self) -> bool {
-        self.workers.take_turns() && self.workers.settle(self.clock.now())
+    /// have at its time, and go on up to `next`, the time when the page has something to do.
+    /// Returns true if one did something: the caller runs its loop again.
+    pub(super) fn settle_workers(&self, next: Option<f64>) -> bool {
+        self.workers.take_turns()
+            && self
+                .workers
+                .settle(self.clock.now(), next, |time| self.clock.advance_to(time))
     }
 
     /// Runs the first traversal of the session history that scripts asked
@@ -1256,7 +1261,7 @@ impl Page {
                 // Nothing can happen any more.
                 return done(self);
             }
-            if self.settle_workers() {
+            if self.settle_workers(next.into_iter().chain(end).reduce(f64::min)) {
                 continue;
             }
             let mut until = deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(3600));

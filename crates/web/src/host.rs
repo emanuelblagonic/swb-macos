@@ -1020,6 +1020,26 @@ pub trait EngineHost: Any {
         let _ = id;
     }
 
+    /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
+    /// its answer, for at most `timeout` milliseconds of page time: a
+    /// synchronous `XMLHttpRequest` in a worker. It blocks the thread, so only
+    /// a worker has it; another host refuses.
+    fn fetch_and_wait(
+        &mut self,
+        request: swb_net::Request,
+        timeout: Option<f64>,
+    ) -> crate::WaitedFetch {
+        let _ = (request, timeout);
+        crate::WaitedFetch::Refused
+    }
+
+    /// Gets the script at `url` for `importScripts()` and waits for it. A
+    /// `blob:` URL comes with its bytes in `script`. Only a worker has it.
+    fn import_script(&mut self, url: &str, script: crate::WorkerScript) -> crate::ScriptImport {
+        let _ = (url, script);
+        crate::ScriptImport::Failed
+    }
+
     /// Starts a worker on a thread of its own (ADR 0057 section 4) and
     /// returns at once. A worker that cannot run gets its `error` event
     /// ([`crate::WorkerPort::fail`]). `None`: the host starts no workers (a

@@ -227,6 +227,11 @@ type of which each document has one and all workers of a page share one,
 with half of the places: at most 4 of the 8 threads, so that workers that
 wait for a silent server do not stop the `fetch()` calls of the page.
 
+Note from step 3.5: the workers take turns for the 4 places; a synchronous
+request goes before the other requests of its worker. Past the limit of
+16,384 waiting requests each worker may still add 128. Requests of workers
+that were told to end do not start.
+
 ### 6. Messages
 
 The `Worker` object and the worker global each own one end of an
@@ -287,6 +292,13 @@ worker's URL.
 Note from step 3.3: the report of an error is an entry in the queue of the
 port, not a mail of its own. So it keeps its place among the messages
 (measured), and it goes with the port at `terminate()`.
+
+Note from step 3.5: an error of a script of another origin that
+`importScripts()` ran is `Script error.` without details for the global,
+and whole for the owner (measured). The place of an error has the number of
+its classic script (`SourceLocation::script`, the number of ADR 0034
+section 4), and code from `eval` and `Function` has that of the script that
+made it. The check must not use the URL: code from a string has none.
 
 ### 8. The life of a worker
 
@@ -445,6 +457,22 @@ Notes from step 3.4:
 - The real cost of an endless worker depends on its code: 0.7 s for one
   second of page time in the fastest loop, 4.6 s in a loop of calls, 85 s
   in the hash of the challenge page (docs/performance.md).
+- The order is what does not depend on the machine. The limits of time of
+  the scripts (5 s for a task) stay in real time; a test that compares
+  values gives longer ones (`AgentLimits::for_tests`).
+
+Notes from step 3.5:
+
+- A `fetch()` does not block its worker. The answers of all requests of all
+  workers come when the page would wait and all are there, in the order of
+  the table and of the requests.
+- While an answer is missing, tasks that run go on for at most 20 ms of
+  page time after the first open request, and the page's clock goes with
+  them. Else a script that calls `fetch()` would stop after 1 ms until the
+  server answers.
+- Late answers of `--replay-slow` are due on the clock of the worker.
+- The page's clock does not pass the next timer of the page when it goes
+  with the tasks of the workers.
 
 ### 11. Departures
 
@@ -457,6 +485,8 @@ Notes from step 3.4:
 - A `fetch()` of a worker can wait behind 4 others of the page's workers.
 - Chromium still fires an `error` event that the worker sent before
   `terminate()`; swb drops it (section 8; step 3.3).
+- Chromium gives the requests of a `data:` worker the origin of the page;
+  swb follows HTML (an opaque origin; step 3.5).
 
 ### 12. Tests
 

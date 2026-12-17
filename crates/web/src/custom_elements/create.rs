@@ -188,11 +188,7 @@ fn report_failure(
         ),
         Operation::Parser => (
             String::new(),
-            Some(SourceLocation {
-                name: crate::scripts::document_url(rt),
-                line: 0,
-                column: 0,
-            }),
+            Some(SourceLocation::new(crate::scripts::document_url(rt), 0, 0)),
         ),
     };
     match exception {

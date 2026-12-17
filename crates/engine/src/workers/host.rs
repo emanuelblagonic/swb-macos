@@ -1,15 +1,32 @@
 //! What a worker's script runtime asks its engine (ADR 0057 section 3): the
-//! URL of the script and the origin. The document is empty, and nothing in
-//! the realm can reach it, because the interfaces of the DOM are not exposed
-//! in a worker. The other questions of [`EngineHost`] have the answers of a
-//! host without an engine; so every request fails until the steps of M22 that
-//! give workers the network.
+//! URL of the script, the origin and the network. The document is empty, and
+//! nothing in the realm can reach it, because the interfaces of the DOM are
+//! not exposed in a worker. The other questions of [`EngineHost`] have the
+//! answers of a host without an engine.
+//!
+//! Two calls block the thread of the worker: [`EngineHost::fetch_and_wait`]
+//! (a synchronous `XMLHttpRequest`) and [`EngineHost::import_script`]. Only
+//! the end of the worker or the answer ends them (`network.rs`).
 
 use std::any::Any;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_dom::{Document, NodeId};
-use swb_net::{Origin, Url};
-use swb_web::EngineHost;
+use swb_net::{Origin, Request, Url};
+use swb_web::{EngineHost, ImportedScript, PageClock, ScriptImport, WaitedFetch, WorkerScript};
+
+use super::network::{Network, Waited};
+use super::script::{self, Kind, NoScript};
+use super::{Held, WorkerOrigin, WorkerPool};
+
+/// The network of a worker, which its loop and its natives use.
+pub(super) struct HostNetwork {
+    pub(super) network: Rc<RefCell<Network>>,
+    pub(super) clock: PageClock,
+    pub(super) pool: Arc<WorkerPool>,
+}
 
 /// The engine's side of a dedicated worker: lent to the runtime
 /// ([`swb_web::ScriptRuntime::lend`]) for its tasks.
@@ -20,18 +37,47 @@ pub struct WorkerHost {
     /// worker environment settings object"). A `blob:` or `data:` URL is no
     /// base for a relative URL, as in Chromium.
     url: Url,
-    /// The origin: the owner's, or an opaque one for a `data:` URL.
-    origin: Origin,
+    /// The worker: the origin of its owner, or an opaque one for a `data:` URL.
+    origin: WorkerOrigin,
+    /// `None` for a worker without a thread: each request fails.
+    network: Option<HostNetwork>,
 }
 
 impl WorkerHost {
-    /// The host of a worker with the script `url` and the origin `origin`.
+    /// The host of a worker with the script `url` and the origin `origin`, without a network
+    /// (tests).
     pub fn new(url: Url, origin: Origin) -> WorkerHost {
+        let origin = WorkerOrigin {
+            origin,
+            site_for_cookies: None,
+        };
         WorkerHost {
             document: Document::new(),
             url,
             origin,
+            network: None,
         }
+    }
+
+    /// The host of a worker on its thread.
+    pub(super) fn with_network(url: Url, origin: WorkerOrigin, network: HostNetwork) -> WorkerHost {
+        WorkerHost {
+            document: Document::new(),
+            url,
+            origin,
+            network: Some(network),
+        }
+    }
+
+    /// The network and `request` as one of the worker; `None` if the worker may not make it
+    /// (a `file:` URL: ADR 0057 section 4).
+    fn ask(&self, mut request: Request) -> Option<(&HostNetwork, Request)> {
+        if !matches!(request.url.scheme(), "http" | "https" | "data") {
+            log::warn!("not allowed to load {} from a worker", request.url);
+            return None;
+        }
+        self.origin.sign(&mut request);
+        Some((self.network.as_ref()?, request))
     }
 }
 
@@ -49,7 +95,7 @@ impl EngineHost for WorkerHost {
     }
 
     fn origin_text(&self) -> String {
-        self.origin.ascii_serialization()
+        self.origin.origin.ascii_serialization()
     }
 
     fn base_url(&mut self) -> String {
@@ -67,6 +113,57 @@ impl EngineHost for WorkerHost {
 
     fn content_type(&self) -> &'static str {
         "text/javascript"
+    }
+
+    fn start_api_fetch(&mut self, request: Request) -> Option<u64> {
+        let (host, request) = self.ask(request)?;
+        host.network.borrow_mut().start(request, host.clock.now())
+    }
+
+    fn cancel_api_fetch(&mut self, id: u64) {
+        if let Some(host) = &self.network {
+            host.network.borrow_mut().cancel(id);
+        }
+    }
+
+    fn fetch_and_wait(&mut self, request: Request, timeout: Option<f64>) -> WaitedFetch {
+        let Some((host, request)) = self.ask(request) else {
+            return WaitedFetch::Refused;
+        };
+        let waited = host
+            .network
+            .borrow_mut()
+            .fetch_and_wait(&host.clock, request, timeout);
+        match waited {
+            Waited::Answer(completion) => WaitedFetch::Answer(completion),
+            Waited::TimedOut => WaitedFetch::TimedOut,
+            Waited::Refused => WaitedFetch::Refused,
+            Waited::Ended => WaitedFetch::Ended,
+        }
+    }
+
+    fn import_script(&mut self, url: &str, script: WorkerScript) -> ScriptImport {
+        let (Some(host), Ok(url)) = (&self.network, Url::parse(url)) else {
+            return ScriptImport::Failed;
+        };
+        let loaded = script::load(
+            Kind::Imported,
+            url,
+            script,
+            &self.origin,
+            &mut host.network.borrow_mut(),
+            &host.clock,
+            Held::new(&host.pool),
+        );
+        match loaded {
+            Ok(script) => ScriptImport::Script(ImportedScript {
+                muted: script::has_muted_errors(&script.url, &self.origin.origin),
+                source: script.source,
+                held: Box::new(script.held),
+            }),
+            Err(NoScript::Failed) => ScriptImport::Failed,
+            Err(NoScript::Ended) => ScriptImport::Ended,
+        }
     }
 
     /// Never asked: a worker has no element.

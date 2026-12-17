@@ -16,8 +16,8 @@
 //! waits for a thread of a worker, so in real time the page never does, also not when it is
 //! dropped.
 //!
-//! **Locks.** The pool has three: [`WorkerPool::threads`], the places of the requests
-//! (`script.rs`) and the table of the turns; each control has one, its inbox. No code holds
+//! **Locks.** The pool has three: [`WorkerPool::threads`], the queue of the requests
+//! (`network.rs`) and the table of the turns; each control has one, its inbox. No code holds
 //! one of them while it takes another lock, starts a thread, drops a job (which closes a
 //! port) or calls into a runtime; what is counted for the page is in atomic counters.
 //!
@@ -32,11 +32,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use swb_net::{Loader, Origin, Url};
+use swb_net::{Loader, Origin, Request, Url};
 use swb_web::{WorkerHandle, WorkerScript, WorkerStart};
 
 mod control;
 mod host;
+mod network;
 mod script;
 mod thread;
 mod turns;
@@ -44,7 +45,7 @@ mod turns;
 pub use host::WorkerHost;
 
 use control::{Control, Ending};
-use script::{Network, WorkerRequests};
+use network::{Network, WorkerRequests};
 use turns::{Advance, Turns};
 
 /// The limits of the workers of a page (ADR 0057 section 9). Tests use smaller ones
@@ -72,13 +73,32 @@ impl Default for WorkerLimits {
 /// The stack of a worker's thread: that of a page thread (ADR 0028 section 2).
 const STACK_BYTES: usize = 16 << 20;
 
-/// What the owner of a worker says about its requests.
+/// Who makes the requests of a worker: its owner, for its script, or the worker.
 #[derive(Clone, Debug)]
 pub(crate) struct WorkerOrigin {
-    /// The origin of the owner.
     pub(crate) origin: Origin,
-    /// The site for cookies of the owner's requests.
+    /// The site for cookies of the requests (`swb_net::Request::site_for_cookies`).
     pub(crate) site_for_cookies: Option<Origin>,
+}
+
+impl WorkerOrigin {
+    /// The origin of the worker whose script is at `url`, of this owner. The one of a `data:`
+    /// URL is opaque, so its requests are cross-site for cookies.
+    fn of_worker(&self, url: &Url) -> WorkerOrigin {
+        if url.scheme() == "data" {
+            return WorkerOrigin {
+                origin: Origin::new_opaque(),
+                site_for_cookies: None,
+            };
+        }
+        self.clone()
+    }
+
+    /// Makes `request` one of this origin.
+    fn sign(&self, request: &mut Request) {
+        request.initiator = Some(self.origin.clone());
+        request.site_for_cookies.clone_from(&self.site_for_cookies);
+    }
 }
 
 /// A worker that waits for its thread. Its drop ends the worker, so a job that nobody runs
@@ -88,8 +108,7 @@ struct Job {
     start: WorkerStart,
     url: Url,
     origin: WorkerOrigin,
-    /// The way to the network, for a script that comes from there.
-    network: Option<Network>,
+    network: Network,
 }
 
 /// The threads of a page's workers.
@@ -199,8 +218,7 @@ impl WorkerPool {
             start.port.fail(now);
             return handle;
         }
-        let network = (matches!(start.script, WorkerScript::Url) && url.scheme() != "data")
-            .then(|| Network::new(&self.requests, &ending.0, loader));
+        let network = Network::new(&self.requests, &ending.0, loader);
         let job = Job {
             ending,
             start,
@@ -357,33 +375,29 @@ impl HeapShare {
     }
 }
 
-/// The heap of one worker in the sum. Its drop takes it out.
-struct HeapUse {
+/// What a worker holds besides its heap: a script, while it loads and until it is in the heap.
+/// Its drop gives it back.
+struct Held {
     pool: Arc<WorkerPool>,
-    mine: usize,
-    /// What the worker holds besides its heap ([`HeapUse::hold`]).
-    held: usize,
+    bytes: usize,
 }
 
-impl HeapUse {
-    fn new(pool: &Arc<WorkerPool>) -> HeapUse {
-        pool.heap.workers.fetch_add(1, Ordering::Relaxed);
-        HeapUse {
+impl Held {
+    fn new(pool: &Arc<WorkerPool>) -> Held {
+        Held {
             pool: Arc::clone(pool),
-            mine: 0,
-            held: 0,
+            bytes: 0,
         }
     }
 
-    /// The worker holds `bytes` besides its heap from now on: its script, while it loads
-    /// and runs for the first time. False if the workers of the page hold too much: then
-    /// nothing changes.
-    fn hold(&mut self, bytes: usize) -> bool {
+    /// The worker holds `bytes` from now on. False if the workers of the page hold too much:
+    /// then nothing changes.
+    fn set(&mut self, bytes: usize) -> bool {
         let share = &self.pool.heap;
-        if let Some(less) = self.held.checked_sub(bytes) {
+        if let Some(less) = self.bytes.checked_sub(bytes) {
             share.used.fetch_sub(less, Ordering::Relaxed);
         } else {
-            let more = bytes - self.held;
+            let more = bytes - self.bytes;
             let limit = share.limit.load(Ordering::Relaxed);
             let add = |used: usize| used.checked_add(more).filter(|&sum| sum <= limit);
             if share
@@ -394,8 +408,30 @@ impl HeapUse {
                 return false;
             }
         }
-        self.held = bytes;
+        self.bytes = bytes;
         true
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.set(0);
+    }
+}
+
+/// The heap of one worker in the sum. Its drop takes it out.
+struct HeapUse {
+    pool: Arc<WorkerPool>,
+    mine: usize,
+}
+
+impl HeapUse {
+    fn new(pool: &Arc<WorkerPool>) -> HeapUse {
+        pool.heap.workers.fetch_add(1, Ordering::Relaxed);
+        HeapUse {
+            pool: Arc::clone(pool),
+            mine: 0,
+        }
     }
 
     /// The heap has `size` bytes now.
@@ -420,7 +456,6 @@ impl HeapUse {
 
 impl Drop for HeapUse {
     fn drop(&mut self) {
-        self.hold(0);
         self.publish(0);
         self.pool.heap.workers.fetch_sub(1, Ordering::Relaxed);
     }
@@ -571,11 +606,22 @@ impl PageWorkers {
     }
 
     /// The page has nothing to do at its time `now` but to wait for the network: the workers
-    /// do what they have now, and get their answers. Returns true if one did something.
-    pub(crate) fn settle(&self, now: f64) -> bool {
-        let answered = self.pool.turns.release_answers();
-        let advance = self.advance(now.next_up(), true);
-        advance != Advance::Late && (answered || advance != Advance::Clear(false))
+    /// do what they have now and go on with their tasks, then they get their answers. `jump`
+    /// sets the clock of the page, at most to `next`, where the page has something to do.
+    /// Returns true if a worker did something.
+    pub(crate) fn settle(&self, now: f64, next: Option<f64>, jump: impl FnOnce(f64)) -> bool {
+        let turns = &self.pool.turns;
+        match self.advance(now.next_up(), true) {
+            Advance::Late => return false,
+            Advance::Clear(false) => {}
+            Advance::Clear(true) | Advance::PageHasWork => return true,
+        }
+        if let Some(reached) = turns.reached(now) {
+            let next = next.filter(|&next| next > now).unwrap_or(reached);
+            jump(reached.min(next));
+            return true;
+        }
+        turns.release_answers(now)
     }
 
     /// The page has nothing to do at all, and goes on with its workers: to the time of their
@@ -606,8 +652,8 @@ impl Drop for PageWorkers {
     }
 }
 
-/// The number of threads of a page's workers, also after the end of the page (tests and
-/// measurements).
+/// The number of threads and requests of a page's workers, also after the end of the page
+/// (tests and measurements).
 #[derive(Clone, Debug)]
 pub struct WorkerThreads(Arc<WorkerPool>);
 
@@ -620,6 +666,12 @@ impl WorkerThreads {
     /// The workers that wait for a thread.
     pub fn queued(&self) -> usize {
         self.0.threads().queue.len()
+    }
+
+    /// The requests of all workers: how many run, how many wait, and the bytes that they and
+    /// their answers hold.
+    pub fn requests(&self) -> (usize, usize, usize) {
+        self.0.requests.counts()
     }
 }
 
@@ -662,20 +714,20 @@ mod tests {
         let pool = Arc::new(WorkerPool::new(Arc::new(|| {})));
         pool.heap.limit.store(100, Ordering::Relaxed);
         let used = || pool.heap.used.load(Ordering::Relaxed);
-        let mut a = HeapUse::new(&pool);
-        let mut b = HeapUse::new(&pool);
+        let (mut a, b) = (HeapUse::new(&pool), HeapUse::new(&pool));
+        let (mut held_a, mut held_b) = (Held::new(&pool), Held::new(&pool));
         a.publish(10);
-        assert!(a.hold(60));
-        assert!(!b.hold(31) && b.hold(30));
+        assert!(held_a.set(60));
+        assert!(!held_b.set(31) && held_b.set(30));
         assert_eq!((used(), b.limit()), (100, 0));
         // Less is always possible, and a size that does not fit changes nothing.
-        assert!(a.hold(20) && !a.hold(61) && a.hold(60));
-        assert!(!b.hold(usize::MAX));
+        assert!(held_a.set(20) && !held_a.set(61) && held_a.set(60));
+        assert!(!held_b.set(usize::MAX));
         assert_eq!(used(), 100);
-        assert!(a.hold(0));
+        drop(held_a);
         assert_eq!((used(), a.limit(), b.limit()), (40, 40, 30));
         let thread = std::thread::spawn(move || {
-            let _b = b;
+            let _b = (b, held_b);
             panic!("test panic");
         });
         assert!(thread.join().is_err());

@@ -1,35 +1,35 @@
 {
  "FileAPI/blob/Blob-array-buffer.any.js": {
   "window": 5,
-  "worker": 0
+  "worker": 5
  },
  "FileAPI/blob/Blob-bytes.any.js": {
   "window": 5,
-  "worker": 0
+  "worker": 5
  },
  "FileAPI/blob/Blob-constructor-detached-buffer.any.js": {
   "window": 4,
-  "worker": 0
+  "worker": 4
  },
  "FileAPI/blob/Blob-constructor-endings.any.js": {
   "window": 11,
-  "worker": 0
+  "worker": 11
  },
  "FileAPI/blob/Blob-constructor.any.js": {
   "window": 69,
-  "worker": 0
+  "worker": 69
  },
  "FileAPI/blob/Blob-newobject.any.js": {
   "window": 3,
-  "worker": 0
+  "worker": 3
  },
  "FileAPI/blob/Blob-slice-overflow.any.js": {
   "window": 4,
-  "worker": 0
+  "worker": 4
  },
  "FileAPI/blob/Blob-slice.any.js": {
   "window": 150,
-  "worker": 0
+  "worker": 150
  },
  "FileAPI/blob/Blob-stream.any.js": {
   "window": 0,
@@ -37,7 +37,7 @@
  },
  "FileAPI/blob/Blob-text.any.js": {
   "window": 16,
-  "worker": 0
+  "worker": 16
  },
  "FileAPI/blob/Blob-textStream.any.js": {
   "window": 0,
@@ -69,11 +69,11 @@
  },
  "WebCryptoAPI/getRandomValues.any.js": {
   "window": 30,
-  "worker": 0
+  "worker": 30
  },
  "WebCryptoAPI/randomUUID.https.any.js": {
   "window": 3,
-  "worker": 0
+  "worker": 3
  },
  "WebCryptoAPI/sign_verify/hmac.https.any.js": {
   "window": 0,
@@ -125,19 +125,19 @@
  },
  "fetch/api/body/formdata.any.js": {
   "window": 3,
-  "worker": 0
+  "worker": 3
  },
  "fetch/api/body/mime-type.any.js": {
   "window": 20,
-  "worker": 0
+  "worker": 20
  },
  "fetch/api/body/textstream.any.js": {
   "window": 2,
-  "worker": 0
+  "worker": 2
  },
  "fetch/api/response/json.any.js": {
   "window": 2,
-  "worker": 0
+  "worker": 2
  },
  "fetch/api/response/response-blob-realm.any.js": {
   "window": 1
@@ -148,15 +148,15 @@
  },
  "fetch/api/response/response-clone.any.js": {
   "window": 3,
-  "worker": 0
+  "worker": 3
  },
  "fetch/api/response/response-consume-empty.any.js": {
   "window": 13,
-  "worker": 0
+  "worker": 13
  },
  "fetch/api/response/response-consume-stream.any.js": {
   "window": 2,
-  "worker": 0
+  "worker": 2
  },
  "fetch/api/response/response-error-from-stream.any.js": {
   "window": 0,
@@ -164,7 +164,7 @@
  },
  "fetch/api/response/response-error.any.js": {
   "window": 10,
-  "worker": 0
+  "worker": 10
  },
  "fetch/api/response/response-from-stream.any.js": {
   "window": 0,
@@ -172,31 +172,31 @@
  },
  "fetch/api/response/response-headers-guard.any.js": {
   "window": 1,
-  "worker": 0
+  "worker": 1
  },
  "fetch/api/response/response-init-001.any.js": {
   "window": 9,
-  "worker": 0
+  "worker": 9
  },
  "fetch/api/response/response-init-002.any.js": {
   "window": 7,
-  "worker": 0
+  "worker": 7
  },
  "fetch/api/response/response-init-contenttype.any.js": {
   "window": 16,
-  "worker": 0
+  "worker": 16
  },
  "fetch/api/response/response-static-error.any.js": {
   "window": 2,
-  "worker": 0
+  "worker": 2
  },
  "fetch/api/response/response-static-json.any.js": {
   "window": 16,
-  "worker": 0
+  "worker": 16
  },
  "fetch/api/response/response-static-redirect.any.js": {
   "window": 11,
-  "worker": 0
+  "worker": 11
  },
  "fetch/api/response/response-stream-bad-chunk.any.js": {
   "window": 0,
@@ -232,7 +232,7 @@
  },
  "fetch/api/response/response-stream-with-broken-then.any.js": {
   "window": 1,
-  "worker": 0
+  "worker": 1
  },
  "streams/piping/abort.any.js": {
   "window": 0,
@@ -340,11 +340,11 @@
  },
  "streams/readable-streams/tee.any.js": {
   "window": 1,
-  "worker": 0
+  "worker": 1
  },
  "streams/readable-streams/templated.any.js": {
   "window": 16,
-  "worker": 0
+  "worker": 16
  },
  "streams/transform-streams/backpressure.any.js": {
   "window": 0,
@@ -451,71 +451,71 @@
   "worker": 0
  },
  "workers/Worker-base64.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/Worker-constructor-proto.any.js": {
   "window": 0,
-  "worker": 0
+  "worker": 1
  },
  "workers/Worker-custom-event.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/Worker-formdata.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/Worker-location.sub.any.js": {
   "worker": 0
  },
  "workers/Worker-replace-event-handler.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/Worker-replace-global-constructor.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/Worker-replace-self.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/WorkerNavigator-hardware-concurrency.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/WorkerNavigator.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/examples/general.any.js": {
-  "worker": 0
+  "worker": 2
  },
  "workers/importscripts_mime.any.js": {
-  "worker": 0
+  "worker": 18
  },
  "workers/importscripts_mime_local.any.js": {
-  "worker": 0
+  "worker": 12
  },
  "workers/interfaces/WorkerGlobalScope/location/returns-same-object.any.js": {
-  "worker": 0
+  "worker": 1
  },
  "workers/interfaces/WorkerGlobalScope/self.any.js": {
-  "worker": 0
+  "worker": 4
  },
  "workers/interfaces/WorkerUtils/importScripts/catch.sub.any.js": {
-  "worker": 0
+  "worker": 4
  },
  "workers/interfaces/WorkerUtils/importScripts/report-error-cross-origin.sub.any.js": {
-  "worker": 0
+  "worker": 3
  },
  "workers/interfaces/WorkerUtils/importScripts/report-error-redirect-to-cross-origin.sub.any.js": {
-  "worker": 0
+  "worker": 4
  },
  "workers/interfaces/WorkerUtils/importScripts/report-error-same-origin.sub.any.js": {
-  "worker": 0
+  "worker": 4
  },
  "workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-origin.sub.any.js": {
-  "worker": 0
+  "worker": 3
  },
  "workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js": {
-  "worker": 0
+  "worker": 4
  },
  "workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js": {
-  "worker": 0
+  "worker": 4
  },
  "workers/modules/dedicated-worker-import-blob-url.any.js": {
   "window": 0,
@@ -531,6 +531,6 @@
  },
  "workers/semantics/multiple-workers/exposure.any.js": {
   "window": 1,
-  "worker": 0
+  "worker": 2
  }
 }

@@ -92,6 +92,21 @@ enum Local {
         bytes: crate::file_api::BlobBytes,
         kind: String,
     },
+    /// The answer of the network to a request of a worker.
+    Answer(Box<swb_net::Completion>),
+}
+
+/// The answer of [`crate::EngineHost::fetch_and_wait`].
+#[derive(Debug)]
+pub enum WaitedFetch {
+    /// The response or the error.
+    Answer(Box<swb_net::Completion>),
+    /// The time was over first.
+    TimedOut,
+    /// The request was not allowed, or too many wait.
+    Refused,
+    /// The worker was told to end.
+    Ended,
 }
 
 /// The most requests of Blob URLs that wait for their task. A request past
@@ -175,7 +190,8 @@ fn fetch_impl(cx: &mut Cx<'_>, input: Value, init: RequestInit) -> b::Result<Gc<
     let head = net_request.method == swb_net::Method::Head;
     let promise = cx.rt.new_pending_promise(realm)?;
     let Some(id) = start_request(cx.rt, net_request)? else {
-        log::warn!("fetch({}) was refused: too many requests", request.url);
+        // The engine warned, once for a queue that stays full.
+        log::debug!("fetch({}) was refused", request.url);
         let error = network_error(cx.rt)?;
         cx.rt.reject_pending_promise(promise, error)?;
         return Ok(promise);
@@ -312,10 +328,22 @@ pub(crate) fn finish_locally(
     queue_local(rt, Local::Done(result))
 }
 
+/// Queues the task in which the request gets the answer `completion` of the network: the loop
+/// of a worker calls it, so the task has its place among the timers and the messages.
+pub(crate) fn queue_answer(rt: &mut Runtime, completion: Box<swb_net::Completion>) -> VmResult<()> {
+    queue_local_as(rt, completion.id, Local::Answer(completion))
+}
+
 fn queue_local(rt: &mut Runtime, local: Local) -> VmResult<u64> {
     let state = state_mut(rt)?;
     state.doc.fetches.next_local += 1;
     let id = LOCAL_BASE + state.doc.fetches.next_local;
+    queue_local_as(rt, id, local)?;
+    Ok(id)
+}
+
+fn queue_local_as(rt: &mut Runtime, id: u64, local: Local) -> VmResult<()> {
+    let state = state_mut(rt)?;
     if matches!(local, Local::Blob { .. }) {
         state.doc.fetches.local_blobs += 1;
     }
@@ -325,7 +353,43 @@ fn queue_local(rt: &mut Runtime, local: Local) -> VmResult<u64> {
         .event_loop
         .tasks
         .push(due, crate::event_loop::Task::LocalFetch(id));
-    Ok(id)
+    Ok(())
+}
+
+/// Runs `request` and waits for the answer: a synchronous `XMLHttpRequest` in a worker. `timeout`
+/// is in milliseconds. The Blob of a Blob URL comes with the answer, which has a copy of its
+/// bytes: it is held ([`crate::file_api::HeldBlobs`]), and the caller releases it when the copy is
+/// in the script heap.
+pub(crate) fn fetch_and_wait(
+    rt: &mut Runtime,
+    request: swb_net::Request,
+    timeout: Option<f64>,
+) -> VmResult<(WaitedFetch, Option<crate::file_api::BlobBytes>)> {
+    if request.url.scheme() != "blob" {
+        return Ok((engine_mut(rt)?.fetch_and_wait(request, timeout), None));
+    }
+    let entry = state(rt)?.blob_urls.get(request.url.as_str());
+    let (result, held) = match entry {
+        Some((bytes, kind)) if request.method == swb_net::Method::Get => {
+            if !state_mut(rt)?.held_blobs.hold(&bytes) {
+                return Ok((WaitedFetch::Refused, None));
+            }
+            (Ok(blob_response(request.url, &bytes, kind)), Some(bytes))
+        }
+        _ => {
+            let error = swb_net::NetError::UnsupportedScheme("blob".to_owned());
+            (Err(error), None)
+        }
+    };
+    let answer = WaitedFetch::Answer(Box::new(swb_net::Completion {
+        id: 0,
+        client: swb_net::NO_CLIENT,
+        result,
+        kind: swb_net::ResponseKind::Basic,
+        reservation: None,
+        late: None,
+    }));
+    Ok((answer, held))
 }
 
 /// The response for a `blob:` request: the stored bytes with their type.
@@ -356,6 +420,18 @@ pub(crate) fn local_completed(rt: &mut Runtime, id: u64) -> VmResult<()> {
     };
     let result = match local {
         Local::Done(result) => result,
+        Local::Answer(completion) => {
+            let swb_net::Completion {
+                result,
+                kind,
+                reservation,
+                ..
+            } = *completion;
+            let done = complete(rt, id, result, kind);
+            // The body is in the script heap now, or was dropped.
+            drop(reservation);
+            return done;
+        }
         Local::Blob { url, bytes, kind } => {
             state.doc.fetches.local_blobs = state.doc.fetches.local_blobs.saturating_sub(1);
             // The copy happens here, one request at a time; its owner (an

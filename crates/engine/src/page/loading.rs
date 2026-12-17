@@ -186,7 +186,7 @@ impl Page {
             // The question for the next task walks the frames: only with such workers.
             if self.workers.take_turns()
                 && self.next_task_instant().is_none()
-                && self.settle_workers()
+                && self.settle_workers(None)
             {
                 self.run_due_tasks();
                 continue;

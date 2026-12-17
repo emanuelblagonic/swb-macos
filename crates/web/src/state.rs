@@ -467,6 +467,9 @@ impl HostState for WebState {
         }
         self.mutation.trace(tracer);
         self.custom.trace(tracer);
+        if let Some(worker) = &self.worker {
+            worker.import_errors.trace(tracer);
+        }
         if let Some(marker) = self.handler_marker {
             tracer.object(marker);
         }

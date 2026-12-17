@@ -85,11 +85,7 @@ fn register_import_map(rt: &mut Runtime, source: &ImportMapSource) -> VmResult<(
             };
             let value = Value::Object(rt.new_error(kind, &error.message())?);
             let name = super::document_url(rt);
-            let location = SourceLocation {
-                name: name.clone(),
-                line: 0,
-                column: 0,
-            };
+            let location = SourceLocation::new(name.clone(), 0, 0);
             crate::errors::report_value_at(rt, &name, value, location)
         }
     }
@@ -434,10 +430,6 @@ pub(super) fn report_error(rt: &mut Runtime, name: &str, error: Value) -> VmResu
     let location = rt
         .error_location(error)
         .or_else(|| module_map::map_mut(rt).ok()?.parse_error_location(error))
-        .unwrap_or_else(|| SourceLocation {
-            name: super::document_url(rt),
-            line: 0,
-            column: 0,
-        });
+        .unwrap_or_else(|| SourceLocation::new(super::document_url(rt), 0, 0));
     crate::errors::report_value_at(rt, name, error, location)
 }

@@ -5,10 +5,10 @@
 //! Each case page is the game's HTML with the edits of the probe file (the fonts become local
 //! files, the init script `tools/probes/rts-init.js` comes first: it makes the frames,
 //! `performance.now`, the page timers and `Math.random` depend only on the number of frames) over
-//! `file:`, runs in virtual time and takes the case's steps through `swb_automation::run_steps`: the
-//! `wait`, `eval`, `click`, `hover`, `type`, `key`, ... steps of the probe tool, the keys and the
-//! mouse through swb's own input path. The test lives in `swb-automation` for that reason: the step
-//! runner is there.
+//! `file:`, runs in virtual time and takes the case's steps through
+//! `swb_automation::run_steps_within`: the `wait`, `eval`, `click`, `hover`, `type`, `key`, ...
+//! steps of the probe tool, the keys and the mouse through swb's own input path. The test lives in
+//! `swb-automation` for that reason: the step runner is there.
 //!
 //! The rows run in order. The `__snaps` row, which every case ends with, is compared snapshot by
 //! snapshot: the game's `state` (screen, selection, resources, every unit's position, the panels of
@@ -33,10 +33,11 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::game_probe::{
-    CASE_PAGE, CaseSite, Measure, PixelRule, Row, add_console_errors, assert_verdict, case_files,
-    check_outcomes, color_difference, open_site, run_cases, state_differences,
+    CASE_PAGE, CaseSite, Measure, PixelRule, Row, ScriptLimits, add_console_errors, assert_verdict,
+    case_files, check_outcomes, color_difference, game_answer, open_site, run_cases,
+    state_differences, take_steps,
 };
-use common::{answer, repo_root};
+use common::repo_root;
 use serde_json::Value;
 use swb_engine::{ClockMode, Page, PageClock};
 
@@ -133,7 +134,7 @@ fn open(probe: &Value, case: &Value, results: &Value) -> Page {
         files: case_files(case),
     };
     let clock = PageClock::new(ClockMode::Virtual, None);
-    open_site(site, results, clock, CASE_PAGE)
+    open_site(site, results, clock, CASE_PAGE, ScriptLimits::Long)
 }
 
 /// The largest difference of the colour lists of `key` (`grid` or `blocks`: one list for each
@@ -338,14 +339,14 @@ fn with_frames(steps: &[Value]) -> Vec<Value> {
 fn run_case(probe: &Value, case: &Value, results: &Value) -> Result<Vec<Row>, String> {
     let mut page = open(probe, case, results);
     let steps = with_frames(case["steps"].as_array().map_or(&[], Vec::as_slice));
-    swb_automation::run_steps(&mut page, &steps)?;
+    take_steps(&mut page, &steps)?;
     let mut rows = Vec::new();
     for (index, result) in results["results"].as_array().unwrap().iter().enumerate() {
         let mut notes = Vec::new();
         let label = result["label"].as_str().unwrap().to_owned();
         let measure = match result["kind"].as_str().unwrap() {
             "js" => {
-                let got = answer(&mut page, &label);
+                let got = game_answer(&mut page, &label);
                 measure_js(&label, &got, &result["value"], &mut notes)
             }
             "pixels" => measure_pixels(&mut page, result, &mut notes),

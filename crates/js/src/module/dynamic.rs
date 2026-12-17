@@ -89,8 +89,9 @@ impl Runtime {
     }
 
     /// Gives the code object `code` and all code objects nested in it the
-    /// script or module `referrer`. Allocates nothing, so unrooted code
-    /// stays valid.
+    /// script or module `referrer`, and their source the number of the
+    /// script ([`crate::SourceLocation::script`]). Allocates nothing, so
+    /// unrooted code stays valid.
     pub(crate) fn set_script_or_module(
         &mut self,
         code: Gc<Generic>,
@@ -98,6 +99,10 @@ impl Runtime {
     ) -> VmResult<()> {
         if referrer == ScriptOrModule::None {
             return Ok(());
+        }
+        if let ScriptOrModule::Script(number) = referrer {
+            let object = self.heap.generic::<CodeObject>(code)?;
+            object.code.source.script.set(Some(number));
         }
         let mut work = vec![code];
         while let Some(code) = work.pop() {

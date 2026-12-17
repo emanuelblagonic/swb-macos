@@ -4,7 +4,7 @@
 //! (`tests/data/css-transitions.json`: `uv run --project tools swbtools
 //! probe --json FILE`, three equal runs, then `jq '.cases | map({(.name):
 //! [.results[] | (.value // null)]}) | add'`), with the tolerances of ADR
-//! 0044 section 12 ([`same`]).
+//! 0044 section 12 ([`same`]). The pages run in virtual time.
 //!
 //! [`WAITS`] lists the rows that need a later change, with the reason;
 //! [`SWB_ROWS`] the deliberate departures; [`EITHER`] the rows whose order
@@ -71,6 +71,15 @@ const SWB_ROWS: &[(&str, usize, &str, &str)] = &[
         10,
         "0  width:20px",
         "1 running:0 width:5px",
+    ),
+    // No departure, but the time of the start: the reversal comes after 300 ms of a linear
+    // change of 255 levels in 1 s. The test runs in virtual time, where the transition starts at
+    // the style change (76.5 levels); in Chromium it starts at the next frame (282 ms).
+    (
+        "inherit-parent-reverse",
+        2,
+        "rgb(72, 72, 72)",
+        "rgb(77, 77, 77)",
     ),
 ];
 

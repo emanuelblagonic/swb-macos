@@ -25,13 +25,11 @@
 //! - An exception that no `error` listener cancels goes to the owner. The
 //!   exception of an `error` listener itself follows the error that it
 //!   handled.
-//! - `importScripts()` parses all its URLs before it loads the first one.
-//!   It cannot load yet (step 3.5 of M22), so the first script fails with
-//!   the `NetworkError` of a script that is not there.
+//! - `importScripts()` is in `import_scripts.rs`.
 
 use swb_js::{Gc, Object, Runtime, SourceLocation, Value, VmResult};
 
-use crate::bindings::{self as b, Cx, Exception, Platform, RealmTraits};
+use crate::bindings::{self as b, Cx, Platform, RealmTraits};
 use crate::clock::DocumentClock;
 use crate::generated as g;
 use crate::generated::location::LocationImpl;
@@ -41,7 +39,7 @@ use crate::generated::types::{
 };
 use crate::generated::window::WindowImpl;
 use crate::message_port::{WorkerReport, worker_ends};
-use crate::state::{NOT_A_NODE, WebState, engine_mut, no_data, state, state_mut, window_object};
+use crate::state::{NOT_A_NODE, WebState, no_data, state, state_mut, window_object};
 
 /// An exception that a worker did not handle (HTML "report an exception":
 /// what the owner's `ErrorEvent` at the `Worker` gets).
@@ -70,11 +68,7 @@ impl WorkerError {
 
     /// Where it was thrown.
     pub(crate) fn location(&self) -> SourceLocation {
-        SourceLocation {
-            name: self.filename.clone(),
-            line: self.line,
-            column: self.column,
-        }
+        SourceLocation::new(self.filename.clone(), self.line, self.column)
     }
 }
 
@@ -92,6 +86,8 @@ pub(crate) struct WorkerScope {
     closing: bool,
     /// The errors that happened while the global was in error reporting mode.
     nested: Vec<WorkerError>,
+    /// The place of a compile error of `importScripts()`.
+    pub(crate) import_errors: crate::import_scripts::ImportErrors,
 }
 
 impl WorkerScope {
@@ -164,24 +160,6 @@ fn post_message(cx: &mut Cx<'_>, message: Value, transfer: &[Gc<Object>]) -> b::
     crate::message_port::send(cx.rt, &ports, port.unwrap_or(0), record, transfer)
 }
 
-/// `importScripts(...urls)` (HTML "import scripts into worker global
-/// scope"), up to the fetch.
-fn import_scripts(cx: &mut Cx<'_>, urls: &[String]) -> b::Result<()> {
-    let mut parsed = Vec::with_capacity(urls.len());
-    for url in urls {
-        parsed.push(engine_mut(cx.rt)?.parse_url(url).ok_or_else(|| {
-            Exception::dom("SyntaxError", format!("The URL '{url}' is invalid."))
-        })?);
-    }
-    match parsed.first() {
-        Some(url) => Err(Exception::dom(
-            "NetworkError",
-            format!("The script at '{url}' failed to load."),
-        )),
-        None => Ok(()),
-    }
-}
-
 impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
     fn self_(_cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         Ok(this.object)
@@ -196,7 +174,7 @@ impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
     }
 
     fn import_scripts(cx: &mut Cx<'_>, _this: Platform, urls: Vec<String>) -> b::Result<()> {
-        import_scripts(cx, &urls)
+        crate::import_scripts::import_scripts(cx, &urls)
     }
 
     // ----- WindowOrWorkerGlobalScope: the functions of `Window` -----

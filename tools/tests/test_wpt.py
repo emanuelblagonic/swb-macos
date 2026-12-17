@@ -155,13 +155,15 @@ def test_a_run(checkout: Path, engine: str):
 
 
 def test_chromium_runs_the_worker_page(checkout: Path):
-    # The stand-in of the harness passes the results of the worker on in one message.
+    # The stand-in of the harness passes the results of the worker on in one message. It takes the
+    # callbacks away, so that the page does not report its own empty list when it has loaded.
     (checkout / "resources/testharness.js").write_text(
         HARNESS
         + """
 function done() { postMessage(tests); }
 function fetch_tests_from_worker(worker) {
-  worker.onmessage = (e) => callbacks.forEach((f) => f(e.data, {status: 0, message: null}));
+  const report = callbacks.splice(0);
+  worker.onmessage = (e) => report.forEach((f) => f(e.data, {status: 0, message: null}));
 }
 """,
         "utf-8",

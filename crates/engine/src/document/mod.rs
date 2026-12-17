@@ -92,7 +92,6 @@ use crate::selection::{Selection, TreeOrder};
 use crate::web_fonts::WebFonts;
 use swb_dom::LiveRange;
 
-pub(crate) use api_fetches::API_BUDGET;
 pub(crate) use derived::Derived;
 pub(crate) use history_api::{HistoryInfo, StateChange};
 pub(crate) use media::MediaGeometry;

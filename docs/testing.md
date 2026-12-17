@@ -2138,12 +2138,13 @@ difference of the grid and of the block means that the run measured (up to 4 and
 levels; the cause is the anti-aliased edges of curves), and the test fails if a row differs more or if the maxima
 are no longer reached (`SWB_RACE_REPORT=1` prints every row and does not fail;
 `SWB_RACE_CASES=a,b` runs some cases; `SWB_RACE_WORKERS=n` the number of cases at
-once, 3 by default). The limits of a script are real time (5 s for a task), and
-the game's boot is one task of 3 s in the release build: a case that reaches one
-runs again, three times at most. Two cases have a task of 3.9 s or more
-(`demo-t75-finish`, `demo-track-4`) and fail in the test profile: `EXCLUDED`, run
-by the ignored test in the release build, where they pass
-(`cargo test --release -p swb-automation --test race_game -- --ignored`).
+once, 3 by default). The limits of a script are real time, and the game's boot is
+one task of 3 to 4 s, near the 5 s that the browser gives a task. The test compares
+values, so it gives a task 60 s and a case 300 s (`ScriptLimits::Long`, M22 step
+3.5): with the browser's limits its result depended on the load of the machine. Two
+cases have a task of 3.9 s or more (`demo-t75-finish`, `demo-track-4`): `EXCLUDED`,
+run by the ignored test in the release build with the browser's own limits, where
+they pass (`cargo test --release -p swb-automation --test race_game -- --ignored`).
 `menu-track-row-switch` has two of its switches of track (a switch is one task of
 1 to 5 s; the third and fourth of the first version passed the limit).
 
@@ -2494,8 +2495,8 @@ messages 49; the panels 17 to 38; the top bar, the title card and the cards 8 or
 `SWB_RTS_REPORT=1` prints every row (and for a `pixels` row the number of points that differ, by more than 2 and by
 more than 16, and the five largest); `SWB_RTS_CASES=a,b` runs some cases; `SWB_RTS_WORKERS=n` sets the number of
 cases that run at once (4). The code that this test and `race_game.rs` share (the site and the page of a case, the
-comparison of states and colours, the rules of the pixel departures and their check, the retries of a case that
-reached a script limit, the console row) is in `crates/automation/tests/common/game_probe.rs`; each test keeps its
+comparison of states and colours, the rules of the pixel departures and their check, the long script limits, the
+console row) is in `crates/automation/tests/common/game_probe.rs`; each test keeps its
 rules, the measure of its rows and its variables.
 
 Time (test profile, 4 threads, nothing else running): all 35 cases about 3 minutes (the ignored test
@@ -4454,14 +4455,16 @@ the shared state:
 `Registry::check` (tests only) is the rule of ADR 0057 for the ports: each has one place, a home, a queue or the flight.
 A new path that moves ports needs a test that runs it while another thread sweeps and checks.
 
-### Workers on their threads (M22 steps 3.3 and 3.4)
+### Workers on their threads (M22 steps 3.3 to 3.5)
 
 `crates/engine/tests/workers.rs` runs dedicated workers with their threads, in real time and in virtual time (ADR 0057).
 
 - `the_probe_cases_match_chromium` runs the cases of `tools/probes/web-workers.json`, `workers-modules.json`,
-  `workers-hls.json` and `workers-thread.json` (new: the ends, the order of errors and messages, the responses and
-  encodings of scripts, Blobs in messages, opaque origins) and compares each value with Chromium's
-  (`tests/data/workers.json`). `STEP_3_5` lists the cases that wait for steps 3.5 and 3.6 of M22, `OF_THE_GLOBAL` those that
+  `workers-hls.json`, `workers-thread.json` (the ends, the order of errors and messages, the responses and
+  encodings of scripts, Blobs in messages, opaque origins) and `workers-network.json` (`importScripts`: order, responses,
+  errors, redirects, cookies; the requests of workers from a file, a Blob and a `data:` URL; synchronous
+  `XMLHttpRequest`; what waits during a synchronous call; aborts and timeouts) and compares each value with Chromium's
+  (`tests/data/workers.json`). `STEP_3_6` lists the cases that wait for step 3.6 of M22, `OF_THE_GLOBAL` those that
   `worker_global.rs` compares, `DEPARTURES` the other values. The cases sleep in their page; one that differs runs again
   with longer sleeps and a page clock that is as much slower, because a machine under load can be too slow for them, and
   the run prints the differences.
@@ -4470,13 +4473,21 @@ A new path that moves ports needs a test that runs it while another thread sweep
 ```
 uv run --project tools swbtools probe --json --compact tools/probes/web-workers.json \
     tools/probes/workers-modules.json tools/probes/workers-hls.json tools/probes/workers-thread.json \
-    > crates/engine/tests/data/workers.json
+    tools/probes/workers-network.json > crates/engine/tests/data/workers.json
 ```
 
 - `tests/workers/threads.rs`: the life of the threads (the ends by `terminate()`, `close()`, the end of a document, of a
   runtime and of the page), the collection of `Worker` objects, the loop of the page (the wake-up by a worker, the idle
   state), ports that travel between workers while the page sweeps the hub, and the challenge page of git.kernel.org
   (local fixture). `tests/workers/limits.rs`: the limits of ADR 0057 section 9.
+- `tests/workers/network.rs` (step 3.5), most tests in real and in virtual time: `terminate()`, the end of the document and of the
+  page in eight states of a request (it runs, it waits for a place, its answer is there, a synchronous call waits), with the
+  counts of places and bytes of `Page::worker_threads().requests()`; aborts; 128 workers in synchronous requests beside
+  the page's `fetch()`; 17,000 calls of one worker beside another one; answers of 300 MiB; 40 runs of five workers with
+  all kinds of requests to a server with other delays in each run, half of them beside busy threads, with equal logs; late
+  answers (`SlowRules`). The delays of the probe cases (`delay_ms`) are slow replay rules too, so they count in page time. The unit tests of
+  `crates/engine/src/workers/network.rs` use the queue from several threads and check that no lock is held at a time check;
+  those of `request_queue.rs` check the order.
 - These tests wait for conditions with a limit of 120 s, never for a fixed time. `Page::worker_threads` gives the number
   of threads, also after the end of the page. Repeat them after a change of the threads, also with a busy machine (eight
   copies of the binary at once):
@@ -4502,8 +4513,10 @@ cd crates/engine; for i in $(seq 100); do BINARY --skip the_probe_cases > ../../
 
 - Hostile cases: `hostile_cases/workers.py` (128 endless workers, 2,000 workers in a loop with and without
   `terminate()`, message floods, 8 MiB messages of 128 workers at once, full heaps, 128 workers of one script of
-  60 MiB, ports in a circle, timer floods, scripts that resist `terminate()`) in real time, and six cases
-  `workers-virtual-*` in virtual time.
+  60 MiB, ports in a circle, timer floods, scripts that resist `terminate()`) in real time, five cases of the network
+  (step 3.5: workers that wait for a silent server when their frame goes and when the process ends, 128 synchronous
+  requests beside the page's `fetch()`, 100,000 calls of one worker, scripts that import themselves, answers of 300 MiB),
+  and seven cases `workers-virtual-*` in virtual time.
 
 `RUST_LOG=swb_engine::workers=debug` logs the start and the end of each worker.
 
@@ -5118,7 +5131,9 @@ fixture and pass `--replay {dir}`), `url` (the URL to open instead of
 fixture whose `manifest.json` the case writes; `replay_page` in
 `hostile_cases/dom.py` makes one), `server` (the runner starts a local
 server and the page reaches it at `http://127.0.0.1:__PORT__/`: `never`
-holds each request without an answer, `slow` answers after 2 s; the media
+holds each request without an answer, `slow` answers after 2 s, `big` with
+60 MiB, `mixed` holds `/never...`, answers `/huge...` with 300 MiB and all other
+paths with a short script at once; the media
 modes of M14 feature 10a serve the case's files: `endless` (200 without a
 length, the file, then the connection stays open for 120 s),
 `endless-skip` (the file, then 64 KiB MP4 `free` boxes for 120 s),

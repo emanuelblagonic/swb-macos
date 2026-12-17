@@ -28,7 +28,7 @@ pub use client::{Client, ClientError};
 pub use headless::HeadlessBrowser;
 pub use init_script::{InitScriptFetcher, insert_init_script};
 pub use protocol::{Request, Response, RpcError};
-pub use steps::{answer_line, resolve_frame, run_steps};
+pub use steps::{answer_line, resolve_frame, run_steps, run_steps_within};
 
 use methods::{Condition, Outcome};
 use server::{Command, Listener, Reply};

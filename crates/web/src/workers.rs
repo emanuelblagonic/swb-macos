@@ -297,7 +297,9 @@ pub(crate) fn fire_report(
     let WorkerReport::Error(error) = report else {
         return fire_at_object(rt, object, g::EVENT, "error", true, Extra::None).map(drop);
     };
-    let SourceLocation { name, line, column } = error.location();
+    let SourceLocation {
+        name, line, column, ..
+    } = error.location();
     let extra = Extra::Error {
         message: error.message.clone(),
         filename: name,
@@ -311,8 +313,8 @@ pub(crate) fn fire_report(
     Ok(())
 }
 
-/// The script of a new worker at `url`.
-fn script_of(rt: &Runtime, url: &str) -> VmResult<WorkerScript> {
+/// The script at `url` of a new worker, or of `importScripts()`.
+pub(crate) fn script_of(rt: &Runtime, url: &str) -> VmResult<WorkerScript> {
     if !url.starts_with("blob:") {
         return Ok(WorkerScript::Url);
     }
@@ -323,7 +325,7 @@ fn script_of(rt: &Runtime, url: &str) -> VmResult<WorkerScript> {
     let held = state.workers.hold(bytes, kind, state.page.worker_blobs());
     if held.is_none() {
         log::warn!(
-            "new Worker({}): the scripts of the page's new workers hold {MAX_HELD_BYTES} bytes; the worker does not run",
+            "{}: the scripts of the page's workers hold {MAX_HELD_BYTES} bytes; this one does not run",
             short_url(url)
         );
     }

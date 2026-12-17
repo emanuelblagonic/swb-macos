@@ -102,21 +102,41 @@ pub struct LazyCheck {
 /// A position in the source of a script ([`Runtime::error_location`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceLocation {
-    /// The name of the script (a URL; empty for an unnamed one).
+    /// The name of the script (a URL; empty for an unnamed one and for
+    /// code from a string).
     pub name: String,
     /// The line, from 1.
     pub line: u32,
     /// The column in code units, from 1.
     pub column: u32,
+    /// The host's number of the classic script ([`Runtime::eval_named_at`]) that the code is
+    /// from; for code from a string (`eval`, `Function`), of the script that made it.
+    pub script: Option<u32>,
 }
 
 impl SourceLocation {
+    /// A position that the host names itself, of no script.
+    pub fn new(name: String, line: u32, column: u32) -> SourceLocation {
+        SourceLocation {
+            name,
+            line,
+            column,
+            script: None,
+        }
+    }
+
     fn of(code: &FunctionCode, offset: u32) -> SourceLocation {
         let location = code.source.location(offset);
+        // The name of eval code says where it comes from, for stack traces.
+        let name = match code.source.origin {
+            Some(_) => String::new(),
+            None => code.source.name.to_string(),
+        };
         SourceLocation {
-            name: code.source.name.to_string(),
+            name,
             line: location.line,
             column: location.column,
+            script: code.source.script.get(),
         }
     }
 }
@@ -1167,6 +1187,13 @@ impl Runtime {
     pub fn throw_location(&self) -> Option<SourceLocation> {
         let (offset, code) = self.vm.error_offset.as_deref()?;
         Some(SourceLocation::of(code, *offset))
+    }
+
+    /// Forgets [`Runtime::throw_location`]: a native function that dropped the
+    /// exception of a nested run and throws another one calls it, so that the new
+    /// one has the place of the call.
+    pub fn clear_throw_location(&mut self) {
+        self.vm.error_offset = None;
     }
 
     /// The place in the innermost running script: the call site of the

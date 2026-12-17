@@ -2,7 +2,7 @@
 //! sections 4 to 9) and in virtual time (step 3.4, section 10), against Chromium 148.
 //!
 //! The probe cases of `tools/probes/web-workers.json`, `workers-modules.json`,
-//! `workers-hls.json` and `workers-thread.json` run as they are, and each value
+//! `workers-hls.json`, `workers-thread.json` and `workers-network.json` run as they are, and each value
 //! is compared with Chromium's (`tests/data/workers.json`, docs/testing.md,
 //! "Workers on their threads"). The cases sleep in their page for a time that
 //! is long enough in Chromium. On a machine under load it can be too short for
@@ -12,39 +12,35 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "a test program")]
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use swb_engine::{ClockMode, Evaluation, JsonForm, Page, PageClock, Size, Url};
-use swb_net::{Fetcher, Headers, NetError, Request, Response};
+use swb_net::{CookieJar, Fetcher, Headers, NetError, Request, Response, SlowRule, SlowRules};
 
 mod common;
 use common::{evaluate_json, json_differences, new_page, on_page_threads};
 
 mod workers {
     pub(crate) mod limits;
+    pub(crate) mod network;
     pub(crate) mod threads;
     pub(crate) mod turns;
 }
 
 use workers::threads;
 
-const PROBES: [&str; 4] = [
+const PROBES: [&str; 5] = [
     include_str!("../../../tools/probes/web-workers.json"),
     include_str!("../../../tools/probes/workers-modules.json"),
     include_str!("../../../tools/probes/workers-hls.json"),
     include_str!("../../../tools/probes/workers-thread.json"),
+    include_str!("../../../tools/probes/workers-network.json"),
 ];
 const CHROMIUM: &str = include_str!("data/workers.json");
 
-/// The cases that need what steps 3.5 and 3.6 of M22 bring.
-const STEP_3_5: &[(&str, &str)] = &[
-    ("import-scripts", "importScripts"),
-    ("fetch-and-xhr-in-worker", "the network in workers"),
-    (
-        "messages-from-the-main-thread-wait-for-the-script",
-        "importScripts",
-    ),
+/// The cases that need what step 3.6 of M22 brings.
+const STEP_3_6: &[(&str, &str)] = &[
     ("module-static-import", "module workers"),
     ("module-top-level-await-and-order", "module workers"),
     ("module-dynamic-import", "import() in workers"),
@@ -88,6 +84,18 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         r#"[{"error":""}]"#,
         MODULES,
     ),
+    (
+        "import-scripts-string-code",
+        ".other.rejection",
+        r#"[["unhandledrejection","RangeError: rejection"]]"#,
+        REJECTIONS,
+    ),
+    (
+        "import-scripts-string-code",
+        ".other.asyncFunction",
+        r#"[["unhandledrejection","RangeError: async function"]]"#,
+        REJECTIONS,
+    ),
     ("message-error-event", ".domMatrix", NO_MATRIX, GEOMETRY),
     ("message-error-event", ".domRect", NO_RECT, GEOMETRY),
     (
@@ -114,10 +122,94 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         r#""throws ReferenceError: WebAssembly is not defined""#,
         NO_API,
     ),
+    (
+        "import-scripts-order",
+        ".run.blank[0]",
+        r#""throws SyntaxError: Identifier 'T' has already been declared""#,
+        DECLARED,
+    ),
+    (
+        "import-scripts-order",
+        ".run.scope[5]",
+        r#""throws SyntaxError: Identifier 'fromLet' has already been declared""#,
+        DECLARED,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".data.own",
+        r#"["throws TypeError: Failed to fetch","error","throws DOMException NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'URL/text.txt'.",null,["a"]]"#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".data.sameOriginMode",
+        r#"["throws TypeError: Failed to fetch","throws TypeError: Failed to fetch",[0,"opaque",""],[0,"opaque",""]]"#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".data.corsOwn",
+        r#"["throws TypeError: Failed to fetch","error","throws DOMException NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'URL/cors-own.txt'."]"#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".data.corsNull",
+        r#"[[200,"cors","null"],[200,"null","cors-null.txt"]]"#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".data.pageBlob",
+        r#"["throws TypeError: Failed to fetch","error","throws DOMException NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'BLOB'."]"#,
+        OPAQUE,
+    ),
+    // The origins of the requests that the worker of the `data:` URL sent.
+    (
+        "network-of-worker-kinds",
+        ".sent[16][2]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".sent[17][2]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".sent[18][2]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".sent[19][2]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".sent[20][2]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "network-of-worker-kinds",
+        ".sent[21][2]",
+        r#""null""#,
+        OPAQUE,
+    ),
 ];
 
+const DECLARED: &str = "the message has no prefix if the error is not one of the compiler";
+const OPAQUE: &str =
+    "a worker of a data: URL has an opaque origin (HTML; ADR 0057); Chromium gives it the page's";
 const MODULES: &str = "module workers: step 3.6 of M22";
 const NO_API: &str = "the API is missing";
+const REJECTIONS: &str =
+    "the rejections of a script of another origin are not muted (backlog, as the errors on pages)";
 const GEOMETRY: &str = "the geometry interfaces are not serializable (backlog)";
 
 /// What the page of `module-errors` logs for an `error` event without details.
@@ -155,11 +247,75 @@ const OTHER: &str = "http://127.0.0.1:8001";
 struct CaseSite {
     html: String,
     resources: Value,
+    /// The requests, as the probe's server logs them.
+    log: Mutex<Vec<Value>>,
+    /// The delays of the resources.
+    slow: SlowRules,
+    cookies: CookieJar,
+}
+
+impl CaseSite {
+    /// The site of `case` with the page `html`.
+    fn new(case: &Value, html: &str) -> CaseSite {
+        let resources = case["resources"].clone();
+        let slow = resources.as_object().unwrap().iter();
+        let slow = slow.filter_map(|(name, resource)| {
+            let delay = resource["delay_ms"].as_u64()?;
+            let rule = format!("delay={delay},match=/{}$", name.replace('.', "[.]"));
+            Some(SlowRule::parse(&rule).unwrap())
+        });
+        CaseSite {
+            html: at_origins(html),
+            slow: SlowRules::new(slow.collect()).unwrap(),
+            resources,
+            log: Mutex::default(),
+            cookies: CookieJar::new(),
+        }
+    }
+}
+
+/// `text` with the variables of the probe's server.
+fn at_origins(text: &str) -> String {
+    text.replace("$OTHER", OTHER)
+        .replace("$ORIGIN", ORIGIN)
+        .replace("$FOLDER", "case-1")
 }
 
 impl Fetcher for CaseSite {
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        if request.url.scheme() == "data" {
+            let (kind, body) = swb_net::decode_data_url(&request.url).unwrap();
+            return Ok(Response {
+                url: request.url.clone(),
+                status: 200,
+                headers: [("content-type", kind.essence.as_str())]
+                    .into_iter()
+                    .collect(),
+                body,
+                redirected: false,
+            });
+        }
         let name = request.url.path().rsplit('/').next().unwrap();
+        let mut log = self.log.lock().unwrap();
+        if name == "__log" {
+            return Ok(Response {
+                url: request.url.clone(),
+                status: 200,
+                headers: [("content-type", "application/json")].into_iter().collect(),
+                body: serde_json::to_vec(&*log).unwrap(),
+                redirected: false,
+            });
+        }
+        if name != "page.html" {
+            let other = request.url.origin().ascii_serialization() == OTHER;
+            log.push(json!({
+                "path": request.url.path(),
+                "server": if other { "other" } else { "main" },
+                "origin": request.origin_header(),
+                "cookie": request.sends_credentials().then(|| self.cookies.cookie_header(request)),
+            }));
+        }
+        drop(log);
         let resource = &self.resources[name];
         let mut headers = Headers::default();
         let (status, body) = if name == "page.html" {
@@ -169,15 +325,15 @@ impl Fetcher for CaseSite {
             let kind = resource["content_type"].as_str().unwrap();
             headers.append("content-type", kind);
             for (name, value) in resource["headers"].as_object().into_iter().flatten() {
-                let value = value.as_str().unwrap().replace("$OTHER", OTHER);
-                headers.append(name, &value);
+                headers.append(name, at_origins(value.as_str().unwrap()));
             }
             let status = resource["status"].as_u64().unwrap_or(200);
-            (status as u16, text.to_owned())
+            (status as u16, at_origins(text))
         } else {
             headers.append("content-type", "text/plain");
             (404, "not found".to_owned())
         };
+        headers.append("content-length", body.len().to_string());
         Ok(Response {
             url: request.url.clone(),
             status,
@@ -185,6 +341,14 @@ impl Fetcher for CaseSite {
             body: body.into_bytes(),
             redirected: false,
         })
+    }
+
+    fn cookie_jar(&self) -> Option<&CookieJar> {
+        Some(&self.cookies)
+    }
+
+    fn slow_rules(&self) -> Option<&SlowRules> {
+        Some(&self.slow)
     }
 }
 
@@ -213,10 +377,7 @@ fn swb(case: &Value, factor: u32, mode: ClockMode) -> Value {
         .as_str()
         .unwrap()
         .replacen("<script>", &format!("{sleeps}<script>"), 1);
-    let site = CaseSite {
-        html,
-        resources: case["resources"].clone(),
-    };
+    let site = CaseSite::new(case, &html);
     let mut page = open_in(mode, Arc::new(site), &format!("{ORIGIN}/case-1/page.html"));
     let query = case["measure"][0]["js"].as_str().unwrap();
     // `undefined` is `null` in the answers of the probe tool.
@@ -313,7 +474,7 @@ fn for_each_case(
     let mut runs = Vec::new();
     for answer in data["cases"].as_array().unwrap() {
         let name = answer["name"].as_str().unwrap().to_owned();
-        let later = STEP_3_5.iter().any(|(case, _)| *case == name);
+        let later = STEP_3_6.iter().any(|(case, _)| *case == name);
         let chosen = only.is_empty() || only.split(',').any(|n| n == name);
         if later || OF_THE_GLOBAL.contains(&name.as_str()) || !chosen {
             continue;
@@ -369,7 +530,7 @@ fn the_probe_cases_match_chromium_in_virtual_time() {
 #[test]
 fn the_lists_name_cases() {
     let cases = cases();
-    let names = STEP_3_5.iter().map(|(name, _)| *name);
+    let names = STEP_3_6.iter().map(|(name, _)| *name);
     let departures = DEPARTURES.iter().map(|d| d.0);
     let virtual_time = VIRTUAL_DEPARTURES.iter().map(|d| d.0);
     for name in names

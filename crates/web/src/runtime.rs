@@ -518,7 +518,7 @@ impl ScriptRuntime {
 
     /// True if no task runs any more: the scripts are stopped, the worker
     /// closes, or its thread was told to end ([`WorkerShared::stop`]).
-    fn ended(&self) -> bool {
+    pub(crate) fn ended(&self) -> bool {
         self.stopped || self.worker_closing() || is_ended(&self.rt)
     }
 

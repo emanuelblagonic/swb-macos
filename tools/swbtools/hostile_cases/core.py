@@ -58,7 +58,8 @@ class Case:
     server: str | None = None
     """`never` or `slow`: the runner starts a local server that holds each
     request without an answer, or answers it after 2 s; the page reaches it
-    at `http://127.0.0.1:__PORT__/` (feature 10a of M8). The media modes of
+    at `http://127.0.0.1:__PORT__/` (feature 10a of M8); `big` and `mixed`
+    as `hostile.StallServer` says. The media modes of
     M14 feature 10a serve the case's files from that server: `endless` (the
     file, then the connection stays open), `endless-skip` (the file, then
     MP4 `free` boxes without end), `lie-range` and `lie-total` (206 answers

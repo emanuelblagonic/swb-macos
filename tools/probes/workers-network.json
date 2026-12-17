@@ -1,0 +1,441 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "import-scripts-order",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "a.js": {
+     "text": "log.push('a')",
+     "content_type": "text/javascript"
+    },
+    "b.js": {
+     "text": "log.push('b')",
+     "content_type": "text/javascript"
+    },
+    "throws.js": {
+     "text": "log.push('throws'); throw new RangeError('thrown')",
+     "content_type": "text/javascript"
+    },
+    "syntax.js": {
+     "text": "log.push('syntax'); let = = 1",
+     "content_type": "text/javascript"
+    },
+    "slow.js": {
+     "text": "log.push('slow')",
+     "content_type": "text/javascript",
+     "delay_ms": 150
+    },
+    "micro.js": {
+     "text": "Promise.resolve().then(() => log.push('micro')); log.push('micro script')",
+     "content_type": "text/javascript"
+    },
+    "let.js": {
+     "text": "let fromLet = 1; const fromConst = 2; var fromVar = 3;",
+     "content_type": "text/javascript"
+    },
+    "strict.js": {
+     "text": "'use strict'; undeclared = 1;",
+     "content_type": "text/javascript"
+    },
+    "nested.js": {
+     "text": "log.push('in'); importScripts('a.js?n'); log.push('out');",
+     "content_type": "text/javascript"
+    },
+    "where.js": {
+     "text": "log.push(location.href.split('/').pop(), typeof document, this === self)",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// What runs and what is requested when a URL of several fails; microtasks, scopes, close().\nconst w = new Worker('echo.js'), out = {};\nout.run = await runAll(w, {\n  missing: \"T(() => importScripts('a.js?1', 'missing.js?1', 'b.js?1')) ; return [log, T(() => importScripts('a.js?1b', 'missing.js?1b', 'b.js?1b')), log];\",\n  throws: \"return [T(() => importScripts('a.js?2', 'throws.js?2', 'b.js?2')), log];\",\n  syntax: \"return [T(() => importScripts('a.js?3', 'syntax.js?3', 'b.js?3')), log];\",\n  badUrl: \"return [T(() => importScripts('a.js?4', 'http://[')), log];\",\n  slowFirst: \"importScripts('slow.js?5', 'a.js?5'); return log;\",\n  microtasks: \"Promise.resolve().then(() => log.push('mine')); setTimeout(() => log.push('timer')); importScripts('micro.js?6', 'a.js?6', 'slow.js?6'); log.push('after'); await sleep(30); return log;\",\n  scope: \"importScripts('let.js'); return [T(() => fromLet), T(() => fromConst), typeof self.fromLet, typeof fromVar, self.fromVar, T(() => importScripts('let.js')), T(() => importScripts('strict.js'))];\",\n  none: \"return [importScripts(), importScripts('a.js?8'), log];\",\n  twice: \"importScripts('a.js?9', 'a.js?9'); importScripts('a.js?9'); return log;\",\n  nested: \"importScripts('nested.js'); return log;\",\n  inTimer: \"return await new Promise((res) => setTimeout(() => { importScripts('a.js?10'); res(log); }));\",\n  where: \"importScripts('where.js'); return [log, location.href.split('/').pop()];\",\n  blank: \"return [T(() => importScripts('')), T(() => importScripts(undefined)), T(() => importScripts(' a.js?11 ')), log];\",\n  afterClose: \"close(); importScripts('a.js?12'); return log;\",\n});\nout.requests = await requests();\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "import-scripts-responses",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "js": {
+     "text": "log.push('\u00e9'.length)",
+     "content_type": "text/javascript"
+    },
+    "js-charset": {
+     "text": "log.push('\u00e9'.length)",
+     "content_type": "application/x-javascript; charset=iso-8859-1"
+    },
+    "plain": {
+     "text": "log.push(1)",
+     "content_type": "text/plain"
+    },
+    "html": {
+     "text": "log.push(1)",
+     "content_type": "text/html"
+    },
+    "json": {
+     "text": "log.push(1)",
+     "content_type": "application/json"
+    },
+    "octet": {
+     "text": "log.push(1)",
+     "content_type": "application/octet-stream"
+    },
+    "empty-type": {
+     "text": "log.push(1)",
+     "content_type": ";"
+    },
+    "csv": {
+     "text": "log.push(1)",
+     "content_type": "text/csv"
+    },
+    "image": {
+     "text": "log.push(1)",
+     "content_type": "image/png"
+    },
+    "ecma": {
+     "text": "log.push(1)",
+     "content_type": "application/ecmascript"
+    },
+    "js15": {
+     "text": "log.push(1)",
+     "content_type": "text/javascript1.5"
+    },
+    "upper": {
+     "text": "log.push(1)",
+     "content_type": "Text/JavaScript;x=y"
+    },
+    "nosniff": {
+     "text": "log.push(1)",
+     "content_type": "text/plain",
+     "headers": {
+      "X-Content-Type-Options": "nosniff"
+     }
+    },
+    "nosniff-js": {
+     "text": "log.push(1)",
+     "content_type": "text/javascript",
+     "headers": {
+      "X-Content-Type-Options": "nosniff"
+     }
+    },
+    "404": {
+     "text": "log.push(1)",
+     "content_type": "text/javascript",
+     "status": 404
+    },
+    "500": {
+     "text": "log.push(1)",
+     "content_type": "text/javascript",
+     "status": 500
+    },
+    "204": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 204
+    },
+    "206": {
+     "text": "log.push(1)",
+     "content_type": "text/javascript",
+     "status": 206
+    },
+    "empty": {
+     "text": "",
+     "content_type": "text/javascript"
+    },
+    "bom": {
+     "text": "\ufefflog.push('\u00e9'.length)",
+     "content_type": "text/javascript"
+    },
+    "redirect": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "js?to"
+     }
+    },
+    "redirect-loop": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "redirect-loop"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Which responses importScripts() runs, from the origin of the worker and from another one.\nconst names = ['js', 'js-charset', 'plain', 'html', 'json', 'octet', 'empty-type', 'csv', 'image', 'ecma', 'js15', 'upper', 'nosniff', 'nosniff-js', '404', '500', '204', '206', 'empty', 'bom', 'redirect', 'redirect-loop'];\nconst other = OTHER + location.pathname.replace(/[^/]*$/, '');\nconst w = new Worker('echo.js'), out = {same: {}, other: {}, local: {}};\nfor (const n of names) {\n  out.same[n] = await run(w, `return [T(() => importScripts('${n}')), log]`);\n  out.other[n] = await run(w, `return [T(() => importScripts('${other}${n}')), log]`);\n}\nfor (const type of ['text/javascript', 'text/plain', '', 'image/png', 'text/javascript;charset=iso-8859-1']) {\n  const url = URL.createObjectURL(new Blob([\"log.push('\u00e9'.length)\"], {type}));\n  out.local['blob ' + type] = await run(w, `return [T(() => importScripts('${url}')), log]`);\n  URL.revokeObjectURL(url);\n  if (!type) await sleep(100);\n  if (!type) out.local.revoked = await run(w, `return [T(() => importScripts('${url}')), log]`);\n  out.local['data ' + type] = await run(w, `return [T(() => importScripts(\"data:${type},log.push('%C3%A9'.length)\")), log]`);\n}\nout.local.dataBad = await run(w, \"return T(() => importScripts('data:bad'))\");\nout.local.dataLong = (await run(w, \"return T(() => importScripts('data:bad' + 'x'.repeat(300)))\")).length;\nout.local.file = await run(w, \"return T(() => importScripts('file:///etc/hostname'))\");\nout.local.about = await run(w, \"return T(() => importScripts('about:blank'))\");\nout.local.javascript = await run(w, \"return T(() => importScripts('javascript:1'))\");\nout.local.own = await run(w, \"const u = URL.createObjectURL(new Blob(['log.push(1)'])); importScripts(u); return log\");\nw.terminate();\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "import-scripts-errors",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\nconst SOURCES = {\"throws.js\": \"self.log && log.push('in');\\n  self.thrown = new RangeError('thrown'); throw self.thrown;\", \"object.js\": \"throw {own: 1, name: 'N'};\", \"syntax.js\": \"\\n let = = 1;\", \"later.js\": \"\\nfunction fails() { throw new RangeError('later'); }\\nfunction timer() { setTimeout(() => {\\n  throw new RangeError('from a timer'); }); }\"};\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "throws.js": {
+     "text": "self.log && log.push('in');\n  self.thrown = new RangeError('thrown'); throw self.thrown;",
+     "content_type": "text/javascript"
+    },
+    "object.js": {
+     "text": "throw {own: 1, name: 'N'};",
+     "content_type": "text/javascript"
+    },
+    "syntax.js": {
+     "text": "\n let = = 1;",
+     "content_type": "text/javascript"
+    },
+    "later.js": {
+     "text": "\nfunction fails() { throw new RangeError('later'); }\nfunction timer() { setTimeout(() => {\n  throw new RangeError('from a timer'); }); }",
+     "content_type": "text/javascript"
+    },
+    "eval.js": {
+     "text": "onerror = (...a) => { postMessage([typeof a[0] === 'string' ? a[0].replace(/http:[^ ']*[/]/g, 'URL/').replace(/blob:[^ ']*/g, 'BLOB').replace(/data:[^ ']*/g, 'DATA') : a[0], a[1].startsWith('data:') ? 'data' : a[1].startsWith('blob:') ? 'blob' : a[1].split('/').pop(), a[2], a[3], String(a[4] && a[4].name)]); };\nonmessage = (e) => {\n  importScripts(e.data[0]);\n  if (e.data[1] === 'fails') setTimeout(() => fails());\n  if (e.data[1] === 'timer') timer();\n};",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// What the caller, the worker's error event and the Worker get for an exception in an imported script.\nconst other = OTHER + location.pathname.replace(/[^/]*$/, '');\nconst out = {};\nfor (const [from, base] of [['same', ''], ['other', other], ['blob', 'blob'], ['data', 'data']]) {\n  const url = (n) => base === 'blob' ? URL.createObjectURL(new Blob([SOURCES[n]])) : base === 'data' ? 'data:text/javascript,' + encodeURIComponent(SOURCES[n]) : base + n;\n  const w = new Worker('echo.js');\n  out[from] = {\n    caught: await run(w, `try { importScripts(${JSON.stringify(url('throws.js'))}); } catch (e) { return [S(e), e === self.thrown, e instanceof RangeError, log] }`),\n    object: await run(w, `try { importScripts(${JSON.stringify(url('object.js'))}); } catch (e) { return [typeof e, e && e.own, String(e && e.name), log] }`),\n    syntax: await run(w, `try { importScripts(${JSON.stringify(url('syntax.js'))}); } catch (e) { return [S(e), e instanceof SyntaxError, e instanceof DOMException] }`),\n    later: await run(w, `importScripts(${JSON.stringify(url('later.js'))}); try { fails(); } catch (e) { return S(e) }`),\n  };\n  for (const [n, then] of [['uncaught', ''], ['uncaughtSyntax', ''], ['inTimer', 'fails'], ['inOwnTimer', 'timer']]) {\n    const script = n === 'uncaught' ? 'throws.js' : n === 'uncaughtSyntax' ? 'syntax.js' : 'later.js';\n    const v = new Worker('eval.js'), msgs = [];\n    const error = once(v, 'error');\n    v.onmessage = (e) => msgs.push(e.data);\n    v.postMessage([url(script), then]);\n    const e = await error;\n    out[from][n] = [msgs, e.timeout || [e.constructor.name, e.message && e.message.replace(/http:[^ ']*[/]/g, 'URL/').replace(/blob:[^ ']*/g, 'BLOB').replace(/data:[^ ']*/g, 'DATA'), file(e.filename), e.lineno, e.colno, e.error]];\n    v.terminate();\n  }\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "import-scripts-string-code",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\nconst SOURCES = {\"throws.js\": \"self.log && log.push('in');\\n  self.thrown = new RangeError('thrown'); throw self.thrown;\", \"object.js\": \"throw {own: 1, name: 'N'};\", \"syntax.js\": \"\\n let = = 1;\", \"later.js\": \"\\nfunction fails() { throw new RangeError('later'); }\\nfunction timer() { setTimeout(() => {\\n  throw new RangeError('from a timer'); }); }\"};\n</script></body>",
+   "resources": {
+    "code.js": {
+     "content_type": "text/javascript",
+     "text": "const at = {\n  stringTimer() { setTimeout(\"throw new RangeError('string timer')\"); },\n  evalTimer() { setTimeout(() => eval(\"throw new RangeError('direct eval')\")); },\n  indirectEvalTimer() { setTimeout(() => (0, eval)(\"throw new RangeError('indirect eval')\")); },\n  functionTimer() { setTimeout(new Function(\"throw new RangeError('new Function')\")); },\n  closure() { setTimeout(() => { throw new RangeError('closure'); }); },\n  rejection() { Promise.reject(new RangeError('rejection')); },\n  asyncFunction() { (async () => { throw new RangeError('async function'); })(); },\n};"
+    },
+    "eval.js": {
+     "content_type": "text/javascript",
+     "text": "onerror = (...a) => { postMessage([typeof a[0] === 'string' ? a[0].replace(/http:[^ ']*[/]/g, 'URL/').replace(/blob:[^ ']*/g, 'BLOB').replace(/data:[^ ']*/g, 'DATA') : a[0], a[1].startsWith('data:') ? 'data' : a[1].startsWith('blob:') ? 'blob' : a[1].split('/').pop(), a[2], a[3], String(a[4] && a[4].name)]); };\nonmessage = (e) => {\n  importScripts(e.data[0]);\n  if (e.data[1] === 'fails') setTimeout(() => fails());\n  if (e.data[1] in at) at[e.data[1]]();\n};\nonunhandledrejection = (e) => { postMessage(['unhandledrejection', String(e.reason)]); e.preventDefault(); };"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// Whose errors are those of the code that an imported script makes from a string, and its rejections?\nconst other = OTHER + location.pathname.replace(/[^/]*$/, '');\nconst out = {};\nfor (const [from, base] of [['same', ''], ['other', other]]) {\n  out[from] = {};\n  for (const n of ['closure', 'stringTimer', 'evalTimer', 'indirectEvalTimer', 'functionTimer', 'rejection', 'asyncFunction']) {\n    const v = new Worker('eval.js'), msgs = [];\n    const error = once(v, 'error');\n    v.onmessage = (e) => msgs.push(e.data);\n    v.postMessage([base + 'code.js', n]);\n    await (n.endsWith('Timer') || n === 'closure' ? error : sleep(300));\n    out[from][n] = msgs;\n    v.terminate();\n  }\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "network-of-worker-kinds",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "text.txt": {
+     "text": "text",
+     "content_type": "text/plain"
+    },
+    "a.js": {
+     "text": "log.push('a')",
+     "content_type": "text/javascript"
+    },
+    "cors-any.txt": {
+     "text": "any",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "cors-own.txt": {
+     "text": "own",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true"
+     }
+    },
+    "cors-null.txt": {
+     "text": "null",
+     "content_type": "text/plain",
+     "headers": {
+      "Access-Control-Allow-Origin": "null"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// fetch(), XMLHttpRequest and importScripts() in a worker of a file, of a Blob URL and of a data: URL.\nconst other = OTHER + location.pathname.replace(/[^/]*$/, '');\nconst own = location.href.replace(/[^/]*$/, '');\nconst X = `const U = (u) => u.startsWith('blob:') ? 'blob' : u.split('/').pop(); const X = (url, async, set) => new Promise((res) => { const x = new XMLHttpRequest(); try { x.open('GET', url, async); if (set) set(x); x.onload = () => async && res([x.status, x.responseText, U(x.responseURL)]); x.onerror = () => async && res('error'); x.send(); if (!async) res([x.status, x.responseText, U(x.responseURL)]); } catch (e) { res(S(e)); } });\nconst F = async (url, init) => { try { const r = await fetch(url, init); return [r.status, r.type, await r.text()]; } catch (e) { return S(e); } };`;\nconst blobUrl = URL.createObjectURL(new Blob(['in blob'], {type: 'text/plain'}));\nconst out = {};\nfor (const [kind, w] of [['file', new Worker('echo.js')], ['blob', blobWorker()], ['data', dataWorker()]]) {\n  out[kind] = await runAll(w, {\n    where: \"return [location.protocol, self.origin === 'null' || self.origin === '\" + origin + \"']\",\n    relative: X + \"return [await F('text.txt'), await X('text.txt', true), await X('text.txt', false), T(() => importScripts('a.js')), T(() => new Request('text.txt').url.split('/').pop()), T(() => new Request('text.txt').referrer), T(() => new URL('a', location.href).href.length > 0)]\",\n    own: X + `return [await F('${own}text.txt'), await X('${own}text.txt', true), await X('${own}text.txt', false), T(() => importScripts('${own}a.js')), log]`,\n    sameOriginMode: X + `return [await F('${own}text.txt', {mode: 'same-origin'}), await F('${other}cors-any.txt', {mode: 'same-origin'}), await F('${own}text.txt', {mode: 'no-cors'}), await F('${other}text.txt', {mode: 'no-cors'})]`,\n    noCors: X + `return [await F('${other}text.txt'), await X('${other}text.txt', true), await X('${other}text.txt', false)]`,\n    corsAny: X + `return [await F('${other}cors-any.txt'), await X('${other}cors-any.txt', true), await X('${other}cors-any.txt', false)]`,\n    corsOwn: X + `return [await F('${other}cors-own.txt', {credentials: 'include'}), await X('${other}cors-own.txt', true, (x) => { x.withCredentials = true; }), await X('${other}cors-own.txt', false, (x) => { x.withCredentials = true; })]`,\n    corsNull: X + `return [await F('${other}cors-null.txt'), await X('${other}cors-null.txt', false)]`,\n    data: X + \"return [await F('data:text/plain,in%20data'), await X('data:text/plain,in%20data', true), await X('data:text/plain,in%20data', false)]\",\n    pageBlob: X + `return [await F('${blobUrl}'), (await X('${blobUrl}', true) + '').slice(0, 11), (await X('${blobUrl}', false) + '').slice(0, 120)]`,\n    ownBlob: X + \"const u = URL.createObjectURL(new Blob(['own'])); const a = [await F(u), (await X(u, true) + '').slice(0, 7), (await X(u, false) + '').slice(0, 7)]; URL.revokeObjectURL(u); return [...a, await F(u), await X(u, true), await X(u, false)]\",\n    schemes: X + \"return [await F('file:///etc/hostname'), await X('file:///etc/hostname', false), await F('ftp://127.0.0.1/x'), await F('http://[')]\",\n  });\n}\nconst log = await (await fetch('__log')).json();\nout.sent = log.filter((r) => r.path.endsWith('cors-own.txt') || r.path.endsWith('a.js') || r.path.endsWith('cors-any.txt')).map((r) => [r.path.split('/').pop(), r.server, r.origin === null ? null : r.origin === origin ? 'own' : r.origin]);\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "sync-xhr-in-worker",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "text.txt": {
+     "text": "text",
+     "content_type": "text/plain"
+    },
+    "empty.txt": {
+     "text": "",
+     "content_type": "text/plain"
+    },
+    "slow.txt": {
+     "text": "slow",
+     "content_type": "text/plain",
+     "delay_ms": 400
+    },
+    "data.json": {
+     "text": "{\"a\": 1}",
+     "content_type": "application/json"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// A synchronous XMLHttpRequest in a worker: events, errors, types, the limits of open().\nconst other = OTHER + location.pathname.replace(/[^/]*$/, '');\nconst XE = \"const X = (async, kind, url, more = () => {}) => { const x = new XMLHttpRequest(); self.x = x;\\n  for (const t of ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend', 'readystatechange']) { x.addEventListener(t, (e) => log.push([t, x.readyState, e.loaded, e.total, e.lengthComputable])); x.upload.addEventListener(t, (e) => log.push(['upload ' + t, x.readyState, e.loaded, e.total])); }\\n  x.open(kind, url, async); more(x); return x; };\";\nconst w = new Worker('echo.js');\nconst texts = {\n  get: \"const x = X(false, 'GET', 'text.txt'); const r = x.send(); return [r, log, x.status, x.statusText, x.responseText, x.getResponseHeader('content-type'), x.responseURL.split('/').pop()]\",\n  post: \"const x = X(false, 'POST', 'text.txt'); x.send('body'); return [log, x.status]\",\n  empty: \"const x = X(false, 'GET', 'empty.txt'); x.send(); return [log, x.status, x.response]\",\n  head: \"const x = X(false, 'HEAD', 'text.txt'); x.send(); return [log, x.status, x.response]\",\n  notFound: \"const x = X(false, 'GET', 'missing.txt'); x.send(); return [log.length, x.status]\",\n  networkError: `const x = X(false, 'GET', '${other}text.txt'); const r = T(() => x.send()); return [r, log, x.readyState, x.status, x.responseText, x.statusText]`,\n  timeout: \"const x = X(false, 'GET', 'slow.txt', (x) => { x.timeout = 50; }); const r = T(() => x.send()); return [r, log, x.readyState, x.status]\",\n  timeoutLong: \"const x = X(false, 'GET', 'text.txt', (x) => { x.timeout = 5000; }); x.send(); return [x.status, log.length]\",\n  json: \"const x = X(false, 'GET', 'data.json', (x) => { x.responseType = 'json'; }); x.send(); return [x.response, T(() => x.responseText)]\",\n  buffer: \"const x = new XMLHttpRequest(); x.responseType = 'arraybuffer'; x.open('GET', 'text.txt', false); x.send(); return [x.response.byteLength, x.responseType]\",\n  blob: \"const x = X(false, 'GET', 'text.txt', (x) => { x.responseType = 'blob'; }); x.send(); return [x.response.size, x.response.type]\",\n  openWithTimeout: \"const x = new XMLHttpRequest(); x.timeout = 4000; return T(() => { x.open('GET', 'text.txt', false); x.send(); return x.status; })\",\n  typeDocument: \"const x = X(false, 'GET', 'text.txt'); x.responseType = 'document'; return [x.responseType, typeof x.responseXML, 'responseXML' in x]\",\n  abortInListener: \"const x = X(false, 'GET', 'text.txt'); x.onreadystatechange = () => { if (x.readyState === 4) { x.abort(); } }; const r = T(() => x.send()); return [r, log, x.readyState, x.status]\",\n  throwInListener: \"self.onerror = (m) => { log.push(m); return true; }; const x = X(false, 'GET', 'text.txt'); x.onload = () => { throw new Error('in load'); }; const r = T(() => x.send()); self.onerror = null; return [r, log, x.status]\",\n  sendInListener: \"const x = X(false, 'GET', 'text.txt'); let n = 0; x.onload = () => { if (n++ < 2) { x.open('GET', 'empty.txt', false); x.send(); } }; x.send(); return [log, x.status, x.responseURL.split('/').pop()]\",\n  headAsync: \"const x = X(true, 'HEAD', 'text.txt'); x.send(); await new Promise((r) => { x.addEventListener('loadend', r); }); return [log, x.status, x.response]\",\n  nested: \"const x = X(false, 'GET', 'text.txt'); x.onload = () => { const y = new XMLHttpRequest(); y.open('GET', 'data.json', false); y.send(); log.push(y.responseText); }; x.send(); return log.length\",\n  sendTwice: \"const x = X(false, 'GET', 'text.txt'); x.send(); return T(() => x.send())\",\n  afterClose: \"close(); const x = X(false, 'GET', 'text.txt'); x.send(); return x.status\",\n};\nfor (const k in texts) texts[k] = XE + texts[k];\nreturn runAll(w, texts);\n})()"
+    }
+   ]
+  },
+  {
+   "name": "sync-waits-keep-the-order",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "order.js": {
+     "text": "let ports = 0, last = false; const end = () => { if (last && ports === 3) setTimeout(() => postMessage('end'), 100); };\nonmessage = (e) => {\n  if (e.data.last) { last = true; end(); return; }\n  if (!e.data.how) { postMessage('message ' + e.data.n); return; }\n  e.ports[0].onmessage = (m) => { postMessage(m.data); ports++; end(); };\n  setTimeout(() => postMessage('timer 0'), 0);\n  setTimeout(() => postMessage('timer 2000'), 900);\n  Promise.resolve().then(() => postMessage('microtask'));\n  postMessage('waits');\n  (0, eval)(e.data.how);\n  postMessage('after');\n};",
+     "content_type": "text/javascript"
+    },
+    "slow.js": {
+     "text": "postMessage('script')",
+     "content_type": "text/javascript",
+     "delay_ms": 300
+    },
+    "slow.txt": {
+     "text": "slow",
+     "content_type": "text/plain",
+     "delay_ms": 300
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// What comes while the worker waits in importScripts() or a synchronous request, in which order it runs afterwards.\nconst out = {};\nfor (const how of [\"importScripts('slow.js')\", \"const x = new XMLHttpRequest(); x.open('GET', 'slow.txt', false); x.send()\"]) {\n  const w = new Worker('order.js'), log = [];\n  const end = new Promise((res) => { w.onmessage = (e) => { if (e.data === 'end') res(); else log.push(e.data); }; });\n  const c = new MessageChannel(), d = new MessageChannel();\n  w.postMessage({how}, [c.port2]);\n  while (!log.includes('waits')) await sleep(1);\n  for (let i = 0; i < 3; i++) { w.postMessage({n: i}); c.port1.postMessage('port ' + i); }\n  w.postMessage({last: true});\n  await end;\n  out[how.slice(0, 13)] = log;\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "abort-and-timeout-in-worker",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "text.txt": {
+     "text": "text",
+     "content_type": "text/plain"
+    },
+    "slow.txt": {
+     "text": "slow",
+     "content_type": "text/plain",
+     "delay_ms": 500
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// abort(), signals and timeouts of requests in a worker.\nconst XE = \"const X = (async, kind, url, more = () => {}) => { const x = new XMLHttpRequest(); self.x = x;\\n  for (const t of ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend', 'readystatechange']) { x.addEventListener(t, (e) => log.push([t, x.readyState, e.loaded, e.total, e.lengthComputable])); x.upload.addEventListener(t, (e) => log.push(['upload ' + t, x.readyState, e.loaded, e.total])); }\\n  x.open(kind, url, async); more(x); return x; };\";\nconst w = new Worker('echo.js');\nconst texts = {\n  abortBefore: \"const c = new AbortController(); c.abort(); return fetch('text.txt', {signal: c.signal}).catch((e) => S(e))\",\n  abortDuring: \"const c = new AbortController(); const p = fetch('slow.txt', {signal: c.signal}).catch((e) => S(e)); await sleep(30); c.abort('why'); return Promise.race([p.then((v) => ['settled', v]), sleep(100).then(() => 'late')])\",\n  abortReason: \"const c = new AbortController(); const p = fetch('slow.txt', {signal: c.signal}); c.abort('why'); return p.catch((e) => e)\",\n  signalTimeout: \"return fetch('slow.txt', {signal: AbortSignal.timeout(40)}).catch((e) => S(e))\",\n  xhrAbort: \"const x = X(true, 'GET', 'slow.txt'); x.send(); await sleep(30); x.abort(); await sleep(20); return [log, x.readyState, x.status]\",\n  xhrTimeout: \"const x = X(true, 'GET', 'slow.txt', (x) => { x.timeout = 40; }); x.send(); await new Promise((r) => { x.addEventListener('loadend', r); }); return [log, x.readyState, x.status]\",\n  xhrOk: \"const x = X(true, 'POST', 'text.txt'); x.send('body'); log.push('sent'); await new Promise((r) => { x.addEventListener('loadend', r); }); return [log, x.status]\",\n  many: \"const r = await Promise.all(Array.from({length: 60}, (_, i) => fetch('text.txt?' + i).then((r) => r.text()))); return [r.length, new Set(r).size]\",\n  afterClose: \"const p = fetch('text.txt'); close(); return 'closing'\",\n};\nfor (const k in texts) texts[k] = XE + texts[k];\nreturn runAll(w, texts);\n})()"
+    }
+   ]
+  },
+  {
+   "name": "import-scripts-redirects-and-cookies",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\n// The worker runs each text that it gets as the body of an async function, and posts the result.\nconst ECHO = `const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };`;\nconst run = async (w, text) => { const m = once(w, 'message'); w.postMessage(text); const e = await m; return e.timeout ? e : e.data; };\nconst runAll = async (w, texts) => { const out = {}; for (const [k, t] of Object.entries(texts)) out[k] = await run(w, t); w.terminate(); return out; };\nconst requests = async () => (await (await fetch('__log')).json()).map((r) => r.path.split('/').pop());\nconst blobWorker = () => new Worker(URL.createObjectURL(new Blob([ECHO], {type: 'text/javascript'})));\nconst dataWorker = () => new Worker('data:text/javascript,' + encodeURIComponent(ECHO));\n</script></body>",
+   "resources": {
+    "echo.js": {
+     "text": "const T = (f) => { try { return f(); } catch (e) { return S(e); } };\nconst S = (e) => 'throws ' + (e instanceof DOMException ? 'DOMException ' : '') + (e && e.name) + ': ' + String(e && e.message).replace(/blob:[^ ']*/g, 'BLOB').replace(/http:[^ ']*[/]/g, 'URL/');\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nself.log = [];\nonmessage = async (e) => { let r; log = []; try { r = await eval('(async () => {' + e.data + '})()'); } catch (x) { r = S(x); } postMessage(r === undefined ? null : r); };",
+     "content_type": "text/javascript"
+    },
+    "eval.js": {
+     "text": "onerror = (...a) => { postMessage([typeof a[0] === 'string' ? a[0].replace(/http:[^ ']*[/]/g, 'URL/').replace(/blob:[^ ']*/g, 'BLOB').replace(/data:[^ ']*/g, 'DATA') : a[0], a[1].startsWith('data:') ? 'data' : a[1].startsWith('blob:') ? 'blob' : a[1].split('/').pop(), a[2], a[3], String(a[4] && a[4].name)]); };\nonmessage = (e) => {\n  importScripts(e.data[0]);\n  if (e.data[1] === 'fails') setTimeout(() => fails());\n  if (e.data[1] === 'timer') timer();\n};",
+     "content_type": "text/javascript"
+    },
+    "throws.js": {
+     "text": "self.log && log.push('in');\n  self.thrown = new RangeError('thrown'); throw self.thrown;",
+     "content_type": "text/javascript"
+    },
+    "later.js": {
+     "text": "\nfunction fails() { throw new RangeError('later'); }\nfunction timer() { setTimeout(() => {\n  throw new RangeError('from a timer'); }); }",
+     "content_type": "text/javascript"
+    },
+    "c.js": {
+     "text": "",
+     "content_type": "text/javascript"
+    },
+    "to-throws": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "throws.js"
+     }
+    },
+    "to-later": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "later.js"
+     }
+    },
+    "to-other-throws": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/throws.js"
+     }
+    },
+    "to-other-later": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/later.js"
+     }
+    },
+    "back-later": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "$ORIGIN/$FOLDER/later.js"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\n// The name of a script after a redirect, its errors after a redirect to another origin, and the credentials of each request.\ndocument.cookie = 'probe=1; path=/';\nconst other = OTHER + location.pathname.replace(/[^/]*$/, ''), out = {};\nfor (const url of ['to-throws', 'to-other-throws', 'to-later', 'to-other-later', other + 'back-later', other + 'to-other-later']) {\n  const w = new Worker('eval.js'), msgs = [];\n  const error = once(w, 'error');\n  w.onmessage = (e) => msgs.push(e.data);\n  w.postMessage([url, 'fails']);\n  const e = await error;\n  out[file(url) + (url === file(url) ? '' : ' other')] = [msgs, e.timeout || [e.message && e.message.replace(/http:[^ ']*[/]/g, 'URL/'), file(e.filename), e.lineno, e.colno]];\n  w.terminate();\n}\nconst w = new Worker('echo.js');\nawait run(w, `importScripts('c.js?own', '${other}c.js?other'); await fetch('c.js?fetch'); await fetch('${other}c.js?fetch-other', {mode: 'no-cors'}); await fetch('c.js?omit', {credentials: 'omit'}); const x = new XMLHttpRequest(); x.open('GET', 'c.js?sync', false); x.send();`);\nw.terminate();\nconst log = await (await fetch('__log')).json();\nout.cookies = log.filter((r) => r.path.includes('c.js') || r.path.includes('echo.js')).map((r) => [r.server, r.origin, String(r.cookie).includes('probe=1')]);\ndocument.cookie = 'probe=1; path=/; max-age=0';\nreturn out;\n})()"
+    }
+   ]
+  }
+ ]
+}

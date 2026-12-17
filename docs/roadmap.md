@@ -11578,9 +11578,13 @@ Steps:
       solves its challenge (235 ms of page time, 40 s of real time) and
       goes to an address that the fixture does not have.
    5. The network in workers: `importScripts`, `fetch`, `XMLHttpRequest`
-      (also synchronous), the request limits that all workers of a page
-      share (`implementer-hard`: the order of the answers in virtual
-      time).
+      (also synchronous), Blob URLs, the request limits that all workers
+      of a page share (`implementer-hard`: the order of the answers in
+      virtual time). Done (2026-12-17): the probe cases match Chromium in
+      real and in virtual time, with listed departures. `just wpt` passes
+      946 tests (437 before), and all classic worker pages of the set
+      `workers` have Chromium's number. 40 runs with random delays of the
+      server give the same log.
    6. Module workers, `import()` in workers, nested workers
       (`implementer`). Step 3.5 was split for its size (2026-12-17).
 4. `isSecureContext` and `crypto.subtle` (`implementer`). Then
@@ -11784,6 +11788,28 @@ Step 3.4 (workers in virtual time):
   of page time takes 170 s with two workers. `swb compare --js` of that
   fixture needs a short settle time, or an answer for `pass-challenge` in
   the fixture.
+
+Step 3.5 (the network in workers):
+
+- Muted errors (HTML): the `error` event of a worker hides the errors of
+  scripts of other origins, as in Chromium. Two parts are open: a page's
+  classic scripts of other origins are not muted (the event has the
+  message and the place instead of `Script error.`), and the rejections of
+  such scripts fire `unhandledrejection`, in pages and workers, where
+  Chromium fires nothing (case `import-scripts-string-code`). The engine
+  would have to note the script of a rejection.
+- While the page itself waits for the network in virtual time and no
+  worker does, a worker in the middle of a task stops until the answer
+  comes (the rule "tasks go on" holds only for the requests of workers).
+  The place of the page's own answers among those of the workers depends
+  on the network.
+- The requests of a `data:` worker have the page's origin in Chromium and
+  an opaque one in swb (ADR 0057 section 11).
+- A `fetch()` of a worker that the server never answers keeps the answers
+  of the other workers in virtual time.
+- The hostile set checks the limits in real time, so it needs a quiet
+  machine: cases of 4 to 5 s are `inactive` beside another program with
+  8 or more busy cores.
 
 ## Backlog from M21
 
@@ -14685,10 +14711,11 @@ The maintenance of M19:
   parent into the source, the native throws `HierarchyRequestError` with a generic
   message (the state is consistent; Chromium not measured).
 - Tests (found in feature 12b2):
-  `script_location::at_most_sixty_four_traversals_wait_and_reloads_are_one` fails under
-  load, at the base too (about 25 % at 24 parallel runs, more than 3 requests at
-  line 436). `compare --js` of Ars Technica varies from run to run, at the base too
-  (pixels 0.9901 or 0.9891, one extra element). Cause of both not looked for.
+  `script_location::at_most_sixty_four_traversals_wait_and_reloads_are_one` failed under
+  load (about 25 % at 24 parallel runs, more than 3 requests). Fixed in M22 step 3.5: the
+  test counted requests that the next navigation may cancel before a thread takes them.
+  `compare --js` of Ars Technica varies from run to run, at the base too
+  (pixels 0.9901 or 0.9891, one extra element). Cause not looked for.
 - `web` (found in feature 12b1): `<svg onload>`: swb fires no `load` at an `svg`
   element; `rejectionhandled` never fires; `window.visualViewport` is `null`; a
   `MediaQueryList` made after a style change that has no layout yet gets no first
@@ -14805,7 +14832,8 @@ The maintenance of M19:
   another program used 8 cores; at that load the binary failed in 55 of
   180 runs on the base and in 63 of 180 with the step. At the same load
   `tools/tests/test_wpt.py::test_chromium_runs_the_worker_page`, which
-  runs only Chromium, failed in 3 of 8 runs.
+  runs only Chromium, failed in 3 of 8 runs. (Fixed in step 3.5:
+  its page could report an empty list before the worker's.)
   The full checks of step 3.4 in main ran beside a Chrome of another
   program that used 8 cores, and tests with many scripts took 1.3 to 1.6
   times as long. `range.rs` `probe_cases` failed on the 5 s limit, also
@@ -14820,6 +14848,23 @@ The maintenance of M19:
   `race_game.rs` failed on script limits there and in two more runs
   beside that Chrome (65 retries in the second); on the quiet machine it
   passed without a retry.
+  M22 step 3.5 removed three causes. (1) The browser's limit of 5 s for a
+  task in tests that compare values: the tests of fixtures, of the games
+  and of the collector's stress mode have longer limits
+  (`AgentLimits::for_tests`, `ScriptLimits`, `STRESS_TIME`), and the
+  retries of the game tests are gone. Beside a Chrome with about 12 busy
+  cores, `range.rs` passed 3 of 3 runs (0 of 6 before),
+  `craigslist_posting.rs` 6 of 6 (1 of 6 before), `race_frames.rs` 2 of 2
+  and `race_game.rs` 1 of 1 (0 of 2 before). (2) `script_location.rs`
+  (see "Tests (found in feature 12b2)"): 200 of 200 runs, 44 % failed
+  before. (3) `css_transitions.rs` `transition_probe_rows` read a colour
+  after a wait in real time (it failed once more beside that Chrome); the
+  rows of the animation tests run in virtual time now. A new failure of
+  these tests is a real one until shown otherwise. The hostile case
+  `append-focus-loop-js-on` took 5.03 s (limit 5 s) beside that Chrome,
+  3.2 s without it. The other tests of this item are open: real-time waits, and
+  completions in the order of the network threads. The hostile cases
+  check the limits themselves and need a quiet machine.
   M19 step 2: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
   failed once in the implementer's `just check`; passed alone 1 of 1.
   M17 step 4a: `large-message-to-a-frame-in-a-loop-js-on` inactive once in

@@ -18,6 +18,7 @@ mod input;
 mod media;
 mod page;
 mod referrer;
+mod request_queue;
 mod resources;
 mod scrollers;
 mod selection;

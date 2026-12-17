@@ -74,7 +74,11 @@ impl Site {
 
 impl Fetcher for Site {
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
-        self.requests.lock().unwrap().push(request.clone());
+        // Without the bytes that the request counts for.
+        self.requests.lock().unwrap().push(Request {
+            reservation: None,
+            ..request.clone()
+        });
         let path = request.url.path();
         if path.starts_with("/silent") {
             let mut silent = self.silent.lock().unwrap();

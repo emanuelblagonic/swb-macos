@@ -3,7 +3,7 @@
 //! script in a sorted list ([`SourceText`]), and the text of a script with
 //! its name and line index ([`Source`]).
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
 use swb_js_text::{Str16, String16};
@@ -142,6 +142,10 @@ pub(crate) struct Source {
     /// from the start of the page, as browsers do. The column applies to
     /// the first line only.
     pub(crate) start: (u32, u32),
+    /// The host's number of the classic script that has this text, or that made this code from a
+    /// string (`eval`, `Function`); see `Runtime::set_script_or_module`. The host hides errors by
+    /// it, so scripts with different numbers must not share a `Source`.
+    pub(crate) script: Cell<Option<u32>>,
     lines: OnceCell<swb_js_syntax::LineIndex>,
 }
 
@@ -154,6 +158,7 @@ impl Source {
             origin: None,
             dynamic_function: false,
             start: (0, 0),
+            script: Cell::new(None),
             lines: OnceCell::new(),
         }
     }
@@ -166,6 +171,7 @@ impl Source {
             origin: Some(origin),
             dynamic_function: false,
             start: (0, 0),
+            script: Cell::new(None),
             lines: OnceCell::new(),
         }
     }

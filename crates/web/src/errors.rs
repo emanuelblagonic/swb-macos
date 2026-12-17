@@ -132,15 +132,15 @@ fn report_with(
             let location = site.script.map(|(url, source)| {
                 let (line, column) = Runtime::source_location(source, *offset);
                 let (start_line, start_column) = site.start;
-                SourceLocation {
-                    name: url.to_owned(),
-                    line: line.saturating_add(start_line),
-                    column: if line == 1 {
+                SourceLocation::new(
+                    url.to_owned(),
+                    line.saturating_add(start_line),
+                    if line == 1 {
                         column.saturating_add(start_column)
                     } else {
                         column
                     },
-                }
+                )
             });
             let result = report_exception(rt, site.name, value, &message, location);
             crate::runtime::unpin(rt);
@@ -179,11 +179,7 @@ pub(crate) fn report_parser_constructor(
     site: &Site<'_>,
     error: &ScriptError,
 ) -> VmResult<()> {
-    let origin = SourceLocation {
-        name: crate::scripts::document_url(rt),
-        line: 0,
-        column: 0,
-    };
+    let origin = SourceLocation::new(crate::scripts::document_url(rt), 0, 0);
     if !rt.host_flag() {
         return report_with(rt, site, error, Some(origin));
     }
@@ -201,11 +197,7 @@ pub(crate) fn report_parser_constructor(
 /// canceled it.
 pub(crate) fn report_resize_loop_error(rt: &mut Runtime) -> VmResult<()> {
     let message = "ResizeObserver loop completed with undelivered notifications.";
-    let location = SourceLocation {
-        name: crate::scripts::document_url(rt),
-        line: 0,
-        column: 0,
-    };
+    let location = SourceLocation::new(crate::scripts::document_url(rt), 0, 0);
     report_exception(
         rt,
         "a resize observer",
@@ -301,6 +293,11 @@ fn report_exception_with(
     location: Option<SourceLocation>,
 ) -> VmResult<()> {
     let state = state_mut(rt)?;
+    let imported = state
+        .worker
+        .as_ref()
+        .and_then(|worker| worker.import_errors.place_of(value));
+    let location = imported.or(location);
     let mut not_handled = true;
     // A worker's owner gets what the worker does not handle.
     let nested = state.doc.error_reporting;
@@ -315,7 +312,7 @@ fn report_exception_with(
         // Chromium runs the microtasks of `error` listeners after the
         // report (measured), not after each listener.
         let checkpoints = std::mem::replace(&mut state.event_loop.listener_checkpoints, false);
-        let fired = fire_error(rt, message, location, value);
+        let fired = fire_error_unless_muted(rt, message, location, value);
         let state = state_mut(rt)?;
         state.doc.error_reporting = false;
         state.event_loop.listener_checkpoints = checkpoints;
@@ -373,6 +370,24 @@ pub(crate) fn report_worker_error(rt: &mut Runtime, error: &WorkerError) -> VmRe
     )
 }
 
+/// [`fire_error`]; in a worker the event has no details if the error is one of a script of
+/// another origin (HTML "muted errors"), or of code that such a script made from a string. A
+/// page's scripts of other origins are not muted yet.
+fn fire_error_unless_muted(
+    rt: &mut Runtime,
+    message: &str,
+    location: Option<SourceLocation>,
+    error: Value,
+) -> VmResult<bool> {
+    if let Some(script) = location.as_ref().and_then(|place| place.script)
+        && crate::worker_global::is_worker(rt)
+        && crate::scripts::module_map::is_muted(rt, script)?
+    {
+        return fire_error(rt, "Script error.", None, Value::Null);
+    }
+    fire_error(rt, message, location, error)
+}
+
 /// Fires the `error` event at the window; false if a listener canceled it.
 fn fire_error(
     rt: &mut Runtime,
@@ -380,11 +395,7 @@ fn fire_error(
     location: Option<SourceLocation>,
     error: Value,
 ) -> VmResult<bool> {
-    let location = location.unwrap_or(SourceLocation {
-        name: String::new(),
-        line: 0,
-        column: 0,
-    });
+    let location = location.unwrap_or(SourceLocation::new(String::new(), 0, 0));
     let extra = Extra::Error {
         message: message.to_owned(),
         filename: location.name,

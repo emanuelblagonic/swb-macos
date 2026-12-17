@@ -1,9 +1,10 @@
 """Dedicated workers with their threads (ADR 0057 sections 8 to 10 and 12): the limits of the
 threads, the queue, the heaps, the messages and the timers of all workers of a page together.
-The first cases run in real time (M22 step 3.3), those at the end in virtual time (step 3.4).
+The first cases run in real time (M22 step 3.3), then those of the network in workers (step
+3.5), and those at the end in virtual time (step 3.4).
 The page goes on in each case: it counts its own timers while the workers run, and swb ends at
-the end of the case without waiting for a thread. The cases of nested workers, `importScripts`
-and synchronous requests come with step 3.5."""
+the end of the case without waiting for a thread. The cases of nested workers come with step
+3.6."""
 
 from swbtools.hostile_cases.core import Page, case, doc
 
@@ -222,6 +223,123 @@ def workers_that_resist_terminate() -> Page:
     )
 
 
+# The network in workers. The server `mixed` never answers `/never...`.
+
+SERVER = "http://127.0.0.1:__PORT__/"
+SYNC = (
+    "const sync = (url) => { const x = new XMLHttpRequest(); x.open('GET', url, false); x.send();"
+    " return x.responseText.length; };"
+)
+
+
+@case(
+    "A frame whose 40 workers wait in `importScripts()` and in synchronous requests for a server "
+    "that never answers goes away: the threads end at once, the places at the network are free "
+    "again, and new workers get their answers. Then 40 more wait while the process ends",
+    time_limit_s=15,
+    swb_args=real_run(3500),
+    server="mixed",
+    expect_log="workers done alive 20",
+)
+def workers_blocked_when_the_page_goes() -> Page:
+    blocked = (
+        "const block = (n) => { for (let i = 0; i < n; i++)"
+        f" mk(i % 2 ? `importScripts('{SERVER}never' + ${{i}})`"
+        f" : `{SYNC} sync('{SERVER}never' + ${{i}})`); }};"
+    )
+    frame = f"<script>{SETUP}{blocked}block(40);</script>".replace('"', "&quot;")
+    return Page(
+        doc(
+            f'<iframe id=f srcdoc="{frame}"></iframe><script>{SETUP}{blocked}'
+            "let up = 0; setTimeout(() => { document.getElementById('f').remove();"
+            " for (let i = 0; i < 20; i++)"
+            f" mk(`importScripts('{SERVER}a'); fetch('{SERVER}b').then(() => postMessage(1))`)"
+            ".onmessage = () => up++; }, 1000);"
+            "report(2500, () => { block(40); return up; });</script>"
+        )
+    )
+
+
+@case(
+    "128 workers, the limit, in synchronous requests to a server that never answers: at most 4 "
+    "of the 8 places for such requests are theirs, so the page's own 50 `fetch()` calls get their "
+    "answers (ADR 0057 section 5)",
+    time_limit_s=15,
+    swb_args=real_run(3000),
+    server="mixed",
+    expect_log="workers done alive 50",
+)
+def workers_128_synchronous_requests() -> Page:
+    return page(
+        "for (let i = 0; i < 128; i++)"
+        f" mk(`{SYNC} for (;;) {{ try {{ sync('{SERVER}never' + ${{i}}); }} catch {{}} }}`);"
+        "let ok = 0; setTimeout(() => { for (let i = 0; i < 50; i++)"
+        f" fetch('{SERVER}x' + i).then(() => ok++); }}, 1000);"
+        "report(2500, () => ok);"
+    )
+
+
+@case(
+    "One worker with 100,000 `fetch()` calls: 16,384 wait and the others fail with one warning. 20 "
+    "workers that come later get their scripts and their answers before it, because the workers "
+    "take turns for the places",
+    time_limit_s=20,
+    swb_args=real_run(4000),
+    server="mixed",
+    expect_log=("too many fetch() requests wait", "workers done alive 20"),
+)
+def workers_one_with_100000_fetches() -> Page:
+    return page(
+        f"mk(`for (let i = 0; i < 100000; i++) fetch('{SERVER}m' + i).catch(() => {{}});`);"
+        "let up = 0; setTimeout(() => { for (let i = 0; i < 20; i++)"
+        f" mk(`importScripts('{SERVER}a'); fetch('{SERVER}b').then(() => postMessage(1))`)"
+        ".onmessage = () => up++; }, 1000);"
+        "report(3000, () => up);"
+    )
+
+
+@case(
+    "8 workers whose script imports itself without end, with and without a `catch` at each level: "
+    "the recursion ends with a `RangeError`, as any other",
+    time_limit_s=20,
+    swb_args=real_run(3000),
+    expect_log="workers done alive 8",
+)
+def workers_import_themselves() -> Page:
+    return page(
+        "let up = 0; for (let i = 0; i < 8; i++)"
+        " mk(`let n = 0; const u = URL.createObjectURL(new Blob(["
+        "${i % 2 ? \"'n++; importScripts(u)'\""
+        " : \"'n++; try { importScripts(u) } catch { n++ }'\"}]));"
+        " try { importScripts(u); } catch {} postMessage(n);`)"
+        ".onmessage = (e) => up += e.data > 10;"
+        "report(2500, () => up);"
+    )
+
+
+@case(
+    "Answers of 300 MiB for 9 workers at the same time, in `fetch()`, `importScripts()` and "
+    "synchronous requests: each fails at the budget of 256 MiB for all workers of the page, or at "
+    "the share of the heaps, and the workers go on",
+    time_limit_s=40,
+    rss_limit_mib=2048,
+    swb_args=real_run(12000),
+    server="mixed",
+    expect_log=("bytes", "workers done alive 9"),
+)
+def workers_huge_answers() -> Page:
+    return page(
+        "let up = 0; const calls = ["
+        f"`fetch('{SERVER}huge').then((r) => r.text())`,"
+        f"`Promise.resolve().then(() => importScripts('{SERVER}huge'))`,"
+        f"`Promise.resolve().then(() => sync('{SERVER}huge'))`];"
+        "for (let i = 0; i < 9; i++)"
+        f" mk(`{SYNC} ${{calls[i % 3]}}.catch(() => postMessage(sync('{SERVER}a')))`)"
+        ".onmessage = () => up++;"
+        "report(11000, () => up);"
+    )
+
+
 # In virtual time the page and its workers take turns (ADR 0057 section 10): the page waits for
 # each worker before it moves its clock. `ticks` counts timers of 10 ms, so `alive` needs more
 # than 200 ms of page time; the cases with endless workers print `late`.
@@ -315,6 +433,26 @@ def workers_virtual_that_resist_terminate() -> Page:
         " mk('const keep = []; for (;;) keep.push(new Array(1000).fill(1.5));')"
         ".onerror = () => full++;"
         "report(350, () => made + ' ' + full);"
+    )
+
+
+@case(
+    "Virtual time: 4 workers with 5,000 `fetch()` calls each and 20 with scripts that import "
+    "another one: the answers of all come together, and the clock does not run away",
+    time_limit_s=40,
+    swb_args=virtual_run(300),
+    server="mixed",
+    expect_log="workers done alive 24",
+)
+def workers_virtual_many_fetches() -> Page:
+    return page(
+        "let up = 0; for (let i = 0; i < 24; i++) mk(i < 4"
+        f" ? `let n = 0; for (let i = 0; i < 5000; i++) fetch('{SERVER}m' + i)"
+        ".finally(() => { if (++n === 5000) postMessage(1); }).catch(() => {});`"
+        f" : `importScripts('{SERVER}a', '{SERVER}b');"
+        f" fetch('{SERVER}c').then(() => postMessage(1));`"
+        ").onmessage = () => up++;"
+        "report(250, () => up);"
     )
 
 

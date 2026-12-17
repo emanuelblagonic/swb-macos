@@ -1,5 +1,7 @@
 //! Workers in virtual time (ADR 0057 section 10): the page and its workers run one at a
-//! time, in the order of their page time, so that a run gives the same result on any machine.
+//! time, in the order of their page time, so that the order does not depend on the threads.
+//! The limits of time (5 s for a task, the deadlines of the waits) stay in real time: a
+//! machine that is so slow that a script reaches one can still change the result.
 //!
 //! Each worker has a clock of its own, which starts at the page time of its constructor and
 //! moves with the steps of its scripts. [`Turns`] has one flat table of all workers of the
@@ -14,7 +16,7 @@
 //!   plus [`SLACK_MS`]. In a task the time gate of the interpreter blocks the thread at a
 //!   time check ([`Turns::check`]), and the next turn goes on from there;
 //! - at its next time check, when it made work for another one: a message, a new worker;
-//! - when it waits for the network ([`Turns::wait_for_network`]);
+//! - when it waits for an answer of the network ([`Turns::wait_for_answer`]);
 //! - when its thread ends, also by a panic ([`Turns::leave`]).
 //!
 //! **Waits.** A worker's thread waits only here, for its turn, and it has given its turn back
@@ -28,8 +30,15 @@
 //! After the end of the page there are no turns: each thread goes on to its end at once.
 //!
 //! **The network.** The answers come when the threads of the loader have them. A worker that
-//! waits for one gets it when the page has nothing more to do at its time, and only when no
-//! other worker waits for an answer ([`Turns::release_answers`]), in the order of the table.
+//! asked ([`Turns::asks`]) gets its answers, also those of `fetch()` calls that it does not
+//! wait for, when the page has nothing more to do at its time, and only when the answers of all
+//! requests of all workers are there ([`Turns::release_answers`]): in the order of the table,
+//! and those of one worker in the order of its requests. So neither the server nor the network
+//! threads decide about the order. Meanwhile the clock does not jump, so no timer comes due.
+//! But the tasks that run go on first, for up to [`TASKS_GO_ON_MS`], and the clock of the page
+//! goes with them ([`Turns::reached`]): a script that calls `fetch()` runs to its end, and the
+//! page gets what it posts. A page that is busy for long does not keep the answers that are
+//! there ([`Turns::release_old_answers`]).
 //!
 //! **Lock.** One lock for the table and all mailboxes, so a message and the time of the work
 //! that it makes come in one step. Nothing is called with it.
@@ -39,6 +48,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use swb_net::{Completion, RequestId};
 use swb_web::TerminationHandle;
 
 use super::control::Mail;
@@ -51,12 +61,21 @@ const SLACK_MS: f64 = 1.0;
 /// worker, in milliseconds of page time.
 const ANSWER_WAITS_MS: f64 = 100.0;
 
-/// A worker that waits for the network.
+/// How long the tasks of workers go on while an answer of the network is missing, from the
+/// first request that has none, in milliseconds of page time. An endless task costs the real
+/// time of this for each wait: 14 ms in a fast loop, 3 s in the slowest code that was measured
+/// (docs/performance.md).
+const TASKS_GO_ON_MS: f64 = 20.0;
+
+/// What gives a worker its next turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Network {
-    Waits,
-    /// The answer is in its mailbox.
-    Answered,
+enum Waits {
+    /// Its own time, and mail.
+    Mail,
+    /// Its own time only: a synchronous call that has its answer, or that sleeps.
+    Time,
+    /// The answer to this request.
+    Answer(RequestId),
 }
 
 /// A worker in the table.
@@ -67,9 +86,17 @@ struct Seat {
     /// The earliest time of the mail that it has not taken.
     mail_due: f64,
     mail: VecDeque<Mail>,
-    network: Option<Network>,
+    waits: Waits,
+    /// The requests whose answers it has not got, with the page time of each.
+    asked: BTreeMap<RequestId, f64>,
+    /// The answers that came and that it has not got: ids of `asked`.
+    answers: BTreeMap<RequestId, Box<Completion>>,
+    /// The answer that it waited for ([`Waits::Answer`]).
+    awaited: Option<Box<Completion>>,
     /// Its page time at the end of its last turn, or the start of this one.
     now: f64,
+    /// Its last turn ended in the middle of a task.
+    in_task: bool,
     /// It has more to do than to wait for a timer or for mail.
     busy: bool,
     /// No script can reach the `Worker` object any more.
@@ -82,9 +109,31 @@ struct Seat {
 impl Seat {
     /// The page time of its next work; infinite without any.
     fn next(&self) -> f64 {
-        match self.network {
-            Some(_) => f64::INFINITY,
-            None => self.own.min(self.mail_due),
+        match self.waits {
+            Waits::Mail => self.own.min(self.mail_due),
+            Waits::Time => self.own,
+            Waits::Answer(_) => f64::INFINITY,
+        }
+    }
+
+    /// True if an answer has not come yet.
+    fn lacks_an_answer(&self) -> bool {
+        self.asked.len() > self.answers.len()
+    }
+
+    /// The worker gets the answer `id`, if it is there, at the page time `now`.
+    fn give_answer(&mut self, id: RequestId, now: f64) {
+        self.asked.remove(&id);
+        let Some(completion) = self.answers.remove(&id) else {
+            return;
+        };
+        if self.waits == Waits::Answer(id) {
+            self.waits = Waits::Time;
+            self.awaited = Some(completion);
+        } else {
+            self.mail.push_back(Mail::Response(completion));
+            self.mail_due = self.mail_due.min(now.max(self.now));
+            self.busy = true;
         }
     }
 }
@@ -173,8 +222,12 @@ impl Turns {
             own: f64::INFINITY,
             mail_due: f64::INFINITY,
             mail: VecDeque::new(),
-            network: None,
+            waits: Waits::Mail,
+            asked: BTreeMap::new(),
+            answers: BTreeMap::new(),
+            awaited: None,
             now,
+            in_task: false,
             busy: true,
             released: false,
             stop,
@@ -199,15 +252,13 @@ impl Turns {
     }
 
     /// The worker has ended, or never starts. Its turn goes on until [`Turns::leave`].
-    /// Returns the mail that it did not take.
-    pub(super) fn remove(&self, number: u64) -> VecDeque<Mail> {
+    /// Returns what it did not take, whose drop can be long.
+    pub(super) fn remove(&self, number: u64) -> Option<impl Sized + use<>> {
         let mut table = self.table();
-        let Some(seat) = table.seats.remove(&number) else {
-            return VecDeque::new();
-        };
+        let seat = table.seats.remove(&number)?;
         table.last_end = seat.now;
         self.count.fetch_sub(1, Ordering::Relaxed);
-        seat.mail
+        Some((seat.mail, seat.answers, seat.awaited))
     }
 
     /// The thread of the worker is done, and its place is free or taken: the last thing
@@ -253,6 +304,7 @@ impl Turns {
         if let Some(seat) = table.seats.get_mut(&number) {
             seat.now = now;
             seat.own = now;
+            seat.in_task = true;
             seat.busy = true;
         }
         self.wait_for_turn(table, number, true);
@@ -260,8 +312,9 @@ impl Turns {
 
     /// The worker has nothing to do before the time `own` and what its mail asks for. Waits
     /// for that; also for the stop flag, and for a change of [`Turns::released`] (from
-    /// `released`). Returns the page time then.
-    pub(super) fn wait(&self, number: u64, now: f64, own: f64, released: bool) -> f64 {
+    /// `released`). With `busy` it is not idle: it waits for something that will come. Returns
+    /// the page time then.
+    pub(super) fn wait(&self, number: u64, now: f64, own: f64, released: bool, busy: bool) -> f64 {
         let mut table = self.table();
         let running = table.running == Some(number);
         let Some(seat) = table.seats.get_mut(&number) else {
@@ -269,8 +322,9 @@ impl Turns {
         };
         let told = seat.stop.is_final() || seat.released != released;
         seat.now = now;
+        seat.in_task = false;
         seat.own = if told { now } else { own.max(now) };
-        seat.busy = told || !seat.mail.is_empty();
+        seat.busy = told || busy || !seat.mail.is_empty();
         let next = seat.next();
         if running && next < self.end() {
             // The turn goes on.
@@ -281,21 +335,35 @@ impl Turns {
         self.wait_for_turn(table, number, false)
     }
 
-    /// The worker waits for an answer of the network, or for the stop flag.
-    pub(super) fn wait_for_network(&self, number: u64, now: f64) {
+    /// A synchronous call waits until the page time `until`, or for the stop flag; the mail
+    /// stays.
+    pub(super) fn sleep(&self, number: u64, now: f64, until: f64) {
+        self.wait_in_call(number, now, until, Waits::Time);
+        if let Some(seat) = self.table().seats.get_mut(&number) {
+            seat.waits = Waits::Mail;
+        }
+    }
+
+    /// A synchronous call waits for the answer of the request for which [`Turns::asks`] had
+    /// `waits`, or for the stop flag; the mail stays.
+    pub(super) fn wait_for_answer(&self, number: u64, now: f64) -> Option<Box<Completion>> {
+        let waits = self.table().seats.get(&number).map(|seat| seat.waits)?;
+        self.wait_in_call(number, now, now, waits);
+        let mut table = self.table();
+        let seat = table.seats.get_mut(&number)?;
+        seat.waits = Waits::Mail;
+        seat.awaited.take()
+    }
+
+    fn wait_in_call(&self, number: u64, now: f64, until: f64, waits: Waits) {
         let mut table = self.table();
         if let Some(seat) = table.seats.get_mut(&number) {
-            let answered = seat.mail.iter().any(|m| matches!(m, Mail::Response(_)));
+            let told = seat.stop.is_final();
             seat.now = now;
-            seat.own = now;
-            seat.busy = true;
-            if !seat.stop.is_final() {
-                seat.network = Some(if answered {
-                    Network::Answered
-                } else {
-                    Network::Waits
-                });
-            }
+            seat.in_task = false;
+            seat.own = if told { now } else { until };
+            seat.waits = if told { Waits::Time } else { waits };
+            seat.busy = until.is_finite();
         }
         self.wait_for_turn(table, number, false);
     }
@@ -355,41 +423,82 @@ impl Turns {
 
     // ----- What others tell a worker, on any thread -----
 
-    /// Puts `mail` into the mailbox of the worker, and its work into the table. A mail comes
-    /// back if the worker has ended. True if the page must wake up: it can wait for the
-    /// answers of the network.
-    pub(super) fn push(&self, number: u64, mail: Mail) -> (Option<Mail>, bool) {
+    /// Puts `mail` into the mailbox of the worker, and its work into the table. The mail comes
+    /// back if the worker has ended.
+    pub(super) fn push(&self, number: u64, mail: Mail) -> Option<Mail> {
         let mut table = self.table();
         let Some(seat) = table.seats.get_mut(&number) else {
-            return (Some(mail), false);
+            return Some(mail);
         };
         let due = match &mail {
-            Mail::Port(mail) => Some(mail.due()),
-            Mail::Response(_) => None,
+            Mail::Port(mail) => mail.due(),
+            Mail::Response(_) => seat.now,
         };
         seat.mail.push_back(mail);
-        let Some(due) = due else {
-            if seat.network == Some(Network::Waits) {
-                seat.network = Some(Network::Answered);
-            }
-            return (None, !waits_for_an_answer(&table));
-        };
         seat.mail_due = seat.mail_due.min(due.max(seat.now));
         seat.busy = true;
         self.end_turn_of_another(&table, number);
-        (None, false)
+        None
+    }
+
+    /// The worker asks the network at its page time `now`. `waits`: it calls
+    /// [`Turns::wait_for_answer`] next.
+    pub(super) fn asks(&self, number: u64, id: RequestId, now: f64, waits: bool) {
+        if let Some(seat) = self.table().seats.get_mut(&number)
+            && !seat.stop.is_final()
+        {
+            seat.asked.insert(id, now);
+            if waits {
+                seat.waits = Waits::Answer(id);
+            }
+        }
+    }
+
+    /// The worker does not wait for the answer of `id` any more. Returns the answer if it is
+    /// there.
+    pub(super) fn forgets(&self, number: u64, id: RequestId) -> Option<Box<Completion>> {
+        let mut table = self.table();
+        let seat = table.seats.get_mut(&number)?;
+        seat.asked.remove(&id);
+        if seat.waits == Waits::Answer(id) {
+            seat.waits = Waits::Mail;
+        }
+        seat.answers.remove(&id)
+    }
+
+    /// The network has an answer for the worker, which gets it with [`Turns::release_answers`].
+    /// It comes back if the worker does not wait for it. True if the page must wake up: it can
+    /// wait for this answer.
+    pub(super) fn answer(
+        &self,
+        number: u64,
+        completion: Box<Completion>,
+    ) -> (Option<Box<Completion>>, bool) {
+        let mut table = self.table();
+        let seat = table.seats.get_mut(&number);
+        let Some(seat) = seat.filter(|seat| seat.asked.contains_key(&completion.id)) else {
+            return (Some(completion), false);
+        };
+        seat.answers.insert(completion.id, completion);
+        (None, !lacks_an_answer(&table))
     }
 
     /// The worker was told to end: that is its next work.
     pub(super) fn terminate(&self, number: u64) {
+        let mut answers = BTreeMap::new();
         let mut table = self.table();
         if let Some(seat) = table.seats.get_mut(&number) {
-            seat.network = None;
+            // It waits for nothing more.
+            seat.asked.clear();
+            std::mem::swap(&mut answers, &mut seat.answers);
+            seat.waits = Waits::Time;
             seat.own = seat.now;
             seat.busy = true;
             seat.ready.notify_all();
         }
         self.end_turn_of_another(&table, number);
+        // The answers go without the lock.
+        drop(table);
     }
 
     /// No script can reach the `Worker` object any more: the worker looks whether it can end.
@@ -475,25 +584,40 @@ impl Turns {
         }
     }
 
-    /// The page has nothing more to do at its time: the workers get their answers of the
-    /// network, if none waits for one. Returns true if one got its answer.
-    pub(super) fn release_answers(&self) -> bool {
+    /// The page has nothing more to do at its time `now`: the workers get their answers of the
+    /// network, if all are there. Returns true if a worker got one.
+    pub(super) fn release_answers(&self, now: f64) -> bool {
         let mut table = self.table();
-        !waits_for_an_answer(&table) && answer(&mut table, f64::INFINITY)
+        !lacks_an_answer(&table) && give_answers(&mut table, now, f64::INFINITY)
     }
 
-    /// The page is at `now` and has more to do: the answers of the network that waited for
-    /// [`ANSWER_WAITS_MS`] come now.
+    /// While an answer of the network is missing: how far the workers got in what they do, if
+    /// that is after the page time `now`. The page goes there and gives turns again, until no
+    /// task runs or [`TASKS_GO_ON_MS`] are over. It does not depend on the answers that are
+    /// there.
+    pub(super) fn reached(&self, now: f64) -> Option<f64> {
+        let table = self.table();
+        let seats = table.seats.values();
+        let asked = seats.clone().flat_map(|seat| seat.asked.values().copied());
+        let first_asked = asked.reduce(f64::min)?;
+        let reached = seats.clone().map(|seat| seat.now).reduce(f64::max)?;
+        let goes_on =
+            reached <= first_asked + TASKS_GO_ON_MS || !seats.clone().any(|seat| seat.in_task);
+        (reached > now && goes_on).then_some(reached)
+    }
+
+    /// The page is at `now` and has more to do: the answers of the network to requests from
+    /// before the last [`ANSWER_WAITS_MS`] come now.
     pub(super) fn release_old_answers(&self, now: f64) {
-        answer(&mut self.table(), now - ANSWER_WAITS_MS);
+        give_answers(&mut self.table(), now, now - ANSWER_WAITS_MS);
     }
 
-    /// True if a worker waits for the network, or for the moment when it gets its answer.
+    /// True if a worker has not got an answer of the network.
     pub(super) fn network_pending(&self) -> bool {
         self.table()
             .seats
             .values()
-            .any(|seat| seat.network.is_some())
+            .any(|seat| !seat.asked.is_empty())
     }
 
     /// The page time of the next work of all workers.
@@ -508,24 +632,27 @@ impl Turns {
         self.table()
             .seats
             .values()
-            .any(|seat| seat.busy || seat.network.is_some() || seat.next() <= now)
+            .any(|seat| seat.busy || !seat.asked.is_empty() || seat.next() <= now)
     }
 }
 
-fn waits_for_an_answer(table: &Table) -> bool {
-    table
-        .seats
-        .values()
-        .any(|seat| seat.network == Some(Network::Waits))
+fn lacks_an_answer(table: &Table) -> bool {
+    table.seats.values().any(Seat::lacks_an_answer)
 }
 
-/// The answers that came go to the workers that asked before `asked_before`.
-fn answer(table: &mut Table, asked_before: f64) -> bool {
+/// The workers get the answers to the requests from before `asked_before`, at the page time
+/// `now`.
+fn give_answers(table: &mut Table, now: f64, asked_before: f64) -> bool {
     let mut any = false;
     for seat in table.seats.values_mut() {
-        if seat.network == Some(Network::Answered) && seat.now < asked_before {
-            seat.network = None;
-            any = true;
+        if seat.answers.is_empty() {
+            continue;
+        }
+        let due = |id: &&RequestId| seat.asked.get(*id).is_some_and(|&at| at < asked_before);
+        let ids: Vec<RequestId> = seat.answers.keys().filter(due).copied().collect();
+        any |= !ids.is_empty();
+        for id in ids {
+            seat.give_answer(id, now);
         }
     }
     any
@@ -690,55 +817,104 @@ mod tests {
         turns.remove(2);
     }
 
-    /// The answers of the network come when no worker waits for one, and a page that is busy
-    /// for long does not keep them.
+    fn answer_of(id: RequestId) -> Box<Completion> {
+        Box::new(Completion {
+            id,
+            client: 0,
+            result: Err(swb_net::NetError::Aborted),
+            kind: swb_net::ResponseKind::Basic,
+            reservation: None,
+            late: None,
+        })
+    }
+
+    /// The network has the answer `id` for the worker. True if the page must wake up.
+    fn arrives(turns: &Turns, number: u64, id: RequestId) -> bool {
+        let (refused, wake) = turns.answer(number, answer_of(id));
+        assert!(refused.is_none());
+        wake
+    }
+
+    /// The answers of the network come when all are there, and a page that is busy for long
+    /// does not keep them. A worker that waits for one gets it and not its other mail.
     #[test]
     fn answers_come_together_in_the_order_of_the_table() {
         let turns = turns(&[(1, 0.0), (2, 0.0)]);
-        let answer = || {
-            let completion = swb_net::Completion {
-                id: 1,
-                client: 0,
-                result: Err(swb_net::NetError::Aborted),
-                kind: swb_net::ResponseKind::Basic,
-                reservation: None,
-                late: None,
-            };
-            Mail::Response(Box::new(completion))
-        };
         let order = Mutex::new(Vec::new());
         with_threads(
             &turns,
             &[1, 2],
             |number, now| {
-                for _ in 0..2 {
-                    turns.wait_for_network(number, now);
-                    assert_eq!(turns.take(number).len(), 1);
-                    order.lock().unwrap().push(number);
+                for round in 0..2 {
+                    let id = 10 * round + number;
+                    turns.asks(number, id, now, true);
+                    let answer = turns.wait_for_answer(number, now).unwrap();
+                    assert_eq!(answer.id, id);
+                    assert!(turns.take(number).is_empty());
+                    order.lock().unwrap().push(id);
                 }
             },
             || {
                 assert_eq!(advance(&turns, 1.0, false), Advance::Clear(true));
                 assert!(turns.network_pending() && turns.next_time().is_none());
-                assert!(!turns.push(2, answer()).1);
-                assert!(!turns.release_answers(), "the first one waits");
-                assert!(turns.push(1, answer()).1);
-                assert!(turns.release_answers());
+                assert!(!arrives(&turns, 2, 2));
+                assert!(!turns.release_answers(0.0), "the first one waits");
+                assert!(arrives(&turns, 1, 1));
+                assert!(turns.release_answers(0.0));
                 assert_eq!(advance(&turns, 1.0, false), Advance::Clear(true));
                 assert_eq!(*order.lock().unwrap(), [1, 2]);
                 // A busy page: only the old answers, without the others.
-                turns.push(2, answer());
+                arrives(&turns, 2, 12);
                 turns.release_old_answers(ANSWER_WAITS_MS);
                 assert_eq!(turns.next_time(), None);
                 turns.release_old_answers(ANSWER_WAITS_MS + 1.0);
                 assert_eq!(turns.next_time(), Some(0.0));
                 assert_eq!(advance(&turns, 1.0, false), Advance::Clear(true));
-                assert!(turns.network_pending() && !turns.release_answers());
-                turns.push(1, answer());
-                assert!(turns.release_answers());
+                assert!(turns.network_pending() && !turns.release_answers(0.0));
+                arrives(&turns, 1, 11);
+                assert!(turns.release_answers(0.0));
                 assert_eq!(advance(&turns, 1.0, false), Advance::Clear(true));
             },
         );
-        assert_eq!(*order.lock().unwrap(), [1, 2, 2, 1]);
+        assert_eq!(*order.lock().unwrap(), [1, 2, 12, 11]);
+    }
+
+    /// The answers to calls that the worker does not wait for are mail in the order of the
+    /// calls; one that the worker waits for comes before; one that it forgot does not come.
+    #[test]
+    fn the_answers_of_one_worker_come_in_the_order_of_its_requests() {
+        let turns = turns(&[(1, 5.0)]);
+        let mail = Mutex::new(Vec::new());
+        with_threads(
+            &turns,
+            &[1],
+            |number, now| {
+                for id in [1, 2, 3, 4] {
+                    turns.asks(number, id, now, id == 4);
+                }
+                assert!(turns.forgets(number, 2).is_none());
+                assert_eq!(turns.wait_for_answer(number, now).unwrap().id, 4);
+                // The others are there, and have not ended the wait.
+                let end = turns.wait(number, now, f64::INFINITY, false, true);
+                mail.lock().unwrap().push(end);
+                for mail_of in turns.take(number) {
+                    if let Mail::Response(completion) = mail_of {
+                        mail.lock().unwrap().push(completion.id as f64);
+                    }
+                }
+            },
+            || {
+                assert_eq!(advance(&turns, 6.0, false), Advance::Clear(true));
+                let (refused, wake) = turns.answer(1, answer_of(2));
+                assert!(refused.is_some() && !wake);
+                assert!(!arrives(&turns, 1, 4) && !arrives(&turns, 1, 3));
+                assert!(!turns.release_answers(7.0));
+                assert!(arrives(&turns, 1, 1));
+                assert!(turns.release_answers(7.0));
+                assert!(!turns.network_pending() && turns.are_busy(0.0));
+                assert_eq!(advance(&turns, 8.0, false), Advance::Clear(true));
+            },
+        );
+        assert_eq!(*mail.lock().unwrap(), [7.0, 1.0, 3.0]);
     }
 }

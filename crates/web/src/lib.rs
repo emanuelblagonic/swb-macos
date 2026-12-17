@@ -136,6 +136,7 @@ mod html;
 mod idle_callbacks;
 mod image_data;
 mod image_events;
+mod import_scripts;
 mod intersection_observer;
 mod location;
 mod matrix;
@@ -177,6 +178,7 @@ mod xhr;
 
 pub use clock::{ClockMode, ClockSeed, PageClock};
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
+pub use fetch::WaitedFetch;
 pub use file_api::BlobUrlStore;
 pub use host::{
     AnimationCommand, AnimationInfo, ControlSnapshot, ControlValidity, ControlWrite, CueCause,
@@ -190,6 +192,7 @@ pub use host::{
     SourceCommand, SourceInfo, SourceState, SvgTimelineCommand, Viewport,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
+pub use import_scripts::{ImportedScript, ScriptImport};
 pub use message_port::{PortMail, PortMailbox, WorkerPort};
 pub use messaging::{Mail, MailTarget};
 pub use runtime::{

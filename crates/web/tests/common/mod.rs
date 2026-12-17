@@ -233,6 +233,12 @@ pub(crate) fn load_in(html: &str, stress: bool, mode: ClockMode) -> ScriptRuntim
     load_with(TestDocument::parsing(html), stress, mode)
 }
 
+/// How long a script may run in the GC stress mode, in real time (the browser's limits are 5 s for
+/// a task and 30 s for all long tasks). The collector runs at every allocation there: a case that
+/// takes 0.1 s without it can take seconds, and on a busy machine it passes the browser's limit. A
+/// test of the limits sets its own after the load.
+const STRESS_TIME: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// [`load_in`] with a document of the caller's.
 pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> ScriptRuntime {
     let config = RuntimeConfig {
@@ -245,6 +251,10 @@ pub(crate) fn load_with(doc: TestDocument, stress: bool, mode: ClockMode) -> Scr
     };
     let clock = PageClock::new(mode, None);
     let mut rt = ScriptRuntime::with_config(config, clock).expect("a runtime");
+    if stress {
+        rt.set_time_limit(STRESS_TIME);
+        rt.set_script_budget(STRESS_TIME);
+    }
     rt.lend(Box::new(doc));
     rt.start_document();
     // Nothing delays the load event of the test document.

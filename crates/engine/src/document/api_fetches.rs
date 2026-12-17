@@ -3,24 +3,19 @@
 //!
 //! A call comes from the script runtime
 //! ([`swb_web::EngineHost::start_api_fetch`]) with a request that has no
-//! initiator yet; the document gives it its origin and a [`Reservation`]
-//! of the document's [`ByteBudget`], and the loader runs it (CORS,
-//! credentials and redirects are in `net`).
+//! initiator yet; the document gives it its origin and puts it into its
+//! [`RequestQueue`], and the loader runs it (CORS, credentials and redirects
+//! are in `net`). The calls of workers have a queue of their own
+//! (`workers/network.rs`).
 //!
-//! - **Memory.** The request (URL, headers, body) and the response body
-//!   that is read but not yet in the script heap count against one budget
-//!   of [`API_BUDGET`] bytes (ADR 0028 section 16). A request that does not
-//!   fit fails at once; a response that grows past it fails while it is
-//!   read. The bytes return when the response reaches the heap or is
-//!   dropped (abort, navigation, stop).
-//! - **Concurrency.** The requests run on their own pool of workers
+//! - **Limits.** The document has a [`RequestQueue`] with the limits
+//!   [`DOCUMENT_LIMITS`]: at most 8 run at once and at most 6 to one host
+//!   (Chromium: six connections per host), 16,384 wait, and they hold at
+//!   most 256 MiB. The requests run on their own pool of workers
 //!   ([`swb_net::Loader::start_api`]), so the page's loads never wait for
-//!   them. At most [`MAX_API_FETCHES`] run at once and at most
-//!   [`MAX_API_PER_HOST`] to one host (Chromium: six connections per host),
-//!   so a server that never answers does not take all places. The others
-//!   wait in a FIFO queue of at most [`MAX_QUEUED_API_FETCHES`] requests;
-//!   the first [`QUEUE_SCAN`] of them are looked at for a request to a host
-//!   with a free place.
+//!   them. A request that does not fit fails at once; a response that grows
+//!   past the budget fails while it is read. The bytes return when the
+//!   response reaches the heap or is dropped (abort, navigation, stop).
 //! - **Abort.** A cancelled call that waits is dropped from the queue. One
 //!   that runs cannot be interrupted in its blocking read; the loader puts
 //!   another thread in its place, the call gives up its place for the next
@@ -32,33 +27,16 @@
 //! them to the script runtime as tasks. These requests do not delay the
 //! `load` event: they are not in [`crate::resources::Requests`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use swb_net::{
-    API_WORKERS, ByteBudget, NetError, Request, RequestId, Reservation, Response, ResponseKind,
-};
+use swb_net::{NetError, Request, RequestId, Reservation, Response, ResponseKind};
 
 use super::DocumentState;
+use crate::request_queue::{DOCUMENT_LIMITS, Next, RequestQueue, shown};
 
-/// The most `fetch()` requests of a document that run at once (the size
-/// of the loader's pool for them).
-pub(crate) const MAX_API_FETCHES: usize = API_WORKERS;
-
-/// The most requests to one host that run at once.
-pub(crate) const MAX_API_PER_HOST: usize = 6;
-
-/// The most requests of a document that wait for a place.
-pub(crate) const MAX_QUEUED_API_FETCHES: usize = 16_384;
-
-/// The bytes outside the script heap that the requests and the responses
-/// of a document's `fetch()` calls may hold (queued, running, and read but
-/// not delivered).
-pub(crate) const API_BUDGET: usize = 256 << 20;
-
-/// How many of the waiting requests are looked at for one with a free
-/// place at its host.
-const QUEUE_SCAN: usize = 256;
+/// The one client of a document's queue.
+const CLIENT: u64 = 0;
 
 /// The result of a call: the id, the response or the error, the type of
 /// the response, and the memory that the response holds until it is in the
@@ -80,26 +58,15 @@ struct Running {
     has_place: bool,
 }
 
-/// A request that waits.
-#[derive(Debug)]
-struct Queued {
-    request: Request,
-    host: String,
-}
-
 /// The `fetch()` calls of a document.
 #[derive(Debug)]
 pub(crate) struct ApiFetches {
     /// The id of the last call.
     last_id: u64,
-    budget: Arc<ByteBudget>,
+    /// The limits, and the requests that wait, by call.
+    queue: RequestQueue<()>,
     /// The requests in the loader.
     running: HashMap<RequestId, Running>,
-    /// The number of requests with a place, and per host.
-    places: usize,
-    places_by_host: HashMap<String, usize>,
-    /// The requests that wait, in order of their ids.
-    queued: BTreeMap<u64, Queued>,
     /// The results that wait for the script runtime.
     arrived: Vec<ApiResult>,
 }
@@ -108,11 +75,8 @@ impl Default for ApiFetches {
     fn default() -> Self {
         ApiFetches {
             last_id: 0,
-            budget: ByteBudget::new(API_BUDGET),
+            queue: RequestQueue::new(DOCUMENT_LIMITS),
             running: HashMap::new(),
-            places: 0,
-            places_by_host: HashMap::new(),
-            queued: BTreeMap::new(),
             arrived: Vec::new(),
         }
     }
@@ -122,70 +86,26 @@ impl ApiFetches {
     /// True if a call waits for its result (running or queued, not
     /// cancelled).
     pub(crate) fn is_pending(&self) -> bool {
-        !self.queued.is_empty() || self.running.values().any(|r| r.call.is_some())
+        self.queue.waiting() > 0 || self.running.values().any(|r| r.call.is_some())
     }
 
     /// The number of requests with a place (running and not given up).
     #[cfg(test)]
     pub(crate) fn places(&self) -> usize {
-        self.places
+        self.queue.places()
     }
 
     /// The number of requests that wait.
     #[cfg(test)]
     pub(crate) fn queued(&self) -> usize {
-        self.queued.len()
+        self.queue.waiting()
     }
 
     /// The bytes that the calls hold now.
     #[cfg(test)]
     pub(crate) fn used_bytes(&self) -> usize {
-        self.budget.used()
+        self.queue.used_bytes()
     }
-
-    fn host_places(&self, host: &str) -> usize {
-        self.places_by_host.get(host).copied().unwrap_or(0)
-    }
-
-    fn can_run(&self, host: &str) -> bool {
-        self.places < MAX_API_FETCHES && self.host_places(host) < MAX_API_PER_HOST
-    }
-
-    fn take_place(&mut self, host: &str) {
-        self.places += 1;
-        *self.places_by_host.entry(host.to_owned()).or_insert(0) += 1;
-    }
-
-    fn give_up_place(&mut self, host: &str) {
-        self.places = self.places.saturating_sub(1);
-        if let Some(count) = self.places_by_host.get_mut(host) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                self.places_by_host.remove(host);
-            }
-        }
-    }
-}
-
-/// The bytes that a request holds: URL, headers and body.
-fn request_bytes(request: &Request) -> usize {
-    request.url.as_str().len()
-        + request.body.as_ref().map_or(0, Vec::len)
-        + request
-            .headers
-            .iter()
-            .map(|(n, v)| n.len() + v.len() + 32)
-            .sum::<usize>()
-        + 256
-}
-
-/// The host and port of the request, the key of the per-host limit.
-fn host_key(request: &Request) -> String {
-    format!(
-        "{}:{}",
-        request.url.host_str().unwrap_or_default(),
-        request.url.port_or_known_default().unwrap_or_default()
-    )
 }
 
 impl DocumentState {
@@ -203,84 +123,41 @@ impl DocumentState {
         }
         request.initiator = Some(self.origin());
         request.site_for_cookies.clone_from(&self.site_for_cookies);
-        let bytes = request_bytes(&request);
         let fetches = &mut self.api_fetches;
-        let Some(reservation) = Reservation::new(&fetches.budget, bytes) else {
-            log::warn!(
-                "{}: the fetch() requests hold {} of {} bytes, a request of {bytes} bytes does not fit",
-                request.url,
-                fetches.budget.used(),
-                fetches.budget.limit()
-            );
-            return None;
-        };
-        request.reservation = Some(reservation);
-        let host = host_key(&request);
-        if fetches.queued.is_empty() && fetches.can_run(&host) {
-            fetches.last_id += 1;
-            let id = fetches.last_id;
-            self.run_api_fetch(id, request, host);
-            return Some(id);
-        }
-        if fetches.queued.len() >= MAX_QUEUED_API_FETCHES {
-            log::warn!(
-                "{}: too many fetch() requests wait ({} requests)",
-                request.url,
-                fetches.queued.len()
-            );
+        let id = fetches.last_id + 1;
+        let url = shown(&request.url);
+        if let Err(refused) = fetches.queue.insert(CLIENT, id, false, request, ()) {
+            refused.log(&url);
             return None;
         }
-        fetches.last_id += 1;
-        let id = fetches.last_id;
-        fetches.queued.insert(id, Queued { request, host });
-        // A request to a host with a free place may pass the ones before it.
+        fetches.last_id = id;
         self.start_queued_api_fetches();
         Some(id)
     }
 
-    fn run_api_fetch(&mut self, id: u64, request: Request, host: String) {
-        #[cfg(test)]
-        self.load_log.push(format!("fetch {}", request.url));
-        log::debug!("fetch() {} {}", request.method, request.url);
-        let loader_id = self.loader.start_api_for(self.client, request);
-        let fetches = &mut self.api_fetches;
-        fetches.take_place(&host);
-        fetches.running.insert(
-            loader_id,
-            Running {
+    /// Starts waiting requests while places are free.
+    fn start_queued_api_fetches(&mut self) {
+        while let Some(next) = self.api_fetches.queue.next() {
+            let Next {
+                id, host, request, ..
+            } = next;
+            #[cfg(test)]
+            self.load_log.push(format!("fetch {}", request.url));
+            log::debug!("fetch() {} {}", request.method, request.url);
+            let loader_id = self.loader.start_api_for(self.client, request);
+            let running = Running {
                 call: Some(id),
                 host,
                 has_place: true,
-            },
-        );
-    }
-
-    /// Starts waiting requests while places are free.
-    fn start_queued_api_fetches(&mut self) {
-        loop {
-            let fetches = &self.api_fetches;
-            if fetches.places >= MAX_API_FETCHES {
-                return;
-            }
-            let next = fetches
-                .queued
-                .iter()
-                .take(QUEUE_SCAN)
-                .find(|(_, queued)| fetches.can_run(&queued.host))
-                .map(|(id, _)| *id);
-            let Some(id) = next else {
-                return;
             };
-            if let Some(Queued { request, host }) = self.api_fetches.queued.remove(&id) {
-                self.run_api_fetch(id, request, host);
-            }
+            self.api_fetches.running.insert(loader_id, running);
         }
     }
 
     /// Drops the call `id`.
     pub(crate) fn cancel_api_fetch(&mut self, id: u64) {
         let fetches = &mut self.api_fetches;
-        if fetches.queued.remove(&id).is_some() {
+        if fetches.queue.remove(CLIENT, id).is_some() {
             // The request and its reservation are gone.
             return;
         }
@@ -302,7 +179,7 @@ impl DocumentState {
                 had_place.then(|| running.host.clone())
             });
             if let Some(host) = host {
-                fetches.give_up_place(&host);
+                fetches.queue.give_back(&host);
                 self.start_queued_api_fetches();
             }
         }
@@ -338,7 +215,7 @@ impl DocumentState {
             return;
         };
         if running.has_place {
-            fetches.give_up_place(&running.host);
+            fetches.queue.give_back(&running.host);
         }
         if let Some(id) = running.call {
             fetches.arrived.push((id, result, kind, reservation));
@@ -360,10 +237,8 @@ impl DocumentState {
             self.loader.cancel(*loader_id);
         }
         let fetches = &mut self.api_fetches;
-        fetches.queued.clear();
+        fetches.queue.clear();
         fetches.arrived.clear();
-        fetches.places = 0;
-        fetches.places_by_host.clear();
         // Completions of the old requests still arrive; they find no entry.
         fetches.running.clear();
     }

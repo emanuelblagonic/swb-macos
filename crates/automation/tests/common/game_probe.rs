@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use swb_engine::{Page, PageClock, Size, Url};
+use swb_engine::{AgentLimits, Page, PageClock, Size, Url};
 use swb_net::{Fetcher, Headers, NetError, Request, Response};
 
 use super::{console_errors, html_response, repo_root};
@@ -22,8 +22,18 @@ pub(crate) const CASE_PAGE: &str = "file:///case.html";
 /// The largest difference of a number in the `state` of a row (the games round to 3 decimals).
 pub(crate) const NUMBER_TOLERANCE: f64 = 1e-9;
 
-/// How many times a case that reached a limit of the scripts runs again.
-const LIMIT_RETRIES: usize = 3;
+/// How long the load of a case, one answer and the tasks after one step may take in real time.
+const CASE_TIME: Duration = Duration::from_secs(300);
+
+/// The limits of real time for the scripts of a case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScriptLimits {
+    /// [`AgentLimits::for_tests`]: the test compares values, and no limit ends a script that makes
+    /// progress, also on a busy machine.
+    Long,
+    /// The browser's own limits: the test also checks that the game stays within them.
+    Browser,
+}
 
 /// How a row of a case differs from Chromium's answer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,8 +145,14 @@ pub(crate) fn case_files(case: &Value) -> HashMap<String, Vec<u8>> {
 }
 
 /// The page of `site` at `url`, loaded in virtual time with `clock`, in the viewport of
-/// Chromium's answer.
-pub(crate) fn open_site(site: CaseSite, results: &Value, clock: PageClock, url: &str) -> Page {
+/// Chromium's answer, with `limits` for its scripts.
+pub(crate) fn open_site(
+    site: CaseSite,
+    results: &Value,
+    clock: PageClock,
+    url: &str,
+    limits: ScriptLimits,
+) -> Page {
     let viewport = results["viewport"].as_array().unwrap();
     let size = Size::new(
         viewport[0].as_f64().unwrap() as f32,
@@ -152,9 +168,23 @@ pub(crate) fn open_site(site: CaseSite, results: &Value, clock: PageClock, url: 
     page.isolate_media(Duration::ZERO);
     page.set_javascript(true);
     page.set_clock(clock);
+    if limits == ScriptLimits::Long {
+        page.set_agent_limits(AgentLimits::for_tests());
+    }
     page.navigate(Url::parse(url).unwrap());
-    assert!(page.wait_until_loaded(Duration::from_secs(30)));
+    assert!(page.wait_until_loaded(CASE_TIME));
     page
+}
+
+/// Takes the steps of a case through the step runner, with [`CASE_TIME`] for the tasks after each.
+pub(crate) fn take_steps(page: &mut Page, steps: &[Value]) -> Result<(), String> {
+    swb_automation::run_steps_within(page, steps, CASE_TIME)
+}
+
+/// The JSON value of a `js` row of a case, or its error as a string ([`super::answer`], which
+/// waits for a promise for 30 s only).
+pub(crate) fn game_answer(page: &mut Page, expression: &str) -> Value {
+    super::answer_within(page, expression, CASE_TIME)
 }
 
 /// The differences of the game's `state` objects, by path.
@@ -216,37 +246,11 @@ pub(crate) fn add_console_errors(page: &Page, rows: &mut Vec<Row>) {
     }
 }
 
-/// True if a row of the case did not answer because the scripts of the page reached a limit
-/// (a task over its time, a promise that did not settle, the scripts of the document stopped).
-/// Only error answers and console errors count: a wrong value never causes a retry.
-fn reached_a_limit(rows: &Result<Vec<Row>, String>) -> bool {
-    let limit = |note: &str| {
-        note.contains("terminated")
-            || note.contains("did not settle")
-            || note.contains("stopped")
-            || note.contains("time limit")
-    };
-    match rows {
-        // A step that failed on a limit.
-        Err(error) => limit(error),
-        Ok(rows) => rows.iter().any(|row| {
-            row.notes.iter().any(|note| {
-                let error =
-                    row.label == "console errors" || note.starts_with("swb answered \"error:");
-                error && limit(note)
-            })
-        }),
-    }
-}
-
 /// The outcome of a case: its index in the list, its name and its rows.
 pub(crate) type Outcome = (usize, String, Result<Vec<Row>, String>);
 
 /// Runs the cases on `workers` threads (each with a stack of 16 MB) with `run`, in the order of
-/// the list. A case that reached a limit of the scripts runs again, `LIMIT_RETRIES` times at most.
-/// The limits of a script are real time (5 s for a task, 30 s for the long tasks of a document):
-/// on a machine that is busy a case can reach them; a case that needs them alone, without load,
-/// fails as before.
+/// the list.
 pub(crate) fn run_cases<F>(cases: &[(&Value, &Value)], workers: usize, run: F) -> Vec<Outcome>
 where
     F: Fn(&Value, &Value) -> Result<Vec<Row>, String> + Sync,
@@ -265,14 +269,7 @@ where
                         };
                         let started = Instant::now();
                         let name = case["name"].as_str().unwrap().to_owned();
-                        let mut rows = run(case, results);
-                        for again in 1..=LIMIT_RETRIES {
-                            if !reached_a_limit(&rows) {
-                                break;
-                            }
-                            eprintln!("{name}: a script limit was reached; run {again} again");
-                            rows = run(case, results);
-                        }
+                        let rows = run(case, results);
                         eprintln!("{name}: {:.1} s", started.elapsed().as_secs_f64());
                         outcomes.lock().unwrap().push((i, name, rows));
                     }

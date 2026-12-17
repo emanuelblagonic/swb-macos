@@ -18,7 +18,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use swb_engine::{ClockMode, Key, Modifiers, Page, PageClock, Pixmap, Size};
+use swb_engine::{AgentLimits, ClockMode, Key, Modifiers, Page, PageClock, Pixmap, Size};
 use swb_net::{Fetcher, NetError, ReplayFetcher, Request, Response};
 
 mod common;
@@ -56,6 +56,8 @@ fn boot(query: &str, view: Size) -> (Page, Pixmap) {
     let dir = repo_root().join("fixtures/js/super-on-and-off-road");
     let fetcher = Arc::new(Game(ReplayFetcher::load(&dir).expect("a replay store")));
     let mut page = new_page(fetcher, 4, view);
+    // The boot of the game has tasks of 3 to 4 s.
+    page.set_agent_limits(AgentLimits::for_tests());
     page.set_javascript(true);
     page.set_clock(PageClock::new(ClockMode::Virtual, Some(CLOCK_NOW_MS)));
     page.set_paints_frames(true);

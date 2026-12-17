@@ -45,7 +45,7 @@ pub const MAX_AGENTS: usize = 32;
 /// The most origins whose failed runtime the page remembers.
 const MAX_GONE: usize = 64;
 
-/// The limits of the runtimes of a page (ADR 0031 section 11). Tests use smaller
+/// The limits of the runtimes of a page (ADR 0031 section 11). Tests use other
 /// ones ([`Page::set_agent_limits`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AgentLimits {
@@ -60,6 +60,9 @@ pub struct AgentLimits {
     /// The time limit of a task, for the runtimes other than the top level's;
     /// `None` keeps the default.
     pub task_time: Option<Duration>,
+    /// The time limit of a task of the top level's runtime; `None` keeps the default. It
+    /// rules the runtimes that are made after the call.
+    pub top_task_time: Option<Duration>,
 }
 
 impl Default for AgentLimits {
@@ -70,6 +73,24 @@ impl Default for AgentLimits {
             long_tasks: SCRIPT_BUDGET,
             page_long_tasks: 2 * SCRIPT_BUDGET,
             task_time: None,
+            top_task_time: None,
+        }
+    }
+}
+
+impl AgentLimits {
+    /// The limits for a test that compares values: 60 s for a task and 300 s for the long tasks
+    /// of a runtime, in real time. The scripts of some sites need 3 to 4 s for a task in the test
+    /// profile: with the browser's limit of 5 s, the result depends on the load of the machine.
+    pub fn for_tests() -> AgentLimits {
+        let task = Some(Duration::from_secs(60));
+        let long_tasks = Duration::from_secs(300);
+        AgentLimits {
+            long_tasks,
+            page_long_tasks: 2 * long_tasks,
+            task_time: task,
+            top_task_time: task,
+            ..AgentLimits::default()
         }
     }
 }
@@ -131,6 +152,14 @@ impl Agents {
         self.stopped_warned = false;
         self.lowered = false;
         self.dirty = false;
+    }
+
+    /// Gives a new runtime of the top level its limits of time.
+    pub(super) fn limit_top_runtime(&self, runtime: &mut ScriptRuntime) {
+        if let Some(limit) = self.limits.top_task_time {
+            runtime.set_time_limit(limit);
+        }
+        runtime.set_script_budget(self.limits.long_tasks);
     }
 }
 

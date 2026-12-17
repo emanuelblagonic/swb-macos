@@ -16,6 +16,8 @@
 //! In virtual time all of this happens in the turns of the worker (`turns.rs`), from the
 //! start of its runtime to the drop of it.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,8 +25,10 @@ use swb_net::Url;
 use swb_web::{DocumentKey, PageClock, PortMailbox, ScriptRuntime, WorkerShared, WorkerStart};
 
 use super::control::{Activity, Control, Mail};
-use super::script::{self, Network};
-use super::{HeapUse, Job, WorkerHost, WorkerOrigin};
+use super::host::HostNetwork;
+use super::network::Network;
+use super::script::{self, Kind};
+use super::{HeapUse, Held, Job, WorkerHost, WorkerOrigin};
 
 /// How long a worker that only a port keeps does nothing before it looks with a collection
 /// whether a script still has the port: not after each message, which would cost a
@@ -45,7 +49,7 @@ pub(super) fn run(job: Job) {
     let clock = PageClock::from_seed(start.clock.clone());
     control.wait_for_start(&clock);
     if !control.stopped() {
-        run_worker(control, &clock, start, url, origin, network);
+        run_worker(control, &clock, start, url, &origin, network);
     }
     control.note_end(&clock);
 }
@@ -55,8 +59,8 @@ fn run_worker(
     clock: &PageClock,
     start: WorkerStart,
     url: Url,
-    origin: WorkerOrigin,
-    network: Option<Network>,
+    origin: &WorkerOrigin,
+    mut network: Network,
 ) {
     let WorkerStart {
         script,
@@ -87,7 +91,10 @@ fn run_worker(
         runtime.set_time_gate(Box::new(move || control.check_turn(&clock)));
     }
     heap.publish(runtime.heap_size());
-    let Some(script) = script::load(control, clock, url, script, origin, network, &mut heap) else {
+    let origin_of_worker = origin.of_worker(&url);
+    let held = Held::new(control.pool());
+    let loaded = script::load(Kind::Own, url, script, origin, &mut network, clock, held);
+    let Ok(script) = loaded else {
         // Nobody hears it after `terminate()`: the other end is closed.
         port.fail(clock.now());
         return;
@@ -97,7 +104,14 @@ fn run_worker(
     }
     let name = script.url.to_string();
     log::debug!("worker {}: {} runs", control.number(), short(&name));
-    runtime.lend(Box::new(WorkerHost::new(script.url, script.origin)));
+    let network = Rc::new(RefCell::new(network));
+    let host = HostNetwork {
+        network: Rc::clone(&network),
+        clock: clock.clone(),
+        pool: Arc::clone(control.pool()),
+    };
+    let host = WorkerHost::with_network(script.url, origin_of_worker, host);
+    runtime.lend(Box::new(host));
     if let Err(error) = runtime.adopt_worker_port(port) {
         log::warn!("a worker cannot get its port: {error}");
         return;
@@ -106,13 +120,13 @@ fn run_worker(
         control,
         runtime,
         heap,
+        network,
         collect_at: Some(clock.now()),
     };
     worker.share_heap();
     // An exception is reported, and the worker goes on (measured).
     let _ = worker.runtime.run_classic_script(&script.source, &name);
-    drop(script.source);
-    worker.heap.hold(0);
+    drop((script.source, script.held));
     worker.runtime.start_worker_port();
     worker.serve();
     log::debug!("worker {}: ends", control.number());
@@ -135,6 +149,7 @@ struct Worker<'a> {
     control: &'a Control,
     runtime: ScriptRuntime,
     heap: HeapUse,
+    network: Rc<RefCell<Network>>,
     /// The page time at which a collection looks for ports that no script can reach
     /// ([`Worker::is_done`]); `None` after it, until a task runs.
     collect_at: Option<f64>,
@@ -149,13 +164,7 @@ impl Worker<'_> {
             if self.has_ended() {
                 return;
             }
-            for mail in self.control.take() {
-                match mail {
-                    Mail::Port(mail) => self.runtime.receive_port_mail(mail),
-                    // The script was the only request.
-                    Mail::Response(_) => {}
-                }
-            }
+            self.take_mail();
             self.share_heap();
             // One task: the stop flag and the mail come between two.
             let released = self.control.released();
@@ -176,22 +185,50 @@ impl Worker<'_> {
         }
     }
 
+    /// Makes tasks of the messages and the answers that came, in their order.
+    fn take_mail(&mut self) {
+        let now = self.runtime.clock().now();
+        loop {
+            let late = self.network.borrow_mut().take_late(now);
+            let Some(completion) = late else {
+                break;
+            };
+            self.runtime.receive_answer(completion);
+        }
+        for mail in self.control.take() {
+            match mail {
+                Mail::Port(mail) => self.runtime.receive_port_mail(mail),
+                Mail::Response(completion) => {
+                    let due = self.network.borrow_mut().receive(completion, now);
+                    if let Some(completion) = due {
+                        self.runtime.receive_answer(completion);
+                    }
+                }
+            }
+        }
+    }
+
     /// True if no task runs any more.
     fn has_ended(&self) -> bool {
         self.control.stopped() || self.runtime.worker_closing() || self.runtime.stopped()
     }
 
-    /// Waits for mail, the next timer or the next collection of [`Worker::is_done`].
+    /// Waits for mail, the next timer, the next late answer or the next collection of
+    /// [`Worker::is_done`].
     fn wait(&self, released: bool) {
+        let network = self.network.borrow();
         let timer = self.runtime.next_task_time();
-        let activity = if timer.is_some() {
-            Activity::Timer
-        } else {
-            Activity::Idle
+        let activity = match timer {
+            _ if network.is_waiting() => Activity::Busy,
+            Some(_) => Activity::Timer,
+            None => Activity::Idle,
         };
-        // With a timer the worker is not done, so nothing looks for its ports.
-        let collection = self.collect_at.filter(|_| released);
-        let until = timer.or(collection);
+        // With a timer or a request the worker is not done, so nothing looks for its ports.
+        let collection = self
+            .collect_at
+            .filter(|_| released && !network.is_waiting());
+        let until = timer.into_iter().chain(network.next_late());
+        let until = until.reduce(f64::min).or(collection);
         self.control
             .wait(self.runtime.clock(), until, activity, released);
     }
@@ -205,7 +242,7 @@ impl Worker<'_> {
     /// keeps it: a message can come. One collection after each quiet time looks whether a
     /// script still has the port.
     fn is_done(&mut self) -> bool {
-        if self.runtime.next_task_time().is_some() {
+        if self.runtime.next_task_time().is_some() || self.network.borrow().is_waiting() {
             return false;
         }
         let now = self.runtime.clock().now();

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use swb_net::Completion;
+use swb_net::{Completion, RequestId};
 use swb_web::{ClockSeed, PageClock, PortMail, TerminationHandle, WorkerHandle};
 
 use super::WorkerPool;
@@ -27,7 +27,7 @@ pub(super) enum Mail {
 /// What a worker does, as the page sees it ([`WorkerPool::busy`], [`WorkerPool::timers`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Activity {
-    /// It starts, runs a task, has mail, or waits for a response.
+    /// It starts, runs a task, has mail, or waits for an answer of the network.
     Busy,
     /// It waits for a timer, or for mail.
     Timer,
@@ -37,6 +37,10 @@ pub(super) enum Activity {
 
 struct Inbox {
     mail: VecDeque<Mail>,
+    /// The request whose answer the worker waits for in a synchronous call, and the answer,
+    /// which does not go through `mail`.
+    awaits: Option<RequestId>,
+    awaited: Option<Box<Completion>>,
     /// `None` after the end.
     activity: Option<Activity>,
     /// No script can reach the `Worker` object any more.
@@ -89,6 +93,8 @@ impl Control {
             ended: AtomicBool::new(false),
             inbox: Mutex::new(Inbox {
                 mail: VecDeque::new(),
+                awaits: None,
+                awaited: None,
                 activity: Some(Activity::Busy),
                 released: false,
             }),
@@ -152,15 +158,59 @@ impl Control {
         }
     }
 
-    /// Puts `mail` into the mailbox and wakes the worker. Any thread. After the end the
-    /// mail goes.
-    pub(super) fn push(&self, mail: Mail) {
+    /// The worker asks the network: [`Control::answer`] gets the answer of `id` later. `waits`:
+    /// the worker waits for it and for nothing else ([`Control::wait_for_answer`]).
+    pub(super) fn asks(&self, id: RequestId, now: f64, waits: bool) {
         if self.turns {
-            let (refused, wake_page) = self.pool.turns.push(self.number, mail);
+            self.pool.turns.asks(self.number, id, now, waits);
+        } else if waits {
+            self.inbox().awaits = Some(id);
+        }
+    }
+
+    /// The worker does not wait for the answer of `id` any more. An answer that is in the
+    /// mailbox of a worker in real time stays there, and the worker drops it.
+    pub(super) fn forgets(&self, id: RequestId) {
+        let left = if self.turns {
+            self.pool.turns.forgets(self.number, id)
+        } else {
+            let mut inbox = self.inbox();
+            if inbox.awaits == Some(id) {
+                inbox.awaits = None;
+            }
+            inbox.awaited.take_if(|completion| completion.id == id)
+        };
+        drop(left);
+    }
+
+    /// The answer of the network to a request of the worker. Any thread.
+    pub(super) fn answer(&self, completion: Box<Completion>) {
+        if self.turns {
+            let (refused, wake_page) = self.pool.turns.answer(self.number, completion);
             drop(refused);
             if wake_page {
                 (self.pool.wake)();
             }
+            return;
+        }
+        {
+            let mut inbox = self.inbox();
+            if inbox.awaits != Some(completion.id) || inbox.activity.is_none() {
+                drop(inbox);
+                self.push(Mail::Response(completion));
+                return;
+            }
+            inbox.awaits = None;
+            inbox.awaited = Some(completion);
+        }
+        self.ready.notify_one();
+    }
+
+    /// Puts `mail` into the mailbox and wakes the worker. Any thread. After the end the
+    /// mail goes.
+    pub(super) fn push(&self, mail: Mail) {
+        if self.turns {
+            drop(self.pool.turns.push(self.number, mail));
             return;
         }
         let refused = {
@@ -228,27 +278,56 @@ impl Control {
     ) {
         if self.turns {
             let until = until.unwrap_or(f64::INFINITY);
+            let busy = meanwhile == Activity::Busy;
             let turns = &self.pool.turns;
-            clock.advance_to(turns.wait(self.number, clock.now(), until, released));
+            clock.advance_to(turns.wait(self.number, clock.now(), until, released, busy));
             return;
         }
         let until = until.map(|time| clock.instant_of(time));
-        self.wait_in_real_time(until, meanwhile, released);
+        self.wait_in_real_time(until, meanwhile, |inbox| {
+            !inbox.mail.is_empty() || inbox.released != released
+        });
     }
 
-    /// Waits for an answer of the network, or for the stop flag.
-    pub(super) fn wait_for_network(&self, clock: &PageClock) {
+    /// Waits for the answer of the request that the worker asked for last, at most until the
+    /// page time `until`, or for the stop flag; the other mail stays. `None` without an answer.
+    /// In virtual time the clock stands still, so the wait has no end of its own.
+    pub(super) fn wait_for_answer(&self, clock: &PageClock, until: f64) -> Option<Box<Completion>> {
         if self.turns {
-            self.pool.turns.wait_for_network(self.number, clock.now());
-        } else {
-            self.wait_in_real_time(None, Activity::Busy, self.released());
+            return self.pool.turns.wait_for_answer(self.number, clock.now());
         }
+        let until = until.is_finite().then(|| clock.instant_of(until));
+        self.wait_in_real_time(until, Activity::Busy, |inbox| inbox.awaited.is_some());
+        self.inbox().awaited.take()
     }
 
-    fn wait_in_real_time(&self, until: Option<Instant>, meanwhile: Activity, released: bool) {
+    /// Waits until the page time `until`, or for the stop flag; the mail stays.
+    pub(super) fn sleep(&self, clock: &PageClock, until: f64) {
+        if self.turns {
+            self.pool.turns.sleep(self.number, clock.now(), until);
+            if !self.stopped() {
+                clock.advance_to(until);
+            }
+            return;
+        }
+        // One that sleeps for ever does nothing that the page could wait for.
+        let (until, meanwhile) = if until.is_finite() {
+            (Some(clock.instant_of(until)), Activity::Busy)
+        } else {
+            (None, Activity::Idle)
+        };
+        self.wait_in_real_time(until, meanwhile, |_| false);
+    }
+
+    /// Waits for what `something` looks for, the stop flag or the time `until`.
+    fn wait_in_real_time(
+        &self,
+        until: Option<Instant>,
+        meanwhile: Activity,
+        something: impl Fn(&Inbox) -> bool,
+    ) {
         let mut inbox = self.inbox();
-        let something =
-            |inbox: &Inbox| !inbox.mail.is_empty() || self.stopped() || inbox.released != released;
+        let something = |inbox: &Inbox| something(inbox) || self.stopped();
         if something(&inbox) {
             return;
         }
@@ -287,7 +366,7 @@ impl Control {
         let left = {
             let mut inbox = self.inbox();
             self.set_activity(&mut inbox, None);
-            std::mem::take(&mut inbox.mail)
+            (std::mem::take(&mut inbox.mail), inbox.awaited.take())
         };
         drop(left);
         self.tell_page();

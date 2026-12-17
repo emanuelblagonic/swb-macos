@@ -196,8 +196,10 @@ class StallServer:
     request and then holds the connection open; in mode `slow` it answers
     `ok` (with `Access-Control-Allow-Origin: *`) after `SLOW_S` seconds. It
     runs on daemon threads until `close`. In mode `big` it answers every
-    request with a body of `BIG_MIB` MiB. The page finds its port in the
-    text `__PORT__`.
+    request with a body of `BIG_MIB` MiB. In mode `mixed` (M22 step 3.5) the
+    path decides: `/never...` as `never`, `/huge...` a script of `HUGE_MIB`
+    MiB, any other path a short script at once. The page finds its port in
+    the text `__PORT__`.
 
     The media modes (M14 feature 10a) serve the file of the request's path
     from the case's directory: `endless` answers 200 without a length, sends
@@ -213,6 +215,7 @@ class StallServer:
 
     SLOW_S = 2.0
     BIG_MIB = 60
+    HUGE_MIB = 300
     HOLD_S = 120.0
     LIE_CHUNK = 64 << 10
 
@@ -267,6 +270,19 @@ class StallServer:
                         serve_media(self, request)
                     elif mode in hostile_live.MODES:
                         hostile_live.serve(self, request, mode, directory or Path())
+                    elif mode == "mixed":
+                        path = request[0].split(" ")[1] if request else ""
+                        if path.startswith("/never"):
+                            time.sleep(3600)
+                        size = server.HUGE_MIB << 20 if path.startswith("/huge") else 2
+                        head = (
+                            "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\n"
+                            "Content-Type: text/javascript\r\n"
+                            f"Content-Length: {size}\r\nConnection: close\r\n\r\n"
+                        )
+                        self.wfile.write(head.encode() + b"0;")
+                        for _ in range((size - 2) >> 10):
+                            self.wfile.write(b" " * 1024)
                     elif mode == "big":
                         size = server.BIG_MIB << 20
                         head = (

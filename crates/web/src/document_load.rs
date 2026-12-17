@@ -170,6 +170,18 @@ impl ScriptRuntime {
         });
     }
 
+    /// The loop of a worker has the answer of the network to a `fetch()` call or an
+    /// `XMLHttpRequest`: it queues the task that [`ScriptRuntime::api_fetch_completed`] is for
+    /// a page.
+    pub fn receive_answer(&mut self, completion: Box<swb_net::Completion>) {
+        if self.ended() {
+            return;
+        }
+        if let Err(error) = crate::fetch::queue_answer(&mut self.rt, completion) {
+            log::warn!("cannot queue an answer of the network: {error:?}");
+        }
+    }
+
     /// The engine says that a style sheet arrived or failed: a script that
     /// waits for the style sheets that block scripts may run now.
     pub fn style_sheets_changed(&mut self) {
