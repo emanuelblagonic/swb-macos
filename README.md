@@ -97,8 +97,8 @@ Early development.
   JavaScript on, with the interactions that the targets list names.
 - swb has its own JavaScript engine (`crates/js*`); 41,842 tests of its
   [test262](https://github.com/tc39/test262) subset pass.
-- Not done: module workers and workers of workers (classic workers run, also
-  with `importScripts`, `fetch` and `XMLHttpRequest`), `window.open` and tabs, media playback, WebGL, CSS anchor
+- Not done: `SharedWorker` and service workers (dedicated workers run, classic and module, nested, with
+  `importScripts`, `import()`, `fetch` and `XMLHttpRequest`), `window.open` and tabs, media playback, WebGL, CSS anchor
   positioning.
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one

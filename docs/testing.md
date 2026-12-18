@@ -2807,6 +2807,7 @@ than once makes one call per query.
 | `mse-quota.json` | 5 | (local: `out/media-local/mse-noise-*`) the bytes that a buffer takes before `QuotaExceededError`, what an append evicts after `currentTime` moved, a quota after `remove` |
 | `mse-real.json` | 4 | (local: `fixtures/js/videojs/files`, `fixtures/js/videojs-player`) Mux's real segments in a `MediaSource`; the real `storyboard.vtt` as a `<track>`; (step 3a) the gap that joins ranges with Mux's mixed frame durations (540p segment 1 shifted), the events of Mux's appends in order |
 | `workers-modules.json` | 5 | module workers (static and dynamic `import`, top-level `await`, errors), the kinds of worker URL (relative, `data:`, `blob:`, other origin, revoked) |
+| `workers-graphs.json` | 12 | (M22 step 3.6) module graphs (order, cycles, redirects, `import.meta`), the kinds of URL of module workers (Blob, `data:`, other origins with and without CORS), their credentials and the requests that they make, the order of the first messages, errors of each kind of module, `import()` in classic and module workers (base URLs, muted scripts), nested workers (lifetime, errors, messages, kinds, depth) |
 | `workers-hls.json` | 15 | the Blob worker of hls.js (`(fn.toString())(true)` in a `Blob`) and of Sentry's replay (`new Blob([source])`), the members of the worker global, transferred buffers over 16 MB, typed arrays, `DataView`, the errors of the transfer list, message order between two workers and the page, the timing of the first message, an exception in a handler, `messageerror`, `close()`, `terminate()` in a loop, nested workers, Blob URLs across threads, 120 workers, timers |
 | `vtt-tracks.json` | 13 | the WebVTT parser (98 inputs: headers, timings, settings, ids, `NOTE`, `STYLE`, `REGION`, bad lines, BOM, CR LF, tags, entities, 2000 cues), `getCueAsHTML()`, `<track>` loading (`readyState`, `load` and `error`, `default`, `kind`, a CORS case, the thumbnails markup of videojs.org), `textTracks` and its events, `addTextTrack`, `VTTCue`, `activeCues` at paused times, `cuechange` after a seek and during playback, `pauseOnExit` |
 | `vtt-cues.json` | 5 | (step 4b) cue times on the media clock: edits of cues while they are current, seeks across two tracks, cues with equal starts, cues at position 0 before the first play or seek, short cues (10 ms, 1 ms, zero length, end before start) and `pauseOnExit` |
@@ -4464,7 +4465,7 @@ A new path that moves ports needs a test that runs it while another thread sweep
   encodings of scripts, Blobs in messages, opaque origins) and `workers-network.json` (`importScripts`: order, responses,
   errors, redirects, cookies; the requests of workers from a file, a Blob and a `data:` URL; synchronous
   `XMLHttpRequest`; what waits during a synchronous call; aborts and timeouts) and compares each value with Chromium's
-  (`tests/data/workers.json`). `STEP_3_6` lists the cases that wait for step 3.6 of M22, `OF_THE_GLOBAL` those that
+  (`tests/data/workers.json`). `OF_THE_GLOBAL` lists the cases that
   `worker_global.rs` compares, `DEPARTURES` the other values. The cases sleep in their page; one that differs runs again
   with longer sleeps and a page clock that is as much slower, because a machine under load can be too slow for them, and
   the run prints the differences.
@@ -4473,7 +4474,7 @@ A new path that moves ports needs a test that runs it while another thread sweep
 ```
 uv run --project tools swbtools probe --json --compact tools/probes/web-workers.json \
     tools/probes/workers-modules.json tools/probes/workers-hls.json tools/probes/workers-thread.json \
-    tools/probes/workers-network.json > crates/engine/tests/data/workers.json
+    tools/probes/workers-network.json tools/probes/workers-graphs.json > crates/engine/tests/data/workers.json
 ```
 
 - `tests/workers/threads.rs`: the life of the threads (the ends by `terminate()`, `close()`, the end of a document, of a
@@ -4511,12 +4512,23 @@ cd crates/engine; for i in $(seq 100); do BINARY --skip the_probe_cases > ../../
   logs one warning, "the time of the run is over before the workers of the page reached ...", and the result then
   depends on the machine.
 
+- `tests/workers/modules.rs` (step 3.6), in real and in virtual time: 30 runs of three module graphs with children and
+  grandchildren against a server with other delays in each run, with equal logs (half beside busy threads);
+  `terminate()` of the root of a tree in eight states of its loads (a module of the graph, an `import()`, the module of a
+  child, a child and a grandchild in synchronous requests, a closed parent), the end of the document and of the page with
+  all trees at once, a child in the queue, the depth limit of 16, a tree past the 128 threads, a worker that makes 2,000
+  workers of itself, the places of 12 workers with silent modules, and the requests of modules (mode, credentials,
+  origin). One silent server keeps the answers of all workers in virtual time, so the test of a worker beside it runs in
+  real time. A wait for the end of the threads must run the page's loop (`no_thread`): in virtual time the threads end in
+  their turns.
 - Hostile cases: `hostile_cases/workers.py` (128 endless workers, 2,000 workers in a loop with and without
   `terminate()`, message floods, 8 MiB messages of 128 workers at once, full heaps, 128 workers of one script of
   60 MiB, ports in a circle, timer floods, scripts that resist `terminate()`) in real time, five cases of the network
   (step 3.5: workers that wait for a silent server when their frame goes and when the process ends, 128 synchronous
   requests beside the page's `fetch()`, 100,000 calls of one worker, scripts that import themselves, answers of 300 MiB),
-  and seven cases `workers-virtual-*` in virtual time.
+  and seven cases `workers-virtual-*` in virtual time. Step 3.6 added `workers-module-chain-10000`,
+  `workers-module-fan-out-10000`, `workers-module-imports-itself`, `workers-redirect-chains`,
+  `workers-tree-past-the-limits` and `workers-start-themselves-without-end`.
 
 `RUST_LOG=swb_engine::workers=debug` logs the start and the end of each worker.
 

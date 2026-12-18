@@ -110,7 +110,7 @@ pub(crate) const SETUP: &str = "
     var log = [];
     var urls = [];
     var mk = (source, options) => {
-        const url = URL.createObjectURL(new Blob([source]));
+        const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
         urls.push(url);
         const w = new Worker(url, options);
         w.onmessage = (e) => log.push(e.data);

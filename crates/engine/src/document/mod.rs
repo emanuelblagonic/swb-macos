@@ -800,16 +800,17 @@ impl swb_web::EngineHost for DocumentState {
         self.cancel_api_fetch(id);
     }
 
-    fn start_worker(
-        &mut self,
-        start: swb_web::WorkerStart,
-    ) -> Option<Arc<dyn swb_web::WorkerHandle>> {
-        let pool = self.workers.as_ref().filter(|_| !self.retired)?;
+    fn start_worker(&mut self, start: swb_web::WorkerStart) -> Arc<dyn swb_web::WorkerHandle> {
+        let Some(pool) = self.workers.as_ref().filter(|_| !self.retired) else {
+            let now = start.clock.page_time();
+            start.port.fail(now);
+            return Arc::new(swb_web::NoWorker);
+        };
         let origin = crate::workers::WorkerOrigin {
             origin: self.origin(),
             site_for_cookies: self.site_for_cookies.clone(),
         };
-        Some(pool.start(start, origin, &self.loader))
+        pool.start(start, origin, crate::workers::Source::Page(&self.loader), 1)
     }
 
     fn element_states(&mut self, controls: bool) -> ElementStates {

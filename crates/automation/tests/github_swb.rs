@@ -257,12 +257,6 @@ fn github_first_view_matches_chromium() {
 const INTERACTION_RECTANGLES: &[&str] =
     &["activeRect", "bodyTail", "dialogs", "inputs", "popovers"];
 
-/// The prefix of the URLs of the page's worker chunks. Chromium requests
-/// them (its `Worker` exists, the chunk is not in the fixture). They are
-/// module workers, which swb does not run yet (step 3.6 of M22): the page gets
-/// an `error` event and swb requests nothing.
-const WORKER_CHUNKS: &str = "https://github.com/assets-cdn/worker/";
-
 /// The page's warning when `Worker` does not exist. Since M12 feature 2 swb
 /// has a `Worker` and the page no longer logs it (as in Chromium).
 const NO_WORKERS: &str = "Web workers are not available.";
@@ -411,9 +405,9 @@ fn interaction_state(name: &str, got: &Value) -> Vec<String> {
 /// - Chromium places the overlays with CSS anchor positioning (`position:
 ///   fixed`, `z-index: 100`), swb with the page's script (`position:
 ///   absolute`). The boxes are equal at scroll 0, where the test opens them.
-/// - swb's `Worker` runs no script: Chromium requests a worker chunk that
-///   swb does not ([`WORKER_CHUNKS`]). (Before M12 feature 2 swb had no
-///   `Worker` and the page logged [`NO_WORKERS`] once.)
+/// - The page's module worker requests a chunk that the fixture lacks, in
+///   Chromium and in swb (since M22 step 3.6). (Before M12 feature 2 swb had
+///   no `Worker` and the page logged [`NO_WORKERS`] once.)
 #[test]
 fn github_interactions_match_chromium() {
     let Some(dir) = fixture("github-swb") else {
@@ -497,15 +491,12 @@ fn github_interactions_match_chromium() {
             .collect();
         assert_eq!(errors, chromium, "console errors");
 
-        // The URLs that the fixture lacks (the POST of the clone protocol,
-        // the tag list, the file list, the image of the Copilot app).
+        // The URLs that the fixture lacks (a chunk of the worker, the POST of
+        // the clone protocol, the tag list, the file list, the image of the
+        // Copilot app).
         let chromium: Vec<String> =
             serde_json::from_str(include_str!("data/github-swb-interactions-missing.json"))
                 .unwrap();
-        let chromium: Vec<String> = chromium
-            .into_iter()
-            .filter(|url| !url.starts_with(WORKER_CHUNKS))
-            .collect();
         assert_eq!(fetcher.missing(), chromium, "URLs that the fixture lacks");
     });
 }

@@ -518,16 +518,16 @@
   "worker": 4
  },
  "workers/modules/dedicated-worker-import-blob-url.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 7,
+  "worker": 7
  },
  "workers/modules/dedicated-worker-import-data-url.any.js": {
   "window": 0,
   "worker": 0
  },
  "workers/modules/dedicated-worker-import.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 7,
+  "worker": 7
  },
  "workers/semantics/multiple-workers/exposure.any.js": {
   "window": 1,

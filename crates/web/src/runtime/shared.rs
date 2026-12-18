@@ -28,12 +28,19 @@ pub struct PageShared {
     /// What the runtimes of the page's workers hold together.
     pub(super) workers: PageBudgets,
     pub(super) port_hub: Arc<PortHub>,
+    /// The `Worker` objects of all runtimes of the page ([`crate::workers::MAX_WORKER_OBJECTS`]).
+    pub(super) worker_objects: ByteCount,
 }
 
 impl PageShared {
     /// The budget of the messages of a runtime of a worker.
     pub(crate) fn worker_messages(&self) -> MessageBudget {
         MessageBudget::in_page(&self.workers.messages)
+    }
+
+    /// The number of the `Worker` objects of all runtimes of the page.
+    pub(crate) fn worker_objects(&self) -> &ByteCount {
+        &self.worker_objects
     }
 
     /// The bytes of Blobs that the workers of the page hold.

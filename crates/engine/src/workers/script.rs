@@ -20,9 +20,10 @@
 //!   else. A script that does not fit fails.
 
 use swb_net::{
-    ContentType, CredentialsMode, Destination, Origin, Request, RequestMode, Response, Url,
+    ContentType, CredentialsMode, Destination, NetError, Origin, Request, RequestMode, Response,
+    Url,
 };
-use swb_web::{PageClock, WorkerScript};
+use swb_web::{FetchedScript, PageClock, WorkerScript};
 
 use super::network::{Network, Waited};
 use super::{Held, WorkerOrigin};
@@ -33,6 +34,8 @@ use crate::document::{decode_script, script_type_is_refused};
 pub(super) enum Kind {
     /// The script that the worker runs.
     Own,
+    /// The root of a module worker, fetched with the credentials of the constructor.
+    OwnModule(CredentialsMode),
     /// A script of `importScripts()`.
     Imported,
 }
@@ -92,11 +95,15 @@ pub(super) fn load(
     clock: &PageClock,
     mut held: Held,
 ) -> Result<Script, NoScript> {
+    let module = matches!(kind, Kind::OwnModule(_));
     let (source, url) = match script {
         WorkerScript::Blob(blob) => {
             let blob = blob.ok_or(NoScript::Failed)?;
             make_room(&mut held, blob.len())?;
             let content_type = ContentType::parse(blob.content_type());
+            if module && !is_module_type(&url, content_type.as_ref()) {
+                return Err(NoScript::Failed);
+            }
             let source = decode(&mut held, content_type.as_ref(), blob.to_vec())?;
             (source, url)
         }
@@ -106,6 +113,9 @@ pub(super) fn load(
                 log::warn!("the script of a worker failed: the data: URL is not valid");
                 return Err(NoScript::Failed);
             };
+            if module && !is_module_type(&url, Some(&content_type)) {
+                return Err(NoScript::Failed);
+            }
             (decode(&mut held, Some(&content_type), body)?, url)
         }
         WorkerScript::Url => {
@@ -131,10 +141,15 @@ fn fetch(
         return Err(NoScript::Failed);
     }
     let mut request = match kind {
-        Kind::Own => {
+        Kind::Own | Kind::OwnModule(_) => {
             let mut request = Request::get(url.clone(), Destination::Worker);
+            // The root of a module worker has the mode `same-origin` too (measured: no
+            // `Origin` header); its credentials are those of the constructor.
             request.mode = RequestMode::SameOrigin;
-            request.credentials = CredentialsMode::SameOrigin;
+            request.credentials = match kind {
+                Kind::OwnModule(credentials) => credentials,
+                _ => CredentialsMode::SameOrigin,
+            };
             request
         }
         Kind::Imported => Request::get(url.clone(), Destination::Script),
@@ -160,7 +175,10 @@ fn fetch(
         );
         return Err(NoScript::Failed);
     }
-    if script_type_is_refused(&response, kind == Kind::Imported) {
+    if script_type_is_refused(
+        &response,
+        matches!(kind, Kind::Imported | Kind::OwnModule(_)),
+    ) {
         return Err(NoScript::Failed);
     }
     Ok(response)
@@ -170,4 +188,156 @@ fn fetch(
 /// another origin, without CORS.
 pub(super) fn has_muted_errors(url: &Url, origin: &Origin) -> bool {
     matches!(url.scheme(), "http" | "https") && url.origin() != *origin
+}
+
+/// The text of a module that the network answered: `None` if the response is no module (an
+/// error, an error status, a type that is not JavaScript: all are fetch errors). `held` counts
+/// the text until the caller drops it.
+pub(super) fn module_of(
+    result: Result<Response, NetError>,
+    held: &mut Held,
+) -> Option<FetchedScript> {
+    let response = match result {
+        Ok(response) => response,
+        Err(error) => {
+            log::warn!("a module of a worker failed: {error}");
+            return None;
+        }
+    };
+    if !response.is_success() {
+        log::warn!(
+            "the module {} of a worker failed: HTTP {}",
+            response.url,
+            response.status
+        );
+        return None;
+    }
+    if script_type_is_refused(&response, true) {
+        return None;
+    }
+    let content_type = response.content_type();
+    let source = decode(held, content_type.as_ref(), response.body).ok()?;
+    Some(FetchedScript {
+        source,
+        url: response.url.to_string(),
+    })
+}
+
+/// True if a module of `content_type` may run: a JavaScript MIME type, for Blob and `data:`
+/// URLs too (HTML "fetch a single module script"; measured: a Blob or `data:` URL of
+/// `text/plain` or of no type fails as a root and as an import, while a classic worker runs any
+/// type).
+fn is_module_type(url: &Url, content_type: Option<&ContentType>) -> bool {
+    let essence = content_type.map_or("", |c| c.essence.as_str());
+    let javascript = swb_web::is_javascript_mime_type(essence);
+    if !javascript {
+        log::warn!(
+            "the module {} of a worker failed: its MIME type ('{essence}') is not JavaScript",
+            super::thread::short(url.as_str())
+        );
+    }
+    javascript
+}
+
+/// The text of a module at a `blob:` or `data:` URL, which needs no network. Its type must be
+/// JavaScript ([`is_module_type`]).
+pub(super) fn local_module(
+    url: &Url,
+    script: WorkerScript,
+    held: &mut Held,
+) -> Option<FetchedScript> {
+    let source = match script {
+        WorkerScript::Blob(blob) => {
+            let blob = blob?;
+            let content_type = ContentType::parse(blob.content_type());
+            if !is_module_type(url, content_type.as_ref()) {
+                return None;
+            }
+            make_room(held, blob.len()).ok()?;
+            decode(held, content_type.as_ref(), blob.to_vec()).ok()?
+        }
+        WorkerScript::Url if url.scheme() == "data" => {
+            make_room(held, url.as_str().len()).ok()?;
+            let (content_type, body) = swb_net::decode_data_url(url)?;
+            if !is_module_type(url, Some(&content_type)) {
+                return None;
+            }
+            decode(held, Some(&content_type), body).ok()?
+        }
+        WorkerScript::Url => return None,
+    };
+    Some(FetchedScript {
+        source,
+        url: url.to_string(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::workers::WorkerPool;
+
+    fn held() -> Held {
+        Held::new(&Arc::new(WorkerPool::new(Arc::new(|| {}))))
+    }
+
+    fn response(status: u16, kind: &str, body: &[u8]) -> Response {
+        Response {
+            url: Url::parse("http://a.test/m.js").unwrap(),
+            status,
+            headers: [("content-type", kind)].into_iter().collect(),
+            body: body.to_vec(),
+            redirected: false,
+        }
+    }
+
+    /// A module needs a success status and a JavaScript type; the text has the charset of
+    /// the type.
+    #[test]
+    fn a_module_from_the_network_needs_a_type_and_a_status() {
+        let mut held = held();
+        let ok = module_of(
+            Ok(response(200, "text/javascript", b"export {}")),
+            &mut held,
+        )
+        .unwrap();
+        assert_eq!(
+            (ok.source.as_str(), ok.url.as_str()),
+            ("export {}", "http://a.test/m.js")
+        );
+        assert!(module_of(Ok(response(200, "text/plain", b"export {}")), &mut held).is_none());
+        assert!(module_of(Ok(response(404, "text/javascript", b"x")), &mut held).is_none());
+        assert!(module_of(Err(NetError::Aborted), &mut held).is_none());
+        let latin = module_of(
+            Ok(response(
+                200,
+                "text/javascript; charset=iso-8859-1",
+                b"'\xe9'",
+            )),
+            &mut held,
+        );
+        assert_eq!(latin.unwrap().source, "'é'");
+    }
+
+    /// Blob and `data:` modules come without a request, with a JavaScript type; another type, a
+    /// Blob URL that is not there, and another scheme give no text.
+    #[test]
+    fn local_modules_need_a_javascript_type() {
+        let mut held = held();
+        let data = Url::parse("data:text/javascript,export%20default%201").unwrap();
+        let module = local_module(&data, WorkerScript::Url, &mut held).unwrap();
+        assert_eq!(module.source, "export default 1");
+        for other in [
+            "data:text/plain,export%20default%201",
+            "data:,export%20default%201",
+        ] {
+            let other = Url::parse(other).unwrap();
+            assert!(local_module(&other, WorkerScript::Url, &mut held).is_none());
+        }
+        assert!(local_module(&data, WorkerScript::Blob(None), &mut held).is_none());
+        let http = Url::parse("http://a.test/m.js").unwrap();
+        assert!(local_module(&http, WorkerScript::Url, &mut held).is_none());
+    }
 }

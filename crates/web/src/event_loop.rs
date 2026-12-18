@@ -95,6 +95,11 @@ pub(crate) enum Task {
     /// An `import()` of a module that the module map has gets its answer
     /// (the engine's token; `scripts/module_hooks.rs`).
     ModuleImport(u32),
+    /// The text of a module that a worker fetched arrived: the module map's fetch (the id of
+    /// [`crate::EngineHost::fetch_module_script`]) gets it.
+    WorkerModuleText(u64),
+    /// The graph of a module worker's root loaded: its link and evaluation.
+    WorkerModuleReady,
     /// Run the script of a `javascript:` URL that a link or a form
     /// navigates to (HTML "navigate to a javascript: URL" queues a task).
     JavascriptUrl(String),

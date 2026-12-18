@@ -15,7 +15,7 @@ use super::threads::{LONG, PAGE, SETUP, Site, wait_for};
 use super::turns::under_load;
 use crate::common::{on_page_thread, on_page_threads};
 
-const BOTH: [ClockMode; 2] = [ClockMode::Real, ClockMode::Virtual];
+pub(super) const BOTH: [ClockMode; 2] = [ClockMode::Real, ClockMode::Virtual];
 
 /// What the workers of the tests have: a synchronous request, and the text of an exception.
 const HELPERS: &str = "
@@ -26,7 +26,7 @@ const HELPERS: &str = "
 ";
 
 /// A page of `site` with the helpers of the tests; `mk` gives each worker [`HELPERS`].
-fn page_in(mode: ClockMode, site: &Arc<Site>) -> Page {
+pub(super) fn page_in(mode: ClockMode, site: &Arc<Site>) -> Page {
     let mut page = open_in(mode, Arc::clone(site) as Arc<dyn Fetcher>, PAGE);
     evaluate_json(&mut page, SETUP);
     let helpers = serde_json::to_string(HELPERS).unwrap();
@@ -40,7 +40,7 @@ fn page_in(mode: ClockMode, site: &Arc<Site>) -> Page {
 }
 
 /// Runs `test` with a page of `site` on a page thread, in real and in virtual time.
-fn in_both_modes(
+pub(super) fn in_both_modes(
     site: impl Fn() -> Site + Clone + Send + 'static,
     test: impl Fn(&mut Page, &Site) + Clone + Send + 'static,
 ) {
@@ -56,7 +56,7 @@ fn in_both_modes(
 
 /// Runs the page until the value of `source` is true. The clock of a page in virtual time
 /// stands still beside a silent server, so each run has a short real time.
-fn until(page: &mut Page, source: &str) {
+pub(super) fn until(page: &mut Page, source: &str) {
     let end = Instant::now() + LONG;
     while evaluate_json(page, source) != json!(true) {
         assert!(
@@ -69,12 +69,12 @@ fn until(page: &mut Page, source: &str) {
     }
 }
 
-fn turn(page: &mut Page) {
+pub(super) fn turn(page: &mut Page) {
     page.run_event_loop(Duration::from_millis(5), Duration::from_millis(20));
 }
 
 /// Runs the page until `n` requests wait at the silent server.
-fn until_silent(page: &mut Page, site: &Site, n: usize) {
+pub(super) fn until_silent(page: &mut Page, site: &Site, n: usize) {
     wait_for("the silent requests", || {
         turn(page);
         site.silent_now() >= n
@@ -89,12 +89,12 @@ fn until_waiting(page: &mut Page, n: usize) {
     });
 }
 
-fn log(page: &mut Page) -> Value {
+pub(super) fn log(page: &mut Page) -> Value {
     evaluate_json(page, "log")
 }
 
 /// No request has a place or waits; after the answers of the server nothing holds a byte.
-fn wait_for_no_request(threads: &WorkerThreads, site: &Site) {
+pub(super) fn wait_for_no_request(threads: &WorkerThreads, site: &Site) {
     wait_for("the places of the requests", || {
         let (running, waiting, _) = threads.requests();
         (running, waiting) == (0, 0)
@@ -572,9 +572,9 @@ fn the_requests_say_who_asks() {
 // ----- Virtual time -----
 
 /// A server whose answers take a different real time in each run, up to 3 ms.
-struct Uneven {
-    site: Site,
-    next: AtomicU64,
+pub(super) struct Uneven {
+    pub(super) site: Site,
+    pub(super) next: AtomicU64,
 }
 
 impl Fetcher for Uneven {

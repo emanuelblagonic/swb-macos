@@ -47,6 +47,7 @@ mod module_hooks;
 pub(crate) mod module_map;
 mod modules;
 mod preload;
+pub(crate) mod worker_module;
 
 pub(crate) use module_hooks::{answer_import, install as install_module_hooks};
 pub(crate) use module_map::fetched as module_fetched;

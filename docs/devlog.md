@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-18: M22 step 3.6, module workers and nested workers
+
+- `new Worker(url, {type: 'module'})` works for http(s), Blob and `data:`
+  URLs: static imports, top-level `await`, `import.meta`, redirects, the
+  credentials of the constructor, CORS for other origins. The first
+  messages wait until the evaluation returns, as in Chromium.
+- `import()` works in classic and module workers, with the base URL of the
+  script that calls it.
+- A worker can make workers, 16 levels deep; the end of the parent ends
+  its children. The stand-in of M12 is gone: all workers of the probe
+  files run.
+- The review found that Blob and `data:` modules ran with any MIME type
+  (Chromium refuses them), and that each refused `Worker` held 2.6 KiB that
+  no limit counted: 128 workers that each make 3,000 used 1.4 GiB. A page
+  has at most 32,768 `Worker` objects now. (A charge of 4 KiB in the heap
+  of each did not do: a worker of many has a small share of the heaps, and
+  2,000 `new Worker` calls ended it.)
+- Next: step 4, `isSecureContext` and `crypto.subtle`.
+
 ## 2026-12-17: M22 step 3.5, the network in workers
 
 - Workers use the network: `importScripts`, `fetch()`, asynchronous and

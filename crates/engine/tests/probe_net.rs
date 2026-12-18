@@ -542,6 +542,15 @@ const DATA_LATER: &str = "the loader's worker thread delivers the `data:` respon
 
 /// The departures of the module graph probe (ADR 0034 sub-feature 3b-1).
 const MODULE_GRAPH_DEPARTURES: &[Departure] = &[
+    // The case is about the base URL of `import()` in a muted script (both imports load, as in
+    // Chromium). An `import()` does not delay the `load` event: the test's site answers at once,
+    // so they end while the page loads; Chromium's server answered after the event.
+    (
+        "import-call-base-cors-absolute",
+        0,
+        r#""ca:O/dep.js:l # cn:O/dep.js:l # dcl:i # load-ca.js:l # load-cn.js:l # load:c # rsc:c # rsc:i""#,
+        "the time of the answers of the test's site",
+    ),
     (
         "msg-cycle-reexport",
         0,

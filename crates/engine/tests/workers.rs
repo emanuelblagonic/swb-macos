@@ -23,6 +23,7 @@ use common::{evaluate_json, json_differences, new_page, on_page_threads};
 
 mod workers {
     pub(crate) mod limits;
+    pub(crate) mod modules;
     pub(crate) mod network;
     pub(crate) mod threads;
     pub(crate) mod turns;
@@ -30,22 +31,15 @@ mod workers {
 
 use workers::threads;
 
-const PROBES: [&str; 5] = [
+const PROBES: [&str; 6] = [
     include_str!("../../../tools/probes/web-workers.json"),
     include_str!("../../../tools/probes/workers-modules.json"),
     include_str!("../../../tools/probes/workers-hls.json"),
     include_str!("../../../tools/probes/workers-thread.json"),
     include_str!("../../../tools/probes/workers-network.json"),
+    include_str!("../../../tools/probes/workers-graphs.json"),
 ];
 const CHROMIUM: &str = include_str!("data/workers.json");
-
-/// The cases that need what step 3.6 of M22 brings.
-const STEP_3_6: &[(&str, &str)] = &[
-    ("module-static-import", "module workers"),
-    ("module-top-level-await-and-order", "module workers"),
-    ("module-dynamic-import", "import() in workers"),
-    ("nested-workers", "workers of workers"),
-];
 
 /// The cases about the global object, which `tests/worker_global.rs` compares.
 const OF_THE_GLOBAL: [&str; 4] = [
@@ -70,20 +64,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "[0]",
         "terminate() also drops the errors that wait (ADR 0057 section 8)",
     ),
-    ("module-errors", ".credentialsOmit", PLAIN_ERROR, MODULES),
-    (
-        "module-errors",
-        ".importScriptsInModule",
-        PLAIN_ERROR,
-        MODULES,
-    ),
-    ("module-errors", ".throwAtTop", PLAIN_ERROR, MODULES),
-    (
-        "worker-url-kinds",
-        ".blobModule",
-        r#"[{"error":""}]"#,
-        MODULES,
-    ),
     (
         "import-scripts-string-code",
         ".other.rejection",
@@ -95,6 +75,12 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         ".other.asyncFunction",
         r#"[["unhandledrejection","RangeError: async function"]]"#,
         REJECTIONS,
+    ),
+    (
+        "module-worker-local-types",
+        ".dynBlobPlain",
+        r#"["TypeError"]"#,
+        IMPORT_TYPE,
     ),
     ("message-error-event", ".domMatrix", NO_MATRIX, GEOMETRY),
     ("message-error-event", ".domRect", NO_RECT, GEOMETRY),
@@ -201,20 +187,199 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         r#""null""#,
         OPAQUE,
     ),
+    (
+        "module-dynamic-import",
+        ".module",
+        r#"[{"dyn":7,"same":false},{"again":7}]"#,
+        TWO_IMPORTS,
+    ),
+    (
+        "module-worker-url-kinds",
+        ".dataAbsolute",
+        r#"[{"ctor":"Event","event":"error"}]"#,
+        OPAQUE,
+    ),
+    (
+        "module-worker-url-kinds",
+        ".dataAbsoluteCors[0].origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "module-worker-url-kinds",
+        ".dataNoImport[0].origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "module-worker-credentials",
+        ".requests[4][2]",
+        r"null",
+        NO_ORIGIN,
+    ),
+    (
+        "module-worker-credentials",
+        ".requests[5][2]",
+        r"null",
+        NO_ORIGIN,
+    ),
+    (
+        "module-worker-credentials",
+        ".requests[6][2]",
+        r"null",
+        NO_ORIGIN,
+    ),
+    (
+        "module-worker-credentials",
+        ".requests[7][2]",
+        r"null",
+        NO_ORIGIN,
+    ),
+    (
+        "module-worker-errors",
+        ".json-ok",
+        r#"[{"ctor":"Event","event":"error"}]"#,
+        JSON_MODULES,
+    ),
+    (
+        "import-call-in-workers",
+        ".dataClassic",
+        r#"["abs TypeError"]"#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".blob/data[1].child.origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".classic/data[1].child.origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/data[1].child.origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".module/data[1].child.origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/blobClassic[1].child.origin",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/absolute[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/badUrl[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/blobClassic[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/blobModule[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/data[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/missing[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/otherOrigin[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/relative[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/relativeModule[0].parent[1]",
+        r#""null""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/absolute[1]",
+        r#"{"throws":"SecurityError: Failed to construct 'Worker': Script at 'URL/child.js' cannot be accessed from origin 'null'."}"#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/blobClassic[1].child.loc",
+        r#""blob:null/UUID""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/blobModule[1].child.mod",
+        r#""blob:null/UUID""#,
+        OPAQUE,
+    ),
+    (
+        "nested-worker-kinds",
+        ".data/otherOrigin[1].throws",
+        r#""SecurityError: Failed to construct 'Worker': Script at 'HOST/x.js' cannot be accessed from origin 'null'.""#,
+        OPAQUE,
+    ),
+    ("nested-worker-depth", ".done", r"[]", DEPTH),
+    (
+        "nested-worker-depth",
+        ".others",
+        r#"[{"childError":"error","depth":15}]"#,
+        DEPTH,
+    ),
 ];
 
+const TWO_IMPORTS: &str = "two import() calls of one URL that is still loading end in either order in Chromium (seen in both, also on pages)";
+const NO_ORIGIN: &str =
+    "a request of mode cors to the same origin has no Origin header in swb, as on pages";
+const JSON_MODULES: &str = "no JSON modules, as on pages (ADR 0034 section 4)";
+const DEPTH: &str =
+    "swb ends the depth of nested workers at 16 (ADR 0057 section 9); Chromium has no limit";
 const DECLARED: &str = "the message has no prefix if the error is not one of the compiler";
 const OPAQUE: &str =
     "a worker of a data: URL has an opaque origin (HTML; ADR 0057); Chromium gives it the page's";
-const MODULES: &str = "module workers: step 3.6 of M22";
 const NO_API: &str = "the API is missing";
+const IMPORT_TYPE: &str = "an import() of a module that is not JavaScript rejects with TypeError (HTML); \
+     Chromium fires an `error` event at the Worker of a module worker (measured, a classic worker rejects)";
 const REJECTIONS: &str =
     "the rejections of a script of another origin are not muted (backlog, as the errors on pages)";
 const GEOMETRY: &str = "the geometry interfaces are not serializable (backlog)";
 
-/// What the page of `module-errors` logs for an `error` event without details.
-const PLAIN_ERROR: &str =
-    r#"[{"col":null,"error":"undefined","file":"undefined","line":null,"type":"Event"}]"#;
 const NO_MATRIX: &str = r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': DOMMatrix object could not be clone""#;
 const NO_RECT: &str = r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': DOMRect object could not be cloned.""#;
 const SIX_OBJECTS: &str = r#"["{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}"]"#;
@@ -474,9 +639,8 @@ fn for_each_case(
     let mut runs = Vec::new();
     for answer in data["cases"].as_array().unwrap() {
         let name = answer["name"].as_str().unwrap().to_owned();
-        let later = STEP_3_6.iter().any(|(case, _)| *case == name);
         let chosen = only.is_empty() || only.split(',').any(|n| n == name);
-        if later || OF_THE_GLOBAL.contains(&name.as_str()) || !chosen {
+        if OF_THE_GLOBAL.contains(&name.as_str()) || !chosen {
             continue;
         }
         let case = cases[&name].clone();
@@ -530,11 +694,10 @@ fn the_probe_cases_match_chromium_in_virtual_time() {
 #[test]
 fn the_lists_name_cases() {
     let cases = cases();
-    let names = STEP_3_6.iter().map(|(name, _)| *name);
     let departures = DEPARTURES.iter().map(|d| d.0);
     let virtual_time = VIRTUAL_DEPARTURES.iter().map(|d| d.0);
-    for name in names
-        .chain(OF_THE_GLOBAL)
+    for name in OF_THE_GLOBAL
+        .into_iter()
         .chain(departures)
         .chain(BUSY_WAITS)
         .chain(virtual_time)

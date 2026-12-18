@@ -11587,6 +11587,15 @@ Steps:
       server give the same log.
    6. Module workers, `import()` in workers, nested workers
       (`implementer`). Step 3.5 was split for its size (2026-12-17).
+      Done (2026-12-18): the 12 probe cases of
+      `tools/probes/workers-graphs.json` and the four cases that waited
+      for this step give Chromium's values in real and in virtual time
+      (departures: `data:` workers have an opaque origin, no JSON modules,
+      depth 16). 30 runs of module graphs with children against a server
+      with random delays have equal logs. `just wpt`: 974 tests pass
+      (946 before); `workers` 103 (Chromium 118: 14 of the rest are the
+      opaque origin of `data:` workers, one is `SharedWorker`). The stand-in
+      of M12 is gone.
 4. `isSecureContext` and `crypto.subtle` (`implementer`). Then
    git.kernel.org works: M22 can stop or split here.
 5. Streams on complete bodies (ADR 0058):
@@ -11810,6 +11819,14 @@ Step 3.5 (the network in workers):
 - The hostile set checks the limits in real time, so it needs a quiet
   machine: cases of 4 to 5 s are `inactive` beside another program with
   8 or more busy cores.
+
+Step 3.6 (module and nested workers):
+
+- swb sends no `Origin` header on a same-origin request of mode `cors`
+  (the descendants of a module, on pages too); Chromium does.
+- `data:` workers: give them the origin of their owner, as Chromium does,
+  if the owner wants it (ADR 0057 section 11); wpt
+  `dedicated-worker-import-data-url` (14 tests) would then pass.
 
 ## Backlog from M21
 

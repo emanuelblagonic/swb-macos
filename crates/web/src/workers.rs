@@ -17,11 +17,11 @@
 //! the runtime stop, and with the runtime. A `Worker` that the collector frees only lets its
 //! worker go ([`WorkerHandle::release`]); `Role::is_root` says which ones it may free.
 //!
-//! **A host without workers.** `new Worker` in a worker (until step 3.6 of M22) and in a
-//! runtime without an engine gives an object that does nothing: the script does not run, a
-//! message is serialized and goes nowhere, and no event fires. The first one of a global is
-//! logged as a warning. The ports in its messages stay open, as with a worker that does not
-//! use them.
+//! **A host without workers.** A runtime without an engine, or a worker without a network
+//! (a test), gives the `Worker` an `error` event: it did not start ([`NoWorker`]).
+//!
+//! **Nested workers** (M22 step 3.6) are made as those of a page: the runtime of a worker owns
+//! them, and they end with it.
 //!
 //! Checks of the constructor (measured, probe case `worker-stand-in` in
 //! `tools/probes/web-osm-gaps.json`): the URL is parsed against the document
@@ -46,10 +46,10 @@ use crate::generated as g;
 use crate::generated::types::{
     RequestCredentials, StructuredSerializeOptions, WorkerOptions, WorkerType,
 };
-use crate::message_port::{OwnedRecord, PortState, WorkerPort, WorkerReport, worker_ends};
+use crate::message_port::{PortState, WorkerPort, WorkerReport, worker_ends};
 use crate::page_budget::{ByteCount, take};
 use crate::runtime::{PageShared, short_url};
-use crate::state::{WebState, engine, engine_mut, state, state_mut};
+use crate::state::{WebState, engine, engine_mut, state};
 
 // ----- What crosses to the engine and to the thread of the worker -----
 
@@ -227,31 +227,66 @@ impl Drop for OwnedWorkers {
 
 // ----- The object -----
 
-/// The state of a `Worker` object, in the data of its event target.
-pub(crate) enum WorkerObject {
-    /// The owner's end of the pair of ports, and the worker.
-    Running {
-        port: PortState,
-        handle: Arc<dyn WorkerHandle>,
-    },
-    /// The host starts no workers: nothing runs. The ports that its messages carried.
-    StandIn { ports: Vec<OwnedRecord> },
+/// The most `Worker` objects that the runtimes of a page have together, also those of
+/// workers that were refused or have ended, and those that no script reaches but the
+/// collector has not taken yet. Each holds about 2.6 KiB outside the script heap, which no heap
+/// counts (the pair of ports in the hub, the report that waits in it, the control of the
+/// worker; measured), and nested workers would multiply a limit per runtime by 128: the page
+/// holds at most 85 MiB so. A charge in the heap would not do: a worker of many has a small
+/// share of the heaps. One runtime has at most half as
+/// many (two ports each, `MAX_PORTS` of the hub), so the limit acts only with workers of
+/// workers. Past it the constructor throws `QuotaExceededError`. Departure: Chromium has no
+/// such limit (ADR 0057 section 11).
+pub(crate) const MAX_WORKER_OBJECTS: u64 = 32_768;
+
+/// A place in [`MAX_WORKER_OBJECTS`], which its drop gives back.
+#[derive(Debug)]
+struct ObjectPlace(ByteCount);
+
+impl ObjectPlace {
+    fn take(count: &ByteCount) -> Option<ObjectPlace> {
+        take(count, 1, MAX_WORKER_OBJECTS).then(|| ObjectPlace(Arc::clone(count)))
+    }
+}
+
+impl Drop for ObjectPlace {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The state of a `Worker` object, in the data of its event target: the owner's end of the
+/// pair of ports, and the worker.
+pub(crate) struct WorkerObject {
+    port: PortState,
+    handle: Arc<dyn WorkerHandle>,
+    _place: ObjectPlace,
 }
 
 impl fmt::Debug for WorkerObject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            WorkerObject::Running { .. } => "Running",
-            WorkerObject::StandIn { .. } => "StandIn",
-        })
+        f.write_str("WorkerObject")
     }
 }
 
 impl Drop for WorkerObject {
     fn drop(&mut self) {
-        if let WorkerObject::Running { handle, .. } = self {
-            handle.release();
-        }
+        self.handle.release();
+    }
+}
+
+/// The handle of a worker that does not run: its host starts no workers, or the worker
+/// cannot start. It has ended before it began.
+#[derive(Debug)]
+pub struct NoWorker;
+
+impl WorkerHandle for NoWorker {
+    fn terminate(&self) {}
+
+    fn release(&self) {}
+
+    fn ended(&self) -> bool {
+        true
     }
 }
 
@@ -272,18 +307,8 @@ fn post_message(
 ) -> b::Result<()> {
     let record = crate::structured::serialize_for_transfer(cx.rt, message, transfer, None)?;
     let ports = crate::message_port::ports_of(cx.rt)?;
-    if let WorkerObject::Running { port, .. } = worker_of(cx.rt, this)? {
-        let id = port.id();
-        return crate::message_port::send(cx.rt, &ports, id, record, transfer);
-    }
-    crate::structured::detach_transfer(cx.rt, transfer)?;
-    if !record.ports().is_empty() {
-        let record = OwnedRecord::new(ports.hub(), record.only_ports());
-        if let WorkerObject::StandIn { ports } = worker_of(cx.rt, this)? {
-            ports.push(record);
-        }
-    }
-    Ok(())
+    let id = worker_of(cx.rt, this)?.port.id();
+    crate::message_port::send(cx.rt, &ports, id, record, transfer)
 }
 
 /// Fires `error` at the `Worker` `object` for what its worker reported. An exception that
@@ -332,13 +357,12 @@ pub(crate) fn script_of(rt: &Runtime, url: &str) -> VmResult<WorkerScript> {
     Ok(WorkerScript::Blob(held))
 }
 
-/// Starts the worker for `url`: the owner's end of the pair of ports, and the worker. `None`
-/// if the host starts no workers.
+/// Starts the worker for `url`: the owner's end of the pair of ports, and the worker.
 fn start(
     cx: &mut Cx<'_>,
     url: String,
     options: WorkerOptions,
-) -> b::Result<Option<(u64, Arc<dyn WorkerHandle>)>> {
+) -> b::Result<(u64, Arc<dyn WorkerHandle>)> {
     let ports = crate::message_port::ports_of(cx.rt)?;
     let script = script_of(cx.rt, &url)?;
     let page = state(cx.rt)?.page.clone();
@@ -369,24 +393,7 @@ fn start(
         url,
     };
     let handle = engine_mut(cx.rt)?.start_worker(start);
-    if handle.is_none() {
-        worker_ends::close_outside(&ports, id);
-    }
-    Ok(handle.map(|handle| (id, handle)))
-}
-
-/// Logs that `new Worker(url)` runs nothing: a warning for the first one of a global.
-fn note_stand_in(rt: &mut Runtime, url: &str) -> VmResult<()> {
-    let warned = &mut state_mut(rt)?.doc.warned_no_workers;
-    if std::mem::replace(warned, true) {
-        log::debug!("new Worker({}): a stand-in", short_url(url));
-    } else {
-        log::warn!(
-            "new Worker({}): no workers here (workers in workers are not supported yet); the script does not run",
-            short_url(url)
-        );
-    }
-    Ok(())
+    Ok((id, handle))
 }
 
 impl g::worker::WorkerImpl for WebState {
@@ -408,24 +415,29 @@ impl g::worker::WorkerImpl for WebState {
                 "Script at '{resolved}' cannot be accessed from origin '{origin}'."
             )));
         }
+        let Some(place) = ObjectPlace::take(state(cx.rt)?.page.worker_objects()) else {
+            log::warn!("the page has {MAX_WORKER_OBJECTS} Worker objects, the limit");
+            return Err(Exception::dom(
+                "QuotaExceededError",
+                format!(
+                    "Failed to construct 'Worker': the page has {MAX_WORKER_OBJECTS} Worker objects."
+                ),
+            ));
+        };
         // The object first: after the start nothing can fail.
-        let mut data = TargetData::default();
-        data.worker = Some(Box::new(WorkerObject::StandIn { ports: Vec::new() }));
-        let data = cx.rt.alloc_host_data(data)?;
+        let data = cx.rt.alloc_host_data(TargetData::default())?;
         let object = cx.new_instance::<WebState>(data)?;
-        match start(cx, resolved.clone(), options)? {
-            Some((id, handle)) => bind(cx, object, id, handle)?,
-            None => note_stand_in(cx.rt, &resolved)?,
-        }
+        let (id, handle) = start(cx, resolved, options)?;
+        bind(cx, object, id, handle, place)?;
         Ok(object)
     }
 
     fn terminate(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let ports = crate::message_port::ports_of(cx.rt)?;
-        if let WorkerObject::Running { port, handle } = worker_of(cx.rt, this)? {
-            handle.terminate();
-            worker_ends::close_outside(&ports, port.id());
-        }
+        let worker = worker_of(cx.rt, this)?;
+        worker.handle.terminate();
+        let id = worker.port.id();
+        worker_ends::close_outside(&ports, id);
         Ok(())
     }
 
@@ -454,6 +466,7 @@ fn bind(
     object: Gc<Object>,
     id: u64,
     handle: Arc<dyn WorkerHandle>,
+    place: ObjectPlace,
 ) -> b::Result<()> {
     let realm = cx.realm();
     let ports = crate::message_port::ports_of(cx.rt)?;
@@ -462,11 +475,13 @@ fn bind(
         return Err(VmError::type_error("a Worker without data").into());
     };
     worker_ends::bind_outside(&ports, id, (object, realm), data, Arc::clone(&handle));
-    let data = cx.rt.heap_mut().generic_mut::<TargetData>(data);
-    data.map_err(VmError::from)?.worker = Some(Box::new(WorkerObject::Running {
+    let worker = WorkerObject {
         port: PortState::new(id, &ports),
         handle,
-    }));
+        _place: place,
+    };
+    let data = cx.rt.heap_mut().generic_mut::<TargetData>(data);
+    data.map_err(VmError::from)?.worker = Some(Box::new(worker));
     Ok(())
 }
 

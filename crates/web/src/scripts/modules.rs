@@ -377,7 +377,7 @@ fn module_name(rt: &Runtime, node: NodeId) -> String {
 /// Evaluates the root `root` (its graph is linked): an error of the
 /// evaluation is reported now, a rejection of its top-level `await` when it
 /// happens ([`evaluation_settled`]).
-fn evaluate(rt: &mut Runtime, root: Module, name: &str) -> Result<(), ScriptError> {
+pub(super) fn evaluate(rt: &mut Runtime, root: Module, name: &str) -> Result<(), ScriptError> {
     let promise = match rt.evaluate(root) {
         Ok(promise) => promise,
         Err(error @ ScriptError::Uncaught { .. }) => {

@@ -1,0 +1,605 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "module-graph",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "g.js": {
+     "text": "import {a} from './a.js';\nimport {b, bUrl} from './b.js';\nimport {a as again} from './a.js?x';\nimport './cyc1.js';\nimport {finalUrl} from './redirect.js';\nlet bare; try { import.meta.resolve('bare'); bare = 'resolved'; } catch (e) { bare = e.name; }\npostMessage({order: self.order, a, b, bUrl: bUrl.split('/').pop(), again, finalUrl: finalUrl.split('/').pop(), resolve: import.meta.resolve('./z.js').split('/').pop(), resolveAbs: import.meta.resolve('http://x.test/y.js'), bare, metaKeys: Object.keys(import.meta), cyc: self.cyc, hereUrl: import.meta.url.split('/').pop(), selfLoc: location.pathname.split('/').pop()});",
+     "content_type": "text/javascript"
+    },
+    "a.js": {
+     "text": "(self.order ||= []).push('a'); export const a = 1;",
+     "content_type": "text/javascript"
+    },
+    "b.js": {
+     "text": "import {a} from './a.js'; (self.order ||= []).push('b'); export const b = a + 1; export const bUrl = import.meta.url;",
+     "content_type": "text/javascript"
+    },
+    "cyc1.js": {
+     "text": "import {c2} from './cyc2.js'; export function c1() {} (self.cyc ||= []).push('cyc1 sees ' + c2);",
+     "content_type": "text/javascript"
+    },
+    "cyc2.js": {
+     "text": "import {c1} from './cyc1.js'; export const c2 = 'c2'; (self.cyc ||= []).push('cyc2 sees ' + typeof c1);",
+     "content_type": "text/javascript"
+    },
+    "d.json": {
+     "text": "{\"k\": [1, 2]}",
+     "content_type": "application/json"
+    },
+    "redirect.js": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "redirect-target.js"
+     }
+    },
+    "redirect-target.js": {
+     "text": "export const finalUrl = import.meta.url;",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst w = new Worker('g.js', {type: 'module'});\nconst msgs = collect(w);\nawait sleep(600);\nw.terminate();\nreturn msgs;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "module-worker-url-kinds",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "a.js": {
+     "text": "export const a = 1;",
+     "content_type": "text/javascript"
+    },
+    "a-cors.js": {
+     "text": "export const a = 2;",
+     "content_type": "text/javascript",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "other-cors.js": {
+     "text": "import {c} from '$OTHER/$FOLDER/cors-dep.js'; postMessage({c, import: import.meta.url.split('/').pop()});",
+     "content_type": "text/javascript"
+    },
+    "other-nocors.js": {
+     "text": "import {c} from '$OTHER/$FOLDER/nocors-dep.js'; postMessage({c});",
+     "content_type": "text/javascript"
+    },
+    "cors-dep.js": {
+     "text": "export const c = 'cors';",
+     "content_type": "text/javascript",
+     "headers": {
+      "Access-Control-Allow-Origin": "*"
+     }
+    },
+    "nocors-dep.js": {
+     "text": "export const c = 'nocors';",
+     "content_type": "text/javascript"
+    },
+    "redirect-other-cors.js": {
+     "text": "import {c} from './to-other-cors.js'; postMessage({c, meta: import.meta.url.split('/').pop()});",
+     "content_type": "text/javascript"
+    },
+    "to-other-cors.js": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/cors-dep.js"
+     }
+    },
+    "redirect-other-nocors.js": {
+     "text": "import {c} from './to-other-nocors.js'; postMessage({c});",
+     "content_type": "text/javascript"
+    },
+    "to-other-nocors.js": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "$OTHER/$FOLDER/nocors-dep.js"
+     }
+    },
+    "m-of-m.js": {
+     "text": "import {a} from './a.js'; postMessage({a, name: self.name});",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst run = async (label, make) => {\n  let w;\n  try { w = make(); } catch (e) { out[label] = 'throws ' + errName(e) + ': ' + clean(e.message); return; }\n  const msgs = collect(w);\n  await sleep(400);\n  out[label] = msgs;\n  w.terminate();\n};\nconst mod = (src) => new Worker(blobOf(src), {type: 'module'});\nconst post = \"postMessage({a, url: import.meta.url.replace(/[0-9a-f-]{36}/, 'UUID').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST').slice(0, 30), loc: location.href.replace(/[0-9a-f-]{36}/, 'UUID').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST').slice(0, 30), origin: self.origin.replace(/[0-9]+$/, 'PORT')});\";\nawait run('blobAbsolute', () => mod(`import {a} from '${folder}a.js'; ` + post));\nawait run('blobRelative', () => mod(`import {a} from './a.js'; ` + post));\nawait run('blobNoImport', () => mod(`const a = 0; ` + post));\nconst dep = blobOf('export const a = 5;');\nawait run('blobImportsBlob', () => mod(`import {a} from '${dep}'; ` + post));\nawait run('blobDynamicRelative', () => mod(`import('./a.js').then(() => postMessage('ok'), (e) => postMessage(e.name + ': ' + e.message.replace(/[0-9a-f-]{36}/g, 'UUID')));`));\nawait run('blobDynamicAbsolute', () => mod(`import('${folder}a.js').then((m) => postMessage(m.a), (e) => postMessage(e.name));`));\nconst data = (src) => new Worker('data:text/javascript,' + encodeURIComponent(src), {type: 'module'});\nawait run('dataNoImport', () => data(`const a = 0; ` + post));\nawait run('dataAbsolute', () => data(`import {a} from '${folder}a.js'; ` + post));\nawait run('dataAbsoluteCors', () => data(`import {a} from '${folder}a-cors.js'; ` + post));\nawait run('dataRelative', () => data(`import {a} from './a.js'; ` + post));\nawait run('dataDynamic', () => data(`import('${folder}a-cors.js').then((m) => postMessage(m.a), (e) => postMessage(e.name + ': ' + e.message.replace(/http:[^ ']*[/]/g, 'URL/')));`));\nawait run('otherOriginRoot', () => new Worker(OTHER + '/x.js', {type: 'module'}));\nawait run('otherOriginImportCors', () => new Worker('other-cors.js', {type: 'module'}));\nawait run('otherOriginImportNoCors', () => new Worker('other-nocors.js', {type: 'module'}));\nawait run('redirectToOtherCors', () => new Worker('redirect-other-cors.js', {type: 'module'}));\nawait run('redirectToOtherNoCors', () => new Worker('redirect-other-nocors.js', {type: 'module'}));\nawait run('moduleOfModule', () => new Worker('m-of-m.js', {type: 'module', name: 'nm'}));\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "module-worker-local-types",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {},
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst run = async (label, make) => {\n  let w;\n  try { w = make(); } catch (e) { out[label] = 'throws ' + errName(e) + ': ' + clean(e.message); return; }\n  const msgs = collect(w);\n  await sleep(500);\n  out[label] = msgs;\n  w.terminate();\n};\nconst mime = (src, type) => URL.createObjectURL(new Blob([src], {type}));\nawait run('blobPlainRoot', () => new Worker(mime(\"postMessage('ran')\", 'text/plain'), {type: 'module'}));\nawait run('blobHtmlRoot', () => new Worker(mime(\"postMessage('ran')\", 'text/html'), {type: 'module'}));\nawait run('blobNoTypeRoot', () => new Worker(mime(\"postMessage('ran')\", ''), {type: 'module'}));\nawait run('dataPlainRoot', () => new Worker('data:text/plain,postMessage(%27ran%27)', {type: 'module'}));\nawait run('dataNoTypeRoot', () => new Worker('data:,postMessage(%27ran%27)', {type: 'module'}));\nconst dep = mime('export const a = 5;', 'text/plain');\nawait run('importBlobPlain', () => new Worker(mime(`import {a} from '${dep}'; postMessage(a)`, 'text/javascript'), {type: 'module'}));\nawait run('importDataPlain', () => new Worker(mime(`import {a} from 'data:text/plain,export%20const%20a%3D5'; postMessage(a)`, 'text/javascript'), {type: 'module'}));\nawait run('dynBlobPlain', () => new Worker(mime(`import('${dep}').then((m) => postMessage(m.a), (e) => postMessage(e.name))`, 'text/javascript'), {type: 'module'}));\nawait run('classicDynBlobPlain', () => new Worker(mime(`import('${dep}').then((m) => postMessage(m.a), (e) => postMessage(e.name))`, 'text/javascript')));\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "module-worker-credentials",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "cred-omit.js": {
+     "text": "import {x} from './dep-omit.js'; import {y} from '$OTHER/$FOLDER/other-omit.js'; postMessage('omit');",
+     "content_type": "text/javascript"
+    },
+    "dep-omit.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript"
+    },
+    "other-omit.js": {
+     "text": "export const y = 2;",
+     "content_type": "text/javascript",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true"
+     }
+    },
+    "cred-same.js": {
+     "text": "import {x} from './dep-same.js'; import {y} from '$OTHER/$FOLDER/other-same.js'; postMessage('same');",
+     "content_type": "text/javascript"
+    },
+    "dep-same.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript"
+    },
+    "other-same.js": {
+     "text": "export const y = 2;",
+     "content_type": "text/javascript",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true"
+     }
+    },
+    "cred-include.js": {
+     "text": "import {x} from './dep-include.js'; import {y} from '$OTHER/$FOLDER/other-include.js'; postMessage('include');",
+     "content_type": "text/javascript"
+    },
+    "dep-include.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript"
+    },
+    "other-include.js": {
+     "text": "export const y = 2;",
+     "content_type": "text/javascript",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true"
+     }
+    },
+    "cred-default.js": {
+     "text": "import {x} from './dep-default.js'; import {y} from '$OTHER/$FOLDER/other-default.js'; postMessage('default');",
+     "content_type": "text/javascript"
+    },
+    "dep-default.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript"
+    },
+    "other-default.js": {
+     "text": "export const y = 2;",
+     "content_type": "text/javascript",
+     "headers": {
+      "Access-Control-Allow-Origin": "$ORIGIN",
+      "Access-Control-Allow-Credentials": "true"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\ndocument.cookie = 'probe=1; path=/';\nconst out = {};\nfor (const [label, mode] of [['omit', 'omit'], ['same', 'same-origin'], ['include', 'include'], ['default', undefined]]) {\n  const w = new Worker('cred-' + label + '.js', {type: 'module', credentials: mode});\n  out[label] = collect(w);\n  await sleep(400);\n  w.terminate();\n}\nconst log = await (await fetch('__log')).json();\nout.requests = log.filter((r) => /(cred|dep|other)-/.test(r.path)).map((r) => [r.path.split('/').pop(), r.server, r.origin && r.origin.replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST'), String(r.cookie).includes('probe=1')]);\nout.requests.sort((a, b) => String(a).localeCompare(String(b)));\ndocument.cookie = 'probe=1; path=/; max-age=0';\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "module-worker-timing",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "order1.js": {
+     "text": "import './slow-dep.js'; onmessage = (e) => postMessage('got ' + e.data); postMessage('ready');",
+     "content_type": "text/javascript"
+    },
+    "slow-dep.js": {
+     "text": "export {};",
+     "content_type": "text/javascript",
+     "delay_ms": 200
+    },
+    "order2.js": {
+     "text": "self.log = []; onmessage = (e) => postMessage('got ' + e.data); await new Promise((r) => setTimeout(r, 150)); postMessage('after-await');",
+     "content_type": "text/javascript"
+    },
+    "order4.js": {
+     "text": "onmessage = (e) => postMessage('alive ' + e.data); await new Promise(() => {}); postMessage('never');",
+     "content_type": "text/javascript"
+    },
+    "order5.js": {
+     "text": "onmessage = (e) => postMessage('got ' + e.data); postMessage('ready');",
+     "content_type": "text/javascript",
+     "delay_ms": 200
+    },
+    "order6.js": {
+     "text": "const log = []; setTimeout(() => log.push('timer'), 0); Promise.resolve().then(() => log.push('micro')); queueMicrotask(() => log.push('q')); await null; log.push('after-await'); await new Promise((r) => setTimeout(r, 50)); postMessage(log);",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst run = async (label, url, posts) => {\n  const w = new Worker(url, {type: 'module'});\n  const msgs = collect(w);\n  for (const [at, text] of posts) { await sleep(at); w.postMessage(text); }\n  await sleep(600);\n  out[label] = msgs;\n  w.terminate();\n};\nawait run('slowImportSyncListener', 'order1.js', [[0, 'at0'], [50, 'at50'], [300, 'late']]);\nawait run('listenerThenAwait', 'order2.js', [[0, 'm0'], [50, 'm1']]);\nawait run('neverSettles', 'order4.js', [[100, 'x']]);\nawait run('classicSlowStart', 'order5.js', [[0, 'c0'], [50, 'c50']]);\nawait run('timersAndMicrotasks', 'order6.js', []);\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "module-worker-errors",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "ok-dep.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript"
+    },
+    "dep-throws.js": {
+     "text": "export const x = 1;\nthrow new Error('dep');",
+     "content_type": "text/javascript"
+    },
+    "dep-syntax.js": {
+     "text": "export const = ;",
+     "content_type": "text/javascript"
+    },
+    "dep-wrong-mime.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/plain"
+    },
+    "dep-nosniff.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/plain",
+     "headers": {
+      "X-Content-Type-Options": "nosniff"
+     }
+    },
+    "dep-html.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/html"
+    },
+    "dep-404.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript",
+     "status": 404
+    },
+    "dep-500.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/javascript",
+     "status": 500
+    },
+    "dep-204.js": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 204
+    },
+    "to-loop": {
+     "text": "",
+     "content_type": "text/javascript",
+     "status": 302,
+     "headers": {
+      "Location": "to-loop"
+     }
+    },
+    "e-dep-throws.js": {
+     "text": "import {x} from './dep-throws.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-syntax.js": {
+     "text": "import {x} from './dep-syntax.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-mime.js": {
+     "text": "import {x} from './dep-wrong-mime.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-nosniff.js": {
+     "text": "import {x} from './dep-nosniff.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-html.js": {
+     "text": "import {x} from './dep-html.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-404.js": {
+     "text": "import {x} from './dep-404.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-500.js": {
+     "text": "import {x} from './dep-500.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-dep-204.js": {
+     "text": "import {x} from './dep-204.js'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-loop.js": {
+     "text": "import {x} from './to-loop'; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-bare.js": {
+     "text": "import 'foo'; postMessage('ran');",
+     "content_type": "text/javascript"
+    },
+    "e-bare-named.js": {
+     "text": "import {x} from 'foo/bar.js'; postMessage('ran');",
+     "content_type": "text/javascript"
+    },
+    "e-self.js": {
+     "text": "import {x as y} from './e-self.js'; export const x = 1; postMessage('self ' + y);",
+     "content_type": "text/javascript"
+    },
+    "e-tla-reject.js": {
+     "text": "onmessage = (e) => postMessage('alive'); await Promise.reject(new Error('tla'));",
+     "content_type": "text/javascript"
+    },
+    "e-alive.js": {
+     "text": "onmessage = (e) => postMessage('alive'); throw new Error('after listener');",
+     "content_type": "text/javascript"
+    },
+    "e-import-attr.js": {
+     "text": "import json from './d.json'; postMessage(json);",
+     "content_type": "text/javascript"
+    },
+    "d.json": {
+     "text": "{\"k\": 1}",
+     "content_type": "application/json"
+    },
+    "e-json-ok.js": {
+     "text": "import json from './d.json' with {type: 'json'}; postMessage(json);",
+     "content_type": "text/javascript"
+    },
+    "e-json-bad-type.js": {
+     "text": "import x from './ok-dep.js' with {type: 'json'}; postMessage(x);",
+     "content_type": "text/javascript"
+    },
+    "e-unhandled-rejection.js": {
+     "text": "Promise.reject(new Error('rej')); postMessage('ran');",
+     "content_type": "text/javascript"
+    },
+    "e-eval-error-in-dep-then-message.js": {
+     "text": "import './dep-throws.js'; onmessage = () => postMessage('alive');",
+     "content_type": "text/javascript"
+    },
+    "e-top-level-this.js": {
+     "text": "postMessage([typeof this, typeof self, typeof globalThis, typeof importScripts, typeof await_]);",
+     "content_type": "text/javascript"
+    },
+    "e-duplicate-export.js": {
+     "text": "export const a = 1; export const a = 2;",
+     "content_type": "text/javascript"
+    },
+    "e-html-comment.js": {
+     "text": "<!-- x\npostMessage('ran');",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst run = async (label, url, post) => {\n  const w = new Worker(url, {type: 'module'});\n  const msgs = collect(w);\n  await sleep(300);\n  if (post) { w.postMessage(post); await sleep(200); }\n  out[label] = msgs;\n  w.terminate();\n};\nfor (const name of ['dep-throws', 'dep-syntax', 'dep-mime', 'dep-nosniff', 'dep-html', 'dep-404', 'dep-500', 'dep-204', 'loop', 'bare', 'bare-named', 'self', 'import-attr', 'json-ok', 'json-bad-type', 'duplicate-export', 'html-comment', 'top-level-this', 'unhandled-rejection']) {\n  await run(name, 'e-' + name + '.js');\n}\nawait run('tlaReject', 'e-tla-reject.js', 'hello');\nawait run('aliveAfterThrow', 'e-alive.js', 'hello');\nawait run('depThrowsThenListener', 'e-eval-error-in-dep-then-message.js', 'hello');\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "import-call-in-workers",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "classic.js": {
+     "text": "import('./dep.js').then((m) => postMessage({fromMain: m.x, url: m.url.split('/').pop()}), (e) => postMessage({err: e.name}));",
+     "content_type": "text/javascript"
+    },
+    "dep.js": {
+     "text": "export const x = 'root-dep'; export const url = import.meta.url;",
+     "content_type": "text/javascript"
+    },
+    "lib-dep.js": {
+     "text": "export const x = 'lib-dep';",
+     "content_type": "text/javascript"
+    },
+    "lib.js": {
+     "text": "self.libImport = (spec) => import(spec).then((m) => m.x, (e) => e.name + ': ' + String(e.message).replace(/http:[^ ']*[/]/g, 'URL/'));\nsetTimeout(() => self.libImport('./lib-dep.js').then((x) => postMessage({lateFromLib: x})), 20);",
+     "content_type": "text/javascript"
+    },
+    "with-lib.js": {
+     "text": "importScripts('lib.js'); onmessage = (e) => self.libImport(e.data).then((x) => postMessage({afterMessage: x}));",
+     "content_type": "text/javascript"
+    },
+    "with-other-lib.js": {
+     "text": "importScripts('$OTHER/$FOLDER/other-lib.js'); onmessage = (e) => self.otherImport(e.data).then((x) => postMessage({other: x}));",
+     "content_type": "text/javascript"
+    },
+    "other-lib.js": {
+     "text": "self.otherImport = (spec) => import(spec).then((m) => 'imported ' + m.x, (e) => e.name + ': ' + String(e.message).replace(/http:[^ ']*[/]/g, 'URL/'));",
+     "content_type": "text/javascript"
+    },
+    "errors.js": {
+     "text": "const T = (p) => p.then((m) => 'ok', (e) => e.name + ': ' + String(e.message).replace(/http:[^ ']*[/]/g, 'URL/').replace(/Failed to fetch dynamically imported module: /, 'FAILED '));\n(async () => {\n  postMessage({\n    missing: await T(import('./nothing.js')),\n    syntax: await T(import('./syntax.js')),\n    throws: await T(import('./throws.js')),\n    bare: await T(import('foo')),\n    mime: await T(import('./wrongmime.js')),\n    badUrl: await T(import('http://[bad')),\n    empty: await T(import('')),\n    sameTwice: (await import('./dep.js')) === (await import('./dep.js')),\n    withHash: (await import('./dep.js#a')) === (await import('./dep.js')),\n  });\n})();",
+     "content_type": "text/javascript"
+    },
+    "syntax.js": {
+     "text": "export const = ;",
+     "content_type": "text/javascript"
+    },
+    "throws.js": {
+     "text": "throw new Error('at evaluation');",
+     "content_type": "text/javascript"
+    },
+    "wrongmime.js": {
+     "text": "export const x = 1;",
+     "content_type": "text/plain"
+    },
+    "in-eval.js": {
+     "text": "const results = {};\nconst done = [];\ndone.push(eval(\"import('./dep.js')\").then((m) => { results.evalImport = m.x; }));\ndone.push(new Function(\"return import('./dep.js')\")().then((m) => { results.functionImport = m.x; }));\ndone.push(new Promise((r) => setTimeout(r)).then(() => new Function(\"return import('./dep.js')\")()).then((m) => { results.laterFunction = m.x; }));\nPromise.all(done).then(() => postMessage(results));",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst run = async (label, make, post, ms = 400) => {\n  let w;\n  try { w = make(); } catch (e) { out[label] = 'throws ' + errName(e) + ': ' + clean(e.message); return; }\n  const msgs = collect(w);\n  if (post !== undefined) { await sleep(150); w.postMessage(post); }\n  await sleep(ms);\n  out[label] = msgs;\n  w.terminate();\n};\nawait run('classicMain', () => new Worker('classic.js'));\nawait run('classicLib', () => new Worker('with-lib.js'), './lib-dep.js');\nawait run('classicLibHasNoOwnBase', () => new Worker('with-lib.js'), './dep.js');\nawait run('classicLibAbsolute', () => new Worker('with-lib.js'), folder + 'dep.js');\nawait run('blobWithLib', () => new Worker(blobOf(\"importScripts('\" + folder + \"lib.js'); onmessage = (e) => self.libImport(e.data).then((x) => postMessage({afterMessage: x}));\")), './lib-dep.js');\nawait run('classicOtherLib', () => new Worker('with-other-lib.js'), './dep.js');\nawait run('classicOtherLibAbsolute', () => new Worker('with-other-lib.js'), folder + 'dep.js');\nawait run('classicErrors', () => new Worker('errors.js'));\nawait run('moduleErrors', () => new Worker('errors.js', {type: 'module'}));\nawait run('classicEval', () => new Worker('in-eval.js'));\nawait run('moduleEval', () => new Worker('in-eval.js', {type: 'module'}));\nawait run('blobClassic', () => new Worker(blobOf(\"import('./dep.js').then(() => postMessage('ok'), (e) => postMessage(e.name)); import('\" + folder + \"dep.js').then((m) => postMessage(m.x), (e) => postMessage('abs ' + e.name));\")));\nawait run('dataClassic', () => new Worker('data:text/javascript,' + encodeURIComponent(\"import('\" + folder + \"dep.js').then((m) => postMessage(m.x), (e) => postMessage('abs ' + e.name));\")));\nawait run('classicAfterTerminate', () => { const w = new Worker('classic.js'); w.terminate(); return w; });\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "import-call-order",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "dep.js": {
+     "text": "export const x = 7;",
+     "content_type": "text/javascript"
+    },
+    "o3.js": {
+     "text": "import('./dep.js').then(() => postMessage('then1')); import('./dep.js').then(() => postMessage('then2'));",
+     "content_type": "text/javascript"
+    },
+    "o4.js": {
+     "text": "await import('./dep.js'); postMessage('await1'); await import('./dep.js'); postMessage('await2');",
+     "content_type": "text/javascript"
+    },
+    "o5.js": {
+     "text": "const p = import('./dep.js'); p.then(() => postMessage('then1')); await p; postMessage('await after');",
+     "content_type": "text/javascript"
+    },
+    "o6.js": {
+     "text": "await import('./dep.js').then(() => postMessage('then1')); postMessage('after');",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\n// Two calls for the same URL while it loads can finish in either order in Chromium (seen in\n// both orders in module workers and on pages), so only calls that do not race are here.\nfor (const [label, name, type] of [['classicThenThen', 'o3.js', 'classic'], ['moduleAwaitAwait', 'o4.js', 'module'], ['moduleThenAwaitSame', 'o5.js', 'module'], ['moduleAwaitThen', 'o6.js', 'module']]) {\n  const w = new Worker(name, {type});\n  out[label] = collect(w);\n  await sleep(400);\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "nested-worker-lifetime",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "tick.js": {
+     "text": "onmessage = (e) => { const p = e.data.port; setInterval(() => p.postMessage('t'), 20); };",
+     "content_type": "text/javascript"
+    },
+    "parent-tick.js": {
+     "text": "onmessage = (e) => {\n  if (e.data.port) { const child = new Worker('tick.js'); child.postMessage({port: e.data.port}, [e.data.port]); self.child = child; postMessage('child made'); }\n  if (e.data.late) { setTimeout(() => { const child = new Worker('tick.js'); child.postMessage({port: e.data.late}, [e.data.late]); }, 300); }\n  if (e.data === 'close') close();\n  if (e.data === 'kill-child') self.child.terminate();\n};",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nfor (const [label, action] of [['control', null], ['terminateParent', 'terminate'], ['closeParent', 'close'], ['terminateChild', 'kill-child'], ['lateChildOfTerminatedParent', 'late']]) {\n  const channel = new MessageChannel();\n  let ticks = 0;\n  channel.port1.onmessage = () => ticks++;\n  const parent = new Worker('parent-tick.js');\n  const msgs = collect(parent);\n  if (action === 'late') {\n    parent.postMessage({late: channel.port2}, [channel.port2]);\n    await sleep(100);\n    parent.terminate();\n    await sleep(600);\n    out[label] = {ticks};\n    continue;\n  }\n  parent.postMessage({port: channel.port2}, [channel.port2]);\n  await sleep(300);\n  const before = ticks;\n  if (action === 'terminate') parent.terminate();\n  else if (action) parent.postMessage(action);\n  await sleep(150);\n  const settled = ticks;\n  await sleep(250);\n  out[label] = {msgs, running: before > 0, endedAfterAction: ticks === settled};\n  parent.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "nested-worker-errors",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "child-throws.js": {
+     "text": "throw new Error('child throws');",
+     "content_type": "text/javascript"
+    },
+    "child-syntax.js": {
+     "text": "var = ;",
+     "content_type": "text/javascript"
+    },
+    "child-timer.js": {
+     "text": "postMessage('up'); setTimeout(() => { throw new RangeError('child timer'); }, 10);",
+     "content_type": "text/javascript"
+    },
+    "child-module-throws.js": {
+     "text": "throw new Error('module child throws');",
+     "content_type": "text/javascript"
+    },
+    "child-module-missing-import.js": {
+     "text": "import {x} from './nothing.js';",
+     "content_type": "text/javascript"
+    },
+    "parent-err.js": {
+     "text": "const mode = self.name;\nconst url = {syntax: 'child-syntax.js', missing: 'nothing.js', timer: 'child-timer.js', moduleThrows: 'child-module-throws.js', moduleMissing: 'child-module-missing-import.js'}[mode.split(':')[0]] || 'child-throws.js';\nconst type = mode.startsWith('module') ? 'module' : 'classic';\nconst how = mode.split(':')[1] || 'none';\nconst child = new Worker(url, {type});\nconst seen = (label) => (e) => { postMessage({label, ctor: e.constructor.name, message: e.message === undefined ? null : String(e.message), file: (e.filename || '').split('/').pop(), line: e.lineno, col: e.colno}); };\nif (how === 'handler') child.onerror = seen('child.onerror');\nif (how === 'prevent') child.onerror = (e) => { e.preventDefault(); seen('prevented')(e); };\nif (how === 'listener') child.addEventListener('error', seen('listener'));\nif (how === 'global') self.onerror = (m, f, l, c, err) => { postMessage({label: 'parent global', m, f: f.split('/').pop(), l, c, err: String(err && err.message)}); return true; };\nif (how === 'globalNotHandled') self.onerror = (m, f, l, c, err) => { postMessage({label: 'parent global, not handled', m, f: f.split('/').pop()}); return false; };\nif (how === 'listenerOnGlobal') self.addEventListener('error', (e) => { postMessage({label: 'global listener', ctor: e.constructor.name, m: e.message}); });\n",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nfor (const mode of ['throws:none', 'throws:handler', 'throws:prevent', 'throws:listener', 'throws:global', 'throws:globalNotHandled', 'throws:listenerOnGlobal', 'syntax:handler', 'syntax:none', 'missing:handler', 'missing:none', 'timer:handler', 'timer:none', 'moduleThrows:handler', 'moduleThrows:none', 'moduleMissing:handler', 'moduleMissing:none']) {\n  const w = new Worker('parent-err.js', {name: mode});\n  out[mode] = collect(w);\n  await sleep(350);\n  w.terminate();\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "nested-worker-messages",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "child-msg.js": {
+     "text": "onmessage = (e) => {\n  const d = e.data;\n  if (d === 'early') postMessage('child got early');\n  if (d.buf) postMessage({childBuf: d.buf.byteLength, first: new Uint8Array(d.buf)[0]}, [d.buf]);\n  if (d.port) { d.port.postMessage('via port'); d.port.onmessage = (m) => d.port.postMessage('echo ' + m.data); }\n  if (d.blob) d.blob.text().then((t) => postMessage({blobText: t}));\n  if (d.blobUrl) fetch(d.blobUrl).then((r) => r.text()).then((t) => postMessage({blobUrlText: t}), (e) => postMessage({blobUrlError: e.name}));\n  if (d.make) { const u = URL.createObjectURL(new Blob(['made in child'])); postMessage({childMade: u.replace(/[0-9a-f-]{36}/, 'UUID').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST')}); }\n};",
+     "content_type": "text/javascript"
+    },
+    "parent-msg.js": {
+     "text": "const c = new Worker('child-msg.js');\nc.postMessage('early');\nc.onmessage = (e) => postMessage({fromChild: e.data});\nc.onerror = (e) => postMessage({childError: e.message});\nonmessage = (e) => {\n  const d = e.data;\n  if (d.buf) { c.postMessage(d, [d.buf]); postMessage({parentBufAfter: d.buf.byteLength}); }\n  else if (d.port) c.postMessage(d, [d.port]);\n  else c.postMessage(d);\n  if (d.makeBlobUrl) { const u = URL.createObjectURL(new Blob(['made in parent'])); c.postMessage({blobUrl: u}); }\n};",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst w = new Worker('parent-msg.js');\nout.msgs = collect(w);\nawait sleep(300);\nconst buf = new Uint8Array([7, 8, 9]).buffer;\nw.postMessage({buf}, [buf]);\nout.pageBufAfter = buf.byteLength;\nawait sleep(150);\nconst channel = new MessageChannel();\nconst viaPort = [];\nchannel.port1.onmessage = (e) => { viaPort.push(e.data); if (e.data === 'via port') channel.port1.postMessage('from page'); };\nw.postMessage({port: channel.port2}, [channel.port2]);\nawait sleep(200);\nout.viaPort = viaPort;\nw.postMessage({blob: new Blob(['page blob'])});\nw.postMessage({blobUrl: URL.createObjectURL(new Blob(['page blob url']))});\nw.postMessage({makeBlobUrl: true});\nw.postMessage({make: true});\nawait sleep(300);\nw.terminate();\nout.msgs = out.msgs.map((m) => JSON.stringify(m)).sort();\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "nested-worker-kinds",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "child.js": {
+     "text": "postMessage({loc: location.protocol + location.pathname.replace(/[0-9a-f-]{36}/, 'UUID').replace(/case-[0-9]+/, 'CASE').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST').slice(0, 40), name: self.name, origin: self.origin.replace(/[0-9]+$/, 'PORT'), kind: typeof importScripts});",
+     "content_type": "text/javascript"
+    },
+    "child-m.js": {
+     "text": "postMessage({mod: import.meta.url.replace(/[0-9a-f-]{36}/, 'UUID').replace(/case-[0-9]+/, 'CASE').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST').slice(0, 60), name: self.name, kind: typeof importScripts});",
+     "content_type": "text/javascript"
+    },
+    "kind-parent.js": {
+     "text": "const {url, type, blobSrc} = JSON.parse(self.name);\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\npostMessage({parent: [typeof importScripts, self.origin.replace(/[0-9]+$/, 'PORT'), location.protocol, typeof Worker]});\nlet u = url;\nif (blobSrc) u = URL.createObjectURL(new Blob([blobSrc], {type: 'text/javascript'}));\ntry {\n  const c = new Worker(u, {type, name: 'child-name'});\n  c.onmessage = (e) => postMessage({child: e.data});\n  c.onerror = (e) => postMessage({childError: clean(e.message), ctor: e.constructor.name});\n} catch (e) { postMessage({throws: e.name + ': ' + clean(e.message)}); }\n",
+     "content_type": "text/javascript"
+    },
+    "kind-parent-m.js": {
+     "text": "const {url, type, blobSrc} = JSON.parse(self.name);\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\npostMessage({parent: [typeof importScripts, self.origin.replace(/[0-9]+$/, 'PORT'), location.protocol, typeof Worker]});\nlet u = url;\nif (blobSrc) u = URL.createObjectURL(new Blob([blobSrc], {type: 'text/javascript'}));\ntry {\n  const c = new Worker(u, {type, name: 'child-name'});\n  c.onmessage = (e) => postMessage({child: e.data});\n  c.onerror = (e) => postMessage({childError: clean(e.message), ctor: e.constructor.name});\n} catch (e) { postMessage({throws: e.name + ': ' + clean(e.message)}); }\n\nexport {};",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst out = {};\nconst childSrc = \"postMessage({loc: location.protocol + location.pathname.replace(/[0-9a-f-]{36}/, 'UUID').replace(/case-[0-9]+/, 'CASE').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST').slice(0, 40), name: self.name, origin: self.origin.replace(/[0-9]+$/, 'PORT'), kind: typeof importScripts});\";\nconst childModSrc = \"postMessage({mod: import.meta.url.replace(/[0-9a-f-]{36}/, 'UUID').replace(/case-[0-9]+/, 'CASE').replace(/127[.]0[.]0[.]1:[0-9]+/, 'HOST').slice(0, 60), name: self.name, kind: typeof importScripts});\";\nconst children = {\n  relative: {url: 'child.js', type: 'classic'},\n  absolute: {url: folder + 'child.js', type: 'classic'},\n  relativeModule: {url: 'child-m.js', type: 'module'},\n  blobClassic: {blobSrc: childSrc, type: 'classic'},\n  blobModule: {blobSrc: childModSrc, type: 'module'},\n  data: {url: 'data:text/javascript,' + encodeURIComponent(childSrc), type: 'classic'},\n  otherOrigin: {url: OTHER + '/x.js', type: 'classic'},\n  badUrl: {url: 'http://[bad', type: 'classic'},\n  missing: {url: 'nothing.js', type: 'classic'},\n};\nconst parentSrc = await (await fetch('kind-parent.js')).text();\nconst parents = {\n  classic: (name) => new Worker('kind-parent.js', {name}),\n  module: (name) => new Worker('kind-parent-m.js', {name, type: 'module'}),\n  blob: (name) => new Worker(blobOf(parentSrc), {name}),\n  data: (name) => new Worker('data:text/javascript,' + encodeURIComponent(parentSrc), {name}),\n};\nfor (const [pk, make] of Object.entries(parents)) {\n  for (const [ck, child] of Object.entries(children)) {\n    const w = make(JSON.stringify(child));\n    const msgs = collect(w);\n    await sleep(pk === 'data' || pk === 'blob' ? 250 : 300);\n    out[pk + '/' + ck] = msgs;\n    w.terminate();\n  }\n}\nreturn out;\n})()"
+    }
+   ]
+  },
+  {
+   "name": "nested-worker-depth",
+   "html": "<!DOCTYPE html><body><script>\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst once = (t, type, ms = 4000) => new Promise((res) => { const k = setTimeout(() => res({timeout: type}), ms); t.addEventListener(type, (e) => { clearTimeout(k); res(e); }, {once: true}); });\nconst OTHER = '$OTHER';\nconst file = (url) => url.startsWith('blob:') ? 'blob' : url.startsWith('data:') ? 'data' : url.split('/').pop();\nconst clean = (s) => String(s).replace(/blob:[^ ')]*/g, 'BLOB').replace(/data:[^ ')]*/g, 'DATA').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+[/]case-[0-9]+[/]/g, 'URL/').replace(/http:[/][/]127[.]0[.]0[.]1:[0-9]+/g, 'HOST').replace(/case-[0-9]+/g, 'CASE');\nconst errName = (e) => (e && e.name) || String(e);\nconst tryIt = (f) => { try { return f(); } catch (e) { return 'throws ' + errName(e) + ': ' + clean(e.message || ''); } };\nconst collect = (w) => { const msgs = []; w.addEventListener('message', (e) => msgs.push(e.data)); w.addEventListener('error', (e) => msgs.push(e instanceof ErrorEvent ? {error: clean(e.message), file: file(e.filename), line: e.lineno, col: e.colno} : {event: e.type, ctor: e.constructor.name})); w.addEventListener('messageerror', () => msgs.push('messageerror')); return msgs; };\nconst folder = new URL('.', location.href).href;\nconst blobOf = (src) => URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));\n</script></body>",
+   "resources": {
+    "chain.js": {
+     "text": "const depth = Number(self.name);\nif (depth >= 24) postMessage({depth, done: true});\nelse {\n  try { const c = new Worker('chain.js', {name: String(depth + 1)}); c.onmessage = (e) => postMessage(e.data); c.onerror = (e) => postMessage({depth, childError: String(e.message || e.type)}); }\n  catch (e) { postMessage({depth, throws: e.name}); }\n}",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => {\nconst w = new Worker('chain.js', {name: '0'});\nconst msgs = collect(w);\nawait sleep(2500);\nw.terminate();\nconst done = msgs.filter((m) => m && m.done);\nreturn {done, others: msgs.filter((m) => !(m && m.done)).slice(0, 3), count: msgs.length};\n})()"
+    }
+   ]
+  }
+ ]
+}

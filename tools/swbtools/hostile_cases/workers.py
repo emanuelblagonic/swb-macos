@@ -3,10 +3,13 @@ threads, the queue, the heaps, the messages and the timers of all workers of a p
 The first cases run in real time (M22 step 3.3), then those of the network in workers (step
 3.5), and those at the end in virtual time (step 3.4).
 The page goes on in each case: it counts its own timers while the workers run, and swb ends at
-the end of the case without waiting for a thread. The cases of nested workers come with step
-3.6."""
+the end of the case without waiting for a thread. The cases of module workers, `import()` and
+nested workers (step 3.6) are at the end of the file."""
 
-from swbtools.hostile_cases.core import Page, case, doc
+import json
+
+from swbtools.hostile_cases.core import REPLAY, REPLAY_URL, Page, case, doc
+from swbtools.hostile_cases.modules import replay_scripts_page
 
 
 def real_run(settle_ms: int) -> tuple[str, ...]:
@@ -473,3 +476,163 @@ def workers_virtual_nested_and_errors() -> Page:
         " new Worker('data:text/javascript,(').onerror = (e) => { errors++; e.preventDefault(); };"
         "report(250, () => up + ' ' + errors);"
     )
+
+
+# ----- Module workers, import() and nested workers (M22 step 3.6) -----
+
+REPLAYED = "new Worker('w.js', {type: 'module'})"
+
+
+def module_page(script: str, files: dict[str, str]) -> Page:
+    """A replayed page (`http://hostile.test/`) with `files` and a script after `SETUP`."""
+    return replay_scripts_page(doc(f"<p>workers</p><script>{SETUP}{script}</script>"), files)
+
+
+@case(
+    "A module worker whose graph is a chain of 10,000 modules, each importing the next, from a "
+    "replayed site: the graph loads one fetch after the other and the worker runs it",
+    time_limit_s=40,
+    swb_args=(*REPLAY, "--settle-ms", "20000"),
+    url=REPLAY_URL,
+    expect_log="chain ran 10000",
+)
+def workers_module_chain_10000() -> Page:
+    n = 10_000
+    files = {
+        f"m{i}.js": f"import './m{i + 1}.js'; self.c = (self.c || 0) + 1;" for i in range(n - 1)
+    }
+    files[f"m{n - 1}.js"] = "self.c = (self.c || 0) + 1;"
+    files["w.js"] = "import './m0.js'; postMessage(self.c);"
+    return module_page(f"{REPLAYED}.onmessage = (e) => console.warn('chain ran ' + e.data);", files)
+
+
+@case(
+    "A module worker whose root imports 10,000 modules at once, from a replayed site: the "
+    "requests wait for the places that the workers share, and the graph links and runs",
+    time_limit_s=40,
+    swb_args=(*REPLAY, "--settle-ms", "20000"),
+    url=REPLAY_URL,
+    expect_log="fan ran 10000",
+)
+def workers_module_fan_out_10000() -> Page:
+    n = 10_000
+    files = {f"m{i}.js": "self.c = (self.c || 0) + 1;" for i in range(n)}
+    files["w.js"] = "".join(f"import './m{i}.js';" for i in range(n)) + "postMessage(self.c);"
+    return module_page(f"{REPLAYED}.onmessage = (e) => console.warn('fan ran ' + e.data);", files)
+
+
+@case(
+    "8 module workers that import themselves, with `import()` of themselves in a function and "
+    "a top-level `await` of such an `import()` that never settles: nothing recurses or waits "
+    "for ever, and the page's timers go on",
+    time_limit_s=20,
+    swb_args=(*REPLAY, "--settle-ms", "3000"),
+    url=REPLAY_URL,
+    expect_log="workers done alive 8",
+)
+def workers_module_imports_itself() -> Page:
+    files = {
+        "w.js": "import './w.js'; import * as me from './w.js'; export const x = 1;"
+        "const again = () => import('./w.js'); again().then(() => postMessage(1));"
+        "if (name === 'stuck') await import(import.meta.url);",
+        "stuck.js": "await import(import.meta.url);",
+    }
+    return module_page(
+        "let up = 0; for (let i = 0; i < 8; i++) {"
+        f" const w = {REPLAYED}; w.onmessage = () => up++; }}"
+        "new Worker('stuck.js', {type: 'module'});"
+        "report(2500, () => up);",
+        files,
+    )
+
+
+@case(
+    "A module worker and a classic worker whose scripts are 300 redirects long, and 40 whose "
+    "modules redirect without end: each gets an `error` event, and the redirect limit holds",
+    time_limit_s=30,
+    swb_args=(*REPLAY, "--settle-ms", "3000"),
+    url=REPLAY_URL,
+    expect_log="redirects 82",
+)
+def workers_redirect_chains() -> Page:
+    html = doc(
+        f"<p>workers</p><script>{SETUP}let errors = 0;"
+        "const fail = (w) => { w.onerror = (e) => { errors++; e.preventDefault(); }; };"
+        "fail(new Worker('r0.js')); fail(new Worker('r0.js', {type: 'module'}));"
+        "for (let i = 0; i < 40; i++) { fail(new Worker('loop.js?' + i));"
+        " fail(new Worker('loop.js?' + i, {type: 'module'})); }"
+        "setTimeout(() => console.warn('redirects ' + errors), 2500);</script>"
+    )
+    entries = [
+        {
+            "method": "GET",
+            "url": REPLAY_URL,
+            "status": 200,
+            "headers": [["content-type", "text/html; charset=utf-8"]],
+            "body": "files/index.html",
+        },
+        {
+            "method": "GET",
+            "url": "http://hostile.test/loop.js",
+            "status": 302,
+            "headers": [["location", "loop.js"]],
+            "body": "files/empty",
+        },
+    ]
+    for i in range(300):
+        entries.append(
+            {
+                "method": "GET",
+                "url": f"http://hostile.test/r{i}.js",
+                "status": 302,
+                "headers": [["location", f"r{i + 1}.js"]],
+                "body": "files/empty",
+            }
+        )
+    files: dict[str, str | bytes] = {"files/index.html": html, "files/empty": ""}
+    files["manifest.json"] = json.dumps({"version": 1, "entries": entries})
+    return Page(html, files)
+
+
+TREE = (
+    "const d = Number(name); onmessage = () => {};"
+    " if (d < 12) for (let i = 0; i < 3; i++)"
+    " new Worker(location.href, {name: String(d + 1)}).onmessage = () => {};"
+)
+FLOOD = (
+    "onmessage = () => {}; for (let i = 0; i < 3000; i++)"
+    " new Worker(location.href, {name: 'x'}).onerror = () => {};"
+)
+
+
+def start_and_end(source: str) -> Page:
+    """A worker of `source`, which `terminate()` ends after 1.5 s."""
+    return page(
+        f"const t = new Worker(URL.createObjectURL(new Blob([{json.dumps(source)}])),"
+        " {name: '1'}); setTimeout(() => t.terminate(), 1500);"
+        "report(2500, () => 'tree');"
+    )
+
+
+@case(
+    "A tree of workers, each making 3 children down to 12 levels: the limits of the depth (16), "
+    "the threads (128) and the queue (1,024) hold, the page's timers go on, and `terminate()` "
+    "of the root frees all",
+    time_limit_s=20,
+    swb_args=real_run(3500),
+    expect_log=("the page has 128 workers, the limit", "workers done alive"),
+)
+def workers_tree_past_the_limits() -> Page:
+    return start_and_end(TREE)
+
+
+@case(
+    "A worker that makes 3,000 workers of its own script, each of which does the same: the "
+    "threads (128) and the queue (1,024) hold, the others get an `error` event, and the page's "
+    "limit of 32,768 `Worker` objects bounds their memory",
+    time_limit_s=20,
+    swb_args=real_run(3500),
+    expect_log=("the page has 128 workers, the limit", "workers done alive"),
+)
+def workers_start_themselves_without_end() -> Page:
+    return start_and_end(FLOOD)

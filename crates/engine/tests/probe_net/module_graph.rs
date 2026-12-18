@@ -2947,6 +2947,49 @@ var v = ;",
         ],
     },
     Case {
+        name: r"import-call-base-cors-absolute",
+        html: r"<!DOCTYPE html><html><head><script>/*h*/var L=[];function nm(c){if(!c)return '';if(c.src)return c.src.slice(c.src.lastIndexOf('/')+1);if(c.href)return c.href.slice(c.href.lastIndexOf('/')+1);var t=c.text;return t.slice(0,2)==='/*'?t.slice(2,t.indexOf('*/')):'?'}function log(x){var c=document.currentScript;L.push(x+':'+document.readyState[0]+(c?':'+nm(c):''))}function n(s){return String(s).split(location.href).join('DOC').split(location.origin).join('O').replace(/http:\/\/(127\.0\.0\.1:[0-9]+|other\.test)/g,'X').replace(/\/case-[a-z0-9-]+\//g,'/')}function E(f){try{var v=f();return v===undefined?'undefined':v}catch(e){return e.constructor.name+': '+e.message}}document.addEventListener('readystatechange',function(){log('rsc')});document.addEventListener('DOMContentLoaded',function(){log('dcl')});addEventListener('load',function(e){log('load')});document.addEventListener('load',function(e){var t=e.target.localName;if(t==='script'||t==='link')log('load-'+nm(e.target))},true);document.addEventListener('error',function(e){var t=e.target.localName;if(t==='script'||t==='link')log('error-'+nm(e.target))},true);window.onerror=function(m,s,l,c){L.push('err:'+m+'@'+n(s)+':'+l+':'+c)};addEventListener('unhandledrejection',function(e){L.push('unhandled:'+(e.reason&&e.reason.message))});</script><script src=$OTHER/$FOLDER/cn.js></script><script crossorigin src=$OTHER/$FOLDER/ca.js></script></head><body></body></html>",
+        resources: &[
+            Res {
+                path: r"cn.js",
+                text: r"import('$ORIGIN/$FOLDER/dep.js').then(function(m){log('cn:'+m.w)},function(e){log('cn-err:'+e.name+': '+n(e.message))})",
+                status: 200,
+                delay_ms: 0,
+                content_type: None,
+                headers: &[],
+                options: Options::None,
+            },
+            Res {
+                path: r"ca.js",
+                text: r"import('$ORIGIN/$FOLDER/dep.js').then(function(m){log('ca:'+m.w)},function(e){log('ca-err:'+e.name+': '+n(e.message))})",
+                status: 200,
+                delay_ms: 0,
+                content_type: None,
+                headers: &[(r"Access-Control-Allow-Origin", r"*")],
+                options: Options::None,
+            },
+            Res {
+                path: r"dep.js",
+                text: r"export const w=n(import.meta.url)",
+                status: 200,
+                delay_ms: 0,
+                content_type: None,
+                headers: &[(r"Access-Control-Allow-Origin", r"*")],
+                options: Options::None,
+            },
+        ],
+        queries: &[
+            (
+                r"new Promise(function(r){setTimeout(function(){r(L.slice().sort().join(' # '))},900)})",
+                r#""ca:O/dep.js:c # cn:O/dep.js:c # dcl:i # load-ca.js:l # load-cn.js:l # load:c # rsc:c # rsc:i""#,
+            ),
+            (
+                r"fetch('__log').then(function(r){return r.json()}).then(function(a){return a.map(function(e){return e.path.replace(/^\/case-[a-z0-9-]+\//,'')}).sort().join(' ')})",
+                r#""ca.js cn.js dep.js""#,
+            ),
+        ],
+    },
+    Case {
         name: r"importmap-normalize",
         html: r#"<!DOCTYPE html><html><head><script>/*h*/var L=[];function nm(c){if(!c)return '';if(c.src)return c.src.slice(c.src.lastIndexOf('/')+1);if(c.href)return c.href.slice(c.href.lastIndexOf('/')+1);var t=c.text;return t.slice(0,2)==='/*'?t.slice(2,t.indexOf('*/')):'?'}function log(x){var c=document.currentScript;L.push(x+':'+document.readyState[0]+(c?':'+nm(c):''))}function n(s){return String(s).split(location.href).join('DOC').split(location.origin).join('O').replace(/http:\/\/(127\.0\.0\.1:[0-9]+|other\.test)/g,'X').replace(/\/case-[a-z0-9-]+\//g,'/')}function E(f){try{var v=f();return v===undefined?'undefined':v}catch(e){return e.constructor.name+': '+e.message}}document.addEventListener('readystatechange',function(){log('rsc')});document.addEventListener('DOMContentLoaded',function(){log('dcl')});addEventListener('load',function(e){log('load')});document.addEventListener('load',function(e){var t=e.target.localName;if(t==='script'||t==='link')log('load-'+nm(e.target))},true);document.addEventListener('error',function(e){var t=e.target.localName;if(t==='script'||t==='link')log('error-'+nm(e.target))},true);window.onerror=function(m,s,l,c){L.push('err:'+m+'@'+n(s)+':'+l+':'+c)};addEventListener('unhandledrejection',function(e){L.push('unhandled:'+(e.reason&&e.reason.message))});</script><script type=importmap>{"imports":{"a":"./a.js","b/":"./bdir/","c/":"./c","d":"","./e.js":"./e2.js","/f.js":"./f2.js","https://x.test/g.js":"./g2.js","h":["./h.js"],"i":null,"j":"j-bare","k":"/abs.js","l":"https://y.test/l.js","":"./empty.js","m/n":"./mn.js","m/":"./mdir/","m/n/":"./mndir/","o/":"https://z.test/odir/","p":"data:text/javascript,1","q/":null,"r%41":"./r1.js","rA":"./r2.js","s":"./s%41.js","u":"./u.js?x=1#f","w/":"./wdir/?q#h"},"scopes":{"./sc.js":{"a":"./sa.js","s/":"./sdir/","m/":"./sm/"},"/zzz/":{"a":"./z.js"},"http://[bad":{"a":"./bad.js"},"./":{"v":"./v-scoped.js"}},"bogus":1}</script><script type=module>/*m1*/var S=["a","a/","a#f","b/","b/x.js","b/x/../y.js","b/../x.js","c/x","d","./e.js","./e.js?q","e.js","/f.js","https://x.test/g.js","h","i","j","k","l","","m/n","m/n/z","m/z","m/n/","o/x.js","p","q/x","../zzz.js","./nomatch.js","r%41","rA","s","u","w/x","w/x?y#z","v","a b"," a","./a.js","/abs.js","//other.test/q.js"];S.forEach(function(s){L.push(JSON.stringify(s)+'='+n(E(function(){return import.meta.resolve(s)})))});import('./sc.js')</script></head><body></body></html>"#,
         resources: &[Res {

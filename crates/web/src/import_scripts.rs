@@ -21,7 +21,7 @@ use std::fmt;
 use swb_js::{Gc, Object, Runtime, ScriptError, SourceLocation, Tracer, Value, VmError};
 
 use crate::bindings::{self as b, Cx, Exception};
-use crate::state::{engine_mut, state_mut};
+use crate::state::{engine_mut, state, state_mut};
 
 /// A script of `importScripts()` from the engine.
 pub struct ImportedScript {
@@ -73,6 +73,15 @@ impl ImportErrors {
 
 /// `importScripts(...urls)`.
 pub(crate) fn import_scripts(cx: &mut Cx<'_>, urls: &[String]) -> b::Result<()> {
+    if state(cx.rt)?
+        .worker
+        .as_ref()
+        .is_some_and(|worker| worker.module)
+    {
+        return Err(Exception::type_error(
+            "Module scripts don't support importScripts().",
+        ));
+    }
     let mut parsed = Vec::with_capacity(urls.len());
     for url in urls {
         parsed.push(engine_mut(cx.rt)?.parse_url(url).ok_or_else(|| {

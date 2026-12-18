@@ -17,6 +17,7 @@
 //! runtime), or when its long tasks used the budget of the document
 //! ([`SCRIPT_BUDGET`]; ADR 0028 sections 7 and 16).
 
+use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -30,7 +31,7 @@ use swb_js::{
 use crate::bindings::RealmTraits;
 use crate::clock::{DocumentClock, PageClock};
 use crate::errors::Site;
-use crate::event_loop::Task;
+use crate::event_loop::{Task, queue_task};
 use crate::events::{DispatchTarget, TrustedEvent};
 use crate::file_api::{BlobUrlStore, HeldBlobs, UrlGlobal};
 use crate::generated as g;
@@ -322,6 +323,42 @@ impl ScriptRuntime {
     /// does not handle go through it. Before the script runs.
     pub fn adopt_worker_port(&mut self, port: WorkerPort) -> Result<(), ScriptError> {
         worker_ends::adopt_inside(&mut self.rt, port).map_err(|e| internal(&e))
+    }
+
+    /// Starts a module worker: the root module `source` (its text, fetched at `url`) is parsed
+    /// and its graph loads through the loop of the worker; the worker's port starts when the
+    /// evaluation returns ([`crate::scripts::worker_module`]). A root that does not parse gives
+    /// the owner an `error` event.
+    pub fn start_module_worker(&mut self, source: &str, url: &str) -> Result<(), ScriptError> {
+        self.task("a module worker", |rt| {
+            crate::scripts::worker_module::start(rt, source, url).map_err(task_error)
+        })
+    }
+
+    /// The loop of a worker has the text of the module fetch `id` (`None`: it failed), which
+    /// [`crate::EngineHost::fetch_module_script`] started: a task gives it to the module map.
+    /// `held` is what the engine counts for the text; it is dropped with it.
+    pub fn receive_module(
+        &mut self,
+        id: u64,
+        script: Option<crate::FetchedScript>,
+        held: Box<dyn Any>,
+    ) {
+        if self.ended() {
+            return;
+        }
+        let text = crate::scripts::worker_module::ModuleText::new(script, held);
+        let queued = match state_mut(&mut self.rt) {
+            Ok(state) => state.worker.as_mut().map(|worker| {
+                worker.module_texts.insert(id, text);
+            }),
+            Err(_) => None,
+        };
+        if queued.is_some()
+            && let Err(error) = queue_task(&mut self.rt, Task::WorkerModuleText(id))
+        {
+            log::warn!("cannot queue a module of a worker: {error:?}");
+        }
     }
 
     /// The worker's end starts to deliver the messages of the owner, also those that wait:
@@ -910,6 +947,12 @@ impl ScriptRuntime {
                 Ok(())
             }
             Task::ModuleImport(token) => self.module_import(token),
+            Task::WorkerModuleText(id) => self.task("a module of a worker", |rt| {
+                crate::scripts::worker_module::text_arrived(rt, id).map_err(task_error)
+            }),
+            Task::WorkerModuleReady => self.task("a module worker", |rt| {
+                crate::scripts::worker_module::run_ready(rt)
+            }),
             Task::JavascriptUrl(source) => self.task("a javascript: URL", |rt| {
                 crate::html::activation::run_javascript_url(rt, &source).map_err(task_error)
             }),

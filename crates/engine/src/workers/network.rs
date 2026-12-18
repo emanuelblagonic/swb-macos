@@ -27,12 +27,13 @@
 //! are outside it.
 
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use swb_net::{Completion, Late, Loader, LoaderHandle, Request, RequestId};
-use swb_web::PageClock;
+use swb_web::{FetchedScript, PageClock};
 
+use super::Held;
 use super::control::Control;
 use crate::request_queue::{RequestQueue, WORKER_LIMITS, shown};
 
@@ -233,6 +234,27 @@ pub(super) struct Network {
     asked: BTreeSet<RequestId>,
     /// The late answers by the page time at which they are due; their ids are in `asked`.
     late: Vec<(f64, Box<Completion>)>,
+    /// The requests that fetch a module of the module map, with the map's fetch id.
+    modules: HashMap<RequestId, u64>,
+    /// The modules that needed no network (a Blob or `data:` URL, or a URL that cannot load):
+    /// the module map's fetch id and the text, in the order of the calls.
+    locals: VecDeque<LocalModule>,
+}
+
+/// A module that is there without a request.
+pub(super) struct LocalModule {
+    pub(super) id: u64,
+    pub(super) script: Option<FetchedScript>,
+    pub(super) held: Held,
+}
+
+/// Where a worker gets its handle of the loader.
+#[derive(Clone, Copy)]
+pub(crate) enum Source<'a> {
+    /// A document's loader.
+    Page(&'a Loader),
+    /// The handle of a parent worker: the worker is nested.
+    Worker(&'a LoaderHandle),
 }
 
 impl Network {
@@ -240,7 +262,7 @@ impl Network {
     pub(super) fn new(
         requests: &Arc<WorkerRequests>,
         control: &Arc<Control>,
-        loader: &Loader,
+        from: Source<'_>,
     ) -> Network {
         let sink = {
             let (control, requests) = (Arc::clone(control), Arc::clone(requests));
@@ -250,13 +272,51 @@ impl Network {
                 }
             }
         };
+        let sink = Arc::new(sink);
+        let handle = match from {
+            Source::Page(loader) => loader.handle(sink),
+            Source::Worker(parent) => parent.sibling(sink),
+        };
         Network {
             requests: Arc::clone(requests),
             control: Arc::clone(control),
-            loader: Arc::new(loader.handle(Arc::new(sink))),
+            loader: Arc::new(handle),
             asked: BTreeSet::new(),
             late: Vec::new(),
+            modules: HashMap::new(),
+            locals: VecDeque::new(),
         }
+    }
+
+    /// The handle of a worker that this one starts ([`Source::Worker`]).
+    pub(super) fn handle(&self) -> Arc<LoaderHandle> {
+        Arc::clone(&self.loader)
+    }
+
+    /// [`Network::start`] for the fetch `module` of the module map. False if the queue does
+    /// not take it.
+    pub(super) fn start_module(&mut self, request: Request, now: f64, module: u64) -> bool {
+        let Some(id) = self.start(request, now) else {
+            return false;
+        };
+        self.modules.insert(id, module);
+        true
+    }
+
+    /// The fetch of the module map that the request `id` is for, if it is for one.
+    pub(super) fn take_module(&mut self, id: RequestId) -> Option<u64> {
+        self.modules.remove(&id)
+    }
+
+    /// The module fetch `id` is answered without the network; the loop gets it
+    /// ([`Network::take_local`]).
+    pub(super) fn add_local(&mut self, local: LocalModule) {
+        self.locals.push_back(local);
+    }
+
+    /// The next module that needed no network.
+    pub(super) fn take_local(&mut self) -> Option<LocalModule> {
+        self.locals.pop_front()
     }
 
     /// Starts `request` or queues it, at the page time `now`; its id, or `None` if the queue
@@ -295,6 +355,7 @@ impl Network {
     /// Nobody waits for the request `id` any more.
     pub(super) fn cancel(&mut self, id: RequestId) {
         if self.asked.remove(&id) {
+            self.modules.remove(&id);
             self.late.retain(|(_, completion)| completion.id != id);
             self.control.forgets(id);
             self.requests
@@ -451,7 +512,7 @@ mod tests {
         let control = Control::new(&pool, &clock.seed());
         let server = Server::new();
         let loader = Loader::new(Arc::clone(&server) as Arc<dyn Fetcher>, 1, Arc::new(|| {}));
-        let network = Network::new(&pool.requests, &control, &loader);
+        let network = Network::new(&pool.requests, &control, Source::Page(&loader));
         let network = Rc::new(RefCell::new(network));
         let mut runtime = ScriptRuntime::for_worker(clock.clone(), "").unwrap();
         let url = Url::parse("http://a.test/w.js").unwrap();
@@ -463,6 +524,8 @@ mod tests {
             network: Rc::clone(&network),
             clock: clock.clone(),
             pool: Arc::clone(&pool),
+            depth: 1,
+            credentials: swb_net::CredentialsMode::SameOrigin,
         };
         runtime.lend(Box::new(WorkerHost::with_network(url, origin, host)));
         let checks = Rc::new(Cell::new(0));
@@ -486,6 +549,9 @@ mod tests {
                for (let i = 0; i < 300; i++) { fetch(b).catch(() => {}); const x = new XMLHttpRequest(); \
                  x.open('GET', b, false); x.send(); importScripts(b); for (let k = 0; k < 100; k++); }",
             "for (let i = 0; i < 20000; i++) fetch('silent', {method: 'POST', body: 'x'.repeat(1000)}).catch(() => {});",
+            "for (let i = 0; i < 300; i++) { import('http://a.test/m?' + i).catch(() => {}); for (let k = 0; k < 100; k++); }",
+            "const m = URL.createObjectURL(new Blob(['export const x = 1;'])); \
+               for (let i = 0; i < 300; i++) { import(m + '#' + i).catch(() => {}); for (let k = 0; k < 100; k++); }",
         ] {
             let before = checks.get();
             runtime.run_classic_script(script, "test").unwrap();
@@ -504,7 +570,7 @@ mod tests {
         let control = Control::new(&pool, &PageClock::real().seed());
         let server = Server::new();
         let loader = Loader::new(Arc::clone(&server) as Arc<dyn Fetcher>, 1, Arc::new(|| {}));
-        let mut network = Network::new(&pool.requests, &control, &loader);
+        let mut network = Network::new(&pool.requests, &control, Source::Page(&loader));
         for _ in 0..4 + WORKER_LIMITS.waiting {
             network.start(request("/silent"), 0.0).unwrap();
         }
@@ -532,7 +598,7 @@ mod tests {
         std::thread::scope(|scope| {
             for worker in 0..8 {
                 let control = Control::new(&pool, &PageClock::real().seed());
-                let mut network = Network::new(&pool.requests, &control, &loader);
+                let mut network = Network::new(&pool.requests, &control, Source::Page(&loader));
                 scope.spawn(move || {
                     let clock = PageClock::new(ClockMode::Real, None);
                     for i in 0..500 {

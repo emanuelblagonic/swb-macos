@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use swb_net::{Loader, Origin, Request, Url};
+use swb_net::{Origin, Request, Url};
 use swb_web::{WorkerHandle, WorkerScript, WorkerStart};
 
 mod control;
@@ -45,6 +45,7 @@ mod turns;
 pub use host::WorkerHost;
 
 use control::{Control, Ending};
+pub(crate) use network::Source;
 use network::{Network, WorkerRequests};
 use turns::{Advance, Turns};
 
@@ -69,6 +70,9 @@ impl Default for WorkerLimits {
         }
     }
 }
+
+/// The depth of nested workers (ADR 0057 section 9): a worker of a document has 1.
+const MAX_DEPTH: u32 = 16;
 
 /// The stack of a worker's thread: that of a page thread (ADR 0028 section 2).
 const STACK_BYTES: usize = 16 << 20;
@@ -109,6 +113,8 @@ struct Job {
     url: Url,
     origin: WorkerOrigin,
     network: Network,
+    /// 1 for a worker of a document, one more than its owner's for a nested one.
+    depth: u32,
 }
 
 /// The threads of a page's workers.
@@ -195,15 +201,16 @@ impl WorkerPool {
         self: &Arc<Self>,
         start: WorkerStart,
         origin: WorkerOrigin,
-        loader: &Loader,
+        from: Source<'_>,
+        depth: u32,
     ) -> Arc<dyn WorkerHandle> {
         let control = Control::new(self, &start.clock);
         let now = start.clock.page_time();
         let handle: Arc<dyn WorkerHandle> = Arc::clone(&control) as Arc<dyn WorkerHandle>;
         let ending = Ending(control);
-        if start.module {
+        if depth > MAX_DEPTH {
             log::warn!(
-                "new Worker({}): module workers are not supported yet; the script does not run",
+                "new Worker({}): workers in workers go {MAX_DEPTH} levels deep, the limit; it does not run",
                 thread::short(&start.url)
             );
             start.port.fail(now);
@@ -218,13 +225,14 @@ impl WorkerPool {
             start.port.fail(now);
             return handle;
         }
-        let network = Network::new(&self.requests, &ending.0, loader);
+        let network = Network::new(&self.requests, &ending.0, from);
         let job = Job {
             ending,
             start,
             url,
             origin,
             network,
+            depth,
         };
         match self.place(job) {
             Place::Start(job) => {

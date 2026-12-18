@@ -161,6 +161,16 @@ Chromium does not ask for a JavaScript MIME type. Only `image/*`,
 error: the rule of the classic scripts of a page. The charset of the type
 (response, Blob, `data:` URL) decodes the script. swb does the same.
 
+Note from step 3.6 (measured): the thread fetches the root of a module
+worker as it fetches a classic script (mode `same-origin`, the credentials
+of the constructor, a JavaScript type), then the module map of the worker
+loads the graph in its loop (mode `cors`, the same credentials). The port
+starts when the evaluation returns, also if a top-level `await` waits. A
+module that does not load, parse or link gives a plain `Event` at the
+`Worker` and ends the worker. Nested workers use the loader, the origin and
+the Blob store of their parent, and the runtime of the parent owns them:
+its end ends all workers below.
+
 ### 5. State that threads share
 
 | State | Now | With workers |
@@ -359,7 +369,8 @@ workers.
 |---|---|---|
 | Threads of workers per page, all frames and nested workers together | 128 | further workers wait in a queue, with one warning; they start when a thread ends |
 | Workers in the queue | 1,024 | an `error` event at the `Worker`, a warning |
-| Depth of nested workers | 16 | the same |
+| Depth of nested workers | 16 (the worker of a document is 1) | the same |
+| `Worker` objects of all runtimes of a page, also of refused and ended workers | 32,768 (one runtime has at most half as many, by its ports); each holds about 2.6 KiB outside the heaps | the constructor throws `QuotaExceededError` (step 3.6) |
 | Script heaps of all workers of a page | 512 MiB, besides the 1 GiB of the page's runtimes | the worker that reaches its limit ends (section 8) |
 | Messages that wait | 65,536 per sender as now; 256 MiB for the workers of a page together | dropped, with one warning until none waits, as now |
 | Blob URLs | the limits of ADR 0031 for the shared store. A worker of a `data:` URL has an opaque origin: it can neither read nor revoke the URLs of the page (step 3.3) | as now |
@@ -485,6 +496,16 @@ Notes from step 3.5:
 - A `fetch()` of a worker can wait behind 4 others of the page's workers.
 - Chromium still fires an `error` event that the worker sent before
   `terminate()`; swb drops it (section 8; step 3.3).
+- Chromium has no depth limit for nested workers (24 levels worked); swb
+  stops at 16 (step 3.6).
+- Chromium has no limit of `Worker` objects; swb throws past 32,768 in a
+  page (section 9; step 3.6).
+- A Blob or `data:` module needs a JavaScript MIME type, as from the
+  network (HTML, measured). An `import()` of one of another type rejects
+  with `TypeError` in swb; in a module worker Chromium fires an `error`
+  event at the `Worker` instead (measured, step 3.6).
+- Two `import()` calls of one URL that is still loading end in either
+  order in Chromium; in swb in the order of the calls (step 3.6).
 - Chromium gives the requests of a `data:` worker the origin of the page;
   swb follows HTML (an opaque origin; step 3.5).
 

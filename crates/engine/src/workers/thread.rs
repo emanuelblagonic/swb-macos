@@ -21,7 +21,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use swb_net::Url;
+use swb_net::{Completion, CredentialsMode, Url};
 use swb_web::{DocumentKey, PageClock, PortMailbox, ScriptRuntime, WorkerShared, WorkerStart};
 
 use super::control::{Activity, Control, Mail};
@@ -44,12 +44,13 @@ pub(super) fn run(job: Job) {
         url,
         origin,
         network,
+        depth,
     } = job;
     let control = &ending.0;
     let clock = PageClock::from_seed(start.clock.clone());
     control.wait_for_start(&clock);
     if !control.stopped() {
-        run_worker(control, &clock, start, url, &origin, network);
+        run_worker(control, &clock, start, (url, depth), &origin, network);
     }
     control.note_end(&clock);
 }
@@ -58,7 +59,7 @@ fn run_worker(
     control: &Arc<Control>,
     clock: &PageClock,
     start: WorkerStart,
-    url: Url,
+    (url, depth): (Url, u32),
     origin: &WorkerOrigin,
     mut network: Network,
 ) {
@@ -67,6 +68,8 @@ fn run_worker(
         name,
         surroundings,
         port,
+        module,
+        credentials,
         ..
     } = start;
     let shared = WorkerShared {
@@ -93,7 +96,12 @@ fn run_worker(
     heap.publish(runtime.heap_size());
     let origin_of_worker = origin.of_worker(&url);
     let held = Held::new(control.pool());
-    let loaded = script::load(Kind::Own, url, script, origin, &mut network, clock, held);
+    let kind = if module {
+        Kind::OwnModule(credentials)
+    } else {
+        Kind::Own
+    };
+    let loaded = script::load(kind, url, script, origin, &mut network, clock, held);
     let Ok(script) = loaded else {
         // Nobody hears it after `terminate()`: the other end is closed.
         port.fail(clock.now());
@@ -109,6 +117,12 @@ fn run_worker(
         network: Rc::clone(&network),
         clock: clock.clone(),
         pool: Arc::clone(control.pool()),
+        depth,
+        credentials: if module {
+            credentials
+        } else {
+            CredentialsMode::SameOrigin
+        },
     };
     let host = WorkerHost::with_network(script.url, origin_of_worker, host);
     runtime.lend(Box::new(host));
@@ -124,10 +138,16 @@ fn run_worker(
         collect_at: Some(clock.now()),
     };
     worker.share_heap();
-    // An exception is reported, and the worker goes on (measured).
-    let _ = worker.runtime.run_classic_script(&script.source, &name);
-    drop((script.source, script.held));
-    worker.runtime.start_worker_port();
+    if module {
+        // The graph loads in the loop; the port starts when the evaluation returns.
+        let _ = worker.runtime.start_module_worker(&script.source, &name);
+        drop((script.source, script.held));
+    } else {
+        // An exception is reported, and the worker goes on (measured).
+        let _ = worker.runtime.run_classic_script(&script.source, &name);
+        drop((script.source, script.held));
+        worker.runtime.start_worker_port();
+    }
     worker.serve();
     log::debug!("worker {}: ends", control.number());
 }
@@ -189,11 +209,19 @@ impl Worker<'_> {
     fn take_mail(&mut self) {
         let now = self.runtime.clock().now();
         loop {
+            let local = self.network.borrow_mut().take_local();
+            let Some(local) = local else {
+                break;
+            };
+            self.runtime
+                .receive_module(local.id, local.script, Box::new(local.held));
+        }
+        loop {
             let late = self.network.borrow_mut().take_late(now);
             let Some(completion) = late else {
                 break;
             };
-            self.runtime.receive_answer(completion);
+            self.deliver(completion);
         }
         for mail in self.control.take() {
             match mail {
@@ -201,11 +229,24 @@ impl Worker<'_> {
                 Mail::Response(completion) => {
                     let due = self.network.borrow_mut().receive(completion, now);
                     if let Some(completion) = due {
-                        self.runtime.receive_answer(completion);
+                        self.deliver(completion);
                     }
                 }
             }
         }
+    }
+
+    /// An answer of the network that is due: a task of the runtime makes it a module of the
+    /// module map or the result of a `fetch()` call.
+    fn deliver(&mut self, completion: Box<Completion>) {
+        let module = self.network.borrow_mut().take_module(completion.id);
+        let Some(id) = module else {
+            self.runtime.receive_answer(completion);
+            return;
+        };
+        let mut held = Held::new(self.control.pool());
+        let script = script::module_of(completion.result, &mut held);
+        self.runtime.receive_module(id, script, Box::new(held));
     }
 
     /// True if no task runs any more.

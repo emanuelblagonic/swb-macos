@@ -14,10 +14,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_dom::{Document, NodeId};
-use swb_net::{Origin, Request, Url};
-use swb_web::{EngineHost, ImportedScript, PageClock, ScriptImport, WaitedFetch, WorkerScript};
+use swb_net::{CredentialsMode, Destination, Origin, Request, RequestMode, Url};
+use swb_web::{
+    EngineHost, ImportedScript, ModuleFetch, PageClock, ScriptImport, WaitedFetch, WorkerHandle,
+    WorkerScript, WorkerStart,
+};
 
-use super::network::{Network, Waited};
+use super::network::{LocalModule, Network, Source, Waited};
 use super::script::{self, Kind, NoScript};
 use super::{Held, WorkerOrigin, WorkerPool};
 
@@ -26,6 +29,11 @@ pub(super) struct HostNetwork {
     pub(super) network: Rc<RefCell<Network>>,
     pub(super) clock: PageClock,
     pub(super) pool: Arc<WorkerPool>,
+    /// 1 for a worker of a document; its nested workers have one more.
+    pub(super) depth: u32,
+    /// The credentials mode of the worker's modules: that of the constructor for a module
+    /// worker (its descendants inherit it), else `same-origin`.
+    pub(super) credentials: CredentialsMode,
 }
 
 /// The engine's side of a dedicated worker: lent to the runtime
@@ -164,6 +172,54 @@ impl EngineHost for WorkerHost {
             Err(NoScript::Failed) => ScriptImport::Failed,
             Err(NoScript::Ended) => ScriptImport::Ended,
         }
+    }
+
+    fn start_worker(&mut self, start: WorkerStart) -> Arc<dyn WorkerHandle> {
+        let Some(host) = &self.network else {
+            let now = start.clock.page_time();
+            start.port.fail(now);
+            return Arc::new(swb_web::NoWorker);
+        };
+        // Without the borrow: the new worker makes its own network.
+        let parent = host.network.borrow().handle();
+        host.pool.start(
+            start,
+            self.origin.clone(),
+            Source::Worker(&parent),
+            host.depth + 1,
+        )
+    }
+
+    fn fetch_module_script(
+        &mut self,
+        id: u64,
+        url: &str,
+        script: WorkerScript,
+        options: ModuleFetch,
+    ) -> bool {
+        let (Some(host), Ok(url)) = (&self.network, Url::parse(url)) else {
+            return false;
+        };
+        let mut network = host.network.borrow_mut();
+        if matches!(url.scheme(), "blob" | "data") {
+            // No request: the loop gets the text as the answer of a fetch.
+            let mut held = Held::new(&host.pool);
+            let script = script::local_module(&url, script, &mut held);
+            network.add_local(LocalModule { id, script, held });
+            return true;
+        }
+        if !matches!(url.scheme(), "http" | "https") {
+            log::warn!("not allowed to load the module {url} in a worker");
+            return false;
+        }
+        let mut request = Request::get(url, Destination::Script);
+        request.mode = RequestMode::Cors;
+        request.credentials = match host.credentials {
+            CredentialsMode::SameOrigin if options.credentials => CredentialsMode::Include,
+            credentials => credentials,
+        };
+        self.origin.sign(&mut request);
+        network.start_module(request, host.clock.now(), id)
     }
 
     /// Never asked: a worker has no element.

@@ -214,6 +214,43 @@ fn the_scripts_of_waiting_workers_have_a_budget() {
     });
 }
 
+/// A page has at most 32,768 `Worker` objects over all its runtimes, also of refused workers:
+/// the next constructor throws, and a collected object gives its place back. One runtime has
+/// at most half as many (its ports), so the page and a worker make them.
+#[test]
+fn a_page_has_at_most_32768_worker_objects() {
+    with_empty_page(|page| {
+        page.set_worker_limits(WorkerLimits {
+            threads: 2,
+            queued: 0,
+            ..WorkerLimits::default()
+        });
+        evaluate_json(
+            page,
+            "var inner = mk(`onmessage = () => { \
+               const url = URL.createObjectURL(new Blob([''], {type: 'text/javascript'})); \
+               const kept = []; let error = 'none'; \
+               for (let i = 0; i < 20000; i++) { try { kept.push(new Worker(url)); } catch (e) { error = e.name; break; } } \
+               postMessage([kept.length, error]); };`); \
+             var kept = []; \
+             var make = () => { try { kept.push(new Worker(urls[0])); return 'made'; } catch (e) { return e.name; } }; \
+             for (let i = 0; i < 20000; i++) make(); inner.postMessage('go'); 0",
+        );
+        until(page, "log.length === 1");
+        // 32,768 less the 20,000 of the page and `inner`.
+        assert_eq!(
+            evaluate_json(page, "[log[0], make()]"),
+            json!([[12_767, "QuotaExceededError"], "QuotaExceededError"])
+        );
+        // The `error` events of the refused workers keep their objects until they ran.
+        evaluate_json(page, "kept = []; 0");
+        page.run_event_loop(Duration::from_millis(50), LONG);
+        page.collect_all_runtimes();
+        assert_eq!(evaluate_json(page, "make()"), json!("made"));
+        evaluate_json(page, "inner.terminate(); kept = []; 0");
+    });
+}
+
 /// The script of a worker counts in the share of the heaps from its load to the end of its
 /// first run, besides the copy in the heap: the third of three workers gets an `error` event
 /// (it would fit without the two scripts that are held), and the place is free again after

@@ -238,14 +238,6 @@ impl Serialized {
         self
     }
 
-    /// The record without its data: what keeps its ports.
-    pub(crate) fn only_ports(self) -> Serialized {
-        Serialized {
-            ports: self.ports,
-            ..Serialized::null()
-        }
-    }
-
     /// An estimate of the bytes that the record holds, without its properties and
     /// entries.
     pub fn byte_size(&self) -> usize {

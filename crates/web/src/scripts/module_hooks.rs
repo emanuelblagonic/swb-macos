@@ -172,7 +172,7 @@ enum Base {
     /// The base URL and the fetch options of the requests.
     Url(String, Options),
     /// A classic script of another origin, fetched without CORS: its
-    /// `import()` is rejected (HTML "muted errors"; Chromium, measured, case
+    /// `import()` resolves against `about:blank` (HTML "muted errors"; Chromium, measured, case
     /// `import-call-base-cors-message`).
     Muted,
 }
@@ -211,16 +211,12 @@ fn answer(rt: &mut Runtime, request: &LoadRequest) -> VmResult<LoadAnswer> {
     if let Some(message) = attribute_error(&request.attributes) {
         return Ok(LoadAnswer::Now(Err(type_error(rt, &message)?)));
     }
-    let (base, mut options) = match referrer_base(rt, request.referrer)? {
-        Base::Url(base, options) => (base, options),
-        Base::Muted => {
-            let message = format!(
-                "Failed to resolve module specifier '{}'. The base URL is about:blank because \
-                 import() is called from a CORS-cross-origin script.",
-                request.specifier
-            );
-            return Ok(LoadAnswer::Now(Err(type_error(rt, &message)?)));
-        }
+    let (base, mut options, muted) = match referrer_base(rt, request.referrer)? {
+        Base::Url(base, options) => (base, options, false),
+        // The base URL is `about:blank`: only an absolute URL resolves (Chromium, measured:
+        // `import-call-in-workers`, case `classicOtherLibAbsolute` of
+        // `tools/probes/workers-graphs.json`).
+        Base::Muted => ("about:blank".to_owned(), Options::default(), true),
     };
     let resolver = if request.dynamic {
         Resolver::Dynamic
@@ -237,6 +233,14 @@ fn answer(rt: &mut Runtime, request: &LoadRequest) -> VmResult<LoadAnswer> {
         });
     let url = match resolved {
         Ok(url) => url.to_string(),
+        Err(_) if muted => {
+            let message = format!(
+                "Failed to resolve module specifier '{}'. The base URL is about:blank because \
+                 import() is called from a CORS-cross-origin script.",
+                request.specifier
+            );
+            return Ok(LoadAnswer::Now(Err(type_error(rt, &message)?)));
+        }
         Err(why) => {
             let message = resolve_message(resolver, &request.specifier, &why);
             return Ok(LoadAnswer::Now(Err(type_error(rt, &message)?)));
@@ -391,6 +395,7 @@ fn graph_settled_here(rt: &mut Runtime, id: u32, kind: ReactionKind, value: Valu
     let error = matches!(kind, ReactionKind::Reject).then_some(value);
     match graph.owner {
         GraphOwner::Element(node) => super::modules::graph_loaded(rt, node, graph.root, error),
+        GraphOwner::Worker => super::worker_module::graph_loaded(rt, graph.root, error),
         GraphOwner::Dynamic { token, url } => {
             let result = match error {
                 None => Ok(graph.root),

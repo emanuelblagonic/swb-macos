@@ -1042,11 +1042,26 @@ pub trait EngineHost: Any {
 
     /// Starts a worker on a thread of its own (ADR 0057 section 4) and
     /// returns at once. A worker that cannot run gets its `error` event
-    /// ([`crate::WorkerPort::fail`]). `None`: the host starts no workers (a
-    /// worker until step 3.6 of M22), and the `Worker` does nothing.
-    fn start_worker(&mut self, start: crate::WorkerStart) -> Option<Arc<dyn crate::WorkerHandle>> {
-        drop(start);
-        None
+    /// ([`crate::WorkerPort::fail`]). The default host starts no workers:
+    /// every worker fails.
+    fn start_worker(&mut self, start: crate::WorkerStart) -> Arc<dyn crate::WorkerHandle> {
+        let now = start.clock.page_time();
+        start.port.fail(now);
+        Arc::new(crate::NoWorker)
+    }
+
+    /// [`EngineHost::fetch_module`] for a worker: a `blob:` URL comes with its bytes in
+    /// `script`. The default has no network. The result goes to
+    /// [`crate::ScriptRuntime::receive_module`] with `id`.
+    fn fetch_module_script(
+        &mut self,
+        id: u64,
+        url: &str,
+        script: crate::WorkerScript,
+        options: crate::ModuleFetch,
+    ) -> bool {
+        let _ = script;
+        self.fetch_module(id, url, options)
     }
 
     /// The states that selectors see (`:hover`, `:focus`, ...), for

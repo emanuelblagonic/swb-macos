@@ -123,6 +123,8 @@ pub(crate) enum GraphOwner {
     Element(NodeId),
     /// An `import()`: the token of its answer and the URL of its root.
     Dynamic { token: u32, url: String },
+    /// The root of a module worker.
+    Worker,
 }
 
 /// A graph load of the page: its owner and its root.
@@ -186,6 +188,9 @@ pub(crate) struct ModuleMap {
     limit_warned: bool,
     /// The document's import map and its resolved module set.
     pub(crate) import_map: ImportMap,
+    /// The root of a module worker whose graph has loaded, and the error of the load: the link
+    /// and the evaluation run in a task (`worker_module.rs`).
+    pub(crate) worker_graph: Option<(Module, Option<Value>)>,
 }
 
 /// What `import()` in a classic script resolves against.
@@ -290,6 +295,12 @@ impl ModuleMap {
         }
         for function in self.resolvers.keys() {
             tracer.object(*function);
+        }
+        if let Some((root, error)) = &self.worker_graph {
+            root.trace(tracer);
+            if let Some(error) = error {
+                tracer.value(*error);
+            }
         }
         if let Some(error) = self.limit_error {
             tracer.value(error);
@@ -589,7 +600,13 @@ fn start_entry(rt: &mut Runtime, url: &str, waiter: Waiter, options: Options) ->
     let id = map.next_fetch;
     map.next_fetch += 1;
     let fetch = swb_web_fetch(options);
-    let started = engine_mut(rt)?.fetch_module(id, &base, fetch);
+    // A worker's module can be a Blob URL: its bytes are in the agent's store.
+    let script = if base.starts_with("blob:") && crate::worker_global::is_worker(rt) {
+        crate::workers::script_of(rt, &base)?
+    } else {
+        crate::WorkerScript::Url
+    };
+    let started = engine_mut(rt)?.fetch_module_script(id, &base, script, fetch);
     if !started {
         // The document may not load the URL: the fetch fails at once.
         let error = failure(rt, url)?;
@@ -675,6 +692,20 @@ pub(crate) fn parse_inline(
     options: Options,
 ) -> VmResult<Result<Module, Value>> {
     parse_text(rt, source, name, url, options)
+}
+
+/// Puts the module `root`, parsed from text that is not in the map, into the map under `url`
+/// (the root of a module worker: a module that imports it again gets the same record).
+pub(crate) fn insert_root(rt: &mut Runtime, url: &str, root: Module) -> VmResult<()> {
+    map_mut(rt)?.entries.insert(
+        url.to_owned(),
+        Entry {
+            state: EntryState::Module(root),
+            waiters: Vec::new(),
+            options: Options::default(),
+        },
+    );
+    Ok(())
 }
 
 /// Parses a module in the document's realm and gives it the next number:

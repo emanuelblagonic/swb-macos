@@ -88,9 +88,20 @@ pub(crate) struct WorkerScope {
     nested: Vec<WorkerError>,
     /// The place of a compile error of `importScripts()`.
     pub(crate) import_errors: crate::import_scripts::ImportErrors,
+    /// True for a module worker: `importScripts()` throws.
+    pub(crate) module: bool,
+    /// The texts of module fetches that arrived, by the module map's fetch id, until their
+    /// tasks run.
+    pub(crate) module_texts:
+        std::collections::HashMap<u64, crate::scripts::worker_module::ModuleText>,
 }
 
 impl WorkerScope {
+    /// HTML "close a worker": no further task runs.
+    pub(crate) fn close(&mut self) {
+        self.closing = true;
+    }
+
     /// An error of an `error` listener: it waits for the end of the report
     /// that called the listener ([`WorkerScope::report`]).
     pub(crate) fn hold(&mut self, error: WorkerError) {

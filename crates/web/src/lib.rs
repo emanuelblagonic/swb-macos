@@ -207,4 +207,6 @@ pub use storage::{
 };
 pub use structured::Serialized;
 pub use swb_js::{ConsoleLevel, ScriptError, TerminationHandle, TimeZone};
-pub use workers::{HeldBlob, WorkerHandle, WorkerScript, WorkerStart, WorkerSurroundings};
+pub use workers::{
+    HeldBlob, NoWorker, WorkerHandle, WorkerScript, WorkerStart, WorkerSurroundings,
+};
