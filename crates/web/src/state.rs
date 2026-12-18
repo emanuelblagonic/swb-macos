@@ -327,6 +327,8 @@ pub(crate) struct DocState {
     /// access.
     pub(crate) navigator: Option<Gc<Object>>,
     pub(crate) crypto: Option<Gc<Object>>,
+    /// The `crypto.subtle` object, made at the first access (`subtle.rs`).
+    pub(crate) subtle: Option<Gc<Object>>,
     /// The `navigator.clipboard` object, made at the first access
     /// (`clipboard.rs`).
     pub(crate) clipboard: Option<Gc<Object>>,
@@ -529,6 +531,7 @@ impl DocState {
             self.performance,
             self.navigator,
             self.crypto,
+            self.subtle,
             self.clipboard,
             self.network_information,
             self.user_activation,

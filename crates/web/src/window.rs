@@ -296,6 +296,12 @@ impl g::window::WindowImpl for WebState {
         crate::storage::storage_object(cx, crate::storage::StorageKind::Session)
     }
 
+    /// `isSecureContext` (Secure Contexts, "is a secure context"): the flag that the realm
+    /// was made with (`secure_context.rs`).
+    fn is_secure_context(cx: &mut Cx<'_>, _this: Platform) -> b::Result<bool> {
+        Ok(crate::secure_context::is_secure(cx.rt)?)
+    }
+
     /// `crypto` (Web Crypto §10): one object per window.
     fn crypto(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
         crate::crypto::crypto_object(cx)

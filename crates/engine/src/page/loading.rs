@@ -477,6 +477,7 @@ impl Page {
         doc.activations = Rc::clone(&self.maker.activations);
         doc.workers = Some(Arc::clone(self.workers.pool()));
         top.origin = Some(doc.origin());
+        top.trustworthy = swb_net::is_potentially_trustworthy(doc.url());
         top.storage_site = site;
         self.doc = Some(Box::new(doc));
         self.start_scripts();

@@ -129,7 +129,8 @@ impl Page {
 
     fn create_runtime(&mut self) {
         let started = Instant::now();
-        let mut runtime = match ScriptRuntime::new(self.clock.clone()) {
+        let secure = self.frames.is_secure_context(FrameId::TOP);
+        let mut runtime = match ScriptRuntime::new_in_context(self.clock.clone(), secure) {
             Ok(runtime) => runtime,
             Err(error) => {
                 log::warn!("cannot create the script runtime: {error}");

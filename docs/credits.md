@@ -175,6 +175,17 @@ Format: source, license (for code), what it influenced.
   `encoding_rs` and the forgiving-base64 decode (`crates/web/src/base64.rs`,
   `text_codec.rs`).
 - RFC 9562 (UUID version 4) — `crates/web/src/crypto.rs`.
+- W3C Web Cryptography Level 2, M22 step 4 — the IDL of `SubtleCrypto`
+  and `CryptoKey` in `crates/web/idl/webcrypto.idl` (W3C Software and
+  Document License, `THIRD_PARTY_NOTICES.md`); the normalization of
+  algorithms and the operations of SHA, HMAC, AES-CTR, AES-CBC and AES-GCM
+  in `crates/web/src/subtle.rs` (ADR 0059).
+- W3C Secure Contexts — https://w3c.github.io/webappsec-secure-contexts/ —
+  "Is url potentially trustworthy?" (`crates/net/src/site.rs`) and the
+  secure-context flag of realms (ADR 0059 section 2).
+- NIST SP 800-38D (GCM), SP 800-38A (CTR and CBC), FIPS 180-4 (SHA) and
+  RFC 4231 (HMAC test vectors) — the GCM and CTR constructions in
+  `crates/web/src/subtle/primitives.rs` and their test vectors.
 - WHATWG HTML (Web Storage, `Document.cookie`), M8 feature 8b — the IDL
   of `Storage` and `document.cookie` (BSD-3-Clause, as above); the
   `Storage` methods and the cookie-averse checks

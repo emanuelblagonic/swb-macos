@@ -4,6 +4,37 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-18: M22 step 4, `isSecureContext` and `crypto.subtle`
+
+- `isSecureContext` is a flag of the realm: from the URLs of the document
+  and its ancestors, and for a worker from its owner. On an insecure
+  origin `crypto.subtle`, `crypto.randomUUID` and the clipboard are
+  absent, as in Chromium (14 kinds of document and worker at three
+  origins).
+- `crypto.subtle` has what the targets use: `digest`, `importKey` (`raw`)
+  for HMAC and AES, HMAC `sign` and `verify`, AES-CTR, AES-CBC and AES-GCM
+  `encrypt` and `decrypt`. GCM and CTR are built on the `aes` and `ghash`
+  crates, because Chromium takes GCM IVs of any length and a CTR counter
+  of any width (ADR 0059).
+- Chromium settles the promises of `crypto.subtle` before the call
+  returns, also for 64 MiB, not in a later task as the specification
+  says. swb does the same.
+- The challenge of git.kernel.org takes 1.9 s on average at difficulty 5
+  (447 kH/s per worker); with SHA-256 in JavaScript it took 105 s. A test
+  runs the whole flow (challenge, answer, cookie, list) in virtual time.
+- `just wpt crypto`: 1,572 of 3,022 tests pass (0 before; Chromium
+  1,606). Ars Technica's AWS WAF script now uses `importKey` and
+  `encrypt` of AES-GCM instead of its own AES in JavaScript.
+- The review found no defect. Open questions and small items went to the
+  backlog.
+- The implementer's full check ran in a worktree without the local JS
+  fixtures: 44 test files skip their fixture tests there. The check in
+  main ran them and found one failure: the test of step 3.4 expected the
+  challenge page to hash for more than 10 ms of page time. Now it checks
+  the end: both workers hash, the page sends its answer after 6 ms of page
+  time (205,090 hashes), and two runs are equal.
+- Next: step 5.1, `ReadableStream`.
+
 ## 2026-12-18: M22 step 3.6, module workers and nested workers
 
 - `new Worker(url, {type: 'module'})` works for http(s), Blob and `data:`

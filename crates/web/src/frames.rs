@@ -112,6 +112,12 @@ fn make_realm(rt: &mut Runtime, frame: u32) -> VmResult<Option<DocKey>> {
     Ok(Some(key))
 }
 
+/// Whether the document of frame `frame` is a secure context (the registry tells; true
+/// without one): its URL is potentially trustworthy, and so are those of its ancestors.
+pub(crate) fn is_secure_context(rt: &Runtime, frame: u32) -> VmResult<bool> {
+    Ok(read(rt, |f| f.secure_context(frame))?.unwrap_or(true))
+}
+
 /// A new realm with a `Window` and the record of a document of frame `frame`,
 /// and the frame's proxy with the new `Window` as its target. `None` past the
 /// budget of realms (with one warning).
@@ -126,8 +132,9 @@ pub(crate) fn new_realm(rt: &mut Runtime, frame: u32) -> VmResult<Option<DocKey>
         return Ok(None);
     }
     let clock = crate::clock::DocumentClock::new(state_now.doc.clock.page.clone());
+    let secure = is_secure_context(rt, frame)?;
     let realm = rt.create_realm()?;
-    crate::runtime::init_window(rt, realm)?;
+    crate::runtime::init_window(rt, realm, secure)?;
     let key = state::add_document(rt, realm, frame, clock)?;
     change(rt, |f| {
         f.set_document_key(frame, Some(crate::runtime::DocumentKey::of(key)));

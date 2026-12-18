@@ -199,6 +199,10 @@ pub(crate) struct Frame {
     pub(crate) name: String,
     /// The origin of the current document.
     pub(crate) origin: Option<Origin>,
+    /// True if the URL of the current document is potentially trustworthy
+    /// ([`swb_net::is_potentially_trustworthy`]); with the same of its ancestors the
+    /// document is a secure context ([`Frames::is_secure_context`]).
+    pub(crate) trustworthy: bool,
     /// The site of the current document for storage keys ([`storage_site_of`]).
     pub(crate) storage_site: Option<Rc<str>>,
     /// The URL of the document that started the navigation that waits for its document,
@@ -302,6 +306,7 @@ impl Frame {
             in_shadow_tree: false,
             name: String::new(),
             origin: None,
+            trustworthy: true,
             storage_site: None,
             pending_source: None,
             script: None,
@@ -609,6 +614,24 @@ impl Frames {
             return None;
         }
         slot.frame.as_mut()
+    }
+
+    /// Whether the current document of frame `id` is a secure context (Secure Contexts "is
+    /// settings object a secure context"): its URL and the URLs of all its ancestors are
+    /// potentially trustworthy. A destroyed frame is not.
+    pub(crate) fn is_secure_context(&self, id: FrameId) -> bool {
+        let mut current = Some(id);
+        // The depth of the frame tree is limited far below this.
+        for _ in 0..1024 {
+            let Some(frame) = current.and_then(|id| self.get(id)) else {
+                return current.is_none();
+            };
+            if !frame.trustworthy {
+                return false;
+            }
+            current = frame.parent;
+        }
+        false
     }
 
     /// The top-level frame.

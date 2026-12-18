@@ -56,6 +56,7 @@ interface WorkerGlobalScope : EventTarget {
   attribute EventHandler onunhandledrejection;
   // From `WindowOrWorkerGlobalScope`; `Window` declares its own (html.idl).
   [Replaceable] readonly attribute USVString origin;
+  readonly attribute boolean isSecureContext;
 
   undefined importScripts(USVString... urls);
 };

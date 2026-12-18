@@ -11597,7 +11597,18 @@ Steps:
       opaque origin of `data:` workers, one is `SharedWorker`). The stand-in
       of M12 is gone.
 4. `isSecureContext` and `crypto.subtle` (`implementer`). Then
-   git.kernel.org works: M22 can stop or split here.
+   git.kernel.org works: M22 can stop or split here. Done (2026-12-18,
+   ADR 0059): `isSecureContext` follows Chromium in pages, frames and
+   workers (14 kinds of document and worker at three origins).
+   `crypto.subtle` has `digest`, `importKey` (`raw`), HMAC `sign` and
+   `verify`, and `encrypt` and `decrypt` of AES-CTR, AES-CBC and AES-GCM.
+   The probe cases (232 queries) match Chromium 148 except 13 listed
+   departures. The challenge of git.kernel.org takes 1.9 s on average at
+   difficulty 5 (447 kH/s per worker, 10 challenges; 105 s before), and
+   a test runs the whole flow in virtual time. `just wpt crypto`: 1,572
+   of 3,022 tests pass (0 before; Chromium 1,606). Chromium settles the
+   promises of `crypto.subtle` when the call returns, not in a task, and
+   swb does the same.
 5. Streams on complete bodies (ADR 0058):
    1. `ReadableStream`, the strategies, `tee`, async iteration
       (`implementer-hard`: the order of the promise reactions is visible
@@ -11827,6 +11838,35 @@ Step 3.6 (module and nested workers):
 - `data:` workers: give them the origin of their owner, as Chromium does,
   if the owner wants it (ADR 0057 section 11); wpt
   `dedicated-worker-import-data-url` (14 tests) would then pass.
+
+Step 4 (`isSecureContext` and `crypto.subtle`):
+
+- `crypto.subtle`: `generateKey` and `exportKey` for AES and HMAC (each is
+  small), JWK, PBKDF2 and HKDF, a `CryptoKey` in `structuredClone` and
+  `postMessage`, RSA and ECDSA `verify` (the payment scripts of BBC read
+  them and make no call).
+- `digest` and HMAC copy their input once. A js API that lends the bytes
+  of a buffer would save the copy for the largest buffers.
+- A window that a navigation reuses keeps its secure-context flag (HTML
+  "initial about:blank"): a frame that was `about:blank`, got a realm and
+  then went to an insecure URL can have the wrong `isSecureContext`.
+- swb loads no frame from a `blob:` URL
+  (`iframe.src = URL.createObjectURL(...)`).
+- Mixed content: an `http:` frame in an `https:` page loads in swb;
+  Chromium blocks it.
+- No `ClipboardItem` (also in the M20 list).
+- hls.js with an encrypted stream now takes the `crypto.subtle` path. No
+  fixture covers it (videojs makes no call).
+- From the review: a top-level navigation of an insecure page to
+  `about:blank` gives a secure document (the URL has no ancestor, and no
+  creator is asked). swb has no `window.open`, so no script of the
+  insecure page can reach it; Chromium not measured. `foo.localhost` is
+  secure in swb, as the specification allows; Chromium not measured.
+- From the review: `additionalData`, a long GCM IV and a long HMAC key are
+  hashed in one piece, without `check_time()` between slices: 400 MiB
+  delays a worker's `terminate()` by about 0.3 s. `buffer_range_with_spare`
+  (and `buffer_range` before it) allocates the copy before it charges the
+  heap; the allocation is at most the size of a buffer that exists.
 
 ## Backlog from M21
 

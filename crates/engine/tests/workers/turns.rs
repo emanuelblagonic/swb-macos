@@ -690,8 +690,9 @@ fn the_workers_of_all_frames_take_turns() {
 }
 
 /// The challenge page of git.kernel.org (local fixture; skipped without it) in virtual time:
-/// its two workers hash, the clock moves by the time that was asked for, and two runs are
-/// equal. A millisecond of page time takes 0.2 s: a step of the hash is a long one.
+/// its two workers hash (with `crypto.subtle.digest` since M22 step 4) and end, the page goes
+/// to the address of its answer, and two runs are equal: the same nonce after the same page
+/// time.
 #[test]
 fn the_challenge_page_in_virtual_time() {
     let dir =
@@ -703,13 +704,26 @@ fn the_challenge_page_in_virtual_time() {
     let run_once = move || {
         let site = Arc::new(ReplayFetcher::load(&dir).unwrap());
         let mut page = open_in(ClockMode::Virtual, site, "https://git.kernel.org/");
-        run(&mut page, 10);
-        assert_eq!(page.worker_threads().count(), 2);
-        assert!(!page.is_idle(Duration::ZERO));
-        let seen = "[document.body.innerText, performance.now()]";
-        evaluate_json(&mut page, seen).to_string()
+        let threads = page.worker_threads();
+        let answered = |page: &Page| page.url().is_some_and(|url| url.path().ends_with(PASS));
+        // In steps of 1 ms of page time: about 6 ms until the answer (205,090 hashes).
+        let mut most = 0;
+        for _ in 0..1000 {
+            most = most.max(threads.count());
+            if answered(&page) && threads.count() == 0 {
+                break;
+            }
+            run(&mut page, 1);
+        }
+        assert_eq!(most, 2, "both workers hash");
+        assert!(answered(&page), "{:?}", page.url());
+        assert_eq!(threads.count(), 0);
+        page.url().unwrap().to_string()
     };
     let runs = on_page_threads(vec![run_once.clone(), run_once]);
-    assert!(runs[0].contains("Calculating..."), "{}", runs[0]);
+    assert!(runs[0].contains("nonce="), "{}", runs[0]);
     assert_eq!(runs[0], runs[1]);
 }
+
+/// The path of the answer of the challenge page.
+const PASS: &str = "/.within.website/x/cmd/anubis/api/pass-challenge";

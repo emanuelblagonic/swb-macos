@@ -1,0 +1,760 @@
+{
+ "viewport": [
+  400,
+  200
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "shape",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "[typeof crypto.subtle, Object.prototype.toString.call(crypto.subtle), Object.getOwnPropertyNames(SubtleCrypto.prototype).sort().join(), Object.getOwnPropertyNames(CryptoKey.prototype).sort().join(), crypto.subtle === crypto.subtle, isSecureContext, typeof SubtleCrypto, typeof CryptoKey]"
+    },
+    {
+     "js": "Object.getOwnPropertyNames(Crypto.prototype).sort().join()"
+    },
+    {
+     "js": "[Object.getOwnPropertyDescriptor(Crypto.prototype, 'subtle').get.name, Object.getOwnPropertyDescriptor(Crypto.prototype, 'subtle').enumerable, Object.getOwnPropertyDescriptor(Crypto.prototype, 'subtle').set]"
+    },
+    {
+     "js": "Object.getOwnPropertyNames(SubtleCrypto.prototype).filter((n) => n != 'constructor').map((n) => n + ':' + SubtleCrypto.prototype[n].length).sort().join()"
+    },
+    {
+     "js": "[Object.getOwnPropertyDescriptor(SubtleCrypto.prototype, 'digest').enumerable, Object.getOwnPropertyDescriptor(SubtleCrypto.prototype, 'digest').writable, SubtleCrypto.prototype[Symbol.toStringTag], SubtleCrypto.length, CryptoKey.length, Object.prototype.toString.call(CryptoKey.prototype), CryptoKey.prototype[Symbol.toStringTag]]"
+    },
+    {
+     "js": "[CryptoKey.name, SubtleCrypto.name, Object.getOwnPropertyDescriptor(window, 'CryptoKey').enumerable, Object.getOwnPropertyDescriptor(window, 'CryptoKey').writable, Object.getOwnPropertyDescriptor(window, 'SubtleCrypto').configurable, Object.getPrototypeOf(SubtleCrypto.prototype) === Object.prototype, Object.getPrototypeOf(CryptoKey.prototype) === Object.prototype]"
+    },
+    {
+     "js": "E(() => new SubtleCrypto())"
+    },
+    {
+     "js": "E(() => new CryptoKey())"
+    },
+    {
+     "js": "E(() => Object.getOwnPropertyDescriptor(Crypto.prototype, 'subtle').get.call({}))"
+    },
+    {
+     "js": "E(() => crypto.subtle.constructor === SubtleCrypto)"
+    },
+    {
+     "js": "[typeof s.digest, s.digest.name, s.digest.length, String(s.digest).slice(0, 30)]"
+    },
+    {
+     "js": "P(Promise.resolve().then(() => s.digest.call({}, 'SHA-256', enc('a'))))"
+    },
+    {
+     "js": "P((async () => s.digest.call(undefined, 'SHA-256', enc('a')))())"
+    },
+    {
+     "js": "[Object.getOwnPropertyDescriptor(window, 'isSecureContext').enumerable, typeof Object.getOwnPropertyDescriptor(window, 'isSecureContext').get, Object.getOwnPropertyDescriptor(window, 'isSecureContext').set, Object.getOwnPropertyDescriptor(window, 'isSecureContext').get.name, 'isSecureContext' in Window.prototype, window.isSecureContext === isSecureContext]"
+    },
+    {
+     "js": "E(() => { isSecureContext = false; return isSecureContext; })"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => [Object.prototype.toString.call(k), k.type, k.extractable, JSON.stringify(k.algorithm), Object.getPrototypeOf(k.algorithm) === Object.prototype, Array.isArray(k.usages), k.usages.join(), k.algorithm === k.algorithm, k.usages === k.usages, Object.isFrozen(k.usages), Object.isFrozen(k.algorithm), Object.getOwnPropertyNames(k).join(), k instanceof CryptoKey, JSON.stringify(k), String(k)]))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => { const d = Object.getOwnPropertyDescriptor(CryptoKey.prototype, 'algorithm'); return [typeof d.get, d.set, d.enumerable, d.configurable, d.get.name, E(() => d.get.call({}))]; }))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => { k.usages.push('decrypt'); k.algorithm.name = 'x'; return [k.usages.join(), k.algorithm.name]; }))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => [E(() => { k.type = 'x'; return k.type; }), E(() => { k.extractable = false; return k.extractable; })]))"
+    }
+   ]
+  },
+  {
+   "name": "digest",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P(s.digest('SHA-256', enc('abc')).then(H))"
+    },
+    {
+     "js": "P(s.digest('sha-256', enc('abc')).then(H))"
+    },
+    {
+     "js": "P(s.digest({name: 'SHA-1'}, enc('abc')).then(H))"
+    },
+    {
+     "js": "P(s.digest({name: 'sHa-384'}, enc('abc')).then(H))"
+    },
+    {
+     "js": "P(s.digest('SHA-512', new ArrayBuffer(0)).then(H))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', enc('abc')).then((r) => [Object.prototype.toString.call(r), r.byteLength]))"
+    },
+    {
+     "js": "P(s.digest('MD5', enc('abc')))"
+    },
+    {
+     "js": "P(s.digest('SHA-256'))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', 5))"
+    },
+    {
+     "js": "P(s.digest(5, enc('a')))"
+    },
+    {
+     "js": "P(s.digest({}, enc('a')))"
+    },
+    {
+     "js": "P(s.digest(undefined, enc('a')))"
+    },
+    {
+     "js": "P(s.digest(null, enc('a')))"
+    },
+    {
+     "js": "P(s.digest([], enc('a')))"
+    },
+    {
+     "js": "P(s.digest({name: 5}, enc('a')))"
+    },
+    {
+     "js": "P(s.digest(function () {}, enc('a')))"
+    },
+    {
+     "js": "P(s.digest(Symbol('x'), enc('a')))"
+    },
+    {
+     "js": "P(s.digest({name: 'AES-GCM'}, enc('a')))"
+    },
+    {
+     "js": "P(s.digest({name: 'HMAC'}, enc('a')))"
+    },
+    {
+     "js": "P(s.digest('ECDSA', enc('a')))"
+    },
+    {
+     "js": "P(s.digest('SHA-224', enc('a')))"
+    },
+    {
+     "js": "P(s.digest('SHA3-256', enc('a')))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', [1, 2, 3]))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', undefined))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', null))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', 'abc'))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', new Blob(['a'])))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', new DataView(new ArrayBuffer(3))).then(H))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', new Uint8Array(new ArrayBuffer(8), 2, 3)).then(H))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', new Float32Array(2)).then(H))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', new BigInt64Array(1)).then(H))"
+    },
+    {
+     "js": "P(s.digest('SHA-256', new Uint8ClampedArray([1, 2])).then(H))"
+    },
+    {
+     "js": "P(s.digest('bogus', 5))"
+    },
+    {
+     "js": "P(s.digest('bogus', undefined))"
+    },
+    {
+     "js": "P((async () => { const data = enc('abc'); const p = s.digest('SHA-256', data); data[0] = 0; return H(await p); })())"
+    },
+    {
+     "js": "P((async () => { const data = new Uint8Array(8); const p = s.digest('SHA-256', data); structuredClone(data.buffer, {transfer: [data.buffer]}); return [data.byteLength, H(await p)]; })())"
+    },
+    {
+     "js": "P((async () => { const data = new Uint8Array(8); structuredClone(data.buffer, {transfer: [data.buffer]}); return H(await s.digest('SHA-256', data)); })())"
+    },
+    {
+     "js": "P((async () => { let n = 0; const alg = {get name() { n++; return 'SHA-256'; }}; await s.digest(alg, enc('a')); return n; })())"
+    },
+    {
+     "js": "P(Promise.all(['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'].map((h) => s.digest(h, B(1000, 1)).then(H))))"
+    },
+    {
+     "js": "P((async () => { const out = []; for (const n of [0, 1, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129]) out.push(H(await s.digest('SHA-256', B(n, 2))).slice(0, 12)); return out; })())"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "import",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'aes-cbc'}, true, ['decrypt', 'encrypt']).then((k) => [JSON.stringify(k.algorithm), k.usages.join(), k.extractable]))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-CTR', true, ['encrypt', 'decrypt', 'encrypt']).then((k) => [JSON.stringify(k.algorithm), k.usages.join()]))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(32), 'AES-GCM', false, ['unwrapKey', 'wrapKey', 'decrypt', 'encrypt']).then((k) => [JSON.stringify(k.algorithm), k.usages.join(), k.extractable]))"
+    },
+    {
+     "js": "P(s.importKey('raw-secret', zeros(16), 'AES-GCM', true, ['encrypt']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(32), {name: 'HMAC', hash: 'SHA-256'}, true, ['sign', 'verify']).then((k) => [JSON.stringify(k.algorithm), k.usages.join()]))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: {name: 'sha-1'}, length: 64}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 129}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 0}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 120}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 121}, true, ['sign']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 128.5}, true, ['sign']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-512', length: '128'}, true, ['sign']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(200), {name: 'HMAC', hash: 'SHA-256'}, true, ['sign']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'HMAC', true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'MD5'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'AES-GCM'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: {}}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 5}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: -1}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 4294967296}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: 'abc'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: undefined}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1', length: null}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', length: -1}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(0), {name: 'HMAC', hash: 'SHA-1'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(0), {name: 'HMAC', hash: 'SHA-1'}, true, []))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(0), {name: 'HMAC', hash: 'SHA-1'}, true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true, []))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true, ['bogus']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true, 'sign'))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true))"
+    },
+    {
+     "js": "P(s.importKey('bogus', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey(undefined, zeros(16), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('RAW', zeros(16), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', true, ['encrypt', 'Encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', true, []))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', true, ['deriveKey']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-CBC', true, ['verify']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(15), {name: 'AES-CBC'}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(3), 'AES-GCM', true, []))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(0), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(Promise.all([15, 17, 24, 31, 33, 64].map((n) => P(s.importKey('raw', zeros(n), 'AES-CTR', true, ['encrypt']).then((k) => JSON.stringify(k.algorithm))))))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM'))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', true, ['encrypt']).then((k) => k.type))"
+    },
+    {
+     "js": "P(s.importKey('raw', 5, 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', {}, 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('jwk', zeros(16), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', 5, 'bogus', true, ['bogus']))"
+    },
+    {
+     "js": "P(s.importKey('bogus', 5, 'bogus', true, ['bogus']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'bogus', true, ['bogus']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(3), 'AES-GCM', true, ['bogus']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'SHA-256', true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 5}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), Symbol('x'), true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), [], true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), function () {}, true, ['sign']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'aes-gcm'}, true, ['encrypt']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), {name: 'AES-GCM', length: 256}, true, ['encrypt']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', 'yes', ['encrypt']).then((k) => k.extractable))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-GCM', 0, ['encrypt']).then((k) => k.extractable))"
+    },
+    {
+     "js": "P((async () => { const out = []; const u = {get length() { out.push('length'); return 1; }, [Symbol.iterator]: function* () { out.push('iter'); yield 'sign'; }}; const k = await s.importKey('raw', zeros(16), {name: 'HMAC', hash: 'SHA-1'}, true, u); return [out.join(), k.usages.join()]; })())"
+    },
+    {
+     "js": "P((async () => { const buf = new Uint8Array(16); const k = await s.importKey('raw', buf, 'AES-GCM', true, ['encrypt']); buf.fill(7); const k2 = await s.importKey('raw', new Uint8Array(16).fill(7), 'AES-GCM', true, ['encrypt']); const iv = new Uint8Array(12); return [H(await s.encrypt({name: 'AES-GCM', iv}, k, enc('abc'))) === H(await s.encrypt({name: 'AES-GCM', iv}, k2, enc('abc')))]; })())"
+    },
+    {
+     "js": "P(s.importKey('raw', new Uint8Array([255, 255]), {name: 'HMAC', hash: 'SHA-256', length: 9}, true, ['sign']).then((k) => Promise.all([JSON.stringify(k.algorithm), s.sign('HMAC', k, enc('abc')).then(H)])))"
+    },
+    {
+     "js": "P(s.importKey('raw', new Uint8Array([255, 255]), {name: 'HMAC', hash: 'SHA-256', length: 16}, true, ['sign']).then((k) => s.sign('HMAC', k, enc('abc')).then(H)))"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "sign-verify",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P(HMAC(['sign', 'verify'], 'SHA-512').then(async (k) => H(await s.sign('HMAC', k, enc('abc')))))"
+    },
+    {
+     "js": "P(HMAC(['sign', 'verify']).then(async (k) => [H(await s.sign({name: 'hmac'}, k, enc('abc'))), await s.verify('HMAC', k, await s.sign('HMAC', k, enc('abc')), enc('abc')), await s.verify('HMAC', k, zeros(32), enc('abc')), await s.verify('HMAC', k, zeros(0), enc('abc')), await s.verify('HMAC', k, zeros(31), enc('abc'))]))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.verify('HMAC', k, zeros(32), enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['verify']).then((k) => s.sign('HMAC', k, enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('AES-GCM', k, enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('SHA-256', k, enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('bogus', k, enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('HMAC', {}, enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('HMAC', k)))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('HMAC', k, 5)))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign({name: 'HMAC', hash: 'SHA-1'}, k, enc('abc')).then(H)))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('HMAC', k, new ArrayBuffer(0)).then(H)))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('RSASSA-PKCS1-v1_5', k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.sign('HMAC', k, enc('abc'))))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign(null, k, enc('abc'))))"
+    },
+    {
+     "js": "P(s.sign({name: 'HMAC'}, null, enc('a')))"
+    },
+    {
+     "js": "P(s.encrypt('AES-GCM', 5, enc('a')))"
+    },
+    {
+     "js": "P(HMAC(['sign', 'verify']).then(async (k) => { const sig = await s.sign('HMAC', k, enc('x')); return [await P(s.verify('HMAC', k, 5, enc('x'))), await P(s.verify('HMAC', k, sig)), await P(s.verify('HMAC', k, sig, 5)), (await s.verify('HMAC', k, sig.slice(0, 31), enc('x')))]; }))"
+    },
+    {
+     "js": "P(Promise.all([['SHA-1', 20], ['SHA-256', 32], ['SHA-384', 48], ['SHA-512', 64]].map(([h, n]) => HMAC(['sign'], h, 1).then((k) => s.sign('HMAC', k, B(300, 4)).then((m) => [m.byteLength === n, H(m).slice(0, 16)])))))"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "aes",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM'}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-CBC', ['encrypt']).then((k) => s.encrypt({name: 'AES-CBC'}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-CTR', ['encrypt']).then((k) => s.encrypt({name: 'AES-CTR'}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-CBC', iv: zeros(16)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-CBC', iv: zeros(15)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'HMAC'}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt('AES-GCM', k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt('bogus', k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt('RSA-OAEP', k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['decrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['decrypt']).then((k) => s.encrypt({name: 'AES-CBC', iv: zeros(16)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['decrypt']).then((k) => s.encrypt({name: 'AES-CBC', iv: zeros(3)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['decrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(0)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['decrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: 5}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('abc')).then((r) => [r.byteLength, H(r)])))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: 96, additionalData: enc('aad')}, k, enc('abc')).then((r) => [r.byteLength, H(r)])))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => Promise.all([32, 64, 95, 97, 104, 112, 120, 128, 129, 0].map((t) => P(s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: t}, k, enc('abc')).then((r) => r.byteLength))))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM'}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: 5}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(0)}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => Promise.all([1, 8, 11, 13, 16, 32, 64].map((n) => P(s.encrypt({name: 'AES-GCM', iv: zeros(n)}, k, enc('abc')).then((r) => H(r)))))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: new DataView(new ArrayBuffer(12))}, k, enc('abc')).then(H)))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), additionalData: null}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), additionalData: undefined}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), additionalData: 5}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), additionalData: new Uint8Array(0)}, k, enc('abc')).then((r) => r.byteLength)))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: undefined}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: null}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: '96'}, k, enc('abc')).then((r) => r.byteLength)))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: -1}, k, enc('abc'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), tagLength: 96.7}, k, enc('abc')).then((r) => r.byteLength)))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', additionalData: 5}, k, enc('a'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', tagLength: -1}, k, enc('a'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: 5, tagLength: -1}, k, enc('a'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.encrypt({name: 'AES-GCM', iv: zeros(12), additionalData: 5, tagLength: -1}, k, enc('a'))))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt', 'decrypt']).then(async (k) => { const c = await s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('abc')); const d = await s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, c); const u = new Uint8Array(c); u[0] ^= 1; return [new TextDecoder().decode(d), await P(s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, u)), await P(s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, zeros(15))), await P(s.decrypt({name: 'AES-GCM', iv: zeros(12), tagLength: 32}, k, zeros(4))), await P(s.decrypt({name: 'AES-GCM', iv: zeros(12), tagLength: 32}, k, zeros(3)))]; }))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt', 'decrypt']).then(async (k) => { const c = await s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('')); return [c.byteLength, (await s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, c)).byteLength]; }))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt', 'decrypt']).then(async (k) => { const c = await s.encrypt({name: 'AES-GCM', iv: B(5, 1), additionalData: B(9, 2), tagLength: 64}, k, B(21, 3)); return [H(c), H(await s.decrypt({name: 'AES-GCM', iv: B(5, 1), additionalData: B(9, 2), tagLength: 64}, k, c)) === H(B(21, 3)), await P(s.decrypt({name: 'AES-GCM', iv: B(5, 1), additionalData: B(8, 2), tagLength: 64}, k, c))]; }))"
+    },
+    {
+     "js": "P(AES('AES-CBC', ['encrypt', 'decrypt']).then(async (k) => { const iv = zeros(16); const c = await s.encrypt({name: 'AES-CBC', iv}, k, enc('abc')); return [H(c), new TextDecoder().decode(await s.decrypt({name: 'AES-CBC', iv}, k, c)), (await s.encrypt({name: 'AES-CBC', iv}, k, enc(''))).byteLength, (await s.encrypt({name: 'AES-CBC', iv}, k, zeros(16))).byteLength, await P(s.decrypt({name: 'AES-CBC', iv}, k, zeros(15))), await P(s.decrypt({name: 'AES-CBC', iv}, k, zeros(0))), await P(s.decrypt({name: 'AES-CBC', iv}, k, zeros(16))), await P(s.encrypt({name: 'AES-CBC', iv: zeros(15)}, k, enc('abc'))), await P(s.encrypt({name: 'AES-CBC', iv: zeros(17)}, k, enc('abc'))), await P(s.encrypt({name: 'AES-CBC'}, k, enc('abc'))), await P(s.encrypt({name: 'AES-CBC', iv: 'abc'}, k, enc('abc'))), (await s.encrypt({name: 'AES-CBC', iv, extra: 1}, k, enc('abc'))).byteLength]; }))"
+    },
+    {
+     "js": "P(AES('AES-CTR', ['encrypt', 'decrypt']).then(async (k) => { const ctr = (n) => zeros(n); const c = await s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 64}, k, enc('abcdefghijklmnopqrstuvwxyz')); return [H(c), c.byteLength, await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 0}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 129}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(15), length: 64}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16)}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', length: 8}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 1}, k, zeros(33))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 1}, k, zeros(32)).then((r) => r.byteLength)), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 2}, k, zeros(65))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 128}, k, zeros(65)).then((r) => r.byteLength)), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 1}, k, zeros(0)).then((r) => r.byteLength)), await P(s.encrypt({name: 'AES-CTR'}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', counter: 5, length: 500}, k, enc('a'))), await P(s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 500}, k, enc('a')))]; }))"
+    },
+    {
+     "js": "P(AES('AES-CTR', ['encrypt']).then(async (k) => { const out = []; for (const [bits, last, prev] of [[8, 254, 0], [4, 255, 1], [128, 254, 0]]) { const iv = zeros(16); iv[15] = last; iv[14] = prev; out.push(H(await s.encrypt({name: 'AES-CTR', counter: iv, length: bits}, k, zeros(48)))); } return out; }))"
+    },
+    {
+     "js": "P(AES('AES-CTR', ['encrypt']).then(async (k) => { const iv = zeros(16); iv[15] = 0xf0; return [H(await s.encrypt({name: 'AES-CTR', counter: iv, length: 4}, k, zeros(16 * 16))).slice(-32), await P(s.encrypt({name: 'AES-CTR', counter: iv, length: 4}, k, zeros(16 * 17)))]; }))"
+    },
+    {
+     "js": "P(AES('AES-CTR', ['encrypt']).then(async (k) => { const iv = zeros(16); iv.fill(255); return [H(await s.encrypt({name: 'AES-CTR', counter: iv, length: 128}, k, zeros(40))), H(await s.encrypt({name: 'AES-CTR', counter: iv, length: 64}, k, zeros(40)))]; }))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => [s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('abc')) instanceof Promise, Object.prototype.toString.call(s.digest('SHA-1', enc('a')))]))"
+    },
+    {
+     "js": "P((async () => { const k = await AES('AES-GCM', ['encrypt']); const out = []; const alg = {get name() { out.push('name'); return 'AES-GCM'; }, get iv() { out.push('iv'); return zeros(12); }, get tagLength() { out.push('tag'); return 128; }, get additionalData() { out.push('aad'); return new Uint8Array(0); }}; await s.encrypt(alg, k, enc('a')); return out.join(); })())"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then(async (k) => { const iv = zeros(12); const data = enc('abcdef'); const p = s.encrypt({name: 'AES-GCM', iv}, k, data); const expected = H(await s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, enc('abcdef'))); data.fill(0); iv.fill(1); return H(await p) === expected; }))"
+    },
+    {
+     "js": "P(AES('AES-CTR', ['encrypt']).then(async (k) => { const c = zeros(16); const p = s.encrypt({name: 'AES-CTR', counter: c, length: 128}, k, zeros(16)); c.fill(9); return H(await p); }))"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "order",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P((async () => { const log = []; setTimeout(() => log.push('timer0'), 0); queueMicrotask(() => log.push('micro')); const p = s.digest('SHA-256', enc('a')).then(() => log.push('digest')); const mc = new MessageChannel(); mc.port1.onmessage = () => log.push('message'); mc.port2.postMessage(1); await new Promise((r) => setTimeout(r, 50)); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const log = []; const p = s.digest('SHA-256', enc('a')); log.push('sync'); await Promise.resolve(); log.push('after microtask'); await p; log.push('after digest'); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const out = []; for (const size of [1, 1000, 1 << 20, 1 << 24]) { const p = s.digest('SHA-256', new Uint8Array(size)); out.push([size, await Promise.race([p.then(() => 'settled'), Promise.resolve().then(() => 'pending')])]); } const k = await AES('AES-GCM', ['encrypt']); const q = s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, zeros(1 << 20)); out.push(['encrypt', await Promise.race([q.then(() => 'settled'), Promise.resolve().then(() => 'pending')])]); const r = s.importKey('raw', zeros(16), 'AES-GCM', true, ['encrypt']); out.push(['import', await Promise.race([r.then(() => 'settled'), Promise.resolve().then(() => 'pending')])]); return out; })())"
+    },
+    {
+     "js": "P((async () => { const log = []; queueMicrotask(() => log.push('micro-before')); const p = s.digest('SHA-256', new Uint8Array(1)); p.then(() => log.push('then')); queueMicrotask(() => log.push('micro-after')); await new Promise((r) => setTimeout(r, 5)); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const log = []; const p = s.digest('SHA-256', new Uint8Array(1)); p.then(() => log.push('then')); log.push('sync'); await new Promise((r) => queueMicrotask(r)); log.push('microtask ran'); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const log = []; const p = s.digest('SHA-256', enc('a')).then(() => { log.push('digest'); Promise.resolve().then(() => log.push('micro in digest')); setTimeout(() => log.push('timer from digest'), 0); }); const q = s.digest('SHA-256', enc('b')).then(() => log.push('digest2')); await Promise.all([p, q]); await new Promise((r) => setTimeout(r, 20)); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const log = []; const jobs = [s.digest('SHA-1', zeros(1000000)), s.digest('SHA-256', enc('a')), s.digest('SHA-512', enc('b')), s.digest('SHA-1', enc('c'))].map((q, i) => q.then(() => log.push(i))); await Promise.all(jobs); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const log = []; const k = await AES('AES-GCM', ['encrypt']); const a = s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, zeros(100000)).then(() => log.push('enc')); const b = s.digest('SHA-1', enc('c')).then(() => log.push('dig')); const c = AES('AES-GCM', ['encrypt']).then(() => log.push('imp')); await Promise.all([a, b, c]); return log.join(); })())"
+    },
+    {
+     "js": "P((async () => { const out = {}; const k = await AES('AES-GCM', ['decrypt']); const kc = await AES('AES-CBC', ['encrypt']); const cases = {typeerr: () => s.digest('SHA-256', 5), notsupp: () => s.digest('bogus', zeros(1)), usage: () => s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, zeros(1)), mismatch: () => s.encrypt({name: 'AES-GCM', iv: zeros(12)}, kc, zeros(1)), operation: () => s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, zeros(40)), data: () => s.importKey('raw', zeros(3), 'AES-GCM', true, ['encrypt']), syntax: () => s.importKey('raw', zeros(16), 'AES-GCM', true, []), ok: () => s.digest('SHA-256', zeros(1))}; for (const [n, f] of Object.entries(cases)) { const log = []; const p = f(); p.then(() => log.push('settled'), () => log.push('settled')); Promise.resolve().then(() => log.push('micro1')); await new Promise((r) => setTimeout(r, 0)); out[n] = log.join(); } return out; })())"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "big",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P((async () => { const t0 = performance.now(); const p = s.digest('SHA-256', new Uint8Array(1 << 26)); const t1 = performance.now(); await p; return [t1 - t0 > 5, await Promise.race([p.then(() => 'settled'), Promise.resolve().then(() => 'pending')])]; })())"
+    },
+    {
+     "js": "P((async () => { const k = await AES('AES-GCM', ['encrypt', 'decrypt']); const data = B(1 << 22, 1); const c = await s.encrypt({name: 'AES-GCM', iv: zeros(12)}, k, data); const d = await s.decrypt({name: 'AES-GCM', iv: zeros(12)}, k, c); return [c.byteLength, d.byteLength, H(await s.digest('SHA-1', d)) === H(await s.digest('SHA-1', data))]; })())"
+    },
+    {
+     "js": "P((async () => { const k = await AES('AES-CBC', ['encrypt', 'decrypt']); const data = B((1 << 22) + 5, 1); const c = await s.encrypt({name: 'AES-CBC', iv: zeros(16)}, k, data); const d = await s.decrypt({name: 'AES-CBC', iv: zeros(16)}, k, c); return [c.byteLength, d.byteLength, H(await s.digest('SHA-256', c)).slice(0, 16), H(await s.digest('SHA-256', d)) === H(await s.digest('SHA-256', data))]; })())"
+    },
+    {
+     "js": "P((async () => { const k = await AES('AES-CTR', ['encrypt', 'decrypt']); const data = B((1 << 22) + 5, 1); const c = await s.encrypt({name: 'AES-CTR', counter: zeros(16), length: 128}, k, data); return [c.byteLength, H(await s.digest('SHA-256', c)).slice(0, 16)]; })())"
+    },
+    {
+     "js": "P(HMAC(['sign']).then(async (k) => H(await s.digest('SHA-256', await s.sign('HMAC', k, B((1 << 22) + 3, 2)))).slice(0, 16)))"
+    },
+    {
+     "js": "P((async () => { let last; for (let i = 0; i < 2000; i++) last = await s.digest('SHA-256', enc('x' + i)); return H(last); })())"
+    },
+    {
+     "js": "P((async () => { const ps = []; for (let i = 0; i < 3000; i++) ps.push(s.digest('SHA-256', enc('y' + i))); const r = await Promise.all(ps); return [r.length, H(r[2999])]; })())"
+    },
+    {
+     "js": "P((async () => { let n = 0; for (let i = 0; i < 300; i++) { const k = await s.importKey('raw', zeros(16), 'AES-GCM', true, ['encrypt']); n += k.usages.length; } return n; })())"
+    }
+   ],
+   "javascript": true
+  },
+  {
+   "name": "departures",
+   "html": "<!DOCTYPE html><html><head></head><body><script>\nfunction show(e) { return e instanceof DOMException ? 'DOMException ' + e.name + ': ' + e.message : e.constructor.name + ': ' + e.message; }\nfunction P(p) { try { return p.then((v) => v, (e) => show(e)); } catch (e) { return show(e); } }\nfunction E(f) { try { const v = f(); return v === undefined ? 'undefined' : v; } catch (e) { return show(e); } }\nfunction H(a) { return Array.from(new Uint8Array(a)).map((b) => b.toString(16).padStart(2, '0')).join(''); }\nfunction U(h) { return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); }\nfunction B(n, seed) { return Uint8Array.from({length: n}, (_, i) => (i * 7 + seed * 13 + 3) & 255); }\nconst enc = (s) => new TextEncoder().encode(s);\nconst s = crypto.subtle;\nconst zeros = (n) => new Uint8Array(n);\nconst AES = (name, usages, n = 16) => s.importKey('raw', zeros(n), name, true, usages);\nconst HMAC = (usages, hash = 'SHA-256', n = 32) => s.importKey('raw', zeros(n), {name: 'HMAC', hash}, true, usages);\nwindow.L = [];\n</script></body></html>",
+   "measure": [
+    {
+     "js": "P(s.generateKey({name: 'AES-GCM', length: 256}, true, ['encrypt']).then((k) => [k.type, JSON.stringify(k.algorithm), k.usages.join(), Object.prototype.toString.call(k)]))"
+    },
+    {
+     "js": "P(s.generateKey({name: 'HMAC', hash: 'SHA-256'}, true, ['sign']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.generateKey('bogus', true, ['encrypt']))"
+    },
+    {
+     "js": "P(AES('AES-GCM', ['encrypt']).then((k) => s.exportKey('raw', k)).then((b) => b.byteLength))"
+    },
+    {
+     "js": "P(s.exportKey('jwk', 5))"
+    },
+    {
+     "js": "P(s.importKey('jwk', {kty: 'oct', k: 'AAAAAAAAAAAAAAAAAAAAAA', alg: 'A128GCM'}, 'AES-GCM', true, ['encrypt']).then((k) => JSON.stringify(k.algorithm)))"
+    },
+    {
+     "js": "P(s.importKey('spki', zeros(16), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('pkcs8', zeros(16), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw-public', zeros(16), 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'PBKDF2', false, ['deriveBits']).then((k) => JSON.stringify([k.algorithm, k.usages, k.extractable])))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'HKDF', false, ['deriveKey', 'deriveBits']).then((k) => JSON.stringify([k.algorithm, k.usages, k.extractable])))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(16), 'AES-KW', true, ['wrapKey']).then((k) => k.usages.join()))"
+    },
+    {
+     "js": "P(s.importKey('raw', zeros(32), 'Ed25519', true, ['verify']))"
+    },
+    {
+     "js": "P(HMAC(['sign']).then((k) => s.sign('ECDSA', k, enc('abc'))))"
+    },
+    {
+     "js": "P(s.deriveBits({name: 'PBKDF2'}, 5, 8))"
+    },
+    {
+     "js": "P(s.wrapKey('raw', 5, 6, 'AES-GCM'))"
+    },
+    {
+     "js": "P(s.unwrapKey('raw', enc('a'), 5, 'AES-GCM', 'AES-GCM', true, ['encrypt']))"
+    },
+    {
+     "js": "P(s.exportKey('raw', 5))"
+    },
+    {
+     "js": "P((async () => { const k = await AES('AES-GCM', ['encrypt']); return new Promise((res) => { try { const mc = new MessageChannel(); mc.port2.onmessage = (e) => res(['received', String(e.data), e.data instanceof CryptoKey, e.data.type, e.data.extractable, e.data.usages.join(), JSON.stringify(e.data.algorithm), e.data === k]); mc.port1.postMessage(k); } catch (e) { res(show(e)); } }); })())"
+    },
+    {
+     "js": "P((async () => { const k = await AES('AES-GCM', ['encrypt']); try { const c = structuredClone(k); return ['clone', c instanceof CryptoKey, c === k, c.type, JSON.stringify(c.algorithm), c.extractable, c.usages.join()]; } catch (e) { return show(e); } })())"
+    },
+    {
+     "js": "P((async () => { const k = await s.importKey('raw', zeros(16), 'AES-GCM', false, ['encrypt', 'decrypt']); const c = structuredClone(k); const iv = zeros(12); return [H(await s.encrypt({name: 'AES-GCM', iv}, k, enc('abc'))) === H(await s.encrypt({name: 'AES-GCM', iv}, c, enc('abc'))), c.extractable]; })())"
+    }
+   ],
+   "javascript": true
+  }
+ ]
+}

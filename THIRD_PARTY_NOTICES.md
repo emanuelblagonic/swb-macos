@@ -479,8 +479,10 @@ Visibility Level 2, https://w3c.github.io/page-visibility/), `webcrypto.idl`
 `navigator-extensions.idl` (the `maxTouchPoints` attribute of Pointer Events,
 https://www.w3.org/TR/pointerevents/; the `webdriver` attribute of WebDriver,
 https://w3c.github.io/webdriver/; the `doNotTrack` attribute of Tracking
-Preference Expression, https://www.w3.org/TR/tracking-dnt/). The license text
-is in the next section.
+Preference Expression, https://www.w3.org/TR/tracking-dnt/). On 18 December
+2026 (M22 step 4) `webcrypto.idl` got the `SubtleCrypto` and `CryptoKey`
+interfaces of the same specification, with `any` for the types of the
+arguments. The license text is in the next section.
 
 > This software or document includes material copied from or derived
 > from Performance Timeline, User Timing, Navigation Timing Level 2, Resource

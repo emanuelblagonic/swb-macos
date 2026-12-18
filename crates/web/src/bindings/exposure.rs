@@ -17,8 +17,9 @@ pub enum GlobalKind {
 pub struct RealmTraits {
     /// Its global object.
     pub global: GlobalKind,
-    /// Whether its settings object is a secure context (always true until
-    /// step 4 of M22 adds `isSecureContext`).
+    /// Whether its settings object is a secure context
+    /// (<https://w3c.github.io/webappsec-secure-contexts/#settings-object>; the
+    /// value of `isSecureContext`, and what `[SecureContext]` names need).
     pub secure: bool,
 }
 
@@ -33,6 +34,12 @@ impl RealmTraits {
         global: GlobalKind::DedicatedWorker,
         secure: true,
     };
+
+    /// The same traits with `secure` as the secure context flag.
+    #[must_use]
+    pub const fn with_secure(self, secure: bool) -> RealmTraits {
+        RealmTraits { secure, ..self }
+    }
 
     /// Whether the realm has what has the exposure `exposure`.
     #[inline]

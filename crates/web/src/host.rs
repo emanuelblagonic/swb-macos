@@ -2282,6 +2282,12 @@ pub trait FrameHost {
     /// True if the document of the frame may run scripts (its sandbox).
     fn scripts_allowed(&self, frame: u32) -> bool;
 
+    /// True if the document of the frame is a secure context (Secure Contexts "is settings
+    /// object a secure context"): the URL of the document and those of its ancestors are
+    /// potentially trustworthy ([`swb_net::is_potentially_trustworthy`]; the document of
+    /// `about:blank` and `about:srcdoc` has the creator's, so only the ancestors count).
+    fn secure_context(&self, frame: u32) -> bool;
+
     /// The key of the frame's document in the running runtime, if it has a
     /// realm there. A document of another runtime has no key here.
     fn document_key(&self, frame: u32) -> Option<crate::runtime::DocumentKey>;

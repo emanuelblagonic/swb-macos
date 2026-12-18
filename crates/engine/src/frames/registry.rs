@@ -577,6 +577,10 @@ impl FrameHost for FrameRegistry {
             .is_some_and(|f| f.sandbox.scripts_allowed())
     }
 
+    fn secure_context(&self, frame: u32) -> bool {
+        self.frames.is_secure_context(FrameId::from_number(frame))
+    }
+
     fn document_key(&self, frame: u32) -> Option<DocumentKey> {
         self.frame(frame)?.script?.key_in(self.agent?)
     }

@@ -21,8 +21,9 @@ impl ScriptRuntime {
     pub fn add_document(&mut self, frame: u32) -> Result<DocumentKey, ScriptError> {
         let clock = DocumentClock::new(self.clock.clone());
         let setup = |rt: &mut Runtime| -> Result<u32, VmError> {
+            let secure = crate::frames::is_secure_context(rt, frame)?;
             let realm = rt.create_realm()?;
-            init_window(rt, realm)?;
+            init_window(rt, realm, secure)?;
             crate::state::add_document(rt, realm, frame, clock)
         };
         setup(&mut self.rt)

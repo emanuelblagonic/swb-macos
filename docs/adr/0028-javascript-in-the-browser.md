@@ -1,7 +1,8 @@
 # ADR 0028: JavaScript in the browser: Web API bindings and engine integration
 
 - Status: accepted. Amended by ADR 0057 (section 2: workers have their own
-  threads) and ADR 0058 (section 12: streams, bodies in parts).
+  threads), ADR 0058 (section 12: streams, bodies in parts) and ADR 0059
+  (section 13: `crypto.subtle`, secure contexts).
 - Date: 2026-10-22
 
 ## Context
@@ -3920,7 +3921,8 @@ are not obvious from the specifications:
   only. (Feature 9a: see "Feature 9a notes" below.)
 - **`URL`, `URLSearchParams`** over the `url` crate (WHATWG URL);
   `crypto.getRandomValues` and `randomUUID` from the operating system's
-  random source, no `crypto.subtle`; `performance.timing` and the
+  random source, no `crypto.subtle` (since M22 step 4: ADR 0059);
+  `performance.timing` and the
   `navigation` entry from the engine's load times.
 - **`navigator`:** `userAgent` unchanged (ADR 0025; since 2026-10-31
   Chrome's string with swb's token, ADR 0030); no `userAgentData`

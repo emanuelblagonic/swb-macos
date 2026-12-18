@@ -147,6 +147,7 @@ opener:aec
 name:aec
 closed:aec
 origin:aec
+isSecureContext:aec
 frameElement:aec
 screen:aec
 innerWidth:aec
@@ -506,6 +507,8 @@ CSSAnimation:dwc
 CSSTransition:dwc
 AnimationEvent:dwc
 Crypto:dwc
+CryptoKey:dwc
+SubtleCrypto:dwc
 DOMException:dwc
 Worker:dwc
 XMLHttpRequestEventTarget:dwc

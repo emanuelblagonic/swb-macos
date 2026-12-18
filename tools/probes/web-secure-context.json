@@ -1,0 +1,30 @@
+{
+ "viewport": [
+  400,
+  200
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "secure-context-localhost",
+   "html": "<!DOCTYPE html><html><body>\n<script>\nwindow.R = {};\nwindow.addEventListener('message', (e) => { if (e.data && e.data.k) R[e.data.k] = e.data.v; });\nconst report = (key) => '<script>parent.postMessage({k: \"' + key + '\", v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]}, \"*\")<\\/script>';\nfunction frame(src, attrs) {\n  const f = document.createElement('iframe');\n  for (const [a, b] of Object.entries(attrs || {})) f.setAttribute(a, b);\n  if (src.startsWith('srcdoc:')) f.srcdoc = src.slice(7); else f.src = src;\n  document.body.append(f);\n}\nR.top = [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof CryptoKey, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID, Object.getOwnPropertyNames(Crypto.prototype).sort().join(), Object.getOwnPropertyNames(window).filter((n) => /^(isSecureContext|crypto|Crypto|SubtleCrypto|CryptoKey|Clipboard)$/.test(n)).sort().join()];\nR.about = (() => { const f = document.createElement('iframe'); document.body.append(f); const w = f.contentWindow; return [w.isSecureContext, typeof w.crypto.subtle, typeof w.SubtleCrypto]; })();\nframe('child.html');\nframe('data:text/html,' + report('data'));\nframe('srcdoc:' + report('srcdoc'));\nframe('srcdoc:' + report('sandbox_srcdoc'), {sandbox: 'allow-scripts'});\nframe('child.html', {sandbox: 'allow-scripts'});\n{ const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof CryptoKey, typeof crypto.randomUUID])']))); w.onmessage = (e) => { R.blob_worker = e.data; }; }\n{ const w = new Worker('data:text/javascript,postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto])'); w.onmessage = (e) => { R.data_worker = e.data; }; }\n{ const w = new Worker('outer.js'); w.onmessage = (e) => { R.nested_worker = e.data; }; }\n</script></body></html>",
+   "http": true,
+   "javascript": true,
+   "resources": {
+    "child.html": {
+     "text": "<!DOCTYPE html><html><body><script>\nlet sandboxed = false; try { sandboxed = !document.cookie && String(origin) === 'null'; } catch (e) { sandboxed = true; }\nparent.postMessage({k: String(origin) === 'null' ? 'child_sandboxed' : 'child', v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto]}, '*');\n</script></body></html>",
+     "content_type": "text/html"
+    },
+    "outer.js": {
+     "text": "const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle])']))); w.onmessage = (e) => postMessage([isSecureContext, typeof crypto.subtle, e.data]);",
+     "content_type": "text/javascript"
+    }
+   },
+   "measure": [
+    {
+     "js": "new Promise((r) => setTimeout(() => r(Object.fromEntries(Object.entries(R).sort(([a], [b]) => (a < b ? -1 : 1)))), 1000))"
+    }
+   ]
+  }
+ ]
+}

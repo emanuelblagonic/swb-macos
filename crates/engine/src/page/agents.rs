@@ -339,8 +339,9 @@ impl Page {
                 shared
             })
             .clone();
+        let secure = self.frames.is_secure_context(frame);
         let mut runtime =
-            match ScriptRuntime::for_frame(self.clock.clone(), frame.number(), &shared) {
+            match ScriptRuntime::for_frame(self.clock.clone(), frame.number(), &shared, secure) {
                 Ok(runtime) => runtime,
                 Err(error) => {
                     log::warn!("cannot create the script runtime of a frame: {error}");

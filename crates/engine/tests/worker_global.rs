@@ -48,7 +48,7 @@ const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
     BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
     ByteLengthQueuingStrategy CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
-    CloseEvent CompressionStream CountQueuingStrategy CreateMonitor CropTarget CryptoKey \
+    CloseEvent CompressionStream CountQueuingStrategy CreateMonitor CropTarget \
     DOMQuad DOMStringList DecompressionStream DisposableStack EncodedAudioChunk \
     EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
@@ -75,7 +75,7 @@ const MISSING: &str = "\
     ReadableStreamDefaultController ReadableStreamDefaultReader ReportBody \
     ReportingObserver RestrictionTarget Scheduler SecurityPolicyViolationEvent Serial \
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
-    StorageBucketManager StorageManager Subscriber SubtleCrypto SuppressedError \
+    StorageBucketManager StorageManager Subscriber SuppressedError \
     SyncManager TaskController TaskPriorityChangeEvent TaskSignal Temporal \
     TextDecoderStream TextEncoderStream TextMetrics TransformStream \
     TransformStreamDefaultController TrustedHTML TrustedScript TrustedScriptURL \
@@ -106,8 +106,6 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
             "crossOriginIsolated",
             "fonts",
             "indexedDB",
-            // Step 4 of M22.
-            "isSecureContext",
             "scheduler",
             "trustedTypes",
         ],
@@ -148,7 +146,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("worker-global-scope", "/cib", "\"undefined\"", NO_API),
     ("worker-global-scope", "/ds", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/isec", "null", "step 4 of M22"),
     ("worker-global-scope", "/off", "\"undefined\"", NO_API),
     ("worker-global-scope", "/rs", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
@@ -639,8 +636,8 @@ fn the_members_of_the_global_in_the_survey() {
         let (chromium, swb) = (&chromium["info"], &swb["info"]);
         for (key, value) in chromium.as_object().unwrap() {
             match key.as_str() {
-                // Step 4 of M22, and the console has five methods.
-                "isSecure" | "coi" | "consoleKeys" => {}
+                // The console has five methods.
+                "coi" | "consoleKeys" => {}
                 "crypto" => assert_eq!(swb[key]["random"], value["random"]),
                 "nav" => {
                     for (member, value) in value.as_object().unwrap() {

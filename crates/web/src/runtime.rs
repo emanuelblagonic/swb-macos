@@ -101,11 +101,11 @@ const TOP_FRAME: u32 = 0;
 
 /// Makes the `Window` of the realm `realm`: its interfaces, its named
 /// properties object and its global object.
-pub(crate) fn init_window(rt: &mut Runtime, realm: u32) -> Result<(), VmError> {
+pub(crate) fn init_window(rt: &mut Runtime, realm: u32, secure: bool) -> Result<(), VmError> {
     let Some(window_properties) = crate::state::state(rt)?.window_properties else {
         return Err(VmError::type_error("the class WindowProperties is missing"));
     };
-    g::create_interfaces::<WebState>(rt, realm, RealmTraits::WINDOW)?;
+    g::create_interfaces::<WebState>(rt, realm, RealmTraits::WINDOW.with_secure(secure))?;
     crate::window::install(rt, realm, window_properties)?;
     crate::cssom::install_css_namespace(rt, realm)?;
     g::init_window::<WebState>(rt, realm, crate::state::NOT_A_NODE)
@@ -114,10 +114,11 @@ pub(crate) fn init_window(rt: &mut Runtime, realm: u32) -> Result<(), VmError> {
 /// The global object of a new runtime's first realm.
 #[derive(Clone, Copy)]
 enum FirstGlobal<'a> {
-    /// The `Window` of a document of this frame.
-    Window { frame: u32 },
-    /// The `DedicatedWorkerGlobalScope` of a worker with this name.
-    Worker(&'a str),
+    /// The `Window` of a document of this frame, in a secure context or not.
+    Window { frame: u32, secure: bool },
+    /// The `DedicatedWorkerGlobalScope` of a worker with this name; `secure` is the owner's
+    /// secure context flag.
+    Worker { name: &'a str, secure: bool },
 }
 
 /// The key of a document in a runtime (ADR 0031 section 5).
@@ -158,6 +159,9 @@ struct ThreadParts {
     frame: u32,
     url: Arc<str>,
     stop: TerminationHandle,
+    /// Whether the owner is a secure context, which the worker is too (HTML "run a worker",
+    /// the Secure Contexts "is a secure context" of a worker global).
+    secure: bool,
 }
 
 impl Surroundings {
@@ -191,6 +195,7 @@ impl Surroundings {
                 frame: surroundings.frame,
                 url: surroundings.url,
                 stop,
+                secure: surroundings.secure,
             }),
             shared: AgentShared {
                 page: surroundings.page,
@@ -260,12 +265,30 @@ impl ScriptRuntime {
     }
 
     /// A runtime with the bindings and another configuration (tests use
-    /// the GC stress mode).
+    /// the GC stress mode). Its first document is a secure context.
     pub fn with_config(
         config: RuntimeConfig,
         clock: PageClock,
     ) -> Result<ScriptRuntime, ScriptError> {
-        let global = FirstGlobal::Window { frame: TOP_FRAME };
+        let global = FirstGlobal::Window {
+            frame: TOP_FRAME,
+            secure: true,
+        };
+        let around = Surroundings::of_page(&AgentShared::default(), TOP_FRAME);
+        ScriptRuntime::build(config, clock, global, around)
+    }
+
+    /// [`ScriptRuntime::new`] for a first document that is not a secure context when `secure`
+    /// is false: `isSecureContext` is false, and the interfaces and members with
+    /// `[SecureContext]` are absent. The engine gives the flag from the URL of the document
+    /// ([`swb_net::is_potentially_trustworthy`]).
+    pub fn new_in_context(clock: PageClock, secure: bool) -> Result<ScriptRuntime, ScriptError> {
+        let mut config = RuntimeConfig::default();
+        config.heap.limit = HEAP_LIMIT;
+        let global = FirstGlobal::Window {
+            frame: TOP_FRAME,
+            secure,
+        };
         let around = Surroundings::of_page(&AgentShared::default(), TOP_FRAME);
         ScriptRuntime::build(config, clock, global, around)
     }
@@ -278,11 +301,12 @@ impl ScriptRuntime {
         clock: PageClock,
         frame: u32,
         shared: &AgentShared,
+        secure: bool,
     ) -> Result<ScriptRuntime, ScriptError> {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
         let around = Surroundings::of_page(shared, frame);
-        ScriptRuntime::build(config, clock, FirstGlobal::Window { frame }, around)
+        ScriptRuntime::build(config, clock, FirstGlobal::Window { frame, secure }, around)
     }
 
     /// The runtime of a dedicated worker named `name` (ADR 0057 section 3):
@@ -314,7 +338,9 @@ impl ScriptRuntime {
     ) -> Result<ScriptRuntime, ScriptError> {
         let mut config = RuntimeConfig::default();
         config.heap.limit = HEAP_LIMIT;
-        let mut runtime = ScriptRuntime::build(config, clock, FirstGlobal::Worker(name), around)?;
+        let secure = around.thread.as_ref().is_none_or(|t| t.secure);
+        let global = FirstGlobal::Worker { name, secure };
+        let mut runtime = ScriptRuntime::build(config, clock, global, around)?;
         runtime.time_limit = None;
         Ok(runtime)
     }
@@ -388,8 +414,8 @@ impl ScriptRuntime {
         around: Surroundings,
     ) -> Result<ScriptRuntime, ScriptError> {
         let frame = match &global {
-            FirstGlobal::Window { frame } => *frame,
-            FirstGlobal::Worker(_) => around.thread.as_ref().map_or(TOP_FRAME, |t| t.frame),
+            FirstGlobal::Window { frame, .. } => *frame,
+            FirstGlobal::Worker { .. } => around.thread.as_ref().map_or(TOP_FRAME, |t| t.frame),
         };
         let mut rt = Runtime::new(config)?;
         let document_clock = DocumentClock::new(clock.clone());
@@ -400,12 +426,12 @@ impl ScriptRuntime {
             crate::adopted::define_class(rt)?;
             crate::window_proxy::install_hooks(rt);
             match global {
-                FirstGlobal::Window { frame } => {
-                    init_window(rt, 0)?;
+                FirstGlobal::Window { frame, secure } => {
+                    init_window(rt, 0, secure)?;
                     crate::state::add_document(rt, 0, frame, document_clock).map(drop)
                 }
-                FirstGlobal::Worker(name) => {
-                    crate::worker_global::install(rt, document_clock, name)
+                FirstGlobal::Worker { name, secure } => {
+                    crate::worker_global::install(rt, document_clock, name, secure)
                 }
             }
         };

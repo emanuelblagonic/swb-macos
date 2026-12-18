@@ -315,6 +315,7 @@ impl Page {
         // One state: the new document reads the frame's activation.
         doc.user_activation = frame.activation;
         doc.activation_seq = frame.activation_seq;
+        frame.trustworthy = swb_net::is_potentially_trustworthy(doc.url());
         let mut old = frame.doc.replace(doc);
         let old_key = frame.script.take();
         let reuse = frame.reuse_window && origin_stays;

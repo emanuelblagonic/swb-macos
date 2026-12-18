@@ -83,6 +83,15 @@ ureq = { version = "3.4", default-features = false, features = ["rustls-no-provi
 # The operating system's random source for `crypto.getRandomValues`
 # (ADR 0028 section 13). The version that the dependency tree already has.
 getrandom = "0.3"
+# `crypto.subtle` (ADR 0059): RustCrypto, MIT or Apache-2.0. The versions that
+# match `sha2` 0.11 (`digest` 0.11 and `cipher` 0.5). `ghash` is the GCM
+# hash: swb builds GCM itself because Chromium takes any IV length and the
+# tag lengths 32 to 128, which `aes-gcm` types cannot give (ADR 0059).
+aes = "0.9"
+cbc = { version = "0.2", features = ["alloc", "block-padding"] }
+ghash = "0.6"
+hmac = "0.13"
+sha1 = "0.11"
 
 # dom
 encoding_rs = "0.8"

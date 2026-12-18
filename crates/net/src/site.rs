@@ -185,6 +185,27 @@ pub(crate) fn is_loopback(url: &Url) -> bool {
     }
 }
 
+/// True if a document at `url` can be a secure context by its URL alone (Secure
+/// Contexts, "Is url potentially trustworthy?"): `https:` and `wss:`; `http:` and `ws:` to
+/// a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`); `file:`;
+/// `about:blank` and `about:srcdoc`; a `blob:` URL by the URL inside it. `data:` and every
+/// other scheme are not. Chromium follows this (measured, M22 step 4): the sandbox of a
+/// frame does not matter, and a `data:` document in a secure page is not secure.
+///
+/// <https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy>
+pub fn is_potentially_trustworthy(url: &Url) -> bool {
+    match url.scheme() {
+        "https" | "wss" | "file" => true,
+        "http" | "ws" => is_loopback(url),
+        "about" => matches!(url.path(), "blank" | "srcdoc"),
+        "blob" => Url::parse(url.path()).is_ok_and(|inner| {
+            matches!(inner.scheme(), "http" | "https" | "file")
+                && is_potentially_trustworthy(&inner)
+        }),
+        _ => false,
+    }
+}
+
 /// True if a document at `source` gives a document at `target` no referrer under the
 /// default policy: `source` is potentially trustworthy and `target` is an `http:` URL that
 /// is not. `*.localhost` counts as trustworthy here, as the Secure Contexts spec allows; no
@@ -229,6 +250,41 @@ mod tests {
             ("[::1]", None),
         ] {
             assert_eq!(registrable_domain(host), expected, "{host}");
+        }
+    }
+
+    #[test]
+    fn trustworthy_urls() {
+        for (text, expected) in [
+            ("https://example.com/", true),
+            ("wss://example.com/", true),
+            ("http://example.com/", false),
+            ("ws://example.com/", false),
+            ("http://localhost:8000/", true),
+            ("http://localhost./", true),
+            ("http://app.localhost/", true),
+            ("http://notlocalhost/", false),
+            ("http://localhost.example.com/", false),
+            ("http://127.0.0.1/", true),
+            ("http://127.9.9.9:5/", true),
+            ("http://[::1]/", true),
+            ("http://128.0.0.1/", false),
+            ("http://192.168.1.1/", false),
+            ("file:///tmp/a.html", true),
+            ("about:blank", true),
+            ("about:srcdoc", true),
+            ("about:blank#x", true),
+            ("about:other", false),
+            ("data:text/html,x", false),
+            ("blob:https://example.com/0b4a", true),
+            ("blob:http://example.com/0b4a", false),
+            ("blob:http://127.0.0.1:3/0b4a", true),
+            ("blob:null/0b4a", false),
+            ("blob:blob:https://example.com/x/y", false),
+            ("ftp://localhost/", false),
+            ("javascript:1", false),
+        ] {
+            assert_eq!(is_potentially_trustworthy(&url(text)), expected, "{text}");
         }
     }
 

@@ -4532,6 +4532,41 @@ cd crates/engine; for i in $(seq 100); do BINARY --skip the_probe_cases > ../../
 
 `RUST_LOG=swb_engine::workers=debug` logs the start and the end of each worker.
 
+### Web Crypto and secure contexts (M22 step 4)
+
+`crypto.subtle` and `isSecureContext` (ADR 0059) have these tests and tools.
+
+- `tools/probes/web-crypto-subtle.json` (8 cases, 232 queries, three equal runs of `swbtools probe --json`): the shape of
+  `SubtleCrypto` and `CryptoKey`, `digest`, `importKey`, HMAC `sign` and `verify`, `encrypt` and `decrypt` of AES-CTR, AES-CBC
+  and AES-GCM with all their errors and messages, the order of the checks, the copies of the buffers, the order of the settlements
+  (Chromium settles each promise when the call returns), big inputs, and what swb does not have (case `departures`). Its values are
+  in `crates/web/tests/crypto_subtle/cases.rs` (`uv run --project tools swbtools web-cases tools/probes/web-crypto-subtle.json
+  chromium.json crates/web/tests/crypto_subtle/cases.rs`, then `just fmt`), and `crates/web/tests/crypto_subtle.rs` runs them with
+  and without the GC stress mode; `SWB_VALUES` lists the 13 departures. `swbtools probe --with-swb` compares the release binary.
+- `crates/web/src/subtle/primitives.rs` (unit tests): the examples of FIPS 180-4, the test cases of RFC 4231, SP 800-38A (CBC and CTR),
+  the GCM specification (test cases 1 to 5, 14 and 16), and 176 answers of Chromium (`subtle/vectors.rs`: block edges of the hashes,
+  HMAC keys of each length, GCM with IV lengths 1 to 60 bytes and the tag lengths 32 to 128, CTR counters that wrap in 1 to 128
+  bits, CBC of 0 to 1000 bytes); the slices (4 MiB) and the stop by a failing `tick`.
+- `tools/probes/web-secure-context.json` (one case on `http://127.0.0.1`, three equal runs; `swbtools probe --with-swb` agrees):
+  `isSecureContext` and the `[SecureContext]` names in the page, `about:blank`, `srcdoc`, sandboxed, `data:` and same-origin frames,
+  and in workers from a Blob, a `data:` URL and a file, and a worker of a worker. The probe server is a secure context, so the
+  insecure cases are in the test below.
+- `crates/engine/tests/secure_context.rs`: an insecure, a secure and a local site (`data/secure-context-sites.json`); the page makes
+  frames (`https:` and `http:`, a grandchild, `about:blank`, `data:`, `srcdoc`, sandboxed) and workers (Blob, `data:`, a file, a worker
+  of a worker) and each reports `isSecureContext` and the `[SecureContext]` names; Chromium's values are in
+  `data/secure-context.json` (`swbtools replay` of the sites as fixtures; the header of the test says how to make them). Chromium 148:
+  secure if the URL and those of all ancestors are potentially trustworthy (sandbox does not matter; `about:blank`, `srcdoc` and
+  `blob:` follow the creator; a `data:` frame is not secure; a worker is secure if its owner is).
+- `crates/engine/tests/anubis_flow.rs` (local fixtures `git-kernel-org-challenge` and `git-kernel-org`; `SWB_FIXTURES_JS` names their
+  directory, as in a worktree): a site in memory that checks the proof of work and the cookie of the challenge of git.kernel.org; the
+  test runs the whole flow at difficulty 3 in virtual time (challenge, answer, redirect with the cookie, list, reload without a
+  challenge) in 0.4 s. `cargo test --release -p swb-engine --test anubis_flow -- --ignored --nocapture` runs the real challenge
+  (difficulty 5, two workers, real time) and prints the time and the hash rate.
+- `crates/web/tests/crypto_subtle_limits.rs`: the time limit inside a call of a big buffer, a result that cannot fit the heap, calls
+  that nobody keeps.
+- Hostile cases `crypto-subtle-*` (8; `tools/swbtools/hostile_cases/crypto_subtle.py`).
+- `just wpt crypto`: the digest, HMAC and AES files of WebCryptoAPI (scores in `tools/wpt/scores.json`).
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the

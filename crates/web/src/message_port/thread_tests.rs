@@ -428,6 +428,7 @@ fn worker_parts(page: &ScriptRuntime) -> (ClockSeed, WorkerShared, Receiver<Port
         blob_urls: page.blob_urls(),
         frame: 0,
         url: Arc::from("http://a.test/w.js"),
+        secure: true,
     };
     let shared = WorkerShared {
         surroundings,
@@ -719,6 +720,6 @@ fn a_worker_shares_the_blob_urls_of_its_agent() {
         store.get(theirs.trim_matches('"')).unwrap().0.to_vec(),
         b"worker"
     );
-    let frame = ScriptRuntime::for_frame(page.clock().clone(), 1, &page.shared()).unwrap();
+    let frame = ScriptRuntime::for_frame(page.clock().clone(), 1, &page.shared(), true).unwrap();
     assert!(frame.blob_urls().get(theirs.trim_matches('"')).is_none());
 }

@@ -184,13 +184,28 @@ impl Runtime {
         offset: usize,
         length: usize,
     ) -> VmResult<Vec<u8>> {
-        let bytes = self
+        self.buffer_range_with_spare(buffer, offset, length, 0)
+    }
+
+    /// [`Runtime::buffer_range`] with room for `spare` more bytes in the copy, so that a
+    /// host that appends to a big copy (a tag, a padding block) does not make the vector grow
+    /// by a reallocation, which holds the old and the new block at once.
+    pub fn buffer_range_with_spare(
+        &mut self,
+        buffer: Gc<Object>,
+        offset: usize,
+        length: usize,
+        spare: usize,
+    ) -> VmResult<Vec<u8>> {
+        let part = self
             .heap
             .array_buffer(buffer)?
             .and_then(|data| data.bytes())
-            .and_then(|all| all.get(offset..offset.checked_add(length)?))
-            .map(<[u8]>::to_vec)
-            .unwrap_or_default();
+            .and_then(|all| all.get(offset..offset.checked_add(length)?));
+        let mut bytes = Vec::with_capacity(part.map_or(0, <[u8]>::len).saturating_add(spare));
+        if let Some(part) = part {
+            bytes.extend_from_slice(part);
+        }
         self.charge_bytes(bytes.len())?;
         Ok(bytes)
     }

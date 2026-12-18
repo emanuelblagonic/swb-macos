@@ -9,12 +9,23 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `Crypto`.
 pub trait CryptoImpl: b::Host {
+    /// `readonly attribute SubtleCrypto subtle`.
+    fn subtle(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
     /// `object getRandomValues(object array)`.
     fn get_random_values(cx: &mut b::Cx<'_>, this: b::Platform, array: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `DOMString randomUUID()`.
     fn random_uuid(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
+}
+
+fn get_subtle<H: CryptoImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Crypto", "subtle"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::CRYPTO)?;
+        let result = <H as CryptoImpl>::subtle(&mut b::Cx::new(rt, call, super::CRYPTO), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
 }
 
 fn op_get_random_values<H: CryptoImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
@@ -39,11 +50,17 @@ fn op_random_uuid<H: CryptoImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Native
 /// Creates the interface object and the prototype of `Crypto` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: CryptoImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
+    let traits = b::glue::realm_traits::<H>(rt, realm)?;
     let interface = rt.begin_interface(realm, super::CRYPTO)?;
     let target = interface.prototype;
     let _ = target;
+    if traits.allows(b::Exposure::EVERYWHERE.in_secure_context()) {
+        rt.define_accessor(realm, target, "subtle", (Some(get_subtle::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    }
     rt.define_method(realm, target, "getRandomValues", 1, op_get_random_values::<H>, swb_js::Attributes::MEMBER)?;
-    rt.define_method(realm, target, "randomUUID", 0, op_random_uuid::<H>, swb_js::Attributes::MEMBER)?;
+    if traits.allows(b::Exposure::EVERYWHERE.in_secure_context()) {
+        rt.define_method(realm, target, "randomUUID", 0, op_random_uuid::<H>, swb_js::Attributes::MEMBER)?;
+    }
     rt.end_interface(interface)?;
     Ok(interface)
 }

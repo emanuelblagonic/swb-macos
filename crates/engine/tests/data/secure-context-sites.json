@@ -1,0 +1,69 @@
+{
+ "tops": {
+  "insecure": "http://insecure.test/",
+  "secure": "https://secure.test/",
+  "local": "http://localhost:8000/"
+ },
+ "pages": {
+  "http://insecure.test/": [
+   "text/html",
+   "<!DOCTYPE html><html><body>\n<script>\nwindow.R = {};\nfunction show(frame) { return [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]; }\nwindow.addEventListener('message', (e) => { if (e.data && e.data.k) R[e.data.k] = e.data.v; });\nfunction frame(src, attrs) {\n  const f = document.createElement('iframe');\n  for (const [a, b] of Object.entries(attrs || {})) f.setAttribute(a, b);\n  if (src.startsWith('srcdoc:')) f.srcdoc = src.slice(7); else f.src = src;\n  document.body.append(f);\n}\nconst report = (key) => '<script>parent.postMessage({k: \"' + key + '\", v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]}, \"*\")<\\/script>';\ndocument.addEventListener('DOMContentLoaded', () => {\n  R.top = [...show(), typeof CryptoKey, 'crypto' in window, Object.getOwnPropertyNames(Crypto.prototype).sort().join(), Object.getOwnPropertyNames(window).filter((n) => /^(isSecureContext|crypto|Crypto|SubtleCrypto|CryptoKey|Clipboard)$/.test(n)).sort().join(), Object.getOwnPropertyNames(Navigator.prototype).filter((n) => n == 'clipboard').join()];\n  R.about = (() => { const f = document.createElement('iframe'); document.body.append(f); const w = f.contentWindow; return [w.isSecureContext, typeof w.crypto.subtle, typeof w.SubtleCrypto]; })();\n  frame('http://insecure.test/child.html');\n  frame('https://secure.test/child.html');\n  frame('data:text/html,' + report('child_data'));\n  frame('srcdoc:' + report('srcdoc'));\n  frame('srcdoc:' + report('sandbox_srcdoc'), {sandbox: 'allow-scripts'});\n  frame('https://secure.test/sb.html', {sandbox: 'allow-scripts'});\n  { const b = new Blob([report('blob_frame')], {type: 'text/html'}); frame(URL.createObjectURL(b)); }\n  { const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof CryptoKey, typeof crypto.randomUUID, self.origin])']))); w.onmessage = (e) => { R.blob_worker = e.data; }; w.onerror = (e) => { R.blob_worker = 'error ' + e.message; }; }\n  { const w = new Worker('data:text/javascript,postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto])'); w.onmessage = (e) => { R.data_worker = e.data; }; w.onerror = () => { R.data_worker = 'error'; }; }\n  { const w = new Worker('/w.js'); w.onmessage = (e) => { R.url_worker = e.data; }; w.onerror = (e) => { R.url_worker = 'error ' + e.message; }; }\n  { const w = new Worker('/outer.js'); w.onmessage = (e) => { R.nested_worker = e.data; }; w.onerror = (e) => { R.nested_worker = 'error ' + e.message; }; }\n});\n</script></body></html>"
+  ],
+  "http://insecure.test/child.html": [
+   "text/html",
+   "<!DOCTYPE html><html><body><script>\nparent.postMessage({k: location.protocol == 'http:' ? 'child_http' : 'child_https', v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto]}, '*');\nconst g = document.createElement('iframe'); g.src = 'https://secure.test/grand.html?from=' + location.protocol.slice(0, -1); document.body.append(g);\n</script></body></html>"
+  ],
+  "http://insecure.test/w.js": [
+   "text/javascript",
+   "postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, self.origin, typeof crypto.randomUUID])"
+  ],
+  "http://insecure.test/outer.js": [
+   "text/javascript",
+   "const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle])']))); w.onmessage = (e) => postMessage([isSecureContext, typeof crypto.subtle, e.data]);"
+  ],
+  "https://secure.test/": [
+   "text/html",
+   "<!DOCTYPE html><html><body>\n<script>\nwindow.R = {};\nfunction show(frame) { return [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]; }\nwindow.addEventListener('message', (e) => { if (e.data && e.data.k) R[e.data.k] = e.data.v; });\nfunction frame(src, attrs) {\n  const f = document.createElement('iframe');\n  for (const [a, b] of Object.entries(attrs || {})) f.setAttribute(a, b);\n  if (src.startsWith('srcdoc:')) f.srcdoc = src.slice(7); else f.src = src;\n  document.body.append(f);\n}\nconst report = (key) => '<script>parent.postMessage({k: \"' + key + '\", v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]}, \"*\")<\\/script>';\ndocument.addEventListener('DOMContentLoaded', () => {\n  R.top = [...show(), typeof CryptoKey, 'crypto' in window, Object.getOwnPropertyNames(Crypto.prototype).sort().join(), Object.getOwnPropertyNames(window).filter((n) => /^(isSecureContext|crypto|Crypto|SubtleCrypto|CryptoKey|Clipboard)$/.test(n)).sort().join(), Object.getOwnPropertyNames(Navigator.prototype).filter((n) => n == 'clipboard').join()];\n  R.about = (() => { const f = document.createElement('iframe'); document.body.append(f); const w = f.contentWindow; return [w.isSecureContext, typeof w.crypto.subtle, typeof w.SubtleCrypto]; })();\n  frame('http://insecure.test/child.html');\n  frame('https://secure.test/child.html');\n  frame('data:text/html,' + report('child_data'));\n  frame('srcdoc:' + report('srcdoc'));\n  frame('srcdoc:' + report('sandbox_srcdoc'), {sandbox: 'allow-scripts'});\n  frame('https://secure.test/sb.html', {sandbox: 'allow-scripts'});\n  { const b = new Blob([report('blob_frame')], {type: 'text/html'}); frame(URL.createObjectURL(b)); }\n  { const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof CryptoKey, typeof crypto.randomUUID, self.origin])']))); w.onmessage = (e) => { R.blob_worker = e.data; }; w.onerror = (e) => { R.blob_worker = 'error ' + e.message; }; }\n  { const w = new Worker('data:text/javascript,postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto])'); w.onmessage = (e) => { R.data_worker = e.data; }; w.onerror = () => { R.data_worker = 'error'; }; }\n  { const w = new Worker('/w.js'); w.onmessage = (e) => { R.url_worker = e.data; }; w.onerror = (e) => { R.url_worker = 'error ' + e.message; }; }\n  { const w = new Worker('/outer.js'); w.onmessage = (e) => { R.nested_worker = e.data; }; w.onerror = (e) => { R.nested_worker = 'error ' + e.message; }; }\n});\n</script></body></html>"
+  ],
+  "https://secure.test/child.html": [
+   "text/html",
+   "<!DOCTYPE html><html><body><script>\nparent.postMessage({k: location.protocol == 'http:' ? 'child_http' : 'child_https', v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto]}, '*');\nconst g = document.createElement('iframe'); g.src = 'https://secure.test/grand.html?from=' + location.protocol.slice(0, -1); document.body.append(g);\n</script></body></html>"
+  ],
+  "https://secure.test/w.js": [
+   "text/javascript",
+   "postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, self.origin, typeof crypto.randomUUID])"
+  ],
+  "https://secure.test/outer.js": [
+   "text/javascript",
+   "const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle])']))); w.onmessage = (e) => postMessage([isSecureContext, typeof crypto.subtle, e.data]);"
+  ],
+  "http://localhost:8000/": [
+   "text/html",
+   "<!DOCTYPE html><html><body>\n<script>\nwindow.R = {};\nfunction show(frame) { return [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]; }\nwindow.addEventListener('message', (e) => { if (e.data && e.data.k) R[e.data.k] = e.data.v; });\nfunction frame(src, attrs) {\n  const f = document.createElement('iframe');\n  for (const [a, b] of Object.entries(attrs || {})) f.setAttribute(a, b);\n  if (src.startsWith('srcdoc:')) f.srcdoc = src.slice(7); else f.src = src;\n  document.body.append(f);\n}\nconst report = (key) => '<script>parent.postMessage({k: \"' + key + '\", v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof Clipboard, typeof navigator.clipboard, typeof crypto.randomUUID]}, \"*\")<\\/script>';\ndocument.addEventListener('DOMContentLoaded', () => {\n  R.top = [...show(), typeof CryptoKey, 'crypto' in window, Object.getOwnPropertyNames(Crypto.prototype).sort().join(), Object.getOwnPropertyNames(window).filter((n) => /^(isSecureContext|crypto|Crypto|SubtleCrypto|CryptoKey|Clipboard)$/.test(n)).sort().join(), Object.getOwnPropertyNames(Navigator.prototype).filter((n) => n == 'clipboard').join()];\n  R.about = (() => { const f = document.createElement('iframe'); document.body.append(f); const w = f.contentWindow; return [w.isSecureContext, typeof w.crypto.subtle, typeof w.SubtleCrypto]; })();\n  frame('http://insecure.test/child.html');\n  frame('https://secure.test/child.html');\n  frame('data:text/html,' + report('child_data'));\n  frame('srcdoc:' + report('srcdoc'));\n  frame('srcdoc:' + report('sandbox_srcdoc'), {sandbox: 'allow-scripts'});\n  frame('https://secure.test/sb.html', {sandbox: 'allow-scripts'});\n  { const b = new Blob([report('blob_frame')], {type: 'text/html'}); frame(URL.createObjectURL(b)); }\n  { const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, typeof CryptoKey, typeof crypto.randomUUID, self.origin])']))); w.onmessage = (e) => { R.blob_worker = e.data; }; w.onerror = (e) => { R.blob_worker = 'error ' + e.message; }; }\n  { const w = new Worker('data:text/javascript,postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto])'); w.onmessage = (e) => { R.data_worker = e.data; }; w.onerror = () => { R.data_worker = 'error'; }; }\n  { const w = new Worker('/w.js'); w.onmessage = (e) => { R.url_worker = e.data; }; w.onerror = (e) => { R.url_worker = 'error ' + e.message; }; }\n  { const w = new Worker('/outer.js'); w.onmessage = (e) => { R.nested_worker = e.data; }; w.onerror = (e) => { R.nested_worker = 'error ' + e.message; }; }\n});\n</script></body></html>"
+  ],
+  "http://localhost:8000/child.html": [
+   "text/html",
+   "<!DOCTYPE html><html><body><script>\nparent.postMessage({k: location.protocol == 'http:' ? 'child_http' : 'child_https', v: [isSecureContext, typeof crypto.subtle, typeof SubtleCrypto]}, '*');\nconst g = document.createElement('iframe'); g.src = 'https://secure.test/grand.html?from=' + location.protocol.slice(0, -1); document.body.append(g);\n</script></body></html>"
+  ],
+  "http://localhost:8000/w.js": [
+   "text/javascript",
+   "postMessage([isSecureContext, typeof crypto.subtle, typeof SubtleCrypto, self.origin, typeof crypto.randomUUID])"
+  ],
+  "http://localhost:8000/outer.js": [
+   "text/javascript",
+   "const w = new Worker(URL.createObjectURL(new Blob(['postMessage([isSecureContext, typeof crypto.subtle])']))); w.onmessage = (e) => postMessage([isSecureContext, typeof crypto.subtle, e.data]);"
+  ],
+  "https://secure.test/grand.html?from=http": [
+   "text/html",
+   "<!DOCTYPE html><html><body><script>top.postMessage({k: 'grandchild_of_' + location.search.slice(6), v: [isSecureContext, typeof crypto.subtle]}, '*');</script></body></html>"
+  ],
+  "https://secure.test/grand.html?from=https": [
+   "text/html",
+   "<!DOCTYPE html><html><body><script>top.postMessage({k: 'grandchild_of_' + location.search.slice(6), v: [isSecureContext, typeof crypto.subtle]}, '*');</script></body></html>"
+  ],
+  "https://secure.test/sb.html": [
+   "text/html",
+   "<!DOCTYPE html><html><body><script>parent.postMessage({k: 'sandbox_https', v: [isSecureContext, typeof crypto.subtle, String(origin)]}, '*');</script></body></html>"
+  ]
+ }
+}

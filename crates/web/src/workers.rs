@@ -143,6 +143,9 @@ pub struct WorkerSurroundings {
     pub(crate) frame: u32,
     /// The URL of the worker, for the console.
     pub(crate) url: Arc<str>,
+    /// Whether the owner is a secure context: the worker is one then (also with a `data:` or
+    /// `blob:` URL; measured in Chromium 148).
+    pub(crate) secure: bool,
 }
 
 /// A new worker ([`crate::EngineHost::start_worker`]): plain data that can go to another
@@ -388,6 +391,7 @@ fn start(
             },
             frame: state.console_frame.get(),
             url: Arc::from(url.as_str()),
+            secure: crate::secure_context::is_secure(cx.rt)?,
         },
         port,
         url,

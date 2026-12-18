@@ -78,6 +78,8 @@ pub use request::{
 };
 pub use response::{ContentType, Response};
 pub use route::{ReplayRoute, RouteError, RouteFetcher};
-pub use site::{is_downgrade, is_top_level_domain, same_site, site_text};
+pub use site::{
+    is_downgrade, is_potentially_trustworthy, is_top_level_domain, same_site, site_text,
+};
 pub use slow::{Claim, Late, SlowFetcher, SlowRule, SlowRuleError, SlowRules};
 pub use url::{Origin, Url};

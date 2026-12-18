@@ -44,28 +44,28 @@
   "worker": 0
  },
  "WebCryptoAPI/digest/digest.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 92,
+  "worker": 92
  },
  "WebCryptoAPI/encrypt_decrypt/aes_cbc.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 33,
+  "worker": 33
  },
  "WebCryptoAPI/encrypt_decrypt/aes_cbc_invalid_length.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 14,
+  "worker": 14
  },
  "WebCryptoAPI/encrypt_decrypt/aes_ctr.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 27,
+  "worker": 27
  },
  "WebCryptoAPI/encrypt_decrypt/aes_gcm.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 273,
+  "worker": 273
  },
  "WebCryptoAPI/encrypt_decrypt/aes_gcm_256_iv.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 273,
+  "worker": 273
  },
  "WebCryptoAPI/getRandomValues.any.js": {
   "window": 30,
@@ -76,8 +76,8 @@
   "worker": 3
  },
  "WebCryptoAPI/sign_verify/hmac.https.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 41,
+  "worker": 41
  },
  "encoding/streams/backpressure.any.js": {
   "window": 0,

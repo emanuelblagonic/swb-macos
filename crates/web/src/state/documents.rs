@@ -527,6 +527,7 @@ pub(crate) fn reuse_window(rt: &mut Runtime, old_key: DocKey) -> VmResult<DocKey
         idle: std::mem::take(&mut old.idle),
         navigator: old.navigator.take(),
         crypto: old.crypto.take(),
+        subtle: old.subtle.take(),
         clipboard: old.clipboard.take(),
         network_information: old.network_information.take(),
         location: old.location.take(),

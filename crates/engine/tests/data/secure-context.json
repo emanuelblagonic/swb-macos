@@ -1,0 +1,278 @@
+{
+ "insecure": {
+  "about": [
+   false,
+   "undefined",
+   "undefined"
+  ],
+  "blob_worker": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "http://insecure.test"
+  ],
+  "child_data": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined"
+  ],
+  "child_http": [
+   false,
+   "undefined",
+   "undefined"
+  ],
+  "child_https": [
+   false,
+   "undefined",
+   "undefined"
+  ],
+  "data_worker": [
+   false,
+   "undefined",
+   "undefined"
+  ],
+  "grandchild_of_http": [
+   false,
+   "undefined"
+  ],
+  "grandchild_of_https": [
+   false,
+   "undefined"
+  ],
+  "nested_worker": [
+   false,
+   "undefined",
+   [
+    false,
+    "undefined"
+   ]
+  ],
+  "sandbox_https": [
+   false,
+   "undefined",
+   "null"
+  ],
+  "sandbox_srcdoc": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined"
+  ],
+  "srcdoc": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined"
+  ],
+  "top": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   true,
+   "constructor,getRandomValues",
+   "Crypto,crypto,isSecureContext",
+   ""
+  ],
+  "url_worker": [
+   false,
+   "undefined",
+   "undefined",
+   "http://insecure.test",
+   "undefined"
+  ]
+ },
+ "local": {
+  "about": [
+   true,
+   "object",
+   "function"
+  ],
+  "blob_worker": [
+   true,
+   "object",
+   "function",
+   "function",
+   "function",
+   "http://localhost:8000"
+  ],
+  "child_data": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined"
+  ],
+  "child_http": [
+   false,
+   "undefined",
+   "undefined"
+  ],
+  "child_https": [
+   true,
+   "object",
+   "function"
+  ],
+  "data_worker": [
+   true,
+   "object",
+   "function"
+  ],
+  "grandchild_of_http": [
+   false,
+   "undefined"
+  ],
+  "grandchild_of_https": [
+   true,
+   "object"
+  ],
+  "nested_worker": [
+   true,
+   "object",
+   [
+    true,
+    "object"
+   ]
+  ],
+  "sandbox_https": [
+   true,
+   "object",
+   "null"
+  ],
+  "sandbox_srcdoc": [
+   true,
+   "object",
+   "function",
+   "function",
+   "object",
+   "function"
+  ],
+  "srcdoc": [
+   true,
+   "object",
+   "function",
+   "function",
+   "object",
+   "function"
+  ],
+  "top": [
+   true,
+   "object",
+   "function",
+   "function",
+   "object",
+   "function",
+   "function",
+   true,
+   "constructor,getRandomValues,randomUUID,subtle",
+   "Clipboard,Crypto,CryptoKey,SubtleCrypto,crypto,isSecureContext",
+   "clipboard"
+  ],
+  "url_worker": [
+   true,
+   "object",
+   "function",
+   "http://localhost:8000",
+   "function"
+  ]
+ },
+ "secure": {
+  "about": [
+   true,
+   "object",
+   "function"
+  ],
+  "blob_worker": [
+   true,
+   "object",
+   "function",
+   "function",
+   "function",
+   "https://secure.test"
+  ],
+  "child_data": [
+   false,
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined",
+   "undefined"
+  ],
+  "child_https": [
+   true,
+   "object",
+   "function"
+  ],
+  "data_worker": [
+   true,
+   "object",
+   "function"
+  ],
+  "grandchild_of_https": [
+   true,
+   "object"
+  ],
+  "nested_worker": [
+   true,
+   "object",
+   [
+    true,
+    "object"
+   ]
+  ],
+  "sandbox_https": [
+   true,
+   "object",
+   "null"
+  ],
+  "sandbox_srcdoc": [
+   true,
+   "object",
+   "function",
+   "function",
+   "object",
+   "function"
+  ],
+  "srcdoc": [
+   true,
+   "object",
+   "function",
+   "function",
+   "object",
+   "function"
+  ],
+  "top": [
+   true,
+   "object",
+   "function",
+   "function",
+   "object",
+   "function",
+   "function",
+   true,
+   "constructor,getRandomValues,randomUUID,subtle",
+   "Clipboard,Crypto,CryptoKey,SubtleCrypto,crypto,isSecureContext",
+   "clipboard"
+  ],
+  "url_worker": [
+   true,
+   "object",
+   "function",
+   "https://secure.test",
+   "function"
+  ]
+ }
+}

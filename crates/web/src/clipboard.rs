@@ -22,11 +22,11 @@
 //! when it does not wait for the promise. The argument checks come first,
 //! as in Chromium: `writeText()` rejects with a `TypeError`.
 //!
-//! The Clipboard interface has `[SecureContext]`, which the generator does
-//! not support: swb exposes it on every origin. Chromium hides
-//! `navigator.clipboard`, `Clipboard` and `ClipboardItem` on an insecure
-//! origin (a non-local `http:` origin; `http://127.0.0.1`, `file:` and
-//! `https:` are secure contexts).
+//! The Clipboard interface has `[SecureContext]`: a realm that is not a secure
+//! context (a non-local `http:` origin; `http://127.0.0.1`, `file:` and
+//! `https:` are secure contexts; `secure_context.rs`) has neither
+//! `navigator.clipboard` nor `Clipboard`, as in Chromium (which also hides
+//! `ClipboardItem`, which swb lacks).
 
 use swb_js::{Gc, Object};
 

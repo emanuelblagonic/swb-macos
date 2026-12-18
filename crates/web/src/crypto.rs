@@ -1,7 +1,10 @@
 //! `crypto` (Web Cryptography §10,
 //! <https://w3c.github.io/webcrypto/#crypto-interface>): `getRandomValues`
-//! and `randomUUID`, from the operating system's random source. There is no
-//! `crypto.subtle` (ADR 0028 section 13).
+//! and `randomUUID`, from the operating system's random source, and the
+//! `subtle` attribute (`subtle.rs`, ADR 0059). `subtle` and `randomUUID` have
+//! `[SecureContext]`: a realm that is not a secure context lacks them
+//! (Chromium 148, measured: `Object.getOwnPropertyNames(Crypto.prototype)` of
+//! an insecure page is `constructor,getRandomValues`).
 //!
 //! Chromium's behaviour, measured in `tools/probes/web-crypto-encoding.json`:
 //! only integer typed arrays (a `DataView` or a float array is a
@@ -103,6 +106,10 @@ impl g::crypto::CryptoImpl for WebState {
 
     fn random_uuid(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
         random_uuid()
+    }
+
+    fn subtle(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
+        crate::subtle::subtle_object(cx)
     }
 }
 

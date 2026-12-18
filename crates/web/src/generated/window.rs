@@ -57,6 +57,9 @@ pub trait WindowImpl: b::Host {
     /// `readonly attribute USVString origin`.
     fn origin(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
+    /// `readonly attribute boolean isSecureContext`.
+    fn is_secure_context(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<bool>;
+
     /// `readonly attribute object? frameElement`.
     fn frame_element(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
@@ -407,6 +410,14 @@ fn set_origin<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall
         let _ = this;
         let this = rt.this_or_global(call)?;
         b::glue::replace(rt, call, this, "origin")
+    })
+}
+
+fn get_is_secure_context<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("Window", "isSecureContext"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::WINDOW)?;
+        let result = <H as WindowImpl>::is_secure_context(&mut b::Cx::new(rt, call, super::WINDOW), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
     })
 }
 
@@ -2953,6 +2964,7 @@ pub fn define<H: WindowImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::Vm
     rt.define_accessor(realm, target, "name", (Some(get_name::<H> as swb_js::NativeFn), Some(set_name::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "closed", (Some(get_closed::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "origin", (Some(get_origin::<H> as swb_js::NativeFn), Some(set_origin::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "isSecureContext", (Some(get_is_secure_context::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "frameElement", (Some(get_frame_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "screen", (Some(get_screen::<H> as swb_js::NativeFn), Some(set_screen::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "innerWidth", (Some(get_inner_width::<H> as swb_js::NativeFn), Some(set_inner_width::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;

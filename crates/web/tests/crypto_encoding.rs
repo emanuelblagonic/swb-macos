@@ -15,20 +15,12 @@ use common::{Departure, probe_failures_in};
 use swb_web::ClockMode;
 
 /// The values where swb departs from Chromium on purpose.
-const SWB_VALUES: &[Departure] = &[
-    (
-        "crypto",
-        25,
-        r#""undefined""#,
-        "swb has no `crypto.subtle` (ADR 0028 section 13)",
-    ),
-    (
-        "text-decoder",
-        53,
-        r#""RangeError: Failed to execute 'decode' on 'TextDecoder': The buffer of 104857600 bytes is too large to decode (the limit is 67108864).""#,
-        "swb decodes at most 64 MiB in one call (the result is one string on the script heap); Chromium decodes 300 MiB",
-    ),
-];
+const SWB_VALUES: &[Departure] = &[(
+    "text-decoder",
+    53,
+    r#""RangeError: Failed to execute 'decode' on 'TextDecoder': The buffer of 104857600 bytes is too large to decode (the limit is 67108864).""#,
+    "swb decodes at most 64 MiB in one call (the result is one string on the script heap); Chromium decodes 300 MiB",
+)];
 
 #[test]
 fn probe_cases() {

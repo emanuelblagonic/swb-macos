@@ -7,18 +7,51 @@
 // Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb cut this file to `Crypto` without `subtle` (no SubtleCrypto, no
-// CryptoKey: feature 8a2 of M8) and to the `crypto` attribute of
-// WindowOrWorkerGlobalScope. `randomUUID` is not `[SecureContext]` here:
-// swb has no secure-context concept, and Chromium hides it on an insecure
-// origin that is not local.
+// swb cut this file to `Crypto`, `SubtleCrypto` and `CryptoKey`, and to the
+// `crypto` attribute of WindowOrWorkerGlobalScope (M8 feature 8a2, M22 step 4,
+// ADR 0059). `SubtleCrypto` has all its methods, so that a page finds the same
+// names as in Chromium, but only `digest`, `importKey` (format "raw"), `sign`,
+// `verify`, `encrypt` and `decrypt` do work, for SHA-1, SHA-256, SHA-384,
+// SHA-512, HMAC, AES-CTR, AES-CBC and AES-GCM; the others reject with
+// `NotSupportedError`. The algorithm identifiers, the key data and the usages
+// are `any`: `subtle.rs` converts them, with Chromium's messages for each
+// failure (the standard's `AlgorithmIdentifier`, `BufferSource`, `JsonWebKey`
+// and `sequence<KeyUsage>` give other messages). `CryptoKey.algorithm` and
+// `usages` are not `[SameObject]`: Chromium returns a new object at each read
+// (measured). `CryptoKey` is not `[Serializable]`: swb rejects `postMessage`
+// and `structuredClone` of a key (a listed departure).
 
 [Exposed=(Window,Worker)]
 interface Crypto {
+  [SecureContext, SameObject] readonly attribute SubtleCrypto subtle;
   ArrayBufferView getRandomValues(ArrayBufferView array);
-  DOMString randomUUID();
+  [SecureContext] DOMString randomUUID();
 };
 
 partial interface mixin WindowOrWorkerGlobalScope {
   [SameObject] readonly attribute Crypto crypto;
+};
+
+[SecureContext, Exposed=(Window,Worker)]
+interface CryptoKey {
+  readonly attribute DOMString type;
+  readonly attribute boolean extractable;
+  readonly attribute object algorithm;
+  readonly attribute object usages;
+};
+
+[SecureContext, Exposed=(Window,Worker)]
+interface SubtleCrypto {
+  Promise<any> encrypt(any algorithm, CryptoKey key, any data);
+  Promise<any> decrypt(any algorithm, CryptoKey key, any data);
+  Promise<any> sign(any algorithm, CryptoKey key, any data);
+  Promise<any> verify(any algorithm, CryptoKey key, any signature, any data);
+  Promise<any> digest(any algorithm, any data);
+  Promise<any> generateKey(any algorithm, any extractable, any keyUsages);
+  Promise<any> deriveKey(any algorithm, CryptoKey baseKey, any derivedKeyType, any extractable, any keyUsages);
+  Promise<any> deriveBits(any algorithm, CryptoKey baseKey, optional any length);
+  Promise<any> importKey(any format, any keyData, any algorithm, any extractable, any keyUsages);
+  Promise<any> exportKey(any format, CryptoKey key);
+  Promise<any> wrapKey(any format, CryptoKey key, CryptoKey wrappingKey, any wrapAlgorithm);
+  Promise<any> unwrapKey(any format, any wrappedKey, CryptoKey unwrappingKey, any unwrapAlgorithm, any unwrappedKeyAlgorithm, any extractable, any keyUsages);
 };

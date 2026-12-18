@@ -140,8 +140,13 @@ pub(crate) fn report_errors(rt: &mut Runtime, errors: Vec<WorkerError>) -> VmRes
 
 /// Makes the realm 0 of a new runtime the realm of a worker named `name`
 /// (the classes are registered).
-pub(crate) fn install(rt: &mut Runtime, clock: DocumentClock, name: &str) -> VmResult<()> {
-    g::create_interfaces::<WebState>(rt, 0, RealmTraits::DEDICATED_WORKER)?;
+pub(crate) fn install(
+    rt: &mut Runtime,
+    clock: DocumentClock,
+    name: &str,
+    secure: bool,
+) -> VmResult<()> {
+    g::create_interfaces::<WebState>(rt, 0, RealmTraits::DEDICATED_WORKER.with_secure(secure))?;
     g::init_dedicated_worker_global_scope::<WebState>(rt, 0, NOT_A_NODE)?;
     crate::state::add_worker(rt, clock)?;
     let state = state_mut(rt)?;
@@ -200,6 +205,10 @@ impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
 
     fn crypto(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         <Self as WindowImpl>::crypto(cx, this)
+    }
+
+    fn is_secure_context(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
+        <Self as WindowImpl>::is_secure_context(cx, this)
     }
 
     fn report_error(cx: &mut Cx<'_>, this: Platform, e: Value) -> b::Result<()> {

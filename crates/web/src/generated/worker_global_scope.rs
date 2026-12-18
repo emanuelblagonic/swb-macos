@@ -21,6 +21,9 @@ pub trait WorkerGlobalScopeImpl: b::Host {
     /// `readonly attribute USVString origin`.
     fn origin(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
 
+    /// `readonly attribute boolean isSecureContext`.
+    fn is_secure_context(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<bool>;
+
     /// `readonly attribute Performance performance`.
     fn performance(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -164,6 +167,14 @@ fn set_origin<H: WorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, call: &swb_js:
         let _ = this;
         let this = rt.this_or_global(call)?;
         b::glue::replace(rt, call, this, "origin")
+    })
+}
+
+fn get_is_secure_context<H: WorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("WorkerGlobalScope", "isSecureContext"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::WORKER_GLOBAL_SCOPE)?;
+        let result = <H as WorkerGlobalScopeImpl>::is_secure_context(&mut b::Cx::new(rt, call, super::WORKER_GLOBAL_SCOPE), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Bool(result))?)
     })
 }
 
@@ -345,6 +356,7 @@ pub fn define<H: WorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     rt.define_accessor(realm, target, "onrejectionhandled", (Some(get_onrejectionhandled::<H> as swb_js::NativeFn), Some(set_onrejectionhandled::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "onunhandledrejection", (Some(get_onunhandledrejection::<H> as swb_js::NativeFn), Some(set_onunhandledrejection::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "origin", (Some(get_origin::<H> as swb_js::NativeFn), Some(set_origin::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "isSecureContext", (Some(get_is_secure_context::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "performance", (Some(get_performance::<H> as swb_js::NativeFn), Some(set_performance::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "crypto", (Some(get_crypto::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "atob", 1, op_atob::<H>, swb_js::Attributes::MEMBER)?;

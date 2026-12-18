@@ -112,6 +112,7 @@ interface Window : EventTarget {
   [SwbCrossOrigin] undefined blur();
   // From `WindowOrWorkerGlobalScope`.
   [Replaceable] readonly attribute USVString origin;
+  readonly attribute boolean isSecureContext;
   // swb's type: `Element?` in the standard. The element is a node of another
   // document, and a node conversion looks in the current one.
   readonly attribute object? frameElement;
