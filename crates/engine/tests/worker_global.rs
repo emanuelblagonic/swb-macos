@@ -47,8 +47,8 @@ const CHROMIUM: &str = include_str!("data/worker-global.json");
 const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
     BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
-    ByteLengthQueuingStrategy CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
-    CloseEvent CompressionStream CountQueuingStrategy CreateMonitor CropTarget \
+    CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
+    CloseEvent CompressionStream CreateMonitor CropTarget \
     DOMQuad DOMStringList DecompressionStream DisposableStack EncodedAudioChunk \
     EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
@@ -71,8 +71,8 @@ const MISSING: &str = "\
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
     RTCRtpScriptTransformer RTCTransformEvent ReadableByteStreamController \
-    ReadableStream ReadableStreamBYOBReader ReadableStreamBYOBRequest \
-    ReadableStreamDefaultController ReadableStreamDefaultReader ReportBody \
+    ReadableStreamBYOBReader ReadableStreamBYOBRequest \
+    ReportBody \
     ReportingObserver RestrictionTarget Scheduler SecurityPolicyViolationEvent Serial \
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
     StorageBucketManager StorageManager Subscriber SuppressedError \
@@ -147,7 +147,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("worker-global-scope", "/ds", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
     ("worker-global-scope", "/off", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/rs", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
     ("worker-global-scope", "/ws", "\"undefined\"", NO_API),
     (

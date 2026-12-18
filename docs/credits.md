@@ -175,6 +175,13 @@ Format: source, license (for code), what it influenced.
   `encoding_rs` and the forgiving-base64 decode (`crates/web/src/base64.rs`,
   `text_codec.rs`).
 - RFC 9562 (UUID version 4) — `crates/web/src/crypto.rs`.
+- WHATWG Streams Standard — https://streams.spec.whatwg.org/ — the IDL of
+  `ReadableStream`, its default reader and controller, and the queuing
+  strategies in `crates/web/idl/streams.idl` (BSD-3-Clause for IDL in
+  source code, WHATWG IPR policy 7.1.1); the abstract operations of
+  `crates/web/src/streams/` (M22 step 5.1, ADR 0058). Web IDL §3.7.10
+  (asynchronous iterable declarations) for `emit/async_iter.rs` and
+  `bindings/async_iterable.rs`.
 - W3C Web Cryptography Level 2, M22 step 4 — the IDL of `SubtleCrypto`
   and `CryptoKey` in `crates/web/idl/webcrypto.idl` (W3C Software and
   Document License, `THIRD_PARTY_NOTICES.md`); the normalization of

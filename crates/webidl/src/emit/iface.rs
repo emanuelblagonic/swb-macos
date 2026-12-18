@@ -101,8 +101,10 @@ impl Gen<'_> {
             self.stringifier_glue(iface, "stringify", &mut glue);
         }
         self.legacy_trait_items(iface, &mut trait_items, &mut claim)?;
+        self.async_iterable_trait_items(iface, &mut trait_items, &mut claim)?;
         self.legacy_glue(iface, &mut glue);
         self.pair_iterator_glue(iface, &mut glue);
+        self.async_iterable_glue(iface, &mut glue)?;
         let trait_name = format!("{}Impl", iface.name);
         let _ = writeln!(out, "/// The hand-written behaviour of `{}`.", iface.name);
         let _ = writeln!(out, "pub trait {trait_name}: b::Host {{");
@@ -242,9 +244,16 @@ impl Gen<'_> {
             );
             let value = self.rust_to_js(&attr.ty, "result", "call.realm()", true, 0);
             let check = self.this_check_for(iface, attr.ext_attrs.has("SwbCrossOrigin"));
+            // A getter of a promise type turns its exceptions into a rejected
+            // promise (Web IDL §3.7.6, the attribute getter steps).
+            let run = if matches!(self.model.resolve(&attr.ty).kind, TypeKind::Promise(_)) {
+                "run_promise"
+            } else {
+                "run"
+            };
             let _ = writeln!(
                 glue,
-                "fn get_{getter}<H: {}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::run(rt, call, {context}, super::DOM_EXCEPTION, |rt| {{\n        {check}\n        let result = <H as {}Impl>::{fn_name}({}, this)?;\n        Ok({value}?)\n    }})\n}}\n",
+                "fn get_{getter}<H: {}Impl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {{\n    b::glue::{run}(rt, call, {context}, super::DOM_EXCEPTION, |rt| {{\n        {check}\n        let result = <H as {}Impl>::{fn_name}({}, this)?;\n        Ok({value}?)\n    }})\n}}\n",
                 iface.name,
                 iface.name,
                 cx(iface)
@@ -905,11 +914,12 @@ impl Gen<'_> {
         }
         let (first, last) = self.iteration_definitions(iface);
         out.push_str(&first);
-        define_attributes(iface, global, out);
-        define_constants(iface, out)?;
         let mut late = String::new();
+        define_attributes(iface, global, out, &mut late);
+        define_constants(iface, out)?;
         define_operations(iface, groups, global, out, &mut late)?;
         out.push_str(&last);
+        out.push_str(&super::async_iter::async_iterable_definitions(iface));
         out.push_str("    rt.end_interface(interface)?;\n");
         out.push_str(&late);
         if iface.exposure.somewhere() {
@@ -1033,8 +1043,10 @@ fn guarded(condition: Condition, line: &str) -> String {
     }
 }
 
-/// The accessor definitions of the attributes, in IDL order.
-fn define_attributes(iface: &Iface, global: bool, out: &mut String) {
+/// The accessor definitions of the attributes, in IDL order; those that
+/// `[SwbLateMembers]` names go to `late_out`.
+fn define_attributes(iface: &Iface, global: bool, out: &mut String, late_out: &mut String) {
+    let late = ident_list(iface, "SwbLateMembers");
     for member in &iface.members {
         let Member::Attribute(attr) = member else {
             continue;
@@ -1072,7 +1084,11 @@ fn define_attributes(iface: &Iface, global: bool, out: &mut String) {
             "    rt.define_accessor(realm, {object}, {}, (Some({get} as swb_js::NativeFn), {set}), {attributes})?;",
             literal(&attr.name)
         );
-        out.push_str(&guarded(condition, &line));
+        if late.contains(&attr.name) {
+            late_out.push_str(&guarded(condition, &line));
+        } else {
+            out.push_str(&guarded(condition, &line));
+        }
     }
 }
 
@@ -1183,18 +1199,27 @@ fn define_operations(
         );
         definitions.push(("toString".to_owned(), guarded(condition, &line)));
     }
-    // `[SwbLateMembers=(a, b)]`: operations (and `toString` of a
-    // stringifier) that are defined after `constructor`. Chromium installs
-    // the members that have their own `[Exposed]` (`setMatrixValue` and the
-    // stringifier of `DOMMatrixReadOnly`) after the constructor property.
+    // `[SwbLateMembers=(a, b)]`: attributes, operations (and `toString` of
+    // a stringifier) that are defined after `constructor`, the attributes
+    // first. Chromium installs the members that have their own `[Exposed]`
+    // (`setMatrixValue` and the stringifier of `DOMMatrixReadOnly`) and
+    // those of some mixins (`closed` and `cancel` of
+    // `ReadableStreamGenericReader`) after the constructor property.
     let late = ident_list(iface, "SwbLateMembers");
-    if let Some(unknown) = late
-        .iter()
-        .find(|name| !definitions.iter().any(|(defined, _)| defined == *name))
-    {
+    let is_attribute = |name: &str| {
+        iface
+            .members
+            .iter()
+            .any(|m| matches!(m, Member::Attribute(a) if a.name == name))
+    };
+    if let Some(unknown) = late.iter().find(|name| {
+        !definitions.iter().any(|(defined, _)| defined == *name) && !is_attribute(name)
+    }) {
         return Err(err(
             &iface.place,
-            format!("[SwbLateMembers] names `{unknown}`, which is not an operation"),
+            format!(
+                "[SwbLateMembers] names `{unknown}`, which is not an operation or an attribute"
+            ),
         ));
     }
     for (name, line) in definitions {

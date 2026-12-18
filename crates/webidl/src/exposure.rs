@@ -259,7 +259,7 @@ pub(crate) fn inherit(from: &Interface) -> Result<Vec<Member>, Error> {
                 Member::Attribute(a) => &mut a.ext_attrs,
                 Member::Operation(op) | Member::Constructor(op) => &mut op.ext_attrs,
                 Member::Stringifier(attrs, _) => attrs,
-                Member::Iterable(_) => {
+                Member::Iterable(_) | Member::AsyncIterable(_) => {
                     return error(
                         &attr.place,
                         format!(

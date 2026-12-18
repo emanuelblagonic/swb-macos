@@ -424,6 +424,7 @@ impl ScriptRuntime {
             rt.set_host_data(WebState::default());
             crate::window::define_class(rt)?;
             crate::adopted::define_class(rt)?;
+            crate::streams::define_class(rt)?;
             crate::window_proxy::install_hooks(rt);
             match global {
                 FirstGlobal::Window { frame, secure } => {

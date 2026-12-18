@@ -385,6 +385,80 @@ mod tests {
     }
 
     #[test]
+    fn late_members_can_be_attributes() {
+        let idl = "[Exposed=Window, SwbLateMembers=(closed, cancel)] interface R { constructor(); undefined read(); readonly attribute long closed; undefined cancel(); readonly attribute long early; };";
+        let r = file(idl, "r.rs");
+        let order = |needle: &str| r.find(needle).unwrap_or(usize::MAX);
+        assert!(order("\"early\"") < order("rt.end_interface(interface)?;"));
+        assert!(order("\"read\"") < order("rt.end_interface(interface)?;"));
+        // The attributes first, then the operations.
+        assert!(order("rt.end_interface(interface)?;") < order("target, \"closed\""));
+        assert!(order("target, \"closed\"") < order("target, \"cancel\""));
+    }
+
+    #[test]
+    fn output_of_an_async_iterable() {
+        let idl = "dictionary O { boolean preventCancel = false; };\n[Exposed=*] interface S { undefined cancel(); async_iterable<any>(optional O options = {}); };\n[Exposed=Window] interface Later {};";
+        let s = file(idl, "s.rs");
+        assert!(s.contains("    fn async_iterator_init(cx: &mut b::Cx<'_>, this: b::Platform, iterator: swb_js::Gc<swb_js::Object>, options: super::types::O) -> b::Result<()>;"));
+        assert!(s.contains("    fn async_iterator_next(cx: &mut b::Cx<'_>, this: b::Platform, iterator: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Gc<swb_js::Object>>;"));
+        assert!(s.contains("    fn async_iterator_return(cx: &mut b::Cx<'_>, this: b::Platform, iterator: swb_js::Gc<swb_js::Object>, value: swb_js::Value) -> b::Result<swb_js::Gc<swb_js::Object>>;"));
+        // A missing or undefined argument takes its default.
+        assert!(s.contains("let a0 = if v.is_undefined() { super::types::O::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::O::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };"));
+        assert!(s.contains("b::async_iterable::new_iterator::<H>(rt, call.realm(), super::S_ASYNC_ITERATOR, this.object, steps)?;"));
+        // `values` and `@@asyncIterator` after the operations, before `end_interface`.
+        let order = |needle: &str| s.find(needle).unwrap_or(usize::MAX);
+        assert!(order("\"cancel\"") < order("\"values\", 0, op_values::<H>"));
+        assert!(
+            order("b::async_iterable::define_async_iterator(rt, interface.prototype, values)?;")
+                < order("rt.end_interface(interface)?;")
+        );
+        assert!(s.contains("b::async_iterable::iterator_prototype::<H>(rt, realm, super::S_ASYNC_ITERATOR, async_iterator_next::<H>, async_iterator_return::<H>)?;"));
+        let module = file(idl, "mod.rs");
+        assert!(module.contains("b::glue::define_class(rt, swb_js::ClassSpec::new(\"S AsyncIterator\"), S_ASYNC_ITERATOR)?;"));
+        // The class follows the interface classes.
+        assert!(module.contains(
+            "pub const S_ASYNC_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(3);"
+        ));
+    }
+
+    #[test]
+    fn errors_of_async_iterables() {
+        for (idl, expected) in [
+            (
+                "interface A { async_iterable<long, long>; };",
+                "t.idl:1: pair asynchronously iterable declarations are not generated",
+            ),
+            (
+                "interface A { async_iterable<long>(long required); };",
+                "t.idl:1: the arguments of an asynchronously iterable declaration must be optional",
+            ),
+            (
+                "interface A { undefined values(); async_iterable<long>; };",
+                "t.idl:1: an asynchronously iterable interface cannot have a member named 'values', an iterable declaration or an indexed property getter",
+            ),
+            (
+                "[Exposed=*] interface A {};\n[Exposed=Window] partial interface A { async_iterable<long>; };",
+                "t.idl:2: [Exposed] is not generated for an iterable declaration",
+            ),
+        ] {
+            assert_eq!(error(idl), expected, "{idl}");
+        }
+    }
+
+    #[test]
+    fn a_callback_that_returns_a_promise_rejects_instead_of_throwing() {
+        let idl = "callback P = Promise<undefined> (any x); callback Q = long (any x);";
+        let types = file(idl, "types.rs");
+        assert!(types.contains("        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);\n        b::convert::promise_of_call(rt, realm, result)\n"));
+        assert!(types.contains("pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, realm: u32, this: swb_js::Value, x: swb_js::Value) -> b::Result<swb_js::Gc<swb_js::Object>> {"));
+        // Another return type still throws.
+        assert!(types.contains(
+            "        let result = rt.call(self.0.into(), this, &args)?;\n        b::convert::long("
+        ));
+    }
+
+    #[test]
     fn event_handler_attributes_call_the_host() {
         let idl = "[Exposed=Window] interface Node {};\n[Exposed=Window] interface Element : Node {};\ncallback EventHandlerNonNull = any (any event);\ntypedef EventHandlerNonNull? EventHandler;\ninterface mixin GlobalEventHandlers { attribute EventHandler onclick; };\n[Exposed=Window] interface HTMLElement : Element {};\nHTMLElement includes GlobalEventHandlers;\n[Global=Window, Exposed=Window] interface Window {};\nWindow includes GlobalEventHandlers;";
         let element = file(idl, "html_element.rs");

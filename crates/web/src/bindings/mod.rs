@@ -16,6 +16,7 @@
 //! document; those of other interfaces to a [`Platform`] (the object and its
 //! host data).
 
+pub mod async_iterable;
 pub mod ce;
 pub mod convert;
 pub mod dom_exception;
@@ -328,6 +329,9 @@ pub struct GlueState {
     pub(crate) builtins: Vec<(u32, glue::Builtins)>,
     /// The traits of each realm.
     pub(crate) traits: Vec<(u32, RealmTraits)>,
+    /// The value of "end of iteration" of asynchronous iterators
+    /// ([`async_iterable::end_of_iteration`]), made at its first use.
+    pub(crate) end_of_iteration: Option<Gc<Object>>,
 }
 
 impl GlueState {
@@ -342,6 +346,9 @@ impl GlueState {
         }
         for (_, builtins) in &self.builtins {
             builtins.trace(tracer);
+        }
+        if let Some(marker) = self.end_of_iteration {
+            tracer.object(marker);
         }
     }
 }

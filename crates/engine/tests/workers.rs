@@ -98,12 +98,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "message-error-event",
-        ".readableStream",
-        r#""throws ReferenceError: ReadableStream is not defined""#,
-        "step 5 of M22",
-    ),
-    (
-        "message-error-event",
         ".webAssemblyModule",
         r#""throws ReferenceError: WebAssembly is not defined""#,
         NO_API,

@@ -14,8 +14,8 @@
 //   these types are `any`: the code converts them as the standard says
 //   (a union of sequences, records, strings, buffers and objects that the
 //   generator cannot tell apart), and Blob and FormData come with feature
-//   10b. `Body.body` is `object?` and always `null` (swb has no streams,
-//   ADR 0028 section 12); `blob()` and `formData()` reject until 10b.
+//   10b. `Body.body` is `object?` and always `null` (no body streams yet,
+//   ADR 0058, M22 step 5.3); `blob()` and `formData()` reject until 10b.
 // - Request lacks `priority` and `window` of RequestInit and
 //   `isReloadNavigation` (Chromium lacks it too); `isHistoryNavigation` is
 //   always false. `ResponseInit.status` has no [EnforceRange] in Chromium

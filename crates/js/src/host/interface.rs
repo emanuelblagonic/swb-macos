@@ -289,6 +289,18 @@ impl Runtime {
         self.symbol_key(WellKnown::ToStringTag)
     }
 
+    /// The key of `@@asyncIterator`.
+    pub fn async_iterator_key(&self) -> PropertyKey {
+        self.symbol_key(WellKnown::AsyncIterator)
+    }
+
+    /// `%AsyncIteratorPrototype%` of `realm` (ECMA-262 §27.1.3): the
+    /// prototype of the asynchronous iterator prototype objects of Web IDL
+    /// (§3.7.10.2).
+    pub fn async_iterator_prototype(&self, realm: u32) -> VmResult<Gc<Object>> {
+        self.intrinsic(realm, Intrinsic::AsyncIteratorPrototype)
+    }
+
     /// The keys that a cross-origin object has and reads as `undefined`
     /// (HTML "CrossOriginOwnPropertyKeys"): `@@toStringTag`, `@@hasInstance`
     /// and `@@isConcatSpreadable`.

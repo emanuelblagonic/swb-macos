@@ -75,6 +75,8 @@
 //! - Network APIs: `fetch` (`fetch()`, `Headers`, `Request`,
 //!   `Response`), `xhr` (`XMLHttpRequest`) and `file_api` (`Blob`, `File`,
 //!   `FormData`, `FileReader`, Blob URLs).
+//! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader
+//!   and controller, `tee`, async iteration, the queuing strategies).
 //! - Other services: `clipboard` (`navigator.clipboard`) and
 //!   `dialogs` (`alert`, `confirm`, `prompt`, `print`); `mime` (the essence
 //!   of a MIME type string).
@@ -163,6 +165,7 @@ mod selection;
 mod state;
 mod storage;
 mod storage_events;
+mod streams;
 mod structured;
 mod subtle;
 mod svg;

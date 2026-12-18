@@ -112,6 +112,8 @@ pub enum Member {
     Stringifier(ExtAttrs, Place),
     /// `iterable<V>` or `iterable<K, V>`.
     Iterable(Iterable),
+    /// `async_iterable<V>(args)` (Web IDL §2.5.10).
+    AsyncIterable(AsyncIterable),
 }
 
 /// A constant.
@@ -223,6 +225,19 @@ pub struct Iterable {
     pub key: Option<Type>,
     /// The value type.
     pub value: Type,
+    /// Where it is.
+    pub place: Place,
+}
+
+/// `async_iterable<V>` or `async_iterable<V>(arguments)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AsyncIterable {
+    /// The key type of a pair asynchronously iterable declaration.
+    pub key: Option<Type>,
+    /// The value type.
+    pub value: Type,
+    /// The arguments of `values` (all optional).
+    pub args: Vec<Argument>,
     /// Where it is.
     pub place: Place,
 }

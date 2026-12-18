@@ -294,7 +294,22 @@ impl Gen<'_> {
             None => out.push_str("        let result = rt.call(self.0.into(), this, &args)?;\n"),
         }
         let t = self.model.resolve(ret);
-        if matches!(t.kind, TypeKind::Undefined) {
+        if matches!(t.kind, TypeKind::Promise(_)) {
+            // A callback that returns a promise type gives a rejected promise
+            // for an exception of the call or of the conversion (Web IDL
+            // §3.11, "invoke a callback function", steps of the abrupt
+            // completions).
+            let text = std::mem::take(out);
+            *out = text.replace(
+                "        let result = rt.call(self.0.into(), this, &args)?;\n",
+                "        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);\n",
+            )
+            .replace(
+                ", this, &args)?;\n",
+                ", this, &args);\n",
+            );
+            out.push_str("        b::convert::promise_of_call(rt, realm, result)\n    }\n");
+        } else if matches!(t.kind, TypeKind::Undefined) {
             out.push_str("        let _ = result;\n        Ok(())\n    }\n");
         } else {
             let convert = self.js_to_rust(ret, "result", "", "realm", 0);

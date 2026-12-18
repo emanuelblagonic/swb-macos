@@ -1,0 +1,103 @@
+// Source: Streams Standard, https://streams.spec.whatwg.org/, the readable
+// side (§4) and the queuing strategies (§7), copied on 18 December 2026;
+// ADR 0058.
+//
+// Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
+// licensed under the Creative Commons Attribution 4.0 International
+// License; "to the extent portions of it are incorporated into source
+// code, such portions in the source code are licensed under the BSD
+// 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
+// THIRD_PARTY_NOTICES.md for the license text.
+//
+// swb made these changes:
+// - No byte streams (ADR 0058 section 1): the BYOB reader, the byte stream
+//   controller and `ReadableStream.from` do not exist, so the reader and
+//   the controller of the unions are the default ones.
+// - `pipeTo`, `pipeThrough` and the writable side come in M22 step 5.2.
+// - `type: "bytes"` is refused with a TypeError (no byte streams).
+// - `underlyingSource` is `any` (the standard has `object`): the constructor
+//   refuses `null` with Chromium's message and other values that are not
+//   objects as `object` does (streams/source.rs).
+// - `[SwbLateMembers=(closed, cancel)]`: Chromium defines the members of
+//   the mixin after `constructor`.
+
+[Exposed=*]
+interface ReadableStream {
+  constructor(optional any underlyingSource, optional QueuingStrategy strategy = {});
+  readonly attribute boolean locked;
+  Promise<undefined> cancel(optional any reason);
+  ReadableStreamDefaultReader getReader(optional ReadableStreamGetReaderOptions options = {});
+  sequence<ReadableStream> tee();
+  async_iterable<any>(optional ReadableStreamIteratorOptions options = {});
+};
+
+enum ReadableStreamReaderMode { "byob" };
+
+dictionary ReadableStreamGetReaderOptions {
+  ReadableStreamReaderMode mode;
+};
+
+dictionary ReadableStreamIteratorOptions {
+  boolean preventCancel = false;
+};
+
+// The dictionary UnderlyingSource (start, pull, cancel, type,
+// autoAllocateChunkSize) is converted by hand in the constructor, in the
+// order of the standard, with Chromium's messages (streams/source.rs).
+
+callback UnderlyingSourceStartCallback = any (ReadableStreamDefaultController controller);
+callback UnderlyingSourcePullCallback = Promise<undefined> (ReadableStreamDefaultController controller);
+callback UnderlyingSourceCancelCallback = Promise<undefined> (optional any reason);
+
+[Exposed=*, SwbLateMembers=(closed, cancel)]
+interface ReadableStreamDefaultReader {
+  constructor(ReadableStream stream);
+  Promise<ReadableStreamReadResult> read();
+  undefined releaseLock();
+};
+ReadableStreamDefaultReader includes ReadableStreamGenericReader;
+
+interface mixin ReadableStreamGenericReader {
+  readonly attribute Promise<undefined> closed;
+  Promise<undefined> cancel(optional any reason);
+};
+
+dictionary ReadableStreamReadResult {
+  any value;
+  boolean done;
+};
+
+[Exposed=*]
+interface ReadableStreamDefaultController {
+  readonly attribute unrestricted double? desiredSize;
+  undefined close();
+  undefined enqueue(optional any chunk);
+  undefined error(optional any e);
+};
+
+// `size` is `any` here: the constructors check that it is a function before
+// anything else, with Chromium's message (streams/strategies.rs).
+dictionary QueuingStrategy {
+  unrestricted double highWaterMark;
+  any size;
+};
+
+callback QueuingStrategySize = unrestricted double (any chunk);
+
+dictionary QueuingStrategyInit {
+  required unrestricted double highWaterMark;
+};
+
+[Exposed=*]
+interface ByteLengthQueuingStrategy {
+  constructor(QueuingStrategyInit init);
+  readonly attribute unrestricted double highWaterMark;
+  readonly attribute Function size;
+};
+
+[Exposed=*]
+interface CountQueuingStrategy {
+  constructor(QueuingStrategyInit init);
+  readonly attribute unrestricted double highWaterMark;
+  readonly attribute Function size;
+};

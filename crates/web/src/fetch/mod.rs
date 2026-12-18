@@ -144,7 +144,9 @@ fn stream_body(rt: &mut Runtime, has_body: bool) {
         && !state.doc.fetches.stream_warned
     {
         state.doc.fetches.stream_warned = true;
-        log::warn!("Request.body and Response.body are null: swb has no streams");
+        log::warn!(
+            "Request.body and Response.body are null: swb has no body streams yet (M22 step 5.3)"
+        );
     }
 }
 

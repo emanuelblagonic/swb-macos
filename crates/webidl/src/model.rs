@@ -558,6 +558,33 @@ impl Model {
             }
             // `legacy.rs` checks iterable declarations.
             Member::Iterable(_) => Ok(()),
+            Member::AsyncIterable(it) => {
+                if it.key.is_some() {
+                    return error(
+                        &it.place,
+                        "pair asynchronously iterable declarations are not generated",
+                    );
+                }
+                if it.args.iter().any(|a| !a.optional || a.variadic) {
+                    return error(
+                        &it.place,
+                        "the arguments of an asynchronously iterable declaration must be optional",
+                    );
+                }
+                if iface.members.iter().any(|m| match m {
+                    Member::Operation(op) => op.name.as_deref() == Some("values"),
+                    Member::Iterable(_) => true,
+                    _ => false,
+                }) || self.declares_indexed_getter(iface)
+                {
+                    return error(
+                        &it.place,
+                        "an asynchronously iterable interface cannot have a member named 'values', an iterable declaration or an indexed property getter",
+                    );
+                }
+                self.check_type(&it.value, &it.place)?;
+                self.check_args(&it.args, &it.place)
+            }
         }
     }
 

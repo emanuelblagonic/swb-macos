@@ -1,7 +1,7 @@
 //! The body of a `Request` or a `Response` (Fetch §5.1 "Body mixin",
 //! <https://fetch.spec.whatwg.org/#body-mixin>).
 //!
-//! swb has no streams (ADR 0028 section 12): a body is the bytes in
+//! swb has no body streams yet (ADR 0058, M22 step 5.3): a body is the bytes in
 //! memory, as the body source (a string, `URLSearchParams`, an
 //! `ArrayBuffer` or a view) gives them, or as the network delivered them.
 //! `body` is `null`. Reading a body takes the bytes out and marks the body

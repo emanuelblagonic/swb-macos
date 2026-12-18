@@ -11612,7 +11612,19 @@ Steps:
 5. Streams on complete bodies (ADR 0058):
    1. `ReadableStream`, the strategies, `tee`, async iteration
       (`implementer-hard`: the order of the promise reactions is visible
-      to pages).
+      to pages). Done (2026-12-18): `ReadableStream` with its default
+      reader and controller, `tee`, `values` and `for await`, and both
+      queuing strategies, in pages and dedicated workers; `async_iterable`
+      and callbacks that return promises in the generator. The 10 probe
+      cases of `tools/probes/streams-readable.json` (the order of reads,
+      cancels, tees and iteration against microtasks, timers and
+      messages; the errors; a reader in a worker) give Chromium's values,
+      with 6 listed departures. `just wpt`: 3,094 tests pass (2,480
+      before); the readable stream files 313 per scope (Chromium 314;
+      three tests wait for `pipeTo`). Nested tees past a depth of 32 defer
+      their steps, so no page grows the native stack. A new runtime costs
+      the same. The fixtures and the interaction tests of YouTube, Ars
+      Technica and BBC do not change, so the names are on.
    2. `WritableStream`, `TransformStream`, the pipes, the text streams
       (`implementer-hard`).
    3. `body`, `new Response(stream)`, `Blob.stream()` (`implementer`).
@@ -11867,6 +11879,17 @@ Step 4 (`isSecureContext` and `crypto.subtle`):
   delays a worker's `terminate()` by about 0.3 s. `buffer_range_with_spare`
   (and `buffer_range` before it) allocates the copy before it charges the
   heap; the allocation is at most the size of a buffer that exists.
+
+Step 5.1 (`ReadableStream`):
+
+- Chromium accepts a primitive as the underlying source
+  (`new ReadableStream(5)`) and throws a `RangeError` for an unknown
+  `type`; swb follows the standard (a `TypeError` for both). No page is
+  known to care.
+- The size functions of the strategies are kept per realm for the life of
+  the runtime (two functions per realm that ever read `size`).
+- After a termination in the middle of nested tee steps, the steps that
+  waited stay in the list until the next tee step of the runtime.
 
 ## Backlog from M21
 
@@ -14922,6 +14945,19 @@ The maintenance of M19:
   3.2 s without it. The other tests of this item are open: real-time waits, and
   completions in the order of the network threads. The hostile cases
   check the limits themselves and need a quiet machine.
+  M22 step 5.1: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
+  failed once (an index out of bounds in the test) in the implementer's
+  `just check` at a load average of 5.1 (another program used 2.5 cores);
+  passed alone 3 of 3. The cause is not examined.
+  M22 step 5.1, the full check in main (load average 1.2 at the start):
+  `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` failed once
+  in the case `scroll-key-end` (`G(/^s/)` gave `[0,null,null]`: no lazy
+  image was requested 800 ms of real time after the End key; the cases run
+  in parallel threads against a server that sleeps 30 ms or more per
+  request); passed alone 3 of 3. The step changes no code that the page
+  runs before the query (only texts in `fetch/`, only tests in the
+  engine), and the test passed in the implementer's full check of the same
+  code. First failure of this test; the cause is not examined.
   M19 step 2: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
   failed once in the implementer's `just check`; passed alone 1 of 1.
   M17 step 4a: `large-message-to-a-frame-in-a-loop-js-on` inactive once in

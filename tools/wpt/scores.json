@@ -159,8 +159,8 @@
   "worker": 2
  },
  "fetch/api/response/response-error-from-stream.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 2,
+  "worker": 2
  },
  "fetch/api/response/response-error.any.js": {
   "window": 10,
@@ -183,8 +183,8 @@
   "worker": 7
  },
  "fetch/api/response/response-init-contenttype.any.js": {
-  "window": 16,
-  "worker": 16
+  "window": 17,
+  "worker": 17
  },
  "fetch/api/response/response-static-error.any.js": {
   "window": 2,
@@ -199,8 +199,8 @@
   "worker": 11
  },
  "fetch/api/response/response-stream-bad-chunk.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 1,
+  "worker": 1
  },
  "fetch/api/response/response-stream-disturbed-1.any.js": {
   "window": 0,
@@ -271,8 +271,8 @@
   "worker": 0
  },
  "streams/piping/pipe-through.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 7,
+  "worker": 7
  },
  "streams/piping/then-interception.any.js": {
   "window": 0,
@@ -287,64 +287,64 @@
   "worker": 0
  },
  "streams/queuing-strategies.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 20,
+  "worker": 20
  },
  "streams/readable-streams/async-iterator.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 41,
+  "worker": 41
  },
  "streams/readable-streams/bad-strategies.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 8,
+  "worker": 8
  },
  "streams/readable-streams/bad-underlying-sources.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 22,
+  "worker": 22
  },
  "streams/readable-streams/cancel.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 11,
+  "worker": 11
  },
  "streams/readable-streams/constructor.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/count-queuing-strategy-integration.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/default-reader.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/floating-point-total-queue-size.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/garbage-collection.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/general.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/patched-global.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/reentrant-strategies.any.js": {
-  "window": 0,
-  "worker": 0
- },
- "streams/readable-streams/tee.any.js": {
   "window": 1,
   "worker": 1
  },
+ "streams/readable-streams/count-queuing-strategy-integration.any.js": {
+  "window": 4,
+  "worker": 4
+ },
+ "streams/readable-streams/default-reader.any.js": {
+  "window": 29,
+  "worker": 29
+ },
+ "streams/readable-streams/floating-point-total-queue-size.any.js": {
+  "window": 4,
+  "worker": 4
+ },
+ "streams/readable-streams/garbage-collection.any.js": {
+  "window": 5,
+  "worker": 5
+ },
+ "streams/readable-streams/general.any.js": {
+  "window": 39,
+  "worker": 39
+ },
+ "streams/readable-streams/patched-global.any.js": {
+  "window": 4,
+  "worker": 4
+ },
+ "streams/readable-streams/reentrant-strategies.any.js": {
+  "window": 9,
+  "worker": 9
+ },
+ "streams/readable-streams/tee.any.js": {
+  "window": 26,
+  "worker": 26
+ },
  "streams/readable-streams/templated.any.js": {
-  "window": 16,
-  "worker": 16
+  "window": 90,
+  "worker": 90
  },
  "streams/transform-streams/backpressure.any.js": {
   "window": 0,

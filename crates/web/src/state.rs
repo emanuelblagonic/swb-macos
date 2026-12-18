@@ -222,6 +222,8 @@ pub(crate) struct WebState {
     /// What the runtime of a worker has besides; `None` in the runtime of a
     /// page (`worker_global.rs`).
     pub(crate) worker: Option<Box<crate::worker_global::WorkerScope>>,
+    /// The state of the streams (`streams/`).
+    pub(crate) streams: crate::streams::StreamsState,
 }
 
 /// The binding state of one document and its `Window`.
@@ -466,6 +468,7 @@ impl HostState for WebState {
         }
         self.mutation.trace(tracer);
         self.custom.trace(tracer);
+        self.streams.trace(tracer);
         if let Some(worker) = &self.worker {
             worker.import_errors.trace(tracer);
         }

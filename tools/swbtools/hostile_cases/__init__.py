@@ -67,6 +67,7 @@ MODULES = (
     "line_clamp",
     "document_all",
     "crypto_subtle",
+    "streams",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

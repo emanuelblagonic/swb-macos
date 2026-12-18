@@ -440,6 +440,11 @@ ResizeObserverEntry:dwc
 ResizeObserverSize:dwc
 PerformanceResourceTiming:dwc
 Selection:dwc
+ReadableStream:dwc
+ReadableStreamDefaultReader:dwc
+ReadableStreamDefaultController:dwc
+ByteLengthQueuingStrategy:dwc
+CountQueuingStrategy:dwc
 SVGElement:dwc
 SVGAnimatedString:dwc
 SVGGraphicsElement:dwc

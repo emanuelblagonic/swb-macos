@@ -171,6 +171,9 @@ https://creativecommons.org/licenses/by/4.0/. The changes are swb's.
 `crates/web/idl/dom.idl`, `crates/web/idl/html.idl`,
 `crates/web/idl/url.idl`, `crates/web/idl/encoding.idl`,
 `crates/web/idl/fetch.idl`, `crates/web/idl/xhr.idl`,
+`crates/web/idl/streams.idl` (the Streams Standard,
+https://streams.spec.whatwg.org/: `ReadableStream`, its default reader
+and controller, and the queuing strategies, copied on 18 December 2026),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,

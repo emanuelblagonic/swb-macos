@@ -24,13 +24,13 @@ const SWB_VALUES: &[Departure] = &[
         "request",
         3,
         r#"[["application/x-www-form-urlencoded;charset=UTF-8", true, "a=1&b=2"], [null, true, "hi"], [null, true, "hi"], ["text/plain;charset=UTF-8", true, "str"], ["text/plain;charset=UTF-8", true, "5"], ["text/plain;charset=UTF-8", true, "[object Object]"], [null, true, ""], [null, true, ""]]"#,
-        "`body` is always `null`: swb has no streams (ADR 0028 section 12)",
+        "`body` is always `null`: swb has no body streams yet (ADR 0058, M22 step 5.3)",
     ),
     (
         "response",
         0,
         r#"[201, "Made", true, "default", "", false, false, true, "text/plain;charset=UTF-8", "1", "[object Response]"]"#,
-        "`body` is always `null`: swb has no streams (ADR 0028 section 12)",
+        "`body` is always `null`: swb has no body streams yet (ADR 0058, M22 step 5.3)",
     ),
     (
         "response",

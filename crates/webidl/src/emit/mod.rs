@@ -17,6 +17,7 @@
     reason = "the emitters write code templates line by line; a split would tear them apart"
 )]
 
+mod async_iter;
 mod iface;
 mod items;
 mod legacy;
@@ -119,6 +120,16 @@ impl Gen<'_> {
                 self.model.interfaces.len() + i
             );
         }
+        let async_iterators = self.async_iterables();
+        for (i, iface) in async_iterators.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "/// The class of the default asynchronous iterator objects of `{}` (Web IDL §3.7.10.1).\npub const {}: swb_js::ClassId = swb_js::ClassId::from_index({});",
+                iface.name,
+                async_iter::async_iterator_constant(&iface.name),
+                self.model.interfaces.len() + iterators.len() + i
+            );
+        }
         let traits: Vec<String> = self
             .model
             .interfaces
@@ -169,6 +180,14 @@ impl Gen<'_> {
                 "    b::glue::define_class(rt, swb_js::ClassSpec::new({}), {})?;",
                 literal(&format!("{} Iterator", iface.name)),
                 legacy::iterator_constant(&iface.name)
+            );
+        }
+        for iface in &async_iterators {
+            let _ = writeln!(
+                out,
+                "    b::glue::define_class(rt, swb_js::ClassSpec::new({}), {})?;",
+                literal(&format!("{} AsyncIterator", iface.name)),
+                async_iter::async_iterator_constant(&iface.name)
             );
         }
         out.push_str("    Ok(())\n}\n\n");
@@ -262,6 +281,16 @@ impl Gen<'_> {
             );
         }
         out.push_str("        _ => return Err(swb_js::VmError::type_error(\"a class without an interface\")),\n    };\n    Ok(())\n}\n\n/// The value of the lazy global property `id` (an index of [`GLOBALS`]) in\n/// `realm` (the global hook of lazy creation).\npub fn global_value<H: Bindings>(rt: &mut swb_js::Runtime, realm: u32, id: u32) -> swb_js::VmResult<swb_js::Value> {\n    b::glue::global_value::<H>(rt, realm, GLOBALS, id)\n}\n");
+    }
+
+    /// The interfaces with an asynchronously iterable declaration, in class
+    /// order (their iterator classes follow those of the pair iterators).
+    fn async_iterables(&self) -> Vec<&Iface> {
+        self.model
+            .interfaces
+            .iter()
+            .filter(|i| async_iter::async_iterable(i).is_some())
+            .collect()
     }
 
     /// The interfaces with a pair iterator, in class order (their

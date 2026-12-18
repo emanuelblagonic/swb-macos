@@ -13,7 +13,7 @@
 // - The constructors take `any` for the parts (`sequence<BlobPart>` with
 //   buffer sources, which the generator cannot tell apart): the code
 //   converts them as the standard says.
-// - `Blob.stream()` is missing (swb has no streams, ADR 0028 section 12);
+// - `Blob.stream()` is missing (it comes in M22 step 5.3, ADR 0058);
 //   `FileList`, `FileReaderSync` and `File.lastModifiedDate` (Chromium has
 //   it, deprecated) are missing; `webkitRelativePath` is `""`.
 // - `Blob.bytes()` is in the standard since 2024; Chromium has it.

@@ -3,15 +3,15 @@
 //! interfaces, mixins and `includes`, callback interfaces, dictionaries,
 //! enumerations, callback functions and typedefs, with constants,
 //! attributes, operations, constructors, special operations, stringifiers
-//! and `iterable` declarations. Namespaces, `maplike`, `setlike`,
-//! `async_iterable` and inherited attributes are not in the subset and
-//! give an error. Every error names the file and the line.
+//! `iterable` and `async_iterable` declarations. Namespaces, `maplike`,
+//! `setlike` and inherited attributes are not in the subset and give an
+//! error. Every error names the file and the line.
 
 use crate::Error;
 use crate::ast::{
-    Argument, Attribute, CallbackFunction, Const, ConstValue, Definition, Dictionary,
-    DictionaryMember, Enum, ExtAttr, ExtAttrs, ExtValue, FloatType, Includes, IntegerType,
-    Interface, Iterable, Member, Operation, Place, Special, Type, TypeKind, Typedef,
+    Argument, AsyncIterable, Attribute, CallbackFunction, Const, ConstValue, Definition,
+    Dictionary, DictionaryMember, Enum, ExtAttr, ExtAttrs, ExtValue, FloatType, Includes,
+    IntegerType, Interface, Iterable, Member, Operation, Place, Special, Type, TypeKind, Typedef,
 };
 use crate::lexer::{Token, TokenKind, tokenize};
 
@@ -285,7 +285,11 @@ impl Parser<'_> {
             self.pos += 1;
             return self.iterable(place);
         }
-        for word in ["maplike", "setlike", "async_iterable", "inherit"] {
+        if self.is_keyword("async_iterable") {
+            self.pos += 1;
+            return self.async_iterable(place);
+        }
+        for word in ["maplike", "setlike", "inherit"] {
             if self.is_keyword(word)
                 || (self.is_keyword("readonly")
                     && matches!(self.peek_at(1), Some(TokenKind::Ident(w)) if w == word))
@@ -360,6 +364,29 @@ impl Parser<'_> {
         self.expect_char('>')?;
         self.expect_char(';')?;
         Ok(Member::Iterable(Iterable { key, value, place }))
+    }
+
+    fn async_iterable(&mut self, place: Place) -> Result<Member> {
+        self.expect_char('<')?;
+        let first = self.type_with_ext_attrs()?;
+        let (key, value) = if self.eat_char(',') {
+            (Some(first), self.type_with_ext_attrs()?)
+        } else {
+            (None, first)
+        };
+        self.expect_char('>')?;
+        let args = if self.is_char('(') {
+            self.argument_list()?
+        } else {
+            Vec::new()
+        };
+        self.expect_char(';')?;
+        Ok(Member::AsyncIterable(AsyncIterable {
+            key,
+            value,
+            args,
+            place,
+        }))
     }
 
     fn constant(&mut self, ext_attrs: ExtAttrs, place: Place) -> Result<Member> {

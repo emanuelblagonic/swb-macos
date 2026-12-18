@@ -277,6 +277,20 @@ impl Runtime {
         })
     }
 
+    /// Fulfills a pending promise of [`Runtime::new_pending_promise`] with
+    /// `value` as it is (`FulfillPromise`, ECMA-262 §27.2.1.4): a thenable is
+    /// not followed and no property of `value` is read. A promise that is not
+    /// pending is left as it is.
+    pub fn fulfill_pending_promise(&mut self, promise: Gc<Object>, value: Value) -> VmResult<()> {
+        self.in_scope(|rt| {
+            if !rt.promise_is_pending(promise) {
+                return Ok(());
+            }
+            rt.heap.record(value);
+            rt.fulfill_promise(promise, value)
+        })
+    }
+
     /// Rejects a pending promise of [`Runtime::new_pending_promise`] with
     /// `reason`. A promise that is not pending is left as it is.
     pub fn reject_pending_promise(&mut self, promise: Gc<Object>, reason: Value) -> VmResult<()> {
@@ -287,6 +301,27 @@ impl Runtime {
             rt.heap.record(reason);
             rt.reject_promise(promise, reason)
         })
+    }
+
+    /// Web IDL "upon fulfillment" and "upon rejection" of a promise (the
+    /// "react" of Web IDL §3.2.24 without a result promise): when `promise`
+    /// settles, a job calls `func` with `data`, the kind of the settlement
+    /// and the value; its result is ignored, a thrown value reaches the host
+    /// from [`Runtime::run_jobs`]. No property of the promise is read
+    /// (`then` is not looked up), and the promise counts as handled
+    /// (`PerformPromiseThen`). `data` stays alive with the promise.
+    pub fn upon_settlement(
+        &mut self,
+        promise: Gc<Object>,
+        func: crate::vm::ContinuationFn,
+        data: Value,
+    ) -> VmResult<()> {
+        match self.as_promise(promise.into())? {
+            Some(promise) => self.in_scope(|rt| rt.then_internal(promise, func, data)),
+            None => Err(VmError::invariant(
+                "a reaction to an object that is not a promise",
+            )),
+        }
     }
 
     /// Sets `[[PromiseIsHandled]]` of a promise to true (Web IDL "mark as

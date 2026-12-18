@@ -4,6 +4,34 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-18: M22 step 5.1, `ReadableStream`
+
+- `ReadableStream` with its default reader and controller, `tee`, async
+  iteration and the queuing strategies, in pages and dedicated workers
+  (ADR 0058 section 8 item 1). The classes are natives in
+  `crates/web/src/streams/` with the standard's names. A read is a
+  `ReadRequest` (`Promise`, `Iterate`, `Tee`), so tees and the iterator
+  read without promises that a page could see.
+- The generator has `async_iterable` and callbacks that return promises;
+  promise-typed attribute getters reject instead of throwing (also
+  `Animation.ready` and `FontFaceSet.ready`). The engine has
+  `upon_settlement`, a promise reaction without a lookup of `then`.
+- Chromium's order of settlements holds in 10 probe cases with 6 listed
+  departures. `just wpt`: 3,094 tests pass (2,480 before). Nested tees
+  past a depth of 32 defer their steps: 10,000 nested tees run on a
+  4 MiB stack. The JS fixtures, the interaction tests of YouTube, Ars
+  Technica and BBC, and the cost of a runtime do not change, so the names
+  are on.
+- The GC stress test found a read whose promise lost its root once it left
+  the reader's list. The review found a queue that counted in the heap
+  only at a sweep (`for (;;) c.enqueue(1)` grew it past the heap limit),
+  and a `next()` after a `close()` with a waiting second `next()` that
+  ended the page's async function with an internal error. Web IDL and the
+  Streams Standard do not fit together there (Chromium hangs); swb ends
+  the iteration. All fixed, with tests.
+- Next: step 5.2, `WritableStream`, `TransformStream`, the pipes and the
+  text streams.
+
 ## 2026-12-18: M22 step 4, `isSecureContext` and `crypto.subtle`
 
 - `isSecureContext` is a flag of the realm: from the URLs of the document

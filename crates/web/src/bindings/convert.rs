@@ -400,6 +400,24 @@ pub fn promise(rt: &mut Runtime, realm: u32, value: Value) -> Result<Gc<Object>>
     }
 }
 
+/// The result of a callback whose return type is a promise type (Web IDL
+/// §3.11, "invoke a callback function"): the returned value converted
+/// with [`promise`]; a thrown exception, also one of the conversion,
+/// becomes a promise of `realm` rejected with it. A termination passes.
+pub fn promise_of_call(rt: &mut Runtime, realm: u32, result: Result<Value>) -> Result<Gc<Object>> {
+    let error = match result.and_then(|value| promise(rt, realm, value)) {
+        Ok(promise) => return Ok(promise),
+        Err(Exception::Js(error)) => error,
+        Err(other) => return Err(other),
+    };
+    let reason = match error {
+        VmError::Throw(value) => value,
+        VmError::Raise { kind, message } => rt.new_error(kind, &message)?.into(),
+        other => return Err(other.into()),
+    };
+    rejected_promise(rt, realm, reason)
+}
+
 /// A new promise of `realm` that is rejected with `reason`.
 pub fn rejected_promise(rt: &mut Runtime, realm: u32, reason: Value) -> Result<Gc<Object>> {
     match rt.rejected_promise(realm, reason)? {

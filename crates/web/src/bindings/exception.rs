@@ -112,6 +112,25 @@ impl Exception {
         }
     }
 
+    /// The exception as an engine error without the context of a member
+    /// (for steps that no member runs: promise reactions, callbacks): a
+    /// `TypeError` or `RangeError` with its message; a `DOMException`
+    /// becomes a `TypeError` with its message.
+    #[must_use]
+    pub fn into_vm_error(self) -> VmError {
+        match self.nested() {
+            Exception::Js(error) => error,
+            Exception::Range(message) => VmError::range_error(message),
+            Exception::Type(message) | Exception::Dom { message, .. } => {
+                VmError::type_error(message)
+            }
+            Exception::NotOfType(ty) => VmError::type_error(format!("not of type '{ty}'")),
+            Exception::Blocked(_) | Exception::AttrNode => {
+                VmError::type_error("Illegal invocation")
+            }
+        }
+    }
+
     /// The exception of the dictionary member `member` of `dictionary`:
     /// "Failed to read the 'member' property from 'Dictionary': ...".
     #[must_use]

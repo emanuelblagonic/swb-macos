@@ -355,6 +355,18 @@ impl Runtime {
         Ok(HostData::Generic(self.keep(generic)))
     }
 
+    /// Charges `bytes` by which the generic data of a host object grows (the
+    /// queue of a stream), so that the heap limit and the trigger of the
+    /// next collection count them before a sweep measures the data again
+    /// ([`crate::heap::GenericData::heap_size`]). Fails with the heap limit
+    /// when the bytes do not fit: call it before the growth. It can
+    /// collect: every value that the host holds must be traced or kept.
+    pub fn charge_host_growth(&mut self, bytes: usize) -> VmResult<()> {
+        self.heap.reserve(bytes, &self.vm)?;
+        self.heap.charge(bytes);
+        Ok(())
+    }
+
     /// Replaces the word of a host object whose host data is a word (the
     /// browser's bindings: a node moved to another document). The object stays
     /// the same, with its class, realm, prototype and properties.

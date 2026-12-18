@@ -275,3 +275,48 @@ the head. A connection that breaks in the body then rejects `text()`, not
   resource seeks and caches and a body does not.
 - Byte streams, request streams and the transfer of streams can be added
   later on the same classes.
+
+## Implementation notes (M22 step 5.1)
+
+- The read requests of this step: `Promise { promise, realm }` (`read()`),
+  `Iterate { promise, reader }` and `Tee(tee)`. The underlying source of a
+  controller: `Cleared | Page { object, pull, cancel } | Tee { tee,
+  second }`. Step 5.2 adds `Pipe` and the native sources of a transform.
+- The tee's variables are the data of an internal object (class
+  `StreamInternal`, no prototype). The chunk waits there for the microtask
+  of the chunk steps (one at a time: `reading`).
+- "Resolve p with q" between internal promises is `streams::follow`: a hop
+  job, then a reaction to q. So the number of jobs is the standard's
+  thenable resolution, without the lookup of `then`. The engine gives
+  `Runtime::upon_settlement` (Web IDL "upon fulfillment" and "upon
+  rejection" without a `then` lookup) and `fulfill_pending_promise`.
+- Recursion: the tee steps that go from one level to the next (the pull's
+  read, the close steps, the cancel after both branches) nest at most 32
+  deep (`streams::Nesting`). Deeper steps wait in a list that the
+  outermost step runs. Paths through a page's callbacks are bounded by the
+  engine's re-entry budget. 10,000 nested tees run on a 4 MiB stack.
+- Measured in Chromium 148 and followed: read and iterator results list
+  `done` before `value`; a thenable chunk of the async iterator is given
+  as it is (not followed); `reader.closed` with a wrong `this` rejects with
+  the prefix of the getter; the messages of all errors
+  (`tools/probes/streams-readable.json`). The generator makes every
+  promise-typed attribute getter reject on a wrong `this` (Web IDL
+  §3.7.6), also `FontFaceSet.ready`, `Animation.ready` and
+  `Animation.finished`.
+- Departures where the web platform tests follow the standard and Chromium
+  does not: `return` of the iterator has the length 1; `type: 'x'` is a
+  `TypeError`. Also: a primitive as the underlying source is a
+  `TypeError` (Chromium accepts it), and a `for await` reads `then` once
+  less than Chromium.
+- From the review: a queue charges its growth to the heap before it grows
+  (`Runtime::charge_host_growth`), because a loop that enqueues numbers
+  allocates nothing that starts a collection, and a sweep measures the
+  queue only then. Web IDL sets the ongoing promise of an async iterator
+  to null when the first `next` settles, even when a second `next` waits
+  behind it; a `next` or `return` after a `close()` then finds the reader
+  released, where the Streams Standard asserts (Chromium 148 hangs). swb
+  ends the iteration with `{done: true}`.
+- The names are on in all realms from this step: no target page takes a
+  new path that fails while `body` is missing (all 18 JS fixtures, and the
+  interaction tests of YouTube, Ars Technica and BBC). axios still finds
+  no request or response streams and keeps its old path.

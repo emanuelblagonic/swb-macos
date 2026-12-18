@@ -4567,6 +4567,41 @@ cd crates/engine; for i in $(seq 100); do BINARY --skip the_probe_cases > ../../
 - Hostile cases `crypto-subtle-*` (8; `tools/swbtools/hostile_cases/crypto_subtle.py`).
 - `just wpt crypto`: the digest, HMAC and AES files of WebCryptoAPI (scores in `tools/wpt/scores.json`).
 
+### Readable streams (M22 step 5.1)
+
+`ReadableStream` with its reader and controller, `tee`, async iteration and the queuing strategies (ADR 0058) have
+these tests.
+
+- `tools/probes/streams-readable.json` (10 cases, three equal runs of `swbtools probe --json --compact`): the shape of
+  the interfaces and of the async iterator, the errors and their messages, the order of the settlements of reads,
+  `cancel`, `tee` and async iteration against microtasks, timers and messages, `tee` of an errored and of a canceled
+  stream, the reads of `then` (a getter on `Object.prototype`, a patched `Promise.prototype.then`), thenables from
+  `start`, `pull` and as chunks, the strategies and reentrant `size` functions, and a reader in a dedicated worker.
+  Chromium's values are in `crates/engine/tests/data/streams-readable.json`:
+
+```
+uv run --project tools swbtools probe --json --compact tools/probes/streams-readable.json \
+    > crates/engine/tests/data/streams-readable.json
+```
+
+- `crates/engine/tests/streams.rs` runs each case twice in virtual time and compares with Chromium; the runs must be
+  equal. `DEPARTURES` lists the differences with the reason (no `pipeTo` and `pipeThrough` yet, `return.length` 1 as
+  Web IDL says, `type` as an enumeration, one read of `then` fewer).
+  `SWB_STREAM_CASES=a,b` runs some cases.
+- `crates/web/tests/streams.rs`: the probe cases give the same answers with and without the GC stress mode; streams,
+  tees, readers and iterators that a page drops leave the heap; a pending read keeps its reader, stream and controller
+  alive when the page holds only the controller or only the promise; 10,000 nested tees (pull, close, and a cancel
+  that goes up through all levels) on a thread with a stack of 4 MiB in a debug build; a queue counts in the heap
+  as it grows (1,000,000 `enqueue(1)` without a collection); a `next()` or `return()` after a `close()`, while a
+  second `next()` waits, ends the iteration (from the review).
+- `crates/webidl/src/lib.rs`: the generated code of `async_iterable`, of callbacks that return a promise, and of
+  `[SwbLateMembers]` with attributes.
+- `just wpt streams`: the files `streams/readable-streams/*.any.js` and `streams/queuing-strategies.any.js` have
+  Chromium's number or one more, except three tests that need `pipeTo` or `WritableStream` (step 5.2).
+- Hostile cases `streams-*` (`tools/swbtools/hostile_cases/streams.py`): enqueue without end, an endless `pull`, a
+  `pull` that never returns, 10,000 nested tees read and canceled, synchronous enqueues in `pull` and in `size`, an
+  endless iteration stopped with `break`, 100,000 dropped streams.
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the
