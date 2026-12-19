@@ -4602,6 +4602,57 @@ uv run --project tools swbtools probe --json --compact tools/probes/streams-read
   `pull` that never returns, 10,000 nested tees read and canceled, synchronous enqueues in `pull` and in `size`, an
   endless iteration stopped with `break`, 100,000 dropped streams.
 
+### Writable streams, transforms, pipes and text streams (M22 step 5.2)
+
+`WritableStream`, `TransformStream`, `pipeTo` and `pipeThrough`, and `TextDecoderStream` and `TextEncoderStream`
+(ADR 0058) have these tests.
+
+- `tools/probes/streams-writable.json` (19 cases, three equal runs of `swbtools probe --json --compact`): when a
+  readable stream, a writable stream and a transform start for a `start` that returns `undefined`, a promise, a
+  thenable or a rejected promise, the shape of the interfaces, the errors and their messages, the order in which the members of the dictionaries are read, the
+  order of the settlements of writes, closes and aborts of a writer, of transforms (start, back pressure,
+  `terminate`, a flush that rejects, a cancel and an abort of the sides) and of pipes against microtasks, timers and
+  messages, the shutdown of a pipe on each side's error and close (also when it begins in that state, and with
+  `preventAbort`, `preventCancel` and `preventClose`), a pipe with a `signal` that aborts in each state, a subclass
+  of `TransformStream` (with `extends` and with Babel's `wrapNativeSuper` pattern of the search dialog of
+  videojs.org) in a chain of `pipeThrough`, the text streams with split UTF-8, BOM, `fatal`, UTF-16 and legacy
+  encodings and split surrogate pairs, and a pipe in a dedicated worker. The timing cases record a tick counter of
+  a chain of microtasks (`ticks`) and the `locked` states of both streams. The generator of the file is not in the
+  repository: the JSON file is the source. Chromium's values are in `crates/engine/tests/data/streams-writable.json`:
+
+```
+uv run --project tools swbtools probe --json --compact tools/probes/streams-writable.json \
+    > crates/engine/tests/data/streams-writable.json
+```
+
+- `crates/engine/tests/streams.rs` runs the cases of both probe files twice in virtual time and compares with
+  Chromium. `DEPARTURES` lists the differences with the reason (for this file: the order of the reads of the
+  dictionaries' members). `SWB_STREAM_CASES=a,b` runs some cases; `SWB_STREAM_DUMP=dir` writes swb's answers of each
+  case to `dir/FILE-CASE.json`, for a comparison by hand.
+- `crates/web/tests/streams.rs`: the cases of both files give the same answers with and without the GC stress mode;
+  writers, transforms, text streams and pipes that a page drops leave the heap (also pipes that wait for a read, a
+  write, `ready` or a signal); a pipe in progress keeps both streams alive when the page holds only the source's
+  controller, the resolve function of a pending write, or the controller of the signal; the readable queue of a
+  transform counts in the heap as it grows; a pipe whose shutdown begins while a chunk waits for its write, with a
+  destination that is no longer writable, settles only after its action (a source `cancel` of 20 ms; review of
+  step 5.2); 10,000 chained `pipeThrough` (a chunk through all, a cancel back to the source) and 10,000 pipes whose
+  signals are the signals of the previous destinations' controllers on a thread with a stack of 4 MiB in a debug
+  build.
+- `crates/web/src/streams/text_streams.rs`: unit tests of the surrogate pairs that two chunks split.
+- `crates/automation/tests/videojs.rs`, `the_search_dialog_opens_as_in_chromium`: the click on the search button of
+  the fixture `fixtures/js/videojs` opens the dialog whose module extends `TransformStream`; the record is
+  Chromium's (`data/videojs-search-dialog.json`).
+- `just wpt streams` and `just wpt bodies`: the files `streams/piping/*.any.js`, `streams/writable-streams/*.any.js`,
+  `streams/transform-streams/*.any.js` and `encoding/streams/*.any.js` have Chromium's number, except the test of a
+  byte stream in `piping/abort.any.js` (no byte streams) and `encoding/streams/decode-utf8.any.js`, which stops at
+  its `SharedArrayBuffer` tests (swb has none) before the two tests of transferred buffers. Chromium crashes on
+  `piping/error-propagation-backward.any.js`; swb passes its 36 tests. `transform-streams/cancel.any.js` fails in
+  both but one test: Chromium 148 has no `cancel` of a transformer, and swb follows it.
+- Hostile cases `streams-*` (`tools/swbtools/hostile_cases/streams.py`), new in this step: a pipe of an endless
+  stream into a sink that never resolves, writes without end into such a sink, a transform that enqueues numbers
+  without end, a transform piped into itself, 10,000 chained `pipeThrough`, a `TextDecoderStream` fed without end
+  and one that a pipe feeds without end, and 10,000 pipes chained through their signals.
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the

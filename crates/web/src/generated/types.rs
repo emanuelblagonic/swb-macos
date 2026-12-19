@@ -3321,6 +3321,84 @@ impl ReadableStreamIteratorOptions {
     }
 }
 
+/// The dictionary `ReadableWritablePair`.
+#[derive(Clone, Debug)]
+pub struct ReadableWritablePair {
+    /// `readable`.
+    pub readable: b::Platform,
+    /// `writable`.
+    pub writable: b::Platform,
+}
+
+impl ReadableWritablePair {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ReadableWritablePair> {
+        let object = b::convert::dictionary_object(value, "ReadableWritablePair")?;
+        let v = b::convert::member(rt, object, "readable")?;
+        if v.is_undefined() { return Err(b::convert::required_member("readable", "ReadableWritablePair")); }
+        let readable = b::convert::platform(rt, v, super::READABLE_STREAM, "ReadableStream").map_err(|e| e.member("readable", "ReadableWritablePair"))?;
+        let v = b::convert::member(rt, object, "writable")?;
+        if v.is_undefined() { return Err(b::convert::required_member("writable", "ReadableWritablePair")); }
+        let writable = b::convert::platform(rt, v, super::WRITABLE_STREAM, "WritableStream").map_err(|e| e.member("writable", "ReadableWritablePair"))?;
+        Ok(ReadableWritablePair { readable, writable })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object((self.readable).object))?;
+        b::to_js::dictionary_member(rt, object, "readable", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object((self.writable).object))?;
+        b::to_js::dictionary_member(rt, object, "writable", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `StreamPipeOptions`.
+#[derive(Clone, Debug)]
+pub struct StreamPipeOptions {
+    /// `preventAbort`.
+    pub prevent_abort: bool,
+    /// `preventCancel`.
+    pub prevent_cancel: bool,
+    /// `preventClose`.
+    pub prevent_close: bool,
+    /// `signal`.
+    pub signal: Option<b::Platform>,
+}
+
+impl StreamPipeOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<StreamPipeOptions> {
+        let object = b::convert::dictionary_object(value, "StreamPipeOptions")?;
+        let v = b::convert::member(rt, object, "preventAbort")?;
+        let prevent_abort = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("preventAbort", "StreamPipeOptions"))? };
+        let v = b::convert::member(rt, object, "preventCancel")?;
+        let prevent_cancel = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("preventCancel", "StreamPipeOptions"))? };
+        let v = b::convert::member(rt, object, "preventClose")?;
+        let prevent_close = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("preventClose", "StreamPipeOptions"))? };
+        let v = b::convert::member(rt, object, "signal")?;
+        let signal = if v.is_undefined() { None } else { Some(b::convert::platform(rt, v, super::ABORT_SIGNAL, "AbortSignal").map_err(|e| e.member("signal", "StreamPipeOptions"))?) };
+        Ok(StreamPipeOptions { prevent_abort, prevent_cancel, prevent_close, signal })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.prevent_abort))?;
+        b::to_js::dictionary_member(rt, object, "preventAbort", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.prevent_cancel))?;
+        b::to_js::dictionary_member(rt, object, "preventCancel", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.prevent_close))?;
+        b::to_js::dictionary_member(rt, object, "preventClose", value)?;
+        if let Some(x) = &self.signal {
+            let value = swb_js::VmResult::Ok(swb_js::Value::Object((*x).object))?;
+            b::to_js::dictionary_member(rt, object, "signal", value)?;
+        }
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `ReadableStreamReadResult`.
 #[derive(Clone, Debug)]
 pub struct ReadableStreamReadResult {
@@ -6721,6 +6799,172 @@ impl UnderlyingSourceCancelCallback {
             b::keep(rt, value);
             args.push(value);
         }
+        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);
+        b::convert::promise_of_call(rt, realm, result)
+    }
+
+}
+
+/// The callback function type `UnderlyingSinkStartCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UnderlyingSinkStartCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl UnderlyingSinkStartCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<UnderlyingSinkStartCallback> {
+        Ok(UnderlyingSinkStartCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, _realm: u32, this: swb_js::Value, controller: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Value> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object(controller))?;
+        b::keep(rt, value);
+        args.push(value);
+        let result = rt.call(self.0.into(), this, &args)?;
+        b::Result::Ok(result)
+    }
+
+}
+
+/// The callback function type `UnderlyingSinkWriteCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UnderlyingSinkWriteCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl UnderlyingSinkWriteCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<UnderlyingSinkWriteCallback> {
+        Ok(UnderlyingSinkWriteCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, realm: u32, this: swb_js::Value, chunk: swb_js::Value, controller: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = swb_js::VmResult::Ok(chunk)?;
+        b::keep(rt, value);
+        args.push(value);
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object(controller))?;
+        b::keep(rt, value);
+        args.push(value);
+        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);
+        b::convert::promise_of_call(rt, realm, result)
+    }
+
+}
+
+/// The callback function type `UnderlyingSinkCloseCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UnderlyingSinkCloseCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl UnderlyingSinkCloseCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<UnderlyingSinkCloseCallback> {
+        Ok(UnderlyingSinkCloseCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, realm: u32, this: swb_js::Value) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        let args: Vec<swb_js::Value> = Vec::new();
+        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);
+        b::convert::promise_of_call(rt, realm, result)
+    }
+
+}
+
+/// The callback function type `UnderlyingSinkAbortCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UnderlyingSinkAbortCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl UnderlyingSinkAbortCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<UnderlyingSinkAbortCallback> {
+        Ok(UnderlyingSinkAbortCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, realm: u32, this: swb_js::Value, reason: Option<swb_js::Value>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        if let Some(x) = reason {
+            let value = swb_js::VmResult::Ok(x)?;
+            b::keep(rt, value);
+            args.push(value);
+        }
+        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);
+        b::convert::promise_of_call(rt, realm, result)
+    }
+
+}
+
+/// The callback function type `TransformerStartCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformerStartCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl TransformerStartCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<TransformerStartCallback> {
+        Ok(TransformerStartCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, _realm: u32, this: swb_js::Value, controller: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Value> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object(controller))?;
+        b::keep(rt, value);
+        args.push(value);
+        let result = rt.call(self.0.into(), this, &args)?;
+        b::Result::Ok(result)
+    }
+
+}
+
+/// The callback function type `TransformerFlushCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformerFlushCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl TransformerFlushCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<TransformerFlushCallback> {
+        Ok(TransformerFlushCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, realm: u32, this: swb_js::Value, controller: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object(controller))?;
+        b::keep(rt, value);
+        args.push(value);
+        let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);
+        b::convert::promise_of_call(rt, realm, result)
+    }
+
+}
+
+/// The callback function type `TransformerTransformCallback`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformerTransformCallback(pub swb_js::Gc<swb_js::Object>);
+
+impl TransformerTransformCallback {
+    /// Converts a JavaScript value (Web IDL §3.2.19).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<TransformerTransformCallback> {
+        Ok(TransformerTransformCallback(b::convert::callback_function(rt, value)?))
+    }
+
+    /// Invokes the function (Web IDL §3.11, "invoke a callback function") with
+    /// `this`. Call it inside a handle scope that keeps the results alive.
+    pub fn invoke<H: b::Host>(self, rt: &mut swb_js::Runtime, realm: u32, this: swb_js::Value, chunk: swb_js::Value, controller: swb_js::Gc<swb_js::Object>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        let mut args: Vec<swb_js::Value> = Vec::new();
+        let value = swb_js::VmResult::Ok(chunk)?;
+        b::keep(rt, value);
+        args.push(value);
+        let value = swb_js::VmResult::Ok(swb_js::Value::Object(controller))?;
+        b::keep(rt, value);
+        args.push(value);
         let result = rt.call(self.0.into(), this, &args).map_err(b::Exception::from);
         b::convert::promise_of_call(rt, realm, result)
     }

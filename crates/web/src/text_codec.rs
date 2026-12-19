@@ -28,15 +28,26 @@ pub(crate) const MAX_DECODE_BYTES: usize = 64 << 20;
 /// The bytes that one step of the decoder takes.
 const CHUNK: usize = 1 << 20;
 
-/// The host data of a `TextDecoder`.
-struct DecoderData {
-    encoding: &'static Encoding,
-    fatal: bool,
-    ignore_bom: bool,
+/// The host data of a `TextDecoder`, and the decoder of a
+/// `TextDecoderStream` (`streams/text_streams.rs`).
+pub(crate) struct DecoderData {
+    pub(crate) encoding: &'static Encoding,
+    pub(crate) fatal: bool,
+    pub(crate) ignore_bom: bool,
     decoder: encoding_rs::Decoder,
 }
 
 impl DecoderData {
+    /// A new decoder of `encoding`.
+    pub(crate) fn new(encoding: &'static Encoding, fatal: bool, ignore_bom: bool) -> DecoderData {
+        DecoderData {
+            encoding,
+            fatal,
+            ignore_bom,
+            decoder: DecoderData::new_decoder(encoding, ignore_bom),
+        }
+    }
+
     fn new_decoder(encoding: &'static Encoding, ignore_bom: bool) -> encoding_rs::Decoder {
         if ignore_bom {
             encoding.new_decoder_without_bom_handling()
@@ -46,7 +57,7 @@ impl DecoderData {
     }
 
     /// Starts again: the end of the stream or an error.
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.decoder = Self::new_decoder(self.encoding, self.ignore_bom);
     }
 }
@@ -91,9 +102,21 @@ pub(crate) fn byte_range(
     })
 }
 
+/// The encoding of `label` (Encoding Standard "get an encoding"), or the
+/// `RangeError` of `TextDecoder` and `TextDecoderStream` for a label that
+/// is not one or that names `replacement`.
+pub(crate) fn encoding_for_label(label: &str) -> b::Result<&'static Encoding> {
+    match Encoding::for_label(label.as_bytes()) {
+        Some(encoding) if encoding != encoding_rs::REPLACEMENT => Ok(encoding),
+        _ => Err(Exception::range_error(format!(
+            "The encoding label provided ('{label}') is invalid."
+        ))),
+    }
+}
+
 /// Decodes `bytes` (Encoding Standard "decode" and "serialize I/O queue"):
 /// `None` for a fatal error. `last` ends the stream.
-fn decode_bytes(data: &mut DecoderData, bytes: &[u8], last: bool) -> Option<String> {
+pub(crate) fn decode_bytes(data: &mut DecoderData, bytes: &[u8], last: bool) -> Option<String> {
     let mut output = String::new();
     let mut rest = bytes;
     loop {
@@ -154,20 +177,12 @@ impl g::text_decoder::TextDecoderImpl for WebState {
         label: String,
         options: TextDecoderOptions,
     ) -> b::Result<Gc<Object>> {
-        let encoding = match Encoding::for_label(label.as_bytes()) {
-            Some(encoding) if encoding != encoding_rs::REPLACEMENT => encoding,
-            _ => {
-                return Err(Exception::range_error(format!(
-                    "The encoding label provided ('{label}') is invalid."
-                )));
-            }
-        };
-        let data = cx.rt.alloc_host_data(DecoderData {
+        let encoding = encoding_for_label(&label)?;
+        let data = cx.rt.alloc_host_data(DecoderData::new(
             encoding,
-            fatal: options.fatal,
-            ignore_bom: options.ignore_bom,
-            decoder: DecoderData::new_decoder(encoding, options.ignore_bom),
-        })?;
+            options.fatal,
+            options.ignore_bom,
+        ))?;
         Ok(cx.new_instance::<WebState>(data)?)
     }
 

@@ -1,0 +1,20 @@
+[
+ {
+  "modal": false,
+  "cls": null,
+  "input": null,
+  "text": null,
+  "ts": "function"
+ },
+ {
+  "modal": true,
+  "cls": "DocSearch-Modal",
+  "input": [
+   "search",
+   "Search docs",
+   true
+  ],
+  "text": "Search Powered by Navigate Select ESC Close",
+  "ts": "function"
+ }
+]

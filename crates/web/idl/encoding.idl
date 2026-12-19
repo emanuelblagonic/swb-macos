@@ -1,5 +1,6 @@
 // Source: Encoding Standard, https://encoding.spec.whatwg.org/, the
-// TextDecoder and TextEncoder interfaces, copied on 2026-10-29.
+// TextDecoder and TextEncoder interfaces, copied on 2026-10-29, and the
+// TextDecoderStream and TextEncoderStream interfaces, copied on 2026-12-18.
 //
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
 // licensed under the Creative Commons Attribution 4.0 International
@@ -8,10 +9,10 @@
 // 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
 // THIRD_PARTY_NOTICES.md for the license text.
 //
-// swb cut this file to TextDecoder and TextEncoder with their mixins and
-// dictionaries (feature 8a2 of M8); it has no TextDecoderStream and no
-// TextEncoderStream (no streams). The buffer source types are `object` to
-// the generator, which checks them (`SwbBuffer`).
+// swb cut this file to the four interfaces with their mixins and
+// dictionaries (feature 8a2 of M8, M22 step 5.2). The buffer source types
+// are `object` to the generator, which checks them (`SwbBuffer`); the mixin
+// GenericTransformStream is in streams.idl.
 
 interface mixin TextDecoderCommon {
   readonly attribute DOMString encoding;
@@ -53,3 +54,17 @@ interface TextEncoder {
   TextEncoderEncodeIntoResult encodeInto(USVString source, [AllowShared] Uint8Array destination);
 };
 TextEncoder includes TextEncoderCommon;
+
+[Exposed=*]
+interface TextDecoderStream {
+  constructor(optional DOMString label = "utf-8", optional TextDecoderOptions options = {});
+};
+TextDecoderStream includes TextDecoderCommon;
+TextDecoderStream includes GenericTransformStream;
+
+[Exposed=*]
+interface TextEncoderStream {
+  constructor();
+};
+TextEncoderStream includes TextEncoderCommon;
+TextEncoderStream includes GenericTransformStream;

@@ -173,13 +173,17 @@ Format: source, license (for code), what it influenced.
   `btoa`), M8 feature 8a2 — the IDL of `TextDecoder`, `TextEncoder` and
   `Navigator` (BSD-3-Clause, as above); the `TextDecoder` algorithms over
   `encoding_rs` and the forgiving-base64 decode (`crates/web/src/base64.rs`,
-  `text_codec.rs`).
+  `text_codec.rs`). The IDL of `TextDecoderStream` and `TextEncoderStream`
+  in `crates/web/idl/encoding.idl` and their algorithms in
+  `crates/web/src/streams/text_streams.rs` (M22 step 5.2).
 - RFC 9562 (UUID version 4) — `crates/web/src/crypto.rs`.
 - WHATWG Streams Standard — https://streams.spec.whatwg.org/ — the IDL of
-  `ReadableStream`, its default reader and controller, and the queuing
-  strategies in `crates/web/idl/streams.idl` (BSD-3-Clause for IDL in
-  source code, WHATWG IPR policy 7.1.1); the abstract operations of
-  `crates/web/src/streams/` (M22 step 5.1, ADR 0058). Web IDL §3.7.10
+  `ReadableStream`, `WritableStream`, `TransformStream`, their readers,
+  writers and controllers, the pipe options, the queuing strategies and
+  the mixin `GenericTransformStream` in `crates/web/idl/streams.idl`
+  (BSD-3-Clause for IDL in source code, WHATWG IPR policy 7.1.1); the
+  abstract operations of `crates/web/src/streams/` (M22 steps 5.1 and
+  5.2, ADR 0058). Web IDL §3.7.10
   (asynchronous iterable declarations) for `emit/async_iter.rs` and
   `bindings/async_iterable.rs`.
 - W3C Web Cryptography Level 2, M22 step 4 — the IDL of `SubtleCrypto`

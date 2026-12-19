@@ -1,10 +1,12 @@
-//! Readable streams (M22 step 5.1, ADR 0058 section 7): the cases of the Chromium probe
+//! Streams (M22 steps 5.1 and 5.2, ADR 0058 section 7): the cases of the Chromium probes
 //! `tools/probes/streams-readable.json` (the shape of the interfaces, the errors and their
 //! messages, the order of the settlements of reads, `cancel`, `tee` and async iteration against
 //! microtasks, timers and messages, the reads of `then`, the strategies, and a reader in a
-//! dedicated worker) compared with Chromium 148's values in `data/streams-readable.json` (three
-//! equal runs of `swbtools probe --json --compact`). Each case runs twice in virtual time; the
-//! runs must be equal. `DEPARTURES` lists the values where swb differs on purpose.
+//! dedicated worker) and `tools/probes/streams-writable.json` (the same for writers, transforms,
+//! pipes with their shutdowns and signals, the text streams, a subclass of `TransformStream`
+//! and a pipe in a worker) compared with Chromium 148's values in `data/` (three equal runs of
+//! `swbtools probe --json --compact` each). Each case runs twice in virtual time; the runs must
+//! be equal. `DEPARTURES` lists the values where swb differs on purpose.
 
 #![allow(clippy::unwrap_used, reason = "a test program")]
 
@@ -18,46 +20,71 @@ use swb_net::{Fetcher, NetError, Request, Response};
 mod common;
 use common::{html_response, json_differences, new_page, on_page_threads};
 
-const PROBE: &str = include_str!("../../../tools/probes/streams-readable.json");
-const CHROMIUM: &str = include_str!("data/streams-readable.json");
+/// The probe files and Chromium's answers: (file name, probe, answers).
+const PROBES: &[(&str, &str, &str)] = &[
+    (
+        "readable",
+        include_str!("../../../tools/probes/streams-readable.json"),
+        include_str!("data/streams-readable.json"),
+    ),
+    (
+        "writable",
+        include_str!("../../../tools/probes/streams-writable.json"),
+        include_str!("data/streams-writable.json"),
+    ),
+];
 
-/// The values where swb differs from Chromium on purpose: the case, the path in the array of
-/// the answers of the case, swb's value (JSON), and why.
-const DEPARTURES: &[(&str, &str, &str, &str)] = &[
+/// The values where swb differs from Chromium on purpose: the probe file, the case, the path
+/// in the array of the answers of the case, swb's value (JSON), and why.
+const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
     (
-        "shapes",
-        "[0].ReadableStream[1]",
-        r#""locked,cancel,getReader,tee,values,constructor""#,
-        PIPES,
-    ),
-    (
-        "shapes",
-        "[0].ReadableStream[2]",
-        r#""locked:getec,cancel:0ecw,getReader:0ecw,tee:0ecw,values:0ecw,constructor:0cw""#,
-        PIPES,
-    ),
-    (
+        "readable",
         "shapes",
         "[0].iterLens[1]",
         "1",
         "`return` of an asynchronous iterator has the length 1 (Web IDL §3.7.10.2; the web platform test checks it)",
     ),
     (
+        "readable",
         "errors",
         "[0][1]",
         r#""TypeError: Failed to construct 'ReadableStream': Failed to read the 'type' property from 'UnderlyingSource': The provided value 'x' is not a valid enum value of type ReadableStreamType.""#,
         "`type` is an enumeration (Streams §4.2.3): a TypeError, as the web platform test wants",
     ),
     (
+        "readable",
         "thenables",
         "[0][2]",
         r#""iterate 2""#,
         "Chromium reads `then` once more in a `for await` of one chunk; swb reads it on the two results of `next()`, and the order of the jobs is the same (case `iterate-order`)",
     ),
+    (
+        "writable",
+        "member-order",
+        "[0][0]",
+        r#""abort,close,start,type,write,|,flush,readableType,start,transform,writableType,|""#,
+        MEMBER_ORDER,
+    ),
+    (
+        "writable",
+        "member-order",
+        "[0][1]",
+        r#""w.highWaterMark,w.size,r.highWaterMark,r.size,flush,readableType,start,transform,writableType""#,
+        MEMBER_ORDER,
+    ),
+    (
+        "writable",
+        "member-order",
+        "[0][2]",
+        r#""s.highWaterMark,s.size,abort,close,start,type,write""#,
+        MEMBER_ORDER,
+    ),
 ];
 
-/// Why `pipeTo` and `pipeThrough` are missing.
-const PIPES: &str = "`pipeTo` and `pipeThrough` come with the writable side (M22 step 5.2)";
+/// Why swb reads the members of the dictionaries in another order.
+const MEMBER_ORDER: &str = "the members of `QueuingStrategy`, `UnderlyingSink` and `Transformer` are read in the \
+    lexicographic order of Web IDL §3.2.17 (Chromium reads `size` before `highWaterMark`, `type` and \
+    `writableType`, `readableType` first, and `start` last), as for `UnderlyingSource` (M22 step 5.1)";
 
 /// The site of a case: its page at `http://a.test/page.html`.
 struct CaseSite {
@@ -115,12 +142,13 @@ fn at_path<'a>(value: &'a Value, path: &str) -> &'a Value {
     at
 }
 
-/// The differences of a case from Chromium that no departure explains.
-fn failures(name: &str, value: &Value, chromium: &Value) -> Vec<String> {
+/// The differences of a case of the probe file `file` from Chromium that no departure
+/// explains.
+fn failures(file: &str, name: &str, value: &Value, chromium: &Value) -> Vec<String> {
     let mut found = Vec::new();
     json_differences("", value, chromium, &mut found);
     let mut failures = Vec::new();
-    for (_, path, want, _) in DEPARTURES.iter().filter(|d| d.0 == name) {
+    for (_, _, path, want, _) in DEPARTURES.iter().filter(|d| d.0 == file && d.1 == name) {
         let before = found.len();
         found.retain(|(at, _)| at != path);
         let now = at_path(value, path).to_string();
@@ -134,56 +162,65 @@ fn failures(name: &str, value: &Value, chromium: &Value) -> Vec<String> {
 
 #[test]
 fn the_probe_cases_match_chromium() {
-    let probe: Value = serde_json::from_str(PROBE).unwrap();
-    let chromium: Value = serde_json::from_str(CHROMIUM).unwrap();
     let only = std::env::var("SWB_STREAM_CASES").unwrap_or_default();
     let mut runs = Vec::new();
-    for case in probe["cases"].as_array().unwrap() {
-        let name = case["name"].as_str().unwrap().to_owned();
-        if !only.is_empty() && !only.split(',').any(|n| n == name) {
-            continue;
-        }
-        let answers = chromium["cases"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["name"] == name.as_str())
-            .unwrap_or_else(|| panic!("no answer of Chromium for {name}"));
-        let want = Value::Array(
-            answers["results"]
+    for (file, probe, chromium) in PROBES {
+        let probe: Value = serde_json::from_str(probe).unwrap();
+        let chromium: Value = serde_json::from_str(chromium).unwrap();
+        for case in probe["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap().to_owned();
+            if !only.is_empty() && !only.split(',').any(|n| n == name) {
+                continue;
+            }
+            let answers = chromium["cases"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|r| r["value"].clone())
-                .collect(),
-        );
-        let case = case.clone();
-        runs.push(move || {
-            let first = run(&case);
-            let second = run(&case);
-            let mut out = failures(&name, &first, &want);
-            if first != second {
-                out.push(format!("{name}: two runs differ:\n{first}\n{second}"));
-            }
-            out
-        });
+                .find(|c| c["name"] == name.as_str())
+                .unwrap_or_else(|| panic!("no answer of Chromium for {name}"));
+            let want = Value::Array(
+                answers["results"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["value"].clone())
+                    .collect(),
+            );
+            let case = case.clone();
+            let file = *file;
+            runs.push(move || {
+                let first = run(&case);
+                let second = run(&case);
+                // `SWB_STREAM_DUMP=dir` writes swb's answers there, for a comparison by hand.
+                if let Ok(dir) = std::env::var("SWB_STREAM_DUMP") {
+                    let path = std::path::Path::new(&dir).join(format!("{file}-{name}.json"));
+                    std::fs::write(path, first.to_string()).unwrap();
+                }
+                let mut out = failures(file, &name, &first, &want);
+                if first != second {
+                    out.push(format!("{name}: two runs differ:\n{first}\n{second}"));
+                }
+                out
+            });
+        }
     }
     let failures: Vec<String> = on_page_threads(runs).into_iter().flatten().collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Each departure names a case of the probe file.
+/// Each departure names a case of its probe file.
 #[test]
 fn the_departures_name_cases() {
-    let probe: Value = serde_json::from_str(PROBE).unwrap();
-    for (name, ..) in DEPARTURES {
+    for (file, name, ..) in DEPARTURES {
+        let (_, probe, _) = PROBES.iter().find(|p| p.0 == *file).unwrap();
+        let probe: Value = serde_json::from_str(probe).unwrap();
         assert!(
             probe["cases"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .any(|c| c["name"] == *name),
-            "{name}"
+            "{file} {name}"
         );
     }
 }

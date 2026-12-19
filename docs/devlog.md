@@ -4,6 +4,36 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-18: M22 step 5.2, writable streams, transforms, pipes
+
+- `WritableStream` with its writer and controller, `TransformStream` with
+  its controller, `pipeTo` and `pipeThrough`, and `TextDecoderStream` and
+  `TextEncoderStream`, in pages and dedicated workers (ADR 0058 section 8
+  item 2). As in step 5.1, the algorithms are natives with the
+  standard's names. A pipe reads with a `ReadRequest::Pipe`, and its
+  state is an internal object that the reader's request, the promise
+  reactions and the signal hold.
+- The standard leaves the order of the pipe's jobs open, and pages can
+  see it. 19 probe cases fix Chromium 148's order: a write one job after
+  each read, the source's state through the reader's `closed`, the
+  destination's state through the writer's `closed` and `ready`, and the
+  job counts of the shutdowns, of the actions and of a signal's abort,
+  which Chromium runs in a microtask. Chromium 148 has no `cancel` of a
+  transformer and uses the older abort and cancel algorithms of the
+  sides; swb does the same. A page's `start` that returns a promise now
+  starts a stream one job later, not three (also readable streams).
+- `just wpt`: 4,394 tests pass (3,094 before). The search dialog of
+  videojs.org, whose module extends `TransformStream`, now opens as in
+  Chromium. Eight new hostile cases: endless writes and enqueues reach
+  the heap limit, a transform piped into itself reaches the time limit,
+  and 10,000 chained pipes (through `pipeThrough` or through their
+  signals) do not nest.
+- The review found a pipe that settled before its action: a shutdown that
+  began while a chunk waited for its write, with a destination that was
+  no longer writable, made `pipeTo` reject before the source's `cancel`
+  ended. Fixed, with a test.
+- Next: step 5.3, `body`, `new Response(stream)` and `Blob.stream()`.
+
 ## 2026-12-18: M22 step 5.1, `ReadableStream`
 
 - `ReadableStream` with its default reader and controller, `tee`, async

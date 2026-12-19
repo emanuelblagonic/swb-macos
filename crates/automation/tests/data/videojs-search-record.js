@@ -1,0 +1,1 @@
+(() => { const m = document.querySelector('.DocSearch-Modal'); const input = m && m.querySelector('input'); return JSON.stringify({modal: !!m, cls: m && m.className, input: input && [input.type, input.placeholder, document.activeElement === input], text: m && m.innerText.replace(/\s+/g, ' ').slice(0, 300), ts: typeof TransformStream}); })()

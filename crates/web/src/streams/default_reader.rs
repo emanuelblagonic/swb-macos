@@ -23,9 +23,9 @@ const RELEASED_CLOSED: &str = "This readable stream reader has been released and
 const RELEASED_PENDING: &str = "Releasing Default reader";
 
 /// A read request: the chunk, close and error steps of one read (§4.4.2).
-/// The steps of the standard's three kinds of reads, so that `tee` and the
-/// iterator need no promise that a page could see. Step 5.2 adds the
-/// reads of a pipe and step 5.3 those that collect a body.
+/// The steps of the standard's kinds of reads, so that `tee`, the pipes and
+/// the iterator need no promise that a page could see. Step 5.3 adds
+/// those that collect a body.
 #[derive(Clone, Copy)]
 pub(crate) enum ReadRequest {
     /// `read()`: settles the promise with `{ value, done }` (an object of
@@ -39,12 +39,16 @@ pub(crate) enum ReadRequest {
     },
     /// The read of a tee: its internal object.
     Tee(Gc<Object>),
+    /// The read of a pipe: its internal object.
+    Pipe(Gc<Object>),
 }
 
 impl ReadRequest {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         match self {
-            ReadRequest::Promise { promise, .. } | ReadRequest::Tee(promise) => {
+            ReadRequest::Promise { promise, .. }
+            | ReadRequest::Tee(promise)
+            | ReadRequest::Pipe(promise) => {
                 tracer.object(*promise);
             }
             ReadRequest::Iterate { promise, reader } => {
@@ -61,7 +65,8 @@ impl ReadRequest {
             ReadRequest::Promise {
                 promise: object, ..
             }
-            | ReadRequest::Tee(object) => {
+            | ReadRequest::Tee(object)
+            | ReadRequest::Pipe(object) => {
                 b::keep(rt, (*object).into());
             }
             ReadRequest::Iterate { promise, reader } => {
@@ -245,6 +250,7 @@ pub(crate) fn chunk_steps(rt: &mut Runtime, request: ReadRequest, chunk: Value) 
         // `thenables`); the standard resolves the promise with it.
         ReadRequest::Iterate { promise, .. } => rt.fulfill_pending_promise(promise, chunk),
         ReadRequest::Tee(tee) => super::tee::chunk_steps(rt, tee, chunk),
+        ReadRequest::Pipe(pipe) => super::pipe::chunk_steps(rt, pipe, chunk),
     }
 }
 
@@ -261,6 +267,7 @@ pub(crate) fn close_steps(rt: &mut Runtime, request: ReadRequest) -> VmResult<()
             rt.fulfill_pending_promise(promise, end)
         }
         ReadRequest::Tee(tee) => super::tee::close_steps(rt, tee),
+        ReadRequest::Pipe(pipe) => super::pipe::end_steps(rt, pipe),
     }
 }
 
@@ -273,6 +280,7 @@ pub(crate) fn error_steps(rt: &mut Runtime, request: ReadRequest, e: Value) -> V
             rt.reject_pending_promise(promise, e)
         }
         ReadRequest::Tee(tee) => super::tee::error_steps(rt, tee),
+        ReadRequest::Pipe(pipe) => super::pipe::end_steps(rt, pipe),
     }
 }
 

@@ -13,6 +13,7 @@ use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
     QueuingStrategy, ReadableStreamGetReaderOptions, ReadableStreamIteratorOptions,
+    ReadableWritablePair, StreamPipeOptions,
 };
 use crate::state::WebState;
 
@@ -79,9 +80,22 @@ pub(crate) fn controller_of(rt: &mut Runtime, stream: Gc<Object>) -> VmResult<Gc
 /// `CreateReadableStream` (§4.9.1) with a native source, the high water
 /// mark 1 and the size algorithm that returns 1.
 pub(crate) fn create(rt: &mut Runtime, realm: u32, source: Source) -> b::Result<Gc<Object>> {
+    create_with(rt, realm, Start::None, source, 1.0, None)
+}
+
+/// `CreateReadableStream` (§4.9.1) with a native source, a start, a high
+/// water mark and a size function (`None` returns 1).
+pub(crate) fn create_with(
+    rt: &mut Runtime,
+    realm: u32,
+    start: Start,
+    source: Source,
+    high_water_mark: f64,
+    size: Option<Gc<Object>>,
+) -> b::Result<Gc<Object>> {
     let data = rt.alloc_host_data(StreamData::new())?;
     let stream = rt.new_host_object(realm, g::READABLE_STREAM, data)?;
-    controller::set_up(rt, stream, Start::None, source, 1.0, None)?;
+    controller::set_up(rt, stream, start, source, high_water_mark, size)?;
     Ok(stream)
 }
 
@@ -107,6 +121,9 @@ pub(crate) fn add_read_request(
     let r = data(rt, stream)?.reader.ok_or(swb_js::VmError::invariant(
         "a read request without a reader",
     ))?;
+    // The charge can collect: the request is not in the list yet.
+    request.keep(rt);
+    super::reserve_one(rt, |rt| Ok(&mut reader::data(rt, r)?.requests))?;
     reader::data(rt, r)?.requests.push_back(request);
     Ok(())
 }
@@ -263,6 +280,24 @@ impl g::readable_stream::ReadableStreamImpl for WebState {
         }
         let realm = cx.realm();
         reader::acquire(cx.rt, realm, this.object)
+    }
+
+    fn pipe_through(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        transform: ReadableWritablePair,
+        options: StreamPipeOptions,
+    ) -> b::Result<Gc<Object>> {
+        super::pipe::pipe_through_method(cx, this, &transform, &options)
+    }
+
+    fn pipe_to(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        destination: Platform,
+        options: StreamPipeOptions,
+    ) -> b::Result<Gc<Object>> {
+        super::pipe::pipe_to_method(cx, this, destination, &options)
     }
 
     fn tee(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<Gc<Object>>> {

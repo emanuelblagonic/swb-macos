@@ -1,6 +1,7 @@
 // Source: Streams Standard, https://streams.spec.whatwg.org/, the readable
-// side (§4) and the queuing strategies (§7), copied on 18 December 2026;
-// ADR 0058.
+// side (§4), the writable side (§5), the transform streams (§6), the
+// queuing strategies (§7) and the mixin GenericTransformStream (§9.3.2),
+// copied on 18 December 2026; ADR 0058.
 //
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
 // licensed under the Creative Commons Attribution 4.0 International
@@ -13,11 +14,15 @@
 // - No byte streams (ADR 0058 section 1): the BYOB reader, the byte stream
 //   controller and `ReadableStream.from` do not exist, so the reader and
 //   the controller of the unions are the default ones.
-// - `pipeTo`, `pipeThrough` and the writable side come in M22 step 5.2.
 // - `type: "bytes"` is refused with a TypeError (no byte streams).
-// - `underlyingSource` is `any` (the standard has `object`): the constructor
-//   refuses `null` with Chromium's message and other values that are not
-//   objects as `object` does (streams/source.rs).
+// - `underlyingSource`, `underlyingSink` and `transformer` are `any` (the
+//   standard has `object`): the constructors refuse `null` with Chromium's
+//   message and other values that are not objects as `object` does
+//   (streams/source.rs, streams/sink.rs, streams/transform_stream.rs).
+// - No `[Transferable]`: streams are not transferred (ADR 0058 section 1).
+// - The dictionaries `UnderlyingSink` and `Transformer` are converted by
+//   hand, for Chromium's messages; `Transformer` has no `cancel`, because
+//   Chromium 148 neither reads nor calls it (measured).
 // - `[SwbLateMembers=(closed, cancel)]`: Chromium defines the members of
 //   the mixin after `constructor`.
 
@@ -27,6 +32,8 @@ interface ReadableStream {
   readonly attribute boolean locked;
   Promise<undefined> cancel(optional any reason);
   ReadableStreamDefaultReader getReader(optional ReadableStreamGetReaderOptions options = {});
+  ReadableStream pipeThrough(ReadableWritablePair transform, optional StreamPipeOptions options = {});
+  Promise<undefined> pipeTo(WritableStream destination, optional StreamPipeOptions options = {});
   sequence<ReadableStream> tee();
   async_iterable<any>(optional ReadableStreamIteratorOptions options = {});
 };
@@ -39,6 +46,18 @@ dictionary ReadableStreamGetReaderOptions {
 
 dictionary ReadableStreamIteratorOptions {
   boolean preventCancel = false;
+};
+
+dictionary ReadableWritablePair {
+  required ReadableStream readable;
+  required WritableStream writable;
+};
+
+dictionary StreamPipeOptions {
+  boolean preventClose = false;
+  boolean preventAbort = false;
+  boolean preventCancel = false;
+  AbortSignal signal;
 };
 
 // The dictionary UnderlyingSource (start, pull, cancel, type,
@@ -75,6 +94,66 @@ interface ReadableStreamDefaultController {
   undefined error(optional any e);
 };
 
+[Exposed=*]
+interface WritableStream {
+  constructor(optional any underlyingSink, optional QueuingStrategy strategy = {});
+  readonly attribute boolean locked;
+  Promise<undefined> abort(optional any reason);
+  Promise<undefined> close();
+  WritableStreamDefaultWriter getWriter();
+};
+
+// The dictionary UnderlyingSink (abort, close, start, type, write) is
+// converted by hand in the constructor (streams/sink.rs).
+
+callback UnderlyingSinkStartCallback = any (WritableStreamDefaultController controller);
+callback UnderlyingSinkWriteCallback = Promise<undefined> (any chunk, WritableStreamDefaultController controller);
+callback UnderlyingSinkCloseCallback = Promise<undefined> ();
+callback UnderlyingSinkAbortCallback = Promise<undefined> (optional any reason);
+
+[Exposed=*]
+interface WritableStreamDefaultWriter {
+  constructor(WritableStream stream);
+  readonly attribute Promise<undefined> closed;
+  readonly attribute unrestricted double? desiredSize;
+  readonly attribute Promise<undefined> ready;
+  Promise<undefined> abort(optional any reason);
+  Promise<undefined> close();
+  undefined releaseLock();
+  Promise<undefined> write(optional any chunk);
+};
+
+[Exposed=*]
+interface WritableStreamDefaultController {
+  readonly attribute AbortSignal signal;
+  undefined error(optional any e);
+};
+
+[Exposed=*]
+interface TransformStream {
+  constructor(optional any transformer,
+              optional QueuingStrategy writableStrategy = {},
+              optional QueuingStrategy readableStrategy = {});
+  readonly attribute ReadableStream readable;
+  readonly attribute WritableStream writable;
+};
+
+// The dictionary Transformer (flush, readableType, start, transform,
+// writableType) is converted by hand in the constructor
+// (streams/transform_stream.rs).
+
+callback TransformerStartCallback = any (TransformStreamDefaultController controller);
+callback TransformerFlushCallback = Promise<undefined> (TransformStreamDefaultController controller);
+callback TransformerTransformCallback = Promise<undefined> (any chunk, TransformStreamDefaultController controller);
+
+[Exposed=*]
+interface TransformStreamDefaultController {
+  readonly attribute unrestricted double? desiredSize;
+  undefined enqueue(optional any chunk);
+  undefined error(optional any reason);
+  undefined terminate();
+};
+
 // `size` is `any` here: the constructors check that it is a function before
 // anything else, with Chromium's message (streams/strategies.rs).
 dictionary QueuingStrategy {
@@ -100,4 +179,9 @@ interface CountQueuingStrategy {
   constructor(QueuingStrategyInit init);
   readonly attribute unrestricted double highWaterMark;
   readonly attribute Function size;
+};
+
+interface mixin GenericTransformStream {
+  readonly attribute ReadableStream readable;
+  readonly attribute WritableStream writable;
 };

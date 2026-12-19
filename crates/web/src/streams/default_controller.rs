@@ -57,11 +57,45 @@ pub(crate) fn data(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<&mut Co
     data_mut::<ControllerData>(rt, controller)
 }
 
-/// How a controller starts: no algorithm, or the page's `start`.
+/// How a controller starts: no algorithm, the page's `start`, or later
+/// with [`start_with`] (the sides of a transform stream, which start when
+/// the transformer's `start` has run).
 #[derive(Clone, Copy)]
 pub(crate) enum Start {
     None,
     Page { function: Gc<Object>, object: Value },
+    Later,
+}
+
+impl Start {
+    /// Runs the start algorithm of a controller (an exception of `start`
+    /// passes) and returns the start promise: "a promise resolved with
+    /// startResult"; `None` for [`Start::Later`].
+    pub(crate) fn run(
+        self,
+        rt: &mut Runtime,
+        realm: u32,
+        controller: Gc<Object>,
+    ) -> b::Result<Option<Gc<Object>>> {
+        match self {
+            Start::None => Ok(Some(super::resolved_undefined(rt, realm)?)),
+            Start::Later => Ok(None),
+            // `PromiseResolve`: a promise of the realm is itself, another
+            // thenable is followed (Chromium calls its `then`, M22 step 5.1;
+            // a rejected promise from a sink's `start` errors the stream one
+            // job later, case `writer-abort`).
+            // The start callbacks of a source, a sink and a transformer take
+            // the controller and return `any`: one invocation fits all.
+            Start::Page { function, object } => {
+                let result = UnderlyingSourceStartCallback(function)
+                    .invoke::<WebState>(rt, realm, object, controller)?;
+                match rt.resolved_promise(realm, result)? {
+                    Value::Object(promise) => Ok(Some(promise)),
+                    _ => Err(VmError::invariant("PromiseResolve gave no promise").into()),
+                }
+            }
+        }
+    }
 }
 
 /// `SetUpReadableStreamDefaultControllerFromUnderlyingSource` (§4.9.4).
@@ -112,16 +146,22 @@ pub(crate) fn set_up(
     })?;
     let controller = rt.new_host_object(realm, g::READABLE_STREAM_DEFAULT_CONTROLLER, data)?;
     rs::data(rt, stream)?.controller = Some(controller);
-    let result = match start {
-        Start::None => Value::Undefined,
-        Start::Page { function, object } => UnderlyingSourceStartCallback(function)
-            .invoke::<WebState>(rt, realm, object, controller)?,
-    };
-    // "A promise resolved with startResult": a thenable is followed.
-    let promise = rt.new_pending_promise(realm)?;
-    rt.resolve_pending_promise(promise, result)?;
-    rt.upon_settlement(promise, start_settled, controller.into())?;
+    if let Some(promise) = start.run(rt, realm, controller)? {
+        rt.upon_settlement(promise, start_settled, controller.into())?;
+    }
     Ok(())
+}
+
+/// Starts a controller of [`Start::Later`] with the promise of a
+/// transform's start: a new promise resolved with it (two jobs: Chromium's
+/// order for the sides of a transform stream), then the start steps.
+pub(crate) fn start_with(
+    rt: &mut Runtime,
+    controller: Gc<Object>,
+    start: Gc<Object>,
+) -> VmResult<()> {
+    let promise = super::resolved_with(rt, start)?;
+    rt.upon_settlement(promise, start_settled, controller.into())
 }
 
 /// The start promise settled.
@@ -184,7 +224,7 @@ fn pull_settled(
 }
 
 /// `ReadableStreamDefaultControllerShouldCallPull`.
-fn should_call_pull(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
+pub(crate) fn should_call_pull(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
     if !can_close_or_enqueue(rt, controller)? {
         return Ok(false);
     }
@@ -232,7 +272,7 @@ pub(crate) fn close(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
 
 /// The value of an exception, to error a stream with (an exception of the
 /// engine becomes its error object); a termination passes.
-fn exception_value(rt: &mut Runtime, exception: Exception) -> VmResult<Value> {
+pub(crate) fn exception_value(rt: &mut Runtime, exception: Exception) -> VmResult<Value> {
     match exception.into_vm_error() {
         VmError::Throw(value) => Ok(value),
         VmError::Raise { kind, message } => Ok(rt.new_error(kind, &message)?.into()),
@@ -240,9 +280,23 @@ fn exception_value(rt: &mut Runtime, exception: Exception) -> VmResult<Value> {
     }
 }
 
+/// Chromium's message of a size function that returns a bad size.
+pub(crate) const BAD_SIZE: &str = "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number";
+
 /// `ReadableStreamDefaultControllerEnqueue`: an exception of the size
 /// algorithm or of `EnqueueValueWithSize` errors the stream and is thrown.
 pub(crate) fn enqueue(rt: &mut Runtime, controller: Gc<Object>, chunk: Value) -> b::Result<()> {
+    enqueue_for(rt, controller, chunk, "ReadableStreamDefaultController")
+}
+
+/// [`enqueue`] for the method `enqueue` of `interface`, whose name is in
+/// the prefix of the message of a bad size (Chromium's message).
+pub(crate) fn enqueue_for(
+    rt: &mut Runtime,
+    controller: Gc<Object>,
+    chunk: Value,
+    interface: &str,
+) -> b::Result<()> {
     if !can_close_or_enqueue(rt, controller)? {
         return Ok(());
     }
@@ -264,9 +318,9 @@ pub(crate) fn enqueue(rt: &mut Runtime, controller: Gc<Object>, chunk: Value) ->
             if size.is_nan() || size < 0.0 || size == f64::INFINITY {
                 // The error object is the stream's error too, so it has
                 // the prefix of the glue (Chromium's message).
-                Err(Exception::range_error(
-                    "Failed to execute 'enqueue' on 'ReadableStreamDefaultController': The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
-                ))
+                Err(Exception::range_error(format!(
+                    "Failed to execute 'enqueue' on '{interface}': {BAD_SIZE}"
+                )))
             } else {
                 Ok(size)
             }
@@ -289,23 +343,11 @@ pub(crate) fn enqueue(rt: &mut Runtime, controller: Gc<Object>, chunk: Value) ->
     Ok(())
 }
 
-/// Makes room in the queue for one more entry and charges the growth to
-/// the heap before the queue grows. A sweep measures the queue
-/// (`heap_size`), but a loop that enqueues numbers allocates nothing that
-/// starts one (M22 step 5.1 review). The check comes before the
-/// allocation, so a queue that does not fit ends the script at the heap
-/// limit without allocating the next, doubled block. The chunk is kept
-/// and the queue is traced, so the collection that the charge can start
-/// keeps both.
+/// Makes room in the queue for one more entry ([`super::reserve_one`]).
+/// The chunk is kept and the queue is traced, so the collection that the
+/// charge can start keeps both.
 fn reserve_entry(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
-    let queue = &data(rt, controller)?.queue;
-    if queue.len() < queue.capacity() {
-        return Ok(());
-    }
-    let more = queue.capacity().max(4);
-    rt.charge_host_growth(more.saturating_mul(size_of::<(Value, f64)>()))?;
-    data(rt, controller)?.queue.reserve_exact(more);
-    Ok(())
+    super::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))
 }
 
 /// `ReadableStreamDefaultControllerError`.
@@ -362,9 +404,7 @@ pub(crate) fn pull_steps(
         // `DequeueValue` (§8.1).
         state.total = (state.total - size).max(0.0);
         let empty = state.queue.is_empty();
-        if state.queue.capacity() > 64 && state.queue.len() < state.queue.capacity() / 4 {
-            state.queue.shrink_to_fit();
-        }
+        super::shrink(&mut state.queue);
         let close_requested = state.close_requested;
         b::keep(rt, chunk);
         if close_requested && empty {
@@ -402,7 +442,7 @@ impl g::readable_stream_default_controller::ReadableStreamDefaultControllerImpl 
 
 /// The `TypeError` of `close()` and `enqueue()` when the stream cannot take
 /// them (Chromium's messages).
-fn check_can_close_or_enqueue(
+pub(crate) fn check_can_close_or_enqueue(
     rt: &mut Runtime,
     controller: Gc<Object>,
     what: &str,

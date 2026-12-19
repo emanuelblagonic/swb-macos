@@ -34,6 +34,17 @@ impl Runtime {
         self.in_scope(|rt| rt.to_number(value))
     }
 
+    /// `ToString(value)` (ECMA-262 §7.1.17) as code units: unpaired
+    /// surrogates stay (Web IDL `DOMString`, which `TextEncoderStream`
+    /// needs to join a surrogate pair that two chunks split). Can run
+    /// script code.
+    pub fn to_string_units(&mut self, value: Value) -> VmResult<Vec<u16>> {
+        self.in_scope(|rt| {
+            let string = rt.to_string(value)?;
+            rt.string_units(string)
+        })
+    }
+
     /// `ToBoolean(value)` (ECMA-262 §7.1.2).
     pub fn truthy(&self, value: Value) -> VmResult<bool> {
         self.to_boolean(value)

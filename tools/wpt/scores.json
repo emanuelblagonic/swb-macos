@@ -80,48 +80,48 @@
   "worker": 41
  },
  "encoding/streams/backpressure.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 4,
+  "worker": 4
  },
  "encoding/streams/decode-attributes.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 28,
+  "worker": 28
  },
  "encoding/streams/decode-bad-chunks.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 5,
+  "worker": 5
  },
  "encoding/streams/decode-ignore-bom.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 12,
+  "worker": 12
  },
  "encoding/streams/decode-incomplete-input.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 2,
+  "worker": 2
  },
  "encoding/streams/decode-non-utf8.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 13,
+  "worker": 13
  },
  "encoding/streams/decode-split-character.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 11,
+  "worker": 11
  },
  "encoding/streams/decode-utf8.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 5,
+  "worker": 5
  },
  "encoding/streams/encode-bad-chunks.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 6,
+  "worker": 6
  },
  "encoding/streams/encode-utf8.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 26,
+  "worker": 26
  },
  "encoding/streams/readable-writable-properties.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 2,
+  "worker": 2
  },
  "fetch/api/body/formdata.any.js": {
   "window": 3,
@@ -235,56 +235,56 @@
   "worker": 1
  },
  "streams/piping/abort.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 32,
+  "worker": 32
  },
  "streams/piping/close-propagation-backward.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 16,
+  "worker": 16
  },
  "streams/piping/close-propagation-forward.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 30,
+  "worker": 30
  },
  "streams/piping/error-propagation-backward.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 36,
+  "worker": 36
  },
  "streams/piping/error-propagation-forward.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 32,
+  "worker": 32
  },
  "streams/piping/flow-control.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 5,
+  "worker": 5
  },
  "streams/piping/general-addition.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 1,
+  "worker": 1
  },
  "streams/piping/general.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 14,
+  "worker": 14
  },
  "streams/piping/multiple-propagation.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 9,
+  "worker": 9
  },
  "streams/piping/pipe-through.any.js": {
-  "window": 7,
-  "worker": 7
+  "window": 43,
+  "worker": 43
  },
  "streams/piping/then-interception.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 2,
+  "worker": 2
  },
  "streams/piping/throwing-options.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 8,
+  "worker": 8
  },
  "streams/piping/transform-streams.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 1,
+  "worker": 1
  },
  "streams/queuing-strategies.any.js": {
   "window": 20,
@@ -331,124 +331,124 @@
   "worker": 39
  },
  "streams/readable-streams/patched-global.any.js": {
-  "window": 4,
-  "worker": 4
+  "window": 5,
+  "worker": 5
  },
  "streams/readable-streams/reentrant-strategies.any.js": {
-  "window": 9,
-  "worker": 9
+  "window": 10,
+  "worker": 10
  },
  "streams/readable-streams/tee.any.js": {
   "window": 26,
   "worker": 26
  },
  "streams/readable-streams/templated.any.js": {
-  "window": 90,
-  "worker": 90
+  "window": 91,
+  "worker": 91
  },
  "streams/transform-streams/backpressure.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 14,
+  "worker": 14
  },
  "streams/transform-streams/cancel.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 1,
+  "worker": 1
  },
  "streams/transform-streams/errors.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 20,
+  "worker": 20
  },
  "streams/transform-streams/flush.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 6,
+  "worker": 6
  },
  "streams/transform-streams/general.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 25,
+  "worker": 25
  },
  "streams/transform-streams/lipfuzz.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 20,
+  "worker": 20
  },
  "streams/transform-streams/patched-global.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 2,
+  "worker": 2
  },
  "streams/transform-streams/properties.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 6,
+  "worker": 6
  },
  "streams/transform-streams/reentrant-strategies.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 10,
+  "worker": 10
  },
  "streams/transform-streams/strategies.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 10,
+  "worker": 10
  },
  "streams/transform-streams/terminate.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 6,
+  "worker": 6
  },
  "streams/writable-streams/aborting.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 65,
+  "worker": 65
  },
  "streams/writable-streams/bad-strategies.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 7,
+  "worker": 7
  },
  "streams/writable-streams/bad-underlying-sinks.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 14,
+  "worker": 14
  },
  "streams/writable-streams/byte-length-queuing-strategy.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 1,
+  "worker": 1
  },
  "streams/writable-streams/close.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 26,
+  "worker": 26
  },
  "streams/writable-streams/constructor.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 13,
+  "worker": 13
  },
  "streams/writable-streams/count-queuing-strategy.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 3,
+  "worker": 3
  },
  "streams/writable-streams/error.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 5,
+  "worker": 5
  },
  "streams/writable-streams/floating-point-total-queue-size.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 4,
+  "worker": 4
  },
  "streams/writable-streams/garbage-collection.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 1,
+  "worker": 1
  },
  "streams/writable-streams/general.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 16,
+  "worker": 16
  },
  "streams/writable-streams/properties.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 8,
+  "worker": 8
  },
  "streams/writable-streams/reentrant-strategy.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 7,
+  "worker": 7
  },
  "streams/writable-streams/start.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 8,
+  "worker": 8
  },
  "streams/writable-streams/write.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 13,
+  "worker": 13
  },
  "workers/Worker-base64.any.js": {
   "worker": 1

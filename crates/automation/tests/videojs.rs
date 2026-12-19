@@ -1001,6 +1001,37 @@ fn probe_cases_of_wheel_order() {
     });
 }
 
+/// The search dialog (M22 step 5.2, ADR 0058 "Context"): the click on the search button loads
+/// the module `DocSearchModal`, which defines a class that extends `TransformStream` (the
+/// parser of the answers of the assistant) while it loads. Without `TransformStream` the module
+/// failed and no dialog opened. The record after the click (`data/videojs-search-record.js`)
+/// is Chromium's (`data/videojs-search-dialog.json`: `swbtools replay videojs --steps
+/// data/videojs-search-steps.json --record "$(cat data/videojs-search-record.js)"`): the dialog
+/// with its focused search field.
+#[test]
+fn the_search_dialog_opens_as_in_chromium() {
+    let Some(dir) = fixture("videojs") else {
+        eprintln!("skipped: fixtures/js/videojs is missing");
+        return;
+    };
+    on_page_thread(move || {
+        let fetcher = Arc::new(ReplayFetcher::load(&dir).unwrap());
+        let mut page =
+            load_at_capture_without_media(&dir, Duration::from_millis(1500), fetcher, false);
+        let groups: Value =
+            serde_json::from_str(include_str!("data/videojs-search-steps.json")).unwrap();
+        let record = include_str!("data/videojs-search-record.js");
+        let before = value(&mut page, record);
+        run_steps(&mut page, groups[0]["steps"].as_array().unwrap()).unwrap();
+        let after = value(&mut page, record);
+        let chromium: Value =
+            serde_json::from_str(include_str!("data/videojs-search-dialog.json")).unwrap();
+        let parse = |v: &Value| -> Value { serde_json::from_str(v.as_str().unwrap()).unwrap() };
+        assert_eq!(parse(&before), chromium[0], "before the click");
+        assert_eq!(parse(&after), chromium[1], "after the click");
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

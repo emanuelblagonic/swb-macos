@@ -1,16 +1,22 @@
 //! The Streams Standard (<https://streams.spec.whatwg.org/>; ADR 0058):
 //! `ReadableStream` with its default reader and controller, `tee`, the
-//! asynchronous iteration and the queuing strategies. Byte streams, the
-//! writable side and the pipes are not here (ADR 0058 sections 1 and 8).
+//! asynchronous iteration, `pipeTo` and `pipeThrough`, `WritableStream`
+//! with its writer and controller, `TransformStream` with its controller,
+//! the queuing strategies, and `TextDecoderStream` and `TextEncoderStream`
+//! of the Encoding Standard. Byte streams and the transfer of streams are
+//! not here (ADR 0058 section 1).
 //!
 //! The classes are natives with the standard's names for the abstract
 //! operations (ADR 0058 section 2): one module per class
 //! (`readable_stream`, `default_reader`, `default_controller`,
-//! `strategies`), `tee` for `ReadableStreamDefaultTee`, `iteration` for the
-//! asynchronous iterator, `source` for the underlying source. The internal
-//! slots are the generic data of the platform objects, traced by the
-//! collector. A read request is a [`default_reader::ReadRequest`], so `tee`
-//! and the iterator read without promises that a page could see.
+//! `writable_stream`, `default_writer`, `writable_controller`,
+//! `transform_stream`, `strategies`, `text_streams`), `tee` for
+//! `ReadableStreamDefaultTee`, `pipe` for `ReadableStreamPipeTo`,
+//! `iteration` for the asynchronous iterator, `source` and `sink` for the
+//! underlying source and sink. The internal slots are the generic data of
+//! the platform objects, traced by the collector. A read request is a
+//! [`default_reader::ReadRequest`], so `tee`, the pipes and the iterator
+//! read without promises that a page could see.
 //!
 //! **Promises.** Each "upon fulfillment" and "upon rejection" of the
 //! standard is one reaction (`Runtime::upon_settlement`) with a native
@@ -27,17 +33,35 @@
 //! [`Nesting`] counts the levels of these steps; past [`MAX_NESTING`] the
 //! step waits in a list ([`TeeStep`]) that the outermost step runs when it
 //! ends. Below the limit the order of the steps is the standard's; above it
-//! a step runs later in the same turn. Paths through a page's callback
-//! (`pull`, `size`, `start`, `cancel`) nest only as deep as the script
-//! engine lets a native call script.
+//! a step runs later in the same turn. A pipe writes its chunks and goes
+//! on after an abort of its signal in microtasks, and its other steps
+//! follow promises, so a chain of pipes and transforms (also pipes whose
+//! signals are the signals of the controllers of other pipes'
+//! destinations) does not nest. Paths through a page's callback (`pull`,
+//! `size`, `start`, `cancel`, `write`, `transform`, the listeners of an
+//! abort) nest only as deep as the script engine lets a native call
+//! script.
+//!
+//! **Memory.** Each queue that a page can grow (the queues of the
+//! controllers, the write requests of a writable stream, the read requests
+//! of a reader) charges its growth to the heap before it grows
+//! ([`reserve_one`]): a loop that enqueues numbers allocates no heap object
+//! that would start a collection.
 
 pub(crate) mod default_controller;
 pub(crate) mod default_reader;
+mod default_writer;
 mod iteration;
+mod pipe;
 pub(crate) mod readable_stream;
+mod sink;
 mod source;
 mod strategies;
 mod tee;
+mod text_streams;
+mod transform_stream;
+mod writable_controller;
+mod writable_stream;
 
 use std::collections::VecDeque;
 
@@ -148,7 +172,8 @@ fn rejected(rt: &mut Runtime, realm: u32, reason: Value) -> VmResult<Gc<Object>>
     Ok(promise)
 }
 
-/// A pair of promises: [`follow`].
+/// Two objects for a reaction: the promises of [`follow`], or a promise
+/// and the stream or controller whose algorithm waits.
 struct Pair {
     target: Gc<Object>,
     source: Gc<Object>,
@@ -204,6 +229,85 @@ fn follow_settled(
     Ok(Value::Undefined)
 }
 
+/// A new promise of the realm of `promise` resolved with `promise` (the
+/// resolve function: the job of the thenable, then the reaction).
+fn resolved_with(rt: &mut Runtime, promise: Gc<Object>) -> VmResult<Gc<Object>> {
+    let realm = realm_of(rt, promise);
+    let result = rt.new_pending_promise(realm)?;
+    rt.resolve_pending_promise(result, promise.into())?;
+    Ok(result)
+}
+
+/// A pending promise of the realm of `source` that takes the settlement of
+/// `source` one job after it (the promise of a `then` without handlers,
+/// without a read of `then`). Chromium's pipes wait for some promises in
+/// this way (measured, `tools/probes/streams-writable.json`).
+fn derived(rt: &mut Runtime, source: Gc<Object>) -> VmResult<Gc<Object>> {
+    let realm = realm_of(rt, source);
+    let target = rt.new_pending_promise(realm)?;
+    rt.upon_settlement(source, settle_like, target.into())?;
+    Ok(target)
+}
+
+/// A pending promise of the realm of `source` that is fulfilled with
+/// `undefined` one job after `source` settles, either way (the promise of
+/// a `then` whose handlers return `undefined`).
+fn derived_settled(rt: &mut Runtime, source: Gc<Object>) -> VmResult<Gc<Object>> {
+    let realm = realm_of(rt, source);
+    let target = rt.new_pending_promise(realm)?;
+    rt.upon_settlement(source, fulfill_target, target.into())?;
+    Ok(target)
+}
+
+/// Fulfills the promise `data` with `undefined` ([`derived_settled`]).
+fn fulfill_target(rt: &mut Runtime, data: Value, _: ReactionKind, _: Value) -> VmResult<Value> {
+    if let Value::Object(target) = data {
+        rt.resolve_pending_promise(target, Value::Undefined)?;
+    }
+    Ok(Value::Undefined)
+}
+
+/// Settles the promise `data` as its source settled ([`derived`]).
+fn settle_like(rt: &mut Runtime, data: Value, kind: ReactionKind, value: Value) -> VmResult<Value> {
+    if let Value::Object(target) = data {
+        match kind {
+            ReactionKind::Fulfill => rt.resolve_pending_promise(target, value)?,
+            ReactionKind::Reject => rt.reject_pending_promise(target, value)?,
+        }
+    }
+    Ok(Value::Undefined)
+}
+
+/// Makes room for one more entry in a queue of host data that a page can
+/// grow, and charges the growth to the heap before the queue grows. A
+/// sweep measures the queue (`heap_size`), but a loop that adds numbers
+/// allocates nothing that starts one (M22 step 5.1 review). The charge
+/// comes before the allocation, so a queue that does not fit ends the
+/// script at the heap limit without allocating the next, doubled block.
+/// The charge can collect: the caller keeps or traces every value that it
+/// holds.
+fn reserve_one<T>(
+    rt: &mut Runtime,
+    queue: impl Fn(&mut Runtime) -> VmResult<&mut VecDeque<T>>,
+) -> VmResult<()> {
+    let entries = queue(rt)?;
+    if entries.len() < entries.capacity() {
+        return Ok(());
+    }
+    let more = entries.capacity().max(4);
+    rt.charge_host_growth(more.saturating_mul(size_of::<T>()))?;
+    queue(rt)?.reserve_exact(more);
+    Ok(())
+}
+
+/// Gives back the memory of a queue that shrank to a quarter of its
+/// capacity.
+fn shrink<T>(queue: &mut VecDeque<T>) {
+    if queue.capacity() > 64 && queue.len() < queue.capacity() / 4 {
+        queue.shrink_to_fit();
+    }
+}
+
 /// "Queue a microtask" with a native step: a reaction to a promise that is
 /// already resolved runs in the next job.
 fn queue_microtask(
@@ -253,6 +357,12 @@ impl Nesting {
             result?;
         }
     }
+}
+
+/// The abort algorithm of the pipe `pipe` (an internal object): its signal
+/// aborted (`abort.rs`).
+pub(crate) fn pipe_signal_aborted(rt: &mut Runtime, pipe: Gc<Object>) -> VmResult<()> {
+    pipe::abort_algorithm(rt, pipe)
 }
 
 /// Runs a tee step under [`Nesting`]: now, or later when it is too deep.

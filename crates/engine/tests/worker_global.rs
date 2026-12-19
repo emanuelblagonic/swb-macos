@@ -77,8 +77,7 @@ const MISSING: &str = "\
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
     StorageBucketManager StorageManager Subscriber SuppressedError \
     SyncManager TaskController TaskPriorityChangeEvent TaskSignal Temporal \
-    TextDecoderStream TextEncoderStream TextMetrics TransformStream \
-    TransformStreamDefaultController TrustedHTML TrustedScript TrustedScriptURL \
+    TextMetrics TrustedHTML TrustedScript TrustedScriptURL \
     TrustedTypePolicy TrustedTypePolicyFactory URLPattern USB USBAlternateInterface \
     USBConfiguration USBConnectionEvent USBDevice USBEndpoint USBInTransferResult \
     USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult \
@@ -90,8 +89,7 @@ const MISSING: &str = "\
     WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
     WebGLUniformLocation WebGLVertexArrayObject WebSocket WebSocketError WebSocketStream \
     WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream \
-    WebTransportError WritableStream WritableStreamDefaultController \
-    WritableStreamDefaultWriter cancelAnimationFrame onrtctransform \
+    WebTransportError cancelAnimationFrame onrtctransform \
     requestAnimationFrame webkitRequestFileSystem webkitRequestFileSystemSync \
     webkitResolveLocalFileSystemSyncURL webkitResolveLocalFileSystemURL";
 

@@ -21,6 +21,12 @@ pub trait ReadableStreamImpl: b::Host {
     /// `ReadableStreamDefaultReader getReader(optional ReadableStreamGetReaderOptions options)`.
     fn get_reader(cx: &mut b::Cx<'_>, this: b::Platform, options: super::types::ReadableStreamGetReaderOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `ReadableStream pipeThrough(ReadableWritablePair transform, optional StreamPipeOptions options)`.
+    fn pipe_through(cx: &mut b::Cx<'_>, this: b::Platform, transform: super::types::ReadableWritablePair, options: super::types::StreamPipeOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `Promise<undefined> pipeTo(WritableStream destination, optional StreamPipeOptions options)`.
+    fn pipe_to(cx: &mut b::Cx<'_>, this: b::Platform, destination: b::Platform, options: super::types::StreamPipeOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
     /// `sequence<ReadableStream> tee()`.
     fn tee(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<swb_js::Gc<swb_js::Object>>>;
 
@@ -78,6 +84,32 @@ fn op_get_reader<H: ReadableStreamImpl>(rt: &mut swb_js::Runtime, call: &swb_js:
     })
 }
 
+fn op_pipe_through<H: ReadableStreamImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("ReadableStream", "pipeThrough"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::READABLE_STREAM)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = super::types::ReadableWritablePair::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { super::types::StreamPipeOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::StreamPipeOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
+        let result = <H as ReadableStreamImpl>::pipe_through(&mut b::Cx::new(rt, call, super::READABLE_STREAM), this, a0, a1)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
+fn op_pipe_to<H: ReadableStreamImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run_promise(rt, call, b::Context::Operation("ReadableStream", "pipeTo"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::READABLE_STREAM)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::platform(rt, v, super::WRITABLE_STREAM, "WritableStream").map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { super::types::StreamPipeOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::StreamPipeOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
+        let result = <H as ReadableStreamImpl>::pipe_to(&mut b::Cx::new(rt, call, super::READABLE_STREAM), this, a0, a1)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
 fn op_tee<H: ReadableStreamImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("ReadableStream", "tee"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::READABLE_STREAM)?;
@@ -123,6 +155,8 @@ pub fn define<H: ReadableStreamImpl>(rt: &mut swb_js::Runtime, realm: u32) -> sw
     rt.define_accessor(realm, target, "locked", (Some(get_locked::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "cancel", 0, op_cancel::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getReader", 0, op_get_reader::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "pipeThrough", 1, op_pipe_through::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "pipeTo", 1, op_pipe_to::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "tee", 0, op_tee::<H>, swb_js::Attributes::MEMBER)?;
     b::async_iterable::iterator_prototype::<H>(rt, realm, super::READABLE_STREAM_ASYNC_ITERATOR, async_iterator_next::<H>, async_iterator_return::<H>)?;
     let values = rt.define_method(realm, interface.prototype, "values", 0, op_values::<H>, swb_js::Attributes::MEMBER)?;

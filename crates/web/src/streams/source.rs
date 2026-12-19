@@ -42,6 +42,9 @@ pub(crate) enum Source {
     /// A branch of a tee (`ReadableStreamDefaultTee`): the tee's object and
     /// whether it is the second branch.
     Tee { tee: Gc<Object>, second: bool },
+    /// The readable side of a transform stream (Streams §6.4.4): the
+    /// `TransformStream`.
+    Transform(Gc<Object>),
 }
 
 impl Source {
@@ -58,22 +61,18 @@ impl Source {
                     tracer.object(*function);
                 }
             }
-            Source::Tee { tee, .. } => tracer.object(*tee),
+            Source::Tee { tee, .. } | Source::Transform(tee) => tracer.object(*tee),
         }
     }
 }
 
-/// The message of a member that is not a function.
-fn not_a_function(name: &str) -> Exception {
-    Exception::type_error(format!(
-        "underlyingSource.{name} must be a function or undefined"
-    ))
-}
-
-/// A callback member of the dictionary: `undefined`, or a function.
-fn callback(
+/// A callback member of the dictionary `owner` (`underlyingSource`,
+/// `underlyingSink`, `transformer`): `undefined`, or a function (Chromium's
+/// message otherwise).
+pub(crate) fn callback(
     rt: &mut Runtime,
     dict: Option<Gc<Object>>,
+    owner: &str,
     name: &str,
 ) -> b::Result<Option<Gc<Object>>> {
     let value = b::convert::member(rt, dict, name)?;
@@ -83,7 +82,9 @@ fn callback(
     match value {
         Value::Undefined => Ok(None),
         Value::Object(object) if rt.callable(value)? => Ok(Some(object)),
-        _ => Err(not_a_function(name)),
+        _ => Err(Exception::type_error(format!(
+            "{owner}.{name} must be a function or undefined"
+        ))),
     }
 }
 
@@ -97,9 +98,9 @@ pub(crate) fn convert(rt: &mut Runtime, value: Value) -> b::Result<UnderlyingSou
         b::convert::unsigned_long_long(rt, size, b::convert::IntMode::EnforceRange)
             .map_err(|e| e.member("autoAllocateChunkSize", "UnderlyingSource"))?;
     }
-    let cancel = callback(rt, dict, "cancel")?;
-    let pull = callback(rt, dict, "pull")?;
-    let start = callback(rt, dict, "start")?;
+    let cancel = callback(rt, dict, "underlyingSource", "cancel")?;
+    let pull = callback(rt, dict, "underlyingSource", "pull")?;
+    let start = callback(rt, dict, "underlyingSource", "start")?;
     let kind = b::convert::member(rt, dict, "type")?;
     if !kind.is_undefined() {
         let text =
@@ -132,6 +133,10 @@ pub(crate) fn pull(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Gc<Obje
             ..
         } => (*object, Some(*function), None),
         Source::Tee { tee, .. } => (Value::Undefined, None, Some(*tee)),
+        Source::Transform(stream) => {
+            let stream = *stream;
+            return super::transform_stream::source_pull(rt, stream);
+        }
         _ => (Value::Undefined, None, None),
     };
     if let Some(tee) = tee {
@@ -160,6 +165,10 @@ pub(crate) fn cancel(
             ..
         } => (*object, Some(*function), None),
         Source::Tee { tee, second } => (Value::Undefined, None, Some((*tee, *second))),
+        Source::Transform(stream) => {
+            let stream = *stream;
+            return super::transform_stream::source_cancel(rt, stream, reason);
+        }
         _ => (Value::Undefined, None, None),
     };
     if let Some((tee, second)) = tee {

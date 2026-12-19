@@ -11626,7 +11626,21 @@ Steps:
       the same. The fixtures and the interaction tests of YouTube, Ars
       Technica and BBC do not change, so the names are on.
    2. `WritableStream`, `TransformStream`, the pipes, the text streams
-      (`implementer-hard`).
+      (`implementer-hard`). Done (2026-12-18): `WritableStream` with its
+      writer and controller, `TransformStream` with its controller,
+      `pipeTo` and `pipeThrough` with `preventClose`, `preventAbort`,
+      `preventCancel` and `signal`, and `TextDecoderStream` and
+      `TextEncoderStream`, in pages and dedicated workers. The standard
+      leaves the order of the pipe's jobs open; swb follows Chromium 148's.
+      The 19 probe cases of `tools/probes/streams-writable.json` give
+      Chromium's values, except the order in which the members of the
+      dictionaries are read. As in Chromium 148, a transformer has no
+      `cancel`. `just wpt`: 4,394 tests pass (3,094 before); `streams`
+      1,712 (Chromium 1,638). The files of this step have Chromium's
+      numbers except one byte stream test and two tests behind
+      `SharedArrayBuffer`. The search dialog of videojs.org opens (its
+      module extends `TransformStream`). Pipes go on in microtasks, so
+      chains of 10,000 pipes do not grow the stack.
    3. `body`, `new Response(stream)`, `Blob.stream()` (`implementer`).
 6. `fetch()` streams from the network: parts of a body from the loader,
    back pressure, abort, limits (`implementer-hard`).
@@ -11890,6 +11904,21 @@ Step 5.1 (`ReadableStream`):
   the runtime (two functions per realm that ever read `size`).
 - After a termination in the middle of nested tee steps, the steps that
   waited stay in the list until the next tee step of the runtime.
+
+Step 5.2 (`WritableStream`, `TransformStream`, the pipes, the text streams):
+
+- swb reads the members of `QueuingStrategy`, `UnderlyingSink` and
+  `Transformer` in Web IDL's order. Chromium reads `size` before
+  `highWaterMark`, `type` and the `*Type` members first, and `start`
+  last.
+- A transformer's `cancel` is neither read nor called, as in Chromium
+  148. Follow Chromium when it adds it (WPT
+  `transform-streams/cancel.any.js`: 1 of 11 in both).
+- `encoding/streams/decode-utf8.any.js` stops at its `SharedArrayBuffer`
+  tests (swb has no `SharedArrayBuffer`), so its two tests of
+  transferred buffers do not run.
+- When a pipe ends, swb removes it from its signal's list with a linear
+  search (at most 65,536 pipes per signal).
 
 ## Backlog from M21
 

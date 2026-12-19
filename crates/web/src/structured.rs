@@ -302,13 +302,19 @@ struct Serializer {
 /// `DataCloneError`), worded as Chromium words it.
 fn not_cloneable(rt: &Runtime, value: Value) -> Exception {
     // A stream is transferable (not in swb, ADR 0058 section 1): Chromium
-    // says that it was not transferred (measured, case `errors` of
-    // `tools/probes/streams-readable.json`).
-    if rt.implements(value, g::READABLE_STREAM) {
-        return Exception::dom(
-            "DataCloneError",
-            "A ReadableStream could not be cloned because it was not transferred.",
-        );
+    // says that it was not transferred (measured, cases `errors` of
+    // `tools/probes/streams-readable.json` and `streams-writable.json`).
+    for (class, name) in [
+        (g::READABLE_STREAM, "ReadableStream"),
+        (g::WRITABLE_STREAM, "WritableStream"),
+        (g::TRANSFORM_STREAM, "TransformStream"),
+    ] {
+        if rt.implements(value, class) {
+            return Exception::dom(
+                "DataCloneError",
+                format!("A {name} could not be cloned because it was not transferred."),
+            );
+        }
     }
     let text = match value {
         Value::Object(object) if crate::window_proxy::is_cross_origin_location(rt, object) => {

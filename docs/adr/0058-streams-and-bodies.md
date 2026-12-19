@@ -320,3 +320,58 @@ the head. A connection that breaks in the body then rejects `text()`, not
   new path that fails while `body` is missing (all 18 JS fixtures, and the
   interaction tests of YouTube, Ars Technica and BBC). axios still finds
   no request or response streams and keeps its old path.
+
+## Implementation notes (M22 step 5.2)
+
+- The read requests: `Promise`, `Iterate`, `Tee`, `Pipe`. The sources:
+  `Cleared | Page | Tee | Transform`; the sinks: `Cleared | Page |
+  Transform`; the transformers: `Cleared | Page | Text`. The text streams
+  are transforms whose transformer is the `TextDecoderStream` or
+  `TextEncoderStream` object, made with Streams §9.3.1 "set up".
+- The pipe's variables are the data of an internal object, which the
+  reader's request, the promise reactions and the signal hold. The
+  signal keeps its pipes in a list (at most 65,536, as its listeners) and
+  runs their abort algorithms with its other abort steps.
+- The standard leaves the order of the pipe's jobs open. swb follows
+  Chromium 148's, measured with 19 probe cases
+  (`tools/probes/streams-writable.json`):
+  - the chunk of a read is written one microtask later;
+  - the source's close and errors come through the reader's `closed`;
+  - the destination's errors come through the writer's `closed` and,
+    while the pipe waits for it, through its `ready` (so an erroring
+    destination counts then);
+  - a destination that is errored, erroring, closing or closed when the
+    pipe begins applies the four conditions at once, in the standard's
+    order;
+  - `currentWrite` is one job after the last write, and the wait for the
+    writes is one job after it;
+  - the pipe follows the abort and close actions one job later, and the
+    cancel action at once;
+  - the signal's abort algorithm goes on in a microtask and waits for
+    all of its actions.
+- Chromium 148 has no `cancel` of a transformer. It uses the sink abort
+  and source cancel algorithms of the standard from before `cancel` was
+  added: both error the other side at once. swb does the same. The
+  transform's sides start with a promise resolved with
+  `PromiseResolve(start's result)`, after `start` ran: three jobs in all.
+- A change to step 5.1: a page's `start` that returns a promise now
+  starts the stream one job later, not three (`PromiseResolve`, as in
+  Chromium; probe case `start-results`). This applies to readable streams
+  too.
+- Recursion: no new nesting kind. Pipes write and abort in microtasks, so
+  10,000 chained pipes (by `pipeThrough`, or through the signals of the
+  destinations' controllers) run on a 4 MiB stack.
+- Memory: the queue of a writable controller, the write requests and the
+  read requests charge their growth to the heap before they grow
+  (`streams::reserve_one`), as the readable queue of step 5.1 does.
+- Departure: swb reads the members of the dictionaries in Web IDL's
+  order; Chromium has its own order.
+- The search dialog of videojs.org needs `TransformStream`: its module
+  extends it (Babel's `wrapNativeSuper`) when it loads. Test
+  `the_search_dialog_opens_as_in_chromium`.
+- From the review: a shutdown that begins while a chunk that was read
+  waits for its write, with a destination that is no longer writable,
+  performs its action at once. The chunk's microtask then found the
+  shutdown's place holder and finalized the pipe before the action
+  settled. The error of the finalization now has its own field
+  (`final_error`), and `finalize` runs once.

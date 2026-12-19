@@ -118,6 +118,8 @@ StaticRange:dwc
 Range:dwc
 TextDecoder:dwc
 TextEncoder:dwc
+TextDecoderStream:dwc
+TextEncoderStream:dwc
 Headers:dwc
 Request:dwc
 Response:dwc
@@ -443,6 +445,11 @@ Selection:dwc
 ReadableStream:dwc
 ReadableStreamDefaultReader:dwc
 ReadableStreamDefaultController:dwc
+WritableStream:dwc
+WritableStreamDefaultWriter:dwc
+WritableStreamDefaultController:dwc
+TransformStream:dwc
+TransformStreamDefaultController:dwc
 ByteLengthQueuingStrategy:dwc
 CountQueuingStrategy:dwc
 SVGElement:dwc

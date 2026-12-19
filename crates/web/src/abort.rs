@@ -5,14 +5,15 @@
 //! [`TargetData`] of constructed event targets with a [`SignalState`]. The
 //! state keeps the abort reason, the dependent signals of `AbortSignal.any()`
 //! and what the signal aborts: the `fetch()` calls that were given the
-//! signal (by id, `fetch.rs`) and the event listeners that were added with
-//! it (the `signal` option of `addEventListener`).
+//! signal (by id, `fetch.rs`), the event listeners that were added with
+//! it (the `signal` option of `addEventListener`) and the pipes of streams
+//! (`pipeTo`, `streams/pipe.rs`).
 //!
 //! Deviations: the dependent signals of a source are a strong list (the
 //! standard keeps them weak), so a source with many `any()` signals keeps
 //! them alive; a source holds at most [`MAX_DEPENDENTS`], and a signal at
-//! most [`MAX_ABORT_LISTENERS`] listener registrations (further ones are
-//! not tracked, with a warning). `AbortSignal.timeout()` signals live until
+//! most [`MAX_ABORT_LISTENERS`] listener registrations and as many pipes
+//! (further ones are not tracked, with a warning). `AbortSignal.timeout()` signals live until
 //! their timer task runs; at most [`MAX_TIMEOUT_SIGNALS`] wait at a time.
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError, VmResult};
@@ -57,6 +58,9 @@ pub(crate) struct SignalState {
     fetches: Vec<u64>,
     /// The listeners that this signal removes.
     listeners: Vec<ListenerRef>,
+    /// The internal objects of the pipes whose abort algorithm this signal
+    /// runs (Streams `ReadableStreamPipeTo`).
+    pipes: Vec<Gc<Object>>,
 }
 
 impl SignalState {
@@ -68,12 +72,18 @@ impl SignalState {
             dependents: Vec::new(),
             fetches: Vec::new(),
             listeners: Vec::new(),
+            pipes: Vec::new(),
         }
     }
 
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
         tracer.value(self.reason);
-        for object in self.sources.iter().chain(&self.dependents) {
+        for object in self
+            .sources
+            .iter()
+            .chain(&self.dependents)
+            .chain(&self.pipes)
+        {
             tracer.object(*object);
         }
         for listener in &self.listeners {
@@ -83,7 +93,8 @@ impl SignalState {
     }
 
     pub(crate) fn heap_size(&self) -> usize {
-        64 + (self.sources.len() + self.dependents.len() + self.fetches.len()) * 8
+        64 + (self.sources.len() + self.dependents.len() + self.fetches.len() + self.pipes.len())
+            * 8
             + self
                 .listeners
                 .iter()
@@ -121,8 +132,9 @@ fn signal_state(rt: &mut Runtime, signal: Gc<Object>) -> VmResult<&mut SignalSta
         .ok_or_else(illegal)
 }
 
-/// A new, not aborted `AbortSignal`.
-fn new_signal(rt: &mut Runtime, realm: u32) -> VmResult<Gc<Object>> {
+/// A new, not aborted `AbortSignal` (also the signal of the abort
+/// controller of a writable stream's controller).
+pub(crate) fn new_signal(rt: &mut Runtime, realm: u32) -> VmResult<Gc<Object>> {
     let mut data = TargetData::default();
     data.signal = Some(Box::new(SignalState::new()));
     let data = rt.alloc_host_data(data)?;
@@ -274,16 +286,22 @@ pub(crate) fn signal_abort(
     Ok(())
 }
 
-/// The abort steps of one signal: the fetches and the listeners.
+/// The abort steps of one signal: the fetches, the listeners and the
+/// pipes, in the order in which they were added for each kind.
 fn run_abort_steps(rt: &mut Runtime, signal: Gc<Object>) -> VmResult<()> {
-    let (reason, fetches, listeners) = {
+    let (reason, fetches, listeners, pipes) = {
         let state = signal_state(rt, signal)?;
         (
             state.reason,
             std::mem::take(&mut state.fetches),
             std::mem::take(&mut state.listeners),
+            std::mem::take(&mut state.pipes),
         )
     };
+    // Out of the state, nothing else may hold the pipes.
+    for pipe in &pipes {
+        b::keep(rt, (*pipe).into());
+    }
     for id in fetches {
         crate::fetch::abort_fetch(rt, id, reason)?;
     }
@@ -296,7 +314,32 @@ fn run_abort_steps(rt: &mut Runtime, signal: Gc<Object>) -> VmResult<()> {
             listener.capture,
         )?;
     }
+    for pipe in pipes {
+        crate::streams::pipe_signal_aborted(rt, pipe)?;
+    }
     Ok(())
+}
+
+/// Adds the abort algorithm of a pipe (its internal object) to `signal`.
+pub(crate) fn add_pipe(rt: &mut Runtime, signal: Gc<Object>, pipe: Gc<Object>) -> VmResult<()> {
+    let state = signal_state(rt, signal)?;
+    if state.pipes.len() >= MAX_ABORT_LISTENERS {
+        log::warn!(
+            "an AbortSignal tracks at most {MAX_ABORT_LISTENERS} pipes; a further one does not stop when it aborts"
+        );
+        return Ok(());
+    }
+    state.pipes.push(pipe);
+    Ok(())
+}
+
+/// Removes the abort algorithm of a pipe that ended from `signal`.
+pub(crate) fn remove_pipe(rt: &mut Runtime, signal: Gc<Object>, pipe: Gc<Object>) {
+    if let Ok(state) = signal_state(rt, signal)
+        && let Some(position) = state.pipes.iter().rposition(|&p| p == pipe)
+    {
+        state.pipes.remove(position);
+    }
 }
 
 /// Fires the trusted event `abort` at `signal`.
