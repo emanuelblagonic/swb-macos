@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-19: M22 step 7.3, the exit test
+
+- `crates/automation/tests/m22_exit.rs` maps the 9 works items to the
+  tests, the probe files and cases with Chromium's answers, the tool
+  runs, the hostile cases and the departures with their backlog lines.
+  Items 1 to 8 are met; item 9 (the owner's try) is open.
+- The works list names three probe files for workers (36 cases); steps
+  3.1 to 3.6 made four more (40 cases). The exit test maps all seven.
+- The other targets equal the end of M21: with JavaScript off in every
+  value; with JavaScript on in 14 of 17 fixtures. The three others
+  (`ars-technica`, `senko-rts`, `super-on-and-off-road`) vary the same
+  way at both commits in 7 runs each.
+- The whole hostile set: 845 cases, 811 ok, the one known failure, and
+  33 media cases skipped. The 68 cases of M22 are ok.
+- The review found a guard that did not fail when a departure was added
+  to the table of virtual time; it counts the entries now.
+- Next: the maintenance of M22 (step 8), then the owner's try.
+
 ## 2026-12-19: M22 steps 7.1 and 7.2, the outline and the live pages
 
 - The outline now follows `border-radius`: a corner whose radii are

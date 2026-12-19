@@ -11724,8 +11724,25 @@ Steps:
         one run of M22 had an ad script's "NGAS load timeout"; Ars
         Technica fires no `load` within 60 s live with either binary).
    3. The exit test `crates/automation/tests/m22_exit.rs`, one module
-      per works item (`implementer`). Works item 8 has its cases from
-      steps 3 to 6 (29 worker, 23 stream, 5 body and 8 crypto cases).
+      per works item (`implementer`). Done (2026-12-19): items 1 to 8
+      met (2, 4, 5 and 6 with listed departures); item 9 (the owner's
+      try) open. Item 7, against 00fe611c (the end of M21): JavaScript
+      off, the 13 fixtures are equal in every value and
+      `fixtures/scores.json` is unchanged; JavaScript on, 14 of 17 are
+      equal, and `ars-technica`, `senko-rts` and
+      `super-on-and-off-road` vary the same way at both commits (7 runs
+      each). Item 8, the whole hostile set at 96fe4c66: 845 cases, 811
+      ok, the 1 known failure, 33 media cases skipped; the 68 cases of
+      M22 are ok (28 in `workers.py` and one in `osm_gaps.py`, 23
+      stream, 5 body, 8 crypto and 3 outline cases). Guards: every named
+      test and hostile case exists; every case of the 14 probe files of
+      M22 has its count, Chromium's answer where a test reads it, and a
+      test or a reason; the sizes of the tables of departures; the
+      hostile cases are exactly the named ones; the wpt ratchet (4,634)
+      and the JS-off rows of the scores. Two cases of
+      `fetch-bodies.json` (`null-body-statuses`,
+      `text-without-response`) have no test; `swbtools probe --with-swb`
+      compares them.
 8. The maintenance of M22, then the owner's try. It fixes the media test
    that fails since M19 step 4a (backlog, step 6) and runs `just
    check-media`.
