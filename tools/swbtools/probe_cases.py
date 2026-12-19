@@ -72,6 +72,13 @@ class Resource:
     options: Any = "none"
     """The answer to `OPTIONS`: `"none"`, `"deny"`, `"permissive"` or an
     object with `status`, `headers` and `max_age`."""
+    parts: tuple[tuple[int, str], ...] = ()
+    """More of the body after `text`, each part after its delay in ms (M22
+    step 6: a body that arrives in steps)."""
+    cut: bool = False
+    """The `Content-Length` promises more than the body has, and the server
+    closes the connection after the last part: a connection that breaks in
+    the body."""
 
 
 @dataclass(frozen=True)
@@ -523,7 +530,16 @@ def _parse_resources(value: Any, where: str) -> tuple[Resource, ...]:
             raise ProbeError(f"{where}: resource name {name!r} must be a plain file name")
         if not isinstance(item, dict) or not isinstance(item.get("text"), str):
             raise ProbeError(f"{where}: resource {name!r} needs a text string")
-        extra = set(item) - {"text", "delay_ms", "content_type", "status", "headers", "options"}
+        extra = set(item) - {
+            "text",
+            "delay_ms",
+            "content_type",
+            "status",
+            "headers",
+            "options",
+            "parts",
+            "cut",
+        }
         if extra:
             raise ProbeError(f"{where}: unknown key {sorted(extra)[0]!r} in resource {name!r}")
         delay = item.get("delay_ms", 0)
@@ -535,8 +551,34 @@ def _parse_resources(value: Any, where: str) -> tuple[Resource, ...]:
         status = _parse_status(item.get("status", 200), f"{where}: status of {name!r}")
         headers = _parse_headers(item.get("headers", {}), f"{where}: headers of {name!r}")
         options = _parse_options(item.get("options", "none"), f"{where}: options of {name!r}")
-        resources.append(Resource(name, item["text"], delay, kind, status, headers, options))
+        parts = _parse_parts(item.get("parts", []), f"{where}: parts of {name!r}")
+        cut = item.get("cut", False)
+        if not isinstance(cut, bool):
+            raise ProbeError(f"{where}: cut of {name!r} must be true or false")
+        resources.append(
+            Resource(name, item["text"], delay, kind, status, headers, options, parts, cut)
+        )
     return tuple(resources)
+
+
+def _parse_parts(value: Any, where: str) -> tuple[tuple[int, str], ...]:
+    """The later parts of a body: a list of `[delay_ms, text]`."""
+    if not isinstance(value, list):
+        raise ProbeError(f"{where} must be a list of [delay_ms, text]")
+    parts = []
+    for item in value:
+        ok = (
+            isinstance(item, list)
+            and len(item) == 2
+            and isinstance(item[0], int)
+            and not isinstance(item[0], bool)
+            and 0 <= item[0] <= 10_000
+            and isinstance(item[1], str)
+        )
+        if not ok:
+            raise ProbeError(f"{where}: each part must be [delay_ms 0 to 10000, text]")
+        parts.append((item[0], item[1]))
+    return tuple(parts)
 
 
 def _parse_status(value: Any, where: str) -> int:

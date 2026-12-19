@@ -1020,6 +1020,16 @@ pub trait EngineHost: Any {
         let _ = id;
     }
 
+    /// The wake-up of the loop that runs this runtime, for the bodies of
+    /// `fetch()` that arrive in parts (M22 step 6, ADR 0058 section 5): the
+    /// engine then calls [`crate::ScriptRuntime::poll_bodies`] when
+    /// [`swb_net::BodyWake::take`] says so. `None` (the default, and in
+    /// virtual time) delivers each response when its body has ended, in
+    /// parts of 64 KiB, one task each.
+    fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
+        None
+    }
+
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
     /// its answer, for at most `timeout` milliseconds of page time: a
     /// synchronous `XMLHttpRequest` in a worker. It blocks the thread, so only

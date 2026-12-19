@@ -407,3 +407,72 @@ the head. A connection that breaks in the body then rejects `text()`, not
   read as no bytes; it is now a failed read (`TypeError: Failed to
   fetch`), as in Chromium 148. The review found no way to read the bytes
   of an opaque response: its `body` is null.
+
+## Implementation notes (M22 step 6)
+
+- `Incoming` and `BodyWake` are in `swb_net` (`incoming.rs`).
+  `Request::incoming` asks the loader for a body in parts. The owners of
+  section 5 are readers with their own positions: the `Response`
+  (`Content::Network`), a clone (a second reader; the body then stays in
+  collect mode), the stream's source (`Source::Network`) and a read of the
+  whole body. A part goes when every reader has passed it. The last reader
+  that goes cancels the body. The runtime's table of bodies holds only the
+  reads and the pulls that wait.
+- The document's queue gives its place back at the head. The pool worker
+  reads the body in collect mode and keeps its place; in stream mode it
+  leaves the pool at the page's first read of `body` (`JobState::Streaming`,
+  at most 32 per loader: a page and its workers; see "From the review"). A cancel detaches a worker in a
+  blocking read, as `Loader::cancel` does. The body of an opaque or
+  opaque-redirect response is not read.
+- `text()` and the others on a body without a stream wait for the end with
+  the bytes in the budget, so an endless body fails at 256 MiB, not at the
+  heap limit. The old 64 MiB limit of a whole body does not apply.
+- gzip, deflate and br are decoded as the body arrives. Each decoder is
+  made at the first read, from the first two bytes: an empty body is a
+  clean end (as in Chromium, probe case `empty-coded-body`), and
+  `deflate` tells zlib from raw data without holding the head.
+- Measured (`tools/probes/fetch-bodies.json`, 6 cases): a broken body
+  errors the stream with `TypeError: network error`, and a read of the
+  whole body rejects with `TypeError: Failed to fetch`. An abort errors the
+  stream with `AbortError: BodyStreamBuffer was aborted` (also a stream
+  made after the abort) and rejects a read with `AbortError: The user
+  aborted a request.`; the signal's reason changes nothing.
+- Departure from section 4: the null body statuses 204, 205 and 304 give
+  an empty body with a stream, not `null`, as in Chromium 148 (as for
+  `HEAD`).
+- Virtual time: the first 64 KiB come with the head, and each later 64 KiB
+  in a task of its own. A task for the first part too made a test of held
+  completions (200 chained `fetch()` and `text()` calls) slower than
+  Chromium's frame. A response whose connection breaks in the body fails
+  `fetch()` there, because the loader reads the body whole.
+- A full budget: a request that does not fit collects garbage (at most
+  once per second of page time) and tries again; a part that does not fit
+  asks the loop for a collection through `BodyWake` (at most once per
+  second) and waits at most 2 s.
+- The implementer's tests under load found two lost wake-ups: news that
+  came before the body joined the runtime's table, and a thread that was
+  woken but had not yet run, which the page took for a body that does not
+  arrive. Both are fixed, with tests.
+- From the review:
+  - Stream mode left the pool only when 1 MiB was buffered, so 8 streams
+    that send a little and stall stopped every other `fetch()` of the
+    page. Now the page's first read of `body` runs a stream hook of the
+    `Incoming` (outside its lock), and the worker leaves the pool at once,
+    also in a blocking read. A cancelled streaming body gives back its
+    place among the 32 (`CancelledStream`, at most 32 such threads).
+  - An `AbortSignal` held every response that it ever registered, so one
+    long-lived controller kept all of them. The signal now holds weak
+    links (an untraced heap handle, which the generation of its slot
+    makes stale after a collection, and a `Weak<Incoming>`), and prunes
+    those of cancelled or dropped bodies when the list has doubled. An
+    abort still errors the bodies and streams that the page holds.
+  - An empty body with `Content-Encoding` failed; the body read had no
+    panic guard; each `fetch()` copied its request for a rare retry. All
+    fixed, with tests.
+- From the second review (of the fixes): at the cap of 65,536 links,
+  each further registration looked through the whole list. The look now
+  comes after as many registrations as the last look kept
+  (`abort::PruneSchedule`), so each call costs O(1) amortized also at the
+  cap. The review confirmed that the weak links are safe: a heap handle
+  carries the generation of its slot, every access compares it, and the
+  realm index stays valid.

@@ -4,6 +4,46 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-19: M22 step 6, `fetch()` bodies from the network in parts
+
+- The loader delivers a `fetch()` response at its head and writes the
+  body into an `Incoming` (`swb_net`): a buffer with readers that have
+  their own positions (a clone is a second reader), the document's
+  budget, a mode (collect or stream) and a cancel hook. The runtime reads
+  it through `Source::Network` (chunks of what is there, at most 2 MiB)
+  or through a read that waits for the end (`text()` and the others).
+- Stream mode starts at the first read of `body`: the thread waits when
+  1 MiB is buffered, and first leaves the pool of 8 (at most 32 such
+  threads per page). One wake-up per runtime (`BodyWake`: a WAKE
+  completion of the page's loader, a mail of a worker) and one task per
+  body with news. Aborts, `cancel()` and the collection of the last
+  reader stop the download; a full budget asks for a collection.
+- In virtual time the body comes whole and shows 64 KiB per task.
+  Chromium's messages are measured with a new probe file, whose server
+  sends in steps and breaks connections. Tests under load in 8 copies
+  found two lost wake-ups, now fixed.
+- 1,000 small `fetch()` calls take 15 % less time; the first byte of a
+  32 MiB body comes after 0.5 ms instead of 25 ms.
+- The review found that 8 streams which send a little and stall stopped
+  every other `fetch()` of the page, and that one reused `AbortSignal`
+  kept every response alive. Streams now leave the pool at the first
+  read of `body`, and the signal holds its responses weakly. An empty
+  gzip or br body no longer fails (a new probe case shows that Chromium
+  gives ""). All fixed, with tests that fail without the fixes.
+- The full check in main failed one test of real time: the challenge
+  page of git.kernel.org writes its hash speed only after 1 s of hashing,
+  and since step 4 an idle machine solves the fixture's challenge in
+  323 ms. The test passed only on a busy machine (also at 070fd904). It
+  now waits for the progress bar or for the page of the solution
+  (`workers::threads::the_workers_of_the_challenge_page_post_their_progress`).
+- A media test fails since M19 step 4a, which made script work move the
+  virtual clock: the 8 MB copy of an `appendBuffer` call takes 0.3 ms of
+  page time, and the test wants 0. The media checks had not run since,
+  because no commit changed the media crates. In the backlog, to fix in
+  the maintenance of M22.
+- Next: step 7, the GUI and the live pages, the exit test and the hostile
+  cases.
+
 ## 2026-12-19: M22 step 5.3, bodies as streams
 
 - `Request.body` and `Response.body` are `ReadableStream`s over the bytes

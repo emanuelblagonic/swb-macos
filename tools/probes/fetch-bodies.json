@@ -1,0 +1,196 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "network-steps",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "steps.txt": {
+     "text": "a",
+     "parts": [
+      [
+       300,
+       "b"
+      ],
+      [
+       300,
+       "c"
+      ]
+     ]
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const log = []; const r = await fetch('steps.txt'); log.push('head ' + r.status + ' ' + r.bodyUsed + ' ' + (r.body instanceof ReadableStream)); await readAll(r.body.getReader(), log); log.push(r.bodyUsed); return log; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const log = []; const p = fetch('steps.txt').then((r) => r.text()); return await p; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const log = []; const r = await fetch('steps.txt'); const c = r.clone(); const t = c.text(); await readAll(r.body.getReader(), log); log.push(await t); return log; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const log = []; const r = await fetch('steps.txt'); const reader = r.body.getReader(); const first = await reader.read(); log.push(dec(first.value)); const c = await tryit(() => r.clone()); log.push(typeof c === 'string' ? c : 'clone'); await reader.cancel('stop'); log.push(await tryit(() => reader.closed)); return log; })()"
+    }
+   ]
+  },
+  {
+   "name": "broken-body",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "cut.txt": {
+     "text": "abc",
+     "parts": [
+      [
+       200,
+       "def"
+      ]
+     ],
+     "cut": true
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const log = []; const r = await fetch('cut.txt'); log.push('head ' + r.status + ' ' + r.headers.get('content-length')); const reader = r.body.getReader(); await readAll(reader, log); log.push(await tryit(() => reader.closed)); return log; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const r = await fetch('cut.txt'); return [await tryit(() => r.text()), r.bodyUsed]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const r = await fetch('cut.txt'); return [await tryit(async () => (await r.arrayBuffer()).byteLength), await tryit(async () => (await r.blob()).size)]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const r = await fetch('cut.txt'); const c = r.clone(); return [await tryit(() => r.text()), await tryit(() => c.text())]; })()"
+    }
+   ]
+  },
+  {
+   "name": "abort-states",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "slow.txt": {
+     "text": "x",
+     "parts": [
+      [
+       400,
+       "y"
+      ]
+     ]
+    },
+    "late.txt": {
+     "text": "z",
+     "delay_ms": 400
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const p = fetch('late.txt', {signal: c.signal}); await wait(50); c.abort(); return await tryit(() => p); })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); c.abort(); const s = r.body; return [r.bodyUsed, s.locked, await tryit(async () => { const x = await s.getReader().read(); return String(x.done); })]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); c.abort('why'); return [await tryit(() => r.text()), r.bodyUsed]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const log = []; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); const reader = r.body.getReader(); const first = await reader.read(); log.push(dec(first.value)); c.abort(new Error('mine')); log.push(await tryit(async () => { const x = await reader.read(); return String(x.done); })); log.push(await tryit(() => reader.closed)); return log; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); const t = r.text(); await wait(50); c.abort(); return [await tryit(() => t)]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); await wait(800); c.abort(); return [await tryit(() => r.text())]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); await wait(800); const s = r.body; c.abort(); return [await tryit(async () => { const x = await s.getReader().read(); return String(x.done) + ' ' + (x.value ? dec(x.value) : ''); })]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); const k = r.clone(); c.abort(); return [await tryit(() => r.text()), await tryit(() => k.text())]; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const c = new AbortController(); const r = await fetch('slow.txt', {signal: c.signal}); const t = await r.text(); c.abort(); return [t, r.bodyUsed, await tryit(() => r.clone().text())]; })()"
+    }
+   ]
+  },
+  {
+   "name": "null-body-statuses",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "s204.txt": {
+     "text": "",
+     "status": 204
+    },
+    "s205.txt": {
+     "text": "",
+     "status": 205
+    },
+    "s304.txt": {
+     "text": "",
+     "status": 304
+    },
+    "ok.txt": {
+     "text": "body"
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const out = []; for (const u of ['s204.txt', 's205.txt', 's304.txt']) { const r = await tryit(() => fetch(u)); if (typeof r === 'string') { out.push(u + ' ' + r); continue; } out.push([u, r.status, r.body === null, r.bodyUsed, await tryit(() => r.text()), r.bodyUsed, await tryit(async () => (await r.clone().arrayBuffer()).byteLength)].join(' ')); } return out; })()"
+    },
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const r = await fetch('ok.txt', {method: 'HEAD'}); return [r.status, r.body === null, r.body instanceof ReadableStream, await tryit(() => r.text()), r.bodyUsed]; })()"
+    }
+   ]
+  },
+  {
+   "name": "text-without-response",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "steps.txt": {
+     "text": "a",
+     "parts": [
+      [
+       300,
+       "b"
+      ],
+      [
+       300,
+       "c"
+      ]
+     ]
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const ps = []; for (let i = 0; i < 20; i++) ps.push(fetch('steps.txt').then((r) => r.text())); const all = await Promise.all(ps); return [all.length, new Set(all).size, all[0]]; })()"
+    }
+   ]
+  },
+  {
+   "name": "empty-coded-body",
+   "html": "<!DOCTYPE html><p>x</p>",
+   "resources": {
+    "empty-gzip.txt": {
+     "text": "",
+     "headers": {
+      "Content-Encoding": "gzip"
+     }
+    },
+    "empty-br.txt": {
+     "text": "",
+     "headers": {
+      "Content-Encoding": "br"
+     }
+    }
+   },
+   "measure": [
+    {
+     "js": "(async () => { const err = (e) => e && e.name ? e.name + ': ' + e.message : String(e); const tryit = async (f) => { try { const v = await f(); return v === undefined ? 'undefined' : v; } catch (e) { return err(e); } }; const dec = (v) => new TextDecoder().decode(v); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const readAll = async (reader, log) => { for (;;) { let x; try { x = await reader.read(); } catch (e) { log.push('error ' + err(e)); return; } if (x.done) { log.push('done'); return; } log.push(dec(x.value)); } }; const out = []; for (const u of ['empty-gzip.txt', 'empty-br.txt']) { const r = await fetch(u); out.push([u, r.status, r.headers.get('content-encoding'), r.headers.get('content-length'), JSON.stringify(await tryit(() => r.text())), r.bodyUsed].join(' ')); const s = await fetch(u); const log = []; await readAll(s.body.getReader(), log); out.push(u + ' stream ' + log.join(' ')); out.push(u + ' arrayBuffer ' + await tryit(async () => (await (await fetch(u)).arrayBuffer()).byteLength)); } return out; })()"
+    }
+   ]
+  }
+ ]
+}

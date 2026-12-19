@@ -2,8 +2,9 @@
 //! section 12; Fetch Standard, <https://fetch.spec.whatwg.org/>).
 //!
 //! - `headers`: the header list with its guards, sorted iteration.
-//! - `body`: the state of a body (bytes or a stream), `extract` and the Body
-//!   mixin methods; `consume`: the read of a whole body.
+//! - `body`: the state of a body (bytes, a stream or a body from the
+//!   network), `extract` and the Body mixin methods; `consume`: the read of
+//!   a whole body; `network`: the bodies that arrive in parts.
 //! - `request`, `response`: the two classes and their constructors.
 //! - this module: `fetch()` ([`fetch_impl`]), the table of calls in
 //!   flight, the completion that the engine hands back
@@ -23,12 +24,16 @@
 //! request's signal rejects the promise with the signal's reason and tells
 //! the engine to drop the request ([`crate::EngineHost::cancel_api_fetch`]).
 //!
+//! In real time the request carries a [`swb_net::Incoming`] (M22 step 6,
+//! ADR 0058 section 5): the engine delivers the response at its head, and
+//! the body arrives in parts (`network.rs`). After the head an abort errors
+//! the body's stream with an `AbortError`, rejects a read that waits and
+//! stops the download ([`abort_body`]). In virtual time the response
+//! arrives with its whole body, which the runtime shows in parts of 64 KiB,
+//! one task each.
+//!
 //! # Deviations
 //!
-//! - The response is complete when the promise resolves (the engine reads
-//!   whole bodies), so an abort after the response does not interrupt the
-//!   body read, and `body` is a stream over bytes that are all there
-//!   (ADR 0058 section 4; the network part is step 6).
 //! - A `ReadableStream` as the body of a `Request` or of `fetch()` is a
 //!   `TypeError` (no request streams, ADR 0058 section 1).
 //! - Only `http:`, `https:`, `data:` and `blob:` URLs are fetched.
@@ -36,10 +41,12 @@
 pub(crate) mod body;
 pub(crate) mod consume;
 pub(crate) mod headers;
+pub(crate) mod network;
 pub(crate) mod request;
 pub(crate) mod response;
 
 use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 
 pub(crate) use body::utf8_text;
 
@@ -60,6 +67,22 @@ struct Pending {
     url: String,
     /// True for a `HEAD` request (its response has no body).
     head: bool,
+    /// The body, if the engine delivers the response at its head.
+    incoming: PendingBody,
+}
+
+/// The body of a call in flight. A call that ends without its response (the
+/// runtime goes, the call is aborted) cancels it, so that the thread drops
+/// what it read.
+#[derive(Debug)]
+struct PendingBody(Option<Arc<swb_net::Incoming>>);
+
+impl Drop for PendingBody {
+    fn drop(&mut self) {
+        if let Some(incoming) = self.0.take() {
+            incoming.cancel();
+        }
+    }
 }
 
 /// The `fetch()` calls in flight, by the id that the engine knows.
@@ -164,7 +187,7 @@ fn fetch_impl(cx: &mut Cx<'_>, input: Value, init: RequestInit) -> b::Result<Gc<
         let reason = crate::abort::reason_of(cx.rt, request.signal)?;
         return rejected(cx.rt, realm, reason);
     }
-    let Some(net_request) = request::to_net_request(cx.rt, &request)? else {
+    let Some(mut net_request) = request::to_net_request(cx.rt, &request)? else {
         let error = network_error(cx.rt)?;
         return rejected(cx.rt, realm, error);
     };
@@ -182,8 +205,31 @@ fn fetch_impl(cx: &mut Cx<'_>, input: Value, init: RequestInit) -> b::Result<Gc<
         return rejected(cx.rt, realm, error);
     }
     let head = net_request.method == swb_net::Method::Head;
+    let incoming = if scheme == "blob" {
+        None
+    } else {
+        network::new_incoming(cx.rt)?
+    };
+    net_request.incoming.clone_from(&incoming);
     let promise = cx.rt.new_pending_promise(realm)?;
-    let Some(id) = start_request(cx.rt, net_request)? else {
+    let mut started = start_request(cx.rt, net_request)?;
+    if started.is_none() && scheme != "blob" && network::collection_due(cx.rt)? {
+        // The budget may be full of the bodies of responses that no script
+        // reaches (ADR 0058 section 5): one collection, then once more. What
+        // this call holds stays.
+        for object in [promise, request.signal, request.headers] {
+            b::keep(cx.rt, object.into());
+        }
+        cx.rt.collect();
+        // The refused request is gone: the same one again from the request's
+        // data (a copy of the request for every call would copy its upload
+        // body for a rare retry).
+        if let Some(mut again) = request::to_net_request(cx.rt, &request)? {
+            again.incoming.clone_from(&incoming);
+            started = start_request(cx.rt, again)?;
+        }
+    }
+    let Some(id) = started else {
         // The engine warned, once for a queue that stays full.
         log::debug!("fetch({}) was refused", request.url);
         let error = network_error(cx.rt)?;
@@ -198,18 +244,21 @@ fn fetch_impl(cx: &mut Cx<'_>, input: Value, init: RequestInit) -> b::Result<Gc<
             signal: request.signal,
             url: request.url,
             head,
+            incoming: PendingBody(incoming),
         },
     );
     Ok(promise)
 }
 
 /// The result of a fetch of the engine: the final response with its kind,
-/// or the error.
+/// or the error. `reservation` holds the bytes of a whole body in the
+/// document's budget; a `fetch()` keeps it until the page has read them.
 pub(crate) fn complete(
     rt: &mut Runtime,
     id: u64,
     result: Result<swb_net::Response, swb_net::NetError>,
     kind: swb_net::ResponseKind,
+    reservation: Option<Arc<swb_net::Reservation>>,
 ) -> VmResult<()> {
     if let Some(size) = state_mut(rt)?.doc.fetches.beacons.remove(&id) {
         // A beacon has no handler; the quota returns.
@@ -232,28 +281,68 @@ pub(crate) fn complete(
     rt.heap_mut().record(pending.promise);
     rt.heap_mut().record(pending.signal);
     crate::abort::unregister_fetch(rt, pending.signal, id);
-    complete_fetch(rt, &pending, result, kind)
+    let mut pending = pending;
+    let incoming = pending.incoming.0.take();
+    complete_fetch(rt, &pending, incoming, result, kind, reservation)
+}
+
+/// The body of the response of `pending`: the parts that the network
+/// writes, or a whole body shown in parts. `None` for a body that the page
+/// cannot have (an opaque response, a null body status): its download stops.
+fn body_of(
+    rt: &mut Runtime,
+    pending: &Pending,
+    incoming: Option<Arc<swb_net::Incoming>>,
+    response: &mut swb_net::Response,
+    kind: swb_net::ResponseKind,
+    reservation: Option<Arc<swb_net::Reservation>>,
+) -> VmResult<Option<body::BodyState>> {
+    if !response::has_body(kind) {
+        if let Some(incoming) = &incoming {
+            incoming.cancel();
+        }
+        return Ok(None);
+    }
+    // A null body status and the response to `HEAD` have an empty body with
+    // a stream (Chromium 148; the standard says null: case
+    // `null-body-statuses` of `tools/probes/fetch-bodies.json`).
+    let empty = pending.head || response::is_null_body_status(response.status);
+    let reader = match incoming {
+        Some(incoming) if !empty => network::open(rt, incoming)?,
+        incoming => {
+            if let Some(incoming) = &incoming {
+                incoming.cancel();
+            }
+            let bytes = std::mem::take(&mut response.body);
+            let bytes = if empty { Vec::new() } else { bytes };
+            network::open_staged(rt, bytes, reservation)?
+        }
+    };
+    Ok(Some(body::BodyState::of_network(reader)))
 }
 
 fn complete_fetch(
     rt: &mut Runtime,
     pending: &Pending,
+    incoming: Option<Arc<swb_net::Incoming>>,
     result: Result<swb_net::Response, swb_net::NetError>,
     kind: swb_net::ResponseKind,
+    reservation: Option<Arc<swb_net::Reservation>>,
 ) -> VmResult<()> {
     match result {
-        Ok(response) => {
-            let object = response::from_net(
-                rt,
-                0,
-                response,
-                kind,
-                &pending.url,
-                pending.head,
-                pending.signal,
-            );
+        Ok(mut response) => {
+            let body = body_of(rt, pending, incoming, &mut response, kind, reservation)?;
+            let has_body = body.is_some();
+            let object =
+                response::from_net(rt, 0, &response, kind, &pending.url, body, pending.signal);
             match object {
-                Ok(object) => rt.resolve_pending_promise(pending.promise, object.into()),
+                Ok(object) => {
+                    if has_body {
+                        // An abort after the head errors the body.
+                        crate::abort::register_body(rt, pending.signal, object)?;
+                    }
+                    rt.resolve_pending_promise(pending.promise, object.into())
+                }
                 Err(error) => {
                     // The response does not fit in the heap: the promise
                     // rejects (a pending promise would never settle).
@@ -421,10 +510,8 @@ pub(crate) fn local_completed(rt: &mut Runtime, id: u64) -> VmResult<()> {
                 reservation,
                 ..
             } = *completion;
-            let done = complete(rt, id, result, kind);
-            // The body is in the script heap now, or was dropped.
-            drop(reservation);
-            return done;
+            // A body of a `fetch()` keeps the reservation until it is read.
+            return complete(rt, id, result, kind, reservation);
         }
         Local::Blob { url, bytes, kind } => {
             state.doc.fetches.local_blobs = state.doc.fetches.local_blobs.saturating_sub(1);
@@ -435,7 +522,97 @@ pub(crate) fn local_completed(rt: &mut Runtime, id: u64) -> VmResult<()> {
             Ok(response)
         }
     };
-    complete(rt, id, result, swb_net::ResponseKind::Basic)
+    complete(rt, id, result, swb_net::ResponseKind::Basic, None)
+}
+
+/// A body from the network that a signal aborts after its response came
+/// (M22 step 6): a weak hold on the response and on its body, so that a
+/// signal that many `fetch()` calls share keeps none of their responses
+/// alive. The handle of the response is not traced; once the collector
+/// frees the response, the generation of the handle makes it stale.
+#[derive(Debug)]
+pub(crate) struct BodyLink {
+    response: Gc<Object>,
+    realm: u32,
+    incoming: Weak<swb_net::Incoming>,
+    /// The key of the body in the table of the runtime (`network.rs`).
+    tag: u64,
+}
+
+impl BodyLink {
+    /// The link of the body of `response`; `None` for a body that does not
+    /// come from the network.
+    pub(crate) fn new(rt: &mut Runtime, response: Gc<Object>) -> Option<BodyLink> {
+        let realm = rt
+            .host_object_realm(response.into())
+            .unwrap_or_else(|| rt.running_realm());
+        let (_, network) = response::body_parts(rt, response)?;
+        let (incoming, tag) = network?;
+        Some(BodyLink {
+            response,
+            realm,
+            incoming: Arc::downgrade(&incoming),
+            tag,
+        })
+    }
+
+    /// True while an abort can change the body: it was not cancelled (a
+    /// read to the end, `cancel()`, an abort and the collection of its last
+    /// reader cancel it). A body that the page holds and has not read is
+    /// live, also when all of it arrived, and so is one whose stream the
+    /// page holds without the response.
+    pub(crate) fn is_live(&self) -> bool {
+        self.incoming
+            .upgrade()
+            .is_some_and(|incoming| !incoming.is_cancelled())
+    }
+}
+
+/// The signal of a `fetch()` aborted after its response came (Fetch "abort
+/// fetch", <https://fetch.spec.whatwg.org/#abort-fetch>, the steps for the
+/// response's body): the download stops, the body's stream errors with an
+/// `AbortError`, and a read that waits for the body rejects with one
+/// (measured in M8: an `AbortError`, whatever the reason). A read that
+/// starts later finds the signal aborted (`body.rs`).
+pub(crate) fn abort_body(rt: &mut Runtime, link: &BodyLink) -> VmResult<()> {
+    let realm = link.realm;
+    if let Some(incoming) = link.incoming.upgrade() {
+        incoming.cancel();
+    }
+    // Measured: the stream errors with "BodyStreamBuffer was aborted", a
+    // read that waits rejects with "The user aborted a request."
+    // (`tools/probes/fetch-bodies.json`, case `abort-states`). A stream
+    // whose response is gone errors at its next read (its body is
+    // cancelled), or now if a read waits.
+    let stream = if rt.heap().is_live_object(link.response) {
+        // The errors below allocate, and a collection must not free the
+        // response and its stream meanwhile.
+        b::keep(rt, link.response.into());
+        response::body_parts(rt, link.response).and_then(|(stream, _)| stream)
+    } else {
+        None
+    };
+    if let Some(stream) = stream
+        && crate::streams::readable_stream::data(rt, stream)?.state
+            == crate::streams::readable_stream::StreamState::Readable
+    {
+        let error = body::stream_abort_error(rt, realm).map_err(Exception::into_vm_error)?;
+        crate::streams::readable_stream::error(rt, stream, error)?;
+    }
+    for waiter in network::take_waiters(rt, link.tag)? {
+        match waiter {
+            network::Waiter::Read(read) => {
+                let error = body::abort_error(rt, realm).map_err(Exception::into_vm_error)?;
+                consume::abort(rt, read, error)?;
+            }
+            network::Waiter::Pull(controller) => {
+                let error =
+                    body::stream_abort_error(rt, realm).map_err(Exception::into_vm_error)?;
+                crate::streams::default_controller::error(rt, controller, error)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The signal of the call `id` aborted: rejects its promise with `reason`
@@ -444,6 +621,7 @@ pub(crate) fn abort_fetch(rt: &mut Runtime, id: u64, reason: Value) -> VmResult<
     let Some(pending) = state_mut(rt)?.doc.fetches.pending.remove(&id) else {
         return Ok(());
     };
+    // The drop of `pending` cancels its body.
     if let Ok(host) = engine_mut(rt) {
         host.cancel_api_fetch(id);
     }

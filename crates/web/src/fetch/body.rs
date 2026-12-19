@@ -8,9 +8,11 @@
 //! page's stream (`new Response(stream)`), or nothing after a read that
 //! took the bytes. The stream is made by the first read of `body`
 //! ([`stream_of`]) and kept; until then no stream object exists, so a page
-//! that calls only `text()` or `json()` pays for none. The network part
-//! (step 6) adds a content `Network` here: the body of a response that is
-//! still arriving.
+//! that calls only `text()` or `json()` pays for none. A response of
+//! `fetch()` has the content `Network` (M22 step 6): a reader of a body that
+//! arrives in parts (`network.rs`). Its stream reads the parts as they come
+//! (`Source::Network`); `clone()` adds a reader at the same position;
+//! `text()` and the others without a stream wait for the end.
 //!
 //! `bodyUsed` is "the stream is disturbed", or without a stream "the bytes
 //! were taken". A method of the mixin on a body with a stream reads it
@@ -35,8 +37,10 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmResult};
+use swb_net::Incoming;
 
 use super::consume;
+use super::network::NetBody;
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::streams::readable_stream as rs;
@@ -52,6 +56,9 @@ pub(crate) enum Content {
     Stream,
     /// A read took the bytes and no stream existed.
     Used,
+    /// The body of a `fetch()` response, which arrives in parts: a reader of
+    /// it (M22 step 6).
+    Network(NetBody),
 }
 
 /// A body that is not null.
@@ -64,20 +71,20 @@ pub(crate) struct BodyState {
     /// of the tee, which takes one more task than a body that was not cloned
     /// (probe case `order-late`).
     pub(crate) teed: bool,
+    /// The body from the network that this body reads, also after its reader
+    /// moved into the stream or a read (not a reader itself): an abort
+    /// cancels it, a clone keeps it in collect mode.
+    pub(crate) network: Option<(Arc<Incoming>, u64)>,
 }
 
 impl BodyState {
-    /// A body of `bytes` that one chunk delivers.
-    pub(crate) fn new(bytes: Vec<u8>) -> BodyState {
-        BodyState::of_bytes(Arc::new(bytes), false)
-    }
-
     /// A body of shared bytes.
     pub(crate) fn of_bytes(data: Arc<Vec<u8>>, chunked: bool) -> BodyState {
         BodyState {
             content: Content::Bytes { data, chunked },
             stream: None,
             teed: false,
+            network: None,
         }
     }
 
@@ -86,6 +93,17 @@ impl BodyState {
         BodyState {
             content: Content::Stream,
             stream: Some(stream),
+            teed: false,
+            network: None,
+        }
+    }
+
+    /// The body of a `fetch()` response that `body` reads.
+    pub(crate) fn of_network(body: NetBody) -> BodyState {
+        BodyState {
+            network: Some((Arc::clone(body.incoming()), body.tag())),
+            content: Content::Network(body),
+            stream: None,
             teed: false,
         }
     }
@@ -109,6 +127,8 @@ impl BodyState {
     pub(crate) fn heap_size(body: Option<&BodyState>) -> usize {
         body.map_or(0, |b| match &b.content {
             Content::Bytes { data, .. } => data.capacity(),
+            // The parts count in the document's budget.
+            Content::Network(_) => super::network::BODY_COST,
             _ => 0,
         })
     }
@@ -239,13 +259,27 @@ pub(crate) fn utf8_text(bytes: &[u8]) -> String {
 
 /// The error of an aborted `fetch()` that a body read finds (measured:
 /// `AbortError` "The user aborted a request.").
-fn abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
+pub(crate) fn abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
     Ok(b::dom_exception::create(
         rt,
         realm,
         g::DOM_EXCEPTION,
         "AbortError",
         "The user aborted a request.",
+    )?
+    .into())
+}
+
+/// The error of the stream of a body whose `fetch()` was aborted (measured
+/// in Chromium 148, `tools/probes/fetch-bodies.json`: an `AbortError` with
+/// the message `BodyStreamBuffer was aborted`, whatever the reason).
+pub(crate) fn stream_abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
+    Ok(b::dom_exception::create(
+        rt,
+        realm,
+        g::DOM_EXCEPTION,
+        "AbortError",
+        "BodyStreamBuffer was aborted",
     )?
     .into())
 }
@@ -271,12 +305,23 @@ pub(crate) fn stream_of<T: HasBody>(
     if let Some(stream) = body.stream {
         return Ok(Some(stream));
     }
+    let network = matches!(body.content, Content::Network(_));
     let content = match &body.content {
         Content::Bytes { data, chunked } => Some((Arc::clone(data), *chunked)),
         _ => None,
     };
     let realm = realm_of(rt, this);
-    let stream = if let Some((data, chunked)) = content {
+    let stream = if network {
+        // The reader moves into the stream's source.
+        let taken = data_of::<T>(rt, this)?
+            .body_mut()
+            .as_mut()
+            .map(|body| std::mem::replace(&mut body.content, Content::Stream));
+        let Some(Content::Network(reader)) = taken else {
+            return Ok(None);
+        };
+        body_source::network_stream(rt, realm, reader)?
+    } else if let Some((data, chunked)) = content {
         body_source::vector_stream(rt, realm, data, chunked)?
     } else {
         let stream = body_source::vector_stream(rt, realm, Arc::new(Vec::new()), false)?;
@@ -290,7 +335,7 @@ pub(crate) fn stream_of<T: HasBody>(
     if let Some(signal) = signal
         && crate::abort::is_aborted(rt, signal)?
     {
-        let error = abort_error(rt, realm)?;
+        let error = stream_abort_error(rt, realm)?;
         rs::error(rt, stream, error)?;
     }
     Ok(Some(stream))
@@ -362,7 +407,14 @@ pub(crate) fn clone_body<T: HasBody>(
         },
         Content::Stream => Content::Stream,
         Content::Used => Content::Used,
+        // A second reader at the same position.
+        Content::Network(reader) => Content::Network(reader.fork()),
     };
+    let network = body.network.clone();
+    if let Some((incoming, _)) = &network {
+        // A body with two readers never waits for one of them.
+        incoming.pin_collect();
+    }
     // Chromium reads both bodies through the streams of a tee, whether or
     // not one existed.
     body.teed = true;
@@ -371,6 +423,7 @@ pub(crate) fn clone_body<T: HasBody>(
             content,
             stream: None,
             teed: true,
+            network,
         }));
     };
     let [first, second] = crate::streams::tee_for_clone(rt, stream)?;
@@ -381,6 +434,7 @@ pub(crate) fn clone_body<T: HasBody>(
         content,
         stream: Some(second),
         teed: true,
+        network,
     }))
 }
 
@@ -419,6 +473,7 @@ pub(crate) fn take_body<T: HasBody>(
         content,
         stream: None,
         teed: false,
+        network: None,
     }))
 }
 
@@ -430,6 +485,8 @@ enum Plan {
     /// read took.
     Pristine(Gc<Object>, Arc<Vec<u8>>, bool),
     Bytes(Arc<Vec<u8>>, bool),
+    /// A body from the network without a stream: its reader.
+    Network(NetBody),
     Used,
 }
 /// A read of the body of `this` (Fetch "consume body"): the promise that
@@ -471,6 +528,7 @@ pub(crate) fn read<T: HasBody>(
                 (Some(stream), _) => Plan::Stream(stream),
                 (None, _) => match std::mem::replace(&mut body.content, Content::Used) {
                     Content::Bytes { data, .. } => Plan::Bytes(data, slow),
+                    Content::Network(reader) => Plan::Network(reader),
                     _ => Plan::Used,
                 },
             }
@@ -500,6 +558,9 @@ pub(crate) fn read<T: HasBody>(
         Plan::Stream(stream) => read_stream(cx, realm, headers, what, stream),
         Plan::Bytes(data, slow) => Ok(consume::start_bytes(
             cx.rt, realm, headers, what, data, slow, context,
+        )?),
+        Plan::Network(reader) => Ok(consume::start_network(
+            cx.rt, realm, headers, what, reader, context,
         )?),
         Plan::Used => Err(Exception::type_error("body stream already read")),
     }

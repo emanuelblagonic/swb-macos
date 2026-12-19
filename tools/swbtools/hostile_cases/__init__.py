@@ -68,6 +68,7 @@ MODULES = (
     "document_all",
     "crypto_subtle",
     "streams",
+    "fetch_bodies",
 )
 for _module in MODULES:
     importlib.import_module(f"{__name__}.{_module}")

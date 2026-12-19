@@ -44,12 +44,7 @@ pub(crate) fn decode_body(
     limit: u64,
     account: Account<'_>,
 ) -> Result<Vec<u8>, NetError> {
-    let codings: Vec<String> = headers
-        .get_all("content-encoding")
-        .flat_map(|value| value.split(','))
-        .map(|coding| coding.trim().to_ascii_lowercase())
-        .filter(|coding| !coding.is_empty() && coding != "identity")
-        .collect();
+    let codings = codings_of(headers);
     if codings.len() > MAX_CODINGS {
         return Err(NetError::ContentDecoding {
             coding: codings.join(", "),
@@ -88,6 +83,145 @@ pub(crate) fn decode_body(
         };
     }
     Ok(body)
+}
+
+/// The codings of the `Content-Encoding` headers, in the order applied
+/// (identity left out).
+fn codings_of(headers: &Headers) -> Vec<String> {
+    headers
+        .get_all("content-encoding")
+        .flat_map(|value| value.split(','))
+        .map(|coding| coding.trim().to_ascii_lowercase())
+        .filter(|coding| !coding.is_empty() && coding != "identity")
+        .collect()
+}
+
+/// A body that is read as it arrives (a streamed `fetch()` body, M22 step 6):
+/// `body` with the content codings of `headers` undone, last coding first.
+/// An unknown coding leaves the body as it is from there on, as
+/// [`decode_body`] does. Too many codings are an error. Each decoder is made
+/// at the first read ([`LazyDecoder`]), so an empty body is a clean end, as
+/// in [`decode_body`].
+pub(crate) fn stream_decoder(
+    body: Box<dyn Read + Send>,
+    headers: &Headers,
+) -> Result<Box<dyn Read + Send>, NetError> {
+    let codings = codings_of(headers);
+    if codings.len() > MAX_CODINGS {
+        return Err(NetError::ContentDecoding {
+            coding: codings.join(", "),
+            source: io::Error::new(io::ErrorKind::InvalidData, "too many content codings"),
+        });
+    }
+    let mut body = body;
+    for coding in codings.iter().rev() {
+        let coding = match coding.as_str() {
+            "gzip" | "x-gzip" => Coding::Gzip,
+            "deflate" => Coding::Deflate,
+            "br" => Coding::Brotli,
+            _ => {
+                warn!("unsupported content coding {coding:?}, body is not decoded");
+                return Ok(body);
+            }
+        };
+        body = Box::new(LazyDecoder::Waiting {
+            input: body,
+            coding,
+        });
+    }
+    Ok(body)
+}
+
+/// A content coding that [`stream_decoder`] undoes.
+#[derive(Clone, Copy, Debug)]
+enum Coding {
+    Gzip,
+    /// With or without the zlib header (RFC 1950), as the first two bytes
+    /// show.
+    Deflate,
+    Brotli,
+}
+
+/// The decoder of one coding of a body that arrives in parts, made at the
+/// first read from the first bytes of the input:
+///
+/// - an empty input is a clean end for every coding (the responses to
+///   `HEAD`, 204 and 304, and a 200 with `Content-Length: 0`, can have a
+///   `Content-Encoding`), as [`decode_body`] does;
+/// - `deflate` tells a zlib header from the first two bytes, and the head of
+///   the response does not wait for them.
+enum LazyDecoder {
+    Waiting {
+        input: Box<dyn Read + Send>,
+        coding: Coding,
+    },
+    Decoding(Box<dyn Read + Send>),
+    /// The input was empty.
+    Empty,
+    /// The read of the first bytes failed: every later read fails too.
+    Broken(io::ErrorKind),
+}
+
+impl LazyDecoder {
+    /// The decoder of `coding` over `input`, or `None` for an empty input.
+    fn start(mut input: Box<dyn Read + Send>, coding: Coding) -> io::Result<Option<Self>> {
+        // The first two bytes (a zlib header has two), or fewer at the end.
+        let mut first = [0u8; 2];
+        let mut have = 0;
+        while let Some(rest) = first.get_mut(have..)
+            && !rest.is_empty()
+        {
+            match input.read(rest) {
+                Ok(0) => break,
+                Ok(n) => have += n,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if have == 0 {
+            return Ok(None);
+        }
+        let prefix = first.get(..have).unwrap_or_default().to_vec();
+        let zlib = has_zlib_header(&prefix);
+        let whole = io::Cursor::new(prefix).chain(input);
+        let decoder: Box<dyn Read + Send> = match coding {
+            Coding::Gzip => Box::new(MultiGzDecoder::new(whole)),
+            Coding::Deflate if zlib => Box::new(ZlibDecoder::new(whole)),
+            // Some servers send raw deflate data without the zlib wrapper.
+            Coding::Deflate => Box::new(DeflateDecoder::new(whole)),
+            Coding::Brotli => Box::new(brotli_decompressor::Decompressor::new(
+                whole,
+                BROTLI_BUFFER_SIZE,
+            )),
+        };
+        Ok(Some(LazyDecoder::Decoding(decoder)))
+    }
+}
+
+impl Read for LazyDecoder {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let LazyDecoder::Waiting { .. } = self
+            && let LazyDecoder::Waiting { input, coding } =
+                std::mem::replace(self, LazyDecoder::Empty)
+        {
+            match LazyDecoder::start(input, coding) {
+                Ok(Some(decoder)) => *self = decoder,
+                Ok(None) => {}
+                Err(error) => {
+                    *self = LazyDecoder::Broken(error.kind());
+                    return Err(error);
+                }
+            }
+        }
+        match self {
+            LazyDecoder::Decoding(decoder) => decoder.read(buf),
+            LazyDecoder::Broken(kind) => Err(io::Error::new(
+                *kind,
+                "the first bytes of the coded body could not be read",
+            )),
+            LazyDecoder::Waiting { .. } | LazyDecoder::Empty => Ok(0),
+        }
+    }
 }
 
 /// Returns true if `data` starts with a valid zlib header (RFC 1950,
@@ -239,6 +373,52 @@ mod tests {
     #[test]
     fn empty_body_is_not_decoded() {
         assert_eq!(decode(Vec::new(), &["gzip"]).unwrap(), b"");
+    }
+
+    /// A reader that gives one byte per read, as a slow network may.
+    struct OneByOne(Vec<u8>, usize);
+
+    impl Read for OneByOne {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            match (self.0.get(self.1), buf.first_mut()) {
+                (Some(byte), Some(slot)) => {
+                    *slot = *byte;
+                    self.1 += 1;
+                    Ok(1)
+                }
+                _ => Ok(0),
+            }
+        }
+    }
+
+    fn stream(body: Vec<u8>, encodings: &[&str]) -> io::Result<Vec<u8>> {
+        let headers: Headers = encodings.iter().map(|e| ("Content-Encoding", *e)).collect();
+        let mut reader = stream_decoder(Box::new(OneByOne(body, 0)), &headers).unwrap();
+        let mut out = Vec::new();
+        reader.read_to_end(&mut out)?;
+        Ok(out)
+    }
+
+    /// M22 step 6 review (D1): a 200 with `Content-Length: 0` and a content
+    /// coding is an empty body, as with `decode_body`.
+    #[test]
+    fn an_empty_streamed_body_is_a_clean_end_for_every_coding() {
+        for coding in ["gzip", "deflate", "br", "gzip, br"] {
+            assert_eq!(stream(Vec::new(), &[coding]).unwrap(), b"", "{coding}");
+        }
+    }
+
+    #[test]
+    fn a_streamed_body_is_decoded_as_it_arrives() {
+        assert_eq!(stream(gzip(TEXT), &["gzip"]).unwrap(), TEXT);
+        assert_eq!(stream(zlib(TEXT), &["deflate"]).unwrap(), TEXT);
+        assert_eq!(stream(raw_deflate(TEXT), &["deflate"]).unwrap(), TEXT);
+        assert_eq!(
+            stream(BROTLI_HELLO.to_vec(), &["br"]).unwrap(),
+            b"hello brotli"
+        );
+        assert_eq!(stream(gzip(&zlib(TEXT)), &["deflate, gzip"]).unwrap(), TEXT);
+        assert!(stream(TEXT.to_vec(), &["gzip"]).is_err());
     }
 
     #[test]

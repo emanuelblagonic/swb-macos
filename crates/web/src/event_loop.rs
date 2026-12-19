@@ -62,6 +62,10 @@ pub(crate) enum Task {
     /// A step of a read of a whole body (`text()`, `json()` and the others of
     /// the Body mixin, `fetch/consume.rs`): the id of the read.
     BodyRead(u64),
+    /// The next part of a `fetch()` body arrived, or the virtual clock shows
+    /// the next part of a staged body (the networking task source,
+    /// `fetch/network.rs`): the tag of the body.
+    BodyPart(u64),
     /// A step of a `FileReader` read (`file_api/reader.rs`): `finish` false
     /// fires `loadstart`, true the rest.
     FileReader {

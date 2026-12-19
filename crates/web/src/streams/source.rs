@@ -48,12 +48,16 @@ pub(crate) enum Source {
     /// A body that is complete: the bytes of a `Request`, a `Response` or a
     /// `Blob` (`body_source.rs`, ADR 0058 section 4).
     Bytes(super::body_source::Bytes),
+    /// The body of a `fetch()` response that arrives in parts
+    /// (`body_source.rs`, ADR 0058 section 5).
+    Network(super::body_source::NetSource),
 }
 
 impl Source {
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
         match self {
             Source::Cleared | Source::Bytes(_) => {}
+            Source::Network(source) => source.trace(tracer),
             Source::Page {
                 object,
                 pull,
@@ -72,6 +76,8 @@ impl Source {
     pub(crate) fn heap_size(&self) -> usize {
         match self {
             Source::Bytes(bytes) => bytes.heap_size(),
+            // The parts count in the document's budget.
+            Source::Network(_) => crate::fetch::network::BODY_COST,
             _ => 0,
         }
     }
@@ -149,6 +155,7 @@ pub(crate) fn pull(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Gc<Obje
             return super::transform_stream::source_pull(rt, stream);
         }
         Source::Bytes(_) => return super::body_source::pull(rt, controller),
+        Source::Network(_) => return super::body_source::network_pull(rt, controller),
         _ => (Value::Undefined, None, None),
     };
     if let Some(tee) = tee {

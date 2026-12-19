@@ -432,7 +432,7 @@ impl Turns {
         };
         let due = match &mail {
             Mail::Port(mail) => mail.due(),
-            Mail::Response(_) => seat.now,
+            Mail::Response(_) | Mail::Bodies => seat.now,
         };
         seat.mail.push_back(mail);
         seat.mail_due = seat.mail_due.min(due.max(seat.now));

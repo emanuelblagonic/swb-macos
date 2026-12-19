@@ -22,6 +22,9 @@ pub(super) enum Mail {
     Port(PortMail),
     /// The answer to a request of the worker.
     Response(Box<Completion>),
+    /// A body of a `fetch()` of the worker has news (M22 step 6; real time
+    /// only).
+    Bodies,
 }
 
 /// What a worker does, as the page sees it ([`WorkerPool::busy`], [`WorkerPool::timers`]).

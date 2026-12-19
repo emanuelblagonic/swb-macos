@@ -840,8 +840,11 @@ fn a_sandboxed_frame_cannot_use_the_blob_urls_of_another() {
 }
 
 /// The challenge page of git.kernel.org (local fixture; skipped without it): its two workers
-/// hash and post their progress, which the page shows. The test does not wait for the
-/// solution.
+/// hash and post their progress, which the page shows in its progress bar. The page
+/// writes its speed only after 1 s of hashing, and since M22 step 4 a fast machine solves
+/// this challenge sooner (323 ms), so the test waits for the bar or for the page of the
+/// solution, which also needs a worker's message. The page ends its workers only in its
+/// own script, which does not run between the wait and the count.
 #[test]
 fn the_workers_of_the_challenge_page_post_their_progress() {
     let dir =
@@ -855,9 +858,16 @@ fn the_workers_of_the_challenge_page_post_their_progress() {
         let mut page = open(site, "https://git.kernel.org/");
         until(
             &mut page,
-            r"/Speed: [0-9.]*[1-9][0-9.]*kH\/s/.test(document.body.innerText)",
+            "location.pathname.endsWith('/api/pass-challenge') \
+             || Number(document.getElementById('progress')?.ariaValueNow) > 0",
         );
-        assert_eq!(page.worker_threads().count(), 2);
+        if evaluate_json(
+            &mut page,
+            "location.pathname.endsWith('/api/pass-challenge')",
+        ) == json!(false)
+        {
+            assert_eq!(page.worker_threads().count(), 2);
+        }
         let threads = page.worker_threads();
         drop(page);
         wait_for_no_thread(&threads);

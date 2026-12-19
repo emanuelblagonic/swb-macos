@@ -158,16 +158,38 @@ impl ScriptRuntime {
     /// Hands the result of a `fetch()` call (feature 10a, the id of
     /// [`crate::EngineHost::start_api_fetch`]) to the runtime: the promise
     /// of the call settles in this task. `kind` is the type of the
-    /// response. A call that was aborted is ignored.
+    /// response. A call that was aborted is ignored. `reservation` holds the
+    /// bytes of a whole body in the document's budget: the body of a
+    /// `fetch()` keeps it until the page has read them.
     pub fn api_fetch_completed(
         &mut self,
         id: u64,
         result: Result<swb_net::Response, swb_net::NetError>,
         kind: swb_net::ResponseKind,
+        reservation: Option<std::sync::Arc<swb_net::Reservation>>,
     ) {
         let _ = self.task("a fetch", |rt| {
-            crate::fetch::complete(rt, id, result, kind).map_err(task_error)
+            crate::fetch::complete(rt, id, result, kind, reservation).map_err(task_error)
         });
+    }
+
+    /// The [`swb_net::BodyWake`] of the runtime's loop signalled: the bodies
+    /// of `fetch()` that have news and a reader that waits get a task (M22
+    /// step 6).
+    pub fn poll_bodies(&mut self) {
+        if self.ended() {
+            return;
+        }
+        if let Err(error) = crate::fetch::network::poll(&mut self.rt) {
+            log::warn!("cannot look at the bodies of fetch(): {error:?}");
+        }
+    }
+
+    /// True while the body of a `fetch()` response arrives and its thread
+    /// does not wait for the page, or a staged body has parts to show: the
+    /// loops that wait for the page's activity wait for it.
+    pub fn has_arriving_bodies(&self) -> bool {
+        crate::state::state(&self.rt).is_ok_and(|state| state.bodies.has_arriving())
     }
 
     /// The loop of a worker has the answer of the network to a `fetch()` call or an

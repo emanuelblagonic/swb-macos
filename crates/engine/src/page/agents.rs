@@ -424,7 +424,12 @@ impl Page {
     /// message pays two comparisons.
     #[inline]
     pub(super) fn hand_over_mail(&mut self) {
-        if self.has_mail() {
+        if self
+            .agents
+            .shared
+            .as_ref()
+            .is_some_and(AgentShared::has_mail)
+        {
             self.hand_over_all_mail();
         }
     }
@@ -462,12 +467,15 @@ impl Page {
     }
 
     /// True if a mail for a runtime of the page waits: only one of another thread can,
-    /// between two operations of the page.
+    /// between two operations of the page. A body of `fetch()` that has news counts too
+    /// (M22 step 6): its runtime has to look.
     pub(super) fn has_mail(&self) -> bool {
-        self.agents
-            .shared
-            .as_ref()
-            .is_some_and(AgentShared::has_mail)
+        self.loader.body_wake().is_pending()
+            || self
+                .agents
+                .shared
+                .as_ref()
+                .is_some_and(AgentShared::has_mail)
     }
 
     /// A runtime went: its heap dropped its port objects, and its queues dropped their

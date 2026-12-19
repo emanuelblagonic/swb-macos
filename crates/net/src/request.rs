@@ -8,6 +8,7 @@ use url::{Origin, Url};
 
 use crate::budget::Reservation;
 use crate::headers::Headers;
+use crate::incoming::Incoming;
 
 /// The HTTP request method.
 ///
@@ -344,6 +345,10 @@ pub struct Request {
     ///
     /// <https://fetch.spec.whatwg.org/#request-use-cors-preflight-flag>
     pub use_cors_preflight: bool,
+    /// The body of a script's `fetch()` that arrives in parts (M22 step 6,
+    /// [`Incoming`]): the loader delivers the response at its head and
+    /// writes the body there. `None` reads the whole body first.
+    pub incoming: Option<Arc<Incoming>>,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -374,6 +379,7 @@ impl Request {
             exposed_to_script: false,
             reservation: None,
             use_cors_preflight: false,
+            incoming: None,
         }
     }
 

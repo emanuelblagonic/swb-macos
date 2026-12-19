@@ -849,6 +849,10 @@ impl ScriptRuntime {
                 .ok()
                 .and_then(|s| crate::state::task_document(s, document));
             let Some(document) = document else {
+                if let Task::BodyPart(tag) = task {
+                    // The body's entry waits for this task: it goes with it.
+                    crate::fetch::network::forget(&mut self.rt, tag);
+                }
                 continue;
             };
             // Errors are reported. A task runs in its document.
@@ -1040,6 +1044,12 @@ impl ScriptRuntime {
             Task::LocalFetch(id) => self.task("a local fetch", |rt| {
                 set_listener_checkpoints(rt, true);
                 let result = crate::fetch::local_completed(rt, id).map_err(task_error);
+                set_listener_checkpoints(rt, false);
+                result
+            }),
+            Task::BodyPart(tag) => self.task("a part of a body", |rt| {
+                set_listener_checkpoints(rt, true);
+                let result = crate::fetch::network::run_task(rt, tag).map_err(task_error);
                 set_listener_checkpoints(rt, false);
                 result
             }),

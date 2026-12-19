@@ -826,3 +826,43 @@ fn an_event_of_another_realm_shows_the_nodes_of_the_dispatch() {
         );
     });
 }
+
+/// M22 step 6 review (N4): the body of a `fetch()` response that a document
+/// shows in parts (virtual time) leaves the table of bodies when the document
+/// leaves its frame and its task is dropped: the runtime no longer counts it
+/// as arriving.
+#[test]
+fn a_retired_document_drops_the_bodies_that_it_shows() {
+    on_big_stack(|| {
+        let mut rt = load_with(TestDocument::parsing(FIRST), false, ClockMode::Virtual);
+        let key = rt.add_document(1).unwrap();
+        rt.lend_document(key, Box::new(TestDocument::accepting_fetches(SECOND)));
+        rt.with_document(key, |rt| {
+            rt.start_document();
+            rt.fire_load_event();
+            rt.run_due_tasks(Duration::from_secs(5));
+        })
+        .unwrap();
+        second(
+            &mut rt,
+            key,
+            "fetch('http://site.test/big').then((r) => { window.r = r; }); 0",
+        );
+        let response = swb_net::Response {
+            url: swb_net::Url::parse("http://site.test/big").unwrap(),
+            status: 200,
+            headers: swb_net::Headers::default(),
+            body: vec![b'x'; 200 << 10],
+            redirected: false,
+        };
+        rt.with_document(key, |rt| {
+            rt.api_fetch_completed(1, Ok(response), swb_net::ResponseKind::Basic, None);
+        })
+        .unwrap();
+        assert_eq!(second(&mut rt, key, "r.status"), expected("200"));
+        assert!(rt.has_arriving_bodies(), "the next part waits for its task");
+        rt.retire_document(key, None);
+        rt.run_due_tasks(Duration::from_secs(5));
+        assert!(!rt.has_arriving_bodies());
+    });
+}

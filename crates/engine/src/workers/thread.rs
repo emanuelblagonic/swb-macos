@@ -113,7 +113,17 @@ fn run_worker(
     let name = script.url.to_string();
     log::debug!("worker {}: {} runs", control.number(), short(&name));
     let network = Rc::new(RefCell::new(network));
+    // In real time the bodies of `fetch()` wake the loop through the mailbox.
+    let body_wake = (!control.takes_turns()).then(|| {
+        let control = Arc::downgrade(control);
+        swb_net::BodyWake::new(Arc::new(move || {
+            if let Some(control) = control.upgrade() {
+                control.push(Mail::Bodies);
+            }
+        }))
+    });
     let host = HostNetwork {
+        body_wake: body_wake.clone(),
         network: Rc::clone(&network),
         clock: clock.clone(),
         pool: Arc::clone(control.pool()),
@@ -136,6 +146,7 @@ fn run_worker(
         heap,
         network,
         collect_at: Some(clock.now()),
+        body_wake,
     };
     worker.share_heap();
     if module {
@@ -173,6 +184,8 @@ struct Worker<'a> {
     /// The page time at which a collection looks for ports that no script can reach
     /// ([`Worker::is_done`]); `None` after it, until a task runs.
     collect_at: Option<f64>,
+    /// The wake-up of the bodies of `fetch()` (real time).
+    body_wake: Option<Arc<swb_net::BodyWake>>,
 }
 
 impl Worker<'_> {
@@ -226,6 +239,21 @@ impl Worker<'_> {
         for mail in self.control.take() {
             match mail {
                 Mail::Port(mail) => self.runtime.receive_port_mail(mail),
+                Mail::Bodies => {
+                    let Some(wake) = self.body_wake.clone() else {
+                        continue;
+                    };
+                    if !wake.take() {
+                        continue;
+                    }
+                    if wake.wants_collection() {
+                        if wake.collection_due() {
+                            self.runtime.collect();
+                        }
+                        wake.answer_collection();
+                    }
+                    self.runtime.poll_bodies();
+                }
                 Mail::Response(completion) => {
                     let due = self.network.borrow_mut().receive(completion, now);
                     if let Some(completion) = due {
@@ -260,7 +288,7 @@ impl Worker<'_> {
         let network = self.network.borrow();
         let timer = self.runtime.next_task_time();
         let activity = match timer {
-            _ if network.is_waiting() => Activity::Busy,
+            _ if network.is_waiting() || self.runtime.has_arriving_bodies() => Activity::Busy,
             Some(_) => Activity::Timer,
             None => Activity::Idle,
         };
@@ -283,7 +311,10 @@ impl Worker<'_> {
     /// keeps it: a message can come. One collection after each quiet time looks whether a
     /// script still has the port.
     fn is_done(&mut self) -> bool {
-        if self.runtime.next_task_time().is_some() || self.network.borrow().is_waiting() {
+        if self.runtime.next_task_time().is_some()
+            || self.network.borrow().is_waiting()
+            || self.runtime.has_arriving_bodies()
+        {
             return false;
         }
         let now = self.runtime.clock().now();

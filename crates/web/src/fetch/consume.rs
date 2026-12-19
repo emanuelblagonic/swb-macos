@@ -19,6 +19,16 @@
 //!   reader is never released: the stream stays locked and disturbed
 //!   (Chromium).
 //!
+//! - **Network** ([`start_network`], M22 step 6): the body of a `fetch()`
+//!   response that arrives in parts and has no stream. The read takes the
+//!   reader of the body (it owns it: `(await fetch(url)).text()` keeps no
+//!   `Response`) and waits for the end in the table of the runtime's bodies
+//!   (`network.rs`), which keeps it alive; the parts wait in the body, in
+//!   the document's budget, so an endless body fails there. At the end it
+//!   takes the bytes, and the promise settles in the next task; a failure
+//!   rejects with `TypeError: Failed to fetch`, an abort with its
+//!   `AbortError`, one microtask later.
+//!
 //! The reads of the chunks of a queue go in a loop, not by recursion: a
 //! chunk that arrives while the loop runs only sets a flag. The collected
 //! bytes count against the heap before they grow, so a page's endless
@@ -36,6 +46,7 @@ use swb_js::{
 };
 
 use super::body::{self, Read};
+use super::network::{self, MAX_CHUNK, NetBody, Waiter};
 use crate::bindings as b;
 use crate::event_loop::Task;
 use crate::state::state_mut;
@@ -68,6 +79,11 @@ struct Consume {
     finished: bool,
     /// The tasks that remain before the promise settles.
     tasks: u8,
+    /// The reader of a body from the network, until its end.
+    net: Option<NetBody>,
+    /// The value that rejects the promise instead of `TypeError: Failed to
+    /// fetch` (the `AbortError` of an abort).
+    error: Option<Value>,
 }
 
 impl GenericData for Consume {
@@ -77,10 +93,18 @@ impl GenericData for Consume {
         if let Some(reader) = self.reader {
             tracer.object(reader);
         }
+        if let Some(error) = self.error {
+            tracer.value(error);
+        }
     }
 
     fn heap_size(&self) -> usize {
-        96 + self.collected.capacity() + self.shared.as_ref().map_or(0, |d| d.capacity())
+        let network = if self.net.is_some() {
+            network::BODY_COST
+        } else {
+            0
+        };
+        96 + network + self.collected.capacity() + self.shared.as_ref().map_or(0, |d| d.capacity())
     }
 }
 
@@ -113,6 +137,8 @@ fn new_read(
             got: false,
             finished: false,
             tasks: 0,
+            net: None,
+            error: None,
         },
     )?;
     b::keep(rt, read.into());
@@ -155,6 +181,133 @@ pub(crate) fn start_stream(
     state(rt, read)?.reader = Some(reader);
     collect(rt, read)?;
     Ok(promise)
+}
+
+/// A read of the body from the network `body` (no stream) to its end.
+pub(crate) fn start_network(
+    rt: &mut Runtime,
+    realm: u32,
+    headers: Gc<Object>,
+    what: Read,
+    body: NetBody,
+    context: Option<&'static str>,
+) -> VmResult<Gc<Object>> {
+    let (promise, read) = new_read(rt, realm, headers, what)?;
+    let consume = state(rt, read)?;
+    consume.net = Some(body);
+    consume.context = context;
+    drain(rt, read)?;
+    Ok(promise)
+}
+
+/// The task of the next part of the body of a network read.
+pub(crate) fn network_ready(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
+    drain(rt, read)
+}
+
+/// Ends a network read when its body has ended (takes the bytes), or
+/// waits for the next part.
+fn drain(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
+    let consume = state(rt, read)?;
+    if consume.finished {
+        return Ok(());
+    }
+    let Some(body) = &consume.net else {
+        return Ok(());
+    };
+    let (end, cancelled, tag) = (
+        body.incoming().end(),
+        body.incoming().is_cancelled(),
+        body.tag(),
+    );
+    match end {
+        Some(swb_net::BodyEnd::Complete) => take_all(rt, read),
+        Some(end @ swb_net::BodyEnd::Failed(_)) => {
+            network::log_end(&end);
+            state(rt, read)?.net = None;
+            fail(rt, read)
+        }
+        // Only an abort cancels a body that still has a reader; the abort
+        // steps reject the read.
+        None if cancelled => {
+            state(rt, read)?.net = None;
+            fail(rt, read)
+        }
+        None => {
+            if network::wait(rt, tag, Waiter::Read(read))? {
+                return Ok(());
+            }
+            // Not in the table, so done: cannot happen without an end.
+            state(rt, read)?.net = None;
+            fail(rt, read)
+        }
+    }
+}
+
+/// Takes the bytes of a network body that ended, and settles in a task.
+fn take_all(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
+    let total = state(rt, read)?.net.as_ref().map_or(0, NetBody::available);
+    // One charge for the whole body.
+    if let Err(error) = grow(rt, read, usize::try_from(total).unwrap_or(usize::MAX)) {
+        let consume = state(rt, read)?;
+        consume.finished = true;
+        consume.net = None;
+        return Err(error);
+    }
+    let mut rounds = 0u32;
+    loop {
+        let consume = state(rt, read)?;
+        let Some(body) = &consume.net else {
+            return Ok(());
+        };
+        let taken = body.take(MAX_CHUNK);
+        if !taken.bytes.is_empty() {
+            if let Err(error) = grow(rt, read, taken.bytes.len()) {
+                // The heap limit: the read ends, and so does the download.
+                let consume = state(rt, read)?;
+                consume.finished = true;
+                consume.net = None;
+                consume.collected = Vec::new();
+                return Err(error);
+            }
+            state(rt, read)?.collected.extend_from_slice(&taken.bytes);
+        }
+        match taken.end {
+            Some(swb_net::BodyEnd::Complete) => {
+                let consume = state(rt, read)?;
+                consume.finished = true;
+                consume.net = None;
+                return schedule(rt, read, 1);
+            }
+            Some(end @ swb_net::BodyEnd::Failed(_)) => {
+                network::log_end(&end);
+                state(rt, read)?.net = None;
+                return fail(rt, read);
+            }
+            None if !taken.bytes.is_empty() => {}
+            // Cannot happen: the body ended.
+            None => {
+                state(rt, read)?.net = None;
+                return fail(rt, read);
+            }
+        }
+        rounds += 1;
+        if rounds.is_multiple_of(64) {
+            rt.check_time()?;
+        }
+    }
+}
+
+/// The fetch of a network read was aborted: the promise rejects with
+/// `error` one microtask later, and the download stops.
+pub(crate) fn abort(rt: &mut Runtime, read: Gc<Object>, error: Value) -> VmResult<()> {
+    let consume = state(rt, read)?;
+    if consume.finished {
+        return Ok(());
+    }
+    consume.error = Some(error);
+    consume.net = None;
+    fail(rt, read)
 }
 
 /// The loop of reads: reads while a chunk comes at once; stops when a read
@@ -283,9 +436,15 @@ fn reject(rt: &mut Runtime, data: Value, _: ReactionKind, _: Value) -> VmResult<
     let Value::Object(read) = data else {
         return Ok(Value::Undefined);
     };
-    let promise = state(rt, read)?.promise;
-    let error = rt.new_error(ThrowKind::TypeError, "Failed to fetch")?;
-    rt.reject_pending_promise(promise, error.into())?;
+    let consume = state(rt, read)?;
+    let (promise, error) = (consume.promise, consume.error.take());
+    let error = match error {
+        Some(error) => error,
+        None => rt
+            .new_error(ThrowKind::TypeError, "Failed to fetch")?
+            .into(),
+    };
+    rt.reject_pending_promise(promise, error)?;
     Ok(Value::Undefined)
 }
 

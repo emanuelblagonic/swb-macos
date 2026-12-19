@@ -38,6 +38,7 @@ mod fetch;
 mod file_types;
 pub mod fixture;
 mod headers;
+mod incoming;
 mod loader;
 pub mod media;
 mod mime;
@@ -64,6 +65,7 @@ pub use escape::escape_html;
 pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
+pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
 pub use loader::{
     API_WORKERS, ClientId, Completion, CompletionSink, Loader, LoaderHandle, NO_CLIENT, RequestId,
     WAKE_CLIENT,

@@ -126,20 +126,48 @@ pub(crate) fn reason_phrase(status: u16) -> &'static str {
 /// A null body status: no body is allowed.
 ///
 /// <https://fetch.spec.whatwg.org/#null-body-status>
-fn is_null_body_status(status: u16) -> bool {
+pub(crate) fn is_null_body_status(status: u16) -> bool {
     matches!(status, 101 | 204 | 205 | 304)
 }
 
+/// True if a response of `fetch()` of `kind` has a body that the page can
+/// read (not an opaque one). A null body status has an empty body, as in
+/// Chromium 148 (the standard says null).
+pub(crate) fn has_body(kind: swb_net::ResponseKind) -> bool {
+    !matches!(
+        kind,
+        swb_net::ResponseKind::Opaque | swb_net::ResponseKind::OpaqueRedirect
+    )
+}
+
+/// The stream of the body of the response `response` and the body from the
+/// network that it reads, if it has a body.
+#[allow(clippy::type_complexity, reason = "a pair of two plain parts")]
+pub(crate) fn body_parts(
+    rt: &mut Runtime,
+    response: Gc<Object>,
+) -> Option<(
+    Option<Gc<Object>>,
+    Option<(std::sync::Arc<swb_net::Incoming>, u64)>,
+)> {
+    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(response.into()) else {
+        return None;
+    };
+    let data = rt.heap_mut().generic_mut::<ResponseData>(handle).ok()?;
+    let body = data.body.as_ref()?;
+    Some((body.stream, body.network.clone()))
+}
+
 /// The response of a `fetch()`: the final response of the network with its
-/// kind. `request_url` is the URL of an opaque-redirect response; `head`
-/// is true for a `HEAD` request (an empty body, which has a stream).
+/// kind and its body (`None` for a response that has none). `request_url` is
+/// the URL of an opaque-redirect response.
 pub(crate) fn from_net(
     rt: &mut Runtime,
     realm: u32,
-    response: swb_net::Response,
+    response: &swb_net::Response,
     kind: swb_net::ResponseKind,
     request_url: &str,
-    head: bool,
+    body: Option<BodyState>,
     signal: Gc<Object>,
 ) -> b::Result<Gc<Object>> {
     let (kind_js, url) = match kind {
@@ -163,8 +191,6 @@ pub(crate) fn from_net(
         .map(|(n, v)| (n.to_owned(), headers::normalize_value(v).to_owned()))
         .collect();
     let headers = headers::new_object(rt, realm, Guard::Immutable, list)?;
-    let has_body = !opaque && !is_null_body_status(response.status);
-    let bytes = if head { Vec::new() } else { response.body };
     let data = ResponseData {
         kind: kind_js,
         url: if matches!(kind, swb_net::ResponseKind::Opaque) {
@@ -180,7 +206,7 @@ pub(crate) fn from_net(
             reason_phrase(response.status).to_owned()
         },
         headers,
-        body: has_body.then(|| BodyState::new(bytes)),
+        body,
         signal: Some(signal),
     };
     let handle = rt.alloc_host_data(data)?;
@@ -380,7 +406,17 @@ impl g::response::ResponseImpl for WebState {
             Guard::Immutable
         };
         let headers = headers::copy_of(cx.rt, realm, copy.headers, guard)?;
-        wrap(cx, ResponseData { headers, ..copy })
+        let signal = copy.signal.filter(|_| {
+            copy.body
+                .as_ref()
+                .is_some_and(|body| body.network.is_some())
+        });
+        let clone = wrap(cx, ResponseData { headers, ..copy })?;
+        if let Some(signal) = signal {
+            // An abort errors the clone's body too.
+            crate::abort::register_body(cx.rt, signal, clone)?;
+        }
+        Ok(clone)
     }
 
     fn array_buffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {

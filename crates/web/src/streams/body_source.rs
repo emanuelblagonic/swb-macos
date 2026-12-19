@@ -8,16 +8,139 @@
 //! body that comes from a `Blob` is delivered in chunks of 64 KiB
 //! ([`CHUNK_SIZE`]; Chromium's sizes vary from run to run, measured in
 //! `tools/probes/streams-bodies.json`).
+//!
+//! The body of a `fetch()` response arrives in parts (M22 step 6,
+//! [`NetSource`]): a pull gives what is there as one chunk of at most 2 MiB.
+//! A pull that finds nothing returns a pending promise and waits in the
+//! table of the runtime's bodies (`fetch/network.rs`) until the task of the
+//! next part ([`network_ready`]). The end closes the stream, a failure
+//! errors it with `TypeError: network error`, and an abort with an
+//! `AbortError`.
 
 use std::sync::Arc;
 
-use swb_js::{Gc, Object, Runtime, Value, VmResult};
+use swb_js::{Gc, Object, Runtime, ThrowKind, Tracer, Value, VmResult};
+use swb_net::BodyEnd;
 
 use super::default_controller::{self as controller, Start};
 use super::readable_stream as rs;
 use super::source::Source;
 use crate::bindings as b;
+use crate::fetch::network::{self, MAX_CHUNK, NetBody, Waiter};
 use crate::file_api::BlobBytes;
+
+/// The source of the stream of a `fetch()` body that arrives in parts.
+#[derive(Debug)]
+pub(crate) struct NetSource {
+    body: NetBody,
+    /// The promise of a pull that waits for a part.
+    pending: Option<Gc<Object>>,
+}
+
+impl NetSource {
+    pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
+        if let Some(pending) = self.pending {
+            tracer.object(pending);
+        }
+    }
+}
+
+/// A new readable stream of `realm` over a body that arrives in parts; the
+/// body goes to stream mode (its thread waits when the page does not read).
+pub(crate) fn network_stream(rt: &mut Runtime, realm: u32, body: NetBody) -> b::Result<Gc<Object>> {
+    body.incoming().want_stream();
+    let source = Source::Network(NetSource {
+        body,
+        pending: None,
+    });
+    rs::create_with(rt, realm, Start::None, source, 0.0, None)
+}
+
+/// The pull of a body from the network: a chunk, the close or the error at
+/// once if they are there, else a promise that the task of the next part
+/// resolves.
+pub(crate) fn network_pull(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Gc<Object>> {
+    let realm = super::realm_of(rt, controller);
+    if fill(rt, controller)? {
+        return super::resolved_undefined(rt, realm);
+    }
+    let promise = rt.new_pending_promise(realm)?;
+    let tag = match &mut controller::data(rt, controller)?.source {
+        Source::Network(source) => {
+            source.pending = Some(promise);
+            source.body.tag()
+        }
+        _ => return Ok(promise),
+    };
+    if !network::wait(rt, tag, Waiter::Pull(controller))? {
+        // The body left the table: it is done, so the next look answers.
+        network_ready(rt, controller)?;
+    }
+    Ok(promise)
+}
+
+/// The task of the next part: a pull that waits gets its answer, or waits
+/// on.
+pub(crate) fn network_ready(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
+    let tag = match &controller::data(rt, controller)?.source {
+        Source::Network(source) => source.body.tag(),
+        // Cancelled or errored meanwhile.
+        _ => return Ok(()),
+    };
+    if !fill(rt, controller)? {
+        network::wait(rt, tag, Waiter::Pull(controller))?;
+        return Ok(());
+    }
+    let pending = match &mut controller::data(rt, controller)?.source {
+        Source::Network(source) => source.pending.take(),
+        _ => None,
+    };
+    if let Some(promise) = pending {
+        b::keep(rt, promise.into());
+        rt.resolve_pending_promise(promise, Value::Undefined)?;
+    }
+    Ok(())
+}
+
+/// Gives the stream of `controller` what its body has: true if it had
+/// something (bytes, the end, a failure, an abort), false if the pull must
+/// wait.
+fn fill(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
+    let realm = super::realm_of(rt, controller);
+    let (taken, cancelled) = match &controller::data(rt, controller)?.source {
+        Source::Network(source) => (
+            source.body.take(MAX_CHUNK),
+            source.body.incoming().is_cancelled(),
+        ),
+        _ => return Ok(true),
+    };
+    if !taken.bytes.is_empty() {
+        let chunk = uint8_array(rt, realm, taken.bytes)?;
+        controller::enqueue(rt, controller, chunk).map_err(b::Exception::into_vm_error)?;
+        // A failure after these bytes errors the stream at the next pull, so
+        // that the page gets them first.
+        if taken.end == Some(BodyEnd::Complete) {
+            controller::close(rt, controller)?;
+        }
+        return Ok(true);
+    }
+    match taken.end {
+        Some(BodyEnd::Complete) => controller::close(rt, controller)?,
+        Some(end @ BodyEnd::Failed(_)) => {
+            network::log_end(&end);
+            let error = rt.new_error(ThrowKind::TypeError, network::NETWORK_ERROR)?;
+            controller::error(rt, controller, error.into())?;
+        }
+        // Only an abort cancels a body that still has a reader.
+        None if cancelled => {
+            let error = crate::fetch::body::stream_abort_error(rt, realm)
+                .map_err(b::Exception::into_vm_error)?;
+            controller::error(rt, controller, error)?;
+        }
+        None => return Ok(false),
+    }
+    Ok(true)
+}
 
 /// The size of the chunks of a Blob's stream.
 pub(crate) const CHUNK_SIZE: usize = 64 << 10;

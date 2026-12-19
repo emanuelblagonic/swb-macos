@@ -258,7 +258,36 @@ class CaseServer:
                 headers = list(route.resource.headers)
                 if not any(name.lower() == "content-type" for name, _ in headers):
                     headers.insert(0, ("Content-Type", route.content_type))
+                if route.resource.parts or route.resource.cut:
+                    self._send_parts(route, headers, method == "HEAD")
+                    return
                 self._send(route.resource.status, headers, route.body, method == "HEAD")
+
+            def _send_parts(
+                self, route: Route, headers: Sequence[tuple[str, str]], head: bool
+            ) -> None:
+                """Sends the body of a resource with `parts` in steps: the text,
+                then each part after its delay. With `cut` the length promises
+                100 bytes more and the connection closes after the last part."""
+                parts = [server.substitute(text).encode() for _, text in route.resource.parts]
+                length = len(route.body) + sum(len(part) for part in parts)
+                self.send_response(route.resource.status)
+                for name, value in headers:
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(length + (100 if route.resource.cut else 0)))
+                if route.resource.cut:
+                    self.send_header("Connection", "close")
+                self.end_headers()
+                if head:
+                    return
+                self.wfile.write(route.body)
+                self.wfile.flush()
+                for (delay, _), part in zip(route.resource.parts, parts, strict=True):
+                    time.sleep(delay / 1000)
+                    self.wfile.write(part)
+                    self.wfile.flush()
+                if route.resource.cut:
+                    self.close_connection = True
 
             do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _serve
 

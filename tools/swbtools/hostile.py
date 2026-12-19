@@ -198,8 +198,8 @@ class StallServer:
     runs on daemon threads until `close`. In mode `big` it answers every
     request with a body of `BIG_MIB` MiB. In mode `mixed` (M22 step 3.5) the
     path decides: `/never...` as `never`, `/huge...` a script of `HUGE_MIB`
-    MiB, any other path a short script at once. The page finds its port in
-    the text `__PORT__`.
+    MiB, `/endless...` a body without an end (M22 step 6), any other path a
+    short script at once. The page finds its port in the text `__PORT__`.
 
     The media modes (M14 feature 10a) serve the file of the request's path
     from the case's directory: `endless` answers 200 without a length, sends
@@ -274,6 +274,20 @@ class StallServer:
                         path = request[0].split(" ")[1] if request else ""
                         if path.startswith("/never"):
                             time.sleep(3600)
+                        if path.startswith("/endless"):
+                            # M22 step 6: a body without an end, as fast as the
+                            # client takes it, for `HOLD_S`.
+                            head = (
+                                "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\n"
+                                "Content-Type: application/octet-stream\r\n"
+                                "Connection: close\r\n\r\n"
+                            )
+                            self.wfile.write(head.encode())
+                            chunk = b"x" * (64 << 10)
+                            deadline = time.monotonic() + server.HOLD_S
+                            while time.monotonic() < deadline:
+                                self.wfile.write(chunk)
+                            return
                         size = server.HUGE_MIB << 20 if path.startswith("/huge") else 2
                         head = (
                             "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\n"

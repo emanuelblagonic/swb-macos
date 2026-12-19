@@ -174,8 +174,8 @@ impl HttpClient {
     }
 
     /// Like [`HttpClient::fetch`], but the body is a reader over the open
-    /// connection: no size limit, no decompression (a media request sends
-    /// `Accept-Encoding: identity`).
+    /// connection: no size limit; the content codings are undone as the
+    /// body arrives (a media request sends `Accept-Encoding: identity`).
     ///
     /// Time limits: the connection and the response head keep their limits
     /// (15 s, [`REQUEST_TIMEOUT`]). The body has no limit on its total time
@@ -191,16 +191,10 @@ impl HttpClient {
     pub(crate) fn fetch_stream(&self, request: &Request) -> Result<StreamResponse, NetError> {
         let body_time = (!from_start(request)).then_some(self.request_timeout);
         let (status, headers, body) = self.send(request, Timing::Stream { body: body_time })?;
-        if headers
-            .get("content-encoding")
-            .is_some_and(|coding| !coding.trim().eq_ignore_ascii_case("identity"))
-        {
-            warn!(
-                "{}: a streamed body with a content coding is not decoded",
-                request.url
-            );
-        }
         let reader = body.into_with_config().limit(u64::MAX).reader();
+        // A media request asks for `identity`; a `fetch()` body (M22 step 6)
+        // is decoded as it arrives.
+        let reader = decode::stream_decoder(Box::new(reader), &headers)?;
         Ok(StreamResponse {
             head: Response {
                 url: request.url.clone(),

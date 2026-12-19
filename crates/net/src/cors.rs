@@ -340,6 +340,7 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         exposed_to_script: false,
         reservation: request.reservation.clone(),
         use_cors_preflight: false,
+        incoming: None,
     }
 }
 

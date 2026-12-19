@@ -250,7 +250,13 @@ Format: source, license (for code), what it influenced.
   `cloneForBranch2`, and `Blob.stream()` of the File API
   (`streams/body_source.rs`); the order of the tasks and the messages
   come from black-box measurements of Chromium 148
-  (`tools/probes/streams-bodies.json`). The console texts of CORS failures, the
+  (`tools/probes/streams-bodies.json`). M22 step 6: "fetch" and "main
+  fetch" for a body that arrives in parts, "abort fetch" after the head,
+  and the Streams Standard's pull with a promise for the network source
+  (`crates/net/src/incoming.rs`, `crates/web/src/fetch/network.rs`,
+  `streams/body_source.rs`); the messages and the null body statuses
+  come from black-box measurements of Chromium 148
+  (`tools/probes/fetch-bodies.json`). The console texts of CORS failures, the
   error messages and the cases where Chromium departs from the standard
   come from black-box measurements of Chromium (probes `web-fetch.json`,
   `web-fetch-cors.json`; ADR 0021).

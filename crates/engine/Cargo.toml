@@ -38,6 +38,8 @@ unicode-segmentation.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# The local server of the tests of `fetch()` bodies in parts (M22 step 6).
+swb-net = { workspace = true, features = ["test-server"] }
 sha2.workspace = true
 similar.workspace = true
 

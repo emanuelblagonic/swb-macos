@@ -224,6 +224,9 @@ pub(crate) struct WebState {
     pub(crate) worker: Option<Box<crate::worker_global::WorkerScope>>,
     /// The state of the streams (`streams/`).
     pub(crate) streams: crate::streams::StreamsState,
+    /// The bodies of `fetch()` responses that arrive in parts
+    /// (`fetch/network.rs`).
+    pub(crate) bodies: crate::fetch::network::Bodies,
 }
 
 /// The binding state of one document and its `Window`.
@@ -469,6 +472,7 @@ impl HostState for WebState {
         self.mutation.trace(tracer);
         self.custom.trace(tracer);
         self.streams.trace(tracer);
+        self.bodies.trace(tracer);
         if let Some(worker) = &self.worker {
             worker.import_errors.trace(tracer);
         }

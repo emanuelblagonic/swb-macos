@@ -216,12 +216,11 @@ impl Page {
             return;
         }
         for (id, result, kind, reservation) in arrived {
+            // The body keeps its bytes in the document's budget until the
+            // page has read them.
             self.run_task_in(frame, |runtime| {
-                runtime.api_fetch_completed(id, result, kind);
+                runtime.api_fetch_completed(id, result, kind, reservation);
             });
-            // The body is in the script heap now (or was dropped): its bytes
-            // leave the document's budget.
-            drop(reservation);
         }
     }
 
@@ -232,6 +231,10 @@ impl Page {
     pub(super) fn has_pending_api_fetches(&self) -> bool {
         let pending = |d: &DocumentState| d.has_pending_api_fetches() || d.has_element_events();
         if self.doc.as_deref().is_some_and(pending) {
+            return true;
+        }
+        // The bodies of `fetch()` that arrive (M22 step 6).
+        if self.all_runtimes().any(ScriptRuntime::has_arriving_bodies) {
             return true;
         }
         self.frames_may_have_realms()
@@ -974,6 +977,7 @@ impl Page {
         if !self.lent {
             // What other threads left since the last turn; they woke the loop.
             self.hand_over_mail();
+            self.poll_bodies();
         }
         if self.workers.take_turns() {
             return self.run_due_tasks_with_turns();
@@ -1068,6 +1072,27 @@ impl Page {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The bodies of `fetch()` that arrive in parts signalled (M22 step 6):
+    /// each runtime queues the tasks of their parts.
+    pub(super) fn poll_bodies(&mut self) {
+        let wake = Rc::clone(&self.loader);
+        let wake = wake.body_wake();
+        if !wake.take() {
+            return;
+        }
+        // A part that does not fit in a document's budget: unreachable
+        // responses may hold the budget (ADR 0058 section 5).
+        if wake.wants_collection() {
+            if wake.collection_due() {
+                self.collect_all_runtimes();
+            }
+            wake.answer_collection();
+        }
+        for runtime in self.all_runtimes_mut() {
+            runtime.poll_bodies();
         }
     }
 

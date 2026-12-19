@@ -30,6 +30,20 @@
 //! the client. [`Loader::cancel_client`] cancels the queued requests of one
 //! client (a frame that is removed or navigates).
 //!
+//! *Bodies in parts* (M22 step 6, ADR 0058 section 5): a request with an
+//! [`Incoming`] ([`Request::incoming`]) is fetched with
+//! [`Fetcher::fetch_stream`]; its completion is the head of the response, and
+//! the worker then writes the body into the `Incoming` until it ends. It
+//! keeps its place in the pool meanwhile, as for a whole body. When the body
+//! goes to stream mode (the page's first read of `body`), the `Incoming`'s
+//! stream hook gives the worker's place to another thread at once
+//! ([`JobState::Streaming`], at most [`MAX_STREAMING_BODIES`]), also while
+//! the worker is in a blocking read; the worker then waits for the page when
+//! the buffer is full. A cancel of the body while the worker is in a
+//! blocking read detaches the worker as [`Loader::cancel`] does; a streaming
+//! worker gives back its place among the streaming bodies
+//! ([`JobState::CancelledStream`], at most [`MAX_DETACHED_STREAMS`]).
+//!
 //! *Handles* (ADR 0057 section 5): a script that runs on another thread (a
 //! worker) starts its requests through a [`LoaderHandle`]
 //! ([`Loader::handle`]), so that a long task of the page does not stop them.
@@ -42,6 +56,7 @@
 //! requests of handles that wait fail, and a later request fails at once.
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -54,9 +69,10 @@ use log::{error, warn};
 use crate::budget::{ByteBudget, Reservation};
 use crate::cookies::CookieJar;
 use crate::cors::{PreflightCache, ResponseKind};
-use crate::cors_fetch::fetch_request;
+use crate::cors_fetch::{fetch_request, fetch_request_with};
 use crate::error::NetError;
 use crate::fetch::Fetcher;
+use crate::incoming::{BodyEnd, BodyWake, Incoming, Pushed};
 use crate::media::{self, MediaOptions, MediaPool, MediaResource, PAGE_BUDGET_BYTES};
 use crate::request::Request;
 use crate::response::Response;
@@ -84,6 +100,9 @@ pub const WAKE_CLIENT: ClientId = ClientId::MAX;
 /// script bindings start.
 const FIRST_HANDLE_ID: RequestId = 1 << 61;
 
+/// The size of the reads of a body that arrives in parts.
+const BODY_PART: usize = 64 << 10;
+
 /// The number of worker threads for the requests of [`Loader::start_api`].
 pub const API_WORKERS: usize = 8;
 
@@ -91,6 +110,17 @@ pub const API_WORKERS: usize = 8;
 /// thread takes their place ([`Loader::cancel`]). Each ends when its
 /// request ends, after the request timeout at the latest.
 const MAX_DETACHED_WORKERS: usize = 16;
+
+/// The most bodies in stream mode at once (ADR 0058 section 5): each waits
+/// for its page on a thread of its own, which no longer counts as one of the
+/// pool's places. A body past the limit stays in collect mode.
+pub(crate) const MAX_STREAMING_BODIES: usize = 32;
+
+/// The most threads of cancelled streaming bodies that may still sit in a
+/// blocking read ([`JobState::CancelledStream`]): each ends when its server
+/// sends or closes. Past the limit a cancelled body keeps its place among the
+/// [`MAX_STREAMING_BODIES`] until then.
+const MAX_DETACHED_STREAMS: usize = MAX_STREAMING_BODIES;
 
 /// The result of a request started with [`Loader::start`].
 #[derive(Debug)]
@@ -187,6 +217,14 @@ enum JobState {
     /// A worker fetches it; [`Loader::cancel`] was called and another
     /// thread took the worker's place. The worker ends after this request.
     Detached,
+    /// A worker reads a body in stream mode ([`crate::Incoming`]) and may
+    /// wait for the page; another thread took its place. The worker ends
+    /// after this request.
+    Streaming,
+    /// A [`JobState::Streaming`] body was cancelled; its worker may still be
+    /// in a blocking read and no longer counts among the streaming bodies.
+    /// The worker ends after this request.
+    CancelledStream,
 }
 
 /// What the loader, its handles and its workers share. Each lock is held for
@@ -219,6 +257,10 @@ struct Shared {
     preflights: PreflightCache,
     /// The workers in state [`JobState::Detached`].
     detached: AtomicUsize,
+    /// The workers in state [`JobState::Streaming`].
+    streaming: AtomicUsize,
+    /// The workers in state [`JobState::CancelledStream`].
+    detached_streams: AtomicUsize,
     /// A wake-up completion of [`Loader::waker`] is queued and not read yet
     /// (a flood of wake-ups queues one).
     wake_pending: AtomicBool,
@@ -308,7 +350,7 @@ impl Shared {
                 warn!("no network worker thread is running");
                 NetError::Internal("no network worker thread is running".to_string())
             };
-            self.finish(id);
+            let _ = self.finish(id);
             self.complete_request(&job.owner, Completion::failed(id, client, error));
         }
     }
@@ -329,6 +371,17 @@ impl Shared {
                     states.insert(id, JobState::Detached);
                     kind
                 }
+                Some(JobState::Streaming) => {
+                    // The worker left the pool already, but it may sit in a
+                    // blocking read until the server sends or closes: its
+                    // place among the streaming bodies goes now.
+                    if !take_place(&self.detached_streams, MAX_DETACHED_STREAMS) {
+                        return false;
+                    }
+                    states.insert(id, JobState::CancelledStream);
+                    self.streaming.fetch_sub(1, Ordering::Relaxed);
+                    return true;
+                }
                 _ => return false,
             }
         };
@@ -348,11 +401,7 @@ impl Shared {
     /// Takes a place among the [`MAX_DETACHED_WORKERS`], in one step: several
     /// threads can cancel.
     fn may_detach(&self) -> bool {
-        self.detached
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < MAX_DETACHED_WORKERS).then_some(n + 1)
-            })
-            .is_ok()
+        take_place(&self.detached, MAX_DETACHED_WORKERS)
     }
 
     /// The requests of `client` that no worker has finished.
@@ -376,10 +425,56 @@ impl Shared {
         }
     }
 
-    /// Removes the entry of `id`; true if its worker was detached.
-    fn finish(&self, id: RequestId) -> bool {
+    /// Removes the entry of `id`; its state.
+    fn finish(&self, id: RequestId) -> Option<JobState> {
         self.clients().remove(&id);
-        self.states().remove(&id) == Some(JobState::Detached)
+        self.states().remove(&id)
+    }
+
+    /// The body of `id` went to stream mode (the stream hook of its
+    /// `Incoming`, on the page's thread, or its worker at a full buffer): the
+    /// worker may wait for the page, so another thread takes its place.
+    /// False if [`MAX_STREAMING_BODIES`] stream already, the request was
+    /// cancelled or finished, or no thread can start; the body then stays in
+    /// collect mode.
+    fn make_streaming(self: &Arc<Self>, id: RequestId) -> bool {
+        let kind = {
+            let mut states = self.states();
+            match states.get(&id).copied() {
+                Some(JobState::Streaming) => return true,
+                Some(JobState::Running(kind)) => {
+                    if !take_place(&self.streaming, MAX_STREAMING_BODIES) {
+                        return false;
+                    }
+                    states.insert(id, JobState::Streaming);
+                    kind
+                }
+                _ => return false,
+            }
+        };
+        let index = self.spawned.fetch_add(1, Ordering::Relaxed);
+        if self.pool(kind).spawn_worker(self, 1000 + index) {
+            return true;
+        }
+        let mut states = self.states();
+        if states.get(&id) == Some(&JobState::Streaming) {
+            states.insert(id, JobState::Running(kind));
+            self.streaming.fetch_sub(1, Ordering::Relaxed);
+        }
+        false
+    }
+
+    /// Queues a wake-up completion ([`Loader::waker`]), unless one is queued
+    /// and unread: the owner looks at all that changed when it reads it.
+    fn wake(&self) {
+        if self.wake_pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.complete(Completion::failed(
+            0,
+            WAKE_CLIENT,
+            NetError::Internal("wake".into()),
+        ));
     }
 
     /// Sends a completion to the loader's owner, if it is still there.
@@ -409,6 +504,16 @@ impl Shared {
             }
         }
     }
+}
+
+/// Takes one of `max` places counted by `count`, in one step: several
+/// threads can take them. False if all are taken.
+fn take_place(count: &AtomicUsize, max: usize) -> bool {
+    count
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n < max).then_some(n + 1)
+        })
+        .is_ok()
 }
 
 /// The queue of one pool.
@@ -491,6 +596,8 @@ pub struct Loader {
     media_pool: Arc<MediaPool>,
     /// The memory that the media resources of the page share.
     media_budget: Arc<ByteBudget>,
+    /// See [`Loader::body_wake`].
+    body_wake: Arc<BodyWake>,
 }
 
 impl Loader {
@@ -521,6 +628,8 @@ impl Loader {
             clients: Mutex::new(HashMap::new()),
             preflights: PreflightCache::new(),
             detached: AtomicUsize::new(0),
+            streaming: AtomicUsize::new(0),
+            detached_streams: AtomicUsize::new(0),
             wake_pending: AtomicBool::new(false),
             unsent: AtomicUsize::new(0),
             cancellations: AtomicU64::new(0),
@@ -528,11 +637,20 @@ impl Loader {
         for index in 0..workers.max(1) {
             shared.page.spawn_worker(&shared, index);
         }
+        // Weak: a body that a thread still holds must not keep the loader's
+        // state alive.
+        let weak = Arc::downgrade(&shared);
+        let body_wake = BodyWake::new(Arc::new(move || {
+            if let Some(shared) = weak.upgrade() {
+                Shared::wake(&shared);
+            }
+        }));
         Loader {
             shared,
             completions,
             media_pool: MediaPool::new(),
             media_budget: ByteBudget::new(PAGE_BUDGET_BYTES),
+            body_wake,
         }
     }
 
@@ -706,18 +824,15 @@ impl Loader {
     /// the notify of their pipelines (M14 feature 6a).
     pub fn waker(&self) -> Arc<dyn Fn() + Send + Sync> {
         let shared = Arc::clone(&self.shared);
-        Arc::new(move || {
-            // One queued wake-up is enough for the owner, who looks at all
-            // that changed when it reads it.
-            if shared.wake_pending.swap(true, Ordering::AcqRel) {
-                return;
-            }
-            shared.complete(Completion::failed(
-                0,
-                WAKE_CLIENT,
-                NetError::Internal("wake".into()),
-            ));
-        })
+        Arc::new(move || Shared::wake(&shared))
+    }
+
+    /// The wake-up of the bodies of `fetch()` that the loader's own runtimes
+    /// read (M22 step 6, [`crate::Incoming`]): it wakes the owner as
+    /// [`Loader::waker`] does. One per loader; the owner asks
+    /// [`BodyWake::take`] in its loop.
+    pub fn body_wake(&self) -> &Arc<BodyWake> {
+        &self.body_wake
     }
 
     /// The budget that all media resources of this loader share (512 MiB,
@@ -835,6 +950,141 @@ impl Worker {
         true
     }
 
+    /// The job `id` ends; true if its thread ends with it (another thread
+    /// took its place).
+    fn end_job(&self, id: RequestId) -> bool {
+        let state = self.shared.finish(id);
+        self.leaves(state)
+    }
+
+    /// True if a worker whose job ended in `state` ends: another thread
+    /// took its place.
+    fn leaves(&self, state: Option<JobState>) -> bool {
+        match state {
+            Some(JobState::Detached) => {
+                // `Loader::cancel` started another thread for this one.
+                self.shared.detached.fetch_sub(1, Ordering::Relaxed);
+                true
+            }
+            Some(JobState::Streaming) => {
+                self.shared.streaming.fetch_sub(1, Ordering::Relaxed);
+                true
+            }
+            Some(JobState::CancelledStream) => {
+                self.shared.detached_streams.fetch_sub(1, Ordering::Relaxed);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Fetches `request`, whose body arrives in parts (M22 step 6): the
+    /// completion is the head, and the body goes into `incoming` until it
+    /// ends, fails or is cancelled. The body of an opaque response is not
+    /// read (the page cannot read it, so no byte of it waits in a buffer).
+    fn stream(
+        &self,
+        id: RequestId,
+        client: ClientId,
+        owner: &Owner,
+        request: Request,
+        claim: Option<Claim>,
+        incoming: &Arc<Incoming>,
+    ) {
+        let reservation = request.reservation.clone();
+        let fetcher = self.shared.fetcher.as_ref();
+        let fetched = panic::catch_unwind(AssertUnwindSafe(|| {
+            fetch_request_with(fetcher, request, &self.shared.preflights, &|request| {
+                fetcher
+                    .fetch_stream(request)
+                    .map(|streamed| (streamed.head, streamed.body))
+            })
+        }))
+        .unwrap_or_else(|_| Err(NetError::Internal("fetcher panicked".to_string())));
+        let (fetched, body) = match fetched {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                let completion = Completion::failed(id, client, error);
+                self.shared.complete_request(owner, completion);
+                return;
+            }
+        };
+        if let Some(reservation) = &reservation {
+            reservation.release_request();
+        }
+        let opaque = matches!(
+            fetched.kind,
+            ResponseKind::Opaque | ResponseKind::OpaqueRedirect
+        );
+        let shared = Arc::clone(&self.shared);
+        let on_cancel = Box::new(move || {
+            // A thread in a blocking read gives its place to another one.
+            shared.cancel(id);
+        });
+        // The page's first read of `body`: the thread leaves the pool at
+        // once, also while it is in a blocking read (a body that trickles
+        // must not hold a place).
+        let weak = Arc::downgrade(&self.shared);
+        let on_stream = Box::new(move || {
+            weak.upgrade()
+                .is_some_and(|shared| shared.make_streaming(id))
+        });
+        let reads = !opaque && incoming.begin(reservation, on_cancel, on_stream);
+        let completion = Completion {
+            id,
+            client,
+            late: claim.and_then(|claim| claim.lateness(0)),
+            result: Ok(fetched.response),
+            kind: fetched.kind,
+            reservation: None,
+        };
+        self.shared.complete_request(owner, completion);
+        if !reads {
+            incoming.finish(BodyEnd::Complete);
+            return;
+        }
+        // As for a fetcher: a panic of the reader (the transport, a decoder)
+        // must not end the worker with the job and the body left open.
+        let read = panic::catch_unwind(AssertUnwindSafe(|| self.read_body(id, body, incoming)));
+        if read.is_err() {
+            warn!("the reader of the body of request {id} panicked");
+            incoming.finish(BodyEnd::Failed("the body reader panicked".to_string()));
+        }
+        incoming.release_thread();
+    }
+
+    /// Reads `body` into `incoming` in parts of up to 64 KiB.
+    fn read_body(&self, id: RequestId, mut body: Box<dyn Read + Send>, incoming: &Incoming) {
+        let mut buffer = vec![0; BODY_PART];
+        loop {
+            let part = match body.read(&mut buffer) {
+                Ok(0) => {
+                    incoming.finish(BodyEnd::Complete);
+                    return;
+                }
+                Ok(n) => buffer.get(..n).unwrap_or_default().to_vec(),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    incoming.finish(BodyEnd::Failed(error.to_string()));
+                    return;
+                }
+            };
+            match incoming.push(part) {
+                Pushed::Go => {}
+                Pushed::Stop => return,
+                Pushed::Full => {
+                    // The stream hook made the job `Streaming` already (this
+                    // call then only confirms it), or it runs right now.
+                    if !self.shared.make_streaming(id) {
+                        incoming.pin_collect();
+                    } else if !incoming.wait_for_room() {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
     /// Fetches `request`; the response keeps its [`Reservation`].
     fn fetch(
         &self,
@@ -904,7 +1154,7 @@ impl Worker {
             if self.shared.shutdown.load(Ordering::Relaxed) {
                 // Nobody waits for the loader's own requests; those of the
                 // handles fail. The queue ends after the last one.
-                self.shared.finish(id);
+                let _ = self.shared.finish(id);
                 if matches!(owner, Owner::Handle(_)) {
                     let completion = Completion::failed(id, client, NetError::Aborted);
                     self.shared.complete_request(&owner, completion);
@@ -915,22 +1165,29 @@ impl Worker {
                 && generation != self.shared.generation.load(Ordering::Relaxed)
             {
                 // Cancelled by `Loader::cancel_all` before it started.
-                self.shared.finish(id);
+                let _ = self.shared.finish(id);
                 self.shared.unsent.fetch_sub(1, Ordering::Release);
                 continue;
             }
-            let completion = if self.begin(id) {
+            let started = self.begin(id);
+            if started && let Some(incoming) = request.incoming.clone() {
+                // The body arrives in parts: the head is the completion.
+                self.stream(id, client, &owner, request, claim, &incoming);
+                if self.end_job(id) {
+                    return;
+                }
+                continue;
+            }
+            let completion = if started {
                 self.fetch(id, client, request, claim)
             } else {
                 // Cancelled by `Loader::cancel` or `Loader::cancel_client`
                 // before it started.
                 Completion::failed(id, client, NetError::Aborted)
             };
-            let detached = self.shared.finish(id);
+            let state = self.shared.finish(id);
             self.shared.complete_request(&owner, completion);
-            if detached {
-                // `Loader::cancel` started another thread for this one.
-                self.shared.detached.fetch_sub(1, Ordering::Relaxed);
+            if self.leaves(state) {
                 return;
             }
         }
@@ -1597,6 +1854,163 @@ mod tests {
             assert_eq!(late[id], want, "request {id}");
         }
         wait_for("nothing is unsent", || loader.unsent_requests() == 0);
+    }
+
+    /// The body of `/stream` blocks in its read until `release` gets a
+    /// message, then panics (`/stream/panic`), fails (`/stream/fail`) or
+    /// ends.
+    struct BlockingBodyFetcher {
+        releases: Mutex<Vec<Receiver<()>>>,
+    }
+
+    struct BlockingBody {
+        release: Receiver<()>,
+        then: &'static str,
+    }
+
+    impl Read for BlockingBody {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            let _ = self.release.recv();
+            match self.then {
+                "panic" => panic!("test panic in a body read"),
+                "fail" => Err(std::io::Error::other("test failure")),
+                _ => Ok(0),
+            }
+        }
+    }
+
+    impl Fetcher for BlockingBodyFetcher {
+        fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+            Err(NetError::Internal(format!("{}: only streams", request.url)))
+        }
+
+        fn fetch_stream(&self, request: &Request) -> Result<crate::StreamResponse, NetError> {
+            let release = self
+                .releases
+                .lock()
+                .unwrap()
+                .pop()
+                .expect("a release per request");
+            let then = match request.url.path() {
+                "/stream/panic" => "panic",
+                "/stream/fail" => "fail",
+                _ => "end",
+            };
+            Ok(crate::StreamResponse {
+                head: Response {
+                    url: request.url.clone(),
+                    status: 200,
+                    headers: Headers::new(),
+                    body: Vec::new(),
+                    redirected: false,
+                },
+                body: Box::new(BlockingBody { release, then }),
+            })
+        }
+    }
+
+    /// A loader over [`BlockingBodyFetcher`] for `n` requests, and the senders
+    /// that release their bodies (the last request gets the first sender).
+    fn blocking_bodies(n: usize) -> (Loader, Vec<Sender<()>>) {
+        let (senders, receivers): (Vec<_>, Vec<_>) = (0..n).map(|_| mpsc::channel()).unzip();
+        let fetcher = BlockingBodyFetcher {
+            releases: Mutex::new(receivers),
+        };
+        (Loader::new(Arc::new(fetcher), 1, no_notify()), senders)
+    }
+
+    /// Starts an API request of `path` whose body arrives in parts and waits
+    /// for its head.
+    fn start_streamed(loader: &Loader, path: &str) -> (RequestId, Arc<Incoming>) {
+        let incoming = Incoming::new(None);
+        let mut request = request(path);
+        request.incoming = Some(Arc::clone(&incoming));
+        let id = loader.start_api(request);
+        let head = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(head.id, id);
+        assert!(head.result.is_ok());
+        (id, incoming)
+    }
+
+    /// M22 step 6 review (S1): the page's first read of `body` moves the
+    /// worker out of the pool at once, while it sits in a blocking read; a
+    /// cancel gives its place among the streaming bodies back at once.
+    #[test]
+    fn stream_mode_frees_the_place_while_the_worker_blocks() {
+        let (loader, senders) = blocking_bodies(1);
+        let (id, incoming) = start_streamed(&loader, "/stream");
+        assert!(running(&loader, id));
+        incoming.want_stream();
+        assert_eq!(loader.shared.states().get(&id), Some(&JobState::Streaming));
+        assert_eq!(loader.shared.streaming.load(Ordering::Relaxed), 1);
+        incoming.cancel();
+        assert_eq!(
+            loader.shared.states().get(&id),
+            Some(&JobState::CancelledStream)
+        );
+        assert_eq!(loader.shared.streaming.load(Ordering::Relaxed), 0);
+        assert_eq!(loader.shared.detached_streams.load(Ordering::Relaxed), 1);
+        for sender in &senders {
+            sender.send(()).unwrap();
+        }
+        wait_for("the worker ends", || {
+            loader.tracked_requests() == 0
+                && loader.shared.detached_streams.load(Ordering::Relaxed) == 0
+        });
+    }
+
+    /// M22 step 6 review (S1): past [`MAX_STREAMING_BODIES`] the stream hook
+    /// fails and the body is pinned to collect mode; the job stays in the
+    /// pool.
+    #[test]
+    fn past_the_limit_a_body_stays_in_collect_mode() {
+        let n = MAX_STREAMING_BODIES + 1;
+        let (loader, senders) = blocking_bodies(n);
+        let mut bodies = Vec::new();
+        for i in 0..n {
+            let (id, incoming) = start_streamed(&loader, &format!("/stream?{i}"));
+            incoming.want_stream();
+            bodies.push((id, incoming));
+        }
+        let streaming = bodies
+            .iter()
+            .filter(|(id, _)| loader.shared.states().get(id) == Some(&JobState::Streaming))
+            .count();
+        assert_eq!(streaming, MAX_STREAMING_BODIES);
+        let (last, _) = bodies.last().unwrap();
+        assert!(running(&loader, *last));
+        for sender in &senders {
+            sender.send(()).unwrap();
+        }
+        wait_for("all workers end", || {
+            loader.tracked_requests() == 0 && loader.shared.streaming.load(Ordering::Relaxed) == 0
+        });
+    }
+
+    /// M22 step 6 review (S3): a panic of the body's reader fails the body;
+    /// the job leaves the table and the count of streaming bodies.
+    #[test]
+    fn a_panic_in_a_body_read_fails_the_body() {
+        let (loader, senders) = blocking_bodies(2);
+        let (_, incoming) = start_streamed(&loader, "/stream/panic");
+        incoming.want_stream();
+        assert_eq!(loader.shared.streaming.load(Ordering::Relaxed), 1);
+        let reader = incoming.open_cursor();
+        senders[1].send(()).unwrap();
+        wait_for("the end of the body", || incoming.end().is_some());
+        assert!(matches!(
+            incoming.take(reader, 10).end,
+            Some(BodyEnd::Failed(_))
+        ));
+        wait_for("the job ends", || {
+            loader.tracked_requests() == 0 && loader.shared.streaming.load(Ordering::Relaxed) == 0
+        });
+        // The loader goes on.
+        let (_, next) = start_streamed(&loader, "/stream");
+        senders[0].send(()).unwrap();
+        wait_for("the end of the next body", || {
+            next.end() == Some(BodyEnd::Complete)
+        });
     }
 
     #[test]

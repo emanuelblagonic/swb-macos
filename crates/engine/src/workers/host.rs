@@ -34,6 +34,9 @@ pub(super) struct HostNetwork {
     /// The credentials mode of the worker's modules: that of the constructor for a module
     /// worker (its descendants inherit it), else `same-origin`.
     pub(super) credentials: CredentialsMode,
+    /// The wake-up of the worker's loop for the bodies of its `fetch()` calls (M22 step 6);
+    /// `None` in virtual time.
+    pub(super) body_wake: Option<Arc<swb_net::BodyWake>>,
 }
 
 /// The engine's side of a dedicated worker: lent to the runtime
@@ -126,6 +129,10 @@ impl EngineHost for WorkerHost {
     fn start_api_fetch(&mut self, request: Request) -> Option<u64> {
         let (host, request) = self.ask(request)?;
         host.network.borrow_mut().start(request, host.clock.now())
+    }
+
+    fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
+        self.network.as_ref()?.body_wake.clone()
     }
 
     fn cancel_api_fetch(&mut self, id: u64) {

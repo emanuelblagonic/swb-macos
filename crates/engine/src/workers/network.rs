@@ -526,6 +526,7 @@ mod tests {
             pool: Arc::clone(&pool),
             depth: 1,
             credentials: swb_net::CredentialsMode::SameOrigin,
+            body_wake: None,
         };
         runtime.lend(Box::new(WorkerHost::with_network(url, origin, host)));
         let checks = Rc::new(Cell::new(0));

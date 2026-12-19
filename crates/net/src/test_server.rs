@@ -5,7 +5,8 @@
 //! tests (`cfg(test)` or the feature `test-server`); the tests never use
 //! the network.
 //!
-//! One thread per connection, one request per connection
+//! A route answers its path, and its path with any query when no route has
+//! the query. One thread per connection, one request per connection
 //! (`Connection: close`). Dropping the server stops it: handlers that
 //! stall end, and the listener closes.
 
@@ -345,12 +346,12 @@ fn handle(shared: &Shared, stream: &TcpStream) {
             range: range.clone(),
             headers,
         });
-    let route = shared
-        .routes
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&path)
-        .cloned();
+    let route = {
+        let routes = shared.routes.lock().unwrap_or_else(PoisonError::into_inner);
+        // A route without a query answers the path with any query.
+        let bare = path.split('?').next().unwrap_or_default();
+        routes.get(&path).or_else(|| routes.get(bare)).cloned()
+    };
     let Some(route) = route else {
         let _ = respond_text(stream, 404, &[]);
         return;

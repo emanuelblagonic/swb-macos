@@ -11661,11 +11661,33 @@ Steps:
       remaining gaps are the BYOB readers and `Blob-constructor`. The JS
       fixtures and the interaction tests of the targets do not change.
 6. `fetch()` streams from the network: parts of a body from the loader,
-   back pressure, abort, limits (`implementer-hard`).
+   back pressure, abort, limits (`implementer-hard`). Done (2026-12-19):
+   the promise of `fetch()` resolves at the head. The loader writes the
+   body into an `Incoming` (`swb_net`), which the runtime reads as it
+   comes; a stream gives what is there, at most 2 MiB a chunk. Collect
+   mode at the start, with the document's budget of 256 MiB; stream mode
+   from the first read of `body`: the thread waits above 1 MiB and first
+   leaves the pool, at most 32 per page; a clone stays in collect mode.
+   `cancel()`, an abort and the collection of the last reader stop the
+   download. A lost connection errors the stream (`TypeError: network
+   error`; `text()`: `Failed to fetch`); an abort errors it with
+   `AbortError: BodyStreamBuffer was aborted`. A request or a part that
+   does not fit in the budget collects garbage once (at most once a
+   second). In virtual time a body arrives whole and shows 64 KiB per
+   task, the first part with the head. In pages and dedicated workers.
+   The 6 cases of `tools/probes/fetch-bodies.json` equal Chromium;
+   `crates/engine/tests/fetch_network.rs` tests against a local server
+   that stalls, breaks and sends for ever. `just wpt` is unchanged
+   (4,634). 1,000 small `fetch()` and `text()` calls take 15 % less time,
+   the first byte of a 32 MiB body comes after 0.5 ms instead of 25 ms,
+   and the peak memory of that run is 97 MiB instead of 185 MiB. The
+   targets do not change.
 7. The GUI and the live pages, then the exit test and the hostile cases.
    The outline of the challenge's progress bar must follow its
    `border-radius` (step 1).
-8. The maintenance of M22, then the owner's try.
+8. The maintenance of M22, then the owner's try. It fixes the media test
+   that fails since M19 step 4a (backlog, step 6) and runs `just
+   check-media`.
 
 ### M22 step 1: the survey
 
@@ -11964,6 +11986,49 @@ Step 5.3 (`body`, `new Response(stream)`, `Blob.stream()`):
   step, 1 of 63 without it; in alternating runs 1 of 40 each). The cause
   is not examined; probably the page's own race of network completions
   against the parser.
+
+Step 6 (`fetch()` bodies from the network in parts):
+
+- A body from the network has no idle time limit (the whole-body path
+  had 60 s for the request): the thread of a body whose server stalls
+  waits until the server closes. A body in collect mode (unread, read by
+  `text()` and the others, cloned, or pinned past 32 streaming bodies)
+  so holds one of the 8 places of the API pool, and 8 of them stop every
+  further `fetch()` and XHR of the page. A streaming body holds one of
+  32 streaming places, a cancelled one one of 32 detached places. A
+  per-read idle limit in the transport (`lost.rs` could carry it) or a
+  time limit for a body that nobody reads would close it.
+- In virtual time a response whose connection breaks in the body fails
+  `fetch()` (the loader reads the body whole there); Chromium resolves
+  `fetch()` and fails the body.
+- `stream_decoder` is made for an opaque response too, so more than 4
+  codings fail a `no-cors` fetch. Make it only after the response kind
+  is known (the loader knows it after `fetch_request_with`). Older than
+  step 6 (review N1).
+- The memory of the decoders (a brotli window of up to 16 MiB per
+  body), of the chunks of up to 2 MiB in the heap and of the threads of
+  streaming bodies is outside the document's budget:
+  `fetch-endless-slow-readers` reaches about 1 GB resident for a budget
+  of 256 MiB (40 bodies). Count the decoder window in the reservation,
+  or lower the cap of streaming bodies per page (review N3).
+- After an abort, the stream of a `fetch()` body whose `Response` the
+  page dropped (it holds only the stream) errors at its next read, not
+  at the abort, so its `reader.closed` without a pending read settles
+  late. The signal holds responses weakly (review S2).
+- The null body statuses (204, 205, 304) give an empty body with a
+  stream, as in Chromium 148; the standard says `null` (a web platform
+  test that checks it would fail).
+- Found by the media tests of step 6, older than M22:
+  `media_source::with_media::an_append_of_many_tasks_completes_at_the_time_of_its_call`
+  fails since M19 step 4a (0aabd506; its parent passes), which made the
+  work of scripts move the virtual clock. The call copies 8 MB, which is
+  charged as 65,536 steps of 5 ns: the append takes 0.3 ms of page time,
+  and the test wants 0. The media tasks of the append still do not move
+  the clock. No commit since then changed `crates/media` or
+  `crates/media-ffi`, so no rule asked for `just check-media`, and `just
+  check` does not build the engine's media tests. Fix the test in step 8
+  (allow the time of the call's own copy), and run `just check-media` in
+  the maintenance of each milestone.
 
 ## Backlog from M21
 

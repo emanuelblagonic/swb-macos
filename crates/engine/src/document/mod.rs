@@ -796,6 +796,10 @@ impl swb_web::EngineHost for DocumentState {
         self.start_api_fetch(request)
     }
 
+    fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
+        Some(Arc::clone(self.loader.body_wake()))
+    }
+
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
     }

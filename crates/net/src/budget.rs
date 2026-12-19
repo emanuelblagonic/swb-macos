@@ -112,7 +112,11 @@ impl Reservation {
 
     /// Sets the bytes that the response holds to `bytes`. Returns false (and
     /// keeps the old value) if the budget cannot grow by the difference.
-    /// Only the worker that runs the request calls it.
+    /// The load and the store are two steps, so the callers of one
+    /// reservation must not run at once: the worker that runs the request
+    /// for a whole body, or under the lock of the [`crate::Incoming`] for a
+    /// body that arrives in parts (its worker and the runtime that reads
+    /// it).
     pub fn set_response(&self, bytes: usize) -> bool {
         let old = self.response.load(Ordering::Relaxed);
         if bytes > old {

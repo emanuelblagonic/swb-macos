@@ -5,15 +5,18 @@
 //! [`TargetData`] of constructed event targets with a [`SignalState`]. The
 //! state keeps the abort reason, the dependent signals of `AbortSignal.any()`
 //! and what the signal aborts: the `fetch()` calls that were given the
-//! signal (by id, `fetch.rs`), the event listeners that were added with
-//! it (the `signal` option of `addEventListener`) and the pipes of streams
-//! (`pipeTo`, `streams/pipe.rs`).
+//! signal (by id, `fetch.rs`), and after their responses arrived, the
+//! bodies that arrive in parts ([`crate::fetch::BodyLink`], a weak hold on
+//! the response), the event listeners that were added with it (the `signal`
+//! option of `addEventListener`) and the pipes of streams (`pipeTo`,
+//! `streams/pipe.rs`).
 //!
 //! Deviations: the dependent signals of a source are a strong list (the
 //! standard keeps them weak), so a source with many `any()` signals keeps
 //! them alive; a source holds at most [`MAX_DEPENDENTS`], and a signal at
 //! most [`MAX_ABORT_LISTENERS`] listener registrations and as many pipes
-//! (further ones are not tracked, with a warning). `AbortSignal.timeout()` signals live until
+//! and response bodies (further ones are not tracked, with a warning; once
+//! per signal for the bodies). `AbortSignal.timeout()` signals live until
 //! their timer task runs; at most [`MAX_TIMEOUT_SIGNALS`] wait at a time.
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmError, VmResult};
@@ -61,6 +64,58 @@ pub(crate) struct SignalState {
     /// The internal objects of the pipes whose abort algorithm this signal
     /// runs (Streams `ReadableStreamPipeTo`).
     pipes: Vec<Gc<Object>>,
+    /// The bodies of `fetch()` responses that this signal aborts (Fetch
+    /// "abort fetch" after the response, M22 step 6). Not traced: a link
+    /// holds nothing alive. The bodies that an abort can no longer change go
+    /// when [`PruneSchedule`] says so ([`register_body`]).
+    bodies: Vec<crate::fetch::BodyLink>,
+    /// When the next registration drops the links that an abort can no
+    /// longer change.
+    prune: PruneSchedule,
+    /// The warning that the list of bodies is full was given.
+    bodies_full: bool,
+}
+
+/// The fewest links of bodies at which a registration looks for those that
+/// an abort can no longer change.
+const PRUNE_BODIES_FROM: usize = 64;
+
+/// When a registration of a body looks through the list of links: after as
+/// many registrations as the list kept at the last look (at least
+/// [`PRUNE_BODIES_FROM`]). Below the cap this is a look each time the list
+/// has doubled; at the cap, where the list cannot grow, it is one look per
+/// [`MAX_ABORT_LISTENERS`] calls. So each call costs O(1) amortized, also
+/// when every link stays live (M22 step 6, second review).
+#[derive(Debug)]
+struct PruneSchedule {
+    /// The registrations since the last look.
+    since: usize,
+    /// The links that the last look kept, at least [`PRUNE_BODIES_FROM`].
+    kept: usize,
+}
+
+impl Default for PruneSchedule {
+    fn default() -> PruneSchedule {
+        PruneSchedule {
+            since: 0,
+            kept: PRUNE_BODIES_FROM,
+        }
+    }
+}
+
+impl PruneSchedule {
+    /// Counts one registration with `len` links in the list; true if it
+    /// looks through them now (then call [`PruneSchedule::looked`]).
+    fn due(&mut self, len: usize) -> bool {
+        self.since = self.since.saturating_add(1);
+        len >= PRUNE_BODIES_FROM && self.since >= self.kept
+    }
+
+    /// The look kept `len` links.
+    fn looked(&mut self, len: usize) {
+        self.since = 0;
+        self.kept = len.max(PRUNE_BODIES_FROM);
+    }
 }
 
 impl SignalState {
@@ -73,6 +128,9 @@ impl SignalState {
             fetches: Vec::new(),
             listeners: Vec::new(),
             pipes: Vec::new(),
+            bodies: Vec::new(),
+            prune: PruneSchedule::default(),
+            bodies_full: false,
         }
     }
 
@@ -95,6 +153,7 @@ impl SignalState {
     pub(crate) fn heap_size(&self) -> usize {
         64 + (self.sources.len() + self.dependents.len() + self.fetches.len() + self.pipes.len())
             * 8
+            + self.bodies.len() * size_of::<crate::fetch::BodyLink>()
             + self
                 .listeners
                 .iter()
@@ -289,13 +348,14 @@ pub(crate) fn signal_abort(
 /// The abort steps of one signal: the fetches, the listeners and the
 /// pipes, in the order in which they were added for each kind.
 fn run_abort_steps(rt: &mut Runtime, signal: Gc<Object>) -> VmResult<()> {
-    let (reason, fetches, listeners, pipes) = {
+    let (reason, fetches, listeners, pipes, bodies) = {
         let state = signal_state(rt, signal)?;
         (
             state.reason,
             std::mem::take(&mut state.fetches),
             std::mem::take(&mut state.listeners),
             std::mem::take(&mut state.pipes),
+            std::mem::take(&mut state.bodies),
         )
     };
     // Out of the state, nothing else may hold the pipes.
@@ -304,6 +364,9 @@ fn run_abort_steps(rt: &mut Runtime, signal: Gc<Object>) -> VmResult<()> {
     }
     for id in fetches {
         crate::fetch::abort_fetch(rt, id, reason)?;
+    }
+    for link in &bodies {
+        crate::fetch::abort_body(rt, link)?;
     }
     for listener in listeners {
         crate::events::remove_listener(
@@ -351,6 +414,40 @@ fn fire_abort(rt: &mut Runtime, signal: Gc<Object>) -> VmResult<()> {
 /// Registers the `fetch()` with id `id` to be aborted by `signal`.
 pub(crate) fn register_fetch(rt: &mut Runtime, signal: Gc<Object>, id: u64) -> VmResult<()> {
     signal_state(rt, signal)?.fetches.push(id);
+    Ok(())
+}
+
+/// Registers the body of the response `response` of a `fetch()`, which
+/// `signal` aborts (an `AbortError` errors its stream, and the download
+/// stops). Nothing for a response without a body from the network.
+///
+/// The list holds no response alive ([`crate::fetch::BodyLink`]). When
+/// [`PruneSchedule`] says so, the links that an abort can no longer change
+/// go (a collected response whose body nobody reads, a body read to the end
+/// or cancelled), so a signal that many `fetch()` calls share stays small
+/// (M22 step 6 review).
+pub(crate) fn register_body(
+    rt: &mut Runtime,
+    signal: Gc<Object>,
+    response: Gc<Object>,
+) -> VmResult<()> {
+    let Some(link) = crate::fetch::BodyLink::new(rt, response) else {
+        return Ok(());
+    };
+    let state = signal_state(rt, signal)?;
+    if state.prune.due(state.bodies.len()) {
+        state.bodies.retain(crate::fetch::BodyLink::is_live);
+        state.prune.looked(state.bodies.len());
+    }
+    if state.bodies.len() >= MAX_ABORT_LISTENERS {
+        if !std::mem::replace(&mut state.bodies_full, true) {
+            log::warn!(
+                "an AbortSignal tracks at most {MAX_ABORT_LISTENERS} response bodies; further ones do not stop when it aborts"
+            );
+        }
+        return Ok(());
+    }
+    state.bodies.push(link);
     Ok(())
 }
 
@@ -486,5 +583,35 @@ impl g::abort_signal::AbortSignalImpl for WebState {
             return Err(Exception::Js(VmError::Throw(reason)));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Links that all stay live: the list grows to the cap, with a look each
+    /// time it has doubled, and then one look per `MAX_ABORT_LISTENERS`
+    /// calls, not one per call.
+    #[test]
+    fn the_list_of_bodies_is_looked_through_once_per_its_length_of_calls() {
+        let mut schedule = PruneSchedule::default();
+        let mut looks_at = Vec::new();
+        for len in 0..MAX_ABORT_LISTENERS {
+            if schedule.due(len) {
+                schedule.looked(len);
+                looks_at.push(len);
+            }
+        }
+        let doubling: Vec<usize> = (6..16).map(|bit| 1 << bit).collect();
+        assert_eq!(looks_at, doubling);
+        let mut looks = 0;
+        for _ in 0..3 * MAX_ABORT_LISTENERS {
+            if schedule.due(MAX_ABORT_LISTENERS) {
+                schedule.looked(MAX_ABORT_LISTENERS);
+                looks += 1;
+            }
+        }
+        assert_eq!(looks, 3);
     }
 }

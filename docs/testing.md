@@ -4687,6 +4687,47 @@ uv run --project tools swbtools probe --json --compact tools/probes/streams-bodi
 - `just wpt bodies` and `just wpt streams` (window and worker): the files of the bodies, `Blob-stream`, `textstream` and the
   response streams have Chromium's number except the tests that the notes of the step list.
 
+### Bodies from the network in parts (M22 step 6)
+
+The body of a `fetch()` response that arrives in parts (ADR 0058 section 5): the head first, collect and stream mode, an
+abort and a `cancel()` in each state, a lost connection, the limits, virtual time.
+
+- `tools/probes/fetch-bodies.json` (6 cases, three equal runs in Chromium 148): `network-steps`, `broken-body`,
+  `abort-states`, `null-body-statuses`, `text-without-response` and `empty-coded-body` (a 200 with `Content-Encoding`
+  `gzip` or `br` and no bytes: an empty body, no error). They need a body that the server sends in steps, so the
+  case server of the probe tool has two keys of a resource: `parts` (a list of `[delay_ms, text]`: more of the body after
+  `text`, each part after its delay) and `cut` (`true`: the `Content-Length` promises 100 bytes more than the body has, and the
+  connection closes after the last part: a connection that breaks in the body). `probe_cases.py` parses them,
+  `probe_server.py` (`_send_parts`) sends them. Chromium's answers are in `crates/engine/tests/data/fetch-bodies.json`;
+  `probe --with-swb` gives the same 21 values for swb, and the tests below check them; the virtual-time runner of
+  `crates/engine/tests/streams.rs` cannot send a body in steps, so the file is not in it.
+- `crates/engine/tests/fetch_network.rs`: real time against `swb_net::test_server` (the engine's tests have the feature
+  `test-server`; a route now also answers its path with a query). The first part is read before the end (a server that
+  stalls after 64 KiB; also in a dedicated worker); `cancel()`, an abort of an unread body, an abort during a read and the
+  collection of a dropped response close the connection (the server's count of live connections); a lost connection errors
+  the stream with `TypeError: network error` and rejects `text()` with `TypeError: Failed to fetch`; back pressure (the bytes
+  that the server could send while the page does not read settle near 6 MB on this machine, the test allows 32 MiB; reads let
+  it go on); 40 endless bodies in stream mode do not keep a small `fetch()` from its answer; `text()` of an endless body stops
+  at the budget; 30 unreachable bodies of 10 MiB do not fill the budget (the collection that a full budget asks for:
+  for a request that does not fit, and for a part that does not fit, each test fails without its collection). Added in
+  the review of the step: 8 bodies that trickle (16 bytes, then the server waits) do not keep a 9th `fetch()` from its
+  answer (stream mode leaves the pool at the first read of `body`), and neither do 8 more after 32 such streams were
+  cancelled (a cancel gives back the place among the 32 streaming bodies); one `AbortController` for 3,000 `fetch()`
+  calls (bodies read, or dropped unread) keeps the heap near its start; an abort still errors an unread body, a stream and
+  a stream whose response was collected. The tests wait for states (the server's counters, the page's answers), never for
+  a fixed time, except the two pool tests, which give the 9th `fetch()` 10 s.
+- `crates/net/src/incoming.rs` (unit tests): readers with their own positions, the budget, one wake-up until the runtime
+  looks, the wait for room in stream mode, a cancel during the wait, a staged body, the stream hook.
+- `crates/net/src/loader.rs` (unit tests, a fetcher whose body blocks in its read): stream mode moves the worker out of
+  the pool while it blocks, a cancel gives back its place among the streaming bodies, past 32 a body stays in collect
+  mode, a panic of the body's reader fails the body and leaves no job behind. `crates/net/src/network/decode.rs`: an empty
+  body with a content coding is a clean end; a body that arrives one byte at a time is decoded.
+- `crates/web/tests/documents.rs` (`a_retired_document_drops_the_bodies_that_it_shows`): a body that a document shows in
+  parts leaves the runtime's table when the document leaves its frame.
+- Hostile cases (`tools/swbtools/hostile_cases/fetch_bodies.py`, server mode `mixed` with the new path `/endless...`):
+  `fetch-endless-unread`, `fetch-endless-slow-readers`, `fetch-many-unread-bodies`, `fetch-clone-loop-arriving`,
+  `fetch-text-of-endless`.
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the
