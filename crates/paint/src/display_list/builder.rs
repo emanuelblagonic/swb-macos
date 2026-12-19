@@ -1022,14 +1022,26 @@ impl Builder<'_> {
             return;
         }
         let w = style.outline_width;
-        let outer = rect.outset(w + style.outline_offset);
+        let spread = w + style.outline_offset;
+        let outer = rect.outset(spread);
         let color = style.outline_color.resolve(style.color);
+        let radii = outline_radii(resolve_radii(style, rect), spread);
+        // As for a border: a solid outline on a box with `corner-shape` is
+        // the ring between two shaped outlines.
+        if border_style == BorderStyle::Solid
+            && has_rounded_corner(&radii)
+            && let Some(k) = corner_shape::shapes(style)
+            && let Some(ring) = corner_shape::ring(outer, radii, k, w, color)
+        {
+            self.list.push(ring);
+            return;
+        }
         self.list.push(DisplayItem::Border {
             rect: outer,
             widths: [w; 4],
             colors: [color; 4],
             styles: [border_style; 4],
-            radii: [(0.0, 0.0); 4],
+            radii,
         });
     }
 
@@ -1668,6 +1680,25 @@ pub(crate) fn path_clip_item(
         rect_fallback: true,
         backdrop_root,
     }
+}
+
+/// The outer corner radii of an outline that lies `spread` px outside the
+/// border box with the radii `radii` (the outline width plus its offset;
+/// negative if the outline lies inside). A corner that is rounded grows by
+/// `spread`, down to a square corner; a square corner stays square.
+/// (Measured with Chromium 148: the inner radii are the outer radii minus
+/// the outline width, as for a border.) The radii are those after the
+/// scaling of overlapping curves
+/// (<https://drafts.csswg.org/css-backgrounds-3/#corner-overlap>); the
+/// outline: <https://drafts.csswg.org/css-ui-4/#outline-props>.
+pub(crate) fn outline_radii(radii: Radii, spread: f32) -> Radii {
+    radii.map(|(h, v)| {
+        if h > 0.0 && v > 0.0 {
+            ((h + spread).max(0.0), (v + spread).max(0.0))
+        } else {
+            (0.0, 0.0)
+        }
+    })
 }
 
 /// Resolves `border-*-radius` against the border box, scaling down

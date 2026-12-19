@@ -1101,6 +1101,43 @@ fn the_table_paints_collapsed_borders() {
     assert_eq!(outer, 4, "one segment per side");
 }
 
+/// The outline follows `border-radius` (M22 step 7.1): the radii of the
+/// border item are the border radii plus offset and width, as in Chromium.
+#[test]
+fn the_outline_follows_the_border_radius() {
+    let list = display_list(
+        "<!DOCTYPE html><body style='margin:0'>\
+         <div style='width:100px;height:50px;border-radius:10px 0 30px 4px / 10px 0 30px 4px;\
+         outline:6px solid rgb(1,2,3);outline-offset:2px'></div>",
+        "dl-outline-radius",
+    );
+    let outlines: Vec<_> = list
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            DisplayItem::Border {
+                rect,
+                widths,
+                colors,
+                radii,
+                ..
+            } if colors[0] == MARK => Some((*rect, widths[0], *radii)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outlines.len(), 1, "{outlines:?}");
+    let (rect, width, radii) = outlines[0];
+    assert_eq!(
+        (rect.x, rect.y, rect.width, rect.height),
+        (-8.0, -8.0, 116.0, 66.0)
+    );
+    assert_eq!(width, 6.0);
+    assert_eq!(
+        radii,
+        [(18.0, 18.0), (0.0, 0.0), (38.0, 38.0), (12.0, 12.0)]
+    );
+}
+
 // ----- Security -----
 
 /// Serves one page at `https://a.test/` and fetches everything else from

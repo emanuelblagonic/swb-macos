@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-19: M22 steps 7.1 and 7.2, the outline and the live pages
+
+- The outline now follows `border-radius`: a corner whose radii are
+  above 0 gets the outer radius radius + offset + width, as 77 Chromium
+  screenshots show (`tools/probes/outline-radius.json`). The progress
+  bar of git.kernel.org's challenge had 608 pixels that differed from
+  Chromium, now 119 (the border rasterizer's antialiasing). The shots
+  also show four older differences of borders and outlines (the dash
+  pattern, the light side of black 3D styles, a degenerate outline,
+  `corner-shape` on outlines): in the backlog.
+- git.kernel.org in the window on Xvfb, live: the challenge shows,
+  solves itself in about 2.5 s, and the list follows. A reload and a
+  click on a repository show no new challenge. Two of about 30 loads got
+  HTTP 502 from the server after the challenge was passed; 20 loads in a
+  row afterwards did not, in swb nor from Python with the same cookies.
+- YouTube plays live (480p, then 720p), videojs.org plays after a click,
+  and BBC and Ars Technica behave as with the M21 binary.
+- Next: step 7.3, the exit test.
+
 ## 2026-12-19: M22 step 6, `fetch()` bodies from the network in parts
 
 - The loader delivers a `fetch()` response at its head and writes the

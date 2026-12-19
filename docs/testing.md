@@ -4728,6 +4728,19 @@ abort and a `cancel()` in each state, a lost connection, the limits, virtual tim
   `fetch-endless-unread`, `fetch-endless-slow-readers`, `fetch-many-unread-bodies`, `fetch-clone-loop-arriving`,
   `fetch-text-of-endless`.
 
+### The outline and `border-radius` (M22 step 7.1)
+
+`tools/probes/outline-radius.json` (77 cases and border baselines, 300 x 300): an element of 100 x 100 px with an
+outline of each style, radii of 0, smaller and larger than offset + width, elliptical and percentage radii, offsets
+from -60 to 20 px, `corner-shape`, and the CSS of the progress bar of git.kernel.org's challenge. Each case takes a
+screenshot step (`{"shot": "s"}`); `uv run --project tools swbtools probe tools/probes/outline-radius.json
+--shots-dir DIR` writes Chromium's `CASE-s.png`. There is no `--with-swb` comparison of shots: render the same HTML
+with `swb --headless --screenshot` and count the pixels that differ. The rule that the shots gave (outer radius =
+radius + offset + width, inner = radius + offset, for corners whose radii are above 0) is tested by
+`outline_radii_grow_by_the_spread` (`crates/paint`) and `the_outline_follows_the_border_radius`
+(`crates/engine/tests/page.rs`, the display list). Hostile cases: `outline-radius-huge-values`,
+`outline-radius-negative-offsets`, `outline-radius-10000-dashed-dotted`.
+
 ### Exit tests (M15 to M21)
 
 **M15 exit test (step 7b2).** `crates/automation/tests/m15_exit.rs` has one module per works item of M15 (the

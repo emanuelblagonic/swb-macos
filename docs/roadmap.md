@@ -11684,7 +11684,48 @@ Steps:
    targets do not change.
 7. The GUI and the live pages, then the exit test and the hostile cases.
    The outline of the challenge's progress bar must follow its
-   `border-radius` (step 1).
+   `border-radius` (step 1). In three parts:
+   1. The outline follows `border-radius` (`implementer`), with
+      Chromium's radii measured for each outline style and offset. Done
+      (2026-12-19): a corner whose radii are both above 0 gets the outer
+      radius radius + offset + width and the inner radius radius +
+      offset (floored at 0); a square corner stays square; elliptical
+      and percentage radii alike; a solid outline on a box with
+      `corner-shape` is a ring, as a border. Fitted to 77 Chromium
+      screenshots (`tools/probes/outline-radius.json`): the solid cases
+      within 0.5 px; the other styles differ from Chromium exactly as the
+      same border does. The progress bar of the challenge: 608 pixels
+      differ from Chromium before, 119 after (the antialiasing of the
+      border rasterizer; a border of the same geometry: 121). Three
+      hostile cases (`outline-radius-*`).
+   2. The GUI and the live pages (orchestrator, Xvfb). Done (2026-12-19,
+      e9ef4872, the release build with media):
+      - git.kernel.org in the window on Xvfb `:77`: the challenge shows
+        after 0.2 s, "Calculating..." with the progress bar (the speed
+        stays "0kH/s", which the page writes only after 1 s of hashing),
+        and the list (758 rows) after 2.75 s. A reload shows the list at
+        once, and a click on `bluez.git` opens its page, without a new
+        challenge. The cookies `techaro.lol-anubis-*` are `Secure` and
+        `SameSite=None`. The console is empty. Headless: 5 of 7 first
+        loads showed the list within 2.7 to 18 s; two loads got HTTP 502
+        from the server (one first load, one reload), at a time when it
+        was slow. 20 loads in a row afterwards (10 reloads in swb and 10
+        requests from Python with the same cookies and user agent) all
+        gave the list in about 0.35 s. The cause of the 502 is not known;
+        Chromium cannot be compared (the site answers headless Chromium
+        with 403).
+      - YouTube (`watch?v=9RKrSF9d2SE`, headless, "Reject all"): the video
+        plays from a MediaSource at 1 s per second and moves from 480p to
+        720p. One console error, the missing `KeyframeEffect`
+        constructor (backlog of M13).
+      - videojs.org: the hero plays after a click (HLS through MediaSource,
+        540p then 720p), no console errors.
+      - BBC and Ars Technica: as with the M21 binary (BBC: 3 runs each,
+        one run of M22 had an ad script's "NGAS load timeout"; Ars
+        Technica fires no `load` within 60 s live with either binary).
+   3. The exit test `crates/automation/tests/m22_exit.rs`, one module
+      per works item (`implementer`). Works item 8 has its cases from
+      steps 3 to 6 (29 worker, 23 stream, 5 body and 8 crypto cases).
 8. The maintenance of M22, then the owner's try. It fixes the media test
    that fails since M19 step 4a (backlog, step 6) and runs `just
    check-media`.
@@ -12029,6 +12070,23 @@ Step 6 (`fetch()` bodies from the network in parts):
   check` does not build the engine's media tests. Fix the test in step 8
   (allow the time of the call's own copy), and run `just check-media` in
   the maintenance of each milestone.
+
+Step 7.1 (the outline follows `border-radius`):
+
+- The dashes of `dashed` and `dotted` borders and outlines: Chromium 148
+  draws dashes of 12 px with gaps of 6 px at width 6, swb 18 and 18
+  (`tools/probes/outline-radius.json`, `ref-border-dashed-black`: 1,392
+  pixels differ).
+- Black `inset`, `outset`, `groove` and `ridge` borders and outlines:
+  Chromium paints the light sides in rgb(84, 84, 84), swb in black.
+- An outline whose negative offset passes the middle of the box (offset
+  -60 on a 100 px box, width 4): Chromium paints an 8 x 8 square in the
+  middle, swb nothing.
+- `corner-shape` on outlines: Chromium moves the box's own corner curve
+  out by the distance (an offset curve); swb uses the border's ring with
+  radius + distance (bevel: 692 pixels differ, scoop 1,250).
+- Not measured: the outline of an inline box with radii that wraps
+  across lines (swb rounds each fragment with its own radii).
 
 ## Backlog from M21
 

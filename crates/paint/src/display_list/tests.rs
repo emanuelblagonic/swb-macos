@@ -31,6 +31,25 @@ fn overlapping_radii_are_scaled_down() {
     assert_eq!(radii, [(80.0, 40.0), (40.0, 20.0), (0.0, 0.0), (0.0, 0.0)]);
 }
 
+/// The outline radii of Chromium 148 (`tools/probes/outline-radius.json`): a
+/// rounded corner grows by offset plus width, a square corner stays square, a
+/// radius that the negative spread uses up gives a square corner.
+#[test]
+fn outline_radii_grow_by_the_spread() {
+    let radii = [(10.0, 10.0), (30.0, 5.0), (0.0, 20.0), (0.0, 0.0)];
+    // Offset 2 and width 6: 8 px out.
+    assert_eq!(
+        outline_radii(radii, 8.0),
+        [(18.0, 18.0), (38.0, 13.0), (0.0, 0.0), (0.0, 0.0)]
+    );
+    // Offset 0, width 4.
+    assert_eq!(outline_radii(radii, 4.0)[0], (14.0, 14.0));
+    // An outline inside the box: the radius shrinks, not below 0.
+    assert_eq!(outline_radii(radii, -4.0)[..2], [(6.0, 6.0), (26.0, 1.0)]);
+    assert_eq!(outline_radii(radii, -7.0)[..2], [(3.0, 3.0), (23.0, 0.0)]);
+    assert_eq!(outline_radii([(4.0, 4.0); 4], -10.0), [(0.0, 0.0); 4]);
+}
+
 /// A frame item is a hit of its own: the topmost thing at the point
 /// unless a later region covers it, a clip hides it, or the element has
 /// `pointer-events: none` (ADR 0031 section 8).
