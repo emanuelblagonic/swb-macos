@@ -4388,7 +4388,7 @@ script in one file. Results: roadmap, "M22 step 1".
 runs): the chunks of a `Response` and of a Blob, which bodies are `null`, `bodyUsed` and `locked`, the messages
 of the errors, requests with a stream as their body, the members of the classes, the order of some promises.
 The chunk sizes of a Blob over 64 KiB change from run to run in Chromium, so the case records the total. ADR
-0058 uses the answers; the test in swb comes with the classes (step 5).
+0058 uses the answers; the test in swb is `crates/engine/tests/streams.rs` (step 5.3, below).
 
 **The web platform tests**: `just wpt [SET...]` (`tools/swbtools/wpt.py`). It is not a part of `just
 check`. The tests are in `out/wpt` (ignored by the repository): the first run fetches the directories that
@@ -4652,6 +4652,40 @@ uv run --project tools swbtools probe --json --compact tools/probes/streams-writ
   stream into a sink that never resolves, writes without end into such a sink, a transform that enqueues numbers
   without end, a transform piped into itself, 10,000 chained `pipeThrough`, a `TextDecoderStream` fed without end
   and one that a pipe feeds without end, and 10,000 pipes chained through their signals.
+
+### Bodies as streams (M22 step 5.3)
+
+`Request.body` and `Response.body` as `ReadableStream`s, `new Response(stream)`, the methods of the Body mixin on a body with a
+stream, `clone()` with a tee, and `Blob.stream()` (ADR 0058 section 4), on bodies that are complete when they are made.
+
+- `tools/probes/streams-bodies.json` (18 cases; the 7 of step 1 and 11 new ones, three equal runs of `swbtools probe --json
+  --compact`) with Chromium's values in `crates/engine/tests/data/streams-bodies.json`:
+
+```
+uv run --project tools swbtools probe --json --compact tools/probes/streams-bodies.json \
+    > crates/engine/tests/data/streams-bodies.json
+```
+
+  New cases: `order-late` and `order-early` (the order of the settlement of 17 reads of bodies against 4 microtasks, a message
+  and two timers, queued after the call or before it: a read of bytes settles in the next task, a Blob, a clone or a page's
+  stream in the second, an error in the first microtask), `order-clone` (also the original after a `clone()`, a body whose
+  stream a page made, a Request), `order-microtasks`, `body-states` (`bodyUsed` and `locked` after each
+  kind of read, the messages of a used or locked body, `new Request(request)`), `clone-bodies`, `consume-callbacks` (a `pull`
+  that reads or clones the response, a reader that is taken first, chunks of every kind of view, a queue of 20,000 chunks),
+  `blob-streams` (chunks of a Blob), `request-stream-messages`, `worker-bodies` and `fetch-bodies` (a `HEAD` response, an empty body, an abort).
+  The generator is not in the repository: the JSON file is the source.
+- `crates/engine/tests/streams.rs` compares the three probe files with Chromium (`SWB_STREAM_CASES`, `SWB_STREAM_DUMP`; the
+  resources of a case are served as text files). `DEPARTURES` lists for this file: no byte streams, no compression streams, a
+  request with a stream as its body (the messages for `keepalive`, `no-cors` and `fetch()`), and `type: 'x'`.
+- `crates/web/tests/streams.rs`: the probe cases of the file that need no network give the same answers in the GC stress
+  mode; a `text()` whose response the page dropped settles across collections (bytes, a stream that a timer fills, a clone);
+  responses, clones, reads that wait for nothing and Blob streams that a page drops leave the heap; callbacks that change the
+  state during a read; a chunk whose buffer the page detached fails the read (review of step 5.3).
+- `crates/web/tests/fetch.rs` and `file_api.rs`: the departures of "`body` is `null`" and "no `Blob.stream()`" are gone.
+- Hostile cases `streams-text-of-endless-stream`, `streams-text-of-a-long-queue`, `streams-bodies-nobody-reads`,
+  `streams-body-cloned-in-a-loop` and `streams-blob-stream-large` (`tools/swbtools/hostile_cases/streams.py`).
+- `just wpt bodies` and `just wpt streams` (window and worker): the files of the bodies, `Blob-stream`, `textstream` and the
+  response streams have Chromium's number except the tests that the notes of the step list.
 
 ### Exit tests (M15 to M21)
 

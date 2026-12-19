@@ -30,7 +30,7 @@ pub trait ResponseImpl: b::Host {
     /// `readonly attribute Headers headers`.
     fn headers(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
-    /// `readonly attribute object? body`.
+    /// `readonly attribute ReadableStream? body`.
     fn body(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
     /// `readonly attribute boolean bodyUsed`.

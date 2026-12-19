@@ -14,8 +14,9 @@
 //   these types are `any`: the code converts them as the standard says
 //   (a union of sequences, records, strings, buffers and objects that the
 //   generator cannot tell apart), and Blob and FormData come with feature
-//   10b. `Body.body` is `object?` and always `null` (no body streams yet,
-//   ADR 0058, M22 step 5.3); `blob()` and `formData()` reject until 10b.
+//   10b. `blob()` and `formData()` reject until 10b.
+// - `Body.body` is a `ReadableStream?` since M22 step 5.3 (ADR 0058); a
+//   `ReadableStream` as the body of a `Request` is a `TypeError`.
 // - Request lacks `priority` and `window` of RequestInit and
 //   `isReloadNavigation` (Chromium lacks it too); `isHistoryNavigation` is
 //   always false. `ResponseInit.status` has no [EnforceRange] in Chromium
@@ -35,7 +36,7 @@ interface Headers {
 };
 
 interface mixin Body {
-  readonly attribute object? body;
+  readonly attribute ReadableStream? body;
   readonly attribute boolean bodyUsed;
   [NewObject] Promise<ArrayBuffer> arrayBuffer();
   [NewObject] Promise<any> blob();

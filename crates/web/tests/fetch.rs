@@ -19,26 +19,12 @@ use common::{Departure, probe_failures};
 
 /// The values where swb departs from Chromium on purpose: (case, query
 /// index, swb's value, why).
-const SWB_VALUES: &[Departure] = &[
-    (
-        "request",
-        3,
-        r#"[["application/x-www-form-urlencoded;charset=UTF-8", true, "a=1&b=2"], [null, true, "hi"], [null, true, "hi"], ["text/plain;charset=UTF-8", true, "str"], ["text/plain;charset=UTF-8", true, "5"], ["text/plain;charset=UTF-8", true, "[object Object]"], [null, true, ""], [null, true, ""]]"#,
-        "`body` is always `null`: swb has no body streams yet (ADR 0058, M22 step 5.3)",
-    ),
-    (
-        "response",
-        0,
-        r#"[201, "Made", true, "default", "", false, false, true, "text/plain;charset=UTF-8", "1", "[object Response]"]"#,
-        "`body` is always `null`: swb has no body streams yet (ADR 0058, M22 step 5.3)",
-    ),
-    (
-        "response",
-        4,
-        r#"[["function", "function"], "type,url,redirected,status,ok,statusText,headers,body,bodyUsed,arrayBuffer,blob,bytes,clone,formData,json,text,constructor", "length,name,prototype,error,json,redirect", "method,url,headers,destination,referrer,referrerPolicy,mode,credentials,cache,redirect,integrity,keepalive,signal,duplex,isHistoryNavigation,body,bodyUsed,arrayBuffer,blob,bytes,clone,formData,json,text,constructor"]"#,
-        "the generator sorts the operations (`bytes` before `clone`), and the Body mixin's `body` and `bodyUsed` come in IDL order; Chromium puts `bytes` last and has `targetAddressSpace`",
-    ),
-];
+const SWB_VALUES: &[Departure] = &[(
+    "response",
+    4,
+    r#"[["function", "function"], "type,url,redirected,status,ok,statusText,headers,body,bodyUsed,arrayBuffer,blob,bytes,clone,formData,json,text,constructor", "length,name,prototype,error,json,redirect", "method,url,headers,destination,referrer,referrerPolicy,mode,credentials,cache,redirect,integrity,keepalive,signal,duplex,isHistoryNavigation,body,bodyUsed,arrayBuffer,blob,bytes,clone,formData,json,text,constructor"]"#,
+    "the generator sorts the operations (`bytes` before `clone`), and the Body mixin's `body` and `bodyUsed` come in IDL order; Chromium puts `bytes` last and has `targetAddressSpace`",
+)];
 
 #[test]
 fn probe_cases() {

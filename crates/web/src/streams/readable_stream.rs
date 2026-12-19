@@ -301,7 +301,7 @@ impl g::readable_stream::ReadableStreamImpl for WebState {
     }
 
     fn tee(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<Gc<Object>>> {
-        let branches = super::tee::tee(cx.rt, this.object)?;
+        let branches = super::tee::tee(cx.rt, this.object, false)?;
         Ok(branches.to_vec())
     }
 

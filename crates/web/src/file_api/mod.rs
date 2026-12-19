@@ -43,7 +43,7 @@
 //!
 //! # Deviations
 //!
-//! - `Blob.stream()` is missing (no streams, ADR 0028 section 12).
+//! - `Blob.stream()` gives chunks of 64 KiB (Chromium's sizes vary).
 //! - A blob is at most [`MAX_BLOB_BYTES`] long; a larger one throws a
 //!   `RangeError` (Chromium allocates until the browser's quota).
 //! - `File` objects of a file input cannot be made (no file picker).
@@ -181,6 +181,32 @@ impl BlobBytes {
         let mut out = Vec::with_capacity(self.len as usize);
         for piece in &self.pieces {
             out.extend_from_slice(piece.bytes());
+        }
+        out
+    }
+
+    /// The bytes from `start` to `end` copied into one vector (both are
+    /// clamped to the length, and `start <= end` is not required).
+    pub(crate) fn copy_range(&self, start: u64, end: u64) -> Vec<u8> {
+        let end = end.min(self.len);
+        if start >= end {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(usize::try_from(end - start).unwrap_or(0));
+        let mut offset = 0u64;
+        for piece in &self.pieces {
+            let bytes = piece.bytes();
+            let (from, to) = (offset, offset + bytes.len() as u64);
+            offset = to;
+            if to <= start {
+                continue;
+            }
+            if from >= end {
+                break;
+            }
+            let first = usize::try_from(start.saturating_sub(from)).unwrap_or(0);
+            let last = usize::try_from(end.min(to) - from).unwrap_or(0);
+            out.extend_from_slice(bytes.get(first..last).unwrap_or(&[]));
         }
         out
     }
@@ -485,6 +511,12 @@ impl g::blob::BlobImpl for WebState {
         )
     }
 
+    fn stream(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        let bytes = blob_platform(cx.rt, this)?.bytes.clone();
+        let realm = cx.realm();
+        crate::streams::body_source::blob_stream(cx.rt, realm, bytes)
+    }
+
     fn text(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         let bytes = blob_platform(cx.rt, this)?.bytes.to_vec();
         cx.rt.check_time()?;
@@ -713,6 +745,22 @@ mod tests {
         assert_eq!(text(&middle.slice(1, 3)), "cd");
         assert_eq!(middle.len(), 4);
         assert!(Arc::ptr_eq(&blob.pieces[0].data, &middle.pieces[0].data));
+    }
+
+    #[test]
+    fn a_range_copies_across_pieces() {
+        let mut blob = BlobBytes::from_vec(b"abc".to_vec());
+        blob.append(&BlobBytes::from_vec(b"def".to_vec()));
+        blob.append(&BlobBytes::from_vec(b"ghi".to_vec()));
+        assert_eq!(blob.pieces.len(), 3);
+        assert_eq!(blob.copy_range(0, 9), b"abcdefghi");
+        assert_eq!(blob.copy_range(2, 7), b"cdefg");
+        assert_eq!(blob.copy_range(3, 6), b"def");
+        // The end is clamped, and an empty or reversed range is empty.
+        assert_eq!(blob.copy_range(7, 100), b"hi");
+        assert_eq!(blob.copy_range(5, 5), Vec::<u8>::new());
+        assert_eq!(blob.copy_range(6, 2), Vec::<u8>::new());
+        assert_eq!(blob.copy_range(100, 200), Vec::<u8>::new());
     }
 
     #[test]

@@ -11642,6 +11642,24 @@ Steps:
       module extends `TransformStream`). Pipes go on in microtasks, so
       chains of 10,000 pipes do not grow the stack.
    3. `body`, `new Response(stream)`, `Blob.stream()` (`implementer`).
+      Done (2026-12-19): `Request.body` and `Response.body` are
+      `ReadableStream`s. The stream is made at the first read of `body`, so
+      a page that calls only `text()` pays for none. `body` is `null` for a
+      null body, and a stream for an empty body and for the response to
+      `HEAD`. `bodyUsed` is "the stream is disturbed". The methods of the
+      Body mixin read a body with a stream through a native read request;
+      a chunk that is not a `Uint8Array`, or an error of the stream,
+      rejects with `TypeError: Failed to fetch`. `clone()` shares the bytes,
+      or tees with structured clones for the second branch. `new
+      Response(stream)` keeps the page's stream, and `Blob.stream()` (also
+      `File`) gives chunks of 64 KiB. A read settles in a task, as in
+      Chromium: one task for bytes, two for a stream, a Blob or a clone. A
+      `ReadableStream` as the body of `new Request` or `fetch()` stays a
+      `TypeError`. The 18 cases of `tools/probes/streams-bodies.json` equal
+      Chromium except the listed departures. `just wpt`: 4,634 tests pass
+      (4,394 before); `bodies` 1,247 (Chromium 1,245), no file dropped; the
+      remaining gaps are the BYOB readers and `Blob-constructor`. The JS
+      fixtures and the interaction tests of the targets do not change.
 6. `fetch()` streams from the network: parts of a body from the loader,
    back pressure, abort, limits (`implementer-hard`).
 7. The GUI and the live pages, then the exit test and the hostile cases.
@@ -11919,6 +11937,33 @@ Step 5.2 (`WritableStream`, `TransformStream`, the pipes, the text streams):
   transferred buffers do not run.
 - When a pipe ends, swb removes it from its signal's list with a linear
   search (at most 65,536 pipes per signal).
+
+Step 5.3 (`body`, `new Response(stream)`, `Blob.stream()`):
+
+- `Blob.text()`, `arrayBuffer()` and `bytes()` settle at once; Chromium
+  takes two tasks (probe case `order-late`). The task of `fetch/consume.rs`
+  would do it.
+- A resolved promise whose value is a string keeps about 13 bytes of heap
+  that a collection does not give back (60,000 `Blob.text()` or
+  `new Response().text()` calls with the promise dropped: 0.77 MB);
+  `arrayBuffer()` does not. Also with the code before this step. Look at
+  the string table or the promise reaction records of the engine.
+- Each clone of a body counts the whole shared vector in the heap
+  (`BodyState::heap_size`, as `BlobBytes` does), so 10,000 clones of a
+  1 MiB body reach the heap limit, though the memory is one copy. The
+  same for streams over a Blob (`body_source.rs`, `Bytes::heap_size`):
+  nine live `blob.stream()` of a 63 MiB Blob reach the 512 MiB limit.
+- The read of a body (`fetch/consume.rs`) makes short-lived copies of the
+  chunks and of the text that the heap charge does not count (about 2 to
+  3 times the collected size, which is charged).
+- A `ReadableStream` as a request body (`duplex: 'half'`): Chromium
+  accepts it for `new Request`, and its `fetch()` fails over HTTP/1.1.
+  swb throws a `TypeError` for both (ADR 0058 section 1).
+- Ars Technica: the Fides loader sometimes logs "Couldn't apply Fides
+  experience ID to body", before any body is read (4 of 60 runs with this
+  step, 1 of 63 without it; in alternating runs 1 of 40 each). The cause
+  is not examined; probably the page's own race of network completions
+  against the parser.
 
 ## Backlog from M21
 
@@ -14977,7 +15022,10 @@ The maintenance of M19:
   M22 step 5.1: `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch`
   failed once (an index out of bounds in the test) in the implementer's
   `just check` at a load average of 5.1 (another program used 2.5 cores);
-  passed alone 3 of 3. The cause is not examined.
+  passed alone 3 of 3. The cause is not examined. M22 step 5.3: the same
+  test failed in the full check in main (index out of bounds: the log was
+  empty, as in M16 step 4 and M20 step 7a); passed alone 3 of 3. The step
+  does not change the abort path of `fetch()`.
   M22 step 5.1, the full check in main (load average 1.2 at the start):
   `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` failed once
   in the case `scroll-key-end` (`G(/^s/)` gave `[0,null,null]`: no lazy

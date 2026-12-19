@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-19: M22 step 5.3, bodies as streams
+
+- `Request.body` and `Response.body` are `ReadableStream`s over the bytes
+  of the body: one chunk, or chunks of 64 KiB for a Blob. The stream is
+  made at the first read of `body`, so pages that call only `text()` pay
+  for none. `new Response(stream)` keeps the page's stream;
+  `Blob.stream()` and `File.stream()` exist (ADR 0058 section 4).
+- `text()` and the other Body methods read a body with a stream through
+  a new read request (`ReadRequest::Collect`, `fetch/consume.rs`) in a
+  loop, and charge the collected bytes to the heap first. The promise
+  settles in a task, as Chromium's: one task for bytes, two for a stream,
+  a Blob or a clone (measured in 2 orders against microtasks, a message
+  and timers). Before, a read of bytes settled at once.
+- `clone()` shares the bytes, or tees with structured clones for the
+  second branch. The probe file `streams-bodies.json` has 18 cases and
+  equals Chromium except the listed departures. `just wpt`: 4,634 tests
+  pass (4,394 before); `bodies` 1,247 (Chromium 1,245).
+- The review found that a chunk whose buffer the page detached read as
+  no bytes; Chromium rejects with `Failed to fetch`, and now swb does
+  too. Fixed, with a test.
+- Next: step 6, `fetch()` bodies that arrive from the network in parts.
+
 ## 2026-12-18: M22 step 5.2, writable streams, transforms, pipes
 
 - `WritableStream` with its writer and controller, `TransformStream` with

@@ -2,7 +2,8 @@
 //! section 12; Fetch Standard, <https://fetch.spec.whatwg.org/>).
 //!
 //! - `headers`: the header list with its guards, sorted iteration.
-//! - `body`: the bytes of a body, `extract` and the Body mixin methods.
+//! - `body`: the state of a body (bytes or a stream), `extract` and the Body
+//!   mixin methods; `consume`: the read of a whole body.
 //! - `request`, `response`: the two classes and their constructors.
 //! - this module: `fetch()` ([`fetch_impl`]), the table of calls in
 //!   flight, the completion that the engine hands back
@@ -24,14 +25,16 @@
 //!
 //! # Deviations
 //!
-//! - `Response.body` and `Request.body` are `null` (no streams) with one
-//!   warning per document.
 //! - The response is complete when the promise resolves (the engine reads
 //!   whole bodies), so an abort after the response does not interrupt the
-//!   body read.
+//!   body read, and `body` is a stream over bytes that are all there
+//!   (ADR 0058 section 4; the network part is step 6).
+//! - A `ReadableStream` as the body of a `Request` or of `fetch()` is a
+//!   `TypeError` (no request streams, ADR 0058 section 1).
 //! - Only `http:`, `https:`, `data:` and `blob:` URLs are fetched.
 
 pub(crate) mod body;
+pub(crate) mod consume;
 pub(crate) mod headers;
 pub(crate) mod request;
 pub(crate) mod response;
@@ -75,8 +78,9 @@ pub(crate) struct Fetches {
     /// True after the warning about [`MAX_LOCAL_BLOBS`].
     local_warned: bool,
     next_local: u64,
-    /// True after the warning about `body` (no streams).
-    stream_warned: bool,
+    /// The reads of whole bodies (`consume.rs`) that wait for a task, by id.
+    pub(crate) reads: HashMap<u64, Gc<Object>>,
+    pub(crate) next_read: u64,
 }
 
 /// A request that does not go to the network, until its task runs.
@@ -124,6 +128,9 @@ impl Fetches {
         for xhr in self.xhrs.values() {
             tracer.object(*xhr);
         }
+        for read in self.reads.values() {
+            tracer.object(*read);
+        }
     }
 }
 
@@ -133,21 +140,6 @@ pub(super) use crate::bindings::glue::{generic_data as generic, generic_data_mut
 /// `None` if it does not parse.
 pub(crate) fn engine_parse_url(rt: &mut Runtime, value: &str) -> b::Result<Option<String>> {
     Ok(engine_mut(rt)?.parse_url(value))
-}
-
-/// Logs the warning for `Response.body` and `Request.body` once.
-fn stream_body(rt: &mut Runtime, has_body: bool) {
-    if !has_body {
-        return;
-    }
-    if let Ok(state) = state_mut(rt)
-        && !state.doc.fetches.stream_warned
-    {
-        state.doc.fetches.stream_warned = true;
-        log::warn!(
-            "Request.body and Response.body are null: swb has no body streams yet (M22 step 5.3)"
-        );
-    }
 }
 
 /// A `TypeError: Failed to fetch` for a rejection.

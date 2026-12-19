@@ -21,8 +21,8 @@ use common::{Departure, probe_failures};
 const SWB_VALUES: &[Departure] = &[(
     "blob",
     1,
-    r#"["size,type,arrayBuffer,bytes,slice,text,constructor","name,lastModified,webkitRelativePath,constructor",true,"readyState,result,error,onloadstart,onprogress,onload,onabort,onerror,onloadend,EMPTY,LOADING,DONE,abort,readAsArrayBuffer,readAsBinaryString,readAsDataURL,readAsText,constructor","append,delete,get,getAll,has,set,entries,forEach,keys,values,constructor","length,name,prototype,canParse,createObjectURL,parse,revokeObjectURL"]"#,
-    "the generator sorts the operations; swb has no `Blob.stream()` (no streams, ADR 0028 section 12) and no `File.lastModifiedDate`",
+    r#"["size,type,arrayBuffer,bytes,slice,stream,text,constructor","name,lastModified,webkitRelativePath,constructor",true,"readyState,result,error,onloadstart,onprogress,onload,onabort,onerror,onloadend,EMPTY,LOADING,DONE,abort,readAsArrayBuffer,readAsBinaryString,readAsDataURL,readAsText,constructor","append,delete,get,getAll,has,set,entries,forEach,keys,values,constructor","length,name,prototype,canParse,createObjectURL,parse,revokeObjectURL"]"#,
+    "the generator sorts the operations; swb has no `File.lastModifiedDate`",
 )];
 
 #[test]

@@ -37,6 +37,9 @@ impl GenericData for ResponseData {
         if let Some(signal) = self.signal {
             tracer.object(signal);
         }
+        if let Some(body) = &self.body {
+            body.trace(tracer);
+        }
     }
 
     fn heap_size(&self) -> usize {
@@ -47,6 +50,8 @@ impl GenericData for ResponseData {
 }
 
 impl HasBody for ResponseData {
+    const INTERFACE: &'static str = "Response";
+
     fn body_mut(&mut self) -> &mut Option<BodyState> {
         &mut self.body
     }
@@ -127,7 +132,7 @@ fn is_null_body_status(status: u16) -> bool {
 
 /// The response of a `fetch()`: the final response of the network with its
 /// kind. `request_url` is the URL of an opaque-redirect response; `head`
-/// is true for a `HEAD` request (no body).
+/// is true for a `HEAD` request (an empty body, which has a stream).
 pub(crate) fn from_net(
     rt: &mut Runtime,
     realm: u32,
@@ -158,7 +163,8 @@ pub(crate) fn from_net(
         .map(|(n, v)| (n.to_owned(), headers::normalize_value(v).to_owned()))
         .collect();
     let headers = headers::new_object(rt, realm, Guard::Immutable, list)?;
-    let has_body = !opaque && !head && !is_null_body_status(response.status);
+    let has_body = !opaque && !is_null_body_status(response.status);
+    let bytes = if head { Vec::new() } else { response.body };
     let data = ResponseData {
         kind: kind_js,
         url: if matches!(kind, swb_net::ResponseKind::Opaque) {
@@ -174,7 +180,7 @@ pub(crate) fn from_net(
             reason_phrase(response.status).to_owned()
         },
         headers,
-        body: has_body.then(|| BodyState::new(response.body)),
+        body: has_body.then(|| BodyState::new(bytes)),
         signal: Some(signal),
     };
     let handle = rt.alloc_host_data(data)?;
@@ -211,21 +217,33 @@ fn initialize(
     if let Some(list) = init.headers {
         headers::fill(rt, headers, list).map_err(|e| e.member("headers", "ResponseInit"))?;
     }
-    let mut bytes = None;
+    let mut state = None;
     if let Some(value) = body.filter(|v| !matches!(v, Value::Null | Value::Undefined)) {
         if is_null_body_status(init.status) {
             return Err(Exception::type_error(
                 "Response with null body status cannot have body",
             ));
         }
-        let extracted = body::extract(rt, value)?;
-        let content_type = default_type.map(str::to_owned).or(extracted.content_type);
-        if let Some(content_type) = content_type
-            && headers::value_of(rt, headers, "content-type")?.is_none()
-        {
-            headers::append_to(rt, headers, "Content-Type", &content_type)?;
+        if let Some(stream) = body::stream_value(rt, value) {
+            // A stream is the body as it is; it has no `Content-Type`.
+            if body::stream_unusable(rt, stream)? {
+                return Err(Exception::type_error(
+                    "Response body object should not be disturbed or locked",
+                ));
+            }
+            state = Some(BodyState::of_stream(stream));
+        } else {
+            let extracted = body::extract(rt, value)?;
+            let content_type = default_type
+                .map(str::to_owned)
+                .or_else(|| extracted.content_type.clone());
+            if let Some(content_type) = content_type
+                && headers::value_of(rt, headers, "content-type")?.is_none()
+            {
+                headers::append_to(rt, headers, "Content-Type", &content_type)?;
+            }
+            state = Some(extracted.into_body());
         }
-        bytes = Some(extracted.bytes);
     }
     Ok(ResponseData {
         kind: ResponseType::Default,
@@ -234,7 +252,7 @@ fn initialize(
         status: init.status,
         status_text: init.status_text,
         headers,
-        body: bytes.map(BodyState::new),
+        body: state,
         signal: None,
     })
 }
@@ -334,21 +352,18 @@ impl g::response::ResponseImpl for WebState {
     }
 
     fn body(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
-        let has_body = data(cx.rt, this)?.body.is_some();
-        super::stream_body(cx.rt, has_body);
-        Ok(None)
+        body::stream_of::<ResponseData>(cx.rt, this.object)
     }
 
     fn body_used(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
-        Ok(data(cx.rt, this)?.body.as_ref().is_some_and(|b| b.used))
+        body::is_used::<ResponseData>(cx.rt, this.object)
     }
 
     fn clone(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         let realm = cx.realm();
+        let body =
+            body::clone_body::<ResponseData>(cx.rt, this.object, "Response body is already used")?;
         let source = data(cx.rt, this)?;
-        if source.body.as_ref().is_some_and(|b| b.used) {
-            return Err(Exception::type_error("Response body is already used"));
-        }
         let copy = ResponseData {
             kind: source.kind,
             url: source.url.clone(),
@@ -356,10 +371,7 @@ impl g::response::ResponseImpl for WebState {
             status: source.status,
             status_text: source.status_text.clone(),
             headers: source.headers,
-            body: source
-                .body
-                .as_ref()
-                .map(|b| BodyState::new(b.bytes.clone())),
+            body,
             signal: source.signal,
         };
         let guard = if copy.kind == ResponseType::Default {

@@ -1,6 +1,7 @@
 //! `ReadableStreamDefaultTee` (Streams §4.9.1,
 //! <https://streams.spec.whatwg.org/#abstract-opdef-readablestreamdefaulttee>)
-//! with `cloneForBranch2` false: the variables of the algorithm are the
+//! with `cloneForBranch2` false for `tee()`, true for the clone of a body
+//! (Fetch "clone a body"): the variables of the algorithm are the
 //! data of an internal object, the pull and cancel algorithms of the
 //! branches are [`super::source::Source::Tee`], and the reads are
 //! [`ReadRequest::Tee`]. The steps that go from one tee to the stream of
@@ -26,6 +27,9 @@ struct TeeState {
     reasons: [Value; 2],
     branches: [Option<Gc<Object>>; 2],
     cancel_promise: Gc<Object>,
+    /// `cloneForBranch2`: the second branch gets a structured clone of each
+    /// chunk.
+    clone_for_branch2: bool,
     /// The chunk of the chunk steps until their microtask runs (one at a
     /// time: `reading` stays true until then).
     chunk: Value,
@@ -54,8 +58,12 @@ fn state(rt: &mut Runtime, tee: Gc<Object>) -> VmResult<&mut TeeState> {
     data_mut::<TeeState>(rt, tee)
 }
 
-/// `ReadableStreamDefaultTee(stream, false)`: the two branches.
-pub(crate) fn tee(rt: &mut Runtime, stream: Gc<Object>) -> b::Result<[Gc<Object>; 2]> {
+/// `ReadableStreamDefaultTee(stream, cloneForBranch2)`: the two branches.
+pub(crate) fn tee(
+    rt: &mut Runtime,
+    stream: Gc<Object>,
+    clone_for_branch2: bool,
+) -> b::Result<[Gc<Object>; 2]> {
     let realm = realm_of(rt, stream);
     let reader = reader::acquire(rt, realm, stream)?;
     let cancel_promise = rt.new_pending_promise(realm)?;
@@ -71,6 +79,7 @@ pub(crate) fn tee(rt: &mut Runtime, stream: Gc<Object>) -> b::Result<[Gc<Object>
             reasons: [Value::Undefined; 2],
             branches: [None; 2],
             cancel_promise,
+            clone_for_branch2,
             chunk: Value::Undefined,
         },
     )?;
@@ -85,12 +94,20 @@ pub(crate) fn tee(rt: &mut Runtime, stream: Gc<Object>) -> b::Result<[Gc<Object>
 
 /// The branches' controllers that are not canceled.
 fn live_controllers(rt: &mut Runtime, tee: Gc<Object>) -> VmResult<Vec<Gc<Object>>> {
+    Ok(live_branches(rt, tee)?
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect())
+}
+
+/// The index and the controller of each branch that is not canceled.
+fn live_branches(rt: &mut Runtime, tee: Gc<Object>) -> VmResult<Vec<(usize, Gc<Object>)>> {
     let tee_state = state(rt, tee)?;
     let (branches, canceled) = (tee_state.branches, tee_state.canceled);
     let mut controllers = Vec::new();
-    for (branch, canceled) in branches.into_iter().zip(canceled) {
+    for (index, (branch, canceled)) in branches.into_iter().zip(canceled).enumerate() {
         if let (Some(branch), false) = (branch, canceled) {
-            controllers.push(rs::controller_of(rt, branch)?);
+            controllers.push((index, rs::controller_of(rt, branch)?));
         }
     }
     Ok(controllers)
@@ -130,8 +147,37 @@ fn chunk_microtask(rt: &mut Runtime, data: Value, _: ReactionKind, _: Value) -> 
     let tee_state = state(rt, tee)?;
     tee_state.read_again = false;
     let chunk = std::mem::replace(&mut tee_state.chunk, Value::Undefined);
+    let clone = tee_state.clone_for_branch2 && !tee_state.canceled[1];
     b::keep(rt, chunk);
-    for controller in live_controllers(rt, tee)? {
+    let chunk2 = if clone {
+        let realm = realm_of(rt, tee);
+        match crate::structured::clone_value(rt, realm, chunk) {
+            Ok(copy) => copy,
+            Err(exception) => {
+                // "If cloneResult is an abrupt completion": both branches
+                // error, the stream is canceled with the error, and
+                // `cancelPromise` follows.
+                let reason = controller::exception_value(rt, exception)?;
+                b::keep(rt, reason);
+                for branch in state(rt, tee)?.branches.into_iter().flatten() {
+                    let controller = rs::controller_of(rt, branch)?;
+                    controller::error(rt, controller, reason)?;
+                }
+                let (stream, promise) = {
+                    let tee_state = state(rt, tee)?;
+                    (tee_state.stream, tee_state.cancel_promise)
+                };
+                let result = rs::cancel(rt, stream, reason)?;
+                super::follow(rt, promise, result)?;
+                return Ok(Value::Undefined);
+            }
+        }
+    } else {
+        chunk
+    };
+    b::keep(rt, chunk2);
+    for (index, controller) in live_branches(rt, tee)? {
+        let chunk = if index == 1 { chunk2 } else { chunk };
         // The branches have the default size algorithm, which cannot throw;
         // a termination passes.
         if let Err(b::Exception::Js(error)) = controller::enqueue(rt, controller, chunk)

@@ -54,7 +54,7 @@ pub trait RequestImpl: b::Host {
     /// `readonly attribute boolean isHistoryNavigation`.
     fn is_history_navigation(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<bool>;
 
-    /// `readonly attribute object? body`.
+    /// `readonly attribute ReadableStream? body`.
     fn body(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
 
     /// `readonly attribute boolean bodyUsed`.

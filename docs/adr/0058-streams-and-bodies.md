@@ -375,3 +375,35 @@ the head. A connection that breaks in the body then rejects `text()`, not
   shutdown's place holder and finalized the pipe before the action
   settled. The error of the finalization now has its own field
   (`final_error`), and `finalize` runs once.
+
+## Implementation notes (M22 step 5.3)
+
+- The state of a body is `Content` and the stream, if one was made.
+  `Content` is `Bytes` (shared by clones), `Stream` (a page's stream) or
+  `Used` (a read took the bytes of a body without a stream). The
+  `Network` variant of section 4 goes into `Content` in step 6.
+- The stream over bytes has the high water mark 0, so a body that nobody
+  reads costs a stream object and no copy. A body from a Blob gives
+  chunks of 64 KiB, any other body one chunk.
+- A read of a whole body (`fetch/consume.rs`) is an internal object with
+  a `ReadRequest::Collect`. The reads of a queue go in a loop, and the
+  collected bytes charge the heap before they grow. A chunk that is not a
+  `Uint8Array`, or an error of the stream, rejects with `TypeError:
+  Failed to fetch`.
+- The promise of a read settles in a task (`Task::BodyRead`), as
+  Chromium's does: one task for bytes, two for a stream, a Blob or a
+  clone, and one microtask for an error (probe cases `order-*`). This
+  changes the time of every `text()` on every page; before this step a
+  read of bytes settled at once.
+- `clone()` tees with `cloneForBranch2`: a structured clone of each chunk
+  for the second branch. A chunk that cannot be cloned errors both
+  branches and cancels the source; Chromium 148 hangs.
+- `Blob.stream()` is `Source::Bytes(Blob)`: the pieces of the Blob are
+  copied one chunk at a time.
+- Departures: no BYOB readers (7 web platform tests per scope). A
+  `ReadableStream` as a request body stays a `TypeError`, with Chromium's
+  messages for an unusable stream and for a missing `duplex`.
+- From the review: a `Uint8Array` chunk whose buffer the page detached
+  read as no bytes; it is now a failed read (`TypeError: Failed to
+  fetch`), as in Chromium 148. The review found no way to read the bytes
+  of an opaque response: its `body` is null.

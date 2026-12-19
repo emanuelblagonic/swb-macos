@@ -21,6 +21,9 @@ pub trait BlobImpl: b::Host {
     /// `Blob slice(optional long long start, optional long long end, optional DOMString contentType)`.
     fn slice(cx: &mut b::Cx<'_>, this: b::Platform, start: Option<i64>, end: Option<i64>, content_type: Option<String>) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
+    /// `ReadableStream stream()`.
+    fn stream(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
     /// `Promise<USVString> text()`.
     fn text(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -73,6 +76,14 @@ fn op_slice<H: BlobImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) ->
     })
 }
 
+fn op_stream<H: BlobImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Blob", "stream"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::BLOB)?;
+        let result = <H as BlobImpl>::stream(&mut b::Cx::new(rt, call, super::BLOB), this)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
 fn op_text<H: BlobImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run_promise(rt, call, b::Context::Operation("Blob", "text"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::BLOB)?;
@@ -108,6 +119,7 @@ pub fn define<H: BlobImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmRe
     rt.define_method(realm, target, "arrayBuffer", 0, op_array_buffer::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "bytes", 0, op_bytes::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "slice", 0, op_slice::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "stream", 0, op_stream::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "text", 0, op_text::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)

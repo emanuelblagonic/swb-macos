@@ -1,5 +1,6 @@
-//! Streams and the collector (M22 steps 5.1 and 5.2, ADR 0058): the cases of the Chromium
-//! probes `tools/probes/streams-readable.json` and `streams-writable.json` give the same
+//! Streams and the collector (M22 steps 5.1 to 5.3, ADR 0058): the cases of the Chromium
+//! probes `tools/probes/streams-readable.json`, `streams-writable.json` and
+//! `streams-bodies.json` give the same
 //! answers in the GC stress mode (the engine test `crates/engine/tests/streams.rs` compares
 //! them with Chromium), streams, writers, transforms and pipes that a page drops are collected,
 //! a pending read or pipe keeps what it needs alive, the queues count in the heap as they grow,
@@ -15,10 +16,20 @@ use swb_web::ClockMode;
 const PROBES: &[&str] = &[
     include_str!("../../../tools/probes/streams-readable.json"),
     include_str!("../../../tools/probes/streams-writable.json"),
+    include_str!("../../../tools/probes/streams-bodies.json"),
 ];
 
-/// The cases that need more than a document: a worker.
-const NEEDS_THE_ENGINE: &[&str] = &["worker-reader", "worker-pipe"];
+/// The cases that need more than a document: a worker, or the network (`fetch()` of the
+/// resources of a case).
+const NEEDS_THE_ENGINE: &[&str] = &[
+    "worker-reader",
+    "worker-pipe",
+    "worker-bodies",
+    "response-body-chunks",
+    "null-bodies",
+    "request-stream-body",
+    "fetch-bodies",
+];
 
 #[test]
 fn the_probe_cases_give_the_same_answers_in_the_gc_stress_mode() {
@@ -393,4 +404,155 @@ fn pipe_chains_do_not_grow_the_stack() {
         .unwrap();
     assert_eq!(answers.0, serde_json::json!("a,x,false"));
     assert_eq!(answers.1, serde_json::json!("10000 x"));
+}
+
+/// A `text()` whose response, stream and reader the page dropped still settles across
+/// collections, also with a pending read of a stream that a timer fills (the timer's closure
+/// holds the controller), and a body without a stream (the task holds the read).
+#[test]
+fn a_text_read_keeps_what_it_needs() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let setup = "window.log = []; \
+                const enc = (s) => new TextEncoder().encode(s); \
+                new Response('plain').text().then((t) => log.push('bytes ' + t)); \
+                const r = new Response('viaBody'); r.body; r.text().then((t) => log.push('body ' + t)); \
+                new Response(new ReadableStream({start(c) { \
+                    setTimeout(() => { c.enqueue(enc('ti')); c.enqueue(enc('mer')); c.close(); }, 5); }})) \
+                    .text().then((t) => log.push('stream ' + t)); \
+                let ctl; new Response(new ReadableStream({start(c) { ctl = c; }})).json() \
+                    .then((t) => log.push('json ' + t.a)); \
+                window.finish = () => { ctl.enqueue(enc('{\"a\"')); ctl.enqueue(enc(':7}')); ctl.close(); }; \
+                const c1 = new Response('cloned'); c1.clone().text().then((t) => log.push('clone ' + t)); 1";
+            assert_eq!(answer(&mut rt, setup), serde_json::json!(1));
+            rt.collect();
+            let wait =
+                "finish(); new Promise((f) => setTimeout(f, 20)).then(() => log.sort().join())";
+            rt.collect();
+            assert_eq!(
+                answer(&mut rt, wait),
+                serde_json::json!("body viaBody,bytes plain,clone cloned,json 7,stream timer"),
+                "stress {stress}"
+            );
+        }
+    });
+}
+
+/// Responses, clones and Blob streams that the page drops leave the heap at the next
+/// collection, also those with a `text()` that waits for a stream that nobody fills.
+#[test]
+fn dropped_bodies_are_collected() {
+    on_big_stack(|| {
+        let mut rt = load_in("<p>x</p>", false, ClockMode::Virtual);
+        let make = "(async () => { const text = 'x'.repeat(500); for (let i = 0; i < 2000; i++) { \
+            const r = new Response(text); if (i % 2) r.body; \
+            const c = r.clone(); c.body; \
+            new Response(new ReadableStream({pull() {}})).text(); \
+            new Blob([new Uint8Array(1000)]).stream().getReader().read(); new Blob(['ab']).stream().tee(); } \
+            await new Promise((f) => setTimeout(f, 0)); return 1; })()";
+        assert_eq!(answer(&mut rt, make), serde_json::json!(1));
+        rt.collect();
+        let before = rt.heap_size();
+        for _ in 0..3 {
+            assert_eq!(answer(&mut rt, make), serde_json::json!(1));
+        }
+        rt.collect();
+        let after = rt.heap_size();
+        assert!(
+            after < before + 200_000,
+            "the heap grew from {before} to {after} bytes"
+        );
+    });
+}
+
+/// Page callbacks change the state at any point of a read: a `pull` that reads the same
+/// response, one that clones it, a `cancel` of a stream that a read ended, and a body that the
+/// page locks first.
+#[test]
+fn page_callbacks_during_a_read() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let script = "(async () => { const out = []; const enc = (s) => new TextEncoder().encode(s); \
+                const e = (f) => { try { return f(); } catch (x) { return x.name; } }; \
+                let res; \
+                const s = new ReadableStream({pull(c) { out.push(e(() => res.clone()), e(() => res.body.getReader())); \
+                    res.text().catch((x) => out.push('inner ' + x.message)); \
+                    c.enqueue(enc('ab')); c.close(); }, cancel() { out.push('cancel'); }}); \
+                res = new Response(s); out.push(await res.text()); \
+                out.push(res.bodyUsed, res.body.locked); \
+                const locked = new Response('x'); locked.body.getReader(); \
+                out.push(await locked.text().catch((x) => x.message)); \
+                const t = new Response('cc'); const reading = t.text(); const second = t.text().catch((x) => x.message); \
+                out.push(await reading, await second); \
+                let again; const loop = new ReadableStream({pull(c) { again = again || res; c.enqueue(enc('z')); c.close(); }}); \
+                out.push(await new Response(loop).text()); \
+                return out.join('|'); })()";
+            assert_eq!(
+                answer(&mut rt, script),
+                serde_json::json!(
+                    "TypeError|TypeError|inner Failed to execute 'text' on 'Response': body stream already read|ab|true|true|Failed to execute 'text' on 'Response': body stream is locked|cc|Failed to execute 'text' on 'Response': body stream already read|z"
+                ),
+                "stress {stress}"
+            );
+        }
+    });
+}
+
+/// A `Uint8Array` chunk whose buffer the page detached before the read is a failed read:
+/// `text()` rejects with `TypeError: Failed to fetch`, as in Chromium 148 (measured with the
+/// probe tool); before the fix it read as no bytes (M22 step 5.3 review). A chunk with its
+/// buffer in place still reads.
+#[test]
+fn a_detached_chunk_fails_the_read() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let script = |detach: bool| {
+                format!(
+                    "(async () => {{ const b = new Uint8Array([65, 66]); \
+                     const r = new Response(new ReadableStream({{start(k) {{ k.enqueue(b); k.close(); }}}})); \
+                     if ({detach}) structuredClone(b.buffer, {{transfer: [b.buffer]}}); \
+                     return await r.text().catch((e) => e.name + ': ' + e.message); }})()"
+                )
+            };
+            assert_eq!(
+                answer(&mut rt, &script(true)),
+                serde_json::json!("TypeError: Failed to fetch"),
+                "stress {stress}"
+            );
+            assert_eq!(
+                answer(&mut rt, &script(false)),
+                serde_json::json!("AB"),
+                "stress {stress}"
+            );
+        }
+    });
+}
+
+/// A chunk that cannot be cloned (a function) errors both branches of the tee of `clone()`
+/// (Streams `ReadableStreamDefaultTee`, `cloneForBranch2`): both reads reject, and the cancel of
+/// the source stream follows. Chromium 148 hangs here; swb ends with an error.
+#[test]
+fn a_chunk_that_cannot_be_cloned_errors_both_branches_of_a_clone() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let script = "(async () => { let canceled = 'no'; \
+                const bad = new Response(new ReadableStream({start(c) { c.enqueue(() => 1); }, \
+                    cancel(r) { canceled = r && r.name; }})); \
+                const copy = bad.clone(); \
+                const a = await copy.text().catch((e) => e.name + ': ' + e.message); \
+                const b = await bad.text().catch((e) => e.name + ': ' + e.message); \
+                return [a, b, canceled].join('|'); })()";
+            assert_eq!(
+                answer(&mut rt, script),
+                serde_json::json!(
+                    "TypeError: Failed to fetch|TypeError: Failed to fetch|DataCloneError"
+                ),
+                "stress {stress}"
+            );
+        }
+    });
 }

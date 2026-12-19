@@ -45,12 +45,15 @@ pub(crate) enum Source {
     /// The readable side of a transform stream (Streams §6.4.4): the
     /// `TransformStream`.
     Transform(Gc<Object>),
+    /// A body that is complete: the bytes of a `Request`, a `Response` or a
+    /// `Blob` (`body_source.rs`, ADR 0058 section 4).
+    Bytes(super::body_source::Bytes),
 }
 
 impl Source {
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
         match self {
-            Source::Cleared => {}
+            Source::Cleared | Source::Bytes(_) => {}
             Source::Page {
                 object,
                 pull,
@@ -62,6 +65,14 @@ impl Source {
                 }
             }
             Source::Tee { tee, .. } | Source::Transform(tee) => tracer.object(*tee),
+        }
+    }
+
+    /// The bytes that the source keeps alive.
+    pub(crate) fn heap_size(&self) -> usize {
+        match self {
+            Source::Bytes(bytes) => bytes.heap_size(),
+            _ => 0,
         }
     }
 }
@@ -137,6 +148,7 @@ pub(crate) fn pull(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Gc<Obje
             let stream = *stream;
             return super::transform_stream::source_pull(rt, stream);
         }
+        Source::Bytes(_) => return super::body_source::pull(rt, controller),
         _ => (Value::Undefined, None, None),
     };
     if let Some(tee) = tee {

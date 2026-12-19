@@ -48,7 +48,7 @@ impl GenericData for ControllerData {
     }
 
     fn heap_size(&self) -> usize {
-        96 + self.queue.capacity() * size_of::<(Value, f64)>()
+        96 + self.queue.capacity() * size_of::<(Value, f64)>() + self.source.heap_size()
     }
 }
 
@@ -273,6 +273,13 @@ pub(crate) fn close(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
 /// The value of an exception, to error a stream with (an exception of the
 /// engine becomes its error object); a termination passes.
 pub(crate) fn exception_value(rt: &mut Runtime, exception: Exception) -> VmResult<Value> {
+    // A `DOMException` (the `DataCloneError` of a chunk that a clone cannot
+    // copy) stays one.
+    if let Exception::Dom { name, message } = &exception {
+        let realm = rt.running_realm();
+        return b::dom_exception::create(rt, realm, g::DOM_EXCEPTION, name, message)
+            .map(Into::into);
+    }
     match exception.into_vm_error() {
         VmError::Throw(value) => Ok(value),
         VmError::Raise { kind, message } => Ok(rt.new_error(kind, &message)?.into()),

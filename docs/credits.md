@@ -244,7 +244,13 @@ Format: source, license (for code), what it influenced.
   (`crates/net/src/cors.rs`, `cors_fetch.rs`), the `fetch` method,
   `Headers`, `Request`, `Response` and body extraction
   (`crates/web/src/fetch/`), aborting and `AbortSignal.any()`
-  (`crates/web/src/abort.rs`). The console texts of CORS failures, the
+  (`crates/web/src/abort.rs`). M22 step 5.3: "consume body", "clone a
+  body" and the Body mixin over streams (`fetch/body.rs`,
+  `fetch/consume.rs`), with the Streams Standard's tee with
+  `cloneForBranch2`, and `Blob.stream()` of the File API
+  (`streams/body_source.rs`); the order of the tasks and the messages
+  come from black-box measurements of Chromium 148
+  (`tools/probes/streams-bodies.json`). The console texts of CORS failures, the
   error messages and the cases where Chromium departs from the standard
   come from black-box measurements of Chromium (probes `web-fetch.json`,
   `web-fetch-cors.json`; ADR 0021).

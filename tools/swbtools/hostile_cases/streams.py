@@ -1,8 +1,10 @@
-"""Streams (M22 steps 5.1 and 5.2, ADR 0058): sources that enqueue without end, a `pull` that
+"""Streams (M22 steps 5.1 to 5.3, ADR 0058): sources that enqueue without end, a `pull` that
 never stops, 10,000 nested tees, a `pull` and a `size` function that enqueue synchronously, an
 endless stream that a page iterates and then stops; writes without end into a sink that never
 resolves, pipes of endless streams, a pipe of a transform into itself, 10,000 chained
-`pipeThrough`, a transform that enqueues without end and a `TextDecoderStream` fed without end.
+`pipeThrough`, a transform that enqueues without end and a `TextDecoderStream` fed without end;
+`text()` of an endless stream and of a queue of 200,000 chunks, bodies that nobody reads, a body
+cloned in a loop and `Blob.stream()` of a large Blob (step 5.3).
 The queues of the streams count in the heap of their runtime (the limit of a page is 512 MiB);
 the steps of nested tees wait in a list past a depth of 32, and pipes go on in microtasks, so no
 page can grow the native stack (ADR 0058 section 2)."""
@@ -342,4 +344,93 @@ def streams_10000_chained_signals() -> Page:
         " await new Promise((f) => setTimeout(f, 0));"
         " console.warn('streams signal chain ' + aborted); })()"
         ".catch((e) => console.warn('streams signal chain failed ' + e));"
+    )
+
+
+@case(
+    "`text()` of a response whose stream is endless (a `pull` that enqueues 64 KiB at each call): "
+    "the collected bytes count in the heap before they grow, so the read ends at the heap limit "
+    "of 512 MiB (M22 step 5.3), not at the memory limit of the machine",
+    swb_args=JS,
+    time_limit_s=30,
+    rss_limit_mib=2048,
+    expect_log="reached the heap limit",
+)
+def streams_text_of_endless_stream() -> Page:
+    return page(
+        "new Response(new ReadableStream({pull(c) { c.enqueue(new Uint8Array(65536)); }})).text();"
+    )
+
+
+@case(
+    "`text()` of a response whose stream has a queue of 200,000 chunks that is already there: "
+    "the read goes in a loop, not by recursion, so the native stack does not grow",
+    swb_args=LONG,
+    time_limit_s=30,
+    rss_limit_mib=1024,
+    expect_log="streams queued text 200000",
+)
+def streams_text_of_a_long_queue() -> Page:
+    return page(
+        "(async () => { const s = new ReadableStream({start(c) {"
+        " for (let i = 0; i < 200000; i++) c.enqueue(new Uint8Array(1)); c.close(); }},"
+        " {highWaterMark: Infinity}); const t = await new Response(s).text();"
+        " console.warn('streams queued text ' + t.length); })();"
+    )
+
+
+@case(
+    "20,000 responses whose bodies nobody reads, half of them with a stream that a page made "
+    "with `body`, and 20,000 `text()` reads of streams that never end, all dropped at once: the "
+    "collector frees them (a read waits for nothing that holds it)",
+    swb_args=LONG,
+    time_limit_s=30,
+    rss_limit_mib=1024,
+    expect_log="streams bodies done",
+)
+def streams_bodies_nobody_reads() -> Page:
+    return page(
+        "(async () => { for (let round = 0; round < 10; round++) {"
+        " for (let i = 0; i < 2000; i++) { const r = new Response('x'.repeat(1000));"
+        " if (i % 2) r.body; new Response(new ReadableStream({pull() {}})).text(); }"
+        " await new Promise((f) => setTimeout(f, 0)); }"
+        " console.warn('streams bodies done'); })();"
+    )
+
+
+@case(
+    "A body that is cloned in a loop: 10,000 clones in a chain of a response without a stream "
+    "(they share the bytes), and 10,000 clones in a chain of a response with a stream (each "
+    "clone tees the stream of the one before, 10,000 nested tees), then a read of the last",
+    swb_args=LONG,
+    time_limit_s=30,
+    rss_limit_mib=1024,
+    expect_log="streams clones 5 5",
+)
+def streams_body_cloned_in_a_loop() -> Page:
+    return page(
+        "(async () => { let a = new Response('hello');"
+        " for (let i = 0; i < 10000; i++) a = a.clone();"
+        " let b = new Response('hello'); b.body; for (let i = 0; i < 10000; i++) b = b.clone();"
+        " const [x, y] = [await a.text(), await b.text()];"
+        " console.warn('streams clones ' + x.length + ' ' + y.length); })();"
+    )
+
+
+@case(
+    "`Blob.stream()` of the largest Blob (63 MiB) read to the end in chunks of 64 KiB, with a "
+    "reader and with `text()` of a response: the chunks are made as they are read",
+    swb_args=LONG,
+    time_limit_s=30,
+    rss_limit_mib=1536,
+    expect_log="streams blob 66060288 1008 66060288",
+)
+def streams_blob_stream_large() -> Page:
+    return page(
+        "(async () => { const blob = new Blob([new Uint8Array(63 << 20)]);"
+        " const r = blob.stream().getReader(); let n = 0, chunks = 0;"
+        " for (;;) { const {done, value} = await r.read(); if (done) break; n += value.byteLength;"
+        " chunks++; }"
+        " const m = (await new Response(blob.stream()).arrayBuffer()).byteLength;"
+        " console.warn('streams blob ' + n + ' ' + chunks + ' ' + m); })();"
     )

@@ -13,10 +13,13 @@
 //! `transform_stream`, `strategies`, `text_streams`), `tee` for
 //! `ReadableStreamDefaultTee`, `pipe` for `ReadableStreamPipeTo`,
 //! `iteration` for the asynchronous iterator, `source` and `sink` for the
-//! underlying source and sink. The internal slots are the generic data of
-//! the platform objects, traced by the collector. A read request is a
+//! underlying source and sink, `body_source` for the native source of a body
+//! that is complete (`fetch/body.rs`, `Blob.stream()`; ADR 0058 section 4).
+//! The internal slots are the generic data of the platform objects, traced
+//! by the collector. A read request is a
 //! [`default_reader::ReadRequest`], so `tee`, the pipes and the iterator
-//! read without promises that a page could see.
+//! read without promises that a page could see (`fetch/consume.rs` adds the
+//! one that collects a body).
 //!
 //! **Promises.** Each "upon fulfillment" and "upon rejection" of the
 //! standard is one reaction (`Runtime::upon_settlement`) with a native
@@ -48,6 +51,7 @@
 //! ([`reserve_one`]): a loop that enqueues numbers allocates no heap object
 //! that would start a collection.
 
+pub(crate) mod body_source;
 pub(crate) mod default_controller;
 pub(crate) mod default_reader;
 mod default_writer;
@@ -127,7 +131,11 @@ pub(crate) fn define_class(rt: &mut Runtime) -> VmResult<ClassId> {
 }
 
 /// A new internal object of `realm` with `data`.
-fn new_internal<T: GenericData>(rt: &mut Runtime, realm: u32, data: T) -> VmResult<Gc<Object>> {
+pub(crate) fn new_internal<T: GenericData>(
+    rt: &mut Runtime,
+    realm: u32,
+    data: T,
+) -> VmResult<Gc<Object>> {
     let class = state(rt)?.streams.internal.ok_or(VmError::invariant(
         "the internal class of the streams is missing",
     ))?;
@@ -136,7 +144,7 @@ fn new_internal<T: GenericData>(rt: &mut Runtime, realm: u32, data: T) -> VmResu
 }
 
 /// The generic data of a platform or internal object as a `T`.
-fn data_mut<T: GenericData>(rt: &mut Runtime, object: Gc<Object>) -> VmResult<&mut T> {
+pub(crate) fn data_mut<T: GenericData>(rt: &mut Runtime, object: Gc<Object>) -> VmResult<&mut T> {
     let illegal = || VmError::type_error("Illegal invocation");
     let Some((_, HostData::Generic(handle))) = rt.host_object(object.into()) else {
         return Err(illegal());
@@ -310,7 +318,7 @@ fn shrink<T>(queue: &mut VecDeque<T>) {
 
 /// "Queue a microtask" with a native step: a reaction to a promise that is
 /// already resolved runs in the next job.
-fn queue_microtask(
+pub(crate) fn queue_microtask(
     rt: &mut Runtime,
     realm: u32,
     step: fn(&mut Runtime, Value, ReactionKind, Value) -> VmResult<Value>,
@@ -357,6 +365,12 @@ impl Nesting {
             result?;
         }
     }
+}
+
+/// The two branches of a tee of `stream` (`ReadableStreamDefaultTee` with
+/// `cloneForBranch2` true): the `clone()` of a body that has a stream.
+pub(crate) fn tee_for_clone(rt: &mut Runtime, stream: Gc<Object>) -> b::Result<[Gc<Object>; 2]> {
+    tee::tee(rt, stream, true)
 }
 
 /// The abort algorithm of the pipe `pipe` (an internal object): its signal

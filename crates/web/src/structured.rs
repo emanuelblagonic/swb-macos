@@ -1054,6 +1054,13 @@ fn detach_port_objects(rt: &mut Runtime, transfer: &[Gc<Object>]) -> b::Result<(
     Ok(())
 }
 
+/// `StructuredClone(value)` of the Streams Standard (§8): the serialization and
+/// deserialization of `value` in `realm`, with no transfer.
+pub(crate) fn clone_value(rt: &mut Runtime, realm: u32, value: Value) -> b::Result<Value> {
+    let record = serialize(rt, value)?;
+    deserialize(rt, realm, &record)
+}
+
 /// `structuredClone(value, options)` (HTML §2.7.1): the clone of `value`,
 /// with the buffers of `options.transfer` moved.
 pub(crate) fn structured_clone(

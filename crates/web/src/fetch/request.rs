@@ -44,6 +44,9 @@ impl GenericData for RequestData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         tracer.object(self.headers);
         tracer.object(self.signal);
+        if let Some(body) = &self.body {
+            body.trace(tracer);
+        }
     }
 
     fn heap_size(&self) -> usize {
@@ -164,18 +167,12 @@ impl RequestData {
 /// The source of `input`: a `Request` (not used), or a URL string.
 fn source_of(rt: &mut Runtime, input: Value) -> b::Result<Source> {
     let request = match input {
-        Value::Object(object) => of_object(rt, object).map(|data| {
-            (
-                object,
-                data.options(),
-                data.signal,
-                data.headers,
-                data.body.as_ref().is_some_and(|b| b.used),
-            )
-        }),
+        Value::Object(object) => {
+            of_object(rt, object).map(|data| (object, data.options(), data.signal, data.headers))
+        }
         _ => None,
     };
-    let Some((object, options, signal, headers, used)) = request else {
+    let Some((object, options, signal, headers)) = request else {
         let text = b::convert::usv_string(rt, input)?;
         return Ok(Source {
             options: Options::for_url(parse_url(rt, &text)?),
@@ -184,7 +181,7 @@ fn source_of(rt: &mut Runtime, input: Value) -> b::Result<Source> {
             body_from: None,
         });
     };
-    if used {
+    if body::is_unusable::<RequestData>(rt, object)? {
         return Err(Exception::type_error(
             "Cannot construct a Request with a Request object that has already been used.",
         ));
@@ -198,6 +195,8 @@ fn source_of(rt: &mut Runtime, input: Value) -> b::Result<Source> {
 }
 
 impl HasBody for RequestData {
+    const INTERFACE: &'static str = "Request";
+
     fn body_mut(&mut self) -> &mut Option<BodyState> {
         &mut self.body
     }
@@ -249,6 +248,7 @@ fn take_body(
     headers: Gc<Object>,
     method: &str,
     init_body: Option<Value>,
+    duplex: Option<RequestDuplex>,
     input: Option<Gc<Object>>,
 ) -> b::Result<Option<BodyState>> {
     let no_body = || Exception::type_error("Request with GET/HEAD method cannot have body.");
@@ -257,28 +257,60 @@ fn take_body(
             if matches!(method, "GET" | "HEAD") {
                 return Err(no_body());
             }
+            if let Some(stream) = body::stream_value(rt, value) {
+                return Err(stream_body_error(rt, stream, duplex)?);
+            }
             let extracted = body::extract(rt, value)?;
-            if let Some(content_type) = extracted.content_type
+            if let Some(content_type) = &extracted.content_type
                 && headers::value_of(rt, headers, "content-type")?.is_none()
             {
-                headers::append_to(rt, headers, "Content-Type", &content_type)?;
+                headers::append_to(rt, headers, "Content-Type", content_type)?;
             }
-            Ok(Some(BodyState::new(extracted.bytes)))
+            Ok(Some(extracted.into_body()))
         }
         other => {
             let Some(source) = input else {
                 return Ok(None);
             };
-            let Some(state) = of_object(rt, source).and_then(|data| data.body.as_mut()) else {
+            if of_object(rt, source).is_none_or(|data| data.body.is_none()) {
                 return Ok(None);
-            };
+            }
             if matches!(method, "GET" | "HEAD") && other.is_some() {
                 return Err(no_body());
             }
-            state.used = true;
-            Ok(Some(BodyState::new(std::mem::take(&mut state.bytes))))
+            body::take_body::<RequestData>(rt, source)
         }
     }
+}
+
+/// The `TypeError` of a request whose body is a `ReadableStream`, with
+/// Chromium's messages for a stream that is not usable and for a missing
+/// `duplex`. A usable stream with `duplex: 'half'` is refused too: swb has
+/// no request streams (ADR 0058 section 1; departure: Chromium sends them).
+fn stream_body_error(
+    rt: &mut Runtime,
+    stream: Gc<Object>,
+    duplex: Option<RequestDuplex>,
+) -> b::Result<Exception> {
+    let state = crate::streams::readable_stream::data(rt, stream)?;
+    if state.disturbed {
+        return Ok(Exception::type_error(
+            "The provided ReadableStream is disturbed",
+        ));
+    }
+    if crate::streams::readable_stream::is_locked(rt, stream)? {
+        return Ok(Exception::type_error(
+            "The provided ReadableStream is locked",
+        ));
+    }
+    if duplex != Some(RequestDuplex::Half) {
+        return Ok(Exception::type_error(
+            "The `duplex` member must be specified for a request with a streaming body",
+        ));
+    }
+    Ok(Exception::type_error(
+        "A ReadableStream as the body of a request is not supported",
+    ))
 }
 
 /// The method of a request from `RequestInit.method`: a token that is not
@@ -323,7 +355,14 @@ pub(crate) fn build(
             headers::append_to(rt, headers, &name, &value)?;
         }
     }
-    let body = take_body(rt, headers, &options.method, init.body, source.body_from)?;
+    let body = take_body(
+        rt,
+        headers,
+        &options.method,
+        init.body,
+        init.duplex,
+        source.body_from,
+    )?;
     let signal = if follow_signal {
         crate::abort::follow(rt, realm, source.signal)?
     } else {
@@ -365,7 +404,8 @@ pub(crate) fn to_net_request(
     request.body = data
         .body
         .as_ref()
-        .map(|b| b.bytes.clone())
+        .and_then(BodyState::bytes)
+        .map(|b| b.as_ref().clone())
         .filter(|b| !b.is_empty() || data.method != "GET");
     request.mode = match data.mode {
         RequestMode::Navigate => swb_net::RequestMode::Navigate,
@@ -460,29 +500,23 @@ impl g::request::RequestImpl for WebState {
     }
 
     fn body(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
-        let has_body = data(cx.rt, this)?.body.is_some();
-        super::stream_body(cx.rt, has_body);
-        Ok(None)
+        body::stream_of::<RequestData>(cx.rt, this.object)
     }
 
     fn body_used(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
-        Ok(data(cx.rt, this)?.body.as_ref().is_some_and(|b| b.used))
+        body::is_used::<RequestData>(cx.rt, this.object)
     }
 
     fn clone(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         let realm = cx.realm();
+        let body =
+            body::clone_body::<RequestData>(cx.rt, this.object, "Request body is already used")?;
         let source = data(cx.rt, this)?;
-        if source.body.as_ref().is_some_and(|b| b.used) {
-            return Err(Exception::type_error("Request body is already used"));
-        }
         let mut copy = RequestData {
             url: source.url.clone(),
             method: source.method.clone(),
             headers: source.headers,
-            body: source
-                .body
-                .as_ref()
-                .map(|b| BodyState::new(b.bytes.clone())),
+            body,
             signal: source.signal,
             mode: source.mode,
             credentials: source.credentials,

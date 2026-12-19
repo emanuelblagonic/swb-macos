@@ -59,6 +59,9 @@ pub(crate) enum Task {
     /// A request that did not go to the network (a Blob URL, a refused
     /// request) completes (`fetch/mod.rs`): its id.
     LocalFetch(u64),
+    /// A step of a read of a whole body (`text()`, `json()` and the others of
+    /// the Body mixin, `fetch/consume.rs`): the id of the read.
+    BodyRead(u64),
     /// A step of a `FileReader` read (`file_api/reader.rs`): `finish` false
     /// fires `loadstart`, true the rest.
     FileReader {

@@ -1043,6 +1043,12 @@ impl ScriptRuntime {
                 set_listener_checkpoints(rt, false);
                 result
             }),
+            Task::BodyRead(id) => self.task("a body read", |rt| {
+                set_listener_checkpoints(rt, true);
+                let result = crate::fetch::consume::run_task(rt, id).map_err(task_error);
+                set_listener_checkpoints(rt, false);
+                result
+            }),
             Task::FileReader {
                 id,
                 generation,

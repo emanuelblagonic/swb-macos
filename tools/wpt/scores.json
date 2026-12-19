@@ -20,8 +20,8 @@
   "worker": 69
  },
  "FileAPI/blob/Blob-newobject.any.js": {
-  "window": 3,
-  "worker": 3
+  "window": 4,
+  "worker": 4
  },
  "FileAPI/blob/Blob-slice-overflow.any.js": {
   "window": 4,
@@ -32,8 +32,8 @@
   "worker": 150
  },
  "FileAPI/blob/Blob-stream.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 5,
+  "worker": 5
  },
  "FileAPI/blob/Blob-text.any.js": {
   "window": 16,
@@ -132,8 +132,8 @@
   "worker": 20
  },
  "fetch/api/body/textstream.any.js": {
-  "window": 2,
-  "worker": 2
+  "window": 4,
+  "worker": 4
  },
  "fetch/api/response/json.any.js": {
   "window": 2,
@@ -143,20 +143,20 @@
   "window": 1
  },
  "fetch/api/response/response-cancel-stream.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 7,
+  "worker": 7
  },
  "fetch/api/response/response-clone.any.js": {
-  "window": 3,
-  "worker": 3
+  "window": 19,
+  "worker": 19
  },
  "fetch/api/response/response-consume-empty.any.js": {
   "window": 13,
   "worker": 13
  },
  "fetch/api/response/response-consume-stream.any.js": {
-  "window": 2,
-  "worker": 2
+  "window": 9,
+  "worker": 9
  },
  "fetch/api/response/response-error-from-stream.any.js": {
   "window": 2,
@@ -167,8 +167,8 @@
   "worker": 10
  },
  "fetch/api/response/response-from-stream.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 3,
+  "worker": 3
  },
  "fetch/api/response/response-headers-guard.any.js": {
   "window": 1,
@@ -179,12 +179,12 @@
   "worker": 9
  },
  "fetch/api/response/response-init-002.any.js": {
-  "window": 7,
-  "worker": 7
+  "window": 8,
+  "worker": 8
  },
  "fetch/api/response/response-init-contenttype.any.js": {
-  "window": 17,
-  "worker": 17
+  "window": 18,
+  "worker": 18
  },
  "fetch/api/response/response-static-error.any.js": {
   "window": 2,
@@ -199,40 +199,40 @@
   "worker": 11
  },
  "fetch/api/response/response-stream-bad-chunk.any.js": {
-  "window": 1,
-  "worker": 1
+  "window": 6,
+  "worker": 6
  },
  "fetch/api/response/response-stream-disturbed-1.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 12,
+  "worker": 12
  },
  "fetch/api/response/response-stream-disturbed-2.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 12,
+  "worker": 12
  },
  "fetch/api/response/response-stream-disturbed-3.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 12,
+  "worker": 12
  },
  "fetch/api/response/response-stream-disturbed-4.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 12,
+  "worker": 12
  },
  "fetch/api/response/response-stream-disturbed-5.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 12,
+  "worker": 12
  },
  "fetch/api/response/response-stream-disturbed-6.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 5,
+  "worker": 5
  },
  "fetch/api/response/response-stream-disturbed-by-pipe.any.js": {
-  "window": 0,
-  "worker": 0
+  "window": 2,
+  "worker": 2
  },
  "fetch/api/response/response-stream-with-broken-then.any.js": {
-  "window": 1,
-  "worker": 1
+  "window": 6,
+  "worker": 6
  },
  "streams/piping/abort.any.js": {
   "window": 32,
