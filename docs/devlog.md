@@ -4,6 +4,19 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-20: M22 done, target 15 accepted
+
+- The owner tried git.kernel.org, YouTube playback and videojs.org live
+  in the GUI with the media build of 6de3661d and accepted target 15
+  (works item 9). The exit test records the verdict: all 9 works items
+  are met.
+- M22 added dedicated workers on their own threads, `isSecureContext`
+  and `crypto.subtle` (SHA digests, HMAC, AES-CTR, AES-CBC and
+  AES-GCM), the Streams Standard with bodies as streams, and
+  `fetch()` bodies from the network in parts. The Anubis challenge of
+  git.kernel.org solves itself in about 2 s.
+- Next: M23 (WebGL2).
+
 ## 2026-12-19: M22 step 8, the maintenance
 
 - Two read-only reviews of the M22 code found no dead code and no

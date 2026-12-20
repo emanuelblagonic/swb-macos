@@ -27,7 +27,7 @@
 //! | 6. `fetch()` streams | met with departures: the first part is read before the end, `cancel()` and an abort stop the download, a lost connection fails the body, a slow reader holds the sender back; the 6 probe cases equal Chromium; in virtual time a body arrives whole and a connection that breaks fails `fetch()`; 5 hostile cases |
 //! | 7. The other targets | met: JavaScript off, the 13 fixtures equal 00fe611c's to 4 digits (and `fixtures/scores.json` is unchanged by `--update-scores`); JavaScript on, 17 fixtures equal except `ars-technica`, `senko-rts` and `super-on-and-off-road`, which vary from run to run in the same way in both trees (7 runs each); the interaction tests of the targets run in `just check` |
 //! | 8. The hostile set | met: the whole set at 96fe4c66 (step 7.3): 845 cases, 811 ok, the 1 known failure (`nest-div-100000`), 33 skipped (they need a media build); the 68 cases of M22 are ok |
-//! | 9. The owner's try | open |
+//! | 9. The owner's try | met: the owner tried git.kernel.org, YouTube playback and videojs.org live in the GUI (the media build of 6de3661d) and accepted target 15 (2026-12-20) |
 //!
 //! # The tests of this file
 //!
@@ -1340,10 +1340,11 @@ mod item8_hostile {
 
 mod item9_owner {
     //! Works item 9: the owner's try in the GUI: git.kernel.org, and again YouTube playback and
-    //! videojs.org on the live pages, whose scripts take new paths. Verdict: **open**. The
-    //! orchestrator's run of step 7.2 (item 1 and item 7) is not the owner's try. Missing APIs that
-    //! the owner finds on pages with Cloudflare or reCAPTCHA challenges go to the backlog; the
-    //! result does not decide about M22.
+    //! videojs.org on the live pages, whose scripts take new paths. Verdict: **met**: the owner
+    //! tried the three pages in the window with the media build of 6de3661d (after the
+    //! maintenance) and accepted target 15 on 2026-12-20. The orchestrator's run of step 7.2
+    //! (item 1 and item 7) is not the owner's try. Missing APIs that the owner finds on pages with
+    //! Cloudflare or reCAPTCHA challenges go to the backlog; the result does not decide about M22.
 }
 
 /// The hostile cases that the maps name, by item: the function names of the Python files.

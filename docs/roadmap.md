@@ -11417,7 +11417,7 @@ Steps:
 
 Target 14 is accepted (2026-12-16; ground rules). M21 is done.
 
-## M22: Workers, `crypto.subtle`, streams (git.kernel.org) — in progress
+## M22: Workers, `crypto.subtle`, streams (git.kernel.org) — done
 
 Owner decisions (2026-12-16, ground rules): the order of the work, the
 limit of the `crypto.subtle` scope, and that passing Turnstile or
@@ -11758,7 +11758,10 @@ Steps:
    equals 790e4efe's in all 412 files; the whole hostile set gives 845
    cases, 811 ok, the 1 known failure and 33 media cases skipped, as
    before; `just check` passes (6,221 tests) and `just check-media`
-   passes (2,418 tests, with the sanitizers).
+   passes (2,418 tests, with the sanitizers). The owner's try
+   (2026-12-20, the media build of 6de3661d): git.kernel.org, YouTube
+   playback and videojs.org work live in the GUI; the owner accepted
+   target 15. M22 is done.
 
 ### M22 step 1: the survey
 
