@@ -16,6 +16,12 @@ REPLAY = ("--js", "--replay", "{dir}")
 """Scripts, and the files of the case as a replayed site."""
 
 
+def real_run(settle_ms: int) -> tuple[str, ...]:
+    """The swb options of a page with scripts in real time, run for `settle_ms` after its
+    load."""
+    return ("--js", "--settle-ms", str(settle_ms))
+
+
 def virtual_run(settle_ms: int) -> tuple[str, ...]:
     """The swb options of a page with scripts on the virtual clock, settled
     for `settle_ms` of virtual time."""

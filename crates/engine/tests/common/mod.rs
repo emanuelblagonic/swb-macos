@@ -259,6 +259,35 @@ pub(crate) fn answer(page: &mut Page, expression: &str) -> serde_json::Value {
     }
 }
 
+/// Runs `turn` on the page until the value of `source` is true; fails after `deadline`, with
+/// the console and the `log` of the page.
+pub(crate) fn until(
+    page: &mut Page,
+    source: &str,
+    deadline: Duration,
+    mut turn: impl FnMut(&mut Page),
+) {
+    let end = Instant::now() + deadline;
+    while evaluate_json(page, source) != serde_json::json!(true) {
+        assert!(
+            Instant::now() < end,
+            "{source}: {} {:?}",
+            evaluate_json(page, "globalThis.log ?? null"),
+            page.console_messages()
+        );
+        turn(page);
+    }
+}
+
+/// Waits until `test` holds (a state of another thread); fails with `what` after `deadline`.
+pub(crate) fn wait_for(what: &str, deadline: Duration, mut test: impl FnMut() -> bool) {
+    let end = Instant::now() + deadline;
+    while !test() {
+        assert!(Instant::now() < end, "{what}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// The value of `source` as JSON (strict form). Text that is no JSON is a string;
 /// an error is the string `error: MESSAGE`, and a page without a script runtime
 /// gives `no evaluation`.

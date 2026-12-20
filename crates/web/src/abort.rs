@@ -5,7 +5,7 @@
 //! [`TargetData`] of constructed event targets with a [`SignalState`]. The
 //! state keeps the abort reason, the dependent signals of `AbortSignal.any()`
 //! and what the signal aborts: the `fetch()` calls that were given the
-//! signal (by id, `fetch.rs`), and after their responses arrived, the
+//! signal (by id, `fetch/mod.rs`), and after their responses arrived, the
 //! bodies that arrive in parts ([`crate::fetch::BodyLink`], a weak hold on
 //! the response), the event listeners that were added with it (the `signal`
 //! option of `addEventListener`) and the pipes of streams (`pipeTo`,
@@ -29,14 +29,14 @@ use crate::state::{WebState, state_mut};
 
 /// The most dependent signals (`AbortSignal.any()`) that one source signal
 /// keeps.
-pub(crate) const MAX_DEPENDENTS: usize = 1 << 16;
+const MAX_DEPENDENTS: usize = 1 << 16;
 
 /// The most listener registrations (`addEventListener` with `signal`) that
 /// one signal tracks.
-pub(crate) const MAX_ABORT_LISTENERS: usize = 1 << 16;
+const MAX_ABORT_LISTENERS: usize = 1 << 16;
 
 /// The most `AbortSignal.timeout()` signals that wait for their timer.
-pub(crate) const MAX_TIMEOUT_SIGNALS: usize = 1 << 18;
+const MAX_TIMEOUT_SIGNALS: usize = 1 << 18;
 
 /// A listener that goes away when the signal aborts.
 #[derive(Debug)]
@@ -202,7 +202,7 @@ pub(crate) fn new_signal(rt: &mut Runtime, realm: u32) -> VmResult<Gc<Object>> {
 
 /// `AbortSignal.any(inputs)` (DOM "create a dependent abort signal"): a new
 /// signal that aborts when one of `inputs` does.
-pub(crate) fn any_of(rt: &mut Runtime, realm: u32, inputs: &[Gc<Object>]) -> VmResult<Gc<Object>> {
+fn any_of(rt: &mut Runtime, realm: u32, inputs: &[Gc<Object>]) -> VmResult<Gc<Object>> {
     let result = new_signal(rt, realm)?;
     // An input that is aborted makes the result aborted with its reason.
     for input in inputs {

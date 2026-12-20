@@ -23,7 +23,7 @@
 //! The bytes count against the heap of the document
 //! (`GenericData::heap_size` of the owner).
 //!
-//! # `Blob` and `FormData` (feature 10b)
+//! # `Blob` and `FormData`
 //!
 //! [`extract`] is the only place that tells the kinds of body sources
 //! apart: a `Blob` (its bytes and its type) and a `FormData` (a
@@ -36,11 +36,12 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value, VmResult};
+use swb_js::{Gc, GenericData, Object, Runtime, Tracer, Value, VmResult};
 use swb_net::Incoming;
 
 use super::consume;
 use super::network::NetBody;
+use crate::bindings::glue::realm_of;
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::streams::readable_stream as rs;
@@ -79,7 +80,7 @@ pub(crate) struct BodyState {
 
 impl BodyState {
     /// A body of shared bytes.
-    pub(crate) fn of_bytes(data: Arc<Vec<u8>>, chunked: bool) -> BodyState {
+    fn of_bytes(data: Arc<Vec<u8>>, chunked: bool) -> BodyState {
         BodyState {
             content: Content::Bytes { data, chunked },
             stream: None,
@@ -123,14 +124,14 @@ impl BodyState {
         }
     }
 
-    /// The bytes that a body of `body` counts against the heap.
-    pub(crate) fn heap_size(body: Option<&BodyState>) -> usize {
-        body.map_or(0, |b| match &b.content {
+    /// The bytes that this body counts against the heap.
+    pub(crate) fn heap_size(&self) -> usize {
+        match &self.content {
             Content::Bytes { data, .. } => data.capacity(),
             // The parts count in the document's budget.
             Content::Network(_) => super::network::BODY_COST,
             _ => 0,
-        })
+        }
     }
 }
 
@@ -154,13 +155,7 @@ pub(crate) trait HasBody: GenericData {
 
 /// The data of the object `object` as a `T`.
 fn data_of<T: HasBody>(rt: &mut Runtime, object: Gc<Object>) -> b::Result<&mut T> {
-    let illegal = || Exception::type_error("Illegal invocation");
-    let Some((_, HostData::Generic(handle))) = rt.host_object(object.into()) else {
-        return Err(illegal());
-    };
-    rt.heap_mut()
-        .generic_mut::<T>(handle)
-        .map_err(|_| illegal())
+    Ok(crate::streams::data_mut::<T>(rt, object)?)
 }
 
 /// What `BodyInit` extracted: the bytes and the `Content-Type` that the
@@ -259,7 +254,7 @@ pub(crate) fn utf8_text(bytes: &[u8]) -> String {
 
 /// The error of an aborted `fetch()` that a body read finds (measured:
 /// `AbortError` "The user aborted a request.").
-pub(crate) fn abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
+pub(crate) fn fetch_aborted_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
     Ok(b::dom_exception::create(
         rt,
         realm,
@@ -273,7 +268,7 @@ pub(crate) fn abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
 /// The error of the stream of a body whose `fetch()` was aborted (measured
 /// in Chromium 148, `tools/probes/fetch-bodies.json`: an `AbortError` with
 /// the message `BodyStreamBuffer was aborted`, whatever the reason).
-pub(crate) fn stream_abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
+pub(crate) fn body_stream_aborted_error(rt: &mut Runtime, realm: u32) -> b::Result<Value> {
     Ok(b::dom_exception::create(
         rt,
         realm,
@@ -282,12 +277,6 @@ pub(crate) fn stream_abort_error(rt: &mut Runtime, realm: u32) -> b::Result<Valu
         "BodyStreamBuffer was aborted",
     )?
     .into())
-}
-
-/// The realm of the platform object `this`.
-fn realm_of(rt: &Runtime, this: Gc<Object>) -> u32 {
-    rt.host_object_realm(this.into())
-        .unwrap_or_else(|| rt.running_realm())
 }
 
 /// `body` of `this`: `None` for a null body, else the stream. The first
@@ -335,7 +324,7 @@ pub(crate) fn stream_of<T: HasBody>(
     if let Some(signal) = signal
         && crate::abort::is_aborted(rt, signal)?
     {
-        let error = stream_abort_error(rt, realm)?;
+        let error = body_stream_aborted_error(rt, realm)?;
         rs::error(rt, stream, error)?;
     }
     Ok(Some(stream))
@@ -343,7 +332,7 @@ pub(crate) fn stream_of<T: HasBody>(
 
 /// Disturbs and locks `stream`: what a use of the body by another object
 /// (`new Request(request)`) does to it.
-pub(crate) fn use_up(rt: &mut Runtime, realm: u32, stream: Gc<Object>) -> b::Result<()> {
+fn use_up(rt: &mut Runtime, realm: u32, stream: Gc<Object>) -> b::Result<()> {
     let state = rs::data(rt, stream)?;
     state.disturbed = true;
     if state.state == rs::StreamState::Readable {
@@ -489,6 +478,7 @@ enum Plan {
     Network(NetBody),
     Used,
 }
+
 /// A read of the body of `this` (Fetch "consume body"): the promise that
 /// `arrayBuffer()`, `text()` and the others return. A body that was used
 /// or is locked is an exception (a rejected promise).
@@ -512,7 +502,7 @@ pub(crate) fn read<T: HasBody>(
     {
         // A rejected promise, not an exception: the stream's error has no
         // "Failed to execute" context.
-        let error = abort_error(cx.rt, realm)?;
+        let error = fetch_aborted_error(cx.rt, realm)?;
         return b::convert::rejected_promise(cx.rt, realm, error);
     }
     let plan = match data_of::<T>(cx.rt, this)?.body_mut().as_mut() {
@@ -606,9 +596,7 @@ pub(crate) fn convert(
         Read::Json => match parse_json(rt, &utf8_text(&bytes), context) {
             Ok(value) => value,
             Err(exception) => {
-                return Ok(Err(crate::streams::default_controller::exception_value(
-                    rt, exception,
-                )?));
+                return Ok(Err(crate::streams::exception_value(rt, exception)?));
             }
         },
         Read::ArrayBuffer => rt

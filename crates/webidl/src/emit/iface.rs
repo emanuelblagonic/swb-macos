@@ -915,9 +915,10 @@ impl Gen<'_> {
         let (first, last) = self.iteration_definitions(iface);
         out.push_str(&first);
         let mut late = String::new();
-        define_attributes(iface, global, out, &mut late);
-        define_constants(iface, out)?;
-        define_operations(iface, groups, global, out, &mut late)?;
+        let mut needs_traits = false;
+        define_attributes(iface, global, (out, &mut late), &mut needs_traits);
+        define_constants(iface, out, &mut needs_traits)?;
+        define_operations(iface, groups, global, (out, &mut late), &mut needs_traits)?;
         out.push_str(&last);
         out.push_str(&super::async_iter::async_iterable_definitions(iface));
         out.push_str("    rt.end_interface(interface)?;\n");
@@ -926,7 +927,7 @@ impl Gen<'_> {
             define_factories(factories, out);
         }
         out.push_str("    Ok(interface)\n}\n");
-        if body.contains(TRAITS) {
+        if needs_traits {
             file.push_str("    let traits = b::glue::realm_traits::<H>(rt, realm)?;\n");
         }
         file.push_str(&body);
@@ -1028,16 +1029,17 @@ fn member_place(unforgeable: bool, global: bool) -> (&'static str, &'static str)
     }
 }
 
-/// The test of a member's condition in the code of `define`, up to the
-/// exposure (`traits` are the traits of the realm).
-const TRAITS: &str = "    if traits.allows(";
-
-/// The line `line` of `define`, under the condition of its member.
-fn guarded(condition: Condition, line: &str) -> String {
+/// The line `line` of `define`, under the condition of its member. A condition makes the
+/// function need the `traits` of the realm: `needs_traits` is set.
+fn guarded(condition: Condition, line: &str, needs_traits: &mut bool) -> String {
     match condition {
         Condition::Always => format!("{line}\n"),
         Condition::In(exposure) => {
-            format!("{TRAITS}{}) {{\n    {line}\n    }}\n", exposure.rust())
+            *needs_traits = true;
+            format!(
+                "    if traits.allows({}) {{\n    {line}\n    }}\n",
+                exposure.rust()
+            )
         }
         Condition::Never => String::new(),
     }
@@ -1045,7 +1047,12 @@ fn guarded(condition: Condition, line: &str) -> String {
 
 /// The accessor definitions of the attributes, in IDL order; those that
 /// `[SwbLateMembers]` names go to `late_out`.
-fn define_attributes(iface: &Iface, global: bool, out: &mut String, late_out: &mut String) {
+fn define_attributes(
+    iface: &Iface,
+    global: bool,
+    (out, late_out): (&mut String, &mut String),
+    needs_traits: &mut bool,
+) {
     let late = ident_list(iface, "SwbLateMembers");
     for member in &iface.members {
         let Member::Attribute(attr) = member else {
@@ -1085,15 +1092,15 @@ fn define_attributes(iface: &Iface, global: bool, out: &mut String, late_out: &m
             literal(&attr.name)
         );
         if late.contains(&attr.name) {
-            late_out.push_str(&guarded(condition, &line));
+            late_out.push_str(&guarded(condition, &line, needs_traits));
         } else {
-            out.push_str(&guarded(condition, &line));
+            out.push_str(&guarded(condition, &line, needs_traits));
         }
     }
 }
 
 /// The constants on the interface object and the prototype.
-fn define_constants(iface: &Iface, out: &mut String) -> Result<(), Error> {
+fn define_constants(iface: &Iface, out: &mut String, needs_traits: &mut bool) -> Result<(), Error> {
     for member in &iface.members {
         let Member::Const(c) = member else { continue };
         let value = match &c.value {
@@ -1115,13 +1122,13 @@ fn define_constants(iface: &Iface, out: &mut String) -> Result<(), Error> {
             "    rt.define_value(interface.object, {0}, {value}, swb_js::Attributes::CONSTANT)?;",
             literal(&c.name)
         );
-        out.push_str(&guarded(condition, &line));
+        out.push_str(&guarded(condition, &line, needs_traits));
         if !iface.callback {
             let line = format!(
                 "    rt.define_value(interface.prototype, {0}, {value}, swb_js::Attributes::CONSTANT)?;",
                 literal(&c.name)
             );
-            out.push_str(&guarded(condition, &line));
+            out.push_str(&guarded(condition, &line, needs_traits));
         }
     }
     Ok(())
@@ -1134,8 +1141,8 @@ fn define_operations(
     iface: &Iface,
     groups: &[OpGroup<'_>],
     global: bool,
-    out: &mut String,
-    late_out: &mut String,
+    (out, late_out): (&mut String, &mut String),
+    needs_traits: &mut bool,
 ) -> Result<(), Error> {
     let mut definitions: Vec<(String, String)> = Vec::new();
     for group in groups.iter().filter(|g| !g.name.is_empty()) {
@@ -1169,7 +1176,7 @@ fn define_operations(
         );
         definitions.push((
             group.name.clone(),
-            guarded(group_condition(iface, group)?, &line),
+            guarded(group_condition(iface, group)?, &line, needs_traits),
         ));
     }
     let stringifier_attr = iface.members.iter().find_map(|m| match m {
@@ -1197,7 +1204,10 @@ fn define_operations(
         let line = format!(
             "    rt.define_method(realm, {object}, \"toString\", 0, {func}, {attributes})?;"
         );
-        definitions.push(("toString".to_owned(), guarded(condition, &line)));
+        definitions.push((
+            "toString".to_owned(),
+            guarded(condition, &line, needs_traits),
+        ));
     }
     // `[SwbLateMembers=(a, b)]`: attributes, operations (and `toString` of
     // a stringifier) that are defined after `constructor`, the attributes

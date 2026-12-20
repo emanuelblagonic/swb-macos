@@ -45,12 +45,7 @@ pub(crate) fn decode_body(
     account: Account<'_>,
 ) -> Result<Vec<u8>, NetError> {
     let codings = codings_of(headers);
-    if codings.len() > MAX_CODINGS {
-        return Err(NetError::ContentDecoding {
-            coding: codings.join(", "),
-            source: io::Error::new(io::ErrorKind::InvalidData, "too many content codings"),
-        });
-    }
+    check_count(&codings)?;
     let mut body = body;
     for coding in codings.iter().rev() {
         // Responses to HEAD, 204 and 304 have no body, but can have a
@@ -65,24 +60,34 @@ pub(crate) fn decode_body(
             held,
             account,
         };
-        body = match coding.as_str() {
-            "gzip" | "x-gzip" => read_all(MultiGzDecoder::new(body.as_slice()), &out)?,
-            "deflate" if has_zlib_header(&body) => {
+        let Some(kind) = Coding::from_name(coding) else {
+            return Ok(body);
+        };
+        body = match kind {
+            Coding::Gzip => read_all(MultiGzDecoder::new(body.as_slice()), &out)?,
+            Coding::Deflate if has_zlib_header(&body) => {
                 read_all(ZlibDecoder::new(body.as_slice()), &out)?
             }
             // Some servers send raw deflate data without the zlib wrapper.
-            "deflate" => read_all(DeflateDecoder::new(body.as_slice()), &out)?,
-            "br" => read_all(
+            Coding::Deflate => read_all(DeflateDecoder::new(body.as_slice()), &out)?,
+            Coding::Brotli => read_all(
                 brotli_decompressor::Decompressor::new(body.as_slice(), BROTLI_BUFFER_SIZE),
                 &out,
             )?,
-            _ => {
-                warn!("unsupported content coding {coding:?}, body is not decoded");
-                return Ok(body);
-            }
         };
     }
     Ok(body)
+}
+
+/// The error of a response with more than [`MAX_CODINGS`] codings.
+fn check_count(codings: &[String]) -> Result<(), NetError> {
+    if codings.len() > MAX_CODINGS {
+        return Err(NetError::ContentDecoding {
+            coding: codings.join(", "),
+            source: io::Error::new(io::ErrorKind::InvalidData, "too many content codings"),
+        });
+    }
+    Ok(())
 }
 
 /// The codings of the `Content-Encoding` headers, in the order applied
@@ -107,22 +112,11 @@ pub(crate) fn stream_decoder(
     headers: &Headers,
 ) -> Result<Box<dyn Read + Send>, NetError> {
     let codings = codings_of(headers);
-    if codings.len() > MAX_CODINGS {
-        return Err(NetError::ContentDecoding {
-            coding: codings.join(", "),
-            source: io::Error::new(io::ErrorKind::InvalidData, "too many content codings"),
-        });
-    }
+    check_count(&codings)?;
     let mut body = body;
     for coding in codings.iter().rev() {
-        let coding = match coding.as_str() {
-            "gzip" | "x-gzip" => Coding::Gzip,
-            "deflate" => Coding::Deflate,
-            "br" => Coding::Brotli,
-            _ => {
-                warn!("unsupported content coding {coding:?}, body is not decoded");
-                return Ok(body);
-            }
+        let Some(coding) = Coding::from_name(coding) else {
+            return Ok(body);
         };
         body = Box::new(LazyDecoder::Waiting {
             input: body,
@@ -132,7 +126,7 @@ pub(crate) fn stream_decoder(
     Ok(body)
 }
 
-/// A content coding that [`stream_decoder`] undoes.
+/// A content coding that [`decode_body`] and [`stream_decoder`] undo.
 #[derive(Clone, Copy, Debug)]
 enum Coding {
     Gzip,
@@ -140,6 +134,22 @@ enum Coding {
     /// show.
     Deflate,
     Brotli,
+}
+
+impl Coding {
+    /// The coding of the name `name` (lower case); `None`, with a warning, for a coding that
+    /// swb does not undo.
+    fn from_name(name: &str) -> Option<Coding> {
+        match name {
+            "gzip" | "x-gzip" => Some(Coding::Gzip),
+            "deflate" => Some(Coding::Deflate),
+            "br" => Some(Coding::Brotli),
+            _ => {
+                warn!("unsupported content coding {name:?}, body is not decoded");
+                None
+            }
+        }
+    }
 }
 
 /// The decoder of one coding of a body that arrives in parts, made at the

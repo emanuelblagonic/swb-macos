@@ -368,10 +368,7 @@ pub(crate) fn finish_in_flight_write_with_error(
 }
 
 /// `WritableStreamHasOperationMarkedInFlight`.
-pub(crate) fn has_operation_marked_in_flight(
-    rt: &mut Runtime,
-    stream: Gc<Object>,
-) -> VmResult<bool> {
+fn has_operation_marked_in_flight(rt: &mut Runtime, stream: Gc<Object>) -> VmResult<bool> {
     let stream_data = data(rt, stream)?;
     Ok(stream_data.in_flight_write.is_some() || stream_data.in_flight_close.is_some())
 }

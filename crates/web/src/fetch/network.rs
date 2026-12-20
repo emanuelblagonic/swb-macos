@@ -38,7 +38,7 @@ use crate::event_loop::Task;
 use crate::state::{DocKey, engine_mut, state, state_mut};
 
 /// The part of a staged body that one task shows (virtual time).
-pub(crate) const STAGED_PART: usize = 64 << 10;
+const STAGED_PART: usize = 64 << 10;
 
 /// The most bytes that one pull of a body's stream gives (ADR 0058
 /// section 5).
@@ -316,7 +316,7 @@ pub(crate) fn run_task(rt: &mut Runtime, tag: u64) -> VmResult<()> {
     for waiter in waiters {
         match waiter {
             Waiter::Pull(controller) => crate::streams::body_source::network_ready(rt, controller)?,
-            Waiter::Read(read) => super::consume::network_ready(rt, read)?,
+            Waiter::Read(read) => super::consume::drain(rt, read)?,
         }
     }
     let app = state_mut(rt)?;

@@ -666,9 +666,9 @@ impl ScriptRuntime {
     ) -> Result<bool, ScriptError> {
         let name = format!("the event '{}'", event.kind);
         self.task(&name, |rt| {
-            set_listener_checkpoints(rt, true);
-            let result = crate::events::dispatch_trusted(rt, target, event).map_err(task_error);
-            set_listener_checkpoints(rt, false);
+            let result = with_listener_checkpoints(rt, |rt| {
+                crate::events::dispatch_trusted(rt, target, event).map_err(task_error)
+            });
             if let Err(error @ ScriptError::Uncaught { .. }) = &result {
                 // An exception of the bindings outside any listener.
                 report_line(rt, &name, &error.to_string());
@@ -958,10 +958,7 @@ impl ScriptRuntime {
             }
             Task::FocusFixup => self.focus_fixup_task(),
             Task::SelectionEvents => self.task("selection events", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::html::selection_events::deliver(rt);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, crate::html::selection_events::deliver)
             }),
             Task::ScriptErrorEvent(node) => self.task("a script element", |rt| {
                 crate::scripts::fire_at_element(rt, node, "error").map_err(task_error)
@@ -988,87 +985,71 @@ impl ScriptRuntime {
                 crate::html::activation::run_javascript_url(rt, &source).map_err(task_error)
             }),
             Task::HashChange { old_url, new_url } => self.task("the event 'hashchange'", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result =
-                    crate::location::fire_hash_change(rt, old_url, new_url).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::location::fire_hash_change(rt, old_url, new_url).map_err(task_error)
+                })
             }),
             Task::Message => self.task("the event 'message'", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::messaging::deliver(rt).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::messaging::deliver(rt).map_err(task_error)
+                })
             }),
             Task::Storage => self.storage_event_task(),
             Task::Toggle { node, serial } => self.task("the event 'toggle'", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result =
+                with_listener_checkpoints(rt, |rt| {
                     crate::html::popover::toggle_task(rt, ToggleKind::Popover, node, serial)
-                        .map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                        .map_err(task_error)
+                })
             }),
             Task::DialogToggle { node, serial } => self.task("the event 'toggle'", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result =
+                with_listener_checkpoints(rt, |rt| {
                     crate::html::popover::toggle_task(rt, ToggleKind::Dialog, node, serial)
-                        .map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                        .map_err(task_error)
+                })
             }),
             Task::DialogClose(node) => self.task("the event 'close'", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::html::dialog::close_task(rt, node).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::html::dialog::close_task(rt, node).map_err(task_error)
+                })
             }),
             Task::PortMessage(id) => self.task("the event 'message'", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::message_port::deliver(rt, id).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::message_port::deliver(rt, id).map_err(task_error)
+                })
             }),
             Task::TextTrack(task) => self.task("a text track", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::text_tracks::run_task(rt, task).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::text_tracks::run_task(rt, task).map_err(task_error)
+                })
             }),
             Task::XhrTimeout(id) => self.task("an XMLHttpRequest timeout", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::xhr::timeout_fired(rt, id).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::xhr::timeout_fired(rt, id).map_err(task_error)
+                })
             }),
             Task::LocalFetch(id) => self.task("a local fetch", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::fetch::local_completed(rt, id).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::fetch::local_completed(rt, id).map_err(task_error)
+                })
             }),
             Task::BodyPart(tag) => self.task("a part of a body", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::fetch::network::run_task(rt, tag).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::fetch::network::run_task(rt, tag).map_err(task_error)
+                })
             }),
             Task::BodyRead(id) => self.task("a body read", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result = crate::fetch::consume::run_task(rt, id).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::fetch::consume::run_task(rt, id).map_err(task_error)
+                })
             }),
             Task::FileReader {
                 id,
                 generation,
                 finish,
             } => self.task("a FileReader", |rt| {
-                set_listener_checkpoints(rt, true);
-                let result =
-                    crate::file_api::reader_task(rt, id, generation, finish).map_err(task_error);
-                set_listener_checkpoints(rt, false);
-                result
+                with_listener_checkpoints(rt, |rt| {
+                    crate::file_api::reader_task(rt, id, generation, finish).map_err(task_error)
+                })
             }),
             Task::AbortTimeout(id) => self.task("AbortSignal.timeout()", |rt| {
                 crate::abort::timeout_fired(rt, id).map_err(task_error)
@@ -1375,6 +1356,18 @@ const TASK_TIME_LOG: Duration = Duration::from_millis(1);
 /// The longest that the `storage` events of a document hold up the commit that replaces
 /// it, apart from the listener that runs when the time ends.
 const MAX_STORAGE_FLUSH: Duration = Duration::from_millis(100);
+
+/// Runs `body` with the microtask checkpoints after each listener on (the
+/// dispatch of an event of the engine), and off again afterwards.
+pub(crate) fn with_listener_checkpoints<R>(
+    rt: &mut Runtime,
+    body: impl FnOnce(&mut Runtime) -> R,
+) -> R {
+    set_listener_checkpoints(rt, true);
+    let result = body(rt);
+    set_listener_checkpoints(rt, false);
+    result
+}
 
 /// Turns the per-listener checkpoints of an engine dispatch on or off.
 fn set_listener_checkpoints(rt: &mut Runtime, on: bool) {

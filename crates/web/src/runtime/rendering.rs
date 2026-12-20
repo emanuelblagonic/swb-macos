@@ -14,8 +14,8 @@ use swb_js::VmError;
 use crate::{DispatchTarget, TrustedEvent};
 
 use super::{
-    DocState, DocumentKey, MAX_STORAGE_FLUSH, ScriptError, ScriptRuntime, set_listener_checkpoints,
-    task_error,
+    DocState, DocumentKey, MAX_STORAGE_FLUSH, ScriptError, ScriptRuntime, task_error,
+    with_listener_checkpoints,
 };
 
 impl ScriptRuntime {
@@ -174,10 +174,9 @@ impl ScriptRuntime {
         }
         // Errors are reported.
         let _ = self.task("media query changes", |rt| {
-            set_listener_checkpoints(rt, true);
-            let result = crate::media_queries::report_changes(rt).map_err(task_error);
-            set_listener_checkpoints(rt, false);
-            result
+            with_listener_checkpoints(rt, |rt| {
+                crate::media_queries::report_changes(rt).map_err(task_error)
+            })
         });
         true
     }
@@ -211,19 +210,19 @@ impl ScriptRuntime {
         }
         if !events.is_empty() && !self.stopped {
             let _ = self.task("the animation events", |rt| {
-                set_listener_checkpoints(rt, true);
-                let mut result = Ok(());
-                for (target, event) in events {
-                    if let Err(error) = crate::events::fire_trusted(rt, *target, event) {
-                        if matches!(error, VmError::Terminated(_)) {
-                            result = Err(task_error(error));
-                            break;
+                with_listener_checkpoints(rt, |rt| {
+                    let mut result = Ok(());
+                    for (target, event) in events {
+                        if let Err(error) = crate::events::fire_trusted(rt, *target, event) {
+                            if matches!(error, VmError::Terminated(_)) {
+                                result = Err(task_error(error));
+                                break;
+                            }
+                            log::debug!("the event '{}' ended early: {error:?}", event.kind);
                         }
-                        log::debug!("the event '{}' ended early: {error:?}", event.kind);
                     }
-                }
-                set_listener_checkpoints(rt, false);
-                result
+                    result
+                })
             });
             ran = true;
         }
@@ -278,10 +277,9 @@ impl ScriptRuntime {
     /// The task of one `storage` event of the current document.
     pub(super) fn storage_event_task(&mut self) -> Result<(), ScriptError> {
         self.task("the event 'storage'", |rt| {
-            set_listener_checkpoints(rt, true);
-            let result = crate::storage_events::deliver(rt).map_err(task_error);
-            set_listener_checkpoints(rt, false);
-            result
+            with_listener_checkpoints(rt, |rt| {
+                crate::storage_events::deliver(rt).map_err(task_error)
+            })
         })
     }
 }

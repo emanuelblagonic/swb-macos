@@ -45,11 +45,13 @@ use crate::page_budget::{ByteShare, PageBudgets};
 use crate::state::{state, state_mut};
 
 /// The most timers and extra arguments of the active timers of a
-/// document (a timer counts one, each extra argument one more).
+/// document, and of all workers of a page together (a timer counts one, each
+/// extra argument one more).
 pub(crate) const MAX_TIMER_UNITS: u64 = 1 << 20;
 
 /// The most bytes of the string handlers of the active timers of a
-/// document (each timer keeps its own copy of the code).
+/// document, and of all workers of a page together (each timer keeps its own
+/// copy of the code).
 pub(crate) const MAX_CODE_BYTES: u64 = 32 << 20;
 
 /// The nesting level above which a timeout below 4 ms becomes 4 ms.

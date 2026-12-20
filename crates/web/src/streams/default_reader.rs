@@ -47,37 +47,28 @@ pub(crate) enum ReadRequest {
 }
 
 impl ReadRequest {
-    fn trace(&self, tracer: &mut Tracer<'_>) {
+    /// The objects of the request that the collector must keep.
+    fn objects(&self) -> [Option<Gc<Object>>; 2] {
         match self {
             ReadRequest::Promise { promise, .. }
             | ReadRequest::Tee(promise)
             | ReadRequest::Pipe(promise)
-            | ReadRequest::Collect(promise) => {
-                tracer.object(*promise);
-            }
-            ReadRequest::Iterate { promise, reader } => {
-                tracer.object(*promise);
-                tracer.object(*reader);
-            }
+            | ReadRequest::Collect(promise) => [Some(*promise), None],
+            ReadRequest::Iterate { promise, reader } => [Some(*promise), Some(*reader)],
+        }
+    }
+
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        for object in self.objects().into_iter().flatten() {
+            tracer.object(object);
         }
     }
 
     /// Records the objects in the open handle scope (a request that left
     /// its reader's list).
     pub(crate) fn keep(&self, rt: &mut Runtime) {
-        match self {
-            ReadRequest::Promise {
-                promise: object, ..
-            }
-            | ReadRequest::Tee(object)
-            | ReadRequest::Pipe(object)
-            | ReadRequest::Collect(object) => {
-                b::keep(rt, (*object).into());
-            }
-            ReadRequest::Iterate { promise, reader } => {
-                b::keep(rt, (*promise).into());
-                b::keep(rt, (*reader).into());
-            }
+        for object in self.objects().into_iter().flatten() {
+            b::keep(rt, object.into());
         }
     }
 }

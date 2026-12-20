@@ -4,6 +4,31 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-19: M22 step 8, the maintenance
+
+- Two read-only reviews of the M22 code found no dead code and no
+  confirmed bug, and 35 items of duplication, names, sizes and docs. One
+  implementer session made most of them; the review of its diff found
+  no change of behaviour.
+- The readable and the writable controller share one queue of chunks
+  and sizes (`SizedQueue`). Helpers that were written two to four times
+  are shared: the realm of an object, the range of an `ArrayBuffer` or
+  view, the start of a controller, the listener checkpoints of a task
+  (17 copies), the text of a `Blob` or `data:` worker script.
+- The tests of `net/src/loader.rs` moved to their own file; the file
+  was the largest of M22 (2,041 lines, now 1,198).
+- One bug of the log: a worker's URL was cut at byte 120 for the log,
+  but in full when byte 120 fell inside a multi-byte character.
+- The media test that failed since M19 step 4a now starts its time
+  after `appendBuffer()` returns. `just check` does not build the media
+  tests of the engine, so it went unseen for three milestones; each
+  maintenance now runs `just check-media`.
+- Six items stay in the backlog, because they would change the order
+  of events or of errors (one IDL mixin for `WindowOrWorkerGlobalScope`,
+  one list of late answers, one step function for network bodies) or
+  gain little.
+- Next: the owner's try of git.kernel.org (works item 9).
+
 ## 2026-12-19: M22 step 7.3, the exit test
 
 - `crates/automation/tests/m22_exit.rs` maps the 9 works items to the
@@ -25,7 +50,7 @@ in commit messages, ADRs and other docs.
 ## 2026-12-19: M22 steps 7.1 and 7.2, the outline and the live pages
 
 - The outline now follows `border-radius`: a corner whose radii are
-  above 0 gets the outer radius radius + offset + width, as 77 Chromium
+  above 0 gets the outer radius radius + offset + width, as 78 Chromium
   screenshots show (`tools/probes/outline-radius.json`). The progress
   bar of git.kernel.org's challenge had 608 pixels that differed from
   Chromium, now 119 (the border rasterizer's antialiasing). The shots

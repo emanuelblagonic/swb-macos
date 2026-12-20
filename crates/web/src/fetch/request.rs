@@ -54,7 +54,7 @@ impl GenericData for RequestData {
             + self.method.capacity()
             + self.referrer.capacity()
             + self.integrity.capacity()
-            + BodyState::heap_size(self.body.as_ref())
+            + self.body.as_ref().map_or(0, BodyState::heap_size)
     }
 }
 

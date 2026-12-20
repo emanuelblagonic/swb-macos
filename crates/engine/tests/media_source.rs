@@ -244,7 +244,11 @@ mod with_media {
     /// of an audio segment over the same times: each frame replaces one,
     /// 22 tasks) still completes at the page time of its call, with
     /// the events of one append (ADR 0048 section 4), and buffers what one
-    /// copy buffers.
+    /// copy buffers. The time starts after `appendBuffer()` returns: the
+    /// call's own copy of the 8 MB is script work, which moves the virtual
+    /// clock (0.3 ms, M19 step 4a); the tasks of the append do not. The
+    /// events' listeners do a little work, so the time may cross one step
+    /// of `performance.now()` (0.1 ms).
     #[test]
     fn an_append_of_many_tasks_completes_at_the_time_of_its_call() {
         on_page_thread(|| {
@@ -260,14 +264,15 @@ mod with_media {
                     const {ms} = await open();
                     const sb = ms.addSourceBuffer(AT);
                     await append(sb, await fetchBytes('a-init.mp4'));
+                    const appended = append(sb, bytes);
                     const t0 = performance.now();
-                    const ev = await append(sb, bytes);
-                    out.push([ev, performance.now() - t0, sb.updating, ranges(sb.buffered)]);
+                    const ev = await appended;
+                    out.push([ev, performance.now() - t0 <= 0.1, sb.updating, ranges(sb.buffered)]);
                   }
                   return out;
                 })()",
             );
-            let one = json!(["updatestart,update,updateend", 0, false, [[0, 1.003]]]);
+            let one = json!(["updatestart,update,updateend", true, false, [[0, 1.003]]]);
             assert_eq!(got, json!([one, one]));
         });
     }

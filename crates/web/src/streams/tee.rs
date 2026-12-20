@@ -157,7 +157,7 @@ fn chunk_microtask(rt: &mut Runtime, data: Value, _: ReactionKind, _: Value) -> 
                 // "If cloneResult is an abrupt completion": both branches
                 // error, the stream is canceled with the error, and
                 // `cancelPromise` follows.
-                let reason = controller::exception_value(rt, exception)?;
+                let reason = super::exception_value(rt, exception)?;
                 b::keep(rt, reason);
                 for branch in state(rt, tee)?.branches.into_iter().flatten() {
                     let controller = rs::controller_of(rt, branch)?;

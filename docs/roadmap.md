@@ -11691,7 +11691,7 @@ Steps:
       radius radius + offset + width and the inner radius radius +
       offset (floored at 0); a square corner stays square; elliptical
       and percentage radii alike; a solid outline on a box with
-      `corner-shape` is a ring, as a border. Fitted to 77 Chromium
+      `corner-shape` is a ring, as a border. Fitted to 78 Chromium
       screenshots (`tools/probes/outline-radius.json`): the solid cases
       within 0.5 px; the other styles differ from Chromium exactly as the
       same border does. The progress bar of the challenge: 608 pixels
@@ -11745,7 +11745,20 @@ Steps:
       compares them.
 8. The maintenance of M22, then the owner's try. It fixes the media test
    that fails since M19 step 4a (backlog, step 6) and runs `just
-   check-media`.
+   check-media`. Maintenance done (2026-12-19): two read-only reviews
+   (35 items), one implementer session, one review of the diff (no
+   defect). A shared `SizedQueue` for the stream controllers, shared
+   helpers of the streams, bodies, runtime and workers, the tests of
+   `net/src/loader.rs` in their own file (2,041 -> 1,198 lines), the
+   emitter of the bindings without a text search; the docs that the
+   reviews found outdated (ADRs 0057 and 0058, the count of outline
+   cases). The items that would change behaviour are in the backlog
+   ("The maintenance of M22"). The media test measures from the return
+   of `appendBuffer()`, after the call's own copy. Proof: the snapshot
+   equals 790e4efe's in all 412 files; the whole hostile set gives 845
+   cases, 811 ok, the 1 known failure and 33 media cases skipped, as
+   before; `just check` passes (6,221 tests) and `just check-media`
+   passes (2,418 tests, with the sanitizers).
 
 ### M22 step 1: the survey
 
@@ -12076,17 +12089,6 @@ Step 6 (`fetch()` bodies from the network in parts):
 - The null body statuses (204, 205, 304) give an empty body with a
   stream, as in Chromium 148; the standard says `null` (a web platform
   test that checks it would fail).
-- Found by the media tests of step 6, older than M22:
-  `media_source::with_media::an_append_of_many_tasks_completes_at_the_time_of_its_call`
-  fails since M19 step 4a (0aabd506; its parent passes), which made the
-  work of scripts move the virtual clock. The call copies 8 MB, which is
-  charged as 65,536 steps of 5 ns: the append takes 0.3 ms of page time,
-  and the test wants 0. The media tasks of the append still do not move
-  the clock. No commit since then changed `crates/media` or
-  `crates/media-ffi`, so no rule asked for `just check-media`, and `just
-  check` does not build the engine's media tests. Fix the test in step 8
-  (allow the time of the call's own copy), and run `just check-media` in
-  the maintenance of each milestone.
 
 Step 7.1 (the outline follows `border-radius`):
 
@@ -12104,6 +12106,35 @@ Step 7.1 (the outline follows `border-radius`):
   radius + distance (bevel: 692 pixels differ, scoop 1,250).
 - Not measured: the outline of an inline box with radii that wraps
   across lines (swb rounds each fragment with its own radii).
+
+The maintenance of M22 (step 8; not done, each would change behaviour or
+gains little):
+
+- `WorkerGlobalScopeImpl` has 13 methods that only call the `Window`
+  method of the same name (`crates/web/src/worker_global.rs`), because
+  `workers.idl` declares the members of `WindowOrWorkerGlobalScope` a
+  second time. One mixin in the IDL would remove them, but the order of
+  the own properties of `Window` would change: compare it with Chromium
+  first.
+- The late answers of the slow rules are kept twice, for the page
+  (`crates/engine/src/page/late.rs`) and for workers
+  (`crates/engine/src/workers/network.rs`). Answers due at the same time
+  go by request id in the page and by arrival in a worker; one shared
+  list needs one rule.
+- `fetch/consume.rs` `take_all` and `streams/body_source.rs` `fill` both
+  take a part of a network body and handle its four ends, but in
+  different order (the stream enqueues the bytes and fails at the next
+  pull; `text()` fails at once). One step function would change the
+  number of reads or the order of the error.
+- Three `match` blocks on the kind of a settlement in the streams code
+  fulfil with `undefined`, not with the value, so `streams::settle_as`
+  does not cover them; and the "call the page's or the native function"
+  code of `streams/sink.rs` and `source.rs` is written per callback.
+- The "not success" blocks of `fetch` and `module_of` in
+  `crates/engine/src/workers/script.rs` differ only in their log text.
+- `anubis_flow.rs` and `engineio_polling.rs` keep their own wait
+  helpers, which differ in shape from `common::until` and
+  `common::wait_for`.
 
 ## Backlog from M21
 

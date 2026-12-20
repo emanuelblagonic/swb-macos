@@ -28,7 +28,7 @@ use super::control::{Activity, Control, Mail};
 use super::host::HostNetwork;
 use super::network::Network;
 use super::script::{self, Kind};
-use super::{HeapUse, Held, Job, WorkerHost, WorkerOrigin};
+use super::{HeapUse, Held, Job, WorkerHost, WorkerOrigin, log_url};
 
 /// How long a worker that only a port keeps does nothing before it looks with a collection
 /// whether a script still has the port: not after each message, which would cost a
@@ -53,6 +53,18 @@ pub(super) fn run(job: Job) {
         run_worker(control, &clock, start, (url, depth), &origin, network);
     }
     control.note_end(&clock);
+}
+
+/// In real time the bodies of `fetch()` wake the loop through the mailbox.
+fn body_wake_of(control: &Arc<Control>) -> Option<Arc<swb_net::BodyWake>> {
+    (!control.takes_turns()).then(|| {
+        let control = Arc::downgrade(control);
+        swb_net::BodyWake::new(Arc::new(move || {
+            if let Some(control) = control.upgrade() {
+                control.push(Mail::Bodies);
+            }
+        }))
+    })
 }
 
 fn run_worker(
@@ -101,7 +113,7 @@ fn run_worker(
     } else {
         Kind::Own
     };
-    let loaded = script::load(kind, url, script, origin, &mut network, clock, held);
+    let loaded = script::load(kind, url, &script, origin, &mut network, clock, held);
     let Ok(script) = loaded else {
         // Nobody hears it after `terminate()`: the other end is closed.
         port.fail(clock.now());
@@ -111,17 +123,9 @@ fn run_worker(
         return;
     }
     let name = script.url.to_string();
-    log::debug!("worker {}: {} runs", control.number(), short(&name));
+    log::debug!("worker {}: {} runs", control.number(), log_url(&name));
     let network = Rc::new(RefCell::new(network));
-    // In real time the bodies of `fetch()` wake the loop through the mailbox.
-    let body_wake = (!control.takes_turns()).then(|| {
-        let control = Arc::downgrade(control);
-        swb_net::BodyWake::new(Arc::new(move || {
-            if let Some(control) = control.upgrade() {
-                control.push(Mail::Bodies);
-            }
-        }))
-    });
+    let body_wake = body_wake_of(control);
     let host = HostNetwork {
         body_wake: body_wake.clone(),
         network: Rc::clone(&network),
@@ -168,11 +172,6 @@ impl Drop for Worker<'_> {
     fn drop(&mut self) {
         self.runtime.remove_blob_urls_of(DocumentKey::FIRST);
     }
-}
-
-/// The start of a URL, for the log: a `data:` URL holds the whole script.
-pub(super) fn short(url: &str) -> &str {
-    url.get(..120).unwrap_or(url)
 }
 
 /// A worker whose script ran.
@@ -246,12 +245,7 @@ impl Worker<'_> {
                     if !wake.take() {
                         continue;
                     }
-                    if wake.wants_collection() {
-                        if wake.collection_due() {
-                            self.runtime.collect();
-                        }
-                        wake.answer_collection();
-                    }
+                    wake.serve_collection(|| self.runtime.collect());
                     self.runtime.poll_bodies();
                 }
                 Mail::Response(completion) => {

@@ -191,6 +191,13 @@ pub fn generic_data_mut<T: swb_js::GenericData>(
     }
 }
 
+/// The realm of a platform or internal object (the running realm for an
+/// object that is not a host object).
+pub fn realm_of(rt: &Runtime, object: Gc<Object>) -> u32 {
+    rt.host_object_realm(object.into())
+        .unwrap_or_else(|| rt.running_realm())
+}
+
 /// The error of a failed brand check: a cross-origin object as `this` gets the
 /// `SecurityError` (measured: `Document.prototype.title` of a cross-origin
 /// window), another value `error`.

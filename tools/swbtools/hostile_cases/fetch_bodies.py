@@ -7,15 +7,9 @@ loop, and `text()` of an endless body. A body in collect mode counts in the docu
 bodies wait for their page on threads of their own, so no number of them holds the 8 places of
 the network."""
 
-from swbtools.hostile_cases.core import Page, case, doc
+from swbtools.hostile_cases.core import Page, case, doc, real_run
 
 SERVER = "http://127.0.0.1:__PORT__/"
-
-
-def real_run(settle_ms: int) -> tuple[str, ...]:
-    """The swb options of a page with scripts in real time, run for `settle_ms` after its
-    load."""
-    return ("--js", "--settle-ms", str(settle_ms))
 
 
 def page(script: str) -> Page:

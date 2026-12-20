@@ -129,8 +129,9 @@ mod item1_git_kernel_org {
     //! outline of the progress bar follows its `border-radius` (step 7.1: 608 pixels differ from
     //! Chromium before, 119 after; a border of the same geometry: 121), tested by the display list
     //! of `outline_radii_grow_by_the_spread` and `the_outline_follows_the_border_radius`. The probe
-    //! file of the outline is `outline-radius.json` (87 cases: 77 cases and the baselines; shots of
-    //! Chromium, no answer file; the rule is fitted to the shots, the solid cases within 0.5 px).
+    //! file of the outline is `outline-radius.json` (87 cases: 78 outline cases and 9
+    //! baselines; shots of Chromium, no answer file; the rule is fitted to the shots, the solid
+    //! cases within 0.5 px).
     //! Hostile: `outline_radius_huge_values`, `outline_radius_negative_offsets` and
     //! `outline_radius_10000_dashed_dotted` ([`HOSTILE`]).
     //!
@@ -1103,18 +1104,21 @@ mod item6_fetch {
             "a_staged_body_shows_its_parts_one_by_one",
         ),
         (
-            "crates/net/src/loader.rs",
+            "crates/net/src/loader/tests.rs",
             "stream_mode_frees_the_place_while_the_worker_blocks",
         ),
         (
-            "crates/net/src/loader.rs",
+            "crates/net/src/loader/tests.rs",
             "past_the_limit_a_body_stays_in_collect_mode",
         ),
         (
-            "crates/net/src/loader.rs",
+            "crates/net/src/loader/tests.rs",
             "a_panic_in_a_body_read_fails_the_body",
         ),
-        ("crates/net/src/loader.rs", "every_cancel_call_is_counted"),
+        (
+            "crates/net/src/loader/tests.rs",
+            "every_cancel_call_is_counted",
+        ),
         (
             "crates/net/src/network/decode.rs",
             "an_empty_streamed_body_is_a_clean_end_for_every_coding",

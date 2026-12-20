@@ -15,7 +15,7 @@
 //! but the result is one string on the heap of the script.
 
 use encoding_rs::{CoderResult, DecoderResult, Encoding};
-use swb_js::{Gc, GenericData, Object, Runtime, Slots, Tracer};
+use swb_js::{Gc, GenericData, Object, Runtime, Slots, Tracer, Value, VmResult};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
@@ -100,6 +100,25 @@ pub(crate) fn byte_range(
         }
         _ => (object, 0, 0),
     })
+}
+
+/// [`byte_range`] of `value` if it is an `ArrayBuffer` or a view, else
+/// `None`: the one test of "is a `BufferSource`".
+pub(crate) fn buffer_source_range(
+    rt: &mut Runtime,
+    value: Value,
+) -> VmResult<Option<(Gc<Object>, usize, usize)>> {
+    let Value::Object(object) = value else {
+        return Ok(None);
+    };
+    if !matches!(
+        rt.slots_of(object)?,
+        Slots::ArrayBuffer { .. } | Slots::View { .. }
+    ) {
+        return Ok(None);
+    }
+    let range = byte_range(rt, object).map_err(Exception::into_vm_error)?;
+    Ok(Some(range))
 }
 
 /// The encoding of `label` (Encoding Standard "get an encoding"), or the

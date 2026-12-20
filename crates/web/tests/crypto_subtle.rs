@@ -15,26 +15,21 @@ mod common;
 use common::{Departure, probe_failures_in};
 use swb_web::ClockMode;
 
+/// The value of the `generateKey` cases (ADR 0059).
+const NO_GENERATE_KEY: &str = r#""DOMException NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': generateKey() is not supported by swb.""#;
+/// Why swb departs in the `generateKey` cases.
+const NO_GENERATE_KEY_WHY: &str = "swb has no `generateKey` (ADR 0059)";
+/// Why swb departs in the cases of the key types that it lacks.
+const FEW_KEYS_WHY: &str =
+    "swb makes keys only for HMAC and AES-CTR, AES-CBC and AES-GCM (ADR 0059)";
+/// Why swb departs in the cases of a cloned `CryptoKey`.
+const NO_CLONE_WHY: &str = "swb does not clone a `CryptoKey` (ADR 0059)";
+
 /// The values where swb departs from Chromium on purpose.
 const SWB_VALUES: &[Departure] = &[
-    (
-        "departures",
-        0,
-        r#""DOMException NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': generateKey() is not supported by swb.""#,
-        "swb has no `generateKey` (ADR 0059)",
-    ),
-    (
-        "departures",
-        1,
-        r#""DOMException NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': generateKey() is not supported by swb.""#,
-        "swb has no `generateKey` (ADR 0059)",
-    ),
-    (
-        "departures",
-        2,
-        r#""DOMException NotSupportedError: Failed to execute 'generateKey' on 'SubtleCrypto': generateKey() is not supported by swb.""#,
-        "swb has no `generateKey` (ADR 0059)",
-    ),
+    ("departures", 0, NO_GENERATE_KEY, NO_GENERATE_KEY_WHY),
+    ("departures", 1, NO_GENERATE_KEY, NO_GENERATE_KEY_WHY),
+    ("departures", 2, NO_GENERATE_KEY, NO_GENERATE_KEY_WHY),
     (
         "departures",
         3,
@@ -51,25 +46,25 @@ const SWB_VALUES: &[Departure] = &[
         "departures",
         9,
         r#""DOMException NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': importKey of PBKDF2 keys is not supported by swb.""#,
-        "swb makes keys only for HMAC and AES-CTR, AES-CBC and AES-GCM (ADR 0059)",
+        FEW_KEYS_WHY,
     ),
     (
         "departures",
         10,
         r#""DOMException NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': importKey of HKDF keys is not supported by swb.""#,
-        "swb makes keys only for HMAC and AES-CTR, AES-CBC and AES-GCM (ADR 0059)",
+        FEW_KEYS_WHY,
     ),
     (
         "departures",
         11,
         r#""DOMException NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': importKey of AES-KW keys is not supported by swb.""#,
-        "swb makes keys only for HMAC and AES-CTR, AES-CBC and AES-GCM (ADR 0059)",
+        FEW_KEYS_WHY,
     ),
     (
         "departures",
         12,
         r#""DOMException NotSupportedError: Failed to execute 'importKey' on 'SubtleCrypto': importKey of Ed25519 keys is not supported by swb.""#,
-        "swb makes keys only for HMAC and AES-CTR, AES-CBC and AES-GCM (ADR 0059)",
+        FEW_KEYS_WHY,
     ),
     (
         "departures",
@@ -81,19 +76,19 @@ const SWB_VALUES: &[Departure] = &[
         "departures",
         18,
         r#""DOMException DataCloneError: Failed to execute 'postMessage' on 'MessagePort': CryptoKey object could not be cloned.""#,
-        "swb does not clone a `CryptoKey` (ADR 0059)",
+        NO_CLONE_WHY,
     ),
     (
         "departures",
         19,
         r#""DOMException DataCloneError: Failed to execute 'structuredClone' on 'Window': CryptoKey object could not be cloned.""#,
-        "swb does not clone a `CryptoKey` (ADR 0059)",
+        NO_CLONE_WHY,
     ),
     (
         "departures",
         20,
         r#""DOMException DataCloneError: Failed to execute 'structuredClone' on 'Window': CryptoKey object could not be cloned.""#,
-        "swb does not clone a `CryptoKey` (ADR 0059)",
+        NO_CLONE_WHY,
     ),
 ];
 

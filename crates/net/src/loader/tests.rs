@@ -1,0 +1,844 @@
+//! Unit tests of the loader.
+
+use std::collections::{HashMap, HashSet};
+use std::time::Instant;
+
+use url::Url;
+
+use super::*;
+use crate::headers::Headers;
+use crate::request::Destination;
+
+/// Answers every request with status 200 and the URL path as the body.
+/// `/panic` panics, `/block` waits until `release` gets a message.
+struct EchoFetcher {
+    release: Mutex<Receiver<()>>,
+}
+
+impl Fetcher for EchoFetcher {
+    fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        match request.url.path() {
+            "/panic" => panic!("test panic"),
+            "/block" => {
+                let _ = self.release.lock().unwrap().recv();
+            }
+            _ => {}
+        }
+        Ok(Response {
+            url: request.url.clone(),
+            status: 200,
+            headers: Headers::new(),
+            body: request.url.path().as_bytes().to_vec(),
+            redirected: false,
+        })
+    }
+}
+
+/// Returns a fetcher and the sender that releases `/block` requests.
+fn echo() -> (Arc<EchoFetcher>, Sender<()>) {
+    let (sender, receiver) = mpsc::channel();
+    let fetcher = EchoFetcher {
+        release: Mutex::new(receiver),
+    };
+    (Arc::new(fetcher), sender)
+}
+
+fn request(path: &str) -> Request {
+    Request::get(
+        Url::parse("https://a.test/").unwrap().join(path).unwrap(),
+        Destination::Other,
+    )
+}
+
+fn no_notify() -> Notify {
+    Arc::new(|| {})
+}
+
+/// M14 feature 6a: the waker of the media elements queues a completion
+/// that no request owns, and one is enough while it is unread.
+#[test]
+fn a_flood_of_wakeups_queues_one_completion_and_the_next_one_after_the_read() {
+    let (fetcher, _release) = echo();
+    let notifications = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&notifications);
+    let notify: Notify = Arc::new(move || {
+        counter.fetch_add(1, Ordering::Relaxed);
+    });
+    let loader = Loader::new(fetcher, 1, notify);
+    let waker = loader.waker();
+    for _ in 0..1000 {
+        waker();
+    }
+    assert_eq!(notifications.load(Ordering::Relaxed), 1);
+    let wake = loader.try_recv().expect("a wake-up completion");
+    assert_eq!((wake.id, wake.client), (0, WAKE_CLIENT));
+    assert!(loader.try_recv().is_none(), "one completion only");
+    // After the read the next wake-up queues again.
+    waker();
+    assert_eq!(notifications.load(Ordering::Relaxed), 2);
+    assert!(loader.try_recv().is_some());
+    // A request completes beside the wake-ups.
+    let id = loader.start(request("/x"));
+    waker();
+    let mut clients = Vec::new();
+    for _ in 0..2 {
+        clients.push(loader.recv_timeout(Duration::from_secs(10)).unwrap());
+    }
+    assert!(clients.iter().any(|c| c.id == id));
+    assert!(clients.iter().any(|c| c.client == WAKE_CLIENT));
+}
+
+#[test]
+fn several_requests_complete() {
+    let (fetcher, _release) = echo();
+    let (notified, notifications) = mpsc::channel();
+    let notify: Notify = Arc::new(move || {
+        let _ = notified.send(());
+    });
+    let loader = Loader::new(fetcher, 3, notify);
+    let mut expected = HashSet::new();
+    for i in 0..10 {
+        let id = loader.start(request(&format!("/{i}")));
+        expected.insert((id, format!("/{i}")));
+    }
+    let mut seen = HashSet::new();
+    for _ in 0..10 {
+        let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+        let body = String::from_utf8(completion.result.unwrap().body).unwrap();
+        seen.insert((completion.id, body));
+    }
+    assert_eq!(seen, expected);
+    let ids: HashSet<RequestId> = seen.iter().map(|(id, _)| *id).collect();
+    assert_eq!(ids, (1..=10).collect());
+    // One notification per completion.
+    for _ in 0..10 {
+        notifications.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+    assert!(loader.try_recv().is_none());
+}
+
+#[test]
+fn try_recv_and_recv_timeout_without_completions() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    assert!(loader.try_recv().is_none());
+    let id = loader.start(request("/block"));
+    let start = Instant::now();
+    assert!(loader.recv_timeout(Duration::from_millis(50)).is_none());
+    assert!(start.elapsed() >= Duration::from_millis(50));
+    assert!(loader.try_recv().is_none());
+    release.send(()).unwrap();
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, id);
+}
+
+#[test]
+fn try_recv_returns_ready_completion() {
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let id = loader.start(request("/x"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let completion = loop {
+        if let Some(completion) = loader.try_recv() {
+            break completion;
+        }
+        assert!(Instant::now() < deadline, "no completion");
+        thread::yield_now();
+    };
+    assert_eq!(completion.id, id);
+}
+
+#[test]
+fn panic_in_fetcher_becomes_an_error() {
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let id = loader.start(request("/panic"));
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, id);
+    assert!(matches!(completion.result, Err(NetError::Internal(_))));
+    // The worker still runs.
+    loader.start(request("/after"));
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.result.unwrap().body, b"/after");
+}
+
+#[test]
+fn drop_does_not_wait_for_running_fetches() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher.clone(), 2, no_notify());
+    loader.start(request("/block"));
+    loader.start(request("/block"));
+    loader.start(request("/queued"));
+    let start = Instant::now();
+    drop(loader);
+    assert!(start.elapsed() < Duration::from_secs(1));
+    // Release the blocked fetches; the workers then stop.
+    release.send(()).unwrap();
+    release.send(()).unwrap();
+    // The workers hold the last references to the fetcher besides this
+    // one; wait until they have stopped.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Arc::strong_count(&fetcher) > 1 {
+        assert!(Instant::now() < deadline, "workers did not stop");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn cancel_all_drops_queued_requests() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    // The only worker is either in this fetch or about to start it.
+    loader.start(request("/block"));
+    let queued = [loader.start(request("/q1")), loader.start(request("/q2"))];
+    loader.cancel_all();
+    let after = loader.start(request("/after"));
+    release.send(()).unwrap();
+    // Requests started after the cancellation run; queued requests
+    // never complete.
+    let mut seen = Vec::new();
+    while !seen.contains(&after) {
+        let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+        seen.push(completion.id);
+    }
+    assert!(loader.recv_timeout(Duration::from_millis(50)).is_none());
+    assert!(seen.iter().all(|id| !queued.contains(id)), "{seen:?}");
+}
+
+#[test]
+fn cancel_aborts_a_queued_request_with_a_completion() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let blocked = loader.start(request("/block"));
+    let queued = loader.start(request("/q1"));
+    let kept = loader.start(request("/q2"));
+    loader.cancel(queued);
+    release.send(()).unwrap();
+    let mut results = HashMap::new();
+    while results.len() < 3 {
+        let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+        results.insert(completion.id, completion.result);
+    }
+    assert!(results[&blocked].is_ok());
+    assert!(matches!(results[&queued], Err(NetError::Aborted)));
+    assert!(results[&kept].is_ok());
+}
+
+/// Waits until `condition` holds.
+fn wait_for(what: &str, condition: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !condition() {
+        assert!(Instant::now() < deadline, "timeout: {what}");
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn running(loader: &Loader, id: RequestId) -> bool {
+    matches!(
+        loader.shared.states().get(&id),
+        Some(JobState::Running(_) | JobState::Detached)
+    )
+}
+
+#[test]
+fn cancel_after_the_completion_keeps_no_entry() {
+    // Review fix 5: the worker had passed the point where it looked at
+    // the cancelled set, so the id stayed in it.
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let id = loader.start(request("/x"));
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, id);
+    assert!(!loader.cancel(id));
+    assert_eq!(loader.tracked_requests(), 0);
+}
+
+#[test]
+fn cancel_after_cancel_all_keeps_no_entry() {
+    // Review fix 5: `abandon_api_fetches` cancels the ids of jobs that
+    // `cancel_all` dropped already or will drop.
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let blocked = loader.start(request("/block"));
+    wait_for("running", || running(&loader, blocked));
+    let queued: Vec<RequestId> = (0..5)
+        .map(|i| loader.start(request(&format!("/q{i}"))))
+        .collect();
+    loader.cancel_all();
+    for id in &queued {
+        loader.cancel(*id);
+    }
+    release.send(()).unwrap();
+    wait_for("the dropped jobs", || loader.tracked_requests() == 0);
+    // Their ids are gone, so a late cancel adds nothing.
+    for id in &queued {
+        loader.cancel(*id);
+    }
+    assert_eq!(loader.tracked_requests(), 0);
+}
+
+#[test]
+fn a_cancelled_running_request_gets_a_new_thread() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let hung = loader.start_api(request("/block"));
+    wait_for("running", || running(&loader, hung));
+    assert!(loader.cancel(hung));
+    // The only worker of the pool is blocked, a new one answers.
+    let after = loader.start_api(request("/after"));
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, after);
+    release.send(()).unwrap();
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, hung);
+    wait_for("the detached worker ended", || {
+        loader.shared.detached.load(Ordering::Relaxed) == 0
+    });
+    assert_eq!(loader.tracked_requests(), 0);
+}
+
+#[test]
+fn hung_api_requests_do_not_hold_the_page_loads() {
+    // Review fix 3: six requests that never answer took the six
+    // workers of the page.
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 2, no_notify());
+    for _ in 0..API_WORKERS {
+        loader.start_api(request("/block"));
+    }
+    let page = loader.start(request("/page"));
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, page);
+    for _ in 0..API_WORKERS {
+        release.send(()).unwrap();
+    }
+}
+
+#[test]
+fn hung_page_loads_do_not_hold_the_api_requests() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    loader.start(request("/block"));
+    let api = loader.start_api(request("/api"));
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, api);
+    release.send(()).unwrap();
+}
+
+#[test]
+fn a_response_over_the_budget_fails_and_the_bytes_return() {
+    use crate::budget::ByteBudget;
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let budget = ByteBudget::new(10);
+    let mut fits = request("/abcdefgh");
+    fits.reservation = Reservation::new(&budget, 5);
+    assert!(fits.reservation.is_some());
+    let id = loader.start_api(fits);
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(completion.id, id);
+    assert!(completion.result.is_ok());
+    // The request's bytes went back, the response's stay.
+    assert_eq!(budget.used(), 9);
+    drop(completion);
+    assert_eq!(budget.used(), 0);
+    let mut over = request("/abcdefghijk");
+    over.reservation = Reservation::new(&budget, 5);
+    loader.start_api(over);
+    let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(matches!(
+        completion.result,
+        Err(NetError::OverBudget { limit: 10 })
+    ));
+    drop(completion);
+    wait_for("the bytes went back", || budget.used() == 0);
+}
+
+#[test]
+fn completions_carry_their_client_and_cancel_client_cancels_queued_ones() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let (a, b) = (loader.new_client(), loader.new_client());
+    assert!(a != NO_CLIENT && b != NO_CLIENT && a != b);
+    // The only worker blocks on the first request of `a`; the others
+    // wait in the queue.
+    let running = loader.start_for(a, request("/block"));
+    wait_for("running", || self::running(&loader, running));
+    let queued_a = loader.start_for(a, request("/a"));
+    let queued_b = loader.start_for(b, request("/b"));
+    assert_eq!(loader.cancel_client(a), 1);
+    assert_eq!(loader.cancel_client(NO_CLIENT), 0);
+    release.send(()).unwrap();
+    let mut seen = HashMap::new();
+    for _ in 0..3 {
+        let c = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+        seen.insert(c.id, (c.client, c.result.is_ok()));
+    }
+    // The running request ends normally, the queued one of `a` is
+    // aborted, the one of `b` runs.
+    assert_eq!(seen[&running], (a, true));
+    assert_eq!(seen[&queued_a], (a, false));
+    assert_eq!(seen[&queued_b], (b, true));
+    wait_for("the table is empty", || loader.tracked_requests() == 0);
+    assert!(loader.shared.clients().is_empty());
+}
+
+/// A sink that sends to a channel.
+fn channel_sink() -> (CompletionSink, Receiver<Completion>) {
+    let (sender, receiver) = mpsc::channel();
+    let sink: CompletionSink = Arc::new(move |completion| {
+        let _ = sender.send(completion);
+    });
+    (sink, receiver)
+}
+
+const WAIT: Duration = Duration::from_secs(10);
+
+#[test]
+fn the_types_for_other_threads_can_go_there() {
+    fn shared<T: Send + Sync>() {}
+    shared::<LoaderHandle>();
+    shared::<Completion>();
+    shared::<CompletionSink>();
+}
+
+#[test]
+fn a_handle_on_another_thread_gets_its_completions_and_the_page_does_not() {
+    let (fetcher, _release) = echo();
+    let notified = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&notified);
+    let notify: Notify = Arc::new(move || {
+        count.fetch_add(1, Ordering::Relaxed);
+    });
+    let loader = Loader::new(fetcher, 1, notify);
+    let first = loader.next_request_id();
+    thread::scope(|scope| {
+        // Two handles, the second one made by the first one's thread.
+        let (sink, done) = channel_sink();
+        let handle = loader.handle(sink);
+        scope.spawn(move || {
+            let (sink, other_done) = channel_sink();
+            let other = handle.sibling(sink);
+            assert_ne!(handle.client(), other.client());
+            let pairs = [(handle, done), (other, other_done)];
+            for (handle, done) in &pairs {
+                let mut expected: HashSet<RequestId> = (0..10)
+                    .map(|i| handle.start(request(&format!("/{i}"))))
+                    .collect();
+                while !expected.is_empty() {
+                    let completion = done.recv_timeout(WAIT).unwrap();
+                    assert!(expected.remove(&completion.id));
+                    assert_eq!(completion.client, handle.client());
+                    assert!(completion.result.is_ok());
+                }
+                wait_for("nothing is unsent", || handle.unsent_requests() == 0);
+            }
+        });
+    });
+    // The page's numbers do not know the requests.
+    assert_eq!(loader.next_request_id(), first);
+    assert_eq!((loader.unsent_requests(), loader.cancellations()), (0, 0));
+    assert!(loader.try_recv().is_none());
+    assert_eq!(notified.load(Ordering::Relaxed), 0);
+    assert_eq!(loader.tracked_requests(), 0);
+}
+
+/// More panics than the pool has threads: each would end one without the guard.
+#[test]
+fn a_sink_that_panics_ends_no_worker() {
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let bad = loader.handle(Arc::new(|_| panic!("test panic")));
+    for _ in 0..API_WORKERS + 2 {
+        bad.start(request("/bad"));
+    }
+    wait_for("nothing is unsent", || bad.unsent_requests() == 0);
+    let (sink, done) = channel_sink();
+    let good = loader.handle(sink);
+    let id = good.start(request("/good"));
+    let completion = done.recv_timeout(WAIT).unwrap();
+    assert_eq!(completion.id, id);
+    assert!(completion.result.is_ok());
+}
+
+/// Many threads make the first API request at the same time: each waits for the
+/// threads of the pool, and none fails.
+#[test]
+fn the_first_requests_of_many_handles_wait_for_the_pool() {
+    let (fetcher, _release) = echo();
+    let start = std::sync::Barrier::new(16);
+    let loader = Loader::new(fetcher, 1, no_notify());
+    thread::scope(|scope| {
+        for _ in 0..16 {
+            let (sink, done) = channel_sink();
+            let (handle, start) = (loader.handle(sink), &start);
+            scope.spawn(move || {
+                start.wait();
+                handle.start(request("/x"));
+                assert!(done.recv_timeout(WAIT).unwrap().result.is_ok());
+            });
+        }
+    });
+    assert_eq!(
+        loader.shared.api.started.load(Ordering::Relaxed),
+        API_WORKERS
+    );
+}
+
+/// A handle cancels its own requests only, the running ones too, and the page's
+/// `cancel_all` (a navigation) leaves them.
+#[test]
+fn a_handle_cancels_its_own_requests() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let (sink, done) = channel_sink();
+    let handle = loader.handle(sink);
+    let (other_sink, other_done) = channel_sink();
+    let other = loader.handle(other_sink);
+    let blocked: Vec<RequestId> = (0..API_WORKERS)
+        .map(|_| other.start(request("/block")))
+        .collect();
+    wait_for("all threads are busy", || {
+        blocked.iter().all(|&id| running(&loader, id))
+    });
+    let (first, second) = (handle.start(request("/1")), handle.start(request("/2")));
+    let page = loader.start_api(request("/page"));
+    // Not its own: nothing happens.
+    assert!(!handle.cancel(page) && !handle.cancel(blocked[0]));
+    assert!(!handle.cancel(first));
+    loader.cancel_client(handle.client() + 1000);
+    loader.cancel_all();
+    // A cancelled running request gives its place to a new thread, which takes the
+    // requests that wait.
+    assert!(other.cancel(blocked[0]));
+    let results: HashMap<_, _> = (0..2)
+        .map(|_| done.recv_timeout(WAIT).unwrap())
+        .map(|c| (c.id, c.result))
+        .collect();
+    assert!(matches!(results[&first], Err(NetError::Aborted)));
+    assert!(results[&second].is_ok());
+    wait_for("the page's request is dropped", || {
+        loader.unsent_requests() == 0
+    });
+    assert!(loader.try_recv().is_none());
+    // The drop of a handle cancels the rest: the pool has its threads again.
+    drop(other);
+    handle.start(request("/3"));
+    assert!(done.recv_timeout(WAIT).unwrap().result.is_ok());
+    for _ in 0..API_WORKERS {
+        release.send(()).unwrap();
+    }
+    for _ in 0..API_WORKERS {
+        assert!(other_done.recv_timeout(WAIT).is_ok());
+    }
+    wait_for("no entry is left", || loader.tracked_requests() == 0);
+}
+
+/// The sink of a request that was started with a reserved id gets that id, in whatever
+/// order the ids start.
+#[test]
+fn a_request_starts_with_its_reserved_id() {
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let (sender, receiver) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let handle = loader.handle(Arc::new(move |completion| {
+        sender.lock().unwrap().send(completion).unwrap();
+    }));
+    let first = handle.reserve_id();
+    let second = handle.start(request("/2"));
+    assert!(first < second);
+    handle.start_as(first, request("/1"));
+    let mut paths = HashMap::new();
+    for _ in 0..2 {
+        let completion = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        paths.insert(completion.id, completion.result.unwrap().body);
+    }
+    assert_eq!(paths[&first], b"/1");
+    assert_eq!(paths[&second], b"/2");
+}
+
+/// The loader goes first: its threads end although the handle is there, the request
+/// that runs completes, those that wait fail, and so does a later one.
+#[test]
+fn a_handle_that_outlives_the_loader_keeps_no_thread() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let (sink, done) = channel_sink();
+    let handle = loader.handle(sink);
+    let blocked: Vec<RequestId> = (0..API_WORKERS)
+        .map(|_| handle.start(request("/block")))
+        .collect();
+    wait_for("all threads are busy", || {
+        blocked.iter().all(|&id| running(&loader, id))
+    });
+    let waiting = handle.start(request("/waits"));
+    let shared = Arc::downgrade(&loader.shared);
+    drop(loader);
+    let after = handle.start(request("/after"));
+    let failed = done.recv_timeout(WAIT).unwrap();
+    assert_eq!(failed.id, after);
+    assert!(matches!(failed.result, Err(NetError::Aborted)));
+    for _ in 0..API_WORKERS {
+        release.send(()).unwrap();
+    }
+    for _ in 0..=API_WORKERS {
+        let completion = done.recv_timeout(WAIT).unwrap();
+        match completion.result {
+            Ok(_) => assert!(blocked.contains(&completion.id)),
+            Err(error) => {
+                assert_eq!(completion.id, waiting);
+                assert!(matches!(error, NetError::Aborted));
+            }
+        }
+    }
+    // Each thread of the pools holds the shared state: only the handle's is left.
+    wait_for("the threads end", || shared.strong_count() == 1);
+    assert_eq!(handle.unsent_requests(), 0);
+    drop(handle);
+    assert_eq!(shared.strong_count(), 0);
+    // A handle whose first request comes after the end starts no thread.
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let (sink, done) = channel_sink();
+    let handle = loader.handle(sink);
+    drop(loader);
+    handle.start(request("/x"));
+    assert!(done.try_recv().unwrap().result.is_err());
+    assert_eq!(handle.shared.api.started.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn zero_workers_means_one() {
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 0, no_notify());
+    loader.start(request("/x"));
+    assert!(loader.recv_timeout(Duration::from_secs(10)).is_some());
+}
+
+#[test]
+fn a_pool_without_threads_fails_its_requests() {
+    // As when no thread could start: the request does not wait for ever.
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    let empty = Pool::new(PoolKind::Api);
+    let id = loader
+        .shared
+        .enqueue(&empty, NO_CLIENT, Owner::Loader, request("/x"));
+    let completion = loader.try_recv().expect("the failure is queued at once");
+    assert_eq!(completion.id, id);
+    assert!(matches!(completion.result, Err(NetError::Internal(_))));
+    assert_eq!(loader.tracked_requests(), 0);
+    assert_eq!(loader.unsent_requests(), 0);
+}
+
+/// A slow rule marks the completion; the loader does not wait (M15 step
+/// 6b): the answers of the requests that the rule delays arrive at once,
+/// in the order that the fetches end, with their lateness.
+#[test]
+fn a_slow_rule_marks_the_completion_without_waiting() {
+    use crate::slow::{Late, SlowFetcher, SlowRules};
+    let (fetcher, _release) = echo();
+    let rules =
+        SlowRules::parse_all(&["after=1,count=2,delay=6000,match=/late"]).expect("the rule parses");
+    let loader = Loader::new(Arc::new(SlowFetcher::new(fetcher, rules)), 1, no_notify());
+    let paths = ["/late/0", "/late/1", "/late/2", "/late/3", "/other"];
+    let ids: Vec<RequestId> = paths.iter().map(|p| loader.start(request(p))).collect();
+    let started = Instant::now();
+    let mut late = HashMap::new();
+    for _ in &ids {
+        let completion = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(completion.result.is_ok());
+        late.insert(completion.id, completion.late);
+    }
+    assert!(started.elapsed() < Duration::from_secs(5), "no waiting");
+    let six_seconds = Some(Late::After(Duration::from_millis(6000)));
+    let want = [None, six_seconds, six_seconds, None, None];
+    for (id, want) in ids.iter().zip(want) {
+        assert_eq!(late[id], want, "request {id}");
+    }
+    wait_for("nothing is unsent", || loader.unsent_requests() == 0);
+}
+
+/// The body of `/stream` blocks in its read until `release` gets a
+/// message, then panics (`/stream/panic`), fails (`/stream/fail`) or
+/// ends.
+struct BlockingBodyFetcher {
+    releases: Mutex<Vec<Receiver<()>>>,
+}
+
+struct BlockingBody {
+    release: Receiver<()>,
+    then: &'static str,
+}
+
+impl Read for BlockingBody {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        let _ = self.release.recv();
+        match self.then {
+            "panic" => panic!("test panic in a body read"),
+            "fail" => Err(std::io::Error::other("test failure")),
+            _ => Ok(0),
+        }
+    }
+}
+
+impl Fetcher for BlockingBodyFetcher {
+    fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        Err(NetError::Internal(format!("{}: only streams", request.url)))
+    }
+
+    fn fetch_stream(&self, request: &Request) -> Result<crate::StreamResponse, NetError> {
+        let release = self
+            .releases
+            .lock()
+            .unwrap()
+            .pop()
+            .expect("a release per request");
+        let then = match request.url.path() {
+            "/stream/panic" => "panic",
+            "/stream/fail" => "fail",
+            _ => "end",
+        };
+        Ok(crate::StreamResponse {
+            head: Response {
+                url: request.url.clone(),
+                status: 200,
+                headers: Headers::new(),
+                body: Vec::new(),
+                redirected: false,
+            },
+            body: Box::new(BlockingBody { release, then }),
+        })
+    }
+}
+
+/// A loader over [`BlockingBodyFetcher`] for `n` requests, and the senders
+/// that release their bodies (the last request gets the first sender).
+fn blocking_bodies(n: usize) -> (Loader, Vec<Sender<()>>) {
+    let (senders, receivers): (Vec<_>, Vec<_>) = (0..n).map(|_| mpsc::channel()).unzip();
+    let fetcher = BlockingBodyFetcher {
+        releases: Mutex::new(receivers),
+    };
+    (Loader::new(Arc::new(fetcher), 1, no_notify()), senders)
+}
+
+/// Starts an API request of `path` whose body arrives in parts and waits
+/// for its head.
+fn start_streamed(loader: &Loader, path: &str) -> (RequestId, Arc<Incoming>) {
+    let incoming = Incoming::new(None);
+    let mut request = request(path);
+    request.incoming = Some(Arc::clone(&incoming));
+    let id = loader.start_api(request);
+    let head = loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(head.id, id);
+    assert!(head.result.is_ok());
+    (id, incoming)
+}
+
+/// M22 step 6 review (S1): the page's first read of `body` moves the
+/// worker out of the pool at once, while it sits in a blocking read; a
+/// cancel gives its place among the streaming bodies back at once.
+#[test]
+fn stream_mode_frees_the_place_while_the_worker_blocks() {
+    let (loader, senders) = blocking_bodies(1);
+    let (id, incoming) = start_streamed(&loader, "/stream");
+    assert!(running(&loader, id));
+    incoming.want_stream();
+    assert_eq!(loader.shared.states().get(&id), Some(&JobState::Streaming));
+    assert_eq!(loader.shared.streaming.load(Ordering::Relaxed), 1);
+    incoming.cancel();
+    assert_eq!(
+        loader.shared.states().get(&id),
+        Some(&JobState::CancelledStream)
+    );
+    assert_eq!(loader.shared.streaming.load(Ordering::Relaxed), 0);
+    assert_eq!(loader.shared.detached_streams.load(Ordering::Relaxed), 1);
+    for sender in &senders {
+        sender.send(()).unwrap();
+    }
+    wait_for("the worker ends", || {
+        loader.tracked_requests() == 0
+            && loader.shared.detached_streams.load(Ordering::Relaxed) == 0
+    });
+}
+
+/// M22 step 6 review (S1): past [`MAX_STREAMING_BODIES`] the stream hook
+/// fails and the body is pinned to collect mode; the job stays in the
+/// pool.
+#[test]
+fn past_the_limit_a_body_stays_in_collect_mode() {
+    let n = MAX_STREAMING_BODIES + 1;
+    let (loader, senders) = blocking_bodies(n);
+    let mut bodies = Vec::new();
+    for i in 0..n {
+        let (id, incoming) = start_streamed(&loader, &format!("/stream?{i}"));
+        incoming.want_stream();
+        bodies.push((id, incoming));
+    }
+    let streaming = bodies
+        .iter()
+        .filter(|(id, _)| loader.shared.states().get(id) == Some(&JobState::Streaming))
+        .count();
+    assert_eq!(streaming, MAX_STREAMING_BODIES);
+    let (last, _) = bodies.last().unwrap();
+    assert!(running(&loader, *last));
+    for sender in &senders {
+        sender.send(()).unwrap();
+    }
+    wait_for("all workers end", || {
+        loader.tracked_requests() == 0 && loader.shared.streaming.load(Ordering::Relaxed) == 0
+    });
+}
+
+/// M22 step 6 review (S3): a panic of the body's reader fails the body;
+/// the job leaves the table and the count of streaming bodies.
+#[test]
+fn a_panic_in_a_body_read_fails_the_body() {
+    let (loader, senders) = blocking_bodies(2);
+    let (_, incoming) = start_streamed(&loader, "/stream/panic");
+    incoming.want_stream();
+    assert_eq!(loader.shared.streaming.load(Ordering::Relaxed), 1);
+    let reader = incoming.open_cursor();
+    senders[1].send(()).unwrap();
+    wait_for("the end of the body", || incoming.end().is_some());
+    assert!(matches!(
+        incoming.take(reader, 10).end,
+        Some(BodyEnd::Failed(_))
+    ));
+    wait_for("the job ends", || {
+        loader.tracked_requests() == 0 && loader.shared.streaming.load(Ordering::Relaxed) == 0
+    });
+    // The loader goes on.
+    let (_, next) = start_streamed(&loader, "/stream");
+    senders[0].send(()).unwrap();
+    wait_for("the end of the next body", || {
+        next.end() == Some(BodyEnd::Complete)
+    });
+}
+
+#[test]
+fn every_cancel_call_is_counted() {
+    let (fetcher, _release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    assert_eq!(loader.cancellations(), 0);
+    loader.cancel(12345);
+    loader.cancel_client(NO_CLIENT);
+    loader.cancel_client(loader.new_client());
+    loader.cancel_all();
+    assert_eq!(loader.cancellations(), 4);
+}
+
+#[test]
+fn the_unsent_count_covers_queued_and_running_requests() {
+    let (fetcher, release) = echo();
+    let loader = Loader::new(fetcher, 1, no_notify());
+    loader.start(request("/block"));
+    loader.start(request("/x"));
+    assert_eq!(loader.unsent_requests(), 2);
+    release.send(()).unwrap();
+    for _ in 0..2 {
+        loader.recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+    wait_for("nothing is unsent", || loader.unsent_requests() == 0);
+}

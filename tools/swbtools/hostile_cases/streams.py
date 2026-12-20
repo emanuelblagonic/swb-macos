@@ -9,10 +9,10 @@ The queues of the streams count in the heap of their runtime (the limit of a pag
 the steps of nested tees wait in a list past a depth of 32, and pipes go on in microtasks, so no
 page can grow the native stack (ADR 0058 section 2)."""
 
-from swbtools.hostile_cases.core import Page, case, doc
+from swbtools.hostile_cases.core import Page, case, doc, real_run
 
-JS = ("--js", "--settle-ms", "500")
-LONG = ("--js", "--settle-ms", "3000")
+JS = real_run(500)
+LONG = real_run(3000)
 
 
 def page(script: str) -> Page:

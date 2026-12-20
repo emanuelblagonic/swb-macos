@@ -57,16 +57,7 @@ pub(super) fn in_both_modes(
 /// Runs the page until the value of `source` is true. The clock of a page in virtual time
 /// stands still beside a silent server, so each run has a short real time.
 pub(super) fn until(page: &mut Page, source: &str) {
-    let end = Instant::now() + LONG;
-    while evaluate_json(page, source) != json!(true) {
-        assert!(
-            Instant::now() < end,
-            "{source}: {} {:?}",
-            evaluate_json(page, "log"),
-            page.console_messages()
-        );
-        turn(page);
-    }
+    crate::common::until(page, source, LONG, turn);
 }
 
 pub(super) fn turn(page: &mut Page) {

@@ -750,8 +750,7 @@ fn send_and_wait(rt: &mut Runtime, xhr: Gc<Object>, request: swb_net::Request) -
         WaitedFetch::TimedOut => "TimeoutError",
         WaitedFetch::Refused => "NetworkError",
         WaitedFetch::Ended => {
-            // The time check sees the end and throws what no script can catch.
-            rt.check_time()?;
+            crate::workers::check_ended(rt)?;
             "NetworkError"
         }
     };

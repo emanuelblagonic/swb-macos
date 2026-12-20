@@ -55,7 +55,7 @@ mod urls;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use swb_js::{Gc, GenericData, HostData, Object, Runtime, Slots, Tracer, Value};
+use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
@@ -396,26 +396,10 @@ fn part_bytes(rt: &mut Runtime, item: Value, native: bool) -> b::Result<BlobByte
 
 /// The bytes of an `ArrayBuffer` or a view, or `None` for another object.
 pub(crate) fn buffer_bytes(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<Vec<u8>>> {
-    let (buffer, offset, length) = match rt.slots_of(object)? {
-        Slots::ArrayBuffer { byte_length, .. } => (object, 0, byte_length),
-        Slots::View {
-            buffer,
-            byte_offset,
-            byte_length,
-            ..
-        } => {
-            let length = match byte_length {
-                Some(length) => length,
-                None => match rt.slots_of(buffer)? {
-                    Slots::ArrayBuffer { byte_length, .. } => {
-                        byte_length.saturating_sub(byte_offset)
-                    }
-                    _ => 0,
-                },
-            };
-            (buffer, byte_offset, length)
-        }
-        _ => return Ok(None),
+    let Some((buffer, offset, length)) =
+        crate::text_codec::buffer_source_range(rt, Value::Object(object))?
+    else {
+        return Ok(None);
     };
     Ok(Some(rt.buffer_range(buffer, offset, length)?))
 }

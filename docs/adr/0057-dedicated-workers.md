@@ -217,8 +217,8 @@ Notes from step 3.2:
 - A record that is in no queue belongs to an `OwnedRecord`. Its drop
   closes the ports that no realm adopted.
 - Until step 3.3 the stand-in of the workers leaves the ports of its
-  messages to the sweep (`abandon_ports`): a page could see that they
-  close at once.
+  messages to the sweep (`abandon_ports`, removed in step 3.3): a page
+  could see that they close at once.
 - A mail from another thread is due at the later of the sender's time and
   the receiver's now. With the sender's time alone, the late mail of a
   slow thread would run before an earlier arrival.

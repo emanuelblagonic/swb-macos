@@ -133,7 +133,7 @@ fn fill(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
         }
         // Only an abort cancels a body that still has a reader.
         None if cancelled => {
-            let error = crate::fetch::body::stream_abort_error(rt, realm)
+            let error = crate::fetch::body::body_stream_aborted_error(rt, realm)
                 .map_err(b::Exception::into_vm_error)?;
             controller::error(rt, controller, error)?;
         }
@@ -143,7 +143,7 @@ fn fill(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
 }
 
 /// The size of the chunks of a Blob's stream.
-pub(crate) const CHUNK_SIZE: usize = 64 << 10;
+const CHUNK_SIZE: usize = 64 << 10;
 
 /// Where the chunks of a native stream come from.
 pub(crate) enum Bytes {

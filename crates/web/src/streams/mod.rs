@@ -57,6 +57,7 @@ pub(crate) mod default_reader;
 mod default_writer;
 mod iteration;
 mod pipe;
+mod queue;
 pub(crate) mod readable_stream;
 mod sink;
 mod source;
@@ -74,7 +75,9 @@ use swb_js::{
     Tracer, Value, VmError, VmResult,
 };
 
-use crate::bindings as b;
+use crate::bindings::glue::realm_of;
+use crate::bindings::{self as b, Exception};
+use crate::generated as g;
 use crate::state::{state, state_mut};
 
 /// The depth of the nested tee steps after which a step waits for the
@@ -154,10 +157,21 @@ pub(crate) fn data_mut<T: GenericData>(rt: &mut Runtime, object: Gc<Object>) -> 
         .map_err(|_| illegal())
 }
 
-/// The realm of a platform or internal object.
-fn realm_of(rt: &Runtime, object: Gc<Object>) -> u32 {
-    rt.host_object_realm(object.into())
-        .unwrap_or_else(|| rt.running_realm())
+/// The value of an exception, to error a stream with (an exception of the
+/// engine becomes its error object); a termination passes.
+pub(crate) fn exception_value(rt: &mut Runtime, exception: Exception) -> VmResult<Value> {
+    // A `DOMException` (the `DataCloneError` of a chunk that a clone cannot
+    // copy) stays one.
+    if let Exception::Dom { name, message } = &exception {
+        let realm = rt.running_realm();
+        return b::dom_exception::create(rt, realm, g::DOM_EXCEPTION, name, message)
+            .map(Into::into);
+    }
+    match exception.into_vm_error() {
+        VmError::Throw(value) => Ok(value),
+        VmError::Raise { kind, message } => Ok(rt.new_error(kind, &message)?.into()),
+        other => Err(other),
+    }
 }
 
 /// A new `TypeError` with `message` (an exception value that a promise
@@ -230,11 +244,22 @@ fn follow_settled(
         return Ok(Value::Undefined);
     };
     let target = data_mut::<Pair>(rt, pair)?.target;
-    match kind {
-        ReactionKind::Fulfill => rt.resolve_pending_promise(target, value)?,
-        ReactionKind::Reject => rt.reject_pending_promise(target, value)?,
-    }
+    settle_as(rt, target, kind, value)?;
     Ok(Value::Undefined)
+}
+
+/// Resolves the pending promise `target` with `value`, or rejects it with
+/// `value`, as `kind` says.
+fn settle_as(
+    rt: &mut Runtime,
+    target: Gc<Object>,
+    kind: ReactionKind,
+    value: Value,
+) -> VmResult<()> {
+    match kind {
+        ReactionKind::Fulfill => rt.resolve_pending_promise(target, value),
+        ReactionKind::Reject => rt.reject_pending_promise(target, value),
+    }
 }
 
 /// A new promise of the realm of `promise` resolved with `promise` (the
@@ -278,12 +303,23 @@ fn fulfill_target(rt: &mut Runtime, data: Value, _: ReactionKind, _: Value) -> V
 /// Settles the promise `data` as its source settled ([`derived`]).
 fn settle_like(rt: &mut Runtime, data: Value, kind: ReactionKind, value: Value) -> VmResult<Value> {
     if let Value::Object(target) = data {
-        match kind {
-            ReactionKind::Fulfill => rt.resolve_pending_promise(target, value)?,
-            ReactionKind::Reject => rt.reject_pending_promise(target, value)?,
-        }
+        settle_as(rt, target, kind, value)?;
     }
     Ok(Value::Undefined)
+}
+
+/// Starts a controller of [`default_controller::Start::Later`] with the
+/// promise of a transform's start: a new promise resolved with it (two
+/// jobs: Chromium's order for the sides of a transform stream), then the
+/// start steps `on_settled` of the controller.
+fn start_with(
+    rt: &mut Runtime,
+    controller: Gc<Object>,
+    start: Gc<Object>,
+    on_settled: fn(&mut Runtime, Value, ReactionKind, Value) -> VmResult<Value>,
+) -> VmResult<()> {
+    let promise = resolved_with(rt, start)?;
+    rt.upon_settlement(promise, on_settled, controller.into())
 }
 
 /// Makes room for one more entry in a queue of host data that a page can

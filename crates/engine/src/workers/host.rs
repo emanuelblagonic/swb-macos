@@ -164,7 +164,7 @@ impl EngineHost for WorkerHost {
         let loaded = script::load(
             Kind::Imported,
             url,
-            script,
+            &script,
             &self.origin,
             &mut host.network.borrow_mut(),
             &host.clock,
@@ -211,7 +211,7 @@ impl EngineHost for WorkerHost {
         if matches!(url.scheme(), "blob" | "data") {
             // No request: the loop gets the text as the answer of a fetch.
             let mut held = Held::new(&host.pool);
-            let script = script::local_module(&url, script, &mut held);
+            let script = script::local_module(&url, &script, &mut held);
             network.add_local(LocalModule { id, script, held });
             return true;
         }

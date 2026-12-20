@@ -84,8 +84,10 @@ pub(crate) enum Transformer {
         transform: Option<Gc<Object>>,
         flush: Option<Gc<Object>>,
     },
-    /// A `TextDecoderStream` or a `TextEncoderStream`: the object.
-    Text(Gc<Object>),
+    /// A `TextDecoderStream`: the object.
+    Decoder(Gc<Object>),
+    /// A `TextEncoderStream`: the object.
+    Encoder(Gc<Object>),
 }
 
 impl Transformer {
@@ -102,7 +104,7 @@ impl Transformer {
                     tracer.object(*function);
                 }
             }
-            Transformer::Text(object) => tracer.object(*object),
+            Transformer::Decoder(object) | Transformer::Encoder(object) => tracer.object(*object),
         }
     }
 }
@@ -235,11 +237,13 @@ fn set_up_controller(
 
 /// "Set up" a new `TransformStream` of `realm` for another standard
 /// (Streams §9.3.1) with the transform and flush algorithms of `owner` (a
-/// `TextDecoderStream` or a `TextEncoderStream`).
+/// `TextDecoderStream` or a `TextEncoderStream`: `make` is
+/// [`Transformer::Decoder`] or [`Transformer::Encoder`]).
 pub(crate) fn set_up_text(
     rt: &mut Runtime,
     realm: u32,
     owner: Gc<Object>,
+    make: fn(Gc<Object>) -> Transformer,
 ) -> b::Result<Gc<Object>> {
     let data = rt.alloc_host_data(new_data())?;
     let stream = rt.new_host_object(realm, g::TRANSFORM_STREAM, data)?;
@@ -250,7 +254,7 @@ pub(crate) fn set_up_text(
         readable_size: None,
     };
     initialize(rt, stream, &strategies)?;
-    set_up_controller(rt, stream, Transformer::Text(owner))?;
+    set_up_controller(rt, stream, make(owner))?;
     let start = super::resolved_undefined(rt, realm)?;
     start_sides(rt, stream, start)?;
     Ok(stream)
@@ -306,7 +310,7 @@ pub(crate) fn enqueue(rt: &mut Runtime, controller: Gc<Object>, chunk: Value) ->
     rc::check_can_close_or_enqueue(rt, readable, "enqueue")?;
     if let Err(exception) = rc::enqueue_for(rt, readable, chunk, "TransformStreamDefaultController")
     {
-        let value = rc::exception_value(rt, exception)?;
+        let value = super::exception_value(rt, exception)?;
         error_writable_and_unblock_write(rt, stream, value)?;
         let readable = readable_of(rt, stream)?;
         let stored = rs::data(rt, readable)?.stored_error;
@@ -341,16 +345,20 @@ fn transform_algorithm(
     chunk: Value,
 ) -> VmResult<Gc<Object>> {
     let realm = realm_of(rt, controller);
-    let (object, function, text) = match &controller_data(rt, controller)?.transformer {
+    let (object, function) = match &controller_data(rt, controller)?.transformer {
         Transformer::Cleared => return super::resolved_undefined(rt, realm),
         Transformer::Page {
             object, transform, ..
-        } => (*object, *transform, None),
-        Transformer::Text(owner) => (Value::Undefined, None, Some(*owner)),
+        } => (*object, *transform),
+        Transformer::Decoder(owner) => {
+            let owner = *owner;
+            return super::text_streams::decode_and_enqueue(rt, owner, chunk);
+        }
+        Transformer::Encoder(owner) => {
+            let owner = *owner;
+            return super::text_streams::encode_and_enqueue(rt, owner, chunk);
+        }
     };
-    if let Some(owner) = text {
-        return super::text_streams::transform(rt, owner, chunk);
-    }
     match function {
         Some(function) => TransformerTransformCallback(function)
             .invoke::<WebState>(rt, realm, object, chunk, controller)
@@ -359,7 +367,7 @@ fn transform_algorithm(
         None => match enqueue(rt, controller, chunk) {
             Ok(()) => super::resolved_undefined(rt, realm),
             Err(exception) => {
-                let value = rc::exception_value(rt, exception)?;
+                let value = super::exception_value(rt, exception)?;
                 super::rejected(rt, realm, value)
             }
         },
@@ -369,14 +377,18 @@ fn transform_algorithm(
 /// The flush algorithm of `controller`: a promise.
 fn flush_algorithm(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Gc<Object>> {
     let realm = realm_of(rt, controller);
-    let (object, function, text) = match &controller_data(rt, controller)?.transformer {
+    let (object, function) = match &controller_data(rt, controller)?.transformer {
         Transformer::Cleared => return super::resolved_undefined(rt, realm),
-        Transformer::Page { object, flush, .. } => (*object, *flush, None),
-        Transformer::Text(owner) => (Value::Undefined, None, Some(*owner)),
+        Transformer::Page { object, flush, .. } => (*object, *flush),
+        Transformer::Decoder(owner) => {
+            let owner = *owner;
+            return super::text_streams::flush_decoder(rt, owner);
+        }
+        Transformer::Encoder(owner) => {
+            let owner = *owner;
+            return super::text_streams::flush_encoder(rt, owner);
+        }
     };
-    if let Some(owner) = text {
-        return super::text_streams::flush(rt, owner);
-    }
     match function {
         Some(function) => TransformerFlushCallback(function)
             .invoke::<WebState>(rt, realm, object, controller)

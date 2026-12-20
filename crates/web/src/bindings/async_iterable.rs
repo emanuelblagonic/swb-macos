@@ -26,6 +26,7 @@ use swb_js::{
     Runtime, Tracer, Value, VmError, VmResult,
 };
 
+use super::glue::realm_of;
 use super::{Exception, Host, Platform, Result, glue_state};
 
 /// "Get the next iteration result" of the host: a promise that the host
@@ -265,12 +266,6 @@ fn record_fields(rt: &Runtime, data: Value) -> VmResult<(Gc<Object>, Gc<Object>,
     };
     let record = rt.heap().generic::<Record>(handle).map_err(VmError::from)?;
     Ok((record.iterator, record.promise, record.value))
-}
-
-/// The realm of an object of the bindings.
-fn realm_of(rt: &Runtime, object: Gc<Object>) -> u32 {
-    rt.host_object_realm(object.into())
-        .unwrap_or_else(|| rt.running_realm())
 }
 
 /// `CreateIteratorResultObject(value, done)` (ECMA-262 §7.4.14) in

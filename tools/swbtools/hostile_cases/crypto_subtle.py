@@ -4,10 +4,10 @@ without end or that `terminate()` stops in the middle of a big digest. The work 
 the call, in slices of 4 MiB with a check of the time limit and of `terminate()` after each; the
 output is made in place. The limit of a page's buffers is its heap, 512 MiB."""
 
-from swbtools.hostile_cases.core import Page, case, doc
+from swbtools.hostile_cases.core import Page, case, doc, real_run
 
-REAL = ("--js", "--settle-ms", "500")
-LONG = ("--js", "--settle-ms", "3000")
+REAL = real_run(500)
+LONG = real_run(3000)
 
 SETUP = (
     "const s = crypto.subtle; const zero = (n) => new Uint8Array(n);"

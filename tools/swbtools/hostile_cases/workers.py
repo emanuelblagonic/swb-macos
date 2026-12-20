@@ -8,21 +8,8 @@ nested workers (step 3.6) are at the end of the file."""
 
 import json
 
-from swbtools.hostile_cases.core import REPLAY, REPLAY_URL, Page, case, doc
+from swbtools.hostile_cases.core import REPLAY, REPLAY_URL, Page, case, doc, real_run, virtual_run
 from swbtools.hostile_cases.modules import replay_scripts_page
-
-
-def real_run(settle_ms: int) -> tuple[str, ...]:
-    """The swb options of a page with scripts in real time, which runs for `settle_ms` after
-    its load."""
-    return ("--js", "--settle-ms", str(settle_ms))
-
-
-def virtual_run(settle_ms: int) -> tuple[str, ...]:
-    """The swb options of a page with scripts in virtual time, which runs for `settle_ms` of
-    page time after its load."""
-    return ("--js", "--virtual-time", "--settle-ms", str(settle_ms))
-
 
 SETUP = (
     "const mk = (source) => new Worker(URL.createObjectURL(new Blob([source])));"

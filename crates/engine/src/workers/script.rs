@@ -89,43 +89,24 @@ fn decode(
 pub(super) fn load(
     kind: Kind,
     url: Url,
-    script: WorkerScript,
+    script: &WorkerScript,
     from: &WorkerOrigin,
     network: &mut Network,
     clock: &PageClock,
     mut held: Held,
 ) -> Result<Script, NoScript> {
     let module = matches!(kind, Kind::OwnModule(_));
-    let (source, url) = match script {
-        WorkerScript::Blob(blob) => {
-            let blob = blob.ok_or(NoScript::Failed)?;
-            make_room(&mut held, blob.len())?;
-            let content_type = ContentType::parse(blob.content_type());
-            if module && !is_module_type(&url, content_type.as_ref()) {
-                return Err(NoScript::Failed);
-            }
-            let source = decode(&mut held, content_type.as_ref(), blob.to_vec())?;
-            (source, url)
-        }
-        WorkerScript::Url if url.scheme() == "data" => {
-            make_room(&mut held, url.as_str().len())?;
-            let Some((content_type, body)) = swb_net::decode_data_url(&url) else {
-                log::warn!("the script of a worker failed: the data: URL is not valid");
-                return Err(NoScript::Failed);
-            };
-            if module && !is_module_type(&url, Some(&content_type)) {
-                return Err(NoScript::Failed);
-            }
-            (decode(&mut held, Some(&content_type), body)?, url)
-        }
-        WorkerScript::Url => {
-            let response = fetch(kind, &url, from, network, clock)?;
-            let content_type = response.content_type();
-            let source = decode(&mut held, content_type.as_ref(), response.body)?;
-            (source, response.url)
-        }
-    };
-    Ok(Script { source, url, held })
+    if let Some(source) = local_text(&url, script, module, &mut held)? {
+        return Ok(Script { source, url, held });
+    }
+    let response = fetch(kind, &url, from, network, clock)?;
+    let content_type = response.content_type();
+    let source = decode(&mut held, content_type.as_ref(), response.body)?;
+    Ok(Script {
+        source,
+        url: response.url,
+        held,
+    })
 }
 
 /// The response of a script from the network.
@@ -233,39 +214,53 @@ fn is_module_type(url: &Url, content_type: Option<&ContentType>) -> bool {
     if !javascript {
         log::warn!(
             "the module {} of a worker failed: its MIME type ('{essence}') is not JavaScript",
-            super::thread::short(url.as_str())
+            super::log_url(url.as_str())
         );
     }
     javascript
+}
+
+/// The text of a script at a `blob:` or `data:` URL, which needs no network: `None` for a URL of
+/// another kind. A module must have a JavaScript type ([`is_module_type`]).
+fn local_text(
+    url: &Url,
+    script: &WorkerScript,
+    module: bool,
+    held: &mut Held,
+) -> Result<Option<String>, NoScript> {
+    match script {
+        WorkerScript::Blob(blob) => {
+            let blob = blob.as_ref().ok_or(NoScript::Failed)?;
+            make_room(held, blob.len())?;
+            let content_type = ContentType::parse(blob.content_type());
+            if module && !is_module_type(url, content_type.as_ref()) {
+                return Err(NoScript::Failed);
+            }
+            Ok(Some(decode(held, content_type.as_ref(), blob.to_vec())?))
+        }
+        WorkerScript::Url if url.scheme() == "data" => {
+            make_room(held, url.as_str().len())?;
+            let Some((content_type, body)) = swb_net::decode_data_url(url) else {
+                log::warn!("the script of a worker failed: the data: URL is not valid");
+                return Err(NoScript::Failed);
+            };
+            if module && !is_module_type(url, Some(&content_type)) {
+                return Err(NoScript::Failed);
+            }
+            Ok(Some(decode(held, Some(&content_type), body)?))
+        }
+        WorkerScript::Url => Ok(None),
+    }
 }
 
 /// The text of a module at a `blob:` or `data:` URL, which needs no network. Its type must be
 /// JavaScript ([`is_module_type`]).
 pub(super) fn local_module(
     url: &Url,
-    script: WorkerScript,
+    script: &WorkerScript,
     held: &mut Held,
 ) -> Option<FetchedScript> {
-    let source = match script {
-        WorkerScript::Blob(blob) => {
-            let blob = blob?;
-            let content_type = ContentType::parse(blob.content_type());
-            if !is_module_type(url, content_type.as_ref()) {
-                return None;
-            }
-            make_room(held, blob.len()).ok()?;
-            decode(held, content_type.as_ref(), blob.to_vec()).ok()?
-        }
-        WorkerScript::Url if url.scheme() == "data" => {
-            make_room(held, url.as_str().len()).ok()?;
-            let (content_type, body) = swb_net::decode_data_url(url)?;
-            if !is_module_type(url, Some(&content_type)) {
-                return None;
-            }
-            decode(held, Some(&content_type), body).ok()?
-        }
-        WorkerScript::Url => return None,
-    };
+    let source = local_text(url, script, true, held).ok()??;
     Some(FetchedScript {
         source,
         url: url.to_string(),
@@ -327,17 +322,17 @@ mod tests {
     fn local_modules_need_a_javascript_type() {
         let mut held = held();
         let data = Url::parse("data:text/javascript,export%20default%201").unwrap();
-        let module = local_module(&data, WorkerScript::Url, &mut held).unwrap();
+        let module = local_module(&data, &WorkerScript::Url, &mut held).unwrap();
         assert_eq!(module.source, "export default 1");
         for other in [
             "data:text/plain,export%20default%201",
             "data:,export%20default%201",
         ] {
             let other = Url::parse(other).unwrap();
-            assert!(local_module(&other, WorkerScript::Url, &mut held).is_none());
+            assert!(local_module(&other, &WorkerScript::Url, &mut held).is_none());
         }
-        assert!(local_module(&data, WorkerScript::Blob(None), &mut held).is_none());
+        assert!(local_module(&data, &WorkerScript::Blob(None), &mut held).is_none());
         let http = Url::parse("http://a.test/m.js").unwrap();
-        assert!(local_module(&http, WorkerScript::Url, &mut held).is_none());
+        assert!(local_module(&http, &WorkerScript::Url, &mut held).is_none());
     }
 }

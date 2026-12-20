@@ -45,7 +45,7 @@ impl GenericData for ResponseData {
     fn heap_size(&self) -> usize {
         128 + self.url.capacity()
             + self.status_text.capacity()
-            + BodyState::heap_size(self.body.as_ref())
+            + self.body.as_ref().map_or(0, BodyState::heap_size)
     }
 }
 
@@ -140,22 +140,23 @@ pub(crate) fn has_body(kind: swb_net::ResponseKind) -> bool {
     )
 }
 
+/// The parts of the body of a response that `fetch()` follows.
+pub(crate) struct BodyParts {
+    /// The stream of the body, if it has one.
+    pub(crate) stream: Option<Gc<Object>>,
+    /// The body from the network that it reads, and its tag.
+    pub(crate) network: Option<(std::sync::Arc<swb_net::Incoming>, u64)>,
+}
+
 /// The stream of the body of the response `response` and the body from the
 /// network that it reads, if it has a body.
-#[allow(clippy::type_complexity, reason = "a pair of two plain parts")]
-pub(crate) fn body_parts(
-    rt: &mut Runtime,
-    response: Gc<Object>,
-) -> Option<(
-    Option<Gc<Object>>,
-    Option<(std::sync::Arc<swb_net::Incoming>, u64)>,
-)> {
-    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(response.into()) else {
-        return None;
-    };
-    let data = rt.heap_mut().generic_mut::<ResponseData>(handle).ok()?;
+pub(crate) fn body_parts(rt: &mut Runtime, response: Gc<Object>) -> Option<BodyParts> {
+    let data = crate::streams::data_mut::<ResponseData>(rt, response).ok()?;
     let body = data.body.as_ref()?;
-    Some((body.stream, body.network.clone()))
+    Some(BodyParts {
+        stream: body.stream,
+        network: body.network.clone(),
+    })
 }
 
 /// The response of a `fetch()`: the final response of the network with its

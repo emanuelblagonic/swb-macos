@@ -136,25 +136,14 @@ pub(crate) fn with_empty_page(test: impl FnOnce(&mut Page) + Send + 'static) {
 
 /// Runs the page's loop until the value of `source` is true.
 pub(crate) fn until(page: &mut Page, source: &str) {
-    let end = Instant::now() + LONG;
-    while evaluate_json(page, source) != json!(true) {
-        assert!(
-            Instant::now() < end,
-            "{source}: {} {:?}",
-            evaluate_json(page, "globalThis.log ?? null"),
-            page.console_messages()
-        );
+    crate::common::until(page, source, LONG, |page| {
         page.run_event_loop(Duration::from_millis(5), LONG);
-    }
+    });
 }
 
 /// Waits until `test` holds.
-pub(crate) fn wait_for(what: &str, mut test: impl FnMut() -> bool) {
-    let end = Instant::now() + LONG;
-    while !test() {
-        assert!(Instant::now() < end, "{what}");
-        std::thread::sleep(Duration::from_millis(1));
-    }
+pub(crate) fn wait_for(what: &str, test: impl FnMut() -> bool) {
+    crate::common::wait_for(what, LONG, test);
 }
 
 /// Waits until no thread of the page's workers is left.

@@ -1085,12 +1085,7 @@ impl Page {
         }
         // A part that does not fit in a document's budget: unreachable
         // responses may hold the budget (ADR 0058 section 5).
-        if wake.wants_collection() {
-            if wake.collection_due() {
-                self.collect_all_runtimes();
-            }
-            wake.answer_collection();
-        }
+        wake.serve_collection(|| self.collect_all_runtimes());
         for runtime in self.all_runtimes_mut() {
             runtime.poll_bodies();
         }

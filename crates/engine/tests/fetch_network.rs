@@ -54,12 +54,8 @@ fn answer_within(page: &mut Page, source: &str, limit: Duration) -> String {
 }
 
 /// Waits until `done` holds, at most 60 s (a state of another thread).
-fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !done() {
-        assert!(Instant::now() < deadline, "no {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+fn wait_for(what: &str, done: impl FnMut() -> bool) {
+    common::wait_for(&format!("no {what}"), Duration::from_secs(60), done);
 }
 
 /// The helpers of the scripts: `E(e)` is the name and message of an error; `readAll(reader)`

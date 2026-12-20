@@ -76,7 +76,7 @@ Out of scope: byte streams (`type: 'bytes'`, the BYOB reader),
 The algorithms of the Streams Standard are natives in
 `crates/web/src/streams/`: one module per class, with the standard's
 names for the operations, and the internal slots as Rust data of the
-platform objects (`StreamState`, `ReaderState`, ...), traced by the
+platform objects (`StreamData`, `ReaderData`, `WriterData`, ...), traced by the
 collector.
 
 The alternative is JavaScript source that the runtime evaluates, as some
@@ -86,7 +86,7 @@ compile it, and the native parts (bodies, pipes, text) would need a
 bridge into it.
 
 **Promises.** Pages see the order in which promises settle. So each "upon
-promise" of the standard is one `react_to_promise` with a function and
+promise" of the standard is one `upon_settlement` with a function and
 the stream's object as its data, and "transform promise with" makes a
 pending promise that the reaction resolves in its job. For promises that
 the algorithms make, no code looks up `then` or `constructor`. The value
@@ -106,10 +106,15 @@ so pipes, tees and `text()` read without promises that a page could see.
 
 **Underlying objects.** The same for the other side: a source, a sink and
 a transformer is either the page's object with its functions or a native
-one (`Bytes`, `Blob`, `Network`, `Tee`, `TransformReadable`,
-`TextDecoder`, `TextEncoder`).
+one: the source of a tee's branch, of a transform stream's readable
+side, of a complete body (the bytes of a `Request`, a `Response` or a
+`Blob`) and of a body from the network; the sink of a transform stream's
+writable side; the transformer of the text streams (the enums `Source`,
+`Sink` and `Transformer` of `crates/web/src/streams/`).
 
-**Queues** are `VecDeque`s of a value and its size in the object's data.
+**Queues** are `VecDeque`s of a value and its size in the object's data
+(`SizedQueue` in `crates/web/src/streams/queue.rs`, shared by the readable
+and the writable controller).
 Their length counts in the heap (`heap_size`); the values are in the heap
 anyway. The limit is the heap limit.
 

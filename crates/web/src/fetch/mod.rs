@@ -543,11 +543,8 @@ impl BodyLink {
     /// The link of the body of `response`; `None` for a body that does not
     /// come from the network.
     pub(crate) fn new(rt: &mut Runtime, response: Gc<Object>) -> Option<BodyLink> {
-        let realm = rt
-            .host_object_realm(response.into())
-            .unwrap_or_else(|| rt.running_realm());
-        let (_, network) = response::body_parts(rt, response)?;
-        let (incoming, tag) = network?;
+        let realm = b::glue::realm_of(rt, response);
+        let (incoming, tag) = response::body_parts(rt, response)?.network?;
         Some(BodyLink {
             response,
             realm,
@@ -588,7 +585,7 @@ pub(crate) fn abort_body(rt: &mut Runtime, link: &BodyLink) -> VmResult<()> {
         // The errors below allocate, and a collection must not free the
         // response and its stream meanwhile.
         b::keep(rt, link.response.into());
-        response::body_parts(rt, link.response).and_then(|(stream, _)| stream)
+        response::body_parts(rt, link.response).and_then(|parts| parts.stream)
     } else {
         None
     };
@@ -596,18 +593,19 @@ pub(crate) fn abort_body(rt: &mut Runtime, link: &BodyLink) -> VmResult<()> {
         && crate::streams::readable_stream::data(rt, stream)?.state
             == crate::streams::readable_stream::StreamState::Readable
     {
-        let error = body::stream_abort_error(rt, realm).map_err(Exception::into_vm_error)?;
+        let error = body::body_stream_aborted_error(rt, realm).map_err(Exception::into_vm_error)?;
         crate::streams::readable_stream::error(rt, stream, error)?;
     }
     for waiter in network::take_waiters(rt, link.tag)? {
         match waiter {
             network::Waiter::Read(read) => {
-                let error = body::abort_error(rt, realm).map_err(Exception::into_vm_error)?;
+                let error =
+                    body::fetch_aborted_error(rt, realm).map_err(Exception::into_vm_error)?;
                 consume::abort(rt, read, error)?;
             }
             network::Waiter::Pull(controller) => {
                 let error =
-                    body::stream_abort_error(rt, realm).map_err(Exception::into_vm_error)?;
+                    body::body_stream_aborted_error(rt, realm).map_err(Exception::into_vm_error)?;
                 crate::streams::default_controller::error(rt, controller, error)?;
             }
         }

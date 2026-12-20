@@ -341,6 +341,13 @@ pub(crate) fn fire_report(
     Ok(())
 }
 
+/// The end of the worker during a wait: the time check sees the end and
+/// throws what no script can catch. Call it with `?` before the error that
+/// the wait would give.
+pub(crate) fn check_ended(rt: &mut Runtime) -> VmResult<()> {
+    rt.check_time()
+}
+
 /// The script at `url` of a new worker, or of `importScripts()`.
 pub(crate) fn script_of(rt: &Runtime, url: &str) -> VmResult<WorkerScript> {
     if !url.starts_with("blob:") {

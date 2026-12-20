@@ -112,8 +112,7 @@ fn import_script(rt: &mut Runtime, url: &str) -> b::Result<()> {
         ScriptImport::Script(script) => script,
         ScriptImport::Failed => return Err(network_error(url)),
         ScriptImport::Ended => {
-            // The time check sees the end and throws what no script can catch.
-            rt.check_time()?;
+            crate::workers::check_ended(rt)?;
             return Err(network_error(url));
         }
     };

@@ -2949,7 +2949,7 @@ it and need no C library.
 | `just test-media` | `cargo test --no-fail-fast --features swb/media` of the crates that the feature builds again (`swb-media-ffi`, `swb-media`, `swb-engine`, `swb-automation`, `swb`). The other crates build without a change, so their test binaries are the ones that `just test` runs (measured: a workspace build after this one compiles nothing). A new crate that depends on `swb-media` goes on the list. |
 | `just lint-media` | clippy of the workspace with media. |
 | `just media-asan` | The tests of `swb-media-ffi` and `swb-media` with `-fsanitize=address,undefined` on the C boundary (FFmpeg itself is not instrumented), in `target/media-asan/`; leaks are checked. |
-| `just check-media` | `ffmpeg`, `lint-media`, `deny`, `media-asan`, `test-media` (the tests last, so a failing test does not skip the other steps). A commit that changes media code passes it as well as `just check`. |
+| `just check-media` | `ffmpeg`, `lint-media`, `deny`, `media-asan`, `test-media` (the tests last, so a failing test does not skip the other steps). A commit that changes media code passes it as well as `just check`. The maintenance of each milestone runs it too: `just check` does not build the media tests of the engine, and a media test that a change of the virtual clock broke in M19 went unseen until M22. |
 | `just check-media-no-asan` | `check-media` without `media-asan`: enough for a media commit that changes neither `crates/media` nor `crates/media-ffi` (a change in `swb-media` alone still needs the sanitizers: new Rust code can pass new inputs to the C code). CI always runs `check-media`. |
 
 CI runs `just check` in the job `check` and `just check-media` in the job
@@ -4731,7 +4731,7 @@ abort and a `cancel()` in each state, a lost connection, the limits, virtual tim
 
 ### The outline and `border-radius` (M22 step 7.1)
 
-`tools/probes/outline-radius.json` (77 cases and border baselines, 300 x 300): an element of 100 x 100 px with an
+`tools/probes/outline-radius.json` (87 cases: 78 outline cases and 9 border baselines, 300 x 300): an element of 100 x 100 px with an
 outline of each style, radii of 0, smaller and larger than offset + width, elliptical and percentage radii, offsets
 from -60 to 20 px, `corner-shape`, and the CSS of the progress bar of git.kernel.org's challenge. Each case takes a
 screenshot step (`{"shot": "s"}`); `uv run --project tools swbtools probe tools/probes/outline-radius.json

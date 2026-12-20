@@ -2,10 +2,9 @@
 //! <https://streams.spec.whatwg.org/#rs-default-controller-class>): the
 //! queue of a readable stream and the calls of its underlying source.
 
-use std::collections::VecDeque;
-
 use swb_js::{Gc, GenericData, Object, ReactionKind, Runtime, Tracer, Value, VmError, VmResult};
 
+use super::queue::SizedQueue;
 use super::readable_stream::{self as rs, StreamState};
 use super::source::{self, Source, UnderlyingSource};
 use super::{data_mut, default_reader, realm_of};
@@ -18,10 +17,8 @@ use crate::state::WebState;
 pub(crate) struct ControllerData {
     /// `[[stream]]`.
     pub(crate) stream: Gc<Object>,
-    /// `[[queue]]`: the chunks with their sizes (§8.1).
-    queue: VecDeque<(Value, f64)>,
-    /// `[[queueTotalSize]]`.
-    total: f64,
+    /// `[[queue]]` and `[[queueTotalSize]]`: the chunks with their sizes.
+    queue: SizedQueue<Value>,
     started: bool,
     close_requested: bool,
     pull_again: bool,
@@ -38,7 +35,7 @@ pub(crate) struct ControllerData {
 impl GenericData for ControllerData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         tracer.object(self.stream);
-        for (value, _) in &self.queue {
+        for value in self.queue.iter() {
             tracer.value(*value);
         }
         if let Some(size) = self.size {
@@ -48,7 +45,7 @@ impl GenericData for ControllerData {
     }
 
     fn heap_size(&self) -> usize {
-        96 + self.queue.capacity() * size_of::<(Value, f64)>() + self.source.heap_size()
+        96 + self.queue.heap_size() + self.source.heap_size()
     }
 }
 
@@ -68,6 +65,15 @@ pub(crate) enum Start {
 }
 
 impl Start {
+    /// The start algorithm of an underlying source or sink: its `start`
+    /// method, called on `object`, if it has one.
+    pub(crate) fn of(function: Option<Gc<Object>>, object: Value) -> Start {
+        match function {
+            Some(function) => Start::Page { function, object },
+            None => Start::None,
+        }
+    }
+
     /// Runs the start algorithm of a controller (an exception of `start`
     /// passes) and returns the start promise: "a promise resolved with
     /// startResult"; `None` for [`Start::Later`].
@@ -106,13 +112,7 @@ pub(crate) fn set_up_from_source(
     high_water_mark: f64,
     size: Option<Gc<Object>>,
 ) -> b::Result<()> {
-    let start = match underlying.start {
-        Some(function) => Start::Page {
-            function,
-            object: underlying.object,
-        },
-        None => Start::None,
-    };
+    let start = Start::of(underlying.start, underlying.object);
     let source = Source::Page {
         object: underlying.object,
         pull: underlying.pull,
@@ -134,8 +134,7 @@ pub(crate) fn set_up(
     let realm = realm_of(rt, stream);
     let data = rt.alloc_host_data(ControllerData {
         stream,
-        queue: VecDeque::new(),
-        total: 0.0,
+        queue: SizedQueue::new(),
         started: false,
         close_requested: false,
         pull_again: false,
@@ -160,8 +159,7 @@ pub(crate) fn start_with(
     controller: Gc<Object>,
     start: Gc<Object>,
 ) -> VmResult<()> {
-    let promise = super::resolved_with(rt, start)?;
-    rt.upon_settlement(promise, start_settled, controller.into())
+    super::start_with(rt, controller, start, start_settled)
 }
 
 /// The start promise settled.
@@ -185,7 +183,7 @@ fn start_settled(
 }
 
 /// `ReadableStreamDefaultControllerCallPullIfNeeded`.
-pub(crate) fn call_pull_if_needed(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
+fn call_pull_if_needed(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
     if !should_call_pull(rt, controller)? {
         return Ok(());
     }
@@ -249,9 +247,7 @@ fn clear_algorithms(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
 
 /// `ResetQueue` (§8.1).
 fn reset_queue(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
-    let state = data(rt, controller)?;
-    state.queue = VecDeque::new();
-    state.total = 0.0;
+    data(rt, controller)?.queue.reset();
     Ok(())
 }
 
@@ -270,25 +266,22 @@ pub(crate) fn close(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
     Ok(())
 }
 
-/// The value of an exception, to error a stream with (an exception of the
-/// engine becomes its error object); a termination passes.
-pub(crate) fn exception_value(rt: &mut Runtime, exception: Exception) -> VmResult<Value> {
-    // A `DOMException` (the `DataCloneError` of a chunk that a clone cannot
-    // copy) stays one.
-    if let Exception::Dom { name, message } = &exception {
-        let realm = rt.running_realm();
-        return b::dom_exception::create(rt, realm, g::DOM_EXCEPTION, name, message)
-            .map(Into::into);
-    }
-    match exception.into_vm_error() {
-        VmError::Throw(value) => Ok(value),
-        VmError::Raise { kind, message } => Ok(rt.new_error(kind, &message)?.into()),
-        other => Err(other),
-    }
-}
-
 /// Chromium's message of a size function that returns a bad size.
 pub(crate) const BAD_SIZE: &str = "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number";
+
+/// The size of a chunk, or the `RangeError` of a bad size (NaN, negative or
+/// infinite) of `EnqueueValueWithSize` (§8.1). The error object is the
+/// stream's error too, so it has the prefix of the glue of the `method` of
+/// `interface` (Chromium's message).
+pub(crate) fn check_size(size: f64, method: &str, interface: &str) -> Result<f64, Exception> {
+    if size.is_nan() || size < 0.0 || size == f64::INFINITY {
+        Err(Exception::range_error(format!(
+            "Failed to execute '{method}' on '{interface}': {BAD_SIZE}"
+        )))
+    } else {
+        Ok(size)
+    }
+}
 
 /// `ReadableStreamDefaultControllerEnqueue`: an exception of the size
 /// algorithm or of `EnqueueValueWithSize` errors the stream and is thrown.
@@ -321,26 +314,15 @@ pub(crate) fn enqueue_for(
             }
         };
         // `EnqueueValueWithSize` (§8.1).
-        let checked = chunk_size.and_then(|size| {
-            if size.is_nan() || size < 0.0 || size == f64::INFINITY {
-                // The error object is the stream's error too, so it has
-                // the prefix of the glue (Chromium's message).
-                Err(Exception::range_error(format!(
-                    "Failed to execute 'enqueue' on '{interface}': {BAD_SIZE}"
-                )))
-            } else {
-                Ok(size)
-            }
-        });
+        let checked = chunk_size.and_then(|size| check_size(size, "enqueue", interface));
         match checked {
             Ok(size) => {
                 reserve_entry(rt, controller)?;
                 let state = data(rt, controller)?;
-                state.queue.push_back((chunk, size));
-                state.total += size;
+                state.queue.push(chunk, size);
             }
             Err(exception) => {
-                let value = exception_value(rt, exception)?;
+                let value = super::exception_value(rt, exception)?;
                 error(rt, controller, value)?;
                 return Err(Exception::Js(VmError::Throw(value)));
             }
@@ -354,7 +336,7 @@ pub(crate) fn enqueue_for(
 /// The chunk is kept and the queue is traced, so the collection that the
 /// charge can start keeps both.
 fn reserve_entry(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
-    super::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))
+    SizedQueue::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))
 }
 
 /// `ReadableStreamDefaultControllerError`.
@@ -372,7 +354,7 @@ pub(crate) fn error(rt: &mut Runtime, controller: Gc<Object>, e: Value) -> VmRes
 /// stream.
 pub(crate) fn desired_size(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Option<f64>> {
     let state = data(rt, controller)?;
-    let (stream, high, total) = (state.stream, state.high_water_mark, state.total);
+    let (stream, high, total) = (state.stream, state.high_water_mark, state.queue.total());
     Ok(match rs::data(rt, stream)?.state {
         StreamState::Errored => None,
         StreamState::Closed => Some(0.0),
@@ -381,7 +363,7 @@ pub(crate) fn desired_size(rt: &mut Runtime, controller: Gc<Object>) -> VmResult
 }
 
 /// `ReadableStreamDefaultControllerCanCloseOrEnqueue`.
-pub(crate) fn can_close_or_enqueue(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
+fn can_close_or_enqueue(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
     let state = data(rt, controller)?;
     let (stream, requested) = (state.stream, state.close_requested);
     Ok(!requested && rs::data(rt, stream)?.state == StreamState::Readable)
@@ -407,11 +389,9 @@ pub(crate) fn pull_steps(
 ) -> VmResult<()> {
     let state = data(rt, controller)?;
     let stream = state.stream;
-    if let Some((chunk, size)) = state.queue.pop_front() {
-        // `DequeueValue` (§8.1).
-        state.total = (state.total - size).max(0.0);
+    if let Some(chunk) = state.queue.pop() {
         let empty = state.queue.is_empty();
-        super::shrink(&mut state.queue);
+        state.queue.shrink();
         let close_requested = state.close_requested;
         b::keep(rt, chunk);
         if close_requested && empty {

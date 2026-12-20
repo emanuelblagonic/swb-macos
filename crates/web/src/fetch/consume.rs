@@ -3,7 +3,7 @@
 //! `json()`, `arrayBuffer()`, `bytes()`, `blob()` and `formData()`.
 //!
 //! A read is an internal object ([`Consume`]) that the promise's settlement
-//! waits for. Two kinds:
+//! waits for. Three kinds:
 //!
 //! - **Bytes** ([`start_bytes`]): the body has no stream; the bytes are
 //!   taken. The promise settles in a task ([`Task::BodyRead`]), as in
@@ -18,7 +18,6 @@
 //!   microtask later. At the end the promise settles two tasks later. The
 //!   reader is never released: the stream stays locked and disturbed
 //!   (Chromium).
-//!
 //! - **Network** ([`start_network`], M22 step 6): the body of a `fetch()`
 //!   response that arrives in parts and has no stream. The read takes the
 //!   reader of the body (it owns it: `(await fetch(url)).text()` keeps no
@@ -200,14 +199,10 @@ pub(crate) fn start_network(
     Ok(promise)
 }
 
-/// The task of the next part of the body of a network read.
-pub(crate) fn network_ready(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
-    drain(rt, read)
-}
-
 /// Ends a network read when its body has ended (takes the bytes), or
-/// waits for the next part.
-fn drain(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
+/// waits for the next part. The task of the next part of the body of a
+/// network read.
+pub(crate) fn drain(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
     let consume = state(rt, read)?;
     if consume.finished {
         return Ok(());
@@ -224,24 +219,34 @@ fn drain(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
         Some(swb_net::BodyEnd::Complete) => take_all(rt, read),
         Some(end @ swb_net::BodyEnd::Failed(_)) => {
             network::log_end(&end);
-            state(rt, read)?.net = None;
-            fail(rt, read)
+            end_net(rt, read)
         }
         // Only an abort cancels a body that still has a reader; the abort
         // steps reject the read.
-        None if cancelled => {
-            state(rt, read)?.net = None;
-            fail(rt, read)
-        }
+        None if cancelled => end_net(rt, read),
         None => {
             if network::wait(rt, tag, Waiter::Read(read))? {
                 return Ok(());
             }
             // Not in the table, so done: cannot happen without an end.
-            state(rt, read)?.net = None;
-            fail(rt, read)
+            end_net(rt, read)
         }
     }
+}
+
+/// Drops the reader of a network read and fails the read.
+fn end_net(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
+    state(rt, read)?.net = None;
+    fail(rt, read)
+}
+
+/// The heap limit: the read ends, and so does the download.
+fn give_up(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
+    let consume = state(rt, read)?;
+    consume.finished = true;
+    consume.net = None;
+    consume.collected = Vec::new();
+    Ok(())
 }
 
 /// Takes the bytes of a network body that ended, and settles in a task.
@@ -249,9 +254,7 @@ fn take_all(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
     let total = state(rt, read)?.net.as_ref().map_or(0, NetBody::available);
     // One charge for the whole body.
     if let Err(error) = grow(rt, read, usize::try_from(total).unwrap_or(usize::MAX)) {
-        let consume = state(rt, read)?;
-        consume.finished = true;
-        consume.net = None;
+        give_up(rt, read)?;
         return Err(error);
     }
     let mut rounds = 0u32;
@@ -263,11 +266,7 @@ fn take_all(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
         let taken = body.take(MAX_CHUNK);
         if !taken.bytes.is_empty() {
             if let Err(error) = grow(rt, read, taken.bytes.len()) {
-                // The heap limit: the read ends, and so does the download.
-                let consume = state(rt, read)?;
-                consume.finished = true;
-                consume.net = None;
-                consume.collected = Vec::new();
+                give_up(rt, read)?;
                 return Err(error);
             }
             state(rt, read)?.collected.extend_from_slice(&taken.bytes);
@@ -281,15 +280,11 @@ fn take_all(rt: &mut Runtime, read: Gc<Object>) -> VmResult<()> {
             }
             Some(end @ swb_net::BodyEnd::Failed(_)) => {
                 network::log_end(&end);
-                state(rt, read)?.net = None;
-                return fail(rt, read);
+                return end_net(rt, read);
             }
             None if !taken.bytes.is_empty() => {}
             // Cannot happen: the body ended.
-            None => {
-                state(rt, read)?.net = None;
-                return fail(rt, read);
-            }
+            None => return end_net(rt, read),
         }
         rounds += 1;
         if rounds.is_multiple_of(64) {

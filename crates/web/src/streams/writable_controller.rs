@@ -2,11 +2,10 @@
 //! <https://streams.spec.whatwg.org/#ws-default-controller-class>): the
 //! queue of a writable stream and the calls of its underlying sink.
 
-use std::collections::VecDeque;
-
 use swb_js::{Gc, GenericData, Object, ReactionKind, Runtime, Tracer, Value, VmResult};
 
-use super::default_controller::{BAD_SIZE, Start};
+use super::default_controller::{Start, check_size};
+use super::queue::SizedQueue;
 use super::sink::{self, Sink, UnderlyingSink};
 use super::writable_stream::{self as ws, WritableState};
 use super::{data_mut, realm_of};
@@ -26,10 +25,8 @@ enum Entry {
 pub(crate) struct ControllerData {
     /// `[[stream]]`.
     pub(crate) stream: Gc<Object>,
-    /// `[[queue]]` with the sizes (§8.1).
-    queue: VecDeque<(Entry, f64)>,
-    /// `[[queueTotalSize]]`.
-    total: f64,
+    /// `[[queue]]` and `[[queueTotalSize]]`: the entries with their sizes.
+    queue: SizedQueue<Entry>,
     pub(crate) started: bool,
     /// `[[strategyHWM]]`.
     high_water_mark: f64,
@@ -45,7 +42,7 @@ pub(crate) struct ControllerData {
 impl GenericData for ControllerData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         tracer.object(self.stream);
-        for (entry, _) in &self.queue {
+        for entry in self.queue.iter() {
             if let Entry::Chunk(value) = entry {
                 tracer.value(*value);
             }
@@ -58,7 +55,7 @@ impl GenericData for ControllerData {
     }
 
     fn heap_size(&self) -> usize {
-        112 + self.queue.capacity() * size_of::<(Entry, f64)>()
+        112 + self.queue.heap_size()
     }
 }
 
@@ -75,13 +72,7 @@ pub(crate) fn set_up_from_sink(
     high_water_mark: f64,
     size: Option<Gc<Object>>,
 ) -> b::Result<()> {
-    let start = match underlying.start {
-        Some(function) => Start::Page {
-            function,
-            object: underlying.object,
-        },
-        None => Start::None,
-    };
+    let start = Start::of(underlying.start, underlying.object);
     let sink = Sink::Page {
         object: underlying.object,
         write: underlying.write,
@@ -106,8 +97,7 @@ pub(crate) fn set_up(
     b::keep(rt, signal.into());
     let data = rt.alloc_host_data(ControllerData {
         stream,
-        queue: VecDeque::new(),
-        total: 0.0,
+        queue: SizedQueue::new(),
         started: false,
         high_water_mark,
         size,
@@ -131,8 +121,7 @@ pub(crate) fn start_with(
     controller: Gc<Object>,
     start: Gc<Object>,
 ) -> VmResult<()> {
-    let promise = super::resolved_with(rt, start)?;
-    rt.upon_settlement(promise, start_settled, controller.into())
+    super::start_with(rt, controller, start, start_settled)
 }
 
 /// The start promise settled.
@@ -171,7 +160,7 @@ fn advance_queue_if_needed(rt: &mut Runtime, controller: Gc<Object>) -> VmResult
         WritableState::Closed | WritableState::Errored => return Ok(()),
         WritableState::Writable => {}
     }
-    let Some((entry, _)) = data(rt, controller)?.queue.front().copied() else {
+    let Some(entry) = data(rt, controller)?.queue.front().copied() else {
         return Ok(());
     };
     match entry {
@@ -190,8 +179,8 @@ pub(crate) fn clear_algorithms(rt: &mut Runtime, controller: Gc<Object>) -> VmRe
 
 /// `WritableStreamDefaultControllerClose`.
 pub(crate) fn close(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
-    super::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))?;
-    data(rt, controller)?.queue.push_back((Entry::Close, 0.0));
+    SizedQueue::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))?;
+    data(rt, controller)?.queue.push(Entry::Close, 0.0);
     advance_queue_if_needed(rt, controller)
 }
 
@@ -212,7 +201,7 @@ pub(crate) fn error_if_needed(rt: &mut Runtime, controller: Gc<Object>, e: Value
 }
 
 /// `WritableStreamDefaultControllerGetBackpressure`.
-pub(crate) fn get_backpressure(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
+fn get_backpressure(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<bool> {
     Ok(desired_size(rt, controller)? <= 0.0)
 }
 
@@ -230,7 +219,7 @@ pub(crate) fn get_chunk_size(
     match QueuingStrategySize(size).invoke::<WebState>(rt, realm, Value::Undefined, chunk) {
         Ok(size) => Ok(size),
         Err(exception) => {
-            let value = super::default_controller::exception_value(rt, exception)?;
+            let value = super::exception_value(rt, exception)?;
             error_if_needed(rt, controller, value)?;
             Ok(1.0)
         }
@@ -240,16 +229,14 @@ pub(crate) fn get_chunk_size(
 /// `WritableStreamDefaultControllerGetDesiredSize`.
 pub(crate) fn desired_size(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<f64> {
     let state = data(rt, controller)?;
-    Ok(state.high_water_mark - state.total)
+    Ok(state.high_water_mark - state.queue.total())
 }
 
 /// `DequeueValue` (§8.1).
 fn dequeue(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
     let state = data(rt, controller)?;
-    if let Some((_, size)) = state.queue.pop_front() {
-        state.total = (state.total - size).max(0.0);
-    }
-    super::shrink(&mut state.queue);
+    state.queue.pop();
+    state.queue.shrink();
     Ok(())
 }
 
@@ -329,17 +316,14 @@ pub(crate) fn write(
     chunk: Value,
     chunk_size: f64,
 ) -> VmResult<()> {
-    if chunk_size.is_nan() || chunk_size < 0.0 || chunk_size == f64::INFINITY {
-        let message =
-            format!("Failed to execute 'write' on 'WritableStreamDefaultWriter': {BAD_SIZE}");
-        let error = rt.new_error(swb_js::ThrowKind::RangeError, &message)?;
-        return error_if_needed(rt, controller, error.into());
+    if let Err(exception) = check_size(chunk_size, "write", "WritableStreamDefaultWriter") {
+        let error = super::exception_value(rt, exception)?;
+        return error_if_needed(rt, controller, error);
     }
     b::keep(rt, chunk);
-    super::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))?;
+    SizedQueue::reserve_one(rt, |rt| Ok(&mut data(rt, controller)?.queue))?;
     let state = data(rt, controller)?;
-    state.queue.push_back((Entry::Chunk(chunk), chunk_size));
-    state.total += chunk_size;
+    state.queue.push(Entry::Chunk(chunk), chunk_size);
     let stream = state.stream;
     if !ws::close_queued_or_in_flight(rt, stream)?
         && ws::data(rt, stream)?.state == WritableState::Writable
@@ -363,9 +347,7 @@ pub(crate) fn abort_steps(
 
 /// `[[ErrorSteps]]` (§5.4.4): `ResetQueue`.
 pub(crate) fn error_steps(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<()> {
-    let state = data(rt, controller)?;
-    state.queue = VecDeque::new();
-    state.total = 0.0;
+    data(rt, controller)?.queue.reset();
     Ok(())
 }
 

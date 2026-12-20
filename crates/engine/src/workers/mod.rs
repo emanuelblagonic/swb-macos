@@ -211,7 +211,7 @@ impl WorkerPool {
         if depth > MAX_DEPTH {
             log::warn!(
                 "new Worker({}): workers in workers go {MAX_DEPTH} levels deep, the limit; it does not run",
-                thread::short(&start.url)
+                log_url(&start.url)
             );
             start.port.fail(now);
             return handle;
@@ -683,9 +683,33 @@ impl WorkerThreads {
     }
 }
 
+/// The start of a URL, for the log: a `data:` URL holds the whole script. It ends at the last
+/// character boundary at or before byte 120.
+fn log_url(url: &str) -> &str {
+    let mut end = url.len().min(120);
+    while !url.is_char_boundary(end) {
+        end -= 1;
+    }
+    url.get(..end).unwrap_or(url)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A URL is cut at 120 bytes, or before the character that crosses byte 120.
+    #[test]
+    fn a_logged_url_is_cut_at_a_character_boundary() {
+        assert_eq!(log_url("http://a.test/"), "http://a.test/");
+        let ascii = "a".repeat(200);
+        assert_eq!(log_url(&ascii).len(), 120);
+        // A 2-byte character at bytes 119 and 120.
+        let text = format!("{}é{}", "a".repeat(119), "b".repeat(50));
+        assert_eq!(log_url(&text), "a".repeat(119));
+        // A character that ends at byte 120 stays.
+        let text = format!("{}é{}", "a".repeat(118), "b".repeat(50));
+        assert_eq!(log_url(&text).len(), 120);
+    }
 
     /// A loop that is over leaves no wait for the tasks after it, until a loop ends in time;
     /// a loop around it goes on.

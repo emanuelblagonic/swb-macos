@@ -45,7 +45,7 @@ mod vectors;
 
 use std::borrow::Cow;
 
-use swb_js::{Gc, GenericData, Object, Runtime, Slots, Tracer, Value, VmError, VmResult};
+use swb_js::{Gc, GenericData, Object, Runtime, Tracer, Value, VmError, VmResult};
 
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
@@ -402,17 +402,9 @@ fn buffer_bytes_with_spare(
     value: Value,
     spare: usize,
 ) -> VmResult<Option<Vec<u8>>> {
-    let Value::Object(object) = value else {
+    let Some((buffer, offset, length)) = crate::text_codec::buffer_source_range(rt, value)? else {
         return Ok(None);
     };
-    if !matches!(
-        rt.slots_of(object)?,
-        Slots::ArrayBuffer { .. } | Slots::View { .. }
-    ) {
-        return Ok(None);
-    }
-    let (buffer, offset, length) = crate::text_codec::byte_range(rt, object)
-        .map_err(|_| VmError::type_error("a buffer without a range"))?;
     Ok(Some(
         rt.buffer_range_with_spare(buffer, offset, length, spare)?,
     ))
@@ -434,18 +426,7 @@ fn buffer_source_with_spare(rt: &mut Runtime, value: Value, spare: usize) -> Out
 
 /// The length of a `BufferSource` in bytes, without a copy; `None` for another value.
 fn buffer_length(rt: &mut Runtime, value: Value) -> VmResult<Option<usize>> {
-    let Value::Object(object) = value else {
-        return Ok(None);
-    };
-    if !matches!(
-        rt.slots_of(object)?,
-        Slots::ArrayBuffer { .. } | Slots::View { .. }
-    ) {
-        return Ok(None);
-    }
-    let (_, _, length) = crate::text_codec::byte_range(rt, object)
-        .map_err(|_| VmError::type_error("a buffer without a range"))?;
-    Ok(Some(length))
+    Ok(crate::text_codec::buffer_source_range(rt, value)?.map(|(_, _, length)| length))
 }
 
 /// A required member of type `BufferSource` of the dictionary `dictionary`.
@@ -455,12 +436,9 @@ fn required_buffer(
     dictionary: &str,
     name: &str,
 ) -> Outcome<Vec<u8>> {
-    let Some(value) = member(rt, dict, name)? else {
-        return type_error(format!("{dictionary}: {name}: Missing required property"));
-    };
-    match buffer_bytes(rt, value)? {
+    match optional_buffer(rt, dict, dictionary, name)? {
         Some(bytes) => Ok(bytes),
-        None => type_error(format!("{dictionary}: {name}: Not a BufferSource")),
+        None => type_error(format!("{dictionary}: {name}: Missing required property")),
     }
 }
 

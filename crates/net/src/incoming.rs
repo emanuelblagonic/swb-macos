@@ -108,10 +108,22 @@ impl BodyWake {
         );
     }
 
-    /// True if a thread waits for a collection: the runtime collects (or
-    /// not, at most once per second) and then calls
-    /// [`BodyWake::answer_collection`].
-    pub fn wants_collection(&self) -> bool {
+    /// Serves the threads that wait for a collection, if there are any: calls `collect` (at
+    /// most once per second; a request that comes sooner after the last collection is answered
+    /// without one, and the part fails), then answers them. The runtime calls it when it
+    /// handles a wake-up.
+    pub fn serve_collection(&self, collect: impl FnOnce()) {
+        if !self.wants_collection() {
+            return;
+        }
+        if self.collection_due() {
+            collect();
+        }
+        self.answer_collection();
+    }
+
+    /// True if a thread waits for a collection.
+    fn wants_collection(&self) -> bool {
         let collections = self.collections();
         collections.1 < collections.0
     }
@@ -119,7 +131,7 @@ impl BodyWake {
     /// True at most once per second (wall time): a request for a collection
     /// that comes sooner after the last one is answered without one, and the
     /// part fails.
-    pub fn collection_due(&self) -> bool {
+    fn collection_due(&self) -> bool {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let now = Instant::now();
         if last.is_some_and(|at| now.duration_since(at) < Duration::from_secs(1)) {
@@ -129,8 +141,8 @@ impl BodyWake {
         true
     }
 
-    /// The runtime answers every thread that waits for a collection.
-    pub fn answer_collection(&self) {
+    /// Answers every thread that waits for a collection.
+    fn answer_collection(&self) {
         {
             let mut collections = self.collections();
             collections.1 = collections.0;

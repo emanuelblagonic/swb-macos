@@ -4,17 +4,18 @@
 //! UTF-8, over the decoder of `TextDecoder` (`text_codec.rs`).
 //!
 //! Each object owns a `TransformStream` that "set up" made with the object
-//! as its transformer ([`super::transform_stream::Transformer::Text`]). A
-//! UTF-8 sequence that two chunks split is carried in the decoder; a BOM is
-//! removed once at the start unless `ignoreBOM`; with `fatal` a bad
-//! sequence errors both sides with a `TypeError`. A surrogate pair that two
-//! chunks split is joined; a lone surrogate becomes U+FFFD.
+//! as its transformer (`Transformer::Decoder` or `Transformer::Encoder` of
+//! [`super::transform_stream::Transformer`]). A UTF-8 sequence that two
+//! chunks split is carried in the decoder; a BOM is removed once at the
+//! start unless `ignoreBOM`; with `fatal` a bad sequence errors both sides
+//! with a `TypeError`. A surrogate pair that two chunks split is joined; a
+//! lone surrogate becomes U+FFFD.
 
 use swb_js::{Gc, GenericData, Object, Runtime, Tracer, Value, VmError, VmResult};
 
 use super::transform_stream as ts;
 use super::{data_mut, realm_of};
-use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types::TextDecoderOptions;
 use crate::state::WebState;
@@ -64,25 +65,44 @@ impl GenericData for EncoderStreamData {
     }
 }
 
-/// The transform of a text stream.
-fn transform_of(rt: &mut Runtime, owner: Gc<Object>) -> VmResult<Gc<Object>> {
-    let transform = if rt.implements(owner.into(), g::TEXT_DECODER_STREAM) {
-        data_mut::<DecoderStreamData>(rt, owner)?.transform
-    } else {
-        data_mut::<EncoderStreamData>(rt, owner)?.transform
-    };
-    transform.ok_or(VmError::invariant("a text stream without its transform"))
+/// The data of a text stream: its transform.
+trait TextStreamData: GenericData {
+    /// The transform (set right after the object is made).
+    fn transform(&self) -> Option<Gc<Object>>;
+}
+
+impl TextStreamData for DecoderStreamData {
+    fn transform(&self) -> Option<Gc<Object>> {
+        self.transform
+    }
+}
+
+impl TextStreamData for EncoderStreamData {
+    fn transform(&self) -> Option<Gc<Object>> {
+        self.transform
+    }
+}
+
+/// The transform of a text stream of the data type `T`.
+fn transform_of<T: TextStreamData>(rt: &mut Runtime, owner: Gc<Object>) -> VmResult<Gc<Object>> {
+    data_mut::<T>(rt, owner)?
+        .transform()
+        .ok_or(VmError::invariant("a text stream without its transform"))
 }
 
 /// Enqueues `chunk` in the transform of `owner` ("enqueue" of Streams
 /// §9.3.1): a promise resolved with `undefined`, or rejected with the
 /// exception of the enqueue.
-fn enqueue(rt: &mut Runtime, owner: Gc<Object>, chunk: Option<Value>) -> VmResult<Gc<Object>> {
+fn enqueue<T: TextStreamData>(
+    rt: &mut Runtime,
+    owner: Gc<Object>,
+    chunk: Option<Value>,
+) -> VmResult<Gc<Object>> {
     let realm = realm_of(rt, owner);
     if let Some(chunk) = chunk {
-        let transform = transform_of(rt, owner)?;
+        let transform = transform_of::<T>(rt, owner)?;
         if let Err(exception) = ts::enqueue_into(rt, transform, chunk) {
-            let value = super::default_controller::exception_value(rt, exception)?;
+            let value = super::exception_value(rt, exception)?;
             return super::rejected(rt, realm, value);
         }
     }
@@ -96,36 +116,29 @@ fn rejected_type_error(rt: &mut Runtime, owner: Gc<Object>, message: &str) -> Vm
     super::rejected(rt, realm, error)
 }
 
-/// The transform algorithm of a text stream: "decode and enqueue a chunk"
-/// or "encode and enqueue a chunk". A promise.
-pub(crate) fn transform(rt: &mut Runtime, owner: Gc<Object>, chunk: Value) -> VmResult<Gc<Object>> {
-    if rt.implements(owner.into(), g::TEXT_DECODER_STREAM) {
-        decode_and_enqueue(rt, owner, chunk)
-    } else {
-        encode_and_enqueue(rt, owner, chunk)
-    }
+/// The flush algorithm of a `TextDecoderStream`: "flush and enqueue". A
+/// promise.
+pub(crate) fn flush_decoder(rt: &mut Runtime, owner: Gc<Object>) -> VmResult<Gc<Object>> {
+    let data = data_mut::<DecoderStreamData>(rt, owner)?;
+    let output = text_codec::decode_bytes(&mut data.decoder, &[], true);
+    data.decoder.reset();
+    let Some(output) = output else {
+        return rejected_type_error(rt, owner, NOT_VALID);
+    };
+    let chunk = string_chunk(rt, &output)?;
+    enqueue::<DecoderStreamData>(rt, owner, chunk)
 }
 
-/// The flush algorithm of a text stream: "flush and enqueue" or "encode and
-/// flush". A promise.
-pub(crate) fn flush(rt: &mut Runtime, owner: Gc<Object>) -> VmResult<Gc<Object>> {
-    if rt.implements(owner.into(), g::TEXT_DECODER_STREAM) {
-        let data = data_mut::<DecoderStreamData>(rt, owner)?;
-        let output = text_codec::decode_bytes(&mut data.decoder, &[], true);
-        data.decoder.reset();
-        let Some(output) = output else {
-            return rejected_type_error(rt, owner, NOT_VALID);
-        };
-        let chunk = string_chunk(rt, &output)?;
-        return enqueue(rt, owner, chunk);
-    }
+/// The flush algorithm of a `TextEncoderStream`: "encode and flush". A
+/// promise.
+pub(crate) fn flush_encoder(rt: &mut Runtime, owner: Gc<Object>) -> VmResult<Gc<Object>> {
     let data = data_mut::<EncoderStreamData>(rt, owner)?;
     let chunk = match data.leading_surrogate.take() {
         // U+FFFD in UTF-8.
         Some(_) => Some(bytes_chunk(rt, owner, vec![0xEF, 0xBF, 0xBD])?),
         None => None,
     };
-    enqueue(rt, owner, chunk)
+    enqueue::<EncoderStreamData>(rt, owner, chunk)
 }
 
 /// The output of the decoder as a chunk: `None` for the empty string.
@@ -137,16 +150,12 @@ fn string_chunk(rt: &mut Runtime, output: &str) -> VmResult<Option<Value>> {
 }
 
 /// "Decode and enqueue a chunk".
-fn decode_and_enqueue(rt: &mut Runtime, owner: Gc<Object>, chunk: Value) -> VmResult<Gc<Object>> {
-    let range = match chunk {
-        Value::Object(object) => match rt.slots_of(object)? {
-            swb_js::Slots::ArrayBuffer { .. } | swb_js::Slots::View { .. } => {
-                Some(text_codec::byte_range(rt, object).map_err(Exception::into_vm_error)?)
-            }
-            _ => None,
-        },
-        _ => None,
-    };
+pub(crate) fn decode_and_enqueue(
+    rt: &mut Runtime,
+    owner: Gc<Object>,
+    chunk: Value,
+) -> VmResult<Gc<Object>> {
+    let range = text_codec::buffer_source_range(rt, chunk)?;
     let Some((buffer, offset, length)) = range else {
         return rejected_type_error(rt, owner, NOT_A_BUFFER);
     };
@@ -167,12 +176,16 @@ fn decode_and_enqueue(rt: &mut Runtime, owner: Gc<Object>, chunk: Value) -> VmRe
         return rejected_type_error(rt, owner, NOT_VALID);
     };
     let chunk = string_chunk(rt, &output)?;
-    enqueue(rt, owner, chunk)
+    enqueue::<DecoderStreamData>(rt, owner, chunk)
 }
 
 /// "Encode and enqueue a chunk": the code units of the chunk as a
 /// `DOMString`, with the leading surrogate that the last chunk left.
-fn encode_and_enqueue(rt: &mut Runtime, owner: Gc<Object>, chunk: Value) -> VmResult<Gc<Object>> {
+pub(crate) fn encode_and_enqueue(
+    rt: &mut Runtime,
+    owner: Gc<Object>,
+    chunk: Value,
+) -> VmResult<Gc<Object>> {
     let mut units = match rt.to_string_units(chunk) {
         Ok(units) => units,
         Err(VmError::Throw(value)) => {
@@ -193,7 +206,7 @@ fn encode_and_enqueue(rt: &mut Runtime, owner: Gc<Object>, chunk: Value) -> VmRe
     } else {
         Some(bytes_chunk(rt, owner, text.into_bytes())?)
     };
-    enqueue(rt, owner, chunk)
+    enqueue::<EncoderStreamData>(rt, owner, chunk)
 }
 
 /// "Convert code unit to scalar value" over `units` with the leading
@@ -218,11 +231,7 @@ fn encode_units(leading: &mut Option<u16>, units: &mut Vec<u16>) -> String {
 /// A `Uint8Array` of the realm of `owner` with `bytes`.
 fn bytes_chunk(rt: &mut Runtime, owner: Gc<Object>, bytes: Vec<u8>) -> VmResult<Value> {
     let realm = realm_of(rt, owner);
-    let length = bytes.len();
-    let buffer = rt.create_array_buffer(realm, bytes, None)?;
-    Ok(rt
-        .create_view(realm, Some("Uint8"), buffer, 0, Some(length))?
-        .into())
+    super::body_source::uint8_array(rt, realm, bytes)
 }
 
 /// The decoder of `this`.
@@ -231,8 +240,8 @@ fn decoder(rt: &mut Runtime, this: Platform) -> b::Result<&mut DecoderData> {
 }
 
 /// The transform of `this`, a text stream.
-fn transform_of_this(rt: &mut Runtime, this: Platform) -> b::Result<Gc<Object>> {
-    Ok(transform_of(rt, this.object)?)
+fn transform_of_this<T: TextStreamData>(rt: &mut Runtime, this: Platform) -> b::Result<Gc<Object>> {
+    Ok(transform_of::<T>(rt, this.object)?)
 }
 
 impl g::text_decoder_stream::TextDecoderStreamImpl for WebState {
@@ -248,7 +257,7 @@ impl g::text_decoder_stream::TextDecoderStreamImpl for WebState {
         })?;
         let object = cx.new_instance::<WebState>(data)?;
         let realm = cx.realm();
-        let transform = ts::set_up_text(cx.rt, realm, object)?;
+        let transform = ts::set_up_text(cx.rt, realm, object, ts::Transformer::Decoder)?;
         data_mut::<DecoderStreamData>(cx.rt, object)?.transform = Some(transform);
         Ok(object)
     }
@@ -266,12 +275,12 @@ impl g::text_decoder_stream::TextDecoderStreamImpl for WebState {
     }
 
     fn readable(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        let transform = transform_of_this(cx.rt, this)?;
+        let transform = transform_of_this::<DecoderStreamData>(cx.rt, this)?;
         Ok(ts::readable_of(cx.rt, transform)?)
     }
 
     fn writable(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        let transform = transform_of_this(cx.rt, this)?;
+        let transform = transform_of_this::<DecoderStreamData>(cx.rt, this)?;
         Ok(ts::writable_of(cx.rt, transform)?)
     }
 }
@@ -284,7 +293,7 @@ impl g::text_encoder_stream::TextEncoderStreamImpl for WebState {
         })?;
         let object = cx.new_instance::<WebState>(data)?;
         let realm = cx.realm();
-        let transform = ts::set_up_text(cx.rt, realm, object)?;
+        let transform = ts::set_up_text(cx.rt, realm, object, ts::Transformer::Encoder)?;
         data_mut::<EncoderStreamData>(cx.rt, object)?.transform = Some(transform);
         Ok(object)
     }
@@ -294,12 +303,12 @@ impl g::text_encoder_stream::TextEncoderStreamImpl for WebState {
     }
 
     fn readable(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        let transform = transform_of_this(cx.rt, this)?;
+        let transform = transform_of_this::<EncoderStreamData>(cx.rt, this)?;
         Ok(ts::readable_of(cx.rt, transform)?)
     }
 
     fn writable(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        let transform = transform_of_this(cx.rt, this)?;
+        let transform = transform_of_this::<EncoderStreamData>(cx.rt, this)?;
         Ok(ts::writable_of(cx.rt, transform)?)
     }
 }
