@@ -9,7 +9,7 @@
 //! Two cases do not run. `ContextMenu` is not a key of swb: Chromium fires `contextmenu` for it
 //! (a key that opens a menu, which the engine has none for). `key-f-prevent-default-held` holds F10
 //! down twice: Chromium's second `keydown` has `repeat` true, swb's `keydown` step of a key that is
-//! held sends none (the roadmap backlog "Automation (M18 step 5)").
+//! held sends none (the roadmap backlog, "Automation API and virtual time").
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]

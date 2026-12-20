@@ -1,8 +1,11 @@
 # Performance
 
-How to measure swb's speed, and the current numbers. Measure before you
-optimize, and compare with the baseline below after changes to style,
-layout or paint.
+How to measure swb's speed. Measure before you optimize. The sections
+are dated records: the newest pipeline baseline is the M8 feature 7b1
+table in "Baseline"; the newest GUI budgets are in "M14 exit: media
+budgets", "The hero's main thread" and "The YouTube watch page in the
+GUI". Run `just perf` for current numbers, and compare them with the
+baseline after changes to style, layout or paint.
 
 ## Measuring
 
@@ -11,7 +14,7 @@ layout or paint.
 existing binary). For each page fixture, it runs:
 
 ```
-swb --headless --replay fixtures/pages/NAME --test-fonts --size 1280x800 --bench 20 URL
+swb --headless --replay fixtures/pages/NAME --test-fonts --size 1280x800 --animations off --bench 20 URL
 ```
 
 `--bench N` loads the page, renders it once, and then runs each stage N
@@ -653,6 +656,28 @@ started.
    does nothing.
 7. **Page thread collections** of 20 to 24 ms (two in 12 s while the hero
    plays, with 76 and 106 MiB live).
+
+## Page load budgets
+
+The budget of a page with JavaScript on is the rule of ADR 0028 section
+16: with a replayed fixture (release build, test fonts, 1280 x 800,
+virtual time), the `load` event comes within three times Chromium's
+jitless `TaskDuration` plus the JavaScript-off pipeline time of the page.
+Senko.net and Hacker News stay within 50 ms of their JavaScript-off
+times. The numbers, with the load time at the exit of the milestone that
+set the budget:
+
+| Page | Budget | Basis | At the exit |
+|------|--------|-------|-------------|
+| Wikipedia (Web browser) | 0.7 s | 3 x 217 ms + 37 ms (M8) | 0.285 s |
+| Craigslist posting | 3.65 s | legacy path: 3 x 1.217 s + 2 ms (M8; the modern path takes 149 ms in Chromium) | 3.32 s (M8) |
+| Ars Technica | 1.74 s | M9 step 1 | not recorded here |
+| BBC | 4.60 s, to the hydrated page | 3 x 1.523 s + 25 ms (M9) | `load` 0.37 s, hydrated 3.2 s |
+| GitHub (senko/swb) | 1.514 s, to the final DOM | M10; the first value, 1.56 s, was measured under load | `load` 0.60 s, final DOM 1.20 s |
+| OpenStreetMap (Zagreb) | 0.40 s | 3 x 0.129 s + 12 ms (M12) | 0.20 s |
+
+No test enforces these numbers: the exit tests of M8 to M12 report the
+`load` times, and `swbtools perf` and the sections below record them.
 
 ## Baseline
 

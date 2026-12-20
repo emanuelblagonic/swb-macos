@@ -920,7 +920,8 @@ cases, three equal runs); every value is compared in
   the live ones: a long-lived page that replaces a same-origin frame with scripts
   (an ad slot, a widget that reloads) stops running scripts in new frames after
   255 of them, until the next top-level document. Chromium has no such limit.
-  Realm collection in `js` removes the limit (roadmap, backlog from M9).
+  Realm collection in `js` removes the limit (roadmap backlog, "Heap, memory and
+  GC").
 - *Window members.* `length`, `top`, `parent`, `frameElement`, `opener`, `name`,
   `closed`, `origin`, the index keys of a proxy (`WindowProxyHooks::child_count`,
   `child_frame`: not writable, enumerable, configurable; first in the key
@@ -2310,9 +2311,11 @@ replaced and destroyed documents return their bytes).
 ### 14. Features
 
 Each feature is one commit; swb stays usable after each, and the JS-off
-fixtures change only as section 9 says. The roadmap (M9) gives the
-scope, exit and agent type of each. The numbers 1 to 7 below are the order of
-this ADR. The "Done (feature N)" headings use the numbers of the roadmap: 1
+fixtures change only as section 9 says. The M9 plan
+gave the scope, exit and agent type of each (the roadmap keeps a summary of M9;
+the works list is in `docs/milestone-records.md`). The numbers 1 to 7 below are
+the order of this ADR. The "Done (feature N)" headings use the numbers of the
+M9 plan: 1
 here is feature 9, 2 is 10, 3 is 11, 4 is 12, 5 is 13, 6 is 14 and 7 is 15.
 
 1. **`MessageChannel` and `MessagePort` in one document** (`implementer`):

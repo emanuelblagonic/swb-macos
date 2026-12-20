@@ -673,7 +673,7 @@ Release build of the base commit (`target/release/swb`), `just probe
 
 ## 11. Changes to the plan, and open questions for the ADR (step 2)
 
-Changes to features 3 to 9 (the roadmap applies them with new numbers:
+Changes to features 3 to 9 (the plan applied them with new numbers:
 3 the FFmpeg build, 4 the media byte source, 5 the pipeline, 6a and 6b
 the element, 7 frames, 8 audio output, 9 controls, 10 the exit test; the
 text below keeps the numbers of the draft):

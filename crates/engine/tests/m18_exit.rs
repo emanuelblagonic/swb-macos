@@ -1,9 +1,9 @@
 //! M18 step 7b, the exit test (ADR 0051 section 16): each of the 9 works items of M18
-//! (`docs/roadmap.md`, "M18 plan": the racing game at iso3200.net/super-on-and-off-road, target
-//! 12) against its tests, one module per item. A module starts with the map: the tests, the probe
-//! cases and answer files, the tool runs (with the step that ran them and the numbers) and the
-//! hostile cases that check the item, what each compares with Chromium, and what no test checks.
-//! The pattern is `m17_exit.rs` (M17) and `crates/automation/tests/m16_exit.rs` (M16).
+//! (`docs/milestone-records.md`, "M18 plan": the racing game at iso3200.net/super-on-and-off-road,
+//! target 12) against its tests, one module per item. A module starts with the map: the tests, the
+//! probe cases and answer files, the tool runs (with the step that ran them and the numbers) and
+//! the hostile cases that check the item, what each compares with Chromium, and what no test
+//! checks. The pattern is `m17_exit.rs` (M17) and `crates/automation/tests/m16_exit.rs` (M16).
 //!
 //! The exit test lives in `swb-engine` because most of the game's tests do (`canvas_2d.rs`,
 //! `canvas_text.rs`, `canvas_taint.rs`, `race_frames.rs`, `fixture_scores.rs`). The game's own test
@@ -74,9 +74,9 @@ mod item1_loading_and_title {
     //! rasterizer, ADR 0051 section 10); the tool's pixel score of the JS-on page is 0.5145
     //! because under `--virtual-time` `performance.now()` does not advance inside a task, so the
     //! game's loops "until 3 ms have passed" run to the 5 s limit and the screenshot shows the
-    //! loading (roadmap backlog "Virtual time"; in real time the loading ends). That is the
-    //! tool's clock, not the game: the cases above use the probe's own clock and end the
-    //! loading.
+    //! loading (roadmap backlog, "Automation API and virtual time"; in real time the loading ends).
+    //! That is the tool's clock, not the game: the cases above use the probe's own clock and end
+    //! the loading.
     //!
     //! What no test checks: the loading in real time against Chromium's (a real clock cannot
     //! be compared), the loading with a slow network, and Chromium's console on the game (the
@@ -137,8 +137,7 @@ mod item2_menus {
     //! `held_keys_are_released_only_by_keyup` the `keydown` and `keyup` steps.
     //!
     //! Departure: `menu-track-row-switch` keeps its first two track switches (a switch is a task of
-    //! 1 to 5 s near the limit of 5 s; the later ones are not compared; roadmap "Backlog from
-    //! M18").
+    //! 1 to 5 s near the limit of 5 s; the later ones are not compared).
     //!
     //! What no test checks: the keys with a gamepad or touch (not in M18), a key sequence that
     //! visits every screen, and the real GUI's key path (winit's key events; the GUI is item 5).
@@ -382,8 +381,8 @@ mod item5_gui {
     //!
     //! Departures: the frame rate (40 against 60 per second) and the CPU (96 % of a core against
     //! 30.5 %; the interpreter, not tuned: owner decision); `image-rendering: auto` scales a
-    //! canvas up bilinear where Chromium uses another filter (roadmap backlog; the game uses
-    //! `pixelated`); the 10 points of `PIXEL_DEPARTURES` in `canvas_2d.rs` (the cases
+    //! canvas up bilinear where Chromium uses another filter (roadmap backlog, "Canvas 2D"; the
+    //! game uses `pixelated`); the 10 points of `PIXEL_DEPARTURES` in `canvas_2d.rs` (the cases
     //! `canvas-css-fit-1920x1080`, `canvas-css-fit-481x301` and
     //! `canvas-css-scale-480x300-to-481x301`): a device pixel whose center lies exactly on the
     //! edge between two source pixels shows the other source pixel in Chromium (its float
@@ -484,7 +483,7 @@ mod item6_pixel_font {
     //! Departures: the system fonts (the fallbacks of `text-fallback-fonts` and
     //! `font-loading-states` `drawn_before_load`, the fallback before the load: Chromium hints
     //! them and its `top` baseline of the sans and serif families is 1 or 2 px higher; roadmap
-    //! backlog "Canvas 2D text"); glyph coverage one level off in some pixels at fractional
+    //! backlog, "Canvas 2D"); glyph coverage one level off in some pixels at fractional
     //! positions (`text-align-baseline-positions` at x 10.25 to 10.75 and `center_frac`,
     //! `text-fill-state-and-edge-cases` `translate_frac` and under a `maxWidth` compression,
     //! `maxwidth_narrow`: swb rounds the half coverage to 127, `FreeType` to 128);
@@ -625,8 +624,8 @@ mod item8_canvas_2d {
     //! the 2 `gradient-dither-*` cases and made every gradient key exact. The others are listed
     //! departures by key (a listed departure that is equal fails the test).
     //!
-    //! Departures (ADR 0051 "Departures", roadmap "Backlog from M18"): the system fonts of the text
-    //! cases (not item 8's own list: item 6); small circles (up to 81 levels of alpha at edge
+    //! Departures (ADR 0051 "Departures", roadmap backlog, "Canvas 2D"): the system fonts of the
+    //! text cases (not item 8's own list: item 6); small circles (up to 81 levels of alpha at edge
     //! pixels: Chromium's polygons are squarer); rotated fills and images (Chromium supersamples,
     //! swb uses the exact area); one cell of `color-dodge`; `globalAlpha` on images (one level off
     //! in some cells); `image-rendering: auto` for a scale up; `createPattern`, `Path2D`,
@@ -815,7 +814,7 @@ mod item9_hostile {
     //! --js --all`): equal in every row but `js-ars-technica` pixels 0.9990 or 0.9980 with one
     //! extra box (four runs of the same build: 0.9990, 0.9980, 0.9990, 0.9980); the page's A/B
     //! headline test picks its variant with `Math.random()`, which swb seeds at random per run
-    //! (roadmap: "The A/B headline variant is random per load in both browsers"), so it is not a
+    //! (the variant is random per load in both browsers), so it is not a
     //! change of M18; `js-super-on-and-off-road` geometry, size and relative 1.0000, pixels 0.5145
     //! (item 1). With media (`swb --features media`): `js-videojs` 0.9986 and `js-videojs-player`
     //! 0.9987 pixels, geometry 0.9300 and 0.9300, as in M17. `fixture_scores.rs` is the ratchet of
@@ -1139,7 +1138,7 @@ mod guards {
             "a case has no decorator or a helper has one"
         );
         assert_eq!(cases.len(), 28);
-        // The five kinds of the roadmap (a canvas drawn into itself included), plus the rest.
+        // The five kinds of works item 9 (a canvas drawn into itself included), plus the rest.
         assert_eq!(i9::HOSTILE_KINDS.len(), 6);
         for (kind, names) in i9::HOSTILE_KINDS {
             assert!(!names.is_empty(), "the kind {kind} has no case");

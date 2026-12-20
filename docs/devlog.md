@@ -4,6 +4,41 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-20: the docs lint before M23
+
+- The owner asked for a lint of the docs and a shorter roadmap. Seven
+  read-only agents linted parts of the docs; one implementer moved the
+  cited text and redirected the citations.
+- `roadmap.md`: 17,493 → about 5,750 lines. Each done milestone is a
+  short summary with a "Details" line that gives its devlog dates. The
+  backlog is grouped by area (owner's choice) instead of by milestone:
+  797 items, 31 old items removed as done or obsolete (with evidence),
+  49 duplicates merged, 12 items added from the old step logs. A script
+  checked that every old item is either kept or removed with a reason.
+  "Pending decisions" is gone: ADR 0021 decided it on 2026-10-08.
+- New `milestone-records.md`: the works lists of M8 to M22, the "Not in"
+  lists and the step results that tests, ADRs and docs cite, copied
+  word for word. About 120 citations in code comments and docs point
+  there or to the new backlog areas.
+- Owner decisions: targets 7, 8 and 10 are accepted; ground rule 6
+  records the clean-room rule of ADR 0021; CLAUDE.md names
+  `just tools-check` in `just check`, the `media-ffi` exception to the
+  lints, `just check-media` in each maintenance, testing.md in the
+  read-first list, and the "Flaky tests" area.
+- Lint fixes: README.md (15 targets, the media build), targets.md (a
+  blank line broke the table; long rows shortened), testing.md (claims
+  that `box-shadow`, the ellipsis and `local()` fonts are missing; the
+  hostile set's size, time and known failure), performance.md (the page
+  load budgets in one table), architecture.md (threads), an ADR index
+  (`docs/adr/README.md`) and the amendments in three ADR status lines,
+  the license row and notice of the `youtube-watch` fixture.
+- Learned: tests and ADRs cite roadmap sections by name, so a rewrite of
+  the roadmap must keep the cited text somewhere. Cite
+  `milestone-records.md` for works lists from now on, and new step
+  results that a test needs belong in testing.md or an ADR, not only in
+  the roadmap.
+- Next: M23 (WebGL2) plan and works list.
+
 ## 2026-12-20: M22 done, target 15 accepted
 
 - The owner tried git.kernel.org, YouTube playback and videojs.org live

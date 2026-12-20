@@ -1,7 +1,7 @@
 //! M17 step 4b, the exit test (ADR 0049 "Implementation notes (M17 step 4b)"): each of the 8
-//! works items of M17 (`docs/roadmap.md`, "M17 plan": the clock at senko.net/clock) against its
-//! tests, one module per item. A module starts with the map: the tests, the probe cases and
-//! answer files, the tool runs (with the step that ran them and the numbers) and the hostile
+//! works items of M17 (`docs/milestone-records.md`, "M17 plan": the clock at senko.net/clock)
+//! against its tests, one module per item. A module starts with the map: the tests, the probe cases
+//! and answer files, the tool runs (with the step that ran them and the numbers) and the hostile
 //! cases that check the item, what each compares with Chromium, and what no test checks. The
 //! pattern is `crates/automation/tests/m16_exit.rs` (M16).
 //!
@@ -24,8 +24,8 @@
 //! - [`guards::the_hostile_smil_cases_are_in_the_set`] and
 //!   [`guards::every_entry_of_the_step_1_hostile_list_is_mapped`]: the 19 hostile SMIL cases of
 //!   item 8 are the cases of `hostile_cases/smil.py`, no more and no fewer, and each entry of the
-//!   step 1 list (roadmap, "Step 1 results", "Hostile cases for step 4") names its cases or says
-//!   why it has none.
+//!   step 1 list (`docs/milestone-records.md`, M17 "Step 1 results", "Hostile cases for step 4")
+//!   names its cases or says why it has none.
 //!
 //! The deterministic part of item 5 that step 4a could not measure (the next frame, the layout,
 //! the damage box) is `clock_frames.rs`
@@ -65,7 +65,7 @@ mod item1_first_view {
     //! Departures: five pixel points on the edges of the glyphs of the labels TK and SF
     //! (`PIXEL_DEPARTURES` of `smil.rs`: unhinted outlines, ADR 0050); the clock's `ink` is 1.0 %
     //! to 1.3 % above Chromium's (swb's strokes of circles have 2 % to 4 % more ink each:
-    //! roadmap backlog "Backlog from M17"); the dashes of a circle end up to 0.2 px before
+    //! roadmap backlog, "SVG"); the dashes of a circle end up to 0.2 px before
     //! Chromium's (its circle is 0.1 % shorter).
     //!
     //! What no test checks: a time zone other than `Europe/Zagreb` in a test (the answers
@@ -155,7 +155,8 @@ mod item2_motion {
     //! begins, repeats, `the_clock_rings`), the document's (`the_clock_at_a_time`,
     //! `a_negative_begin_that_ended_before_zero_shows_nothing`) and the text of the values.
     //! Chromium's page time starts at the first rendering update after the `<svg>` is made
-    //! (roadmap, "Step 1 results"); the cases sample both browsers at a chosen SMIL time.
+    //! (`docs/milestone-records.md`, M17 "Step 1 results"); the cases sample both browsers at a
+    //! chosen SMIL time.
     //!
     //! What no test checks: motion in real time against Chromium's (the cases choose the time
     //! with `setCurrentTime()`; the real-time frames are item 5), a run of a full hour or of a
@@ -235,8 +236,8 @@ mod item3_theme {
     //! 1,000 times: old timelines and animations freed or capped; step 4a: 3.62 s, 185 MiB).
     //!
     //! Departure: the cost of `update()` grows with the number of calls (2.7 ms at the 400th
-    //! call, 5.7 ms at the 2,000th; Chromium's is flat): roadmap backlog "Script cost (M17 step
-    //! 3b)".
+    //! call, 5.7 ms at the 2,000th; Chromium's is flat): roadmap backlog, "Layout, paint and
+    //! frames", "SMIL script cost".
     //!
     //! What no test checks: the frames of the 0.3 s transition of the colors against Chromium's
     //! (the cases sample after it) and a button pressed by the keyboard or the pointer events
@@ -329,8 +330,8 @@ mod item5_gui {
     //! What no test checks: any of the CPU and fps numbers (no Rust test runs the GUI or a wall
     //! clock), the smoothness of the real GUI on the owner's compositor (the owner looks at
     //! the clock at the end of M17), the frame rate of a page whose window is hidden, and a
-    //! clock whose `svg` is off screen (it still asks for frames: roadmap backlog "Backlog from
-    //! M17").
+    //! clock whose `svg` is off screen (it still asks for frames: roadmap backlog, "SVG styling and
+    //! SMIL").
 
     use super::Named;
 
@@ -433,11 +434,11 @@ mod item7_smil {
     //! smil/` (the clock values, the intervals, repeats, freezes, the µs grid, the values and
     //! transforms, colors, lists, paths, precedence, timelines, frames).
     //!
-    //! Departures (`SMIL_DEPARTURES`, `SMIL_3B_DEPARTURES`; roadmap "Backlog from M17"): not in
-    //! M17 and out of the works list (`paced` and `spline`, syncbase and event times, `min`,
-    //! `max`, `animateMotion`, the members of `SVGAnimationElement`, `animVal`, `getScreenCTM()`,
-    //! the animation of `class`, `href` and `viewBox`, the `x` lists of text, paint servers);
-    //! inside the list of the item: the computed value of a `currentColor` mix is
+    //! Departures (`SMIL_DEPARTURES`, `SMIL_3B_DEPARTURES`; roadmap backlog, "SVG styling and
+    //! SMIL"): not in M17 and out of the works list (`paced` and `spline`, syncbase and event
+    //! times, `min`, `max`, `animateMotion`, the members of `SVGAnimationElement`, `animVal`,
+    //! `getScreenCTM()`, the animation of `class`, `href` and `viewBox`, the `x` lists of text,
+    //! paint servers); inside the list of the item: the computed value of a `currentColor` mix is
     //! `color(srgb ...)` in Chromium and `rgb(...)` in swb, a color at an exact
     //! half of an 8-bit step (Chromium's floats), `inherit` as a color, `flood-color`, geometry
     //! as CSS properties (`rect { width: 50px !important }`) and the `to` value under an author
@@ -706,7 +707,8 @@ mod guards {
         assert_eq!(text.len(), 7, "the seven text cases of step 2: {text:?}");
     }
 
-    /// An entry of the step 1 list of hostile cases (roadmap, "Step 1 results"), the cases that
+    /// An entry of the step 1 list of hostile cases (`docs/milestone-records.md`, M17 "Step 1
+    /// results"), the cases that
     /// check it (function names of `smil.py`, `svg_text.py` or a test name), and, for an entry
     /// that no case checks, the reason and the test or backlog line that covers it.
     struct Entry {
@@ -723,7 +725,7 @@ mod guards {
         }
     }
 
-    /// The step 1 list, entry by entry (35 entries; some lines of the roadmap list several).
+    /// The step 1 list, entry by entry (35 entries; some lines of the records list several).
     const HOSTILE_LIST: &[Entry] = &[
         // Many.
         e(

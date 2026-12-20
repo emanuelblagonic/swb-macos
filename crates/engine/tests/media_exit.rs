@@ -13,8 +13,8 @@
 //! (`common/media_probe.rs`): Chromium plays in real time and swb in virtual
 //! time, so times differ by up to 0.26 s (the probe rounds to 0.25 s); every
 //! other value is equal. `DEPARTURES` and `EXPECTED` list what differs from
-//! Chromium on purpose, with the backlog item of the roadmap ("Backlog from
-//! M14"); a departure that no longer occurs fails the test. A departure of
+//! Chromium on purpose, with the backlog item of the roadmap ("Media");
+//! a departure that no longer occurs fails the test. A departure of
 //! `EXPECTED` states swb's own answer, so that no other difference of the
 //! same row is hidden.
 
@@ -775,7 +775,7 @@ mod item6_hostile {
     //! - Against Chromium (`tools/probes/media-hostile.json`, 18 cases): the
     //!   expected behaviour of each hostile file is recorded in the labels of
     //!   the hostile cases (`tools/swbtools/hostile_cases/media.py`); the
-    //!   known differences are in the roadmap's "Backlog from M14" (frame
+    //!   known differences are in the roadmap backlog, "Media" (frame
     //!   sizes above 8192 x 4352, more than 16 streams in MP4 and Ogg, the
     //!   stalled open, endless streams, `Content-Range` lies, a frame size
     //!   that changes in the stream).
@@ -1136,15 +1136,15 @@ mod item8_real_files {
     const API_ANSWERS: &str = include_str!("data/media-can-play-type.json");
 
     const NOT_IN_M14: &str =
-        "not in M14 (the roadmap's \"Not in M14\"); M15 checks whether the player needs it";
+        "not in M14 (milestone records, \"Not in M14\"); M15 checks whether the player needs it";
     const PIP: &str = "picture-in-picture is reported as unavailable (\"Not in M14\")";
     const EME: &str = "Encrypted Media Extensions: not planned";
     const BACKLOG_QUALITY: &str = "backlog of feature 7b: `getVideoPlaybackQuality()` is not in the IDL (the GUI's frame log has the counters); M15 checks whether video.js needs it";
 
     /// What M14 leaves out: the members and interfaces of the Chromium rows
-    /// that swb does not have, with the reason (the roadmap's "Not in M14"
-    /// and backlog). A member that swb has but Chromium does not, or whose
-    /// value differs, is no departure: it fails. A listed name that swb has
+    /// that swb does not have, with the reason (`docs/milestone-records.md`,
+    /// "Not in M14", and the roadmap backlog). A member that swb has but Chromium does not, or
+    /// whose value differs, is no departure: it fails. A listed name that swb has
     /// now fails too.
     const ABSENT: &[(&str, &str)] = &[
         // (`MediaSource`, `SourceBuffer`, `TextTrack` and `textTracks` came

@@ -5,7 +5,7 @@
 
 ## Context
 
-M10 sub-feature 7a (roadmap, M10 feature 7): CSS container size queries
+M10 sub-feature 7a (M10 plan, feature 7): CSS container size queries
 (CSS Containment 3: `container-type`, `container-name`, `container`,
 `@container`, the container relative lengths) and `CSSContainerRule`.
 

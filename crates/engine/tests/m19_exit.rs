@@ -1,9 +1,9 @@
 //! M19 step 6b, the exit test (ADR 0052 section 7): each of the 8 works items of M19
-//! (`docs/roadmap.md`, "M19 plan": the strategy game at senko.net/vibecode-bench/2026/rts-opus-5.5.html,
-//! target 13) against its tests, one module per item. A module starts with the map: the tests, the
-//! probe cases and answer files, the tool runs (with the step that ran them and the numbers) and the
-//! hostile cases that check the item, what each compares with Chromium, and what no test checks.
-//! The pattern is `m18_exit.rs` (M18).
+//! (`docs/milestone-records.md`, "M19 plan": the strategy game at
+//! senko.net/vibecode-bench/2026/rts-opus-5.5.html, target 13) against its tests, one module per
+//! item. A module starts with the map: the tests, the probe cases and answer files, the tool runs
+//! (with the step that ran them and the numbers) and the hostile cases that check the item, what
+//! each compares with Chromium, and what no test checks. The pattern is `m18_exit.rs` (M18).
 //!
 //! The exit test lives in `swb-engine` because most of the interface and stroke tests do
 //! (`canvas_strokes.rs`, `css_radial_gradient.rs`, `css_ch_unit.rs`, `gui_input.rs`,
@@ -332,10 +332,10 @@ mod item3_strokes {
     //! selection ellipses, the health bars, the minimap's rectangle) differ at 83 of 3,660 points
     //! by at most 5 levels (step 2).
     //!
-    //! Departures (ADR 0052 "Departures", roadmap "Backlog from M19"): closed hairlines with round
-    //! or square caps, Bezier loops, dash ends on curves (40 to 76 levels), the coverage of sloped
-    //! edges (about 3 % thinner in Chromium at 45 degrees), round caps, the hairline corners of
-    //! `strokeRect`, tiny dashes; 23 keys above 81 levels (closed hairlines, a cubic loop, tiny
+    //! Departures (ADR 0052 "Departures", roadmap backlog, "Canvas 2D"): closed hairlines with
+    //! round or square caps, Bezier loops, dash ends on curves (40 to 76 levels), the coverage of
+    //! sloped edges (about 3 % thinner in Chromium at 45 degrees), round caps, the hairline corners
+    //! of `strokeRect`, tiny dashes; 23 keys above 81 levels (closed hairlines, a cubic loop, tiny
     //! dashes, the corners, the ring, a hairline dot); `isPointInStroke`, `strokeText`, `Path2D`,
     //! `roundRect` and shadows do not exist.
     //!
@@ -571,8 +571,9 @@ mod item5_minimap_and_panels {
     //! `train-worker-queue-rally`.
     //!
     //! Departures: the glyph edges and the dither of the console as above (the interface's
-    //! rasterizer and the missing dither of CSS gradients: ADR 0053 and the roadmap's M19 backlog);
-    //! the cases run at most a few game minutes, so a large surveyed share is not compared.
+    //! rasterizer and the missing dither of CSS gradients: ADR 0053 and the roadmap backlog,
+    //! "Backgrounds, gradients and clipping"); the cases run at most a few game minutes, so a large
+    //! surveyed share is not compared.
     //!
     //! What no test checks: a drag on the minimap that leaves the canvas, the tooltip near the
     //! window's edge, the idle count with many idle workers, and the panels of unit types that
@@ -627,8 +628,8 @@ mod item6_keyboard {
     //! if the page does not prevent it). Canvases as in item 2. `just check` runs `keys-menu`
     //! and `keys-command-hotkeys`.
     //!
-    //! Departures: F11 goes to the page (Chromium toggles fullscreen; roadmap backlog);
-    //! `ContextMenu` is not in the key table; the canvases as in item 2.
+    //! Departures: F11 goes to the page (Chromium toggles fullscreen; roadmap backlog, "GUI and
+    //! input"); `ContextMenu` is not in the key table; the canvases as in item 2.
     //!
     //! What no test checks: the key path of the GUI against a real X server (step 5 played F10,
     //! Ctrl+1, the arrows and the letters on a private Xvfb; a desktop may take F10 first: not
@@ -715,8 +716,8 @@ mod item7_gui {
     //! change 4.1 s (4.4 s at scale 2).
     //!
     //! Met by the GUI runs of steps 5 and 5b. The owner's own play in the GUI comes after the
-    //! maintenance of M19 (the roadmap: "At the end the owner plays the game in the GUI"); until
-    //! then item 7 has the runs of the steps and not the owner's verdict.
+    //! maintenance of M19 (`docs/milestone-records.md`, "M19 plan": "At the end the owner plays the
+    //! game in the GUI"); until then item 7 has the runs of the steps and not the owner's verdict.
     //!
     //! Departures: the frame rate (28.8 a second in play against Chromium's 60; the title with all
     //! chunks 17.9; the terrain phase 1.8) and the CPU (one core; the interpreter is not tuned:
@@ -726,7 +727,7 @@ mod item7_gui {
     //!
     //! What no test checks: the GUI's wiring (which window button calls which engine function,
     //! `reload_key`, `refresh_cursor`: the engine paths are tested, the GUI is not; roadmap
-    //! backlog "The game in the GUI (step 5)"), any frame rate or CPU number (no Rust test runs
+    //! backlog, "GUI and input"), any frame rate or CPU number (no Rust test runs
     //! the GUI or a wall clock), the double click and Shift+click on a unit in the window, the
     //! frame rate at scale 2, and the feel of the game on the owner's compositor.
 

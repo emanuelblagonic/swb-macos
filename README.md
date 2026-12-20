@@ -39,6 +39,10 @@ just run https://senko.net/                    # build (release) and open a wind
 just run --js https://github.com/senko/swb     # the same, with JavaScript on
 ```
 
+Audio and video need a media build: `just run-media --js <url>` builds the
+pinned FFmpeg first (once; it needs `nasm`) and links PipeWire
+(`libpipewire-0.3-dev`). See ADR 0047.
+
 Without `just`: `cargo run --release -p swb -- https://senko.net/`. The
 binary is `target/release/swb`.
 
@@ -90,16 +94,21 @@ See `swb --help` for all options.
 
 Early development.
 
-- Eight [target pages](docs/targets.md) match Chromium:
+- Fifteen [target pages](docs/targets.md) work and match Chromium:
   senko.net, Hacker News, a Wikipedia article, a Craigslist posting, the
   Ars Technica and BBC front pages, the GitHub page of this repository,
-  and an OpenStreetMap map. All of them except senko.net also work with
-  JavaScript on, with the interactions that the targets list names.
-- swb has its own JavaScript engine (`crates/js*`); 41,842 tests of its
+  an OpenStreetMap map, the videojs.org player, a live radio stream on
+  1.fm, a clock, two canvas games, the YouTube watch page with playback,
+  and git.kernel.org behind its proof-of-work challenge. Most of them
+  also work with JavaScript on, with the interactions that the targets
+  list names.
+- swb has its own JavaScript engine (`crates/js*`); 41,877 tests of its
   [test262](https://github.com/tc39/test262) subset pass.
-- Not done: `SharedWorker` and service workers (dedicated workers run, classic and module, nested, with
-  `importScripts`, `import()`, `fetch` and `XMLHttpRequest`), `window.open` and tabs, media playback, WebGL, CSS anchor
-  positioning.
+- Audio and video play in a build with the `media` feature (FFmpeg and
+  PipeWire, ADR 0047). Dedicated workers run (classic and module,
+  nested).
+- Not done: `SharedWorker` and service workers, `window.open` and tabs,
+  WebGL (the next milestone, M23), CSS anchor positioning.
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one
 includes, and the backlog. The [development log](docs/devlog.md) has the
@@ -108,7 +117,7 @@ latest changes.
 ## Development
 
 ```sh
-just check    # format check, clippy, all tests, license check
+just check    # format check, clippy, license check, Python tools, all tests
 just --list   # all commands
 ```
 
@@ -123,7 +132,8 @@ the workflow of the AI agents that write the code.
 - [Testing and tools](docs/testing.md), [performance](docs/performance.md)
 - [Automation protocol](docs/automation.md)
 - [Decision records](docs/adr/)
-- [Roadmap](docs/roadmap.md), [development log](docs/devlog.md)
+- [Roadmap](docs/roadmap.md), [milestone records](docs/milestone-records.md),
+  [development log](docs/devlog.md)
 - [Credits and sources](docs/credits.md)
 
 ## License
@@ -155,4 +165,5 @@ third-party material under its own licenses; see
 [fixtures/pages/README.md](fixtures/pages/README.md) and
 [fixtures/fonts/README.md](fixtures/fonts/README.md). It is not part of
 swb binaries. The fixtures for JavaScript (`fixtures/js/`) are local
-only and not in the repository.
+only and not in the repository, except `senko-clock`, `senko-rts` and
+`super-on-and-off-road` (ground rules, 2026-12-04).

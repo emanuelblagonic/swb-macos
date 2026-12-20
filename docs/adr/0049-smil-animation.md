@@ -425,8 +425,8 @@ limits; each is a constant with a test:
 
 ## Implementation notes (M17 step 4b)
 
-The exit test of M17 and the verdict per works item (roadmap, "M17
-plan"). The runs are step 4a's (GUI, scores, hostile set) and step 4c's
+The exit test of M17 and the verdict per works item (`docs/milestone-records.md`,
+"M17 plan"). The runs are step 4a's (GUI, scores, hostile set) and step 4c's
 (the cost of the clock's frame); this step wrote the test and the one
 deterministic test that the GUI item lacked. No Chromium run was needed.
 

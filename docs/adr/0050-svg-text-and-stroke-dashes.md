@@ -171,4 +171,5 @@ overhang of the ink of a glyph (italic `t`, `f`), swb's is the advance.
   The first version of this ADR copied it for each layout.
 - `Stroke` items of strokes wider than a pixel are made as outlines with
   finer curves: other targets with strokes of curves change by about a
-  pixel of ink (`just snapshot`, roadmap M17 step 2 results).
+  pixel of ink (`just snapshot`; `docs/milestone-records.md`, M17 "Step 2
+  results").

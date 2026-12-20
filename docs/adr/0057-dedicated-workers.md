@@ -10,7 +10,8 @@
 
 ## Context
 
-Three targets make workers (roadmap, "M22 step 1"): the Anubis challenge
+Three targets make workers (`docs/milestone-records.md`,
+"M22 step 1: the survey"): the Anubis challenge
 of git.kernel.org (classic workers from a Blob URL that hash without a
 pause and post their progress), OpenStreetMap (one Blob worker of
 MapLibre, 116 messages) and GitHub (a module worker). swb has a stand-in

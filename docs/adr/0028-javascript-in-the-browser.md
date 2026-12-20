@@ -5115,8 +5115,8 @@ within the limits of the set and logs the limit that acted.
 
 ### M9 feature notes
 
-Notes on the features of M9 that change the choices above (the plan is in
-`docs/roadmap.md`, "M9"; frames are in [ADR 0031](0031-frames.md)).
+Notes on the features of M9 that change the choices above (the works list is in
+`docs/milestone-records.md`, "M9"; frames are in [ADR 0031](0031-frames.md)).
 Chromium values are those of Chromium 148 (`tools/probes/web-small-gaps.json`,
 three equal runs; `crates/automation/tests/small_gaps.rs` runs the cases in
 swb).

@@ -1,7 +1,8 @@
 # JavaScript survey of the target pages
 
-What the scripts of the five target pages do, measured in Chromium with
-JavaScript on. The M8 design (Web API bindings, event loop, scripts during
+A record of 2026-10-22 for the M8 design; later targets are not
+surveyed here. What the scripts of the five target pages do, measured in
+Chromium with JavaScript on. The M8 design (Web API bindings, event loop, scripts during
 parsing) uses it to order the work. The document gives facts and counts; the
 full data (every member, every histogram) is in `out/js-survey/NAME/survey.json`
 (local, git-ignored, with the fixtures).

@@ -66,7 +66,7 @@ identity`). Local only: `fixtures/js/onefm-live/` (git-ignored).
   `Cache-Control: no-cache`, `Accept-Ranges: none`, `icy-br: 256` and the other `icy-*` names, `Access-Control-*`
   (origin `*`), `X-Loudness`, a `Set-Cookie` of `DASSessionId` for the domain `strm112.1.fm`, `X-DAS-SessionId`,
   `P3P`. No `Content-Length`, no `icy-metaint`. (The server answers a `Range` request in the same way, as the
-  roadmap found.)
+  first analysis found.)
 - **Stream** (`ffprobe`): MP3, MPEG-1 Layer III, 44,100 Hz, stereo, 256 kbit/s (format bit rate 255,999),
   `start_time` 0; 24,196 packets, 632.04 s of audio in 20,225,378 bytes.
 - **Timeline** (1,264 reads of up to 64 KiB, in the order that `recv` returned them): 418,460 bytes by 0.5 s,
@@ -184,7 +184,7 @@ fade-in.
 | Candidate | Verdict | Evidence |
 |---|---|---|
 | **The demux thread blocks in the byte source with audio in its backlog and the ring empty** | **The cause.** | The log line `the demuxer waited N ms for data (ring 0 ms, backlog 1197 packets 1000594 B)` at each underrun (headless and GUI); the experiment that bounds the backlog removes every stall and every silent run (3 plans, 2 modes). |
-| The byte source's 64 KiB blocks (a read waits for a whole block) | **Amplifier.** The cause cannot be this alone, as the roadmap saw: the data is 31 s ahead. With the experiment the blocks no longer matter for the burst; without a burst they cost up to 2 s of audio. | Reads wait 1.75 to 2.9 s for the block at the live edge; the blocks are 2.05 s of audio; no-burst plan with the fix: 2 stalls and 4 short `waiting` events. |
+| The byte source's 64 KiB blocks (a read waits for a whole block) | **Amplifier.** The cause cannot be this alone, as the first analysis saw: the data is 31 s ahead. With the experiment the blocks no longer matter for the burst; without a burst they cost up to 2 s of audio. | Reads wait 1.75 to 2.9 s for the block at the live edge; the blocks are 2.05 s of audio; no-burst plan with the fix: 2 stalls and 4 short `waiting` events. |
 | The demuxer and the pipeline on a stream that cannot seek and has no duration (FFmpeg's mp3 demuxer without a seek callback; unknown duration, `ended`, the clock) | **Not a cause.** | `duration` is `Infinity`, `seekable` is one empty range (Chromium's values to be measured: step 1b); the stream opens, plays 120 to 180 s without `ended` or an error; the clock follows the audio. The no-progress limit is a separate defect (section 6, fix C). |
 | The resampler (44.1 to 48 kHz) | **Not a cause.** | The gap finder aligns 129 blocks of the baseline record and 356 of the fixed one with the same decoded stream (FFmpeg's own 48 kHz resampling): no jump in any continuous part (tolerance 16 samples); a drift or a gap in the resampler would show as a jump. |
 | The mixer's underrun and clock rules (feature 8) | **Not a cause; they make the gap longer.** | `content_ms` 0 at all 75 runs: the mixer played silence, stopped the clock and continued the content; the resume waits for 250 ms decoded and the stream restarts (stops after the ring empties: 0.5 s). |
@@ -686,7 +686,7 @@ ring of 1 s (Fix D) needs no change for Chromium's behaviour (Chromium's window 
    `binaryType`, limits) is a feature of its own with an ADR. Decide at step 3: fix the polling, build the
    WebSocket, or list the page's error as a known departure (the audio does not depend on it).
 
-**The works list (roadmap M16), proposed changes:**
+**The works list (`docs/milestone-records.md`, M16), proposed changes:**
 
 - Item 2: "the same for a stream without the burst" can stay "no gap" for the recording: Chromium does not stall on
   it in 60 s. For the committed 96 and 64 kbit/s streams at the bit rate Chromium stalls (a 32 KiB block is longer

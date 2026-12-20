@@ -6,7 +6,8 @@
 //! the fixture is missing.
 //!
 //! The steps are in `data/wikipedia-web-browser-steps.json`, 55 groups for
-//! the eight features of the target (roadmap, M8 target "Wikipedia"):
+//! the eight features of the target (`docs/milestone-records.md`, M8 "What works means",
+//! Wikipedia):
 //! 1. the Appearance radios (color theme, text size, page width) with the
 //!    root classes and the client preference cookie;
 //! 2. pin and unpin of the table of contents, Appearance, Tools and Main
@@ -78,12 +79,12 @@
 //! so the records show only their URLs; the pixel check covers their
 //! decoding and drawing.
 //!
-//! Known differences from Chromium, which the records do not show:
-//! `box-shadow` and `text-overflow: ellipsis` are not implemented (roadmap
-//! backlog), so swb draws no shadow around the preview, the menu and the
-//! focused input, and cuts a long description of a menu item at the edge
-//! without "..."; swb's text caret is on at the moment of a screenshot,
-//! Chromium's is in its blink phase. The pixel points avoid those places.
+//! Known differences from Chromium, which the records do not show: swb's
+//! text caret is on at the moment of a screenshot, Chromium's is in its
+//! blink phase. The pixel points avoid that place. They were chosen before
+//! swb had `box-shadow` (M13) and `text-overflow: ellipsis` (M20), so they
+//! also avoid the shadows of the preview, the menu and the focused input,
+//! and the end of a cut description in the menu.
 //!
 //! Since feature 12c the test also reads pixels (the dark theme: `filter`
 //! and gradients), since 12d also for the preview and the menu. After the

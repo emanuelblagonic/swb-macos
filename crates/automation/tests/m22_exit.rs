@@ -1,5 +1,5 @@
-//! M22 step 7.3, the exit test: each of the 9 works items of M22 (`docs/roadmap.md`, "M22
-//! plan": dedicated workers, `crypto.subtle` and streams; target 15, `https://git.kernel.org/`
+//! M22 step 7.3, the exit test: each of the 9 works items of M22 (`docs/milestone-records.md`,
+//! "M22 plan": dedicated workers, `crypto.subtle` and streams; target 15, `https://git.kernel.org/`
 //! behind its Anubis challenge) against its tests, one module per item, with the verdict of the
 //! item. A module starts with the map: the tests, the probe files and cases with the answer
 //! files, the tool runs (with the step that ran them and the numbers), the hostile cases, the

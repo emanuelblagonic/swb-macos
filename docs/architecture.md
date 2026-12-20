@@ -390,7 +390,8 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
 
 ## Threads
 
-- The engine runs on one thread.
+- The page's engine runs on one thread; the threads below are the
+  exceptions.
 - `net` runs fetches on a pool of worker threads. Results return to the engine
   through a channel. The engine processes them when it is polled. The
   workers share the cookie jar (a mutex). The requests of a script's

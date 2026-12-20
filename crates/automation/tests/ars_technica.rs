@@ -5,7 +5,7 @@
 //! as the tools fix it. The test skips when the fixture is missing.
 //!
 //! The steps are in `data/ars-technica-steps.json`, 26 groups for the
-//! features 1 to 6 of the target (roadmap, M9, "What works means"):
+//! features 1 to 6 of the target (`docs/milestone-records.md`, M9, "What works means"):
 //! 1. the consent dialog "We Care About Your Privacy": "Your Privacy
 //!    Choices" opens the preferences with the tabs Purposes, Features and
 //!    Vendors; the vendor list request is not in the fixture and fails (in

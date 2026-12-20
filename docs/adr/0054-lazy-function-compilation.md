@@ -213,7 +213,8 @@ backlog item of M20 step 1 about uncharged source text is unchanged).
   The heap that the limit counts includes the free slots inside the
   arenas, about 100 MiB after the app's render burst, so it fell less.
   The loads of the other JavaScript targets change by -26 % to +11 %
-  (details in the roadmap, "Step 3b results"); a script whose functions
+  (details in `docs/milestone-records.md`, M20 "Step 3b
+  results"); a script whose functions
   all run once is slower (every function is parsed twice).
 - Every call of a closure tests one field of its code (`lazy`); the
   compiled code replaces the stub in the closure at the first call.

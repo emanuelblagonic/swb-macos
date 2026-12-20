@@ -1,6 +1,6 @@
 # ADR 0042: Style invalidation for DOM changes
 
-- Status: accepted (2026-11-17)
+- Status: accepted (2026-11-17). Amended by M20 step 7b (section "Amendment", 2026-12-15).
 - Date: 2026-11-17
 
 ## Context

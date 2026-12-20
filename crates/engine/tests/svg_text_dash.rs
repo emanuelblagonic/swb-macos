@@ -22,8 +22,8 @@
 //!
 //! The departures, each with its reason, are in [`DEPARTURES`] (rows that
 //! differ from Chromium's: a row of the list that is equal now fails the
-//! test) and in the notes of the case list of `docs/roadmap.md` (M17 "Step 2
-//! results").
+//! test) and in the notes of the case list of `docs/milestone-records.md` (M17
+//! "Step 2 results").
 //!
 //! The pages are served from memory; the test fonts are bundled.
 

@@ -8,7 +8,7 @@
 //! page's CSS animations and transitions are ON: they are the subject.
 //!
 //! What the test checks, one test per sequence, by the items of "What works
-//! means" of M13 in `docs/roadmap.md`:
+//! means" of M13 in `docs/milestone-records.md`:
 //!
 //! 1. **The first view** (item 1). JS on ([`values_match_chromium`], group
 //!    `first view`): after the load and 1.5 s of page time the hero reveal has

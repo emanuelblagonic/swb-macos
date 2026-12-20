@@ -223,7 +223,7 @@ def test_every_suite_case_parses_and_every_budget_names_a_state() -> None:
         assert state == "*" or state in states or state.startswith("*")
 
 
-# The budgets of works items 4 and 5 (docs/roadmap.md "What works means at the
+# The budgets of works items 4 and 5 (docs/milestone-records.md "What works means at the
 # end of M14") and of docs/media-diagnosis.md section 6, each as (the case, the
 # metric, the kind, the highest limit) that `BUDGETS` must hold (M14 feature
 # 10c). A budget moved, dropped or loosened above the number fails here.

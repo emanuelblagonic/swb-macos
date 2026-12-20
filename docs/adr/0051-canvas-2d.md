@@ -12,8 +12,8 @@ no Canvas 2D: `getContext('2d')` returned `null` (M12). The game's loading
 makes 3.4 million `fillRect` calls, each after a `fillStyle` set of a hex
 string; a race frame makes about 1,200 `fillRect`, 700 `globalAlpha` sets,
 50 `drawImage` calls (four with `lighter`, `multiply`, `screen` and
-`destination-out`), 16 `fillText`, paths, clips and gradients (M18 plan,
-"Step 1 results").
+`destination-out`), 16 `fillText`, paths, clips and gradients (`docs/milestone-records.md`,
+M18 "Step 1 results").
 
 Step 1 measured Chromium 148's rules: 105 probe cases (106 with the case
 of step 2b) in `tools/probes/canvas-2d.json` with byte-exact answers in
@@ -895,7 +895,8 @@ game's script, the interpreter) and 0.11 s the redraws. The game's fixed step
 `crates/engine/tests/m18_exit.rs` (pattern: `m17_exit.rs`) has a module per works
 item with its map and guards that every named test, probe case, answer and hostile
 case exists. Step 7a ran the tools (release build, main at ceee9a34); the numbers
-are in the modules and in the roadmap ("Step 7 results"). One test was added:
+are in the modules and in `docs/milestone-records.md` (M18 "Step 7
+results"). One test was added:
 `fixture_scores.rs` `the_racing_game_without_javascript_is_chromiums_screenshot`
 (item 7: the tool's pixel score of 1.0000 had no Rust test).
 
@@ -903,7 +904,7 @@ Verdicts:
 
 | Item | Verdict |
 |---|---|
-| 1 Loading and title | Met with departures: curve edges in the canvas (at most 2 levels at grid points); the tool's pixel score of the JS-on page is 0.5145 under `--virtual-time` (the game's "until 3 ms" loops reach the 5 s limit: backlog "Virtual time"); Chromium's console on the game is not recorded. |
+| 1 Loading and title | Met with departures: curve edges in the canvas (at most 2 levels at grid points); the tool's pixel score of the JS-on page is 0.5145 under `--virtual-time` (the game's "until 3 ms" loops reach the 5 s limit: roadmap backlog, "Automation API and virtual time"); Chromium's console on the game is not recorded. |
 | 2 Menus | Met with departures: the state is exact in all cases; curve edges; `menu-track-row-switch` compares the first two track switches only. |
 | 3 The race | Met with departures: the state is exact; about 440 of 144,000 pixels a frame differ (shadows and wheels), at most 3 levels at the grid points (4 in some menu and real-key cases); two cases run only in the ignored release test (24.5 s, passed). |
 | 4 Driving | Met with departures: the state is exact in all 18 cases, with synthetic and real keys; curve edges; no fixed sequence drives a full lap. |

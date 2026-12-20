@@ -105,7 +105,7 @@ const PIXEL_DEPARTURES: &[(&str, [i64; 2], &str)] = &[
     ),
 ];
 /// The cases of `smil.json` that differ from Chromium in swb, by reason
-/// (M17 step 3b; `docs/roadmap.md`, "Step 3b results"). Reasons marked "not
+/// (M17 step 3b; `docs/milestone-records.md`, M17 "Step 3b results"). Reasons marked "not
 /// in M17" are outside the plan's works item 7.
 const SMIL_DEPARTURES: &[&str] = &[
     // Not in M17: `calcMode` `paced` and `spline`, syncbase `begin`, `min`

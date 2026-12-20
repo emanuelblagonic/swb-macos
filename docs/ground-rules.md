@@ -27,7 +27,12 @@ repository. Read them before you start work.
    compatible. See [ADR 0003](adr/0003-dependency-policy.md).
 6. **Inspiration.** It is permitted to read other code for ideas. Do not copy
    it. Respect its license. Record every source of inspiration in
-   [credits.md](credits.md).
+   [credits.md](credits.md). Exception since 2026-10-07: agents do not
+   read the source of other browsers, rendering engines, JavaScript
+   engines or their ports ([ADR 0021](adr/0021-code-derived-from-other-projects.md));
+   behaviour is measured in Chromium. The study memos of
+   [ADR 0025](adr/0025-javascript-approach.md) are the one route for
+   JavaScript engines.
 7. **Documentation.** Keep a detailed record in commit messages and in the
    repository: ADRs, plans, analysis, documentation, development log.
 8. **Maintenance.** Periodically review the codebase. Remove cruft and simplify.
@@ -106,7 +111,8 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
   script error breaks the page, and the JavaScript features of the page
   work. senko.net stays the same. Ars Technica and BBC (their scripts
   are mostly ads), a Craigslist search page and GitHub come later.
-  Frames and media playback are not in M8.
+  Frames and media playback are not in M8. Stack Overflow is dropped:
+  Cloudflare answers headless Chromium and swb with a challenge page.
 - Fixtures with JavaScript on contain the sites' scripts. They stay on
   the local machine and are never committed.
 - The W3C Software and Document License is allowed for WebIDL data
@@ -137,7 +143,7 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
 
 - The next milestone (M10) targets the front page of the repository
   github.com/senko/swb (logged out), with JavaScript on and off. The
-  owner confirmed the list of what "works" (roadmap, M10).
+  owner confirmed the list of what "works" (`docs/milestone-records.md`, M10).
 - The fixture of 2026-10-22 stays. What replay cannot test (login, the
   search dialog, the file finder, the keyboard-shortcut dialog, hover
   cards, the clipboard, the pages behind links) is not in the list, and
@@ -155,7 +161,9 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
   `https://www.openstreetmap.org/?mlat=45.813114&mlon=15.976390#map=16/45.81308/15.97721`
   (logged out), with JavaScript on and off.
 - The two vector maps of the layer panel (Shortbread, OpenMapTiles) need
-  WebGL; they are not in M12. The six raster maps are.
+  WebGL; they are not in M12. The six raster maps are. (Changed after
+  the diagnosis, 2026-11-18: five raster maps; the Transport Map is a
+  vector map, and its group fails as in Chromium without WebGL.)
 - The features that call web services (search, "Where is this?",
   directions, "Query features", the object pages) are in M12. Tests use
   answers recorded once from the live services.
@@ -208,7 +216,7 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
 ## Decisions from 2026-11-24: media playback (M14)
 
 - The owner confirmed the list of what "works" at the end of M14
-  (roadmap, M14). It includes three real media files as local
+  (`docs/milestone-records.md`, M14). It includes three real media files as local
   fixtures: the video of the Wikipedia target (VP8, played with
   JavaScript off) and Mux's `highest.mp4` and `audio.m4a` from
   videojs.org.
@@ -221,7 +229,8 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
   makes no worker: its build of hls.js transmuxes on the page thread.
   Workers go to the backlog; when swb implements them, the rule of
   2026-11-20 holds (their scripts run in their own runtime on another
-  thread). The `Worker` stand-in of M12 stays until then.
+  thread). The `Worker` stand-in of M12 stays until then. (M22 replaced
+  it with dedicated workers, ADR 0057.)
 
 ## Decisions from 2026-12-03: live audio streams (M16)
 
@@ -246,8 +255,8 @@ Details and reasons are in [ADR 0025](adr/0025-javascript-approach.md).
 
 ## Decisions from 2026-12-04: M17 to M21
 
-Measurements of the target pages are in the roadmap (M17, "Survey of
-2026-12-04").
+Measurements of the target pages are in `docs/milestone-records.md` (M17,
+"Survey of 2026-12-04").
 
 - The next targets, in this order, each in its own milestone (or more
   than one for a large target). A milestone does not mix targets.
@@ -291,7 +300,7 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
 
 ## Decisions from 2026-12-07: the racing game (M18)
 
-- The owner confirmed the works list of M18 (roadmap, "M18 plan"), with
+- The owner confirmed the works list of M18 (`docs/milestone-records.md`, "M18 plan"), with
   item 5 (the game in the GUI) without a frame-rate number: the game must
   be playable with the keyboard; slow frames are acceptable.
 - The game runs silent in M18: Web Audio is not in scope (the game tests
@@ -307,7 +316,7 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
 
 ## Decisions from 2026-12-08: the strategy game (M19)
 
-- The owner confirmed the works list of M19 (roadmap, "M19 plan").
+- The owner confirmed the works list of M19 (`docs/milestone-records.md`, "M19 plan").
 - The rule of M18 applies to speed: slow frames are acceptable, also the
   frames while the page paints its terrain in scripts (about 15 s on the
   default map), and the interpreter is not tuned for the game. The frame
@@ -326,7 +335,7 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
 
 ## Decisions from 2026-12-10: the YouTube watch page (M20)
 
-- The owner confirmed the works list of M20 (roadmap, "M20 plan") after
+- The owner confirmed the works list of M20 (`docs/milestone-records.md`, "M20 plan") after
   step 1: the Lottie animations and the chips of the related list are not
   in it (the page plays no animation and shows no chips to a visitor who
   is not signed in), and the player area keeps swb's error box until M21.
@@ -358,7 +367,7 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
   in `fetch()`.
 - `crypto.subtle` gets only what Anubis, YouTube and the other pages in
   the tests use. The rest of it is out of scope.
-- The owner confirmed the works list of M22 (roadmap, "M22 plan") and,
+- The owner confirmed the works list of M22 (`docs/milestone-records.md`, "M22 plan") and,
   after the survey of step 1, added AES-GCM to it: the script of AWS WAF
   on Ars Technica uses it, and works today only because swb has no
   `crypto.subtle`.
@@ -367,3 +376,12 @@ Measurements of the target pages are in the roadmap (M17, "Survey of
 - M23, after the owner accepted M22, is WebGL2. swb writes its own WebGL
   layer and its own shader checker: no `mozangle`, and no code from
   Chromium or ANGLE. The system's OpenGL ES driver draws.
+
+## Decisions from 2026-12-20: M22 accepted, the docs
+
+- The owner tried git.kernel.org, YouTube playback and the videojs.org
+  player live and accepted target 15; M22 is done.
+- Targets 7 (GitHub), 8 (OpenStreetMap) and 10 (1.fm) are accepted.
+- The roadmap keeps each done milestone as a short summary; the details
+  are in the devlog. The backlog is grouped by area, not by the
+  milestone that found an item.

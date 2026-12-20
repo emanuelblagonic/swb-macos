@@ -5,7 +5,7 @@
 
 ## Context
 
-M10 feature 9b (roadmap, M10 feature 9 and its diagnosis): swb has no
+M10 feature 9b (M10 plan, feature 9, and its diagnosis): swb has no
 `Range`, `StaticRange`, `AbstractRange`, `Selection`,
 `document.createRange`, `getSelection` or the document's `selectionchange`.
 On the GitHub target every click logs "Uncaught TypeError:

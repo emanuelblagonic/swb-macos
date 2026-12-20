@@ -8,7 +8,8 @@
 
 ## Context
 
-No target page depends on a stream at its load (roadmap, "M22 step 1").
+No target page depends on a stream at its load (`docs/milestone-records.md`,
+"M22 step 1: the survey").
 axios on Ars Technica and BBC tests for streams; the search dialog of
 videojs.org has a class that extends `TransformStream` and stops without
 it; YouTube's player reads its media with `fetch()` and a reader once
@@ -260,7 +261,7 @@ the head. A connection that breaks in the body then rejects `text()`, not
 
 ### 8. Features
 
-1. Roadmap step 5.1: the generator parts, `ReadableStream`, the
+1. M22 step 5.1: the generator parts, `ReadableStream`, the
    strategies, `tee`, async iteration (`implementer-hard`).
 2. Step 5.2: `WritableStream`, `TransformStream`, the pipes, the text
    streams (`implementer-hard`: the pipe has the most states).

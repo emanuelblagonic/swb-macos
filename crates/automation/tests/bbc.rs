@@ -6,7 +6,7 @@
 //! link. The test skips when the fixture is missing.
 //!
 //! The steps are in `data/bbc-steps.json`, 26 groups for the items 2 to 8 of
-//! the target (roadmap, M9, "What works means"):
+//! the target (`docs/milestone-records.md`, M9, "What works means"):
 //! 2. the cookie banner: "Yes, I agree" closes it and sets the cookies
 //!    `ckns_explicit=2` and `ckns_policy=111` (they were `0` and `000`);
 //!    "No, take me to settings" follows its link: the second load

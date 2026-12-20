@@ -10,12 +10,14 @@ Before you start work, read:
 3. [docs/roadmap.md](docs/roadmap.md) and the latest entry in
    [docs/devlog.md](docs/devlog.md): current state and next steps.
 4. [docs/targets.md](docs/targets.md): the pages that must work.
-5. The ADRs in [docs/adr/](docs/adr/) that relate to your task.
+5. [docs/testing.md](docs/testing.md): the tests and the shared tools.
+6. The ADRs in [docs/adr/](docs/adr/) that relate to your task.
 
 ## Commands
 
-- `just check`: format check, clippy (warnings are errors), all tests,
-  cargo-deny. Must pass before every commit. The tests run last and
+- `just check`: format check, clippy (warnings are errors), cargo-deny,
+  the lint and tests of the Python tools (`just tools-check`: ruff,
+  pytest), all tests. Must pass before every commit. The tests run last and
   with `--no-fail-fast`: a failing test binary stops neither the other
   test binaries nor the other steps (see "Checks" below for what to do
   with a failure).
@@ -85,8 +87,9 @@ more often than this:
   which the full checks passed (compare the patches with `cmp`) and only
   docs changed since, it does not run them again.
 - A failed test: run it alone up to 3 times. If it passes and it is in
-  the roadmap backlog item "Load-sensitive tests" (or the other backlog
-  lines for flaky tests), add a line to that item, and the run counts as
+  the item "Load-sensitive tests" of the roadmap backlog area "Flaky
+  tests" (or another item of that area), add a line to that item, and
+  the run counts as
   green: do not run the whole check again. Any other failure is a real
   failure until shown otherwise.
 - Do not `cargo clean` before a check: incremental builds are reliable.
@@ -162,14 +165,17 @@ Maintenance: at the end of each milestone, review the whole codebase for
 duplication, dead code, unclear names and outdated docs, and clean up. Use
 at most two `reviewer` sub-agents (read-only, each with a part of the
 crates), make the changes yourself or with one `implementer`, and show
-with `just snapshot` that behaviour is unchanged.
+with `just snapshot` that behaviour is unchanged. The maintenance runs
+`just check-media` as well as `just check`.
 
 ## Code conventions
 
 - Every crate has `[lints] workspace = true`. The workspace lints are in the
-  root `Cargo.toml`.
+  root `Cargo.toml`. Exception: `crates/media-ffi` has its own lint table
+  (ADR 0047 section 4).
 - No `unsafe` code (the lint forbids it). If it is ever necessary, write an
-  ADR first.
+  ADR first. Exception: `crates/media-ffi`, the FFmpeg and PipeWire
+  bindings (ADR 0047 section 4).
 - Content from the network (HTML, CSS, images, fonts, headers, URLs) must
   never cause a panic. No `unwrap()` outside tests (the lint warns).
   `expect()` only for internal invariants, with a message that states the

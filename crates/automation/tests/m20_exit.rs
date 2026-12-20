@@ -1,10 +1,10 @@
-//! M20 step 8b, the exit test: each of the 7 works items of M20 (`docs/roadmap.md`, "M20 plan":
-//! the YouTube watch page without playback, target 14, `https://www.youtube.com/watch?v=9RKrSF9d2SE`)
-//! against its tests, one module per item, with the verdict of the item. A module starts with the
-//! map: the tests, the probe cases and answer files, the tool runs (with the step that ran them and
-//! the numbers) and the hostile cases that check the item, what each compares with Chromium, the
-//! departures, and what no test checks. The pattern is `m19_exit.rs` and `m18_exit.rs`
-//! (`swb-engine`) and `m15_exit.rs` (`swb-automation`).
+//! M20 step 8b, the exit test: each of the 7 works items of M20 (`docs/milestone-records.md`, "M20
+//! plan": the YouTube watch page without playback, target 14,
+//! `https://www.youtube.com/watch?v=9RKrSF9d2SE`) against its tests, one module per item, with the
+//! verdict of the item. A module starts with the map: the tests, the probe cases and answer files,
+//! the tool runs (with the step that ran them and the numbers) and the hostile cases that check the
+//! item, what each compares with Chromium, the departures, and what no test checks. The pattern is
+//! `m19_exit.rs` and `m18_exit.rs` (`swb-engine`) and `m15_exit.rs` (`swb-automation`).
 //!
 //! The exit test lives in `swb-automation` next to `youtube_watch.rs`, whose tests need the local
 //! fixture `fixtures/js/youtube-watch` (JavaScript on; never committed: it holds YouTube's scripts)

@@ -3704,7 +3704,7 @@ hostile-page set (`just hostile-media`, 18 cases) and the bounds tests of
 `media_can_play_type.rs`, `media_off.rs`; there is no Chromium without codecs
 to measure, so the module of item 7 runs the probe case `in-error` (a failed
 load) with a file that the build cannot play. Items 1 and 8 had the gaps that
-the roadmap named: only MP4, WebM with VP8 and MP3 had been played from the
+the M14 plan named: only MP4, WebM with VP8 and MP3 had been played from the
 controls, JavaScript off had one test, and the real files had not been played
 in the engine.
 
@@ -3894,7 +3894,7 @@ are the rules after step 4, for live audio streams:
 
 ## Implementation notes (M16 step 2a)
 
-Live audio without stutter (roadmap M16, works item 2; the diagnosis is
+Live audio without stutter (`docs/milestone-records.md`, M16 works item 2; the diagnosis is
 `docs/live-audio-diagnosis.md`). The cause was in the demux thread: it read
 the burst of a station (33.5 s of audio in 0.7 s) into the audio backlog,
 which then held 107 s (4,096 packets), and reached the live edge. There each
@@ -3981,8 +3981,8 @@ ring of 1 s: 1 s of sound, 1 s of silence, every 2 s.
 
 ## Implementation notes (M16 step 2b)
 
-A live stream that waits for the network is not an error (roadmap M16, works
-items 4 and 6; the diagnosis, `docs/live-audio-diagnosis.md` sections 3, 6 fix C
+A live stream that waits for the network is not an error (`docs/milestone-records.md`, M16
+works items 4 and 6; the diagnosis, `docs/live-audio-diagnosis.md` sections 3, 6 fix C
 and 9.4 to 9.5, has Chromium's answers). Before this step a stream whose data
 stopped for 10 s while the element needed it failed with `MediaError` code 3
 and `pause` (section 11), the end of a stream by close gave `ended` with
@@ -4186,7 +4186,7 @@ and `pause` (section 11), the end of a stream by close gave `ended` with
 ## Implementation notes (M16 step 2c)
 
 The byte source hands out the bytes of a block as they arrive, and the lost
-connection of a stream is a wait (roadmap M16, works item 2; diagnosis fix B,
+connection of a stream is a wait (`docs/milestone-records.md`, M16 works item 2; diagnosis fix B,
 sections 3, 9.3 and 9.4; `crates/net/src/media/`). Section 5 has the rules; this
 is how they hold. (A later step replaced some statements below: they are
 marked. "What holds now (M16)" above lists the current rules.)
@@ -4297,7 +4297,7 @@ marked. "What holds now (M16)" above lists the current rules.)
 
 ## Implementation notes (M16 step 3a)
 
-The element on live streams (roadmap M16, works item 6; Chromium's answers:
+The element on live streams (`docs/milestone-records.md`, M16 works item 6; Chromium's answers:
 `docs/live-audio-diagnosis.md` 9.2 to 9.6). A *live stream* is a resource with
 no size, no ranges and no duration (`duration` is `Infinity`); `Element::is_live`
 (`engine/src/media/mod.rs`) is that, for a source that no `MediaSource` feeds and
@@ -4515,7 +4515,7 @@ element that is not played too).
 
 ## Implementation notes (M16 step 3b1)
 
-Three parts, all about live streams that go wrong (roadmap M16, works items 4 and 8; the
+Three parts, all about live streams that go wrong (`docs/milestone-records.md`, M16 works items 4 and 8; the
 diagnosis, `docs/live-audio-diagnosis.md` 9.4 and 9.5, has Chromium's answers). This section
 replaces two statements of the notes of step 3a: "a reset ends the stream" (a departure there) and
 "a seek that the cache cannot serve waits at the missing block" (a backlog item there).
@@ -4678,7 +4678,7 @@ The log of the page (`console.warn`) shows the state. The cases, what each shows
 
 ## Implementation notes (M16 step 3b2)
 
-The stream forms of Icecast and Shoutcast servers (roadmap M16, works item 7). The forms were measured in Chromium
+The stream forms of Icecast and Shoutcast servers (`docs/milestone-records.md`, M16 works item 7). The forms were measured in Chromium
 first (38 probe cases, three runs each, `tools/probes/live-forms.json` and `live-forms-chromium.json`; the answers
 are in `docs/live-audio-diagnosis.md` 9.12), then run on swb (`swbtools live-cases`, now 61 cases in two files).
 
@@ -4775,7 +4775,7 @@ are in `docs/live-audio-diagnosis.md` 9.12), then run on swb (`swbtools live-cas
 
 ## Implementation notes (M16 step 4b)
 
-The exit test of M16 and the verdict per works item (roadmap M16). The long runs are step 4a's and 4a2's (30 minutes
+The exit test of M16 and the verdict per works item (`docs/milestone-records.md`, M16). The long runs are step 4a's and 4a2's (30 minutes
 of the station replay, memory of the tool's page); this step wrote the test, measured the other targets and ran the
 hostile sets.
 

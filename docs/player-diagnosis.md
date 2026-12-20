@@ -7,7 +7,7 @@ moved dedicated workers out of M15 after this report (2026-11-30, ground
 rules), because the page makes no worker. The step numbers in this report
 are those of the first plan (3 workers, 4a to 4c Media Source Extensions,
 5 text tracks, 6 fullscreen, 7 the rest of the player, 8 the exit test);
-since that decision each is one lower (roadmap, M15). Chromium 148.0.7778.96 (Playwright 1.60, the
+since that decision each is one lower (M15 plan). Chromium 148.0.7778.96 (Playwright 1.60, the
 `chromium-headless-shell` build, `--mute-audio`). Every Chromium number comes
 from a replay of the fixture `fixtures/js/videojs-player` (local, never
 committed; section 1) with the player log `tools/player/player-log.js`

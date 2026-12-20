@@ -1,11 +1,11 @@
 # ADR 0037: Popover, dialog and the top layer
 
-- Status: accepted
+- Status: accepted. Amended by M21 step 1 (2026-12-16: the root as the fullscreen element, in "Update: fullscreen").
 - Date: 2026-11-13
 
 ## Context
 
-M10 feature 6 (roadmap, M10 step 3): the `popover` attribute and its states,
+M10 feature 6 (M10 plan, step 3): the `popover` attribute and its states,
 `showPopover`, `hidePopover`, `togglePopover`, `popovertarget` and
 `popovertargetaction` (also with JavaScript off), `beforetoggle` and
 `toggle`, light dismiss, `:popover-open`, `<dialog>` (`show`, `showModal`,

@@ -564,9 +564,10 @@ def media_stalled_open() -> Page:
     return Page(doc(body + script + _report(f"{_STATES}.concat(stalled)", "stalled open", 4500)))
 
 
-# --- M16 step 3b1: hostile live audio streams (roadmap M16, works item 8; ADR 0047 notes of step
-# 3b1). A station that misbehaves in one way (`hostile_live.py`); the bytes are the committed test
-# streams `live-mp3.mp3` (96 kbit/s) and `live-aac.aac` (64 kbit/s). The runner measures the peak
+# --- M16 step 3b1: hostile live audio streams (`docs/milestone-records.md`, M16 works item 8;
+# ADR 0047 notes of step 3b1). A station that misbehaves in one way (`hostile_live.py`); the bytes
+# are the committed test streams `live-mp3.mp3` (96 kbit/s) and `live-aac.aac` (64 kbit/s). The
+# runner measures the peak
 # resident memory of each run (`rss_limit_mib`): the page and the pipeline of one audio element
 # take about 100 MiB, so a bound below that plus the 64 MiB of a byte source's cache shows that
 # the source did not read ahead. The cases run in real time (a request in flight holds virtual

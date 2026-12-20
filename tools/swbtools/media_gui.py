@@ -1092,8 +1092,8 @@ HERO_LIMITS: list[HeroLimit] = [
 
 @dataclass(frozen=True)
 class WorksLimit:
-    """A limit of the works items of M15 (docs/roadmap.md) for a hero metric, and whether swb
-    misses it. `miss` is why the budget is above the limit (a known miss, a regression guard
+    """A limit of the works items of M15 (docs/milestone-records.md) for a hero metric, and whether
+    swb misses it. `miss` is why the budget is above the limit (a known miss, a regression guard
     until step 7c); None: the budget is within the limit."""
 
     case: str

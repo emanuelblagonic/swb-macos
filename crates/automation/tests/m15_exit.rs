@@ -1,6 +1,6 @@
 //! M15 step 7b2, the exit test (ADR 0048 "Implementation notes (M15 step 7b2)"): each of the 12
-//! works items of M15 (`docs/roadmap.md`, "M15") against its tests, one module per item. A
-//! module starts with the map: the tests, probe files, budgets and hostile cases that check the
+//! works items of M15 (`docs/milestone-records.md`, "M15") against its tests, one module per item.
+//! A module starts with the map: the tests, probe files, budgets and hostile cases that check the
 //! item, what each compares with Chromium, and what no test checks. The tests of a module fill
 //! what the map found missing. The pattern is `crates/engine/tests/media_exit.rs` (M14).
 //!
@@ -558,8 +558,8 @@ mod item8_renditions {
     //! configuration, no frame lost), `media_source.rs` `mse_playback_matches_chromium`
     //! (`resize-on-new-init`, `resize-with-change-type`), and the GUI case `hero:quality`
     //! (no `waiting` at the three choices; the recording of `hero:sync` has no audio gap at
-    //! the three switches). Misses (works item 8 and the roadmap's "Backlog from M15", step
-    //! 7c1): 25 to 35 frames drop in 28 s while the menu opens and closes (the main thread is
+    //! the three switches). Misses (works item 8 and the roadmap backlog, "Media and memory",
+    //! step 7c1): 25 to 35 frames drop in 28 s while the menu opens and closes (the main thread is
     //! 98 % busy; `quality.dropped` budget 40, works limit 0; listed in `HERO_WORKS`).
 }
 
@@ -678,7 +678,7 @@ mod item11_probe_files {
             skipped: &[Skipped {
                 case: "media-source-in-a-dedicated-worker",
                 reason: "swb has no dedicated workers",
-                covered: "roadmap, Backlog from M15: \"Dedicated workers\" (MediaSourceHandle comes with them)",
+                covered: "roadmap backlog, \"Workers and messaging\": Media Source Extensions in workers (MediaSourceHandle)",
             }],
         },
         Probe {
@@ -714,7 +714,7 @@ mod item11_probe_files {
             skipped: &[Skipped {
                 case: "eviction-after-current-time",
                 reason: "nine buffers of 150 MiB in one page share swb's page budget of 512 MiB",
-                covered: "swb-media mse tests `eviction_takes_gops_before_the_playhead` (the rule with the same numbers); roadmap, Backlog from M15: \"a removed, unreachable media element keeps its MediaSource\"",
+                covered: "swb-media mse tests `eviction_takes_gops_before_the_playhead` (the rule with the same numbers); roadmap backlog, \"Memory, node and budget limits\": \"a removed, unreachable media element keeps its MediaSource\"",
             }],
         },
         Probe {

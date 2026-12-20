@@ -11,7 +11,7 @@
  },
  {
   "sequence": "events",
-  "cause": "Media (M14, M15; roadmap M13 'Not in M13'): swb loads no stream, so the video element keeps its default size (1180 x 150, Chromium 1180 x 663.75 from the stream's size), the time (`-0:35`) and the time slider with its buffer bar are laid out differently, the picture-in-picture button is missing (swb reports the API unavailable and Video.js hides the button; the settings button moves right; its `color` transitions at the theme change are missing with it; the fullscreen button is there since M15 step 5 and its entries are equal), the slider's preview (opacity, scale and filter transitions of its popups, the storyboard thumbnail with its Floating UI transform) needs the media's duration, and the pixels next to the slider and the settings button differ with them",
+  "cause": "Media (M14, M15; `docs/milestone-records.md`, M13 'Not in M13'): swb loads no stream, so the video element keeps its default size (1180 x 150, Chromium 1180 x 663.75 from the stream's size), the time (`-0:35`) and the time slider with its buffer bar are laid out differently, the picture-in-picture button is missing (swb reports the API unavailable and Video.js hides the button; the settings button moves right; its `color` transitions at the theme change are missing with it; the fullscreen button is there since M15 step 5 and its entries are equal), the slider's preview (opacity, scale and filter transitions of its popups, the storyboard thumbnail with its Floating UI transform) needs the media's duration, and the pixels next to the slider and the settings button differ with them",
   "groups": [
    "appearance menu",
    "hover player controls",
@@ -110,7 +110,7 @@
  },
  {
   "sequence": "values",
-  "cause": "Media (M14, M15; roadmap M13 'Not in M13'): swb loads no stream, so the video element keeps its default size (1180 x 150, Chromium 1180 x 663.75 from the stream's size), the time (`-0:35`) and the time slider with its buffer bar are laid out differently, the picture-in-picture button is missing (swb reports the API unavailable and Video.js hides the button; the settings button moves right; its `color` transitions at the theme change are missing with it; the fullscreen button is there since M15 step 5 and its entries are equal), the slider's preview (opacity, scale and filter transitions of its popups, the storyboard thumbnail with its Floating UI transform) needs the media's duration, and the pixels next to the slider and the settings button differ with them",
+  "cause": "Media (M14, M15; `docs/milestone-records.md`, M13 'Not in M13'): swb loads no stream, so the video element keeps its default size (1180 x 150, Chromium 1180 x 663.75 from the stream's size), the time (`-0:35`) and the time slider with its buffer bar are laid out differently, the picture-in-picture button is missing (swb reports the API unavailable and Video.js hides the button; the settings button moves right; its `color` transitions at the theme change are missing with it; the fullscreen button is there since M15 step 5 and its entries are equal), the slider's preview (opacity, scale and filter transitions of its popups, the storyboard thumbnail with its Floating UI transform) needs the media's duration, and the pixels next to the slider and the settings button differ with them",
   "groups": [
    "appearance close middle",
    "appearance close near end",

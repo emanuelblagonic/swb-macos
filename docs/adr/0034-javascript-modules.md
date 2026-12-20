@@ -320,7 +320,7 @@ The roots of module data:
 
 When a document goes, the host drops its map. Its records then die with
 the last script object that reaches them. This does not change the
-realm-collection backlog item (roadmap, "Backlog from M9"): a record has
+realm-collection backlog item (roadmap backlog, "Heap, memory and GC"): a record has
 the index of its realm, and realm collection must count records as
 objects of the realm, so a namespace object that another same-origin
 document keeps also keeps the realm. Stress-mode tests (ADR 0026 section

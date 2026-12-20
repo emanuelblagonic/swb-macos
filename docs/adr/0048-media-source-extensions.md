@@ -2548,7 +2548,8 @@ dialog's button, the serialization of a processing instruction in 2 rows). Misse
 28 s while the quality menu opens and closes; no stall, no wrong size, no audio gap), 9 (`media - video` 74 to 82
 ms over the stream and after seeks, 106 to 118 ms after quality choices, against 41.7 ms), 10 (the 2160p peak,
 +634 to +646 MiB above the page against 600, and the same dropped frames; every other budget and the hostile set
-pass). The misses have their causes and backlog lines in "Backlog from M15", step 7c1.
+pass). The misses have their causes and backlog lines in the roadmap backlog, "Media and memory" (M15 step
+7c1).
 
 **Scores.** JavaScript off (`just compare`, default release build): no score below `fixtures/scores.json`
 (ars-technica pixels 0.9992, craigslist-posting 0.9995, senko-net 0.9990, wikipedia-web-browser 0.9978/0.9949; the

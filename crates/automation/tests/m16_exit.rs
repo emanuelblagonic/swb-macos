@@ -1,5 +1,5 @@
 //! M16 step 4b, the exit test (ADR 0047 "Implementation notes (M16 step 4b)"): each of the 9
-//! works items of M16 (`docs/roadmap.md`, "M16: Live audio streams") against its tests, one module
+//! works items of M16 (`docs/milestone-records.md`, "M16") against its tests, one module
 //! per item. A module starts with the map: the tests, the probe cases and answer files, the tool
 //! runs (with the step that ran them and the numbers) and the hostile cases that check the item,
 //! what each compares with Chromium, and what no test checks. The pattern is
@@ -417,7 +417,7 @@ mod item6_element {
     //! What no test checks: `playbackRate` other than 1 (backlog of M14), the page's own use
     //! of `volume` (a slider; the first view test of item 1 does not move it), and the races
     //! that the probe cases only sample (the flaky `a_missing_preload_reads_ahead_as_metadata_does`
-    //! is a roadmap backlog line).
+    //! is a roadmap backlog line, "Flaky tests").
 
     use super::Named;
 

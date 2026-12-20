@@ -19,7 +19,7 @@ const [input, outDir] = process.argv.slice(2);
 const probe = JSON.parse(fs.readFileSync(input, 'utf8'));
 
 // Snippets with these parts need Proxy or WeakMap (feature 9) or BigInt
-// (10), or show a known difference (see docs/roadmap.md, M7 6b).
+// (10), or show a known difference (see the devlog, M7 feature 6b).
 const EXCLUDED = ['Proxy', 'WeakMap', '1n', 's.add(x + 10); return true', 's.add(x + 100); return false'];
 
 const lines = [];

@@ -1,9 +1,9 @@
-//! M21 step 2, the exit test: the 4 works items of M21 (`docs/roadmap.md`, "M21 plan": the
-//! fullscreen fix of the YouTube watch page, target 14, `https://www.youtube.com/watch?v=9RKrSF9d2SE`)
-//! against their tests, with the verdict of each item. M21 is only the fix of fullscreen during
-//! playback (owner decision, 2026-12-16): playback itself worked in the owner's try after M20 and
-//! has no fixture and no test (a faithful recording of YouTube's video traffic is hard to make).
-//! The pattern is `m20_exit.rs`.
+//! M21 step 2, the exit test: the 4 works items of M21 (`docs/milestone-records.md`, "M21 plan":
+//! the fullscreen fix of the YouTube watch page, target 14,
+//! `https://www.youtube.com/watch?v=9RKrSF9d2SE`) against their tests, with the verdict of each
+//! item. M21 is only the fix of fullscreen during playback (owner decision, 2026-12-16): playback
+//! itself worked in the owner's try after M20 and has no fixture and no test (a faithful recording
+//! of YouTube's video traffic is hard to make). The pattern is `m20_exit.rs`.
 //!
 //! This file reads the repository's files only: it needs no Chromium, no network and no local
 //! fixture. The fixture test of item 2 (`youtube_watch.rs`) skips without the local fixture

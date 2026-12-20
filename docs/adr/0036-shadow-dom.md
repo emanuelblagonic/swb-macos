@@ -744,7 +744,7 @@ targets have none.
 
 ### The plan of sub-features
 
-Four sessions, each with a review and a commit. The roadmap's split (5a DOM
+Four sessions, each with a review and a commit. The M10 plan's split (5a DOM
 and flat tree, 5b styles, 5c events and focus) is changed: the DOM part
 alone (node kind, attach, slots, shadow-including walks in four crates,
 custom elements, bindings) fills one session, and the flat tree in style,

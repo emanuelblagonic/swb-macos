@@ -719,6 +719,13 @@ style sheets and texts of videojs.org. Its main style sheet contains Tailwind
 CSS (MIT, notice in its first line). The thumbnail of the player is replaced
 with a placeholder image; the fixture has no video.
 
+The YouTube watch page (`fixtures/pages/youtube-watch`, JavaScript off) keeps
+the markup, style sheets and texts of www.youtube.com and of the Google
+sign-in pages that the page loads. The font Roboto is kept (a free font);
+Google Sans is replaced by DejaVu Sans and the raster images by
+placeholders. The YouTube and Google names and logos are marks of Google.
+The fixture has no video.
+
 The racing game "Super On-and-Off Road" (`fixtures/pages/super-on-and-off-road`,
 JavaScript off, and `fixtures/js/super-on-and-off-road`, JavaScript on, with
 its 17 scripts and the answers of its server) is the work of its author,

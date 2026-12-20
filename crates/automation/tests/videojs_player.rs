@@ -17,7 +17,7 @@
 //! `tools/player/swb_run.py`): swb's steps take no real time, so the quality menu's clicks
 //! wait to come at the playheads of Chromium's first run (7.1, 15.6 and 24.0 s).
 //!
-//! What the tests check, by the works items of M15 in `docs/roadmap.md`:
+//! What the tests check, by the works items of M15 in `docs/milestone-records.md`:
 //!
 //! - [`the_hero_loads_to_canplay_at_960_by_540`]: after the load and 2 s of page time the
 //!   source holds the first segments (`readyState` 4, 960 x 540, `[0, 3.962]` buffered), with

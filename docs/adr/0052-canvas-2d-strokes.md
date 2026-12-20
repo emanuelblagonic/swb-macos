@@ -311,7 +311,7 @@ Verdicts (the runs are step 6a's, a release build of main at 76d899a5):
    `ch` boxes and the shadows within the bounds of their probe tests. The
    departures: no dither in CSS gradients (3 levels), glyph edges, the blur
    of a 10 px shadow (5 levels), the properties and forms that the game does
-   not use (listed in the roadmap backlog of step 3).
+   not use (listed in the roadmap backlog, "Canvas 2D").
 2. Boot and title: met, with departures. No script error in the cases; the
    game's state is exact in every snapshot; the canvases within the
    `DEPARTURES` rules (the hash differs because of the anti-aliased edges of

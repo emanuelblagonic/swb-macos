@@ -1,6 +1,6 @@
 # ADR 0044: CSS animations and transitions
 
-- Status: accepted
+- Status: accepted. Amended by M20 step 7c (section 22).
 - Date: 2026-11-20
 
 ## Context

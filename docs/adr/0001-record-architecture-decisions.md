@@ -15,7 +15,10 @@ Record each significant decision as an ADR in `docs/adr/`.
 
 - File name: `NNNN-short-title.md`, numbered in sequence.
 - Sections: Status, Date, Context, Decision, Consequences.
-- Status is one of: proposed, accepted, superseded by ADR NNNN.
+- Status is one of: proposed, accepted, superseded by ADR NNNN. An
+  accepted ADR that a later ADR or step changes in part says "amended by"
+  in its status line, and the change is a dated "Amendment" section.
+- [README.md](README.md) lists all ADRs with their status.
 - Do not rewrite an accepted ADR when a decision changes. Write a new ADR and
   mark the old one as superseded.
 
