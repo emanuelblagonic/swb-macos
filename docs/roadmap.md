@@ -609,26 +609,128 @@ Accepted 2026-12-20.
 Details: devlog, 2026-12-16 to 2026-12-20. Works list: [milestone
 records](milestone-records.md#m22).
 
-## M23: WebGL2 — next
+## M23: WebGL2 (the voxel game) — planned
 
-Owner decision (2026-12-16, ground rules): swb's own WebGL layer and its
-own shader checker, no `mozangle`, no code from Chromium or ANGLE. M22 is
-accepted (2026-12-20); the plan and the works list come next. Its
-starting points:
+Owner decisions (ground rules, 2026-12-16 and 2026-12-20): swb's own
+WebGL layer and its own shader checker, no `mozangle`, no code from
+Chromium or ANGLE; the system's OpenGL ES driver draws. No code for a
+specific GPU or vendor: only the standard EGL and OpenGL ES interfaces,
+the same code on every driver; the NVIDIA GPU and llvmpipe are the test
+machines. The page's fixtures are committed (owner). The target page
+is https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html
+("Sunvale", a voxel game; target 16). Web Audio is not in M23: the page
+catches the missing `AudioContext` and runs silent.
 
-- The system's OpenGL ES 3 driver draws into an image off screen, and
-  the canvas paints that image as Canvas 2D does. Mesa's software
-  renderer (llvmpipe) draws without a GPU and in tests.
-- First an experiment on a separate branch, with pages that we choose
-  (no checker needed): a triangle, a three.js scene and an endless
-  shader, with the NVIDIA driver and with llvmpipe. It measures the
-  speed, and what a hang or a crash of the driver does to swb. The owner
-  then decides about the milestone.
-- Proposed: WebGL is a Cargo feature, and it stays off by default until
-  the checker passes the shader tests of the Khronos conformance suite
-  and a set of hostile shaders.
-- The driver calls need `unsafe` code: an ADR first, as for FFmpeg (ADR
-  0047).
+What is known before step 1 (static reading of the page, 2026-12-20;
+swb ran it once and shows its message "This world needs WebGL 2"):
+
+- One HTML file of 67 KB: the script is inline, a WOFF2 font is in a
+  `data:` URL, and there is no other resource.
+- WebGL2: `getContext('webgl2', {alpha: false, antialias: false})`; two
+  GLSL ES 3.00 programs (a main pass and a shadow depth pass) with
+  `layout(location)`, `in`/`out`, `discard`, `sampler2DArray`,
+  `sampler2DShadow`, `int` and `bool` uniforms; a texture array
+  (`texStorage3D`, `texSubImage3D` from 16 x 16 Canvas 2D canvases,
+  mipmaps); a 2048 x 2048 depth texture with compare mode in a framebuffer
+  with `drawBuffers([NONE])`; buffers, indexed draws with 32-bit indices,
+  lines, blending, depth test, culling. No extensions, vertex array
+  objects, instancing, uniform buffers, transform feedback or
+  `readPixels`.
+- The world: 112 x 112 x 48 cells from a seeded generator (the same world
+  at each load); the script builds the meshes in chunks; edits go to
+  `localStorage`.
+- Other APIs: pointer lock (`requestPointerLock`, `exitPointerLock`,
+  `pointerLockElement`, `pointerlockchange`) is missing in swb; the page
+  catches the error, but mouse look then stops at the window's edge.
+  `visibilitychange` never fires in swb (backlog). Canvas 2D (a HUD
+  canvas and the tile canvases), keyboard, mouse and wheel input,
+  `localStorage`, `matchMedia('(pointer:coarse)')` and the page's CSS
+  (`backdrop-filter`, `drop-shadow()`, grid, `image-rendering:
+  pixelated`) work in swb.
+- The development machine: NVIDIA RTX 3060, driver 620.70.06 (EGL and
+  OpenGL ES through glvnd); Mesa 25.0.7 with llvmpipe (no GPU).
+- Risk: swb's interpreter is about 40 times slower than V8 with its JIT
+  and 2 times slower than V8 without it (the strategy game's terrain
+  blocks, survey of 2026-12-04); the world generation and the meshing run
+  in JavaScript. Step 1 measures them.
+
+### M23 plan
+
+Works list (confirmed by the owner, 2026-12-20):
+
+1. The voxel page in the GUI with JavaScript on, on the NVIDIA GPU: the
+   world renders as in Chromium (textured terrain, water, trees, sky with
+   sun and stars, shadows, fog, day and night) under the page's HUD.
+   Frames at fixed camera positions match Chromium's within a tolerance
+   that step 1 sets (GPUs round differently).
+2. The game plays as in Chromium: a click starts it; pointer lock
+   captures and hides the mouse, mouse look has no edge, and Esc frees
+   the mouse and shows the pause menu; move (W, A, S, D, Space), mine,
+   place, the hotbar (wheel, digits), inventory, controls, pause; a
+   reload keeps the saved world. Step 1 sets the budgets for the start
+   time and the frame rate at 1280 x 720 on the NVIDIA GPU (goal: at
+   least 30 frames per second after the start).
+3. Without a GPU (Mesa's llvmpipe) the page renders the same world,
+   slower. The automated tests run there, headless, and compare frames
+   with Chromium's.
+4. Every shader goes through swb's own GLSL ES 3.00 checker before the
+   driver sees it. The checker accepts the page's shaders, rejects
+   invalid shaders with a compile status and log as Chromium's, and has
+   a score on the shader tests of the Khronos WebGL conformance suite
+   (a subset that step 1 chooses; the score must not drop, as test262).
+5. Robustness: hostile pages (huge buffers and textures, many contexts,
+   very large draws, endless shaders) do not crash or hang swb. Memory
+   and draw time have limits. A lost or hung context gives the page
+   `webglcontextlost`; the browser keeps running.
+6. WebGL is a Cargo feature, as `media` is. Default builds have no
+   WebGL and behave as today. The owner decides at the end of M23
+   whether the feature is on by default.
+7. The other targets keep their scores with JavaScript on and off, in
+   builds with and without WebGL. OpenStreetMap (target 8) draws its
+   MapLibre thumbnails and vector maps with WebGL; they are measured,
+   not required (the Transport Map shows no tiles in Chromium either).
+8. The hostile set and the checks pass (`just check`, `just
+   check-media`, and the checks of the WebGL build).
+9. The owner's try in the GUI.
+
+Not in M23: Web Audio (owner, 2026-12-20); WebGL 1 contexts
+(`getContext('webgl')`, GLSL ES 1.00); extensions; `OffscreenCanvas` and
+WebGL in workers; WebGPU and WebXR.
+
+Steps:
+
+1. Survey (no change to swb): Chromium's frame time and script time per
+   frame, and the time of the world generation, with its JIT and without
+   (`--jitless`); frames at fixed camera positions with GPU and with
+   SwiftShader; the WebGL calls per frame (a counting wrapper); swb's
+   script time with a stub `WebGL2RenderingContext` that does nothing;
+   the Khronos conformance suite (license, GLSL ES 3.00 shader tests, the
+   subset); the fixtures with JavaScript on and off (committed, as for
+   targets 11 and 13: the owner agreed, 2026-12-20).
+2. Experiment on a separate branch (no checker): a crate for the EGL
+   and OpenGL ES calls (`unsafe`, as `media-ffi`); an off-screen context
+   through the EGL device platform (no window), the same code on the
+   NVIDIA GPU and on llvmpipe; the
+   page's calls only; the frame read back into the canvas image. It
+   measures the page's frame time and the cost of the read back, and
+   what a hostile page's endless shader (a loop that never ends) does to
+   the driver and to swb: on llvmpipe first, on the NVIDIA GPU only with
+   the owner's agreement, because a hung GPU can freeze the desktop.
+   The owner then decides on the design: the driver in a thread of the
+   browser, or in a separate process that can crash alone.
+3. ADRs: the WebGL architecture (process or thread, the `unsafe` crate,
+   limits, context loss) and the shader checker (GLSL ES 3.00 front end,
+   validation, the output to the driver).
+4. The shader checker (`implementer-hard`): preprocessor, parser, types,
+   the WebGL rules, the output; the conformance subset.
+5. The WebGL2 context (`implementer-hard`): the calls of the page with
+   the validation of the WebGL 2 specification; the other members of
+   `WebGL2RenderingContext` exist (step 1 decides which of them work and
+   which report an error and log a warning); resources, limits and
+   context loss.
+6. Pointer lock in the GUI and in the engine.
+7. The page: comparison with Chromium, budgets, GUI; the other targets.
+8. Exit test, hostile cases, the owner's try; then the maintenance.
 
 ## Backlog
 

@@ -385,3 +385,15 @@ Measurements of the target pages are in `docs/milestone-records.md` (M17,
 - The roadmap keeps each done milestone as a short summary; the details
   are in the devlog. The backlog is grouped by area, not by the
   milestone that found an item.
+- The target of M23 (WebGL2) is the owner's voxel game,
+  https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html
+  (target 16). Web Audio is not in M23: the page runs silent. The
+  page's fixtures are committed (the owner's page). The owner confirmed
+  the works list of M23 (roadmap, "M23 plan").
+- swb has no code for a specific GPU or GPU vendor: no drivers and no
+  shaders of its own for NVIDIA, AMD, Intel or others. swb calls the
+  system's driver only through the standard interfaces (EGL and OpenGL
+  ES), so the same code runs on any GPU and on Mesa's software renderer
+  (llvmpipe). The page's own shaders go through swb's shader checker
+  to the driver. The development machine's NVIDIA GPU and llvmpipe are
+  only where swb is tested.

@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-20: the M23 plan (WebGL2, the voxel game)
+
+- The owner chose the target of M23: the voxel game "Sunvale"
+  (https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html,
+  target 16), one HTML file in WebGL2. Web Audio is out of scope; the
+  page catches the missing `AudioContext` and runs silent.
+- A static reading of the page: two GLSL ES 3.00 programs, a texture
+  array, a depth texture for shadows, 32-bit indexed draws; no
+  extensions. It also needs pointer lock, which swb lacks. swb shows the
+  page's message "This world needs WebGL 2".
+- The owner confirmed the works list (roadmap, "M23 plan"): the world
+  renders and plays as in Chromium on the GPU, renders on llvmpipe
+  without a GPU, every shader passes swb's own checker, hostile pages do
+  not crash or hang swb, WebGL is a Cargo feature.
+- Owner decisions: swb has no code for a specific GPU or vendor, only
+  the standard EGL and OpenGL ES interfaces; the page's fixtures are
+  committed; an endless shader runs on the NVIDIA GPU only with the
+  owner's agreement.
+- Risk: swb's JavaScript is about 40 times slower than V8 with its JIT,
+  and the page builds its world and meshes in JavaScript.
+- Next: step 1, the survey.
+
 ## 2026-12-20: the docs lint before M23
 
 - The owner asked for a lint of the docs and a shorter roadmap. Seven
