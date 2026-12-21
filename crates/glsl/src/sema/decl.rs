@@ -385,7 +385,6 @@ impl Sema<'_> {
                 loc: var.loc,
             },
             value,
-            last_fn: 0,
             referenced: false,
             offset: var.offset,
         });
@@ -464,9 +463,12 @@ impl Sema<'_> {
             return Ok(());
         };
         let (slots, limit, message) = if self.stage == Stage::Vertex {
-            let slots = ty.as_num().map_or(1, |(_, cols, _)| u32::from(cols));
+            // A matrix whose columns pass the limit compiles and fails at
+            // link (Chromium, probe `link-rules`); its first column must
+            // be in range.
+            let _ = ty;
             (
-                slots,
+                1,
                 self.limits.max_vertex_attribs,
                 "Attribute location out of range",
             )
@@ -721,7 +723,7 @@ impl Sema<'_> {
         names: &Names,
         p: &crate::tree::Param,
         offset: usize,
-    ) -> Result<(), Diagnostic> {
+    ) -> Result<Option<u32>, Diagnostic> {
         let base = Self::spec_base(&p.spec);
         let token = p.name.map_or("", |n| names.text(n));
         let fail = |m: &str| Err(error(p.loc, offset, token, m));
@@ -753,7 +755,7 @@ impl Sema<'_> {
                 input: true,
                 output: false,
             });
-            return Ok(());
+            return Ok(None);
         }
         if p.is_const && output {
             return fail("const qualifier cannot be used with out or inout");
@@ -770,7 +772,10 @@ impl Sema<'_> {
             output,
         };
         self.pending_params.push(sig);
-        if let Some(n) = p.name {
+        let Some(n) = p.name else {
+            return Ok(None);
+        };
+        {
             self.check_redefinition(
                 names,
                 Declared {
@@ -798,13 +803,12 @@ impl Sema<'_> {
                     loc: p.loc,
                 },
                 value: None,
-                last_fn: 0,
                 referenced: false,
                 offset,
             });
             self.declare(n, Symbol::Variable(v));
+            Ok(Some(v))
         }
-        Ok(())
     }
 
     /// A function signature, after its parameters (GLSL §6.1): the return
@@ -817,7 +821,7 @@ impl Sema<'_> {
         ret: &FullType,
         d: Declared,
         definition: bool,
-    ) -> Result<(), Diagnostic> {
+    ) -> Result<u32, Diagnostic> {
         let mut params = std::mem::take(&mut self.pending_params);
         if params.len() == 1 && params[0].ty.is_void() {
             params.clear();
@@ -892,7 +896,9 @@ impl Sema<'_> {
                 public: FunctionInfo {
                     name: name.to_owned(),
                     ret: ret_ty,
+                    ret_precision,
                     params: params.iter().map(|p| p.ty).collect(),
+                    param_precisions: params.iter().map(|p| p.precision).collect(),
                     defined: false,
                     used: false,
                 },
@@ -913,7 +919,7 @@ impl Sema<'_> {
             self.fns[f as usize].definition = Some(self.definitions);
             self.current = Some(f);
         }
-        Ok(())
+        Ok(f)
     }
 }
 

@@ -298,7 +298,9 @@ fn storage_qualifiers() {
         line("layout(location = 16) in vec4 p;\nvoid main() {}"),
         "2: 'location' : Attribute location out of range"
     );
-    assert!(line("layout(location = 15) in mat2 p;\nvoid main() {}").contains("out of range"));
+    // A matrix whose columns pass the last location compiles; the link
+    // fails it (Chromium, probe `link-rules`).
+    accepts(&vs("layout(location = 15) in mat2 p;\nvoid main() {}"));
     assert!(
         line("layout(foo = 1) in vec4 p;\nvoid main() {}").contains("invalid layout qualifier")
     );
@@ -809,76 +811,24 @@ fn builtin_calls() {
 
 // ----- Counting (GLSL §11) -----
 
+/// The counting is part of the link (Chromium compiles these shaders and
+/// fails the link, measured); `link/tests.rs` has the limits.
 #[test]
-fn counting() {
-    // 31 vec4 outputs fit MAX_VARYING_VECTORS (31, the lower of the two
-    // renderers); 32 do not, when used.
-    let outs = |n: usize, used: bool| {
-        let decls: String = joined(0..n, |i| format!("out vec4 v{i};\n"));
-        let uses: String = if used {
-            joined(0..n, |i| format!("v{i} = vec4(0.0);"))
-        } else {
-            String::new()
-        };
-        vs(&format!("{decls}void main() {{ {uses} }}"))
-    };
-    accepts(&outs(31, true));
-    accepts(&outs(40, false));
-    let e = rejects(&outs(32, true));
-    assert!(
-        e.contains("vertex shader outputs do not fit in 31 vectors"),
-        "{e}"
-    );
-    // Uses in a branch that a constant condition excludes do not count.
-    let decls: String = joined(0..32, |i| format!("out vec4 v{i};\n"));
-    let uses: String = joined(0..32, |i| format!("v{i} = vec4(0.0);"));
-    accepts(&vs(&format!(
-        "{decls}void main() {{ if (false) {{ {uses} }} }}"
-    )));
-    // Functions that main does not call do not count.
-    accepts(&vs(&format!(
-        "{decls}void unused() {{ {uses} }}\nvoid main() {{}}"
-    )));
-    // Fragment inputs, with the built-in inputs of §11.
-    let ins: String = joined(0..30, |i| format!("in vec4 v{i};\n"));
-    let reads: String = joined(0..30, |i| format!("o += v{i};"));
-    accepts(&fs(&format!(
-        "{ins}void main() {{ {reads} o += gl_FragCoord; }}"
-    )));
-    let e = rejects(&fs(&format!(
-        "{ins}void main() {{ {reads} o += gl_FragCoord + vec4(gl_PointCoord, 0.0, 0.0); }}"
-    )));
-    assert!(e.contains("fragment shader inputs do not fit"), "{e}");
-    // Uniforms: 1024 vectors.
+fn counting_is_not_a_compile_error() {
+    let outs: String = joined(0..40, |i| format!("out vec4 v{i};\n"));
+    let writes: String = joined(0..40, |i| format!("v{i} = vec4(0.0);"));
+    accepts(&vs(&format!("{outs}void main() {{ {writes} }}")));
     accepts(&vs(
-        "uniform vec4 u[1024];\nvoid main() { gl_Position = u[0]; }",
-    ));
-    let e = rejects(&vs(
         "uniform vec4 u[1025];\nvoid main() { gl_Position = u[0]; }",
     ));
-    assert!(
-        e.starts_with("2:") && e.contains("uniforms do not fit"),
-        "{e}"
-    );
-    accepts(&vs("uniform vec4 u[1025];\nvoid main() {}"));
-    // Vertex inputs: 16 locations, matrices take one per column.
-    let attrs = |n: usize| {
-        let decls: String = joined(0..n, |i| format!("in vec4 a{i};\n"));
-        let sum: String = joined(0..n, |i| format!(" + a{i}"));
-        vs(&format!(
-            "{decls}void main() {{ gl_Position = vec4(0.0){sum}; }}"
-        ))
-    };
-    accepts(&attrs(16));
-    assert!(rejects(&attrs(17)).contains("MAX_VERTEX_ATTRIBS"));
-    // Samplers: 32 texture image units per stage.
-    let samplers = |n: usize| {
-        fs(&format!(
-            "uniform sampler2D s[{n}];\nvoid main() {{ o = texture(s[0], vec2(0.0)); }}"
-        ))
-    };
-    accepts(&samplers(32));
-    assert!(rejects(&samplers(33)).contains("texture image units"));
+    let attrs: String = joined(0..17, |i| format!("in vec4 a{i};\n"));
+    let sum: String = joined(0..17, |i| format!(" + a{i}"));
+    accepts(&vs(&format!(
+        "{attrs}void main() {{ gl_Position = vec4(0.0){sum}; }}"
+    )));
+    accepts(&fs(
+        "uniform sampler2D s[33];\nvoid main() { o = texture(s[0], vec2(0.0)); }",
+    ));
 }
 
 #[test]
@@ -1009,4 +959,70 @@ fn constant_folding_warnings() {
     let s = fs("void main() {\n float c = sqrt(-1.0);\n o = vec4(c) + 1;\n}");
     assert!(!s.compiled);
     assert_eq!(s.log.lines().filter(|l| *l != "\0").count(), 2, "{}", s.log);
+}
+
+/// Static use as Chromium measures it (probe `link-rules`): `length()`
+/// reads no value; a constant condition of `?:` excludes an operand; a
+/// `while (false)` body still counts.
+#[test]
+fn static_use_corners() {
+    let used = |body: &str, name: &str| {
+        let s = fs(body);
+        assert!(s.compiled, "{}", s.log);
+        s.info
+            .expect("info")
+            .variables
+            .iter()
+            .any(|v| v.name == name && v.used)
+    };
+    assert!(!used(
+        "uniform float u[4];\nvoid main() { o = vec4(float(u.length())); }",
+        "u"
+    ));
+    assert!(used(
+        "uniform float u[4];\nvoid main() { o = vec4(float(u.length()) + u[1]); }",
+        "u"
+    ));
+    assert!(!used(
+        "uniform float u;\nvoid main() { o = vec4(false ? u : 1.0); }",
+        "u"
+    ));
+    assert!(!used(
+        "uniform float u;\nvoid main() { o = vec4(true ? 1.0 : u); }",
+        "u"
+    ));
+    assert!(used(
+        "uniform float u;\nvoid main() { o = vec4(true ? u : 1.0); }",
+        "u"
+    ));
+    assert!(used(
+        "uniform float u;\nvoid main() { o = vec4(1.0); while (false) { o = vec4(u); } }",
+        "u"
+    ));
+    // A call in an excluded operand does not reach its function.
+    assert!(!used(
+        "uniform float u;\nfloat f() { return u; }\nvoid main() { o = vec4(false ? f() : 1.0); }",
+        "u"
+    ));
+}
+
+#[test]
+fn dynamic_index_on_a_fragment_output() {
+    // GLSL ES 3.00 §4.3.6, measured in Chromium: arrays and vectors.
+    let message =
+        "5: '[' : array indexes for fragment outputs must be constant integral expressions";
+    let e = rejects(&shader(
+        Stage::Fragment,
+        "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int i;\nvoid main() { o[i] = 1.0; }\n",
+    ));
+    assert_eq!(e, message);
+    let e = rejects(&shader(
+        Stage::Fragment,
+        "#version 300 es\nprecision mediump float;\nout vec4 o[2];\nuniform int i;\nvoid main() { o[i] = vec4(1.0); }\n",
+    ));
+    assert_eq!(e, message);
+    accepts(&shader(
+        Stage::Fragment,
+        "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int i;\nvoid main() { o[1] = 1.0; vec4 v = o; v[i] = 1.0; }\n",
+    ));
 }

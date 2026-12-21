@@ -36,7 +36,7 @@ use crate::Stage;
 use crate::diag::{Diagnostic, Location};
 use crate::limits::Limits;
 use crate::names::{NameId, Names};
-use crate::tree::{BasicType, Precision, StructId};
+use crate::tree::{BasicType, ExprId, Precision, StructId};
 use crate::types::{
     BUILTIN_DEPTH_RANGE, Base, ExprType, FunctionInfo, Info, Scalar, Storage, Target, Type,
     Variable,
@@ -87,9 +87,6 @@ pub(crate) struct Var {
     public: Variable,
     /// The value of a constant variable.
     value: Option<Const>,
-    /// The function that last used the variable (+1; 0 for none), so that
-    /// each function lists a global once.
-    last_fn: u32,
     /// Named anywhere after its declaration (for `invariant`).
     referenced: bool,
     /// The byte offset of the declaration.
@@ -121,8 +118,9 @@ struct Func {
     params: Vec<Param>,
     ret_precision: Option<Precision>,
     calls: Vec<Call>,
-    /// The globals that the body uses outside excluded branches.
-    uses: Vec<u32>,
+    /// The globals that the body uses outside excluded branches, with the
+    /// expression that names them.
+    uses: Vec<(u32, ExprId)>,
     /// The place of the definition among the definitions.
     definition: Option<usize>,
 }
@@ -221,6 +219,8 @@ pub(crate) struct Sema<'a> {
     private_components: u64,
     /// The fragment outputs declared so far.
     outputs: Vec<u32>,
+    /// The names that only `length()` reads: not a static use.
+    length_objects: std::collections::HashSet<ExprId>,
     /// Warnings of the checks (constant folding).
     pub(crate) warnings: Vec<Diagnostic>,
 }
@@ -276,6 +276,7 @@ impl<'a> Sema<'a> {
             fold_work: 0,
             private_components: 0,
             outputs: Vec::new(),
+            length_objects: std::collections::HashSet::new(),
             warnings: Vec::new(),
         }
     }
@@ -534,7 +535,7 @@ impl<'a> Sema<'a> {
     // ----- Results -----
 
     /// The results for the caller.
-    pub(crate) fn into_info(self) -> Info {
+    pub(crate) fn into_info(self, names: &Names) -> Info {
         Info {
             exprs: self
                 .exprs
@@ -548,6 +549,22 @@ impl<'a> Sema<'a> {
                 .collect(),
             variables: self.vars.into_iter().map(|v| v.public).collect(),
             functions: self.fns.into_iter().map(|f| f.public).collect(),
+            structs: self
+                .structs
+                .iter()
+                .map(|s| crate::types::StructType {
+                    name: s.name.map(|n| names.text(n).to_owned()),
+                    members: s
+                        .members
+                        .iter()
+                        .map(|&(n, ty, precision)| crate::types::StructMember {
+                            name: names.text(n).to_owned(),
+                            ty,
+                            precision,
+                        })
+                        .collect(),
+                })
+                .collect(),
         }
     }
 }

@@ -6,8 +6,12 @@
 //! limits against hostile shaders, and the info log in Chromium's form. The
 //! semantic checks (step 4c, `sema/`): types, scopes, qualifiers,
 //! precision, constant folding, statements, the built-in variables and
-//! functions, and the counting of GLSL ES 3.00 chapter 11; their results
-//! are in [`types::Info`]. The emitted text and the link come with step 4d.
+//! functions; their results are in [`types::Info`]. The link (step 4d,
+//! [`link`]): interface matching, attribute locations, the counting of
+//! GLSL ES 3.00 chapter 11 that Chromium does at link, and the reflection;
+//! it writes the emitted text of both shaders (`emit`): new GLSL ES 3.00
+//! from the checked tree, with renamed names and the defensive transforms
+//! (ADR 0061 sections 4 and 5).
 //!
 //! Specifications: GLSL ES 3.00 revision 6
 //! (<https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>),
@@ -19,7 +23,9 @@
 
 mod chars;
 mod diag;
+mod emit;
 mod limits;
+mod link;
 mod names;
 mod parser;
 mod pp;
@@ -29,7 +35,9 @@ pub mod tree;
 pub mod types;
 
 pub use diag::{Diagnostic, Location, Severity};
+pub use emit::{Emitted, InterfaceKind, InterfaceVariable};
 pub use limits::Limits;
+pub use link::{ActiveAttribute, ActiveOutput, ActiveUniform, Bindings, Program, link};
 pub use names::{NameId, Names};
 
 /// The shader stage.
@@ -116,4 +124,27 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
         info: compiled.then_some(info),
         unsupported: if compiled { None } else { unsupported },
     }
+}
+
+/// The emitted text of one compiled shader without a link (ADR 0061
+/// section 5): vertex inputs at the locations that a link without
+/// bindings gives (in declaration order where those conflict). `None` for
+/// a shader that did not compile or whose page names collide.
+pub fn emit(shader: &Shader, limits: &Limits) -> Option<Emitted> {
+    let (tree, info) = (shader.tree.as_ref()?, shader.info.as_ref()?);
+    let side = link::Side { tree, info };
+    let locations = match shader.stage {
+        Stage::Vertex => {
+            link::assign_attributes(side, &Bindings::new(), limits).unwrap_or_else(|_| {
+                let inputs = info
+                    .variables
+                    .iter()
+                    .filter(|v| v.global && !v.builtin && v.storage == types::Storage::In)
+                    .count();
+                (0..inputs as u32).collect()
+            })
+        }
+        Stage::Fragment => Vec::new(),
+    };
+    emit::emit(tree, info, shader.stage, &locations).ok()
 }

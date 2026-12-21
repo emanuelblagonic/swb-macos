@@ -176,7 +176,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
 | `just wpt [SET...]` | `wpt [SET...] [--scope window\|worker] [--chromium] [--diff] [--update] [--dir DIR] [--swb PATH]` | Runs a subset of the web platform tests in swb and compares the pass counts with `tools/wpt/scores.json` (see "The APIs of M22 and the web platform tests"). `just` builds swb and fetches the tests once. |
 | `just webgl-cts-record` | `webgl-cts record [--dir DIR] [--out FILE]` | Records the shader compiles and links of the 60 pages of `conformance2/glsl3` of the Khronos WebGL conformance suite in Chromium (SwiftShader and llvmpipe) into `crates/glsl/tests/data/khronos-glsl3.json` (see "Khronos GLSL ES 3.00 verdicts (M23 step 4a)"). `just` clones the suite once. |
-| `just glsl-scores [--update] [--list]` |                     | Scores `swb-glsl`'s compile verdicts against Chromium's on the recorded Khronos shaders (`cargo test -p swb-glsl --test khronos`); `--update` writes `crates/glsl/tests/data/khronos-glsl3-scores.json` (see "The conformance score of the shader checker"). |
+| `just glsl-scores [--update] [--list]` |                     | Scores `swb-glsl`'s compile and link verdicts and its reflection against Chromium's on the recorded Khronos shaders (`cargo test -p swb-glsl --test khronos`); `--update` writes `crates/glsl/tests/data/khronos-glsl3-scores.json` (see "The conformance score of the shader checker"). |
 | `just bindings`              |                                        | Regenerates the binding glue from the IDL files with `swb-webidl` (see "Web API bindings"). |
 | `just test262 [ARGS]`        |                                        | Runs the test262 subset in `swb-js` and compares the pass counts with `crates/js/test262/scores.json`; `--parse-only` runs only the front end over `test/language/`, `test/built-ins/` and `test/annexB/` against `parse-scores.json` (see "JavaScript engine tools"). |
 | `just jsdiff FILE...`        | `jsdiff FILE...`                       | Runs files in `swb-js` and in Node.js and diffs stdout and the uncaught error. |
@@ -2903,12 +2903,14 @@ at most 3 % (the largest frame and the long tasks vary more: a task of the brows
 
 ### WebGL design probe (M23 step 3)
 
-`tools/probes/webgl-design.json` (22 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
+`tools/probes/webgl-design.json` (23 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
 and 0061: `limits` (the `getParameter` limits and strings), `contexts` (attributes, `getContext` on the same canvas),
 six `drawing-buffer-*` sizes, `context-count`, `context-loss` (`WEBGL_lose_context`), `errors`, `compile`, `link`,
 `reflection`, `sync-and-queries`, `preserve-drawing-buffer`, `buffers-and-ranges`, `version-position`,
 `macro-underscores`, `detached-canvas`, `front-end` (84 shaders for the preprocessor, the tokens and the parser, M23
-step 4b) and `semantics` (104 shaders for the semantic rules, M23 step 4c and its fix round). Run it on the software renderers only (`--case NAME` runs one case):
+step 4b), `semantics` (105 shaders for the semantic rules, M23 step 4c and its fix rounds) and `link-rules` (75
+programs for the link, its counting and the reflection, M23 step 4d: each with its `bindAttribLocation` calls and the
+names that it asks `getUniformLocation`, `getAttribLocation` and `getFragDataLocation` for). Run it on the software renderers only (`--case NAME` runs one case):
 
 ```
 uv run --project tools swbtools probe --json --webgl swiftshader tools/probes/webgl-design.json
@@ -2920,17 +2922,24 @@ Each case is its own page. `drawing-buffer-8192x8192` makes Chromium refuse WebG
 it a case of its own. The two renderers agree except in the limits (ADR 0060 section 6 has the table), a texel offset
 of 8 (an error on SwiftShader, accepted on llvmpipe) and the location of an unused array element (`arr[2]`). The facts
 are in the Context sections of ADRs 0060 and 0061; `front-end` adds that Chromium counts LF CR as two newlines;
-`semantics` (104 shaders, M23 step 4c and its fix round) measures the semantic rules that the specification leaves open or that ADR 0061
-had guessed (the renderers differ only in `invariant-after-use`, which Mesa rejects behind llvmpipe).
+`semantics` (105 shaders, M23 step 4c and its fix rounds) measures the semantic rules that the specification leaves open or that ADR 0061
+had guessed (the renderers differ only in `invariant-after-use`, which Mesa rejects behind llvmpipe); `link-rules`
+differs between the renderers in the limits (uniform vectors, varyings), in pairs of declarations that differ and that
+the fragment shader does not use (Mesa fails them behind llvmpipe; the log then has the driver's text) and in the
+locations of array elements and of a uniform in a `while (false)` body (the driver's pruning).
 
 The answers of the shader cases (`compile`, `link`, `reflection`, `version-position`, `macro-underscores`,
-`front-end`, `semantics`; both renderers, kept once where they agree) are in `crates/glsl/tests/data/chromium-webgl-design.json`:
-each case's source and stage, and Chromium's compile status and log (the link cases also the link status and log, the
-reflection case its reflection). The test `crates/glsl/tests/chromium.rs` (in `just check`) compiles each shader with
-`swb-glsl` and checks the status, the place of the first `ERROR:` line, and the log up to that error against
-Chromium's, for every compile (276 of 284 after the M23 step 4c fix round); it lists the departures of ADR 0061 with swb's own log
-(GLSL ES 1.00, uniform blocks, the nesting limit, `invariant` after a use). Step 4d adds the link and reflection answers
-to the test. After a new probe run, write the data file again with `uv run --project tools swbtools webgl-design-data
+`front-end`, `semantics`, `link-rules`; both renderers, kept once where they agree) are in
+`crates/glsl/tests/data/chromium-webgl-design.json`: each case's source and stage, and Chromium's compile status and
+log (the link cases also the link status and log, the reflection and link-rules cases the reflection). The test
+`crates/glsl/tests/chromium.rs` (in `just check`) compiles each shader with `swb-glsl` and checks the status, the
+place of the first `ERROR:` line, and the log up to that error against Chromium's, for every compile (427 of 435 after
+M23 step 4d); it lists the departures of ADR 0061 with swb's own log (GLSL ES 1.00, uniform blocks, the nesting limit,
+`invariant` after a use). It links the 92 programs of `link`, `reflection` and `link-rules` and checks the link status
+and log and, for a linked program, the active attributes and uniforms (names, sizes, types, in any order) and the
+answers to the names that the probe asked; where the renderers differ, the list `RENDERER` names the answer that swb's
+limits and rules follow (llvmpipe for the uniform vectors and for unused declarations that differ, else SwiftShader),
+and `LINK_LOGS` swb's log where Chromium's is the driver's. After a new probe run, write the data file again with `uv run --project tools swbtools webgl-design-data
 SWIFTSHADER.json LLVMPIPE.json [...]` (`tools/swbtools/webgl_design.py`, no browser; the answer files are the
 `probe --json` outputs, in pairs, later pairs override earlier cases; `--out` and `--probe` change the files). The same
 answers give the committed file byte for byte.
@@ -2985,7 +2994,7 @@ Re-record: `just webgl-cts-record` (needs Chromium through Playwright, Mesa's ll
 clone only). Tests: `tools/tests/test_webgl_cts.py` (the classification, the merge, the marks, the file format; no
 browser, no network). The file is data for the tests of `swb-glsl`; changing it changes those tests' expectations.
 
-### The conformance score of the shader checker (M23 step 4c)
+### The conformance score of the shader checker (M23 steps 4c and 4d)
 
 The test `crates/glsl/tests/khronos.rs` (in `just check`, no browser) compiles every recorded compile of
 `khronos-glsl3.json` with `swb-glsl` on a thread with a 2 MiB stack and counts (ADR 0061 sections 6 and 7): the GLSL ES
@@ -2996,11 +3005,40 @@ The expected verdict is Chromium's; the 8 compiles that one renderer made (texel
 limits (-8 to 7, as SwiftShader): the swiftshader-only answers stand, and the two llvmpipe-only accepted offsets (-32,
 31) are expected to fail at the line of the call. The counts are in `crates/glsl/tests/data/khronos-glsl3-scores.json`;
 the test fails when a count drops and prints when one rises. `just glsl-scores` runs it alone, `--update` writes the
-new counts (`SWB_GLSL_SCORES_UPDATE=1`), `--list` prints each case that differs (`SWB_GLSL_SCORES_LIST=1`). Link
-verdicts come with step 4d.
+new counts (`SWB_GLSL_SCORES_UPDATE=1`), `--list` prints each case that differs (`SWB_GLSL_SCORES_LIST=1`).
 
-Score at M23 step 4c: 762 of 769 statuses (the 7 others are uniform blocks, rejected on purpose), 297 of 297 first
-error lines, 26 of 26 GLSL ES 1.00 compiles rejected.
+The link score (M23 step 4d, same test and file): each recorded link is linked with its bindings. `link_status`
+counts the links whose status equals Chromium's (the 13 links with a GLSL ES 1.00 shader are counted apart in
+`links_es100_rejected`, expected to fail; a link of a shader whose texel offset is outside swb's limits is expected to
+fail). Of the links that both Chromium and swb make (`both_link`), the counts of those whose reflection equals
+Chromium's: `reflection_attributes` and `reflection_uniforms` (the active names, types and sizes, in any order),
+`attribute_locations` (`getAttribLocation` of each active attribute), `uniform_locations` (whether
+`getUniformLocation` finds the entry, its element 1 and the element past its size; the 3 links where llvmpipe's driver
+prunes take SwiftShader's answer, which is swb's rule), `frag_data_locations` (`getFragDataLocation` of the outputs).
+The ratchet covers all of them.
+
+Score at M23 step 4d: compiles 762 of 769 statuses (the 7 others are uniform blocks, rejected on purpose), 297 of 297
+first error lines, 26 of 26 GLSL ES 1.00 compiles rejected; links 430 of 434 statuses (the 4 others need uniform
+blocks), 13 of 13 GLSL ES 1.00 links rejected; of 427 links: attributes 427, attribute locations 427, uniforms 420
+(the 7 others: Chromium drops a statement without effect, such as `texture(s, p);` or an empty `switch`, before it
+decides static use), uniform locations 427, fragment outputs 427.
+
+### The emitted text in Chromium (M23 step 4d)
+
+A one-off check, not in `just check` (ADR 0061 section 7; the check against the driver in the GPU process comes with
+step 5a): the emitted text of every recorded compile that swb accepts, of every recorded link that swb links, and of
+the shaders and programs of `chromium-webgl-design.json` that swb accepts, compiled and linked in Chromium.
+
+```
+cargo test -p swb-glsl --test khronos -- --ignored emitted_text_probe
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
+  uv run --project tools swbtools probe --json --webgl llvmpipe out/glsl-emitted-probe.json > out/emitted-llvmpipe.json
+```
+
+The ignored test writes the probe file (`SWB_GLSL_EMIT_PROBE` changes the path): cases of at most 300 shaders, each
+page compiling its shaders and linking its programs and returning the counts and the logs of the failures (`bad`).
+Every emitted shader must compile and every emitted program must link. Result at M23 step 4d: 1,487 of 1,487 shaders
+compile and 467 of 467 programs link, on llvmpipe and on SwiftShader.
 
 ### Media: test files, real files and probes (M14)
 

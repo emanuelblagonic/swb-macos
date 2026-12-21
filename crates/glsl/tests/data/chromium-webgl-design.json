@@ -1,5 +1,5 @@
 {
- "about": "Chromium 148's answers to the shader cases of tools/probes/webgl-design.json (compile, link, reflection, version-position, macro-underscores, front-end, semantics), headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3, 4b and 4c). 'chromium' holds the answer when both renderers agree.",
+ "about": "Chromium 148's answers to the shader cases of tools/probes/webgl-design.json (compile, link, reflection, version-position, macro-underscores, front-end, semantics, link-rules), headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3, 4b, 4c and 4d). 'chromium' holds the answer when both renderers agree.",
  "compile": [
   {
    "case": "compile",
@@ -1797,6 +1797,16 @@
   },
   {
    "case": "semantics",
+   "name": "output-dynamic-index-vector",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int i;\nvoid main() { o[i] = 1.0; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '[' : array indexes for fragment outputs must be constant integral expressions\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
    "name": "break-outside-loop",
    "stage": "fragment",
    "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n break;\n}\n",
@@ -2930,5 +2940,2888 @@
     "nothing": -1
    }
   }
- }
+ },
+ "link_rules": [
+  {
+   "name": "attr-16",
+   "vertex": "#version 300 es\nin vec4 a0;in vec4 a1;in vec4 a2;in vec4 a3;in vec4 a4;in vec4 a5;in vec4 a6;in vec4 a7;in vec4 a8;in vec4 a9;in vec4 a10;in vec4 a11;in vec4 a12;in vec4 a13;in vec4 a14;in vec4 a15;\nvoid main() { gl_Position = vec4(0.0) + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "a0",
+    "a15"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a0",
+       1,
+       35666,
+       0
+      ],
+      [
+       "a1",
+       1,
+       35666,
+       1
+      ],
+      [
+       "a2",
+       1,
+       35666,
+       2
+      ],
+      [
+       "a3",
+       1,
+       35666,
+       3
+      ],
+      [
+       "a4",
+       1,
+       35666,
+       4
+      ],
+      [
+       "a5",
+       1,
+       35666,
+       5
+      ],
+      [
+       "a6",
+       1,
+       35666,
+       6
+      ],
+      [
+       "a7",
+       1,
+       35666,
+       7
+      ],
+      [
+       "a8",
+       1,
+       35666,
+       8
+      ],
+      [
+       "a9",
+       1,
+       35666,
+       9
+      ],
+      [
+       "a10",
+       1,
+       35666,
+       10
+      ],
+      [
+       "a11",
+       1,
+       35666,
+       11
+      ],
+      [
+       "a12",
+       1,
+       35666,
+       12
+      ],
+      [
+       "a13",
+       1,
+       35666,
+       13
+      ],
+      [
+       "a14",
+       1,
+       35666,
+       14
+      ],
+      [
+       "a15",
+       1,
+       35666,
+       15
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "a0": 0,
+     "a15": 15
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "attr-17",
+   "vertex": "#version 300 es\nin vec4 a0;in vec4 a1;in vec4 a2;in vec4 a3;in vec4 a4;in vec4 a5;in vec4 a6;in vec4 a7;in vec4 a8;in vec4 a9;in vec4 a10;in vec4 a11;in vec4 a12;in vec4 a13;in vec4 a14;in vec4 a15;in vec4 a16;\nvoid main() { gl_Position = vec4(0.0) + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Too many attributes (a16)\n\u0000"
+   }
+  },
+  {
+   "name": "attr-17-one-unused",
+   "vertex": "#version 300 es\nin vec4 a0;in vec4 a1;in vec4 a2;in vec4 a3;in vec4 a4;in vec4 a5;in vec4 a6;in vec4 a7;in vec4 a8;in vec4 a9;in vec4 a10;in vec4 a11;in vec4 a12;in vec4 a13;in vec4 a14;in vec4 a15;in vec4 a16;\nvoid main() { gl_Position = vec4(0.0) + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "a15",
+    "a16"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Too many attributes (a16)\n\u0000"
+   }
+  },
+  {
+   "name": "attr-mat4-location-14",
+   "vertex": "#version 300 es\nlayout(location = 14) in mat4 m;\nvoid main() { gl_Position = m[0]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute (m) at location 14 is too big to fit\n\u0000"
+   }
+  },
+  {
+   "name": "attr-mat4-location-12",
+   "vertex": "#version 300 es\nlayout(location = 12) in mat4 m;\nvoid main() { gl_Position = m[0]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "m"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "m",
+       1,
+       35676,
+       12
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "m": 12
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "attr-mat4-location-14-unused",
+   "vertex": "#version 300 es\nlayout(location = 14) in mat4 m;\nvoid main() { gl_Position = vec4(0.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute (m) at location 14 is too big to fit\n\u0000"
+   }
+  },
+  {
+   "name": "attr-15-and-mat2",
+   "vertex": "#version 300 es\nin vec4 a0;in vec4 a1;in vec4 a2;in vec4 a3;in vec4 a4;in vec4 a5;in vec4 a6;in vec4 a7;in vec4 a8;in vec4 a9;in vec4 a10;in vec4 a11;in vec4 a12;in vec4 a13;in vec4 a14;in mat2 m;\nvoid main() { gl_Position = vec4(m[0], 0.0, 0.0) + a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Too many attributes (m)\n\u0000"
+   }
+  },
+  {
+   "name": "samplers-fs-32",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D s0;uniform sampler2D s1;uniform sampler2D s2;uniform sampler2D s3;uniform sampler2D s4;uniform sampler2D s5;uniform sampler2D s6;uniform sampler2D s7;uniform sampler2D s8;uniform sampler2D s9;uniform sampler2D s10;uniform sampler2D s11;uniform sampler2D s12;uniform sampler2D s13;uniform sampler2D s14;uniform sampler2D s15;uniform sampler2D s16;uniform sampler2D s17;uniform sampler2D s18;uniform sampler2D s19;uniform sampler2D s20;uniform sampler2D s21;uniform sampler2D s22;uniform sampler2D s23;uniform sampler2D s24;uniform sampler2D s25;uniform sampler2D s26;uniform sampler2D s27;uniform sampler2D s28;uniform sampler2D s29;uniform sampler2D s30;uniform sampler2D s31;\nvoid main() { o = vec4(0.0) + texture(s0, vec2(0.0)) + texture(s1, vec2(0.0)) + texture(s2, vec2(0.0)) + texture(s3, vec2(0.0)) + texture(s4, vec2(0.0)) + texture(s5, vec2(0.0)) + texture(s6, vec2(0.0)) + texture(s7, vec2(0.0)) + texture(s8, vec2(0.0)) + texture(s9, vec2(0.0)) + texture(s10, vec2(0.0)) + texture(s11, vec2(0.0)) + texture(s12, vec2(0.0)) + texture(s13, vec2(0.0)) + texture(s14, vec2(0.0)) + texture(s15, vec2(0.0)) + texture(s16, vec2(0.0)) + texture(s17, vec2(0.0)) + texture(s18, vec2(0.0)) + texture(s19, vec2(0.0)) + texture(s20, vec2(0.0)) + texture(s21, vec2(0.0)) + texture(s22, vec2(0.0)) + texture(s23, vec2(0.0)) + texture(s24, vec2(0.0)) + texture(s25, vec2(0.0)) + texture(s26, vec2(0.0)) + texture(s27, vec2(0.0)) + texture(s28, vec2(0.0)) + texture(s29, vec2(0.0)) + texture(s30, vec2(0.0)) + texture(s31, vec2(0.0)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "s0",
+       1,
+       35678
+      ],
+      [
+       "s1",
+       1,
+       35678
+      ],
+      [
+       "s2",
+       1,
+       35678
+      ],
+      [
+       "s3",
+       1,
+       35678
+      ],
+      [
+       "s4",
+       1,
+       35678
+      ],
+      [
+       "s5",
+       1,
+       35678
+      ],
+      [
+       "s6",
+       1,
+       35678
+      ],
+      [
+       "s7",
+       1,
+       35678
+      ],
+      [
+       "s8",
+       1,
+       35678
+      ],
+      [
+       "s9",
+       1,
+       35678
+      ],
+      [
+       "s10",
+       1,
+       35678
+      ],
+      [
+       "s11",
+       1,
+       35678
+      ],
+      [
+       "s12",
+       1,
+       35678
+      ],
+      [
+       "s13",
+       1,
+       35678
+      ],
+      [
+       "s14",
+       1,
+       35678
+      ],
+      [
+       "s15",
+       1,
+       35678
+      ],
+      [
+       "s16",
+       1,
+       35678
+      ],
+      [
+       "s17",
+       1,
+       35678
+      ],
+      [
+       "s18",
+       1,
+       35678
+      ],
+      [
+       "s19",
+       1,
+       35678
+      ],
+      [
+       "s20",
+       1,
+       35678
+      ],
+      [
+       "s21",
+       1,
+       35678
+      ],
+      [
+       "s22",
+       1,
+       35678
+      ],
+      [
+       "s23",
+       1,
+       35678
+      ],
+      [
+       "s24",
+       1,
+       35678
+      ],
+      [
+       "s25",
+       1,
+       35678
+      ],
+      [
+       "s26",
+       1,
+       35678
+      ],
+      [
+       "s27",
+       1,
+       35678
+      ],
+      [
+       "s28",
+       1,
+       35678
+      ],
+      [
+       "s29",
+       1,
+       35678
+      ],
+      [
+       "s30",
+       1,
+       35678
+      ],
+      [
+       "s31",
+       1,
+       35678
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "samplers-fs-33",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D s0;uniform sampler2D s1;uniform sampler2D s2;uniform sampler2D s3;uniform sampler2D s4;uniform sampler2D s5;uniform sampler2D s6;uniform sampler2D s7;uniform sampler2D s8;uniform sampler2D s9;uniform sampler2D s10;uniform sampler2D s11;uniform sampler2D s12;uniform sampler2D s13;uniform sampler2D s14;uniform sampler2D s15;uniform sampler2D s16;uniform sampler2D s17;uniform sampler2D s18;uniform sampler2D s19;uniform sampler2D s20;uniform sampler2D s21;uniform sampler2D s22;uniform sampler2D s23;uniform sampler2D s24;uniform sampler2D s25;uniform sampler2D s26;uniform sampler2D s27;uniform sampler2D s28;uniform sampler2D s29;uniform sampler2D s30;uniform sampler2D s31;uniform sampler2D s32;\nvoid main() { o = vec4(0.0) + texture(s0, vec2(0.0)) + texture(s1, vec2(0.0)) + texture(s2, vec2(0.0)) + texture(s3, vec2(0.0)) + texture(s4, vec2(0.0)) + texture(s5, vec2(0.0)) + texture(s6, vec2(0.0)) + texture(s7, vec2(0.0)) + texture(s8, vec2(0.0)) + texture(s9, vec2(0.0)) + texture(s10, vec2(0.0)) + texture(s11, vec2(0.0)) + texture(s12, vec2(0.0)) + texture(s13, vec2(0.0)) + texture(s14, vec2(0.0)) + texture(s15, vec2(0.0)) + texture(s16, vec2(0.0)) + texture(s17, vec2(0.0)) + texture(s18, vec2(0.0)) + texture(s19, vec2(0.0)) + texture(s20, vec2(0.0)) + texture(s21, vec2(0.0)) + texture(s22, vec2(0.0)) + texture(s23, vec2(0.0)) + texture(s24, vec2(0.0)) + texture(s25, vec2(0.0)) + texture(s26, vec2(0.0)) + texture(s27, vec2(0.0)) + texture(s28, vec2(0.0)) + texture(s29, vec2(0.0)) + texture(s30, vec2(0.0)) + texture(s31, vec2(0.0)) + texture(s32, vec2(0.0)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "FRAGMENT shader texture image units count exceeds MAX_TEXTURE_IMAGE_UNITS(32)\n\u0000"
+   }
+  },
+  {
+   "name": "samplers-fs-33-one-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D s0;uniform sampler2D s1;uniform sampler2D s2;uniform sampler2D s3;uniform sampler2D s4;uniform sampler2D s5;uniform sampler2D s6;uniform sampler2D s7;uniform sampler2D s8;uniform sampler2D s9;uniform sampler2D s10;uniform sampler2D s11;uniform sampler2D s12;uniform sampler2D s13;uniform sampler2D s14;uniform sampler2D s15;uniform sampler2D s16;uniform sampler2D s17;uniform sampler2D s18;uniform sampler2D s19;uniform sampler2D s20;uniform sampler2D s21;uniform sampler2D s22;uniform sampler2D s23;uniform sampler2D s24;uniform sampler2D s25;uniform sampler2D s26;uniform sampler2D s27;uniform sampler2D s28;uniform sampler2D s29;uniform sampler2D s30;uniform sampler2D s31;uniform sampler2D s32;\nvoid main() { o = vec4(0.0) + texture(s0, vec2(0.0)) + texture(s1, vec2(0.0)) + texture(s2, vec2(0.0)) + texture(s3, vec2(0.0)) + texture(s4, vec2(0.0)) + texture(s5, vec2(0.0)) + texture(s6, vec2(0.0)) + texture(s7, vec2(0.0)) + texture(s8, vec2(0.0)) + texture(s9, vec2(0.0)) + texture(s10, vec2(0.0)) + texture(s11, vec2(0.0)) + texture(s12, vec2(0.0)) + texture(s13, vec2(0.0)) + texture(s14, vec2(0.0)) + texture(s15, vec2(0.0)) + texture(s16, vec2(0.0)) + texture(s17, vec2(0.0)) + texture(s18, vec2(0.0)) + texture(s19, vec2(0.0)) + texture(s20, vec2(0.0)) + texture(s21, vec2(0.0)) + texture(s22, vec2(0.0)) + texture(s23, vec2(0.0)) + texture(s24, vec2(0.0)) + texture(s25, vec2(0.0)) + texture(s26, vec2(0.0)) + texture(s27, vec2(0.0)) + texture(s28, vec2(0.0)) + texture(s29, vec2(0.0)) + texture(s30, vec2(0.0)) + texture(s31, vec2(0.0)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "s0",
+       1,
+       35678
+      ],
+      [
+       "s1",
+       1,
+       35678
+      ],
+      [
+       "s2",
+       1,
+       35678
+      ],
+      [
+       "s3",
+       1,
+       35678
+      ],
+      [
+       "s4",
+       1,
+       35678
+      ],
+      [
+       "s5",
+       1,
+       35678
+      ],
+      [
+       "s6",
+       1,
+       35678
+      ],
+      [
+       "s7",
+       1,
+       35678
+      ],
+      [
+       "s8",
+       1,
+       35678
+      ],
+      [
+       "s9",
+       1,
+       35678
+      ],
+      [
+       "s10",
+       1,
+       35678
+      ],
+      [
+       "s11",
+       1,
+       35678
+      ],
+      [
+       "s12",
+       1,
+       35678
+      ],
+      [
+       "s13",
+       1,
+       35678
+      ],
+      [
+       "s14",
+       1,
+       35678
+      ],
+      [
+       "s15",
+       1,
+       35678
+      ],
+      [
+       "s16",
+       1,
+       35678
+      ],
+      [
+       "s17",
+       1,
+       35678
+      ],
+      [
+       "s18",
+       1,
+       35678
+      ],
+      [
+       "s19",
+       1,
+       35678
+      ],
+      [
+       "s20",
+       1,
+       35678
+      ],
+      [
+       "s21",
+       1,
+       35678
+      ],
+      [
+       "s22",
+       1,
+       35678
+      ],
+      [
+       "s23",
+       1,
+       35678
+      ],
+      [
+       "s24",
+       1,
+       35678
+      ],
+      [
+       "s25",
+       1,
+       35678
+      ],
+      [
+       "s26",
+       1,
+       35678
+      ],
+      [
+       "s27",
+       1,
+       35678
+      ],
+      [
+       "s28",
+       1,
+       35678
+      ],
+      [
+       "s29",
+       1,
+       35678
+      ],
+      [
+       "s30",
+       1,
+       35678
+      ],
+      [
+       "s31",
+       1,
+       35678
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "samplers-vs-33",
+   "vertex": "#version 300 es\nuniform sampler2D s0;uniform sampler2D s1;uniform sampler2D s2;uniform sampler2D s3;uniform sampler2D s4;uniform sampler2D s5;uniform sampler2D s6;uniform sampler2D s7;uniform sampler2D s8;uniform sampler2D s9;uniform sampler2D s10;uniform sampler2D s11;uniform sampler2D s12;uniform sampler2D s13;uniform sampler2D s14;uniform sampler2D s15;uniform sampler2D s16;uniform sampler2D s17;uniform sampler2D s18;uniform sampler2D s19;uniform sampler2D s20;uniform sampler2D s21;uniform sampler2D s22;uniform sampler2D s23;uniform sampler2D s24;uniform sampler2D s25;uniform sampler2D s26;uniform sampler2D s27;uniform sampler2D s28;uniform sampler2D s29;uniform sampler2D s30;uniform sampler2D s31;uniform sampler2D s32;\nvoid main() { gl_Position = vec4(0.0) + texture(s0, vec2(0.0)) + texture(s1, vec2(0.0)) + texture(s2, vec2(0.0)) + texture(s3, vec2(0.0)) + texture(s4, vec2(0.0)) + texture(s5, vec2(0.0)) + texture(s6, vec2(0.0)) + texture(s7, vec2(0.0)) + texture(s8, vec2(0.0)) + texture(s9, vec2(0.0)) + texture(s10, vec2(0.0)) + texture(s11, vec2(0.0)) + texture(s12, vec2(0.0)) + texture(s13, vec2(0.0)) + texture(s14, vec2(0.0)) + texture(s15, vec2(0.0)) + texture(s16, vec2(0.0)) + texture(s17, vec2(0.0)) + texture(s18, vec2(0.0)) + texture(s19, vec2(0.0)) + texture(s20, vec2(0.0)) + texture(s21, vec2(0.0)) + texture(s22, vec2(0.0)) + texture(s23, vec2(0.0)) + texture(s24, vec2(0.0)) + texture(s25, vec2(0.0)) + texture(s26, vec2(0.0)) + texture(s27, vec2(0.0)) + texture(s28, vec2(0.0)) + texture(s29, vec2(0.0)) + texture(s30, vec2(0.0)) + texture(s31, vec2(0.0)) + texture(s32, vec2(0.0)); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "VERTEX shader texture image units count exceeds MAX_VERTEX_TEXTURE_IMAGE_UNITS(32)\n\u0000"
+   }
+  },
+  {
+   "name": "samplers-fs-array-33",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D s[33];\nvoid main() { o = texture(s[0], vec2(0.0)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "FRAGMENT shader texture image units count exceeds MAX_TEXTURE_IMAGE_UNITS(32)\n\u0000"
+   }
+  },
+  {
+   "name": "uniforms-vs-1024",
+   "vertex": "#version 300 es\nuniform vec4 u[1024];\nvoid main() { gl_Position = u[0] + u[1023]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u[0]",
+       1024,
+       35666
+      ]
+     ],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniforms-vs-1025",
+   "vertex": "#version 300 es\nuniform vec4 u[1025];\nvoid main() { gl_Position = u[0] + u[1024]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u[0]",
+       1025,
+       35666
+      ]
+     ],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "VERTEX shader uniforms count exceeds MAX_VERTEX_UNIFORM_VECTORS(1024)\n\u0000"
+   }
+  },
+  {
+   "name": "uniforms-fs-1025",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform vec4 u[1025];\nvoid main() { o = u[0] + u[1024]; }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u[0]",
+       1025,
+       35666
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "FRAGMENT shader uniforms count exceeds MAX_FRAGMENT_UNIFORM_VECTORS(1024)\n\u0000"
+   }
+  },
+  {
+   "name": "uniforms-vs-1025-unused",
+   "vertex": "#version 300 es\nuniform vec4 u[1025];\nvoid main() { gl_Position = vec4(0.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniforms-vs-mat4-257",
+   "vertex": "#version 300 es\nuniform mat4 u[257];\nvoid main() { gl_Position = u[0][0]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u[0]",
+       257,
+       35676
+      ]
+     ],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "VERTEX shader uniforms count exceeds MAX_VERTEX_UNIFORM_VECTORS(1024)\n\u0000"
+   }
+  },
+  {
+   "name": "uniforms-both-stages-800",
+   "vertex": "#version 300 es\nuniform vec4 u[800];\nvoid main() { gl_Position = u[0]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform vec4 u[800];\nvoid main() { o = u[1]; }\n",
+   "bind": [],
+   "uniforms": [
+    "u",
+    "u[799]"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Precisions of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "varyings-31",
+   "vertex": "#version 300 es\nout vec4 v0;out vec4 v1;out vec4 v2;out vec4 v3;out vec4 v4;out vec4 v5;out vec4 v6;out vec4 v7;out vec4 v8;out vec4 v9;out vec4 v10;out vec4 v11;out vec4 v12;out vec4 v13;out vec4 v14;out vec4 v15;out vec4 v16;out vec4 v17;out vec4 v18;out vec4 v19;out vec4 v20;out vec4 v21;out vec4 v22;out vec4 v23;out vec4 v24;out vec4 v25;out vec4 v26;out vec4 v27;out vec4 v28;out vec4 v29;out vec4 v30;\nvoid main() { gl_Position = vec4(0.0); v0 = vec4(1.0); v1 = vec4(1.0); v2 = vec4(1.0); v3 = vec4(1.0); v4 = vec4(1.0); v5 = vec4(1.0); v6 = vec4(1.0); v7 = vec4(1.0); v8 = vec4(1.0); v9 = vec4(1.0); v10 = vec4(1.0); v11 = vec4(1.0); v12 = vec4(1.0); v13 = vec4(1.0); v14 = vec4(1.0); v15 = vec4(1.0); v16 = vec4(1.0); v17 = vec4(1.0); v18 = vec4(1.0); v19 = vec4(1.0); v20 = vec4(1.0); v21 = vec4(1.0); v22 = vec4(1.0); v23 = vec4(1.0); v24 = vec4(1.0); v25 = vec4(1.0); v26 = vec4(1.0); v27 = vec4(1.0); v28 = vec4(1.0); v29 = vec4(1.0); v30 = vec4(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v0;in vec4 v1;in vec4 v2;in vec4 v3;in vec4 v4;in vec4 v5;in vec4 v6;in vec4 v7;in vec4 v8;in vec4 v9;in vec4 v10;in vec4 v11;in vec4 v12;in vec4 v13;in vec4 v14;in vec4 v15;in vec4 v16;in vec4 v17;in vec4 v18;in vec4 v19;in vec4 v20;in vec4 v21;in vec4 v22;in vec4 v23;in vec4 v24;in vec4 v25;in vec4 v26;in vec4 v27;in vec4 v28;in vec4 v29;in vec4 v30;\nvoid main() { o = vec4(0.0 + float(v0.x) + float(v1.x) + float(v2.x) + float(v3.x) + float(v4.x) + float(v5.x) + float(v6.x) + float(v7.x) + float(v8.x) + float(v9.x) + float(v10.x) + float(v11.x) + float(v12.x) + float(v13.x) + float(v14.x) + float(v15.x) + float(v16.x) + float(v17.x) + float(v18.x) + float(v19.x) + float(v20.x) + float(v21.x) + float(v22.x) + float(v23.x) + float(v24.x) + float(v25.x) + float(v26.x) + float(v27.x) + float(v28.x) + float(v29.x) + float(v30.x)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varyings-32",
+   "vertex": "#version 300 es\nout vec4 v0;out vec4 v1;out vec4 v2;out vec4 v3;out vec4 v4;out vec4 v5;out vec4 v6;out vec4 v7;out vec4 v8;out vec4 v9;out vec4 v10;out vec4 v11;out vec4 v12;out vec4 v13;out vec4 v14;out vec4 v15;out vec4 v16;out vec4 v17;out vec4 v18;out vec4 v19;out vec4 v20;out vec4 v21;out vec4 v22;out vec4 v23;out vec4 v24;out vec4 v25;out vec4 v26;out vec4 v27;out vec4 v28;out vec4 v29;out vec4 v30;out vec4 v31;\nvoid main() { gl_Position = vec4(0.0); v0 = vec4(1.0); v1 = vec4(1.0); v2 = vec4(1.0); v3 = vec4(1.0); v4 = vec4(1.0); v5 = vec4(1.0); v6 = vec4(1.0); v7 = vec4(1.0); v8 = vec4(1.0); v9 = vec4(1.0); v10 = vec4(1.0); v11 = vec4(1.0); v12 = vec4(1.0); v13 = vec4(1.0); v14 = vec4(1.0); v15 = vec4(1.0); v16 = vec4(1.0); v17 = vec4(1.0); v18 = vec4(1.0); v19 = vec4(1.0); v20 = vec4(1.0); v21 = vec4(1.0); v22 = vec4(1.0); v23 = vec4(1.0); v24 = vec4(1.0); v25 = vec4(1.0); v26 = vec4(1.0); v27 = vec4(1.0); v28 = vec4(1.0); v29 = vec4(1.0); v30 = vec4(1.0); v31 = vec4(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v0;in vec4 v1;in vec4 v2;in vec4 v3;in vec4 v4;in vec4 v5;in vec4 v6;in vec4 v7;in vec4 v8;in vec4 v9;in vec4 v10;in vec4 v11;in vec4 v12;in vec4 v13;in vec4 v14;in vec4 v15;in vec4 v16;in vec4 v17;in vec4 v18;in vec4 v19;in vec4 v20;in vec4 v21;in vec4 v22;in vec4 v23;in vec4 v24;in vec4 v25;in vec4 v26;in vec4 v27;in vec4 v28;in vec4 v29;in vec4 v30;in vec4 v31;\nvoid main() { o = vec4(0.0 + float(v0.x) + float(v1.x) + float(v2.x) + float(v3.x) + float(v4.x) + float(v5.x) + float(v6.x) + float(v7.x) + float(v8.x) + float(v9.x) + float(v10.x) + float(v11.x) + float(v12.x) + float(v13.x) + float(v14.x) + float(v15.x) + float(v16.x) + float(v17.x) + float(v18.x) + float(v19.x) + float(v20.x) + float(v21.x) + float(v22.x) + float(v23.x) + float(v24.x) + float(v25.x) + float(v26.x) + float(v27.x) + float(v28.x) + float(v29.x) + float(v30.x) + float(v31.x)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Could not pack varying v31\n\u0000"
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varyings-32-fs-uses-1",
+   "vertex": "#version 300 es\nout vec4 v0;out vec4 v1;out vec4 v2;out vec4 v3;out vec4 v4;out vec4 v5;out vec4 v6;out vec4 v7;out vec4 v8;out vec4 v9;out vec4 v10;out vec4 v11;out vec4 v12;out vec4 v13;out vec4 v14;out vec4 v15;out vec4 v16;out vec4 v17;out vec4 v18;out vec4 v19;out vec4 v20;out vec4 v21;out vec4 v22;out vec4 v23;out vec4 v24;out vec4 v25;out vec4 v26;out vec4 v27;out vec4 v28;out vec4 v29;out vec4 v30;out vec4 v31;\nvoid main() { gl_Position = vec4(0.0); v0 = vec4(1.0); v1 = vec4(1.0); v2 = vec4(1.0); v3 = vec4(1.0); v4 = vec4(1.0); v5 = vec4(1.0); v6 = vec4(1.0); v7 = vec4(1.0); v8 = vec4(1.0); v9 = vec4(1.0); v10 = vec4(1.0); v11 = vec4(1.0); v12 = vec4(1.0); v13 = vec4(1.0); v14 = vec4(1.0); v15 = vec4(1.0); v16 = vec4(1.0); v17 = vec4(1.0); v18 = vec4(1.0); v19 = vec4(1.0); v20 = vec4(1.0); v21 = vec4(1.0); v22 = vec4(1.0); v23 = vec4(1.0); v24 = vec4(1.0); v25 = vec4(1.0); v26 = vec4(1.0); v27 = vec4(1.0); v28 = vec4(1.0); v29 = vec4(1.0); v30 = vec4(1.0); v31 = vec4(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v0;\nvoid main() { o = vec4(0.0 + float(v0.x)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varyings-32-fs-declares-32-uses-1",
+   "vertex": "#version 300 es\nout vec4 v0;out vec4 v1;out vec4 v2;out vec4 v3;out vec4 v4;out vec4 v5;out vec4 v6;out vec4 v7;out vec4 v8;out vec4 v9;out vec4 v10;out vec4 v11;out vec4 v12;out vec4 v13;out vec4 v14;out vec4 v15;out vec4 v16;out vec4 v17;out vec4 v18;out vec4 v19;out vec4 v20;out vec4 v21;out vec4 v22;out vec4 v23;out vec4 v24;out vec4 v25;out vec4 v26;out vec4 v27;out vec4 v28;out vec4 v29;out vec4 v30;out vec4 v31;\nvoid main() { gl_Position = vec4(0.0); v0 = vec4(1.0); v1 = vec4(1.0); v2 = vec4(1.0); v3 = vec4(1.0); v4 = vec4(1.0); v5 = vec4(1.0); v6 = vec4(1.0); v7 = vec4(1.0); v8 = vec4(1.0); v9 = vec4(1.0); v10 = vec4(1.0); v11 = vec4(1.0); v12 = vec4(1.0); v13 = vec4(1.0); v14 = vec4(1.0); v15 = vec4(1.0); v16 = vec4(1.0); v17 = vec4(1.0); v18 = vec4(1.0); v19 = vec4(1.0); v20 = vec4(1.0); v21 = vec4(1.0); v22 = vec4(1.0); v23 = vec4(1.0); v24 = vec4(1.0); v25 = vec4(1.0); v26 = vec4(1.0); v27 = vec4(1.0); v28 = vec4(1.0); v29 = vec4(1.0); v30 = vec4(1.0); v31 = vec4(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v0;in vec4 v1;in vec4 v2;in vec4 v3;in vec4 v4;in vec4 v5;in vec4 v6;in vec4 v7;in vec4 v8;in vec4 v9;in vec4 v10;in vec4 v11;in vec4 v12;in vec4 v13;in vec4 v14;in vec4 v15;in vec4 v16;in vec4 v17;in vec4 v18;in vec4 v19;in vec4 v20;in vec4 v21;in vec4 v22;in vec4 v23;in vec4 v24;in vec4 v25;in vec4 v26;in vec4 v27;in vec4 v28;in vec4 v29;in vec4 v30;in vec4 v31;\nvoid main() { o = vec4(0.0 + float(v0.x)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varyings-31-and-fragcoord",
+   "vertex": "#version 300 es\nout vec4 v0;out vec4 v1;out vec4 v2;out vec4 v3;out vec4 v4;out vec4 v5;out vec4 v6;out vec4 v7;out vec4 v8;out vec4 v9;out vec4 v10;out vec4 v11;out vec4 v12;out vec4 v13;out vec4 v14;out vec4 v15;out vec4 v16;out vec4 v17;out vec4 v18;out vec4 v19;out vec4 v20;out vec4 v21;out vec4 v22;out vec4 v23;out vec4 v24;out vec4 v25;out vec4 v26;out vec4 v27;out vec4 v28;out vec4 v29;out vec4 v30;\nvoid main() { gl_Position = vec4(0.0); v0 = vec4(1.0); v1 = vec4(1.0); v2 = vec4(1.0); v3 = vec4(1.0); v4 = vec4(1.0); v5 = vec4(1.0); v6 = vec4(1.0); v7 = vec4(1.0); v8 = vec4(1.0); v9 = vec4(1.0); v10 = vec4(1.0); v11 = vec4(1.0); v12 = vec4(1.0); v13 = vec4(1.0); v14 = vec4(1.0); v15 = vec4(1.0); v16 = vec4(1.0); v17 = vec4(1.0); v18 = vec4(1.0); v19 = vec4(1.0); v20 = vec4(1.0); v21 = vec4(1.0); v22 = vec4(1.0); v23 = vec4(1.0); v24 = vec4(1.0); v25 = vec4(1.0); v26 = vec4(1.0); v27 = vec4(1.0); v28 = vec4(1.0); v29 = vec4(1.0); v30 = vec4(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v0;in vec4 v1;in vec4 v2;in vec4 v3;in vec4 v4;in vec4 v5;in vec4 v6;in vec4 v7;in vec4 v8;in vec4 v9;in vec4 v10;in vec4 v11;in vec4 v12;in vec4 v13;in vec4 v14;in vec4 v15;in vec4 v16;in vec4 v17;in vec4 v18;in vec4 v19;in vec4 v20;in vec4 v21;in vec4 v22;in vec4 v23;in vec4 v24;in vec4 v25;in vec4 v26;in vec4 v27;in vec4 v28;in vec4 v29;in vec4 v30;\nvoid main() { o = vec4(0.0 + float(v0.x) + float(v1.x) + float(v2.x) + float(v3.x) + float(v4.x) + float(v5.x) + float(v6.x) + float(v7.x) + float(v8.x) + float(v9.x) + float(v10.x) + float(v11.x) + float(v12.x) + float(v13.x) + float(v14.x) + float(v15.x) + float(v16.x) + float(v17.x) + float(v18.x) + float(v19.x) + float(v20.x) + float(v21.x) + float(v22.x) + float(v23.x) + float(v24.x) + float(v25.x) + float(v26.x) + float(v27.x) + float(v28.x) + float(v29.x) + float(v30.x) + gl_FragCoord.x); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Could not pack varying gl_FragCoord\n\u0000"
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varyings-31-and-pointcoord",
+   "vertex": "#version 300 es\nout vec4 v0;out vec4 v1;out vec4 v2;out vec4 v3;out vec4 v4;out vec4 v5;out vec4 v6;out vec4 v7;out vec4 v8;out vec4 v9;out vec4 v10;out vec4 v11;out vec4 v12;out vec4 v13;out vec4 v14;out vec4 v15;out vec4 v16;out vec4 v17;out vec4 v18;out vec4 v19;out vec4 v20;out vec4 v21;out vec4 v22;out vec4 v23;out vec4 v24;out vec4 v25;out vec4 v26;out vec4 v27;out vec4 v28;out vec4 v29;out vec4 v30;\nvoid main() { gl_Position = vec4(0.0); v0 = vec4(1.0); v1 = vec4(1.0); v2 = vec4(1.0); v3 = vec4(1.0); v4 = vec4(1.0); v5 = vec4(1.0); v6 = vec4(1.0); v7 = vec4(1.0); v8 = vec4(1.0); v9 = vec4(1.0); v10 = vec4(1.0); v11 = vec4(1.0); v12 = vec4(1.0); v13 = vec4(1.0); v14 = vec4(1.0); v15 = vec4(1.0); v16 = vec4(1.0); v17 = vec4(1.0); v18 = vec4(1.0); v19 = vec4(1.0); v20 = vec4(1.0); v21 = vec4(1.0); v22 = vec4(1.0); v23 = vec4(1.0); v24 = vec4(1.0); v25 = vec4(1.0); v26 = vec4(1.0); v27 = vec4(1.0); v28 = vec4(1.0); v29 = vec4(1.0); v30 = vec4(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v0;in vec4 v1;in vec4 v2;in vec4 v3;in vec4 v4;in vec4 v5;in vec4 v6;in vec4 v7;in vec4 v8;in vec4 v9;in vec4 v10;in vec4 v11;in vec4 v12;in vec4 v13;in vec4 v14;in vec4 v15;in vec4 v16;in vec4 v17;in vec4 v18;in vec4 v19;in vec4 v20;in vec4 v21;in vec4 v22;in vec4 v23;in vec4 v24;in vec4 v25;in vec4 v26;in vec4 v27;in vec4 v28;in vec4 v29;in vec4 v30;\nvoid main() { o = vec4(0.0 + float(v0.x) + float(v1.x) + float(v2.x) + float(v3.x) + float(v4.x) + float(v5.x) + float(v6.x) + float(v7.x) + float(v8.x) + float(v9.x) + float(v10.x) + float(v11.x) + float(v12.x) + float(v13.x) + float(v14.x) + float(v15.x) + float(v16.x) + float(v17.x) + float(v18.x) + float(v19.x) + float(v20.x) + float(v21.x) + float(v22.x) + float(v23.x) + float(v24.x) + float(v25.x) + float(v26.x) + float(v27.x) + float(v28.x) + float(v29.x) + float(v30.x) + gl_PointCoord.x); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Could not pack varying gl_PointCoord\n\u0000"
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varyings-125-floats",
+   "vertex": "#version 300 es\nout float v0;out float v1;out float v2;out float v3;out float v4;out float v5;out float v6;out float v7;out float v8;out float v9;out float v10;out float v11;out float v12;out float v13;out float v14;out float v15;out float v16;out float v17;out float v18;out float v19;out float v20;out float v21;out float v22;out float v23;out float v24;out float v25;out float v26;out float v27;out float v28;out float v29;out float v30;out float v31;out float v32;out float v33;out float v34;out float v35;out float v36;out float v37;out float v38;out float v39;out float v40;out float v41;out float v42;out float v43;out float v44;out float v45;out float v46;out float v47;out float v48;out float v49;out float v50;out float v51;out float v52;out float v53;out float v54;out float v55;out float v56;out float v57;out float v58;out float v59;out float v60;out float v61;out float v62;out float v63;out float v64;out float v65;out float v66;out float v67;out float v68;out float v69;out float v70;out float v71;out float v72;out float v73;out float v74;out float v75;out float v76;out float v77;out float v78;out float v79;out float v80;out float v81;out float v82;out float v83;out float v84;out float v85;out float v86;out float v87;out float v88;out float v89;out float v90;out float v91;out float v92;out float v93;out float v94;out float v95;out float v96;out float v97;out float v98;out float v99;out float v100;out float v101;out float v102;out float v103;out float v104;out float v105;out float v106;out float v107;out float v108;out float v109;out float v110;out float v111;out float v112;out float v113;out float v114;out float v115;out float v116;out float v117;out float v118;out float v119;out float v120;out float v121;out float v122;out float v123;out float v124;\nvoid main() { gl_Position = vec4(0.0); v0 = float(1.0); v1 = float(1.0); v2 = float(1.0); v3 = float(1.0); v4 = float(1.0); v5 = float(1.0); v6 = float(1.0); v7 = float(1.0); v8 = float(1.0); v9 = float(1.0); v10 = float(1.0); v11 = float(1.0); v12 = float(1.0); v13 = float(1.0); v14 = float(1.0); v15 = float(1.0); v16 = float(1.0); v17 = float(1.0); v18 = float(1.0); v19 = float(1.0); v20 = float(1.0); v21 = float(1.0); v22 = float(1.0); v23 = float(1.0); v24 = float(1.0); v25 = float(1.0); v26 = float(1.0); v27 = float(1.0); v28 = float(1.0); v29 = float(1.0); v30 = float(1.0); v31 = float(1.0); v32 = float(1.0); v33 = float(1.0); v34 = float(1.0); v35 = float(1.0); v36 = float(1.0); v37 = float(1.0); v38 = float(1.0); v39 = float(1.0); v40 = float(1.0); v41 = float(1.0); v42 = float(1.0); v43 = float(1.0); v44 = float(1.0); v45 = float(1.0); v46 = float(1.0); v47 = float(1.0); v48 = float(1.0); v49 = float(1.0); v50 = float(1.0); v51 = float(1.0); v52 = float(1.0); v53 = float(1.0); v54 = float(1.0); v55 = float(1.0); v56 = float(1.0); v57 = float(1.0); v58 = float(1.0); v59 = float(1.0); v60 = float(1.0); v61 = float(1.0); v62 = float(1.0); v63 = float(1.0); v64 = float(1.0); v65 = float(1.0); v66 = float(1.0); v67 = float(1.0); v68 = float(1.0); v69 = float(1.0); v70 = float(1.0); v71 = float(1.0); v72 = float(1.0); v73 = float(1.0); v74 = float(1.0); v75 = float(1.0); v76 = float(1.0); v77 = float(1.0); v78 = float(1.0); v79 = float(1.0); v80 = float(1.0); v81 = float(1.0); v82 = float(1.0); v83 = float(1.0); v84 = float(1.0); v85 = float(1.0); v86 = float(1.0); v87 = float(1.0); v88 = float(1.0); v89 = float(1.0); v90 = float(1.0); v91 = float(1.0); v92 = float(1.0); v93 = float(1.0); v94 = float(1.0); v95 = float(1.0); v96 = float(1.0); v97 = float(1.0); v98 = float(1.0); v99 = float(1.0); v100 = float(1.0); v101 = float(1.0); v102 = float(1.0); v103 = float(1.0); v104 = float(1.0); v105 = float(1.0); v106 = float(1.0); v107 = float(1.0); v108 = float(1.0); v109 = float(1.0); v110 = float(1.0); v111 = float(1.0); v112 = float(1.0); v113 = float(1.0); v114 = float(1.0); v115 = float(1.0); v116 = float(1.0); v117 = float(1.0); v118 = float(1.0); v119 = float(1.0); v120 = float(1.0); v121 = float(1.0); v122 = float(1.0); v123 = float(1.0); v124 = float(1.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin float v0;in float v1;in float v2;in float v3;in float v4;in float v5;in float v6;in float v7;in float v8;in float v9;in float v10;in float v11;in float v12;in float v13;in float v14;in float v15;in float v16;in float v17;in float v18;in float v19;in float v20;in float v21;in float v22;in float v23;in float v24;in float v25;in float v26;in float v27;in float v28;in float v29;in float v30;in float v31;in float v32;in float v33;in float v34;in float v35;in float v36;in float v37;in float v38;in float v39;in float v40;in float v41;in float v42;in float v43;in float v44;in float v45;in float v46;in float v47;in float v48;in float v49;in float v50;in float v51;in float v52;in float v53;in float v54;in float v55;in float v56;in float v57;in float v58;in float v59;in float v60;in float v61;in float v62;in float v63;in float v64;in float v65;in float v66;in float v67;in float v68;in float v69;in float v70;in float v71;in float v72;in float v73;in float v74;in float v75;in float v76;in float v77;in float v78;in float v79;in float v80;in float v81;in float v82;in float v83;in float v84;in float v85;in float v86;in float v87;in float v88;in float v89;in float v90;in float v91;in float v92;in float v93;in float v94;in float v95;in float v96;in float v97;in float v98;in float v99;in float v100;in float v101;in float v102;in float v103;in float v104;in float v105;in float v106;in float v107;in float v108;in float v109;in float v110;in float v111;in float v112;in float v113;in float v114;in float v115;in float v116;in float v117;in float v118;in float v119;in float v120;in float v121;in float v122;in float v123;in float v124;\nvoid main() { o = vec4(0.0 + float(v0) + float(v1) + float(v2) + float(v3) + float(v4) + float(v5) + float(v6) + float(v7) + float(v8) + float(v9) + float(v10) + float(v11) + float(v12) + float(v13) + float(v14) + float(v15) + float(v16) + float(v17) + float(v18) + float(v19) + float(v20) + float(v21) + float(v22) + float(v23) + float(v24) + float(v25) + float(v26) + float(v27) + float(v28) + float(v29) + float(v30) + float(v31) + float(v32) + float(v33) + float(v34) + float(v35) + float(v36) + float(v37) + float(v38) + float(v39) + float(v40) + float(v41) + float(v42) + float(v43) + float(v44) + float(v45) + float(v46) + float(v47) + float(v48) + float(v49) + float(v50) + float(v51) + float(v52) + float(v53) + float(v54) + float(v55) + float(v56) + float(v57) + float(v58) + float(v59) + float(v60) + float(v61) + float(v62) + float(v63) + float(v64) + float(v65) + float(v66) + float(v67) + float(v68) + float(v69) + float(v70) + float(v71) + float(v72) + float(v73) + float(v74) + float(v75) + float(v76) + float(v77) + float(v78) + float(v79) + float(v80) + float(v81) + float(v82) + float(v83) + float(v84) + float(v85) + float(v86) + float(v87) + float(v88) + float(v89) + float(v90) + float(v91) + float(v92) + float(v93) + float(v94) + float(v95) + float(v96) + float(v97) + float(v98) + float(v99) + float(v100) + float(v101) + float(v102) + float(v103) + float(v104) + float(v105) + float(v106) + float(v107) + float(v108) + float(v109) + float(v110) + float(v111) + float(v112) + float(v113) + float(v114) + float(v115) + float(v116) + float(v117) + float(v118) + float(v119) + float(v120) + float(v121) + float(v122) + float(v123) + float(v124)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Could not pack varying v124\n\u0000"
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varying-flat-smooth",
+   "vertex": "#version 300 es\nin vec4 a;\nflat out vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(v); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Interpolation types of varying 'v' differ between VERTEX and FRAGMENT shaders.\nFRAGMENT varying v does not match any VERTEX varying\n\u0000"
+   }
+  },
+  {
+   "name": "varying-smooth-default",
+   "vertex": "#version 300 es\nin vec4 a;\nsmooth out vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(v); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varying-centroid-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\ncentroid out vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(v); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varying-flat-smooth-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nflat out vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "Interpolation types of varying 'v' differ between VERTEX and FRAGMENT shaders.\n\u0000",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Interpolation types of varying 'v' differ between VERTEX and FRAGMENT shaders.\nerror: vertex shader output `_uv' specifies flat interpolation qualifier, but fragment shader input specifies no interpolation qualifier\n\n\u0000"
+   }
+  },
+  {
+   "name": "varying-type-mismatch-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nout vec3 v;\nvoid main() { v = a.xyz; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "Types of varying 'v' differ between VERTEX and FRAGMENT shaders.\n\u0000",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Types of varying 'v' differ between VERTEX and FRAGMENT shaders.\nerror: vertex shader output `_uv' declared as type `vec3', but fragment shader input declared as type `vec4'\n\n\u0000"
+   }
+  },
+  {
+   "name": "varying-array-size-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\nout float v[2];\nvoid main() { v[0] = a.x; v[1] = a.y; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin float v[3];\nvoid main() { o = vec4(v[0]); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Array sizes of varying 'v' differ between VERTEX and FRAGMENT shaders.\nFRAGMENT varying v does not match any VERTEX varying\n\u0000"
+   }
+  },
+  {
+   "name": "varying-precision-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\nout highp vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin lowp vec4 v;\nvoid main() { o = vec4(v); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varying-struct",
+   "vertex": "#version 300 es\nin vec4 a;\nstruct S { float x; vec2 y; };\nout S v;\nvoid main() { v.x = a.x; v.y = a.yz; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float x; vec2 y; };\nin S v;\nvoid main() { o = vec4(v.x, v.y, 1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "varying-struct-field-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\nstruct S { float x; vec2 y; };\nout S v;\nvoid main() { v.x = a.x; v.y = a.yz; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float x; vec2 z; };\nin S v;\nvoid main() { o = vec4(v.x, v.z, 1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Field names of varying 'v' differ between VERTEX and FRAGMENT shaders.\nFRAGMENT varying v does not match any VERTEX varying\n\u0000"
+   }
+  },
+  {
+   "name": "varying-not-written",
+   "vertex": "#version 300 es\nin vec4 a;\nout vec4 v;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(v); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-array-size-mismatch",
+   "vertex": "#version 300 es\nuniform float u[2];\nvoid main() { gl_Position = vec4(u[0]); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u[3];\nvoid main() { o = vec4(u[0]); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Array sizes of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-struct-same",
+   "vertex": "#version 300 es\nstruct S { float f; vec2 g; };\nuniform S u;\nvoid main() { gl_Position = vec4(u.f); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float f; vec2 g; };\nuniform S u;\nvoid main() { o = vec4(u.g, 0.0, 1.0); }\n",
+   "bind": [],
+   "uniforms": [
+    "u.f",
+    "u.g",
+    "u"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Precisions of uniform 'u' member 'u.f' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-struct-field-mismatch",
+   "vertex": "#version 300 es\nstruct S { float f; };\nuniform S u;\nvoid main() { gl_Position = vec4(u.f); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float g; };\nuniform S u;\nvoid main() { o = vec4(u.g); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Field names of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-struct-name-mismatch",
+   "vertex": "#version 300 es\nstruct S { float f; };\nuniform S u;\nvoid main() { gl_Position = vec4(u.f); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct T { float f; };\nuniform T u;\nvoid main() { o = vec4(u.f); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Structure names of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-struct-member-precision-mismatch",
+   "vertex": "#version 300 es\nstruct S { highp float f; };\nuniform S u;\nvoid main() { gl_Position = vec4(u.f); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { mediump float f; };\nuniform S u;\nvoid main() { o = vec4(u.f); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Precisions of uniform 'u' member 'u.f' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-type-mismatch-unused",
+   "vertex": "#version 300 es\nuniform float u;\nvoid main() { gl_Position = vec4(0.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform vec2 u;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Types of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-precision-mismatch-unused",
+   "vertex": "#version 300 es\nuniform highp float u;\nvoid main() { gl_Position = vec4(0.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform mediump float u;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "error: declarations for uniform `_uu` have mismatching precision qualifiers\n\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-sampler-precision-mismatch",
+   "vertex": "#version 300 es\nuniform lowp sampler2D t;\nvoid main() { gl_Position = texture(t, vec2(0.0)); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform mediump sampler2D t;\nvoid main() { o = texture(t, vec2(0.0)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "t",
+       1,
+       35678
+      ]
+     ],
+     "attributes": []
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "error: declarations for uniform `_ut` have mismatching precision qualifiers\n\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-bool-int-mismatch",
+   "vertex": "#version 300 es\nuniform bool u;\nvoid main() { gl_Position = vec4(u ? 1.0 : 0.0); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int u;\nvoid main() { o = vec4(float(u)); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Types of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "errors-varying-and-uniform",
+   "vertex": "#version 300 es\nin vec4 a;\nout vec3 v;\nuniform float u;\nvoid main() { v = a.xyz * u; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nuniform vec2 u;\nvoid main() { o = v + vec4(u, 0.0, 0.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Types of varying 'v' differ between VERTEX and FRAGMENT shaders.\nFRAGMENT varying v does not match any VERTEX varying\n\u0000"
+   }
+  },
+  {
+   "name": "vertex-not-compiled",
+   "vertex": "#version 300 es\nvoid main() { gl_Position = x; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": false,
+    "fs": true,
+    "vlog": "ERROR: 0:2: 'x' : undeclared identifier\nERROR: 0:2: '=' : dimension mismatch\nERROR: 0:2: 'assign' : cannot convert from 'const highp float' to 'out highp 4-component vector of float'\n\u0000",
+    "flog": "",
+    "link": false,
+    "log": "Vertex shader is not compiled.\n\u0000"
+   }
+  },
+  {
+   "name": "both-not-compiled",
+   "vertex": "#version 300 es\nvoid main() { gl_Position = x; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": false,
+    "fs": false,
+    "vlog": "ERROR: 0:2: 'x' : undeclared identifier\nERROR: 0:2: '=' : dimension mismatch\nERROR: 0:2: 'assign' : cannot convert from 'const highp float' to 'out highp 4-component vector of float'\n\u0000",
+    "flog": "ERROR: 0:4: 'x' : undeclared identifier\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000",
+    "link": false,
+    "log": "Vertex shader is not compiled.\n\u0000"
+   }
+  },
+  {
+   "name": "bind-layout-conflict",
+   "vertex": "#version 300 es\nlayout(location = 2) in vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     5,
+     "a"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "a"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       2
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "a": 2
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "bind-alias-one-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nin vec4 b;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     3,
+     "a"
+    ],
+    [
+     3,
+     "b"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "b"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'a' at location 3\n\u0000"
+   }
+  },
+  {
+   "name": "bind-alias-layout",
+   "vertex": "#version 300 es\nlayout(location = 1) in vec4 a;\nin vec4 b;\nvoid main() { gl_Position = a + b; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     1,
+     "b"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "b"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'a' at location 1\n\u0000"
+   }
+  },
+  {
+   "name": "bind-alias-layout-unused",
+   "vertex": "#version 300 es\nlayout(location = 1) in vec4 a;\nin vec4 b;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     1,
+     "b"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "b"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'a' at location 1\n\u0000"
+   }
+  },
+  {
+   "name": "bind-mat4-at-14",
+   "vertex": "#version 300 es\nin mat4 m;\nvoid main() { gl_Position = m[0]; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     14,
+     "m"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "m"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute (m) at location 14 is too big to fit\n\u0000"
+   }
+  },
+  {
+   "name": "bind-mat2-overlap",
+   "vertex": "#version 300 es\nin mat2 m;\nin vec4 b;\nvoid main() { gl_Position = vec4(m[1], 0.0, 0.0) + b; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     3,
+     "m"
+    ],
+    [
+     4,
+     "b"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "m",
+    "b"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'm' at location 4\n\u0000"
+   }
+  },
+  {
+   "name": "bind-unknown-name",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     5,
+     "nothing"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "nothing"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "a": 0,
+     "nothing": -1
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "auto-after-binding",
+   "vertex": "#version 300 es\nin vec4 a;\nin vec4 b;\nin vec4 c;\nvoid main() { gl_Position = a + b + c; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     0,
+     "b"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "b",
+    "c"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       1
+      ],
+      [
+       "b",
+       1,
+       35666,
+       0
+      ],
+      [
+       "c",
+       1,
+       35666,
+       2
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "a": 1,
+     "b": 0,
+     "c": 2
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "auto-matrix-gap",
+   "vertex": "#version 300 es\nlayout(location = 1) in vec4 a;\nin mat2 m;\nin vec4 b;\nvoid main() { gl_Position = a + vec4(m[0], 0.0, 0.0) + b; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "m",
+    "b"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       1
+      ],
+      [
+       "m",
+       1,
+       35674,
+       2
+      ],
+      [
+       "b",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "a": 1,
+     "m": 2,
+     "b": 0
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "auto-unused-takes-location",
+   "vertex": "#version 300 es\nin vec4 u;\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "u",
+    "a"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       1
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "u": -1,
+     "a": 1
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "auto-bound-unused-skipped",
+   "vertex": "#version 300 es\nin vec4 u;\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     0,
+     "a"
+    ]
+   ],
+   "uniforms": [],
+   "attribs": [
+    "u",
+    "a"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "u": -1,
+     "a": 0
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "vertex-id-and-attribute",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a + vec4(float(gl_VertexID + gl_InstanceID)); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "a",
+    "gl_VertexID"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ],
+      [
+       "gl_VertexID",
+       1,
+       5124,
+       -1
+      ],
+      [
+       "gl_InstanceID",
+       1,
+       5124,
+       -1
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "a": 0,
+     "gl_VertexID": -1
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "attribute-types",
+   "vertex": "#version 300 es\nin ivec3 i;\nin uvec2 u;\nin mat3x2 m;\nin float f;\nvoid main() { gl_Position = vec4(float(i.x + int(u.y)) + m[2].x + f); }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [
+    "i",
+    "u",
+    "m",
+    "f"
+   ],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "i",
+       1,
+       35668,
+       0
+      ],
+      [
+       "u",
+       1,
+       36294,
+       1
+      ],
+      [
+       "m",
+       1,
+       35687,
+       2
+      ],
+      [
+       "f",
+       1,
+       5126,
+       5
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {
+     "i": 0,
+     "u": 1,
+     "m": 2,
+     "f": 5
+    },
+    "fragData": {}
+   }
+  },
+  {
+   "name": "struct-array-uniform",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float f; vec2 g[2]; };\nuniform S s[2];\nvoid main() { o = vec4(s[1].g[1], s[0].f, 1.0); }\n",
+   "bind": [],
+   "uniforms": [
+    "s",
+    "s[0]",
+    "s[1].f",
+    "s[1].g",
+    "s[1].g[1]",
+    "s[1].g[2]",
+    "s[2].f",
+    "s[0].f",
+    "s.f"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "s[0].f",
+       1,
+       5126
+      ],
+      [
+       "s[0].g[0]",
+       2,
+       35664
+      ],
+      [
+       "s[1].f",
+       1,
+       5126
+      ],
+      [
+       "s[1].g[0]",
+       2,
+       35664
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "s": false,
+     "s[0]": false,
+     "s[1].f": true,
+     "s[1].g": true,
+     "s[1].g[1]": true,
+     "s[1].g[2]": false,
+     "s[2].f": false,
+     "s[0].f": true,
+     "s.f": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "nested-struct-uniform",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct A { float x; };\nstruct B { A a; A b[2]; };\nuniform B u;\nvoid main() { o = vec4(u.a.x + u.b[1].x); }\n",
+   "bind": [],
+   "uniforms": [
+    "u.a.x",
+    "u.b[0].x",
+    "u.b[1].x",
+    "u.b[1]",
+    "u.b",
+    "u.a"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u.a.x",
+       1,
+       5126
+      ],
+      [
+       "u.b[0].x",
+       1,
+       5126
+      ],
+      [
+       "u.b[1].x",
+       1,
+       5126
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u.a.x": true,
+     "u.b[0].x": true,
+     "u.b[1].x": true,
+     "u.b[1]": false,
+     "u.b": false,
+     "u.a": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "sampler-in-struct",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { sampler2D t; float f; };\nuniform S s;\nvoid main() { o = texture(s.t, vec2(s.f)); }\n",
+   "bind": [],
+   "uniforms": [
+    "s.t",
+    "s.f"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "s.f",
+       1,
+       5126
+      ],
+      [
+       "s.t",
+       1,
+       35678
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "s.t": true,
+     "s.f": true
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-types",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform bvec3 b;\nuniform uvec2 u;\nuniform mat2x3 m;\nuniform mat4x3 n;\nuniform ivec4 i;\nuniform highp usampler3D t;\nuniform highp isampler2DArray q;\nuniform mediump samplerCubeShadow c;\nuniform mediump sampler2DArrayShadow d;\nvoid main() { o = vec4(b.x ? 1.0 : 0.0, float(u.y), m[1].z + n[3].x, float(i.w)) + vec4(texture(t, vec3(0.0)) + uvec4(texture(q, vec3(0.0)))) + vec4(texture(c, vec4(0.0)) + texture(d, vec4(0.0))); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u",
+       1,
+       36294
+      ],
+      [
+       "b",
+       1,
+       35672
+      ],
+      [
+       "i",
+       1,
+       35669
+      ],
+      [
+       "m",
+       1,
+       35685
+      ],
+      [
+       "n",
+       1,
+       35690
+      ],
+      [
+       "c",
+       1,
+       36293
+      ],
+      [
+       "d",
+       1,
+       36292
+      ],
+      [
+       "t",
+       1,
+       36307
+      ],
+      [
+       "q",
+       1,
+       36303
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "sampler-array",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D ts[3];\nvoid main() { o = texture(ts[1], vec2(0.0)); }\n",
+   "bind": [],
+   "uniforms": [
+    "ts",
+    "ts[0]",
+    "ts[2]",
+    "ts[3]"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "ts[0]",
+       3,
+       35678
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "ts": true,
+     "ts[0]": true,
+     "ts[2]": true,
+     "ts[3]": false
+    },
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "ts[0]",
+       3,
+       35678
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "ts": true,
+     "ts[0]": true,
+     "ts[2]": false,
+     "ts[3]": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-one-stage-used",
+   "vertex": "#version 300 es\nuniform float u;\nin vec4 a;\nvoid main() { gl_Position = a * u; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [
+    "u"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u",
+       1,
+       5126
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u": true
+    },
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "error: declarations for uniform `_uu` have mismatching precision qualifiers\n\n\u0000"
+   }
+  },
+  {
+   "name": "struct-uniform-partly-used",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float f; vec2 g; };\nuniform S st;\nvoid main() { o = vec4(st.f); }\n",
+   "bind": [],
+   "uniforms": [
+    "st.f",
+    "st.g"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "st.f",
+       1,
+       5126
+      ],
+      [
+       "st.g",
+       1,
+       35664
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "st.f": true,
+     "st.g": true
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-length-only",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u[4];\nvoid main() { o = vec4(float(u.length())); }\n",
+   "bind": [],
+   "uniforms": [
+    "u"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-in-uncalled-function",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u;\nfloat f() { return u; }\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [
+    "u"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-in-ternary-false",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u;\nvoid main() { o = vec4(false ? u : 1.0); }\n",
+   "bind": [],
+   "uniforms": [
+    "u"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-in-while-false",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u;\nvoid main() { o = vec4(1.0); while (false) { o = vec4(u); } }\n",
+   "bind": [],
+   "uniforms": [
+    "u"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "swiftshader": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u",
+       1,
+       5126
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u": true
+    },
+    "attribs": {},
+    "fragData": {}
+   },
+   "llvmpipe": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "u",
+       1,
+       5126
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "u": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "output-array",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nlayout(location = 1) out vec4 o[2];\nvoid main() { o[0] = vec4(1.0); o[1] = vec4(0.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [
+    "o",
+    "o[0]",
+    "o[1]",
+    "o[2]"
+   ],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {
+     "o": 1,
+     "o[0]": 1,
+     "o[1]": 2,
+     "o[2]": -1
+    }
+   }
+  },
+  {
+   "name": "output-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nlayout(location = 0) out vec4 o;\nlayout(location = 1) out vec4 p;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [
+    "o",
+    "p"
+   ],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {},
+    "attribs": {},
+    "fragData": {
+     "o": 0,
+     "p": -1
+    }
+   }
+  },
+  {
+   "name": "uniform-name-forms",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform vec4 arr[3];\nvoid main() { o = arr[2]; }\n",
+   "bind": [],
+   "uniforms": [
+    "arr",
+    "arr[0]",
+    "arr[1]",
+    "arr[2]",
+    "arr[01]",
+    "arr[+1]",
+    "arr[ 1]",
+    "arr[1] ",
+    "arr[-1]",
+    "arr[0][0]"
+   ],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": "",
+    "reflect": {
+     "uniforms": [
+      [
+       "arr[0]",
+       3,
+       35666
+      ]
+     ],
+     "attributes": [
+      [
+       "a",
+       1,
+       35666,
+       0
+      ]
+     ]
+    },
+    "locations": {
+     "arr": true,
+     "arr[0]": true,
+     "arr[1]": true,
+     "arr[2]": true,
+     "arr[01]": true,
+     "arr[+1]": false,
+     "arr[ 1]": false,
+     "arr[1] ": false,
+     "arr[-1]": false,
+     "arr[0][0]": false
+    },
+    "attribs": {},
+    "fragData": {}
+   }
+  },
+  {
+   "name": "uniform-declared-order",
+   "vertex": "#version 300 es\nuniform float z;\nuniform float a;\nin vec4 p;\nvoid main() { gl_Position = p * a * z; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float m;\nuniform float b;\nuniform float z;\nvoid main() { o = vec4(m + b + z); }\n",
+   "bind": [],
+   "uniforms": [],
+   "attribs": [],
+   "outputs": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Precisions of uniform 'z' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  }
+ ]
 }

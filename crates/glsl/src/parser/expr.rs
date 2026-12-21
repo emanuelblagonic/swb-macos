@@ -131,9 +131,17 @@ impl Parser<'_> {
             return Ok(cond);
         }
         let t = self.bump();
-        let then = self.expression()?;
+        // A constant condition excludes one operand from static use
+        // (Chromium, probe `link-rules`: `uniform-in-ternary-false`).
+        let excluded = self.sema.begin_operand(cond, true);
+        let then = self.expression();
+        self.sema.end_operand(excluded);
+        let then = then?;
         self.expect(Punct::Colon)?;
-        let otherwise = self.assignment()?;
+        let excluded = self.sema.begin_operand(cond, false);
+        let otherwise = self.assignment();
+        self.sema.end_operand(excluded);
+        let otherwise = otherwise?;
         self.add_expr(ExprKind::Ternary(cond, then, otherwise), t.loc, t.offset)
     }
 

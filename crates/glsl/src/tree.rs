@@ -331,6 +331,9 @@ pub struct VarDecl {
     pub loc: Location,
     /// The byte offset of the name.
     pub offset: usize,
+    /// The variable of [`crate::types::Info::variables`] that the checks
+    /// made for it.
+    pub var: u32,
 }
 
 /// A declaration (GLSL ES 3.00 §9 `declaration`).
@@ -399,6 +402,9 @@ pub struct Param {
     pub array: Option<ArraySize>,
     /// Where the parameter starts.
     pub loc: Location,
+    /// The variable of [`crate::types::Info::variables`] of a named
+    /// parameter.
+    pub var: Option<u32>,
 }
 
 /// A function prototype or definition.
@@ -416,6 +422,8 @@ pub struct Function {
     pub loc: Location,
     /// The byte offset of the name.
     pub offset: usize,
+    /// The signature of [`crate::types::Info::functions`].
+    pub info: u32,
 }
 
 /// A statement.

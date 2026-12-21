@@ -293,12 +293,36 @@ pub struct FunctionInfo {
     pub name: String,
     /// The return type.
     pub ret: Type,
+    /// The precision of the return type.
+    pub ret_precision: Option<Precision>,
     /// The parameter types.
     pub params: Vec<Type>,
+    /// The precisions of the parameters.
+    pub param_precisions: Vec<Option<Precision>>,
     /// Has a definition.
     pub defined: bool,
     /// Reachable from `main` (ADR 0061 section 4).
     pub used: bool,
+}
+
+/// A member of a struct type.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructMember {
+    /// The name.
+    pub name: String,
+    /// The type.
+    pub ty: Type,
+    /// The precision; `None` for `bool`, structs and their arrays.
+    pub precision: Option<Precision>,
+}
+
+/// A struct type of the tree, with the checked types of its members.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StructType {
+    /// The name; `None` for an anonymous struct.
+    pub name: Option<String>,
+    /// The members, in order.
+    pub members: Vec<StructMember>,
 }
 
 /// The results of the semantic checks of a compiled shader.
@@ -311,6 +335,16 @@ pub struct Info {
     pub variables: Vec<Variable>,
     /// The user functions, in the order of their first declaration.
     pub functions: Vec<FunctionInfo>,
+    /// The struct types, by [`crate::tree::StructId`].
+    pub structs: Vec<StructType>,
+}
+
+impl Info {
+    /// The struct type of an id of the tree; `None` for
+    /// [`BUILTIN_DEPTH_RANGE`].
+    pub fn struct_type(&self, id: StructId) -> Option<&StructType> {
+        self.structs.get(id.index())
+    }
 }
 
 #[cfg(test)]

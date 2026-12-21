@@ -112,7 +112,8 @@ impl<'a> Parser<'a> {
         let mut warnings = std::mem::take(&mut self.pp.warnings);
         warnings.append(&mut self.sema.warnings);
         warnings.sort_by_key(|w| w.offset);
-        (self.tree, warnings, self.sema.into_info())
+        let info = self.sema.into_info(&self.tree.names);
+        (self.tree, warnings, info)
     }
 
     // ----- The token stream -----
@@ -406,14 +407,16 @@ impl<'a> Parser<'a> {
                 }
                 None
             };
-            let var = VarDecl {
+            let mut var = VarDecl {
                 name: name.name,
                 array,
                 init,
                 loc: name.loc,
                 offset: name.offset,
+                var: 0,
             };
-            self.sema
+            var.var = self
+                .sema
                 .declare_variable(&self.tree, &self.pp.names, dt, &var)?;
             vars.push(var);
             if !self.peek_is(Punct::Comma) {
@@ -731,8 +734,13 @@ impl<'a> Parser<'a> {
         self.sema.push_scope();
         let params = self.parameters()?;
         let definition = self.peek_is(Punct::LBrace);
-        self.sema
-            .function_header(&self.tree, &self.pp.names, &return_type, name, definition)?;
+        let info = self.sema.function_header(
+            &self.tree,
+            &self.pp.names,
+            &return_type,
+            name,
+            definition,
+        )?;
         let mut f = Function {
             return_type,
             name: name.name,
@@ -740,6 +748,7 @@ impl<'a> Parser<'a> {
             body: None,
             loc: name.loc,
             offset: name.offset,
+            info,
         };
         if self.peek_is(Punct::LBrace) {
             self.sema.begin_definition(&self.pp.names, name)?;
@@ -814,15 +823,17 @@ impl<'a> Parser<'a> {
             }
             _ => (None, None),
         };
-        let param = Param {
+        let mut param = Param {
             is_const,
             direction,
             spec,
             name,
             array,
             loc,
+            var: None,
         };
-        self.sema
+        param.var = self
+            .sema
             .param(&self.tree, &self.pp.names, &param, offset)?;
         Ok(param)
     }

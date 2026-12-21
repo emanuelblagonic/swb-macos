@@ -3,11 +3,22 @@
 //!
 //! For every compile, swb's compile status and the place of its first
 //! `ERROR:` line equal Chromium's, and its log equals Chromium's log up to
-//! the first error. The compiles of the link and reflection cases count
-//! too. The departures of ADR 0061 have their own expected logs.
+//! the first error. The compiles of the link, reflection and link-rules
+//! cases count too. The departures of ADR 0061 have their own expected
+//! logs.
+//!
+//! For every link (cases `link`, `reflection`, `link-rules`; step 4d),
+//! swb's link status and log equal Chromium's, and for a linked program
+//! the reflection does: the active attributes and uniforms (names, sizes,
+//! types, in any order), the attribute locations and the answers of
+//! `getUniformLocation`, `getAttribLocation` and `getFragDataLocation` to
+//! the names that the probe asked. Where the renderers differ, swb's
+//! limits and rules pick one (`RENDERER`).
+
+use std::collections::BTreeMap;
 
 use serde_json::Value;
-use swb_glsl::{Limits, Stage, compile};
+use swb_glsl::{Bindings, Limits, Program, Stage, compile, link};
 
 /// The departures of ADR 0061 from Chromium, with swb's log.
 const DEPARTURES: &[(&str, &str)] = &[
@@ -101,6 +112,22 @@ fn cases() -> Vec<Case> {
             });
         }
     }
+    for c in data["link_rules"].as_array().expect("link rule list") {
+        let a = rule_answer(c);
+        let name = c["name"].as_str().unwrap_or("");
+        for (stage_name, source, status, log) in [
+            ("vertex", "vertex", "vs", "vlog"),
+            ("fragment", "fragment", "fs", "flog"),
+        ] {
+            out.push(Case {
+                id: format!("link-rules/{name}/{stage_name}"),
+                stage: stage(stage_name),
+                source: c[source].as_str().expect("source").to_owned(),
+                status: a[status].as_bool().expect("status"),
+                log: a[log].as_str().unwrap_or("").to_owned(),
+            });
+        }
+    }
     let r = &data["reflection"];
     for (stage_name, status) in [("vertex", "vs"), ("fragment", "fs")] {
         out.push(Case {
@@ -188,10 +215,11 @@ fn verdicts_equal_chromium() {
         failures.len(),
         failures.join("\n")
     );
-    // 161 front-end cases (step 4b), 12 cases of the first probe and 103 of
-    // the 104 of the case `semantics` (step 4c and its fix round; one
-    // departure); the count changes when cases are added.
-    assert_eq!(covered, 276, "checked cases");
+    // 161 front-end cases (step 4b), 12 cases of the first probe, 104 of
+    // the 105 of the case `semantics` (step 4c and its fix rounds; one
+    // departure) and the 150 shaders of the 75 programs of `link-rules`
+    // (step 4d); the count changes when cases are added.
+    assert_eq!(covered, 427, "checked cases");
 }
 
 #[test]
@@ -200,4 +228,214 @@ fn every_listed_case_exists() {
     for (id, _) in DEPARTURES {
         assert!(ids.iter().any(|i| i == id), "{id} is not a case");
     }
+}
+
+// ----- Links (step 4d) -----
+
+/// The link-rules cases where the renderers differ and swb takes
+/// llvmpipe's answer (else `SwiftShader`'s), and why (ADR 0060 section 6,
+/// ADR 0061 section 4).
+const RENDERER: &[(&str, &str)] = &[
+    // MAX_*_UNIFORM_VECTORS is 1024 (llvmpipe; SwiftShader has 4096).
+    ("uniforms-vs-1025", "llvmpipe"),
+    ("uniforms-fs-1025", "llvmpipe"),
+    ("uniforms-vs-mat4-257", "llvmpipe"),
+    // Declarations that differ fail also where the fragment shader does
+    // not use them: llvmpipe's driver fails them (swb's log has
+    // Chromium's sentence, see `LINK_LOGS`).
+    ("varying-flat-smooth-unused", "llvmpipe"),
+    ("varying-type-mismatch-unused", "llvmpipe"),
+    ("uniform-precision-mismatch-unused", "llvmpipe"),
+    ("uniform-sampler-precision-mismatch", "llvmpipe"),
+    ("uniform-one-stage-used", "llvmpipe"),
+];
+
+/// swb's link log where Chromium's is the driver's (llvmpipe) or a
+/// warning of a link that swb fails.
+const LINK_LOGS: &[(&str, &str)] = &[
+    (
+        "varying-flat-smooth-unused",
+        "Interpolation types of varying 'v' differ between VERTEX and FRAGMENT shaders.\n\0",
+    ),
+    (
+        "varying-type-mismatch-unused",
+        "Types of varying 'v' differ between VERTEX and FRAGMENT shaders.\n\0",
+    ),
+    (
+        "uniform-precision-mismatch-unused",
+        "Precisions of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\0",
+    ),
+    (
+        "uniform-sampler-precision-mismatch",
+        "Precisions of uniform 't' differ between VERTEX and FRAGMENT shaders.\n\0",
+    ),
+    (
+        "uniform-one-stage-used",
+        "Precisions of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\0",
+    ),
+    // GLSL ES 1.00 is not in M23: the fragment shader does not compile.
+    ("version-mix", "Fragment shader is not compiled.\n\0"),
+];
+
+/// The answer of a link-rules case that swb follows.
+fn rule_answer(c: &Value) -> &Value {
+    let name = c["name"].as_str().unwrap_or("");
+    match RENDERER.iter().find(|(n, _)| *n == name) {
+        Some((_, renderer)) => &c[*renderer],
+        None => answer(c),
+    }
+}
+
+fn link_case(c: &Value, bind: &Value) -> Program {
+    let limits = Limits::default();
+    let v = compile(
+        Stage::Vertex,
+        c["vertex"].as_str().expect("vertex"),
+        &limits,
+    );
+    let f = compile(
+        Stage::Fragment,
+        c["fragment"].as_str().expect("fragment"),
+        &limits,
+    );
+    let mut b = Bindings::new();
+    for pair in bind.as_array().into_iter().flatten() {
+        let location = u32::try_from(pair[0].as_u64().expect("location")).expect("location");
+        b.bind(location, pair[1].as_str().expect("name"));
+    }
+    link(&v, &f, &b, &limits)
+}
+
+/// The differences between swb's reflection and Chromium's answer `a`.
+fn reflection_differences(p: &Program, a: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut uniforms: Vec<(String, u64, u64)> = p
+        .uniforms
+        .iter()
+        .map(|u| (u.name.clone(), u64::from(u.size), u64::from(u.ty)))
+        .collect();
+    uniforms.sort();
+    let mut attributes: Vec<(String, u64, u64, i64)> = p
+        .attributes
+        .iter()
+        .map(|x| {
+            (
+                x.name.clone(),
+                u64::from(x.size),
+                u64::from(x.ty),
+                i64::from(p.attrib_location(&x.name)),
+            )
+        })
+        .collect();
+    attributes.sort();
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let mut expected_u: Vec<(String, u64, u64)> = list(&a["reflect"]["uniforms"])
+        .iter()
+        .map(|u| {
+            (
+                u[0].as_str().unwrap_or("").to_owned(),
+                u[1].as_u64().unwrap_or(0),
+                u[2].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    expected_u.sort();
+    let mut expected_a: Vec<(String, u64, u64, i64)> = list(&a["reflect"]["attributes"])
+        .iter()
+        .map(|x| {
+            (
+                x[0].as_str().unwrap_or("").to_owned(),
+                x[1].as_u64().unwrap_or(0),
+                x[2].as_u64().unwrap_or(0),
+                x[3].as_i64().unwrap_or(0),
+            )
+        })
+        .collect();
+    expected_a.sort();
+    if uniforms != expected_u {
+        out.push(format!("uniforms {uniforms:?}, Chromium {expected_u:?}"));
+    }
+    if attributes != expected_a {
+        out.push(format!(
+            "attributes {attributes:?}, Chromium {expected_a:?}"
+        ));
+    }
+    let map = |v: &Value| -> BTreeMap<String, Value> {
+        v.as_object()
+            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default()
+    };
+    for (name, l) in map(&a["locations"]) {
+        // `true`/`false` (case link-rules) or "object"/null (reflection).
+        let expected = l.as_bool().unwrap_or(!l.is_null());
+        if p.uniform_location(&name).is_some() != expected {
+            out.push(format!("getUniformLocation({name:?}) should be {expected}"));
+        }
+    }
+    for (name, l) in map(&a["attribs"]) {
+        if Some(i64::from(p.attrib_location(&name))) != l.as_i64() {
+            out.push(format!("getAttribLocation({name:?}) should be {l}"));
+        }
+    }
+    for (name, l) in map(&a["fragData"]) {
+        if Some(i64::from(p.frag_data_location(&name))) != l.as_i64() {
+            out.push(format!("getFragDataLocation({name:?}) should be {l}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn links_equal_chromium() {
+    let data = data();
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    let mut check = |id: String, p: &Program, a: &Value, reflection: bool| {
+        checked += 1;
+        let status = a["link"].as_bool().expect("link status");
+        let name = id.rsplit('/').next().unwrap_or("");
+        let log = LINK_LOGS.iter().find(|(n, _)| *n == name).map_or_else(
+            || a["log"].as_str().unwrap_or("").to_owned(),
+            |(_, l)| (*l).to_owned(),
+        );
+        let expected_status = if name == "version-mix" { false } else { status };
+        if p.linked != expected_status || p.log != log {
+            failures.push(format!(
+                "{id}: link {} {:?}, Chromium {status} {:?}",
+                p.linked, p.log, a["log"]
+            ));
+            return;
+        }
+        if reflection && p.linked {
+            for d in reflection_differences(p, a) {
+                failures.push(format!("{id}: {d}"));
+            }
+        }
+    };
+    for c in data["link"].as_array().expect("link list") {
+        let p = link_case(c, &c["bind"]);
+        check(
+            format!("link/{}", c["name"].as_str().unwrap_or("")),
+            &p,
+            answer(c),
+            false,
+        );
+    }
+    let r = &data["reflection"];
+    let p = link_case(r, &Value::Null);
+    // swb follows SwiftShader where the drivers prune (`arr[2]`,
+    // `partial[3]`).
+    check("reflection".to_owned(), &p, &r["swiftshader"], true);
+    for c in data["link_rules"].as_array().expect("link rule list") {
+        let p = link_case(c, &c["bind"]);
+        let id = format!("link-rules/{}", c["name"].as_str().unwrap_or(""));
+        check(id, &p, rule_answer(c), true);
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(checked, 92, "checked links");
 }

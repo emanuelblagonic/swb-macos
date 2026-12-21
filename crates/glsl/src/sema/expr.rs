@@ -33,7 +33,7 @@ impl Sema<'_> {
     ) -> Result<(), Diagnostic> {
         let e = tree.expr(id);
         let info = match &e.kind {
-            ExprKind::Ident(n) => self.ident(names, e, *n)?,
+            ExprKind::Ident(n) => self.ident(names, e, *n, id)?,
             ExprKind::Int(v) => literal(Type::INT, Value::Int(*v)),
             ExprKind::Uint(v) => literal(Type::UINT, Value::Uint(*v)),
             ExprKind::Float(v) => literal(Type::FLOAT, Value::Float(*v)),
@@ -51,7 +51,7 @@ impl Sema<'_> {
                 Callee::Constructor(spec) => self.constructor(tree, names, e, spec, args)?,
             },
             ExprKind::Method { object, name, args } => {
-                self.method(names, e, *object, *name, args)?
+                self.method(tree, names, e, *object, *name, args)?
             }
         };
         if self.exprs.len() < id.index() {
@@ -78,7 +78,13 @@ impl Sema<'_> {
 
     // ----- Names -----
 
-    fn ident(&mut self, names: &Names, e: &Expr, n: NameId) -> Result<ExprInfo, Diagnostic> {
+    fn ident(
+        &mut self,
+        names: &Names,
+        e: &Expr,
+        n: NameId,
+        id: ExprId,
+    ) -> Result<ExprInfo, Diagnostic> {
         let text = names.text(n);
         let var = match self.lookup(n) {
             Some(Symbol::Variable(v)) => Some(v),
@@ -88,7 +94,7 @@ impl Sema<'_> {
         let Some(v) = var else {
             return Err(error(e.loc, e.offset, text, "undeclared identifier"));
         };
-        self.use_variable(v);
+        self.use_variable(v, id);
         let var = &self.vars[v as usize];
         Ok(ExprInfo {
             ty: var.public.ty,
@@ -121,7 +127,6 @@ impl Sema<'_> {
                 loc: crate::diag::Location::NOWHERE,
             },
             value: b.value.map(|x| Arc::from([Value::Int(x)])),
-            last_fn: 0,
             referenced: false,
             offset: 0,
         });
@@ -129,9 +134,10 @@ impl Sema<'_> {
         Some(v)
     }
 
-    /// Records a use of a variable: by the current function, for static use
-    /// (outside branches that a constant condition excludes).
-    fn use_variable(&mut self, v: u32) {
+    /// Records a use of a variable by the expression `e`: by the current
+    /// function, for static use (outside branches that a constant
+    /// condition excludes).
+    fn use_variable(&mut self, v: u32, e: ExprId) {
         let Some(var) = self.vars.get_mut(v as usize) else {
             return;
         };
@@ -140,12 +146,9 @@ impl Sema<'_> {
             return;
         }
         if let Some(f) = self.current
-            && var.last_fn != f + 1
+            && let Some(func) = self.fns.get_mut(f as usize)
         {
-            var.last_fn = f + 1;
-            if let Some(func) = self.fns.get_mut(f as usize) {
-                func.uses.push(v);
-            }
+            func.uses.push((v, e));
         }
     }
 
@@ -544,7 +547,7 @@ impl Sema<'_> {
                 "array index for samplers must be constant integral expressions",
             ));
         }
-        if what == "array" && constant.is_none() && self.is_fragment_output(tree, a) {
+        if constant.is_none() && self.is_fragment_output(tree, a) {
             return Err(error(
                 e.loc,
                 e.offset,
@@ -578,8 +581,9 @@ impl Sema<'_> {
         Ok(out)
     }
 
-    /// Whether an expression names a fragment output (GLSL §4.3.6: arrays
-    /// of outputs take only constant indices).
+    /// Whether an expression names a fragment output (GLSL ES 3.00 §4.3.6:
+    /// outputs, arrays or vectors, take only constant indices; Chromium
+    /// measured for both).
     fn is_fragment_output(&self, tree: &Tree, id: ExprId) -> bool {
         self.stage == Stage::Fragment
             && matches!(
@@ -682,6 +686,7 @@ impl Sema<'_> {
 
     fn method(
         &mut self,
+        tree: &Tree,
         names: &Names,
         e: &Expr,
         object: ExprId,
@@ -703,6 +708,19 @@ impl Sema<'_> {
         };
         if !args.is_empty() {
             return Err(error(e.loc, e.offset, text, "method takes no arguments"));
+        }
+        // `length()` reads no value: the variable that it names is not a
+        // static use (Chromium, probe `link-rules`: `uniform-length-only`).
+        let mut root = object;
+        loop {
+            match &tree.expr(root).kind {
+                ExprKind::Field(a, _) | ExprKind::Index(a, _) => root = *a,
+                ExprKind::Ident(_) => {
+                    self.length_objects.insert(root);
+                    break;
+                }
+                _ => break,
+            }
         }
         // GLSL §4.1.9: a constant integral expression, whether or not the
         // array is constant.

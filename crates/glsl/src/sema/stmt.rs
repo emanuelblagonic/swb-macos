@@ -56,6 +56,27 @@ impl Sema<'_> {
         Ok(())
     }
 
+    /// The parser starts an operand of `?:`: the second (`then`) or the
+    /// third. Returns whether a constant condition excludes it; such an
+    /// operand's uses are not static uses.
+    pub(crate) fn begin_operand(&mut self, cond: ExprId, then: bool) -> bool {
+        let excluded = self
+            .value_of(cond)
+            .and_then(|v| v.first().copied())
+            .is_some_and(|v| v.truth() != then);
+        if excluded {
+            self.dead += 1;
+        }
+        excluded
+    }
+
+    /// The parser ends an operand of `?:`.
+    pub(crate) fn end_operand(&mut self, excluded: bool) {
+        if excluded {
+            self.dead = self.dead.saturating_sub(1);
+        }
+    }
+
     /// The parser ends a branch of `if`.
     pub(crate) fn end_branch(&mut self) {
         if let Some(Ctx::Branch { dead: true }) = self.ctx.pop() {

@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 step 4d, link, reflection and the shaders for the driver
+
+- `swb-glsl` links programs, gives the reflection that the WebGL calls
+  need, and writes new GLSL ES 3.00 text for the driver: renamed names,
+  clamped dynamic indices, zero values, guarded texel fetches. Results:
+  roadmap, "M23 step 4d: results". Step 4 is done.
+- Link score: 430 of 434 statuses equal Chromium's (the others need
+  uniform blocks); reflection equal in 420 to 427 of 427 links.
+- Before the GPU process exists, Chromium served as a test driver: every
+  emitted shader compiled and every emitted program linked there. The
+  first run found a statement that the emitter dropped.
+- The review hunted for any dynamic index that reaches the driver
+  without a clamp, because the emitter is the boundary between a page's
+  shader and the driver.
+- Measured: Chromium counts the resource limits at link, and
+  `layout(location)` wins over `bindAttribLocation`; the ADR had both
+  wrong (amendment, ADR 0061 section 11).
+- Next: step 5a, the GPU process and the voxel page's WebGL calls.
+
 ## 2026-12-21: M23 step 4c, the semantic rules of the shader checker
 
 - `swb-glsl` checks types, qualifiers, precision, constant folding,

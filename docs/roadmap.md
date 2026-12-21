@@ -956,6 +956,31 @@ SwiftShader and llvmpipe for them.
   link (a shader with 17 attributes compiles); swb counts them at
   compile. 4d moves the counting into the link.
 
+### M23 step 4d: results (2026-12-21)
+
+- `swb-glsl` links programs (interface matching, uniform consistency,
+  attribute locations, the counting of attributes, samplers, uniforms and
+  varyings, as Chromium does at link), gives the reflection that the
+  WebGL calls answer from (active attributes, uniforms per leaf, fragment
+  outputs, the names `getUniformLocation` accepts), and emits new GLSL ES
+  3.00 text for the driver with renamed names and the defensive
+  transforms of ADR 0061 section 5 (clamped indices, zero values, guarded
+  texel fetches).
+- Score: 430 of 434 GLSL ES 3.00 link statuses equal Chromium's (the 4
+  others need uniform blocks); of the 427 links that both make, the
+  reflection is equal in all but 7 (Chromium drops statements without
+  effect before it decides static use; swb does not). The probe's 92
+  programs: status, log and reflection equal.
+- Every emitted shader of the recorded and probe programs compiles in
+  Chromium (1,487 of 1,487) and every emitted program links (467 of 467),
+  on llvmpipe and SwiftShader. The first run found one emitter bug (a
+  dropped statement in a `case`), now fixed. The test against the driver
+  in swb's own GPU process comes with step 5a.
+- Measured facts that changed the ADR (amendment, ADR 0061 section 11):
+  the counting is at link; `layout(location)` wins over
+  `bindAttribLocation`; arrays of structs are listed per element.
+- Step 4 (the shader checker) is done.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -3968,6 +3993,15 @@ findings to the area where they belong.
   definitions carry no place, so a warning before them is dropped from the
   log; not measured: the order of the errors found after the parse, the
   counting at SwiftShader's vertex output limits. (M23 step 4c)
+- Static use: Chromium drops statements without effect (`texture(s, p);`
+  as a statement, an empty `switch`) before it decides which uniforms are
+  active; swb does not, so 7 of 427 Khronos links list one more active
+  uniform. Not measured: a vertex shader with more than 32 written
+  outputs, the order of link errors across the checks, a vertex output
+  and a fragment uniform of one name. The emitted vertex shader gives
+  `gl_PointSize` no default value; a page that draws points without
+  writing it gets the driver's undefined size (GLSL ES 3.00 §7.1). (M23
+  step 4d)
 
 ### Media
 
@@ -5785,8 +5819,8 @@ findings to the area where they belong.
     race).
   - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
     or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3; a test that waits for the abort's
-    rejection instead of 30 ms of quiet would close it) and
+    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; a test that waits for the
+    abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b).
   - `osm_zagreb_matches_chromium_without_webgl` and

@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use swb_glsl::{Limits, Shader, Stage, compile};
+use swb_glsl::{Bindings, Limits, Program, Shader, Stage, compile, link};
 
 const HEAD: &str = "#version 300 es\nprecision mediump float;\nout vec4 o;\n";
 
@@ -17,6 +17,20 @@ fn compile_small_stack(stage: Stage, source: String) -> Shader {
         .expect("the thread starts")
         .join()
         .expect("the compile does not panic")
+}
+
+const VS_A: &str = "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n";
+
+/// Links `vertex` with a compiled fragment shader on a thread with a 2 MiB
+/// stack (the link writes the emitted text of both).
+fn link_small_stack(vertex: &str, fragment: Shader) -> Program {
+    let vertex = compile_small_stack(Stage::Vertex, vertex.to_owned());
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || link(&vertex, &fragment, &Bindings::new(), &Limits::default()))
+        .expect("the thread starts")
+        .join()
+        .expect("the link does not panic")
 }
 
 fn fragment(source: String) -> Shader {
@@ -418,6 +432,12 @@ fn every_prefix_gives_a_verdict() {
             shader.compiled || !shader.log.is_empty(),
             "byte {end} removed"
         );
+        // What compiles is emitted, and the emitted text compiles again.
+        if shader.compiled {
+            let text = swb_glsl::emit(&shader, &limits).expect("emitted").text;
+            let again = compile(Stage::Fragment, &text, &limits);
+            assert!(again.compiled, "byte {end} removed: {}\n{text}", again.log);
+        }
     }
 }
 
@@ -490,11 +510,21 @@ fn huge_arrays() {
     assert!(shader.compiled, "{}", shader.log);
     let shader = fragment(format!("{HEAD}{arrays}void main() {{ float b; }}"));
     assert_error(&shader, "more than 1048576 components");
-    // Uniform arrays of the largest size: `length()` without values.
+    // Uniform arrays of the largest size compile; a used one fails the
+    // link (`length()` alone is no use).
     let shader = fragment(format!(
         "{HEAD}uniform float u[65536];\nvoid main() {{ o = vec4(float(u.length())); }}"
     ));
-    assert_error(&shader, "uniforms do not fit");
+    assert!(shader.compiled, "{}", shader.log);
+    assert!(link_small_stack(VS_A, shader).linked);
+    let shader = fragment(format!(
+        "{HEAD}uniform float u[65536];\nvoid main() {{ o = vec4(u[1]); }}"
+    ));
+    let p = link_small_stack(VS_A, shader);
+    assert_eq!(
+        p.log,
+        "FRAGMENT shader uniforms count exceeds MAX_FRAGMENT_UNIFORM_VECTORS(1024)\n\0"
+    );
 }
 
 #[test]
@@ -542,5 +572,113 @@ fn many_names_in_one_scope() {
     }
     src.push_str("o = vec4(x); }\n");
     let shader = fragment(src);
-    assert_error(&shader, "uniforms do not fit");
+    assert!(shader.compiled, "{}", shader.log);
+    let p = link_small_stack(VS_A, shader);
+    assert!(p.log.contains("uniforms count exceeds"), "{}", p.log);
+}
+
+// ----- Link and emitted text (step 4d) -----
+
+/// `f(0) f(1) ... f(n - 1)`.
+fn repeated(n: usize, f: impl Fn(usize) -> String) -> String {
+    (0..n).fold(String::new(), |mut out, i| {
+        out.push_str(&f(i));
+        out
+    })
+}
+
+#[test]
+fn many_uniforms_and_attributes_at_link() {
+    // 20,000 used float uniforms: the counting fails the link.
+    let decls = repeated(20_000, |i| format!("uniform float u{i};"));
+    let sum = repeated(20_000, |i| format!("+u{i}"));
+    let shader = fragment(format!(
+        "{HEAD}{decls}\nvoid main() {{ o = vec4(0.0{sum}); }}\n"
+    ));
+    assert!(shader.compiled, "{}", shader.log);
+    let p = link_small_stack(VS_A, shader);
+    assert!(p.log.contains("uniforms count exceeds"), "{}", p.log);
+    // 4,096 used float uniforms fit 1,024 vectors; the reflection lists
+    // them all.
+    let decls = repeated(4096, |i| format!("uniform float u{i};"));
+    let sum = repeated(4096, |i| format!("+u{i}"));
+    let shader = fragment(format!(
+        "{HEAD}{decls}\nvoid main() {{ o = vec4(0.0{sum}); }}\n"
+    ));
+    let p = link_small_stack(VS_A, shader);
+    assert!(p.linked, "{}", p.log);
+    assert_eq!(p.uniforms.len(), 4096);
+    assert!(p.uniform_location("u4095").is_some());
+    // 20,000 vertex inputs: the 17th has no location.
+    let decls = repeated(20_000, |i| format!("in vec4 a{i};"));
+    let vertex = format!("#version 300 es\n{decls}\nvoid main() {{ gl_Position = a0; }}\n");
+    let p = link_small_stack(
+        &vertex,
+        fragment(format!("{HEAD}void main() {{ o = vec4(1.0); }}")),
+    );
+    assert_eq!(p.log, "Too many attributes (a16)\n\0");
+    // An array of structs with many members: the entries stay bounded by
+    // the counting.
+    let members = repeated(64, |i| format!("float m{i};"));
+    let shader = fragment(format!(
+        "{HEAD}struct S {{ {members} }};\nuniform S s[60000];\nvoid main() {{ o = vec4(s[1].m0); }}\n"
+    ));
+    let p = link_small_stack(VS_A, shader);
+    assert!(p.log.contains("uniforms count exceeds"), "{}", p.log);
+}
+
+#[test]
+fn long_names_are_hashed() {
+    // Names of 1,024 characters (the token limit): `_h` names.
+    let long = |c: char| std::iter::repeat_n(c, 1024).collect::<String>();
+    let (uniform, varying, ty, field) = (long('u'), long('v'), long('s'), long('f'));
+    let vertex = format!(
+        "#version 300 es\nin vec4 a;\nout vec4 {varying};\nvoid main() {{ {varying} = a; gl_Position = a; }}\n"
+    );
+    let shader = fragment(format!(
+        "{HEAD}struct {ty} {{ float {field}; }};\nuniform {ty} {uniform};\nin vec4 {varying};\nvoid main() {{ o = {varying} * {uniform}.{field}; }}\n"
+    ));
+    let p = link_small_stack(&vertex, shader);
+    assert!(p.linked, "{}", p.log);
+    let text = &p.fragment.as_ref().expect("text").text;
+    assert!(!text.contains(&uniform) && !text.contains(&varying) && !text.contains(&field));
+    assert!(text.len() < 2_000, "{text}");
+    let name = format!("{uniform}.{field}");
+    let (i, _) = p.uniform_location(&name).expect("the uniform");
+    assert!(p.uniforms[i].emitted.starts_with("_h"));
+    assert_eq!(p.uniforms[i].emitted.len(), 2 * 18 + 1);
+}
+
+#[test]
+fn deep_expressions_in_the_emitter() {
+    // 100,000 terms, swizzles and dynamic indices: no recursion, a text
+    // linear in the source.
+    let sum = vec!["v.x"; 100_000].join("+");
+    let swizzles = ".xyzw".repeat(50_000);
+    let indices = vec!["arr[i]"; 100_000].join("+");
+    for body in [
+        format!("uniform vec4 v;\nvoid main() {{ o = vec4({sum}); }}"),
+        format!("uniform vec4 v;\nvoid main() {{ o = v{swizzles}; }}"),
+        format!("uniform int i;\nuniform float arr[4];\nvoid main() {{ o = vec4({indices}); }}"),
+    ] {
+        let source = format!("{HEAD}{body}\n");
+        let shader = fragment(source.clone());
+        assert!(shader.compiled, "{}", shader.log);
+        let p = link_small_stack(VS_A, shader);
+        assert!(p.linked, "{}", p.log);
+        let text = &p.fragment.as_ref().expect("text").text;
+        assert!(
+            text.len() < 4 * source.len(),
+            "{} for {}",
+            text.len(),
+            source.len()
+        );
+    }
+    // The deepest nesting the parser allows, through the emitter.
+    let nested = format!("{}1.0{}", "(".repeat(250), ")".repeat(250));
+    let shader = fragment(format!("{HEAD}void main() {{ o = vec4(-{nested}); }}\n"));
+    assert!(link_small_stack(VS_A, shader).linked);
+    let blocks = format!("{}o = vec4(1.0);{}", "{".repeat(250), "}".repeat(250));
+    let shader = fragment(format!("{HEAD}void main() {{ {blocks} }}\n"));
+    assert!(link_small_stack(VS_A, shader).linked);
 }

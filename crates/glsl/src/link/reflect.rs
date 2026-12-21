@@ -1,0 +1,185 @@
+//! The reflection of a linked program (ADR 0061 section 4; OpenGL ES
+//! 3.0.6 §2.12.3, §2.12.5, §2.12.6): what `getActiveAttrib`,
+//! `getActiveUniform`, `getAttribLocation`, `getUniformLocation` and
+//! `getFragDataLocation` answer.
+//!
+//! Active means statically used (`Variable::used`). Uniforms are listed by
+//! leaf: an array of a basic type once as `name[0]` with its declared
+//! size, a struct by member (`st.f`), an array of structs by element
+//! (`s[1].f`), as OpenGL ES 3.0.6 §2.12.3 says and Chromium answers
+//! (probe `reflection` and `link-rules`). Each entry keeps its emitted
+//! name, which the GPU process resolves in the driver (ADR 0060 section
+//! 3).
+
+use std::collections::HashMap;
+
+use super::{Program, Side, gl_type};
+use crate::emit::interface_name;
+use crate::types::{Base, Info, Storage, Type};
+
+/// An active vertex input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveAttribute {
+    /// The page's name.
+    pub name: String,
+    /// The GL type enum.
+    pub ty: u32,
+    /// The size: 1 (vertex inputs are not arrays).
+    pub size: u32,
+    /// The location; `None` for `gl_VertexID` and `gl_InstanceID`, which
+    /// Chromium lists with location -1 (measured).
+    pub location: Option<u32>,
+}
+
+/// An active uniform entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveUniform {
+    /// The page's name of the entry: `name[0]` for an array.
+    pub name: String,
+    /// The GL type enum.
+    pub ty: u32,
+    /// The array size, 1 for a value that is not an array.
+    pub size: u32,
+    /// The emitted name of the entry, without `[0]` for an array.
+    pub emitted: String,
+    /// The entry is an array.
+    pub array: bool,
+}
+
+impl ActiveUniform {
+    /// The emitted name of one element, for the driver's
+    /// `glGetUniformLocation`.
+    pub fn emitted_element(&self, element: u32) -> String {
+        if self.array {
+            format!("{}[{element}]", self.emitted)
+        } else {
+            self.emitted.clone()
+        }
+    }
+}
+
+/// An active fragment output.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveOutput {
+    /// The page's name.
+    pub name: String,
+    /// The location of its first element.
+    pub location: u32,
+    /// The array size of an array.
+    pub size: Option<u32>,
+}
+
+/// The reflection of two linked shaders; `locations` are the vertex
+/// inputs' locations in declaration order.
+pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
+    let mut attributes = Vec::new();
+    for (k, (_, x)) in v.globals(Storage::In).enumerate() {
+        if x.used {
+            attributes.push(ActiveAttribute {
+                name: x.name.clone(),
+                ty: gl_type(x.ty),
+                size: 1,
+                location: locations.get(k).copied(),
+            });
+        }
+    }
+    for x in &v.info.variables {
+        if x.builtin && x.used && x.storage == Storage::In {
+            attributes.push(ActiveAttribute {
+                name: x.name.clone(),
+                ty: gl_type(x.ty),
+                size: 1,
+                location: None,
+            });
+        }
+    }
+    let mut uniforms = Vec::new();
+    for (_, x) in v.globals(Storage::Uniform) {
+        let used_in_fragment = f.find(Storage::Uniform, &x.name).is_some_and(|y| y.used);
+        if x.used || used_in_fragment {
+            enumerate(
+                v.info,
+                &x.name,
+                &interface_name(&x.name),
+                x.ty,
+                &mut uniforms,
+            );
+        }
+    }
+    for (_, x) in f.globals(Storage::Uniform) {
+        if x.used && v.find(Storage::Uniform, &x.name).is_none() {
+            enumerate(
+                f.info,
+                &x.name,
+                &interface_name(&x.name),
+                x.ty,
+                &mut uniforms,
+            );
+        }
+    }
+    let outputs = f
+        .globals(Storage::Out)
+        .filter(|(_, x)| x.used)
+        .map(|(_, x)| ActiveOutput {
+            name: x.name.clone(),
+            location: x.location.unwrap_or(0),
+            size: x.ty.array,
+        })
+        .collect();
+    let uniform_names: HashMap<String, usize> = uniforms
+        .iter()
+        .enumerate()
+        .map(|(i, u)| (u.name.clone(), i))
+        .collect();
+    Program {
+        attributes,
+        uniforms,
+        outputs,
+        uniform_names,
+        ..Program::default()
+    }
+}
+
+/// The entries of a uniform of type `ty` named `name` (emitted `emitted`).
+/// Struct nesting is at most 4 levels, so the recursion is bounded; the
+/// number of entries is bounded by the counting of the link (only active
+/// uniforms are listed, and they fit the uniform vectors and the texture
+/// units).
+fn enumerate(info: &Info, name: &str, emitted: &str, ty: Type, out: &mut Vec<ActiveUniform>) {
+    match ty.base {
+        Base::Struct(id) => {
+            let Some(st) = info.struct_type(id) else {
+                return;
+            };
+            let elements: Vec<(String, String)> = match ty.array {
+                Some(n) => (0..n)
+                    .map(|i| (format!("{name}[{i}]"), format!("{emitted}[{i}]")))
+                    .collect(),
+                None => vec![(name.to_owned(), emitted.to_owned())],
+            };
+            for (n, e) in elements {
+                for m in &st.members {
+                    enumerate(
+                        info,
+                        &format!("{n}.{}", m.name),
+                        &format!("{e}.{}", interface_name(&m.name)),
+                        m.ty,
+                        out,
+                    );
+                }
+            }
+        }
+        Base::Num { .. } | Base::Sampler(_) => out.push(ActiveUniform {
+            name: if ty.array.is_some() {
+                format!("{name}[0]")
+            } else {
+                name.to_owned()
+            },
+            ty: gl_type(ty),
+            size: ty.array.unwrap_or(1),
+            emitted: emitted.to_owned(),
+            array: ty.array.is_some(),
+        }),
+        Base::Void => {}
+    }
+}

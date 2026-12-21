@@ -299,14 +299,16 @@ impl Parser<'_> {
             .begin_variables(&self.tree, &self.pp.names, &ty, loc, offset)?;
         self.expect(Punct::Assign)?;
         let init = self.assignment()?;
-        let var = VarDecl {
+        let mut var = VarDecl {
             name: name.name,
             array: None,
             init: Some(init),
             loc: name.loc,
             offset: name.offset,
+            var: 0,
         };
-        self.sema
+        var.var = self
+            .sema
             .declare_variable(&self.tree, &self.pp.names, &dt, &var)?;
         let d = self.add_decl(
             DeclKind::Variables {

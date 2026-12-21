@@ -14,6 +14,19 @@ def probe_case(name, js):
     return {"name": name, "measure": [{"js": js}]}
 
 
+PROGRAMS = {
+    "linked": {
+        "vs": VS,
+        "fs": FS,
+        "bind": [[2, "a"]],
+        "uniforms": ["u"],
+        "attribs": ["a"],
+        "outputs": [],
+    },
+    "failed": {"vs": VS, "fs": FS, "bind": [], "uniforms": [], "attribs": [], "outputs": []},
+}
+
+
 def probe():
     shaders = json.dumps({"good": FS, "vert": VS})
     link_js = (
@@ -30,6 +43,7 @@ def probe():
         probe_case("semantics", f"const shaders = {json.dumps({'s': FS})};"),
         probe_case("link", link_js),
         probe_case("reflection", f"const r = __link(gl, {json.dumps(VS)}, {json.dumps(FS)});"),
+        probe_case("link-rules", f"const programs = {json.dumps(PROGRAMS)};"),
     ]
     return {"cases": cases}
 
@@ -46,6 +60,9 @@ def verdicts(good_log=""):
     }
     reflection = {f: (True if f in ("vs", "fs", "link") else "") for f in wd.REFLECTION_FIELDS}
     reflection.update({"reflect": {}, "locations": {}, "attribs": []})
+    linked = {f: (True if f in ("vs", "fs", "link") else "") for f in wd.LINK_FIELDS}
+    linked.update({"reflect": {}, "locations": {"u": True}, "attribs": {"a": 2}, "fragData": {}})
+    failed = {f: (f in ("vs", "fs")) if f in ("vs", "fs", "link") else "" for f in wd.LINK_FIELDS}
     return {
         "compile": compile_,
         "version-position": {"v": single},
@@ -54,6 +71,7 @@ def verdicts(good_log=""):
         "semantics": {"s": single},
         "link": link,
         "reflection": reflection,
+        "link-rules": {"linked": linked, "failed": failed},
     }
 
 
@@ -77,6 +95,13 @@ def test_equal_answers_give_one_chromium_verdict(tmp_path):
     assert data["link"][1]["bind"] == [[3, "a"], [3, "b"]]
     assert data["reflection"]["vertex"] == VS
     assert "chromium" in data["reflection"]
+    rules = {c["name"]: c for c in data["link_rules"]}
+    assert rules["linked"]["bind"] == [[2, "a"]]
+    assert rules["linked"]["uniforms"] == ["u"]
+    assert rules["linked"]["chromium"]["attribs"] == {"a": 2}
+    # A program that did not link has no reflection.
+    assert rules["failed"]["chromium"]["link"] is False
+    assert "reflect" not in rules["failed"]["chromium"]
 
 
 def test_different_answers_keep_both_renderers(tmp_path):

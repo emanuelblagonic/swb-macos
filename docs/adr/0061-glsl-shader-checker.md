@@ -1,6 +1,6 @@
 # ADR 0061: The GLSL ES 3.00 shader checker
 
-- Status: accepted (M23 step 3). Amended by M23 step 4 (sections 9 and 10).
+- Status: accepted (M23 step 3). Amended by M23 step 4 (sections 9 to 11).
 - Date: 2026-12-21
 - Records the owner's decision of 2026-12-16 (`docs/ground-rules.md`): swb
   writes its own shader checker; no `mozangle`, no code from Chromium or
@@ -703,6 +703,63 @@ llvmpipe agree unless noted). These facts change sections 2, 3 and 6:
   Chromium's (the 7 others are uniform blocks, rejected on purpose), 297
   of 297 first error lines of the compiles that both reject, 26 of 26
   GLSL ES 1.00 compiles rejected. `just glsl-scores [--update] [--list]`.
+
+### 11. Amendment of M23 step 4d: measured link facts
+
+Step 4d measured 75 programs (probe case `link-rules`; SwiftShader and
+llvmpipe agree unless noted). These facts change sections 2, 4, 5 and 6:
+
+- **Counting at link** (sections 2 and 4): Chromium compiles shaders over
+  the limits and fails the link. Every declared vertex input takes a
+  location, used or not (17 declared inputs fail: `Too many attributes
+  (a16)`); a matrix whose columns pass the last location fails the link
+  (`Attribute (m) at location 14 is too big to fit`); `layout(location =
+  16)` stays a compile error. Samplers per stage count only when used;
+  uniform vectors per stage; varyings: only the fragment shader's used
+  inputs, with `gl_FragCoord` and `gl_PointCoord`. swb counts all of these
+  at link, with Chromium's sentences. Section 2 said compile errors.
+- **Attribute locations** (section 4): `layout(location)` wins over
+  `bindAttribLocation` of the same name (OpenGL ES 3.0.6 §2.12.5;
+  measured). Section 4 said this is an error: that was wrong. Aliasing by
+  bindings fails also when one input is unused. `getActiveAttrib` lists
+  `gl_VertexID` and `gl_InstanceID` (type `INT`, location -1) when used.
+- **Static use** (section 4): a constant condition of `?:` excludes the
+  other operand; `while (false)` does not; a name that only `length()`
+  reads is not used. Chromium also drops statements without effect
+  (`texture(s, p);` as a statement, `switch (x) {}`) before it decides
+  static use; swb does not (GLSL §3.10.1), so 7 of 427 Khronos links list
+  one more active uniform than Chromium. Backlog.
+- **Unused declarations that differ** (section 4): a varying pair that
+  differs in type or interpolation and that the fragment shader does not
+  use, or a uniform pair of different precision: SwiftShader links,
+  llvmpipe fails in Mesa. swb fails them with Chromium's sentence, because
+  the driver sees the emitted declarations.
+- **Link log** (sections 4 and 6): more of Chromium's sentences
+  (`Interpolation types of varying ...`, `Array sizes of ...`, `Field names
+  of ...`, `Structure names of uniform ...`, `Precisions of uniform 'u'
+  member 'u.f' differ ...`). The varyings are checked first; with a
+  varying error the log has no uniform error.
+- **Reflection names** (section 4): arrays of structs are listed per
+  element (`s[0].f`, `s[0].g[0]`, `s[1].f`), nested members by path; a
+  struct uniform is active as a whole. `getUniformLocation` accepts
+  leading zeros (`arr[01]`), not `arr[+1]`, `arr[ 1]` or `arr[-1]`;
+  `s`, `s[0]` and `s.f` of an array of structs have no location.
+  `getFragDataLocation` of `layout(location = 1) out vec4 o[2]`: `o` and
+  `o[0]` 1, `o[1]` 2; an unused output -1.
+- **Emitted text** (section 5): fragment outputs lose `invariant` (GLSL ES
+  3.00 has no grammar for it with `layout`, and it has no effect there);
+  fragment shaders get `precision mediump float;` in the header; struct
+  definitions move to global scope (their names are renamed, so they
+  cannot collide); zero values of arrays and structs come from helper
+  functions.
+- **The score** (section 7): 430 of 434 GLSL ES 3.00 link statuses equal
+  Chromium's (the 4 others need uniform blocks), 13 of 13 GLSL ES 1.00
+  links rejected; of the 427 links that both make, the reflection is equal
+  in attributes, attribute locations, uniform locations and fragment
+  outputs (427), and in the active uniforms in 420. Every emitted shader
+  of the recorded and probe programs compiles in Chromium (1,487 of 1,487)
+  and every emitted program links (467 of 467), on llvmpipe and
+  SwiftShader (`docs/testing.md`, "The emitted text in Chromium").
 
 ## Consequences
 
