@@ -1,0 +1,1890 @@
+{
+ "about": "Chromium 148's answers to the shader cases of tools/probes/webgl-design.json (compile, link, reflection, version-position, macro-underscores, front-end), headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3 and 4b). 'chromium' holds the answer when both renderers agree.",
+ "compile": [
+  {
+   "case": "compile",
+   "name": "ok-fs",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "syntax-line3",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'void' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "two-errors",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  o = vec4(x);\n  float f = 1;\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'x' : undeclared identifier\nERROR: 0:6: '=' : cannot convert from 'const int' to 'mediump float'\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "type-mismatch-first",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float f = 1;\n  o = vec4(x);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '=' : cannot convert from 'const int' to 'mediump float'\nERROR: 0:6: 'x' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "unknown-extension-enable",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension GL_SWB_nothing : enable\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:2: 'GL_SWB_nothing' : extension is not supported\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "unknown-extension-require",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension GL_SWB_nothing : require\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'GL_SWB_nothing' : extension is not supported\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "extension-all-enable",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension all : enable\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'all' : extension cannot have 'enable' behavior\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "webgl-prefix",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat webgl_x;\nvoid main() { o = vec4(webgl_x); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'webgl_' : reserved built-in name\nERROR: 0:5: 'webgl_x' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "_webgl-prefix",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat _webgl_x;\nvoid main() { o = vec4(_webgl_x); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '_webgl_' : reserved built-in name\nERROR: 0:5: '_webgl_x' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "gl-prefix",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat gl_x;\nvoid main() { o = vec4(gl_x); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'gl_' : reserved built-in name\nERROR: 0:5: 'gl_x' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "double-underscore",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat a__b;\nvoid main() { o = vec4(a__b); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'a__b' : identifiers containing two consecutive underscores (__) are reserved as possible future keywords\nERROR: 0:5: 'a__b' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "id-1024",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;\nvoid main() { o = vec4(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "id-1025",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;\nvoid main() { o = vec4(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' : token too long\nERROR: 0:5: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' : token too long\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "essl1-in-webgl2",
+   "stage": "fragment",
+   "source": "precision mediump float;\nvoid main() { gl_FragColor = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "version-line2",
+   "stage": "fragment",
+   "source": "\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "version-310",
+   "stage": "fragment",
+   "source": "#version 310 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: unsupported shader version\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "unicode-comment",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n// \u00e9\u4f60\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "unicode-code",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); } \u00e9\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '?' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "quote-in-ifdef",
+   "stage": "fragment",
+   "source": "#version 300 es\n#ifdef NOPE\n#line 42 \"foo.glsl\"\n#endif\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "no-precision",
+   "stage": "fragment",
+   "source": "#version 300 es\nout vec4 o;\nvoid main() { float f = 1.0; o = vec4(f); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '' : No precision specified for (float)\nERROR: 0:3: '' : No precision specified for (float)\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "error-directive",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#error swb says no\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '' :  swb says no\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "const-index-out-of-range",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { float a[4]; a[0] = 1.0; o = vec4(a[5]); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '[]' : array index out of range\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "empty",
+   "stage": "fragment",
+   "source": "",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 1:1: '' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "only-version",
+   "stage": "fragment",
+   "source": "#version 300 es\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 1:1: '' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "line-directive",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#line 100\nvoid main() { o = vec4(x); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:100: 'x' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "line-continuation",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = ve\\\nc4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "pragma-unknown",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#pragma swb_whatever(on)\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'swb_whatever' : unrecognized pragma\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "defined-in-macro",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define D defined(X)\n#if D\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'defined' : unexpected token after conditional expression\nERROR: 0:5: '(' : unexpected token after conditional expression\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "token-1025-number",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111.0' : token too long\nERROR: 0:4: '1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111' : Integer overflow\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "struct-nesting-5",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct A { float x; };\nstruct B { A a; };\nstruct C { B b; };\nstruct D { C c; };\nstruct E { D d; };\nuniform E u;\nvoid main() { o = vec4(u.d.c.b.a.x); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:8: 'd' : Reference of struct type D exceeds maximum allowed nesting level of 4\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "while-loop",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int n;\nvoid main() { int i = 0; while (i < n) { i++; } o = vec4(float(i)); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "ternary-array",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform bool b;\nvoid main() { float x[2]; float y[2]; float z[2] = b ? x : y; o = vec4(z[0]); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '?:' : ternary operator is not allowed for arrays in ESSL 1.0 and webgl\n\u0000"
+   }
+  },
+  {
+   "case": "compile",
+   "name": "warn-unused",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { float unusedLocal; o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "texel-offset-8",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nuniform sampler2D s;\nout vec4 o;\nvoid main() { o = textureOffset(s, vec2(0.0), ivec2(8, 0)); }\n",
+   "swiftshader": {
+    "status": false,
+    "log": "ERROR: 0:5: '8' : Texture offset value out of valid range\n\u0000"
+   },
+   "llvmpipe": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "compile",
+   "name": "macro-recursion",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define A B\n#define B A\nvoid main() { float A = 1.0; o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "blank-first-line",
+   "stage": "fragment",
+   "source": "\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "blank-first-line+error",
+   "stage": "fragment",
+   "source": "\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:5: 'x' : undeclared identifier\nERROR: 0:5: '=' : dimension mismatch\nERROR: 0:5: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "two-blank-lines",
+   "stage": "fragment",
+   "source": "\n\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:5: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "two-blank-lines+error",
+   "stage": "fragment",
+   "source": "\n\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:5: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:6: 'x' : undeclared identifier\nERROR: 0:6: '=' : dimension mismatch\nERROR: 0:6: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "spaces-before",
+   "stage": "fragment",
+   "source": "  #version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "spaces-before+error",
+   "stage": "fragment",
+   "source": "  #version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'x' : undeclared identifier\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "line-comment-first-line",
+   "stage": "fragment",
+   "source": "// c\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "line-comment-first-line+error",
+   "stage": "fragment",
+   "source": "// c\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:5: 'x' : undeclared identifier\nERROR: 0:5: '=' : dimension mismatch\nERROR: 0:5: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "block-comment-same-line",
+   "stage": "fragment",
+   "source": "/* c */ #version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "block-comment-same-line+error",
+   "stage": "fragment",
+   "source": "/* c */ #version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'x' : undeclared identifier\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "block-comment-two-lines",
+   "stage": "fragment",
+   "source": "/* a\nb */\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:5: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "block-comment-two-lines+error",
+   "stage": "fragment",
+   "source": "/* a\nb */\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:5: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:6: 'x' : undeclared identifier\nERROR: 0:6: '=' : dimension mismatch\nERROR: 0:6: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "block-comment-two-lines-same-line",
+   "stage": "fragment",
+   "source": "/* a\nb */ #version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "block-comment-two-lines-same-line+error",
+   "stage": "fragment",
+   "source": "/* a\nb */ #version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: '\n' : #version directive must occur on the first line of the shader\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:5: 'x' : undeclared identifier\nERROR: 0:5: '=' : dimension mismatch\nERROR: 0:5: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "comment-after-version",
+   "stage": "fragment",
+   "source": "#version 300 es // c\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "comment-after-version+error",
+   "stage": "fragment",
+   "source": "#version 300 es // c\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'x' : undeclared identifier\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "no-version-comment-only",
+   "stage": "fragment",
+   "source": "// c\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "no-version-comment-only+error",
+   "stage": "fragment",
+   "source": "// c\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:4: 'x' : undeclared identifier\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "version-on-line-2-after-code",
+   "stage": "fragment",
+   "source": "precision mediump float;\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'version' : #version directive must occur before anything else, except for comments and white space\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "version-position",
+   "name": "version-on-line-2-after-code+error",
+   "stage": "fragment",
+   "source": "precision mediump float;\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'version' : #version directive must occur before anything else, except for comments and white space\nERROR: 0:4: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\nERROR: 0:5: 'x' : undeclared identifier\nERROR: 0:5: '=' : dimension mismatch\nERROR: 0:5: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "a__b",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define a__b 1\nvoid main() { o = vec4(float(a__b)); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'a__b' : macro name with a double underscore is reserved - unintented behavior is possible\n\u0000"
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "__x",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define __x 1\nvoid main() { o = vec4(float(__x)); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '__x' : macro name with a double underscore is reserved - unintented behavior is possible\n\u0000"
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "x__",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define x__ 1\nvoid main() { o = vec4(float(x__)); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'x__' : macro name with a double underscore is reserved - unintented behavior is possible\n\u0000"
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "_x",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define _x 1\nvoid main() { o = vec4(float(_x)); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "fn-a__b",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define a__b(v) v\nvoid main() { o = vec4(float(a__b(1))); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'a__b' : macro name with a double underscore is reserved - unintented behavior is possible\n\u0000"
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "GL_X",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define GL_X 1\nvoid main() { o = vec4(float(GL_X)); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'GL_X' : macro name is reserved\nERROR: 0:5: 'GL_X' : undeclared identifier\n\u0000"
+   }
+  },
+  {
+   "case": "macro-underscores",
+   "name": "undef-a__b",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#undef a__b\nvoid main() { o = vec4(float(1)); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "eof-missing-brace",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0);\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "eof-in-expression",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "eof-after-decl",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat x\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "version-300-no-es",
+   "stage": "fragment",
+   "source": "#version 300\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:1: '\n' : invalid version directive\nERROR: 0:3: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "version-extra-token",
+   "stage": "fragment",
+   "source": "#version 300 es foo\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:1: 'foo' : unexpected token\nERROR: 0:3: 'out' : storage qualifier supported in GLSL ES 3.00 and above only\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "version-twice",
+   "stage": "fragment",
+   "source": "#version 300 es\n#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'version' : #version directive must occur before anything else, except for comments and white space\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "unknown-directive",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#foo\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'foo' : invalid directive name\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "hash-alone",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "hash-number",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n# 12\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '12' : invalid directive name\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "if-undefined",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if FOO\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'FOO' : unexpected token after conditional expression\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "if-div-zero",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 1/0\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '1 / 0' : division by zero\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "if-short-circuit",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 0 && FOO\n#endif\n#if 1 || 1/0\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "if-ternary",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 1 ? 2 : 3\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '?' : unexpected token after conditional expression\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "if-empty",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'syntax error' : invalid expression\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "else-without-if",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#else\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'else' : unexpected #else found without a matching #if\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "endif-without-if",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'endif' : unexpected #endif found without a matching #if\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "unterminated-if",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n#if 1\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'if' : unexpected end of file found in conditional block\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "endif-extra-token",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 1\n#endif FOO\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'FOO' : unexpected token after conditional expression\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "else-extra-token",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 0\n#else FOO\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'FOO' : unexpected token after conditional expression\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "undef-predefined",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#undef GL_ES\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'GL_ES' : predefined macro undefined\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "define-predefined",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define __LINE__ 1\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '__LINE__' : predefined macro redefined\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "define-defined",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define defined 1\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'defined' : macro name is reserved\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "undef-gl-name",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#undef GL_SWB\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-redefined-different",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define A 1\n#define A 2\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'A' : macro redefined\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-redefined-same",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define A 1\n#define A 1\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-arg-count",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define F(a, b) a\nvoid main() {\n  o = vec4(F(1.0));\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'F' : Not enough arguments for macro\nERROR: 0:6: 'constructor' : constructor does not have any arguments\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-call-across-lines",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define F(a) a\nvoid main() {\n  o = vec4(F\n(1.0));\n}\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-call-eof",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define F(a) a\nvoid main() {\n  o = vec4(F(1.0",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'F' : unterminated macro invocation\nERROR: 0:6: '' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-syntax-error",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define BAD o = = 1.0;\nvoid main() {\nBAD\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: '=' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-nested-call",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define M(a, b) ((a) > (b) ? (a) : (b))\nvoid main() { o = vec4(M(M(1.0, 2.0), 3.0)); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "line-with-source",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#line 10 5\nvoid main() { o = vec4(1.0) }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 5:10: '}' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "line-macro",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define L __LINE__\nvoid main() { o = vec4(float(L)); }\n#if __LINE__ != 5\n#error wrong line\n#endif\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:7: '' :  wrong line\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "extension-after-code",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#extension GL_SWB_nothing : enable\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '\n' : extension directive must occur before any non-preprocessor tokens in ESSL3\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "extension-all-warn",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension all : warn\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "extension-bad-behavior",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension GL_SWB_nothing : maybe\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'GL_SWB_nothing' : behavior invalid\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "pragma-empty",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#pragma\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "pragma-optimize",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#pragma optimize(off)\n#pragma debug(on)\n#pragma STDGL whatever\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "pragma-invariant-all-fs",
+   "stage": "fragment",
+   "source": "#version 300 es\n#pragma STDGL invariant(all)\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'invariant' : #pragma STDGL invariant(all) can not be used in fragment shader\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "reserved-word",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  int goto = 1;\n  o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'goto' : Illegal use of reserved word\nERROR: 0:5: 'goto' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "reserved-attribute",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nattribute vec4 a;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'attribute' : Illegal use of reserved word\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "int-overflow",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  int x = 5000000000;\n  o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '5000000000' : Integer overflow\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "int-max-unsigned-as-int",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  int x = 3000000000;\n  int y = 0xffffffff;\n  o = vec4(float(x + y));\n}\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "octal-9",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  int y = 09;\n  o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '09' : invalid number\nERROR: 0:5: ';' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "float-u-suffix",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float z = 1.0u;\n  o = vec4(z);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '1.0u' : invalid number\nERROR: 0:5: ';' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "float-huge",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float z = 1e50;\n  o = vec4(z);\n}\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:5: '1e50' : Float overflow\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "number-letters",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float z = 1.0x;\n  o = vec4(z);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '1.0x' : invalid number\nERROR: 0:5: ';' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "dollar",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat $x;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '$' : invalid character\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "quote",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); } \"\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '\"' : invalid character\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "unterminated-comment",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n/* never closed\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'EOF while in a comment' : unexpected end of file found in comment\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "local-prototype",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float f(float);\n  o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'function' : local function prototype declarations are not allowed\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "embedded-struct",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct T {\n  struct U { float x; } u;\n};\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'struct' : Embedded struct definitions are not allowed\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "anonymous-struct",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct { float x; } s;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "qualifier-order",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin flat vec4 v;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'qualifier sequence' : Storage qualifiers have to be after interpolation qualifiers.\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "assign-to-binary",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float a, b;\n  a + b = 1.0;\n  o = vec4(a);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: '=' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "nest-parens-300",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1.0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "nest-blocks-300",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}} o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: Expression too complex.\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "struct-member-gl",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float gl_x; };\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'gl_' : reserved built-in name\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "struct-name-webgl",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct webgl_S { float x; };\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'webgl_' : reserved built-in name\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "param-double-underscore",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float a__b) { return 1.0; }\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'a__b' : identifiers containing two consecutive underscores (__) are reserved as possible future keywords\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "invariant-gl-position-vs",
+   "stage": "vertex",
+   "source": "#version 300 es\ninvariant gl_Position;\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "uniform-block",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform B { float x; };\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "out-block",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nout B { float x; };\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'out' : invalid qualifier: interface blocks must be uniform in version lower than GLSL ES 3.10\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "global-semicolon",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); };\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: ';' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "global-empty-semicolon",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: ';' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "main-void-param",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(void) { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "unsized-array-no-init",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n  float a[];\n  o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'a' : implicitly sized arrays only allowed for tessellation shaders or geometry shader inputs\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "macro-too-many-args",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define F(a) a\nvoid main() {\n  o = vec4(F(1.0, 2.0));\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'F' : Too many arguments for macro\nERROR: 0:6: 'constructor' : constructor does not have any arguments\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "elif-after-else",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 0\n#else\n#elif 1\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'elif' : unexpected #elif found after #else\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "unterminated-nested-if",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n#if 1\n#ifdef X\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'ifdef' : unexpected end of file found in conditional block\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "define-no-name",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '\n' : unexpected token\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "define-number-name",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define 1 2\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '1' : unexpected token\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "define-duplicate-param",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define F(a, a) a\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'a' : duplicate macro parameter name\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "ifdef-no-name",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#ifdef\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '\n' : unexpected token\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "line-no-number",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#line\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '\n' : invalid line directive\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "pragma-optimize-bad",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#pragma optimize(maybe)\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'maybe' : invalid pragma value - 'on' or 'off' expected\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "extension-all-require",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension all : require\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'all' : extension cannot have 'require' behavior\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "extension-missing-colon",
+   "stage": "fragment",
+   "source": "#version 300 es\n#extension GL_SWB_nothing enable\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'enable' : unexpected token\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "comment-in-directive",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#define A /*\n*/ 1.0\nvoid main() { o = vec4(A); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "cr-lines",
+   "stage": "fragment",
+   "source": "#version 300 es\rprecision mediump float;\rout vec4 o;\rvoid main() { o = = 1.0; }\r",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '=' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "lfcr-lines",
+   "stage": "fragment",
+   "source": "#version 300 es\n\rprecision mediump float;\n\rout vec4 o;\n\rvoid main() { o = = 1.0; }\n\r",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:7: '=' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "crlf-lines",
+   "stage": "fragment",
+   "source": "#version 300 es\r\nprecision mediump float;\r\nout vec4 o;\r\nvoid main() { o = = 1.0; }\r\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '=' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "continuation-lines",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = \\\nvec4(1.0); \\\n o = = 1.0; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: '=' : syntax error\n\u0000"
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "elif-undefined-skipped",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\n#if 1\n#elif FOO\n#endif\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "front-end",
+   "name": "nul-in-code",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\u0000\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  }
+ ],
+ "link": [
+  {
+   "name": "ok",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": ""
+   }
+  },
+  {
+   "name": "varying-type-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\nout vec3 v;\nvoid main() { v = a.xyz; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = v; }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Types of varying 'v' differ between VERTEX and FRAGMENT shaders.\nFRAGMENT varying v does not match any VERTEX varying\n\u0000"
+   }
+  },
+  {
+   "name": "fs-input-missing-used",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = v; }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "FRAGMENT varying v does not match any VERTEX varying\n\u0000"
+   }
+  },
+  {
+   "name": "fs-input-missing-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": ""
+   }
+  },
+  {
+   "name": "vs-output-unused",
+   "vertex": "#version 300 es\nin vec4 a;\nout vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": ""
+   }
+  },
+  {
+   "name": "uniform-type-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\nuniform float u;\nvoid main() { gl_Position = a * u; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform vec2 u;\nvoid main() { o = vec4(u, 0.0, 1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Types of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "uniform-precision-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\nuniform highp float u;\nvoid main() { gl_Position = a * u; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform mediump float u;\nvoid main() { o = vec4(u); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Precisions of uniform 'u' differ between VERTEX and FRAGMENT shaders.\n\u0000"
+   }
+  },
+  {
+   "name": "attribute-location-alias",
+   "vertex": "#version 300 es\nlayout(location = 1) in vec4 a;\nlayout(location = 1) in vec4 b;\nvoid main() { gl_Position = a + b; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'a' at location 1\n\u0000"
+   }
+  },
+  {
+   "name": "attribute-location-alias-unused",
+   "vertex": "#version 300 es\nlayout(location = 1) in vec4 a;\nlayout(location = 1) in vec4 b;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'a' at location 1\n\u0000"
+   }
+  },
+  {
+   "name": "output-location-conflict",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nlayout(location = 0) out vec4 o;\nlayout(location = 0) out vec4 p;\nvoid main() { o = vec4(1.0); p = vec4(0.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": false,
+    "vlog": "",
+    "flog": "ERROR: 0:4: 'p' : conflicting output locations with previously defined output 'o'\n\u0000",
+    "link": false,
+    "log": "Fragment shader is not compiled.\n\u0000"
+   }
+  },
+  {
+   "name": "failed-compile",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = x; }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": false,
+    "vlog": "",
+    "flog": "ERROR: 0:4: 'x' : undeclared identifier\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const highp float' to 'out mediump 4-component vector of float'\n\u0000",
+    "link": false,
+    "log": "Fragment shader is not compiled.\n\u0000"
+   }
+  },
+  {
+   "name": "version-mix",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "precision mediump float;\nvoid main() { gl_FragColor = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Fragment shader version does not match other shader versions.\n\u0000"
+   }
+  },
+  {
+   "name": "no-main",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid f() { o = vec4(1.0); }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": false,
+    "vlog": "",
+    "flog": "ERROR: -1:-1: '' : Missing main()\n\u0000",
+    "link": false,
+    "log": "Fragment shader is not compiled.\n\u0000"
+   }
+  },
+  {
+   "name": "invariant-mismatch",
+   "vertex": "#version 300 es\nin vec4 a;\ninvariant out vec4 v;\nvoid main() { v = a; gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nin vec4 v;\nvoid main() { o = v; }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": ""
+   }
+  },
+  {
+   "name": "uniform-attribute-name",
+   "vertex": "#version 300 es\nin vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform vec4 a;\nvoid main() { o = a; }\n",
+   "bind": [],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": true,
+    "log": ""
+   }
+  },
+  {
+   "name": "bind-alias",
+   "vertex": "#version 300 es\nin vec4 a;\nin vec4 b;\nvoid main() { gl_Position = a + b; }\n",
+   "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "bind": [
+    [
+     3,
+     "a"
+    ],
+    [
+     3,
+     "b"
+    ]
+   ],
+   "chromium": {
+    "vs": true,
+    "fs": true,
+    "vlog": "",
+    "flog": "",
+    "link": false,
+    "log": "Attribute 'b' aliases attribute 'a' at location 3\n\u0000"
+   }
+  }
+ ],
+ "reflection": {
+  "vertex": "#version 300 es\nin vec4 pos;\nin vec4 unusedAttr;\nin vec2 deadAttr;\nin mat2 m;\nuniform mat4 mvp;\nuniform float unusedU;\nuniform float deadU;\nuniform vec3 arr[3];\nuniform float partial[4];\nstruct S { float f; vec2 g[2]; };\nuniform S st;\nout vec4 v;\nvoid main() {\n  gl_Position = mvp * pos + vec4(m[0], 0.0, 0.0);\n  if (false) { gl_Position += vec4(deadU) + vec4(deadAttr, 0.0, 0.0); }\n  v = vec4(arr[1], partial[2]) + vec4(st.g[1], st.f, 0.0);\n}\n",
+  "fragment": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D tex;\nuniform highp int mode;\nuniform bool flag;\nin vec4 v;\nvoid main() { o = v + texture(tex, v.xy) * float(mode) * (flag ? 1.0 : 0.0); }\n",
+  "swiftshader": {
+   "vs": true,
+   "fs": true,
+   "link": true,
+   "log": "",
+   "reflect": {
+    "uniforms": [
+     [
+      "st.f",
+      1,
+      5126
+     ],
+     [
+      "st.g[0]",
+      2,
+      35664
+     ],
+     [
+      "mvp",
+      1,
+      35676
+     ],
+     [
+      "arr[0]",
+      3,
+      35665
+     ],
+     [
+      "partial[0]",
+      4,
+      5126
+     ],
+     [
+      "flag",
+      1,
+      35670
+     ],
+     [
+      "mode",
+      1,
+      5124
+     ],
+     [
+      "tex",
+      1,
+      35678
+     ]
+    ],
+    "attributes": [
+     [
+      "pos",
+      1,
+      35666,
+      0
+     ],
+     [
+      "m",
+      1,
+      35674,
+      3
+     ]
+    ]
+   },
+   "locations": {
+    "mvp": "object",
+    "unusedU": null,
+    "deadU": null,
+    "arr": "object",
+    "arr[0]": "object",
+    "arr[2]": "object",
+    "arr[3]": null,
+    "partial": "object",
+    "partial[0]": "object",
+    "partial[3]": "object",
+    "st.f": "object",
+    "st.g": "object",
+    "st.g[1]": "object",
+    "tex": "object",
+    "mode": "object",
+    "flag": "object",
+    "nothing": null,
+    "arr [1]": null
+   },
+   "attribs": {
+    "pos": 0,
+    "unusedAttr": -1,
+    "deadAttr": -1,
+    "m": 3,
+    "nothing": -1
+   }
+  },
+  "llvmpipe": {
+   "vs": true,
+   "fs": true,
+   "link": true,
+   "log": "",
+   "reflect": {
+    "uniforms": [
+     [
+      "st.f",
+      1,
+      5126
+     ],
+     [
+      "st.g[0]",
+      2,
+      35664
+     ],
+     [
+      "mvp",
+      1,
+      35676
+     ],
+     [
+      "arr[0]",
+      3,
+      35665
+     ],
+     [
+      "partial[0]",
+      4,
+      5126
+     ],
+     [
+      "flag",
+      1,
+      35670
+     ],
+     [
+      "mode",
+      1,
+      5124
+     ],
+     [
+      "tex",
+      1,
+      35678
+     ]
+    ],
+    "attributes": [
+     [
+      "pos",
+      1,
+      35666,
+      0
+     ],
+     [
+      "m",
+      1,
+      35674,
+      3
+     ]
+    ]
+   },
+   "locations": {
+    "mvp": "object",
+    "unusedU": null,
+    "deadU": null,
+    "arr": "object",
+    "arr[0]": "object",
+    "arr[2]": null,
+    "arr[3]": null,
+    "partial": "object",
+    "partial[0]": "object",
+    "partial[3]": null,
+    "st.f": "object",
+    "st.g": "object",
+    "st.g[1]": "object",
+    "tex": "object",
+    "mode": "object",
+    "flag": "object",
+    "nothing": null,
+    "arr [1]": null
+   },
+   "attribs": {
+    "pos": 0,
+    "unusedAttr": -1,
+    "deadAttr": -1,
+    "m": 3,
+    "nothing": -1
+   }
+  }
+ }
+}

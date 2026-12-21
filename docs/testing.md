@@ -175,6 +175,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just tools media-fixture FIXTURE URL FILE` | `media-fixture FIXTURE URL FILE [--content-type TYPE]` | Records a media file as one whole response (status 200) to `GET URL` in a fixture directory; `capture` cannot record media. swb's replay answers `Range` requests from it (see "Media: test files, real files and probes"). |
 | `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
 | `just wpt [SET...]` | `wpt [SET...] [--scope window\|worker] [--chromium] [--diff] [--update] [--dir DIR] [--swb PATH]` | Runs a subset of the web platform tests in swb and compares the pass counts with `tools/wpt/scores.json` (see "The APIs of M22 and the web platform tests"). `just` builds swb and fetches the tests once. |
+| `just webgl-cts-record` | `webgl-cts record [--dir DIR] [--out FILE]` | Records the shader compiles and links of the 60 pages of `conformance2/glsl3` of the Khronos WebGL conformance suite in Chromium (SwiftShader and llvmpipe) into `crates/glsl/tests/data/khronos-glsl3.json` (see "Khronos GLSL ES 3.00 verdicts (M23 step 4a)"). `just` clones the suite once. |
 | `just bindings`              |                                        | Regenerates the binding glue from the IDL files with `swb-webidl` (see "Web API bindings"). |
 | `just test262 [ARGS]`        |                                        | Runs the test262 subset in `swb-js` and compares the pass counts with `crates/js/test262/scores.json`; `--parse-only` runs only the front end over `test/language/`, `test/built-ins/` and `test/annexB/` against `parse-scores.json` (see "JavaScript engine tools"). |
 | `just jsdiff FILE...`        | `jsdiff FILE...`                       | Runs files in `swb-js` and in Node.js and diffs stdout and the uncaught error. |
@@ -2901,11 +2902,12 @@ at most 3 % (the largest frame and the long tasks vary more: a task of the brows
 
 ### WebGL design probe (M23 step 3)
 
-`tools/probes/webgl-design.json` (20 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
+`tools/probes/webgl-design.json` (21 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
 and 0061: `limits` (the `getParameter` limits and strings), `contexts` (attributes, `getContext` on the same canvas),
 six `drawing-buffer-*` sizes, `context-count`, `context-loss` (`WEBGL_lose_context`), `errors`, `compile`, `link`,
 `reflection`, `sync-and-queries`, `preserve-drawing-buffer`, `buffers-and-ranges`, `version-position`,
-`macro-underscores` and `detached-canvas`. Run it on the software renderers only:
+`macro-underscores`, `detached-canvas` and `front-end` (84 shaders for the preprocessor, the tokens and the parser, M23
+step 4b). Run it on the software renderers only (`--case NAME` runs one case):
 
 ```
 uv run --project tools swbtools probe --json --webgl swiftshader tools/probes/webgl-design.json
@@ -2916,8 +2918,69 @@ __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
 Each case is its own page. `drawing-buffer-8192x8192` makes Chromium refuse WebGL for the rest of its page, so keep
 it a case of its own. The two renderers agree except in the limits (ADR 0060 section 6 has the table), a texel offset
 of 8 (an error on SwiftShader, accepted on llvmpipe) and the location of an unused array element (`arr[2]`). The facts
-are in the Context sections of ADRs 0060 and 0061. No Rust test reads the answers yet: steps 4 and 5 of M23 add the
-tests and the answer files.
+are in the Context sections of ADRs 0060 and 0061; `front-end` adds that Chromium counts LF CR as two newlines.
+
+The answers of the shader cases (`compile`, `link`, `reflection`, `version-position`, `macro-underscores`,
+`front-end`; both renderers, kept once where they agree) are in `crates/glsl/tests/data/chromium-webgl-design.json`:
+each case's source and stage, and Chromium's compile status and log (the link cases also the link status and log, the
+reflection case its reflection). The test `crates/glsl/tests/chromium.rs` (in `just check`) compiles each shader with
+`swb-glsl` and checks the status, the place of the first `ERROR:` line, and the log up to that error against
+Chromium's, for every compile whose first error the front end finds (161 of 180 in M23 step 4b); it lists the compiles
+whose first error is a semantic rule (step 4c) and the departures of ADR 0061 with swb's own log. Step 4c adds the link
+and reflection answers to the test. After a new probe run, write the data file again with `uv run --project tools swbtools webgl-design-data
+SWIFTSHADER.json LLVMPIPE.json [...]` (`tools/swbtools/webgl_design.py`, no browser; the answer files are the
+`probe --json` outputs, in pairs, later pairs override earlier cases; `--out` and `--probe` change the files). The same
+answers give the committed file byte for byte.
+
+### Khronos GLSL ES 3.00 verdicts (M23 step 4a)
+
+`just webgl-cts-record` (`swbtools webgl-cts record`, `tools/swbtools/webgl_cts.py`) records what headless Chromium
+does with the shaders of the Khronos WebGL conformance suite (ADR 0061 section 7). The recipe names the commit
+(39443210f7f81db4773eb104facadfb85d05dfa4) and clones the repository once into `out/webgl-cts/WebGL` (sparse: `LICENSE.txt`
+and `sdk/tests/`; `WEBGL_CTS_DIR` overrides; a checkout at another commit gives a warning and the data file names the
+commit that it saw). The tool serves `sdk/tests/` with the local server of `tools/swbtools/wpt.py` and runs each page of
+`conformance2/glsl3/00_test_list.txt` (60) in a page of its own, 4 at a time, first with `--webgl swiftshader`, then with
+`--webgl llvmpipe` (the command sets both renderers itself; the global option is ignored). A page ends when the
+harness has called `notifyFinishedToHarness` (`window._didNotifyFinishedToHarness`), at most 60 s later; a page
+that does not end is listed (`timed_out`) and kept with what it recorded; a page that does not answer the read of its results within 5 s (an endless script) is kept with an error and the run goes on. A run takes about 25 s.
+
+**The recorder** (`tools/swbtools/webgl_cts_wrapper.js`, an init script) wraps `shaderSource`, `compileShader`,
+`bindAttribLocation`, `attachShader`, `detachShader` and `linkProgram` of `WebGLRenderingContext.prototype` and
+`WebGL2RenderingContext.prototype`. After each `compileShader` it reads the stage, the status and the info log with the
+prototype's own methods (so every compile is recorded whether the page asks or not); after each `linkProgram` the link
+status and log, the attached compiles (`getAttachedShaders`), the `bindAttribLocation` bindings that GL accepts (index below `MAX_VERTEX_ATTRIBS`, no `gl_`, `webgl_` or `_webgl_` prefix, at most 1024 characters; no `getError` call), and for a successful link the reflection:
+`getActiveAttrib` (name, type, size) with `getAttribLocation`; `getActiveUniform` with whether `getUniformLocation` is
+non-null, for an array (`name[0]`) also `name[1]` and `name[size]`; `getFragDataLocation` of the names of the `out`
+declarations of the fragment source (found by a pattern on the source, not by a parser). It asks only valid objects
+and makes no GL error, with one exception that it avoids: a name over 256 characters is not asked (`"long": true`,
+`location: null`), because the page `uniform-location-length-limits` checks the errors of such names (the first
+version failed that page by 1 of 8). With the recorder all 60 pages report no failed check (`RESULTS.fail` is 0).
+
+**The data file** `crates/glsl/tests/data/khronos-glsl3.json` (about 0.7 MB, compact JSON; the first line is the header
+with the suite commit, the Chromium version, the renderer strings, the notice, the counts and the pages that did not
+end; then `"compiles":[` and `"links":[` with one case per line): a compile has `id`, `stage`, `language` (`300 es`
+or `100` by the `#version` rule of ADR 0061 section 2: a directive at the start of line 1, after only spaces, tabs and block comments that end on
+line 1; else `100`: Chromium compiles any other shader as ES 1.00; `misplaced_version` marks one with a `#version` directive elsewhere, which fails for that reason), `source`, `pages` and for each renderer `{status, log}` (`null` when
+that renderer did not make the compile); a link has `id`, `shaders` (the compile ids, vertex first), `bindings`, `pages`
+and for each renderer `{status, log, reflection}`. Marks: `differs` (a list; compiles: `status`, `first_error` (the first
+`ERROR:` line of the log); links: `status`, `log`), `reflection_differs`, `missing_in` (the renderers that did not make the case) and
+`unstable` (one renderer gave two verdicts, or two reflections, to one case). The cases have no duplicates: a compile is the pair
+(stage, source), a link the pair of its compiles and its bindings. Two runs give the same file byte for byte.
+The license text is `KHRONOS-WEBGL-LICENSE.txt` in the same directory.
+
+**Counts** (Chromium 148.0.7778.96, 2026-12-21; SwiftShader (Vulkan 1.3.0) and llvmpipe (LLVM 19.1.7)): 60 pages run,
+0 timed out, 0 failed. 795 compiles: 769 in GLSL ES 3.00 and 26 in ES 1.00 (the default shaders of the harness, the four shaders of `misplaced-version-directive` whose directive is not at the start of line 1 (`misplaced_version`: Chromium compiles them as ES 1.00 after an error) and the
+few ES 1.00 pages: expected to fail in M23, counted apart by step 4c), 447 links. Failed compiles: 301 on each renderer
+(293 in ES 3.00; most are the pages' expected errors), failed links: 3 on each. Between the renderers: no compile or
+link differs in status or in the first `ERROR:` line, and the logs of the 787 shared compiles are identical. The
+differences are 8 compiles and 4 links that only one renderer made (all of `texture-offset-out-of-range`, whose
+shaders use `MIN_PROGRAM_TEXEL_OFFSET` and `MAX_PROGRAM_TEXEL_OFFSET`, which differ: ADR 0060 section 6), and 3 links
+whose reflection differs: an active uniform (`u` in `array-assign-constructor`, `u_zero` in
+`matrix-row-major-dynamic-indexing` and `switch-case`) has a location on SwiftShader and none on llvmpipe.
+
+Re-record: `just webgl-cts-record` (needs Chromium through Playwright, Mesa's llvmpipe and the network for the first
+clone only). Tests: `tools/tests/test_webgl_cts.py` (the classification, the merge, the marks, the file format; no
+browser, no network). The file is data for the tests of `swb-glsl`; changing it changes those tests' expectations.
 
 ### Media: test files, real files and probes (M14)
 

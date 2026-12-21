@@ -693,6 +693,15 @@ swb's MIT License. The file carries the notice of the MPL-2.0:
 - The project owner decided on 2026-10-07 to keep this code for now,
   with this notice; a rewrite may follow.
 
+## Khronos WebGL conformance suite shaders (MIT)
+
+`crates/glsl/tests/data/khronos-glsl3.json` holds the shaders of the pages in `sdk/tests/conformance2/glsl3` of
+the Khronos WebGL conformance suite (https://github.com/KhronosGroup/WebGL, commit
+39443210f7f81db4773eb104facadfb85d05dfa4; Copyright The Khronos Group Inc.), with the verdicts that
+headless Chromium gave them. They are test data for the tests of the shader checker (`swb-glsl`), not
+part of swb binaries. The license is the MIT license; its text is in
+`crates/glsl/tests/data/KHRONOS-WEBGL-LICENSE.txt`. The tool `swbtools webgl-cts record` makes the file.
+
 ## Test fixtures
 
 `fixtures/pages/` holds copies of the target pages and their resources

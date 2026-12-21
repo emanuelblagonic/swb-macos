@@ -17,6 +17,7 @@ swb-canvas = { path = "crates/canvas" }
 swb-css = { path = "crates/css" }
 swb-dom = { path = "crates/dom" }
 swb-engine = { path = "crates/engine" }
+swb-glsl = { path = "crates/glsl" }
 swb-js = { path = "crates/js" }
 swb-js-regexp = { path = "crates/js-regexp" }
 swb-js-syntax = { path = "crates/js-syntax" }

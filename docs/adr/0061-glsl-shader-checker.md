@@ -1,6 +1,6 @@
 # ADR 0061: The GLSL ES 3.00 shader checker
 
-- Status: accepted (M23 step 3)
+- Status: accepted (M23 step 3). Amended by M23 step 4 (section 9).
 - Date: 2026-12-21
 - Records the owner's decision of 2026-12-16 (`docs/ground-rules.md`): swb
   writes its own shader checker; no `mozangle`, no code from Chromium or
@@ -597,6 +597,60 @@ source never reaches the driver.
   without a panic, on a thread with a 2 MiB stack (the test's own
   thread), and in time linear in the input (no timing assertion; the
   limits make it so).
+
+### 9. Amendment of M23 step 4 (4a and 4b): measured front-end facts
+
+Step 4b measured 84 more shaders in Chromium (probe case `front-end`,
+SwiftShader and llvmpipe agree on all) and step 4a recorded the Khronos
+pages. These facts change or add to sections 2, 6 and 7:
+
+- **Lines** (section 2, "Source and characters"): CR, LF and CR LF end
+  one line each; LF CR ends two lines, as in Chromium (GLSL §3.1 makes it
+  one). A NUL character ends the source: Chromium compiles code that has
+  a NUL after it (GLSL §3.1).
+- **`#pragma`** (section 2, "Preprocessor"): `optimize` and `debug` with a
+  value other than `on` or `off` are an error (`invalid pragma value - 'on'
+  or 'off' expected`). `#pragma` alone and `#pragma STDGL` with any tokens
+  are silent. `#undef` of a `GL_` name that is not predefined is silent.
+- **`#version`** (section 2, "Version"): `#version 100` is GLSL ES 1.00
+  (rejected, section 1). A `#version 300` without `es` gives `'\n' :
+  invalid version directive`; another token after `es` gives `'TOKEN' :
+  unexpected token`. A byte-order mark (U+FEFF) before `#version` is a
+  character outside the set: `ERROR: 0:1: '?' : syntax error`, not the
+  GLSL ES 1.00 rejection.
+- **Anonymous structs** (section 2, "Parser"): accepted, as Chromium does,
+  although GLSL §4.1.8 does not support them. A struct definition inside
+  another struct is an error.
+- **`#` in the token stream**: a `#` that reaches the parser (made by a
+  macro, or after other tokens on its line) gives `'#' : invalid
+  character`, as Chromium.
+- **Nesting** (section 2, "Limits"): Chromium compiles 300 nested
+  parentheses and fails 300 nested blocks with `Expression too complex.`
+  without a place. swb keeps one limit of 256 levels for all nesting, so
+  for parentheses it departs from Chromium. The token budget also counts
+  the tokens that macro arguments take while they are collected and
+  substituted, so that nested calls of function-like macros cannot take
+  more work or memory than the budget allows.
+- **Log** (section 6): a syntax error at the end of the source is reported
+  at the line of the end with the token `''`; `1:1` is only for a source
+  without any external declaration.
+- **Reserved words** (section 2, "Tokens"): the full list of GLSL §3.8
+  applies, including `sizeof`, `cast`, `namespace` and `using`
+  (`Illegal use of reserved word`). `packed`, `shared`, `buffer`,
+  `precise` are identifiers in GLSL ES 3.00 (measured), so the emitter's
+  renaming (section 5) stays needed for drivers that reserve them.
+- **The recording** (section 7): the wrapper does not wrap the queries.
+  After each `compileShader` and `linkProgram` it calls
+  `getShaderParameter`, `getShaderInfoLog`, `getProgramParameter` and
+  `getProgramInfoLog` itself, so every compile and link is recorded. It
+  takes the attached shaders from `getAttachedShaders` and keeps only the
+  `bindAttribLocation` calls that WebGL 2 accepts. It does not ask
+  `getUniformLocation` for names over 256 characters (that changed a
+  page's result). A shader whose `#version` is not at the start of line 1
+  is recorded as GLSL ES 1.00 with the mark `misplaced_version`, because
+  Chromium compiles it as GLSL ES 1.00 after the error. The data: 795
+  compiles (769 GLSL ES 3.00, 26 GLSL ES 1.00) and 447 links; the two
+  renderers agree on every status and first error line.
 
 ## Consequences
 

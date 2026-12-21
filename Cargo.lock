@@ -3019,6 +3019,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "swb-glsl"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "swb-js"
 version = "0.1.0"
 dependencies = [

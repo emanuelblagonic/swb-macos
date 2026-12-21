@@ -134,6 +134,29 @@ wpt *ARGS: build
     fi
     uv run --project tools swbtools wpt --dir "$dir" {{ARGS}}
 
+# The commit of the Khronos WebGL conformance suite that `just webgl-cts-record` uses (the only place that names it).
+webgl_cts_commit := "39443210f7f81db4773eb104facadfb85d05dfa4"
+webgl_cts_url := env_var_or_default("WEBGL_CTS_URL", "https://github.com/KhronosGroup/WebGL.git")
+
+# Record the shader compiles and links of conformance2/glsl3 in Chromium (swiftshader and llvmpipe) into crates/glsl/tests/data/khronos-glsl3.json. WEBGL_CTS_DIR overrides out/webgl-cts/WebGL.
+webgl-cts-record *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="${WEBGL_CTS_DIR:-out/webgl-cts/WebGL}"
+    if [ ! -d "$dir/sdk/tests/conformance2/glsl3" ]; then
+        echo "cloning the WebGL conformance suite into $dir at {{webgl_cts_commit}}"
+        export GIT_CONFIG_GLOBAL=/dev/null
+        mkdir -p "$dir"
+        git -C "$dir" init --quiet
+        git -C "$dir" config remote.origin.url "{{webgl_cts_url}}"
+        git -C "$dir" sparse-checkout set --no-cone /LICENSE.txt /sdk/tests/
+        git -C "$dir" fetch --quiet --depth 1 --filter=blob:none origin "{{webgl_cts_commit}}"
+        git -C "$dir" checkout --quiet --force FETCH_HEAD
+    elif [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "{{webgl_cts_commit}}" ]; then
+        echo "warning: $dir is not at {{webgl_cts_commit}}; the data file will name its commit" >&2
+    fi
+    WEBGL_CTS_DIR="$dir" uv run --project tools swbtools webgl-cts record {{ARGS}}
+
 # Run JavaScript files in swb-js and Node.js 22 and diff stdout and the uncaught error. Example: just jsdiff a.js b.js
 jsdiff +FILES:
     cargo build --release -q -p swb-js

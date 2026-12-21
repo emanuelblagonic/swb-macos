@@ -1,0 +1,422 @@
+//! Hostile shaders of ADR 0061 section 8 that concern the front end: each
+//! gives a verdict without a panic, on a thread with a 2 MiB stack (a
+//! quarter of the GUI main thread's), most of them an error that names the
+//! limit.
+
+use std::fmt::Write as _;
+
+use swb_glsl::{Limits, Shader, Stage, compile};
+
+const HEAD: &str = "#version 300 es\nprecision mediump float;\nout vec4 o;\n";
+
+/// Compiles `source` on a thread with a 2 MiB stack.
+fn compile_small_stack(stage: Stage, source: String) -> Shader {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || compile(stage, &source, &Limits::default()))
+        .expect("the thread starts")
+        .join()
+        .expect("the compile does not panic")
+}
+
+fn fragment(source: String) -> Shader {
+    compile_small_stack(Stage::Fragment, source)
+}
+
+/// The message of the error.
+fn error_message(shader: &Shader) -> String {
+    shader
+        .diagnostics
+        .last()
+        .map(|d| d.message.clone())
+        .unwrap_or_default()
+}
+
+#[track_caller]
+fn assert_error(shader: &Shader, expected: &str) {
+    assert!(!shader.compiled, "the shader must fail");
+    let message = error_message(shader);
+    assert!(
+        message.contains(expected),
+        "{message:?} does not contain {expected:?}"
+    );
+}
+
+#[test]
+fn deep_parentheses_and_blocks() {
+    let n = 100_000;
+    let parens = format!(
+        "{HEAD}void main() {{ o = vec4({}1.0{}); }}\n",
+        "(".repeat(n),
+        ")".repeat(n)
+    );
+    assert_error(
+        &fragment(parens),
+        "nest deeper than the limit of 256 levels",
+    );
+    let blocks = format!(
+        "{HEAD}void main() {{ {}{} o = vec4(1.0); }}\n",
+        "{".repeat(n),
+        "}".repeat(n)
+    );
+    assert_error(
+        &fragment(blocks),
+        "nest deeper than the limit of 256 levels",
+    );
+    let unary = format!("{HEAD}void main() {{ o = vec4({}1.0); }}\n", "-".repeat(n));
+    assert_error(&fragment(unary), "nest deeper than the limit of 256 levels");
+    let ifs = format!(
+        "{HEAD}void main() {{ {} o = vec4(1.0); }}\n",
+        "if (true) ".repeat(n)
+    );
+    assert_error(&fragment(ifs), "nest deeper than the limit of 256 levels");
+    let index = format!(
+        "{HEAD}uniform int a[2];\nvoid main() {{ int i = {}0{}; }}\n",
+        "a[".repeat(n),
+        "]".repeat(n)
+    );
+    assert_error(&fragment(index), "nest deeper than the limit of 256 levels");
+    // Every other recursive rule reaches the limit, not the end of the stack.
+    let deep = |body: String| format!("{HEAD}float a;\nvoid main() {{ {body} }}\n");
+    let n = 10_000;
+    for body in [
+        format!("a = {}1.0{};", "f(".repeat(n), ")".repeat(n)),
+        format!("a = {}1.0{};", "vec4(".repeat(n), ")".repeat(n)),
+        format!("a = {}1.0{};", "true ? ".repeat(n), " : 0.0".repeat(n)),
+        format!("a = {}1.0{};", "false ? 0.0 : ".repeat(n), ""),
+        format!("{}1.0;", "a = ".repeat(n)),
+        format!("a = {}1.0{};", "-(".repeat(n), ")".repeat(n)),
+        format!("{};", "while (true) ".repeat(n)),
+        format!("{};", "for (;;) ".repeat(n)),
+        format!("{};{}", "do ".repeat(n), " while (true);".repeat(n)),
+        format!("{}{}", "switch (1) { case 1: ".repeat(n), "}".repeat(n)),
+        format!("{};", "if (true) ; else ".repeat(n)),
+        format!("float x[{}1{}];", "a[".repeat(n), "]".repeat(n)),
+    ] {
+        let start: String = body.chars().take(20).collect();
+        let shader = fragment(deep(body));
+        assert!(!shader.compiled, "{start}");
+        assert!(
+            error_message(&shader).contains("nest deeper than the limit of 256 levels"),
+            "{start}: {}",
+            shader.log
+        );
+    }
+    // The deepest nesting that the limit allows still fits the stack.
+    let deepest = format!(
+        "{HEAD}void main() {{ o = vec4({}1.0{}); }}\n",
+        "(".repeat(250),
+        ")".repeat(250)
+    );
+    let shader = fragment(deepest);
+    assert!(shader.compiled, "{}", shader.log);
+    let deepest = format!(
+        "{HEAD}void main() {{ {}{} o = vec4(1.0); }}\n",
+        "{".repeat(250),
+        "}".repeat(250)
+    );
+    assert!(fragment(deepest).compiled);
+}
+
+#[test]
+fn macro_bomb() {
+    let mut src = String::from(HEAD);
+    src.push_str("#define A0 1.0\n");
+    for i in 1..=40 {
+        let _ = writeln!(src, "#define A{i} A{} + A{}", i - 1, i - 1);
+    }
+    src.push_str("void main() { o = vec4(A40); }\n");
+    assert_error(&fragment(src.clone()), "tokens after macro expansion");
+    // The same inside an argument, a `#if` and an unused argument.
+    let arg = src
+        .replace("vec4(A40)", "vec4(F(A40))")
+        .replace("#define A0", "#define F(x) x\n#define A0");
+    assert_error(&fragment(arg), "tokens after macro expansion");
+    let cond = src.replace("void main()", "#if A40\n#endif\nvoid main()");
+    assert_error(&fragment(cond), "tokens after macro expansion");
+    // Empty expansions count too.
+    let mut empty = String::from(HEAD);
+    empty.push_str("#define E\n");
+    let _ = writeln!(empty, "#define B {}", "E ".repeat(1000));
+    let _ = writeln!(empty, "#define C {}", "B ".repeat(2000));
+    empty.push_str("C\nvoid main() { o = vec4(1.0); }\n");
+    assert_error(&fragment(empty), "tokens after macro expansion");
+}
+
+#[test]
+fn deep_macros() {
+    // A chain of 300 macros, each naming the next.
+    let mut src = String::from(HEAD);
+    for i in 0..300 {
+        let _ = writeln!(src, "#define M{i} M{}", i + 1);
+    }
+    src.push_str("#define M300 1.0\nvoid main() { o = vec4(M0); }\n");
+    assert_error(
+        &fragment(src),
+        "macro expansion nesting exceeds the limit of 256",
+    );
+    // Function-like macros nested 1,000 deep in their arguments.
+    let n = 1000;
+    let src = format!(
+        "{HEAD}#define F(x) x\nvoid main() {{ o = vec4({}1.0{}); }}\n",
+        "F(".repeat(n),
+        ")".repeat(n)
+    );
+    assert_error(
+        &fragment(src),
+        "macro expansion nesting exceeds the limit of 256",
+    );
+    // A self-referencing macro ends.
+    let src = format!("{HEAD}#define A A + A\nvoid main() {{ float A = 1.0; o = vec4(1.0); }}\n");
+    assert!(!fragment(src).compiled);
+}
+
+/// Macro arguments that nest 255 deep around about 480,000 tokens: every
+/// level would collect the same tokens again. The expansion budget counts
+/// them, so the verdict comes fast and the memory stays in proportion to
+/// the source.
+#[test]
+fn nested_macro_arguments_are_counted() {
+    let n = 255;
+    let inner = "1.0 + ".repeat(80_000);
+    for (define, open, close) in [
+        ("#define F(x) x", "F(", ")"),
+        ("#define F(x, y) x", "F(", ", 2.0)"),
+    ] {
+        let src = format!(
+            "{HEAD}{define}\nvoid main() {{ o = vec4({}{inner}1.0{}); }}\n",
+            open.repeat(n),
+            close.repeat(n)
+        );
+        let start = std::time::Instant::now();
+        let shader = fragment(src);
+        assert_error(&shader, "tokens after macro expansion");
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(2),
+            "took {:?}",
+            start.elapsed()
+        );
+    }
+}
+
+#[test]
+fn stray_hash_and_non_ascii_start() {
+    // A `#` that is not a directive.
+    let src = format!("{HEAD}#define P(a, b) a##b\nvoid main() {{ o = vec4(P(1, .0)); }}\n");
+    let shader = fragment(src);
+    assert_error(&shader, "invalid character");
+    assert!(shader.log.contains("'#' : invalid character"));
+    let src = format!("{HEAD}void main() {{ o = vec4(1.0); }} # define A\n");
+    let shader = fragment(src);
+    assert_error(&shader, "invalid character");
+    assert!(shader.log.contains("'#' : invalid character"));
+    // A byte-order mark before `#version` is a syntax error, not GLSL ES 1.00.
+    let src = format!("\u{feff}{HEAD}void main() {{ o = vec4(1.0); }}\n");
+    let shader = fragment(src);
+    assert_error(&shader, "syntax error");
+    assert!(shader.log.starts_with("ERROR: 0:1: '?' : syntax error"));
+    assert_eq!(shader.unsupported, None);
+}
+
+#[test]
+fn nested_conditionals() {
+    let src = format!(
+        "{HEAD}{}void main() {{ o = vec4(1.0); }}\n{}",
+        "#if 1\n".repeat(1000),
+        "#endif\n".repeat(1000)
+    );
+    assert_error(&fragment(src), "#if nesting exceeds the limit of 256");
+    let src = format!(
+        "{HEAD}#if {}1{}\n#endif\nvoid main() {{ o = vec4(1.0); }}\n",
+        "(".repeat(100_000),
+        ")".repeat(100_000)
+    );
+    assert_error(
+        &fragment(src),
+        "expression nesting exceeds the limit of 256 levels",
+    );
+    let src = format!(
+        "{HEAD}#if {}1\n#endif\nvoid main() {{ o = vec4(1.0); }}\n",
+        "- ".repeat(100_000)
+    );
+    assert_error(
+        &fragment(src),
+        "expression nesting exceeds the limit of 256 levels",
+    );
+}
+
+#[test]
+fn source_length() {
+    let valid = format!("{HEAD}void main() {{ o = vec4(1.0); }}\n//");
+    let limit = 1 << 20;
+    let at_limit = format!("{valid}{}", "x".repeat(limit - valid.len()));
+    assert_eq!(at_limit.len(), limit);
+    let shader = fragment(at_limit.clone());
+    assert!(shader.compiled, "{}", shader.log);
+    let over = format!("{at_limit}x");
+    assert_error(
+        &fragment(over),
+        "longer than the limit of 1048576 characters",
+    );
+    // UTF-16 code units count, not bytes: 600,000 two-byte characters fit.
+    let wide = format!("{valid}{}", "é".repeat(600_000));
+    assert!(fragment(wide).compiled);
+}
+
+#[test]
+fn long_tokens() {
+    for n in [1025, 1_000_000] {
+        let name = "a".repeat(n);
+        let src = format!("{HEAD}float {name};\nvoid main() {{ o = vec4(1.0); }}\n");
+        assert_error(&fragment(src), "token too long");
+        let number = "1".repeat(n);
+        let src = format!("{HEAD}void main() {{ o = vec4({number}.0); }}\n");
+        assert_error(&fragment(src), "token too long");
+        let src = format!("{HEAD}#define {name} 1\nvoid main() {{ o = vec4(1.0); }}\n");
+        assert_error(&fragment(src), "token too long");
+    }
+}
+
+#[test]
+fn many_declarations_functions_and_macros() {
+    // 100,000 variables in 100 declarations of 1,000 (one per line would
+    // pass the source length limit).
+    let mut src = String::from(HEAD);
+    for d in 0..100 {
+        let names: Vec<String> = (0..1000).map(|i| format!("v{}", d * 1000 + i)).collect();
+        let _ = writeln!(src, "float {};", names.join(","));
+    }
+    src.push_str("void main() { o = vec4(1.0); }\n");
+    let shader = fragment(src);
+    assert!(shader.compiled, "{}", shader.log);
+
+    let mut src = String::from(HEAD);
+    for i in 0..4096 {
+        let _ = writeln!(src, "void f{i}() {{}}");
+    }
+    src.push_str("void main() { o = vec4(1.0); }\n");
+    assert_error(&fragment(src.clone()), "more than 4096 functions");
+    let fits = src.replacen("void f0() {}\n", "", 1);
+    assert!(fragment(fits).compiled);
+
+    // 100,000 `#define`s fit the source only with one short name: the same
+    // definition again is no error.
+    let src = format!(
+        "{HEAD}{}void main() {{ o = vec4(1.0); }}\n",
+        "#define A\n".repeat(100_000)
+    );
+    assert!(fragment(src).compiled);
+    // 70,000 names with base-36 spellings: the 65,537th is an error.
+    let mut src = String::from(HEAD);
+    for i in 0..70_000u32 {
+        let _ = writeln!(src, "#define {}", base36(i));
+    }
+    src.push_str("void main() { o = vec4(1.0); }\n");
+    assert_error(&fragment(src), "more than 65536 macros");
+}
+
+/// A short identifier for `i`: a letter, then base-36 digits.
+fn base36(mut i: u32) -> String {
+    let digits = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut out = vec![b'm'];
+    loop {
+        out.push(digits[(i % 36) as usize]);
+        i /= 36;
+        if i == 0 {
+            break;
+        }
+    }
+    String::from_utf8(out).expect("ASCII")
+}
+
+#[test]
+fn deep_structs() {
+    let mut chain = String::from(HEAD);
+    chain.push_str("struct S0 { float x; };\n");
+    for i in 1..1000 {
+        let _ = writeln!(chain, "struct S{i} {{ S{} s; }};", i - 1);
+    }
+    chain.push_str("void main() { o = vec4(1.0); }\n");
+    assert_error(
+        &fragment(chain),
+        "exceeds maximum allowed nesting level of 4",
+    );
+    let embedded = format!(
+        "{HEAD}{}float x;{} s;\nvoid main() {{ o = vec4(1.0); }}\n",
+        "struct { ".repeat(1000),
+        " } s;".repeat(999) + " }"
+    );
+    assert_error(
+        &fragment(embedded),
+        "Embedded struct definitions are not allowed",
+    );
+}
+
+#[test]
+fn garbage_gives_a_verdict() {
+    let inputs = [
+        String::new(),
+        "\0".to_owned(),
+        "#".to_owned(),
+        "#version".to_owned(),
+        "#version 300 es".to_owned(),
+        "#version 300 es\n#define F(".to_owned(),
+        "#version 300 es\n#define F(a) a\nF(".to_owned(),
+        "#version 300 es\n#if".to_owned(),
+        "#version 300 es\n#line 2147483647\n\n\nfloat".to_owned(),
+        "#version 300 es\n#if 0x7fffffff + 1 < 0 && -2147483647 - 1 == 1 << 31 && -2147483648 / -1\n#endif\n".to_owned(),
+        "#version 300 es\n/*".to_owned(),
+        "#version 300 es\n\\".to_owned(),
+        "#version 300 es\nvoid main() { switch (1) { case 1: default: } for (;;) {} do ; while (false); }".to_owned(),
+        "\u{feff}#version 300 es\n".to_owned(),
+        "#version 300 es\nstruct S { float x; } ; S S;".to_owned(),
+    ];
+    for src in inputs {
+        let shader = fragment(src.clone());
+        assert!(shader.compiled || !shader.log.is_empty(), "{src:?}");
+    }
+}
+
+#[test]
+fn every_prefix_gives_a_verdict() {
+    let full = concat!(
+        "#version 300 es\n",
+        "#define F(a, b) ((a) > (b) ? (a) : (b))\n",
+        "#if defined(GL_ES) && __VERSION__ >= 300 /* c */\n",
+        "precision highp float;\n",
+        "#else\n",
+        "#error no\n",
+        "#endif\n",
+        "#line 20\n",
+        "layout(location = 0) out vec4 o;\n",
+        "uniform sampler2DArray s;\n",
+        "struct L { vec3 p; float r[2]; };\n",
+        "uniform L lights[2];\n",
+        "flat in int n;\n",
+        "float g(const in float x, out vec2 y) { y = vec2(x); return x; }\n",
+        "void main() {\n",
+        "  vec2 y; float a = F(g(1.0, y), 2e1) + float[2](1., .5)[1];\n",
+        "  for (int i = 0; i < 2; i++) { if (i == n) continue; else a += lights[i].r[0]; }\n",
+        "  while (bool b = a > 0.0) { a -= 1.0; }\n",
+        "  do { a++; } while (a < 0.0);\n",
+        "  switch (n) { case 0: a = -a; break; default: discard; }\n",
+        "  o = texture(s, vec3(y, a)) * vec4(a, 1u, 0x1, true ? 1.0 : 0.0);\n",
+        "}\n",
+    );
+    let limits = Limits::default();
+    let whole = compile(Stage::Fragment, full, &limits);
+    assert!(whole.compiled, "{}", whole.log);
+    for end in (0..full.len()).filter(|&i| full.is_char_boundary(i)) {
+        let shader = compile(Stage::Fragment, &full[..end], &limits);
+        assert!(
+            shader.compiled || !shader.log.is_empty(),
+            "prefix of {end} bytes"
+        );
+        let without = format!("{}{}", &full[..end], &full[(end + 1).min(full.len())..]);
+        let shader = compile(Stage::Fragment, &without, &limits);
+        assert!(
+            shader.compiled || !shader.log.is_empty(),
+            "byte {end} removed"
+        );
+    }
+}

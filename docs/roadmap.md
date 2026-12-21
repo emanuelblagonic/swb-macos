@@ -722,7 +722,22 @@ Steps:
    limits, context loss) and the shader checker (GLSL ES 3.00 front end,
    validation, the output to the driver).
 4. The shader checker (`implementer-hard`): preprocessor, parser, types,
-   the WebGL rules, the output; the conformance subset.
+   the WebGL rules, the output; the conformance subset. Four parts (ADR
+   0061):
+   - 4a (`implementer`, tools only): `swbtools webgl-cts record`, which
+     records every compile and link that Chromium makes on the 60 Khronos
+     GLSL ES 3.00 pages (SwiftShader and llvmpipe), with the reflection
+     of each linked program; the data file in `crates/glsl/tests/data/`.
+     4a and 4b change separate parts and run in parallel; one commit.
+   - 4b: the crate `swb-glsl` with the front end (characters, the
+     preprocessor, tokens, the parser, the log, the limits, the hostile
+     shaders); verdicts of syntax only.
+   - 4c: types and the semantic rules, the built-in functions, constant
+     folding, the counting, the WebGL rules; the conformance score of
+     compile verdicts (status and first error line).
+   - 4d: reflection, link and the emitted shaders; the score of link
+     verdicts. The test that the driver compiles every emitted shader
+     needs the GPU process and comes with step 5a.
 5. The WebGL2 context (`implementer-hard`): the calls of the page with
    the validation of the WebGL 2 specification; the other members of
    `WebGL2RenderingContext` exist (step 1 decides which of them work and
@@ -881,6 +896,37 @@ SwiftShader and llvmpipe for them.
   `#version` must start line 1 (only spaces or a block comment before
   it); `__` in an identifier is an error and in a macro name a warning;
   GLSL ES 1.00 compiles in a WebGL 2 context.
+
+### M23 steps 4a and 4b: results (2026-12-21)
+
+- 4a: `just webgl-cts-record` (`swbtools webgl-cts record`) runs the 60
+  Khronos `conformance2/glsl3` pages in Chromium on SwiftShader and on
+  llvmpipe and records every compile and link, with the reflection of
+  each linked program: `crates/glsl/tests/data/khronos-glsl3.json` (795
+  compiles: 769 GLSL ES 3.00, 26 GLSL ES 1.00; 447 links). The two
+  renderers agree on every status and first error line; 8 compiles and 4
+  links (the texel offset limits) exist on one renderer only, and 3 links
+  differ in a uniform location. Two runs give the same file.
+- 4b: the crate `swb-glsl` with the front end of the checker: lines, the
+  `#version` rule, the preprocessor, tokens, a recursive-descent parser
+  into an arena tree, the hook per unit, the log, the limits. Syntax
+  verdicts only.
+- Against Chromium: 161 of the 180 probe compiles have the same status
+  and log up to the first error (12 need the semantic rules of 4c, 7 are
+  the ADR's departures). Of the 795 Khronos compiles, none panics and
+  every shader that Chromium accepts passes, except the GLSL ES 1.00 and
+  uniform block shaders that swb rejects on purpose; the 288 that
+  Chromium rejects and swb still accepts fail on semantic rules (4c).
+- Hostile shaders (2 MiB stack): all cases of ADR 0061 section 8 for the
+  front end give a verdict without a panic; the review found that nested
+  calls of function-like macros escaped the token budget (4 s, 4.7 GB),
+  now counted.
+- The probe got a case `front-end` (84 shaders); the measured facts that
+  differ from the ADR are its amendment (ADR 0061 section 9): LF CR is
+  two lines, a NUL ends the source, anonymous structs compile, 300
+  nested parentheses compile in Chromium (swb's limit is 256).
+- For 4c: the Khronos test compares the whole first `ERROR:` line; the
+  score of ADR 0061 section 6 compares its line number only.
 
 ## Backlog
 
@@ -3881,6 +3927,12 @@ findings to the area where they belong.
 - Not measured in Chromium: a connected canvas that is not painted
   (`display: none`) with `preserveDrawingBuffer: false`; swb presents and
   clears it as any connected canvas (ADR 0060 section 4). (M23 step 3)
+- Not measured in Chromium, swb's choice for now: `#line` with an
+  expression or a negative value, non-ASCII text in `#error`, a directive
+  inside the arguments of a macro call (ADR 0061). (M23 step 4b)
+- The recorder of the Khronos verdicts (`swbtools webgl-cts record`)
+  records no reflection of uniform blocks and no transform feedback
+  varyings; both are not in M23. (M23 step 4a)
 
 ### Media
 

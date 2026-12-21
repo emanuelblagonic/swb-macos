@@ -51,6 +51,8 @@ from swbtools.scoring import DEFAULT_TOLERANCE, Scores
 from swbtools.substitute import substitute
 from swbtools.traces import TraceError, load_trace
 from swbtools.web_cases import write_web_cases
+from swbtools.webgl_cts import record as webgl_cts_record
+from swbtools.webgl_design import write as webgl_design_write
 from swbtools.wpt import SCOPES, wpt
 
 log = logging.getLogger("swbtools")
@@ -186,6 +188,14 @@ def cmd_jsbench(args: argparse.Namespace) -> int:
 def cmd_wpt(args: argparse.Namespace) -> int:
     scopes = SCOPES if args.scope is None else (args.scope,)
     return wpt(args.sets, args.dir, args.chromium, scopes, args.update, args.diff, args.swb)
+
+
+def cmd_webgl_cts(args: argparse.Namespace) -> int:
+    return webgl_cts_record(args.out, args.dir)
+
+
+def cmd_webgl_design_data(args: argparse.Namespace) -> int:
+    return webgl_design_write(args.answers, args.out, args.probe)
 
 
 def cmd_hostile(args: argparse.Namespace) -> int:
@@ -476,6 +486,8 @@ def _add_commands(commands: Commands) -> None:
     _add_jsdiff(commands)
     _add_jsbench(commands)
     _add_wpt(commands)
+    _add_webgl_cts(commands)
+    _add_webgl_design_data(commands)
     _add_layout_refs(commands)
     _add_perf(commands)
     _add_gui_latency(commands)
@@ -704,6 +716,42 @@ def _add_wpt(commands: Commands) -> None:
     p.add_argument("--update", action="store_true", help="write tools/wpt/scores.json")
     p.add_argument("--swb", type=Path, help="path of the swb binary")
     p.set_defaults(func=cmd_wpt)
+
+
+def _add_webgl_cts(commands: Commands) -> None:
+    p = commands.add_parser(
+        "webgl-cts",
+        help="record the shader compiles and links of the Khronos WebGL conformance pages "
+        "of conformance2/glsl3 in Chromium (swiftshader and llvmpipe); see docs/testing.md",
+    )
+    p.add_argument("action", choices=["record"])
+    p.add_argument(
+        "--dir", type=Path, help="the checkout (default: $WEBGL_CTS_DIR, out/webgl-cts/WebGL)"
+    )
+    p.add_argument(
+        "--out",
+        type=Path,
+        help="the data file (default: crates/glsl/tests/data/khronos-glsl3.json)",
+    )
+    p.set_defaults(func=cmd_webgl_cts)
+
+
+def _add_webgl_design_data(commands: Commands) -> None:
+    p = commands.add_parser(
+        "webgl-design-data",
+        help="write crates/glsl/tests/data/chromium-webgl-design.json from the answer files of "
+        "tools/probes/webgl-design.json (pairs: swiftshader, llvmpipe); see docs/testing.md",
+    )
+    p.add_argument("answers", nargs="+", type=Path, help="SWIFTSHADER.json LLVMPIPE.json [...]")
+    p.add_argument(
+        "--probe", type=Path, help="the probe file (default: tools/probes/webgl-design.json)"
+    )
+    p.add_argument(
+        "--out",
+        type=Path,
+        help="the data file (default: crates/glsl/tests/data/chromium-webgl-design.json)",
+    )
+    p.set_defaults(func=cmd_webgl_design_data)
 
 
 def _add_jsbench(commands: Commands) -> None:

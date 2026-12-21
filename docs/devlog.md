@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 steps 4a and 4b, the Khronos verdicts and the checker's front end
+
+- Step 4 has four parts (roadmap, M23 plan). 4a and 4b changed separate
+  parts (a tool, a new crate) and ran in parallel; one commit.
+- 4a records Chromium's verdicts on the 60 Khronos GLSL ES 3.00 pages:
+  795 compiles and 447 links, with reflection. The recorder must not
+  change what a page sees: its first version asked for the location of
+  long uniform names and so made a page's own checks fail. It also
+  counted a `#version` after a blank line as GLSL ES 3.00; Chromium
+  compiles such a shader as GLSL ES 1.00.
+- 4b: the crate `swb-glsl` (preprocessor, tokens, parser, log, limits).
+  No front-end error on the Khronos shaders that Chromium accepts, and no
+  panic on any of them.
+- The review found a macro path outside the token budget: 255 nested
+  calls of `#define F(x) x` took 4 s and 4.7 GB. Every token that macro
+  arguments take is now counted.
+- Measured facts that the ADR got wrong (amendment, ADR 0061 section 9):
+  Chromium counts LF CR as two lines, ends the source at a NUL, accepts
+  anonymous structs.
+- Next: step 4c, the semantic rules, the built-in functions and the
+  conformance score.
+
 ## 2026-12-21: M23 step 3, the ADRs of WebGL2 and of the shader checker
 
 - ADR 0060 (WebGL2 architecture) and ADR 0061 (the GLSL ES 3.00 shader

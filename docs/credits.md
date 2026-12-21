@@ -1103,6 +1103,13 @@ the V8 blog, the SpiderMonkey documentation and the WebKit blog
 
 See `fixtures/fonts/README.md` for file details.
 
+- Khronos WebGL conformance suite (Khronos Group; MIT; https://github.com/KhronosGroup/WebGL, commit
+  39443210) — the test shaders of `sdk/tests/conformance2/glsl3` with the compile and link verdicts that
+  Chromium gave them, in `crates/glsl/tests/data/khronos-glsl3.json` (M23 step 4a, ADR 0061 section 7): the
+  reference of the shader checker's conformance score. The pages and the harness were read to find the end
+  signal and the shader sources; the license text is kept in `KHRONOS-WEBGL-LICENSE.txt`. See
+  `THIRD_PARTY_NOTICES.md`.
+
 ## Data in dependencies
 
 - Public Suffix List (Public Suffix List project, Mozilla; **MPL-2.0**) —
