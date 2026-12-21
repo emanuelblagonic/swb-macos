@@ -4,6 +4,33 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 step 1, the survey of the voxel game
+
+- Fixtures of the page (`sunvale`, committed) and a probe with fixed
+  camera views, menus, mining, save and load, and WebGL call counts.
+  Results: roadmap, "M23 step 1: results".
+- Headless Chromium has four WebGL renderers here, without a window:
+  SwiftShader, the GPU through Vulkan, the GPU through EGL, llvmpipe
+  through EGL. The tools take `--webgl NAME`. The EGL ones use the same
+  drivers as swb will, so a difference on the same driver is swb's.
+- The four renderers differ by little except on water (the shader's
+  `sin` of a large argument). That sets the tolerance of the frames.
+- swb with a WebGL stub that does nothing: the start takes 2.45 s (budget
+  4 s), and the game state equals Chromium's. A frame takes about 50 ms,
+  and 34 to 39 ms of it are the page's hand, drawn with Canvas 2D. The
+  interpreter is not the limit for 30 frames per second; Canvas 2D is. The
+  plan gets a step for it (step 6).
+- The game's controls use Shift alone for sprint; swb fires no key events
+  for a modifier key alone. Step 7 takes it with pointer lock.
+- The Khronos conformance suite is MIT. Its static shader cases are few
+  (56), so step 4 records Chromium's verdict for every shader that the
+  GLSL ES 3.00 pages compile.
+- Learned: the 1-minute load average is a bad gate for timing runs when
+  our own software renderers use 20 threads; a 1-second sample of
+  `/proc/stat` is better.
+- Next: step 2, the experiment on a branch (EGL and OpenGL ES bindings,
+  frame time, read back, endless shaders on llvmpipe).
+
 ## 2026-12-20: the M23 plan (WebGL2, the voxel game)
 
 - The owner chose the target of M23: the voxel game "Sunvale"

@@ -21,7 +21,7 @@ from playwright.async_api import (
     async_playwright,
 )
 
-from swbtools import paths
+from swbtools import paths, webgl
 from swbtools.boxes import COLLECT_JS, BoxDump, from_page_data
 from swbtools.pixels import write_png_unless_close
 
@@ -77,7 +77,12 @@ live probes with `--url`) does not, and says so in its docstring."""
 def chromium_args(extra_args: Sequence[str] = (), offline: bool = False) -> list[str]:
     """The command line switches of the launch: the test settings, `OFFLINE_ARGS` when
     `offline`, then `extra_args`."""
-    return [*CHROMIUM_ARGS, *(OFFLINE_ARGS if offline else ()), *extra_args]
+    return [
+        *CHROMIUM_ARGS,
+        *(OFFLINE_ARGS if offline else ()),
+        *webgl.flags(webgl.selected()),
+        *extra_args,
+    ]
 
 
 def disable_features(*extra: str) -> str:
@@ -130,7 +135,24 @@ def browser_env(system_fonts: bool) -> dict[str, str]:
     env = dict(os.environ)
     if not system_fonts:
         env["FONTCONFIG_FILE"] = str(write_fontconfig())
+    env.update(webgl.environment(webgl.selected()))
     return env
+
+
+RENDERER: str | None = None
+"""The renderer string that the page saw in the last `launch` with `--webgl` (None
+without the option); probe results and CPU results list it."""
+
+
+async def read_renderer(browser: Browser) -> str:
+    """Reads the WebGL renderer string (`WEBGL_debug_renderer_info`) in a page of its
+    own."""
+    context = await browser.new_context(java_script_enabled=True)
+    try:
+        page = await context.new_page()
+        return str(await page.evaluate(webgl.PROBE_JS))
+    finally:
+        await context.close()
 
 
 async def launch(
@@ -141,11 +163,22 @@ async def launch(
 ) -> Browser:
     """Launches headless Chromium with the test settings. `extra_args` are
     added to the command line (for example `--js-flags=--jitless`); `offline`
-    adds `OFFLINE_ARGS`."""
+    adds `OFFLINE_ARGS`. With `--webgl NAME`, fails when the page's renderer is not
+    the one that NAME asks for (`webgl.check_renderer`)."""
     browser = await playwright.chromium.launch(
         args=chromium_args(extra_args, offline), env=browser_env(system_fonts), headless=True
     )
     log.info("Chromium %s", browser.version)
+    global RENDERER
+    name = webgl.selected()
+    RENDERER = await read_renderer(browser) if name else None
+    if name is not None and RENDERER is not None:
+        log.warning("WebGL renderer %s: %s", name, RENDERER)
+        try:
+            webgl.check_renderer(name, RENDERER)
+        except RuntimeError:
+            await browser.close()
+            raise
     return browser
 
 

@@ -13,4 +13,5 @@ __pycache__/
 /fixtures/js/*
 !/fixtures/js/senko-clock/
 !/fixtures/js/senko-rts/
+!/fixtures/js/sunvale/
 !/fixtures/js/super-on-and-off-road/

@@ -53,6 +53,12 @@
     "relative": 1.0,
     "size": 1.0
   },
+  "sunvale": {
+    "geometry": 1.0,
+    "pixels": 0.9996,
+    "relative": 1.0,
+    "size": 1.0
+  },
   "super-on-and-off-road": {
     "geometry": 1.0,
     "pixels": 1.0,

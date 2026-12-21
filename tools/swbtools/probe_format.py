@@ -79,6 +79,8 @@ class CaseResult:
     rows: list[Row] = field(default_factory=list)
     swb_error: str | None = None
     """Why swb has no dump for this case, if `--with-swb` was given."""
+    renderer: str | None = None
+    """The WebGL renderer string that the page saw (`--webgl`), else None."""
 
 
 def _num(value: float) -> str:
@@ -217,6 +219,8 @@ def format_json(results: Sequence[CaseResult], compact: bool = False) -> str:
         }
         if result.swb_error:
             entry["swb_error"] = result.swb_error
+        if result.renderer:
+            entry["renderer"] = result.renderer
         cases.append(entry)
     if compact:
         return json.dumps({"cases": cases}, separators=(",", ":"), ensure_ascii=False)

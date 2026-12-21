@@ -20,6 +20,7 @@ swb binaries. Each snapshot keeps the license of its source:
 | `senko-clock` | https://senko.net/clock/ (JavaScript off; also `fixtures/js/senko-clock`, JavaScript on) | Content of the site owner (the project owner). |
 | `super-on-and-off-road` | https://iso3200.net/super-on-and-off-road/ (JavaScript off; also `fixtures/js/super-on-and-off-road`, JavaScript on) | The racing game of its author, included with the author's permission and attribution; see `ATTRIBUTION.md` in both directories and [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). |
 | `senko-rts` | https://senko.net/vibecode-bench/2026/rts-opus-5.5.html (JavaScript off; also `fixtures/js/senko-rts`, JavaScript on) | Content of the site owner (the project owner). |
+| `sunvale` | https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html (JavaScript off; also `fixtures/js/sunvale`, JavaScript on; captured 2026-12-20) | Content of the site owner (the project owner): one HTML file with its script and an embedded WOFF2 font ("Vale", in a `data:` URL). |
 | `youtube-watch` | https://www.youtube.com/watch?v=9RKrSF9d2SE (the page with JavaScript off, captured 2026-12-10) | Markup, style sheets and texts of YouTube and of the Google sign-in pages that the page loads; YouTube terms of service. Roboto is kept (a free font); Google Sans is replaced by DejaVu Sans and the raster images by placeholders (`just substitute`). The YouTube and Google names and logos are marks of Google. No video. |
 
 The `reference/` files (Chromium's box dumps and screenshots) are derived

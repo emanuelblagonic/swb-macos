@@ -1,0 +1,6 @@
+[
+  {"wait": 2500},
+  {"click": [640, 260]},
+  {"eval": "setInterval(() => { player.health = 20; }, 100)"},
+  {"wait": 1000}
+]

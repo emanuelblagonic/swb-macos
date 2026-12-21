@@ -1,0 +1,207 @@
+{
+ "viewport": [
+  1280,
+  720
+ ],
+ "javascript": true,
+ "html_file": "fixtures/js/sunvale/files/907eec3b62daf9b0.html",
+ "html_replace": [
+  [
+   "<body>\n",
+   "<body>\n<script src=\"voxel-measure.js\"></script>\n"
+  ],
+  [
+   "</script>\n</body>",
+   "</script>\n<script>__m.scriptEnd()</script>\n</body>"
+  ]
+ ],
+ "cases": [
+  {
+   "name": "start",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "new Promise(r => { const t = () => __m.frames.some(f => f[2] > 5) ? setTimeout(() => r(__m.start()), 1500) : setTimeout(t, 50); t(); })"
+    }
+   ],
+   "files": {
+    "voxel-measure.js": "tools/probes/voxel-measure.js"
+   },
+   "js_timeout_s": 120
+  },
+  {
+   "name": "play-idle-30s",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "eval": "new Promise(r => { const t = () => __m.frames.some(f => f[2] > 5) ? r(1) : setTimeout(t, 50); t(); })"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "__m.run(30, 'idle')"
+    }
+   ],
+   "files": {
+    "voxel-measure.js": "tools/probes/voxel-measure.js"
+   },
+   "js_timeout_s": 120
+  },
+  {
+   "name": "play-walk-30s",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "eval": "new Promise(r => { const t = () => __m.frames.some(f => f[2] > 5) ? r(1) : setTimeout(t, 50); t(); })"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "__m.run(30, 'walk')"
+    }
+   ],
+   "files": {
+    "voxel-measure.js": "tools/probes/voxel-measure.js"
+   },
+   "js_timeout_s": 120
+  },
+  {
+   "name": "start-stub",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [],
+   "measure": [
+    {
+     "js": "new Promise(r => { const t = () => __m.frames.some(f => f[2] > 5) ? setTimeout(() => r(__m.start()), 1500) : setTimeout(t, 50); t(); })"
+    }
+   ],
+   "files": {
+    "voxel-measure.js": "tools/probes/voxel-measure.js",
+    "voxel-stub.js": "tools/probes/voxel-stub.js"
+   },
+   "js_timeout_s": 120,
+   "html_replace": [
+    [
+     "<script src=\"voxel-measure.js\"></script>\n",
+     "<script src=\"voxel-measure.js\"></script>\n<script src=\"voxel-stub.js\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "name": "play-idle-30s-stub",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "eval": "new Promise(r => { const t = () => __m.frames.some(f => f[2] > 5) ? r(1) : setTimeout(t, 50); t(); })"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "__m.run(30, 'idle')"
+    }
+   ],
+   "files": {
+    "voxel-measure.js": "tools/probes/voxel-measure.js",
+    "voxel-stub.js": "tools/probes/voxel-stub.js"
+   },
+   "js_timeout_s": 120,
+   "html_replace": [
+    [
+     "<script src=\"voxel-measure.js\"></script>\n",
+     "<script src=\"voxel-measure.js\"></script>\n<script src=\"voxel-stub.js\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "name": "play-walk-30s-stub",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "eval": "new Promise(r => { const t = () => __m.frames.some(f => f[2] > 5) ? r(1) : setTimeout(t, 50); t(); })"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 1500
+    }
+   ],
+   "measure": [
+    {
+     "js": "__m.run(30, 'walk')"
+    }
+   ],
+   "files": {
+    "voxel-measure.js": "tools/probes/voxel-measure.js",
+    "voxel-stub.js": "tools/probes/voxel-stub.js"
+   },
+   "js_timeout_s": 120,
+   "html_replace": [
+    [
+     "<script src=\"voxel-measure.js\"></script>\n",
+     "<script src=\"voxel-measure.js\"></script>\n<script src=\"voxel-stub.js\"></script>\n"
+    ]
+   ]
+  }
+ ]
+}

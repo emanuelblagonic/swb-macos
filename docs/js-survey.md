@@ -74,6 +74,7 @@ Limits of the method:
 | ars-technica | 214 (5,219 KB) | 318 / 331 ms | 63.1 % | consent dialog, menus, theme, view settings, ads |
 | bbc | 93 (5,126 KB) | 490 / 955 ms | 75.6 % | consent dialog, menu with search, carousels, save popover |
 | craigslist-posting | 9 (1,234 KB) | 111 / 111 ms | 31.0 % | photos and thumbnails, map, toolbar, reply (the page is empty without JavaScript) |
+| sunvale (M23) | 1 (54 KB) | 231 / 1,242 ms | 12.2 % | the 3D world (WebGL 2), the hand and the HUD (Canvas 2D), menus (the page is a static HUD without JavaScript) |
 
 Read across the targets:
 
@@ -445,6 +446,40 @@ Francisco results.
   large photos of thumbnails 2 to 4 were added to the local fixture
   afterwards), zoom in works, reply shows a spinner (its request is live
   only).
+
+## sunvale
+
+Added on 2026-12-21 for M23 (target 16, the voxel game "Sunvale", a WebGL 2 page;
+M23 step 1b). Surveyed with `just js-survey sunvale` on the fixture `fixtures/js/sunvale`
+with Chromium's default software WebGL (SwiftShader); the times and frame rates on the
+other renderers are in testing.md, "Renderers and times of the voxel game".
+
+- Scripts: 1 inline classic script (54 KB), first-party; no module, no `async`, no
+  `defer`, nothing inserted by a script, no iframe. Requests: 1 (the page), none missing.
+- API use (81 members, about 29,960 ops; parse 12,234, load 0, after about 17,720: the counts after the load change by
+  one or two per run): canvas 58 members
+  and 29,534 ops, of which WebGL 2 (`enableVertexAttribArray` and `vertexAttribPointer`
+  5,046 each, `bindBuffer` 1,899, `drawElements` 1,682, `uniform1i` 1,618, `bufferData`
+  176, `createBuffer` 154) and Canvas 2D (`fillRect` and `fillStyle` 5,792 each, nearly all at the
+  parse phase: the tile and sprite canvases that the script draws pixel by pixel; `drawImage` 855, `save` and
+  `restore` 113 each: the item icons and the held tool). Timers: `requestAnimationFrame`
+  about 97 (95 frames in the survey's wait). The rest is small: DOM core 271 ops (the HUD,
+  hearts and slots), `Document.hidden` about 96.
+- Listeners: `keydown`, `keyup`, `mousemove`, `wheel`, `contextmenu`, `visibilitychange`,
+  `pointerlockchange` on `document`, `mousedown` and `pointerdown` on the world canvas,
+  `blur` on `window`, `resize`; clicks on the 13 buttons; touch controls
+  (`pointerdown`, `pointermove`, `lostpointercapture` on five elements, used only with a
+  coarse pointer).
+- `createElement`: `canvas` 59, `button` 9, `small` 9, `span` 7. No custom elements,
+  shadow DOM, `fetch`, storage at load (`localStorage` only on the save button), workers or
+  `document.write`.
+- Errors in replay: none.
+- Chromium: `ScriptDuration` 231 ms (JIT) and 1,242 ms (jitless); `TaskDuration` 445 /
+  1,451 ms; 3 layouts, 3 style recalculations; 193 nodes. (The survey's wait of 95
+  frames is in these times; the start alone is 0.28 s on a GPU, 0.08 s on SwiftShader with
+  the JIT, 0.5 to 1.3 s without it: testing.md.)
+- JS on vs off: 92 against 48 elements; 12.2 % of the first viewport differs (without JavaScript:
+  the static HUD over an empty canvas, no hearts, slots or hint).
 
 ## Candidates that are not M8 targets
 

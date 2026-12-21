@@ -911,10 +911,12 @@ def _compare_with_swb(
         extra += ["--now", str(int(case.now.timestamp() * 1000))]
         if case.now_frozen:
             extra.append("--virtual-time")
-    if case.live:
+    if case.live or case.js_timeout_s:
         # The live cases wait with timers against the live server's clock for up to
         # `js_timeout_s`: swb runs in real time (its default; never `--virtual-time`) and
-        # its `--eval` waits that long (M16 step 3a).
+        # its `--eval` waits that long (M16 step 3a). A case with `js_timeout_s` gets the
+        # same limit also without `live` (the timing cases of M23 step 1b; also the two
+        # cases of `rts-frames.json`, which then wait up to 90 s instead of 30 s).
         extra += ["--timeout", str(case.js_timeout_s or JS_TIMEOUT_S)]
     swb_steps = [step for step in case.steps if "shot" not in step]
     if swb_steps:
@@ -964,6 +966,7 @@ async def _probe_all(
                     await case_page.close()
             if binary is not None:
                 _compare_with_swb(result, case, binary, tolerance, path, directory, url)
+            result.renderer = browser.RENDERER
             results.append(result)
     finally:
         if server is not None:

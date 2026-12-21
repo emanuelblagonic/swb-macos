@@ -1,0 +1,8 @@
+{"viewport": [400, 300],
+ "cases": [
+  {"name": "renderer", "javascript": true,
+   "html": "<!DOCTYPE html><canvas id=c width=64 height=64></canvas>",
+   "measure": [
+    {"js": "(() => { const gl = document.getElementById('c').getContext('webgl2'); if (!gl) return 'no webgl2'; const e = gl.getExtension('WEBGL_debug_renderer_info'); return [gl.getParameter(gl.VERSION), gl.getParameter(gl.SHADING_LANGUAGE_VERSION), e ? gl.getParameter(e.UNMASKED_VENDOR_WEBGL) : '-', e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '-', gl.getParameter(gl.MAX_TEXTURE_SIZE)]; })()"}
+   ]}
+ ]}

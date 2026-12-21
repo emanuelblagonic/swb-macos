@@ -728,9 +728,79 @@ Steps:
    `WebGL2RenderingContext` exist (step 1 decides which of them work and
    which report an error and log a warning); resources, limits and
    context loss.
-6. Pointer lock in the GUI and in the engine.
-7. The page: comparison with Chromium, budgets, GUI; the other targets.
-8. Exit test, hostile cases, the owner's try; then the maintenance.
+6. Canvas 2D speed for the page's HUD (added after step 1): the hand
+   that the page draws in every frame (`drawHand`: a `clearRect` of the
+   whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
+   34 to 39 ms in swb. The goal of 30 frames per second (works item 2)
+   needs at most 10 ms. Work in the Canvas 2D raster path (`swb-paint`),
+   separate from the WebGL crates.
+7. Pointer lock in the GUI and in the engine; key events for a modifier
+   key alone (Shift is the page's sprint key; the backlog item of M8
+   feature 6d2 says that Shift, Control, Alt and Meta alone fire no key
+   events).
+8. The page: comparison with Chromium, budgets, GUI; the other targets.
+9. Exit test, hostile cases, the owner's try; then the maintenance.
+
+### M23 step 1: results (2026-12-21)
+
+Details: `docs/testing.md`, "Probe the voxel game (M23 step 1)" and
+"Renderers and times of the voxel game (M23 step 1b)"; `docs/js-survey.md`,
+"sunvale".
+
+- Fixtures: `fixtures/pages/sunvale` (JavaScript off) and
+  `fixtures/js/sunvale` (JavaScript on), committed; one response of
+  67 KB, no other resource.
+- The probe `tools/probes/voxel-game.json` (11 cases, Chromium's answers
+  in `crates/engine/tests/data/voxel-game.json`): 10 fixed views (noon,
+  water, trees, far, the sun, sunset, night with stars, under water,
+  shadows, a block close by), mine and place, the menus, save and load,
+  the resolution drop. Three runs are byte-identical on each renderer.
+- WebGL work of the page: a frame in play makes about 450 calls with 48
+  indexed draws and uploads 150 to 245 KB (the moving meshes). The first
+  frame builds all 49 chunks (12.1 MB of vertex data, 146 draws). Each
+  edit of a block rebuilds a chunk and redraws the shadow map of all 49
+  chunks (98 draws). At the load: 2 programs, 154 buffers, a texture
+  array of 23 layers from 16 x 16 canvases, a 2048 x 2048 depth texture.
+- The page also uses (not named in the plan): Canvas 2D `drawImage` with a canvas source and
+  transforms (the hand, the item icons), `texSubImage3D` with a canvas
+  source, `drawBuffers([NONE])`, depth compare with `LINEAR` filter,
+  `KeyboardEvent.code`, `movementX`, `visibilitychange`, the Promise form
+  of `requestPointerLock()`.
+- Chromium's WebGL renderers, headless, without a window: SwiftShader
+  (the default), the GPU through Vulkan, the GPU through EGL and OpenGL
+  ES, llvmpipe through EGL. The tools take `--webgl NAME` (`swiftshader`,
+  `gpu-vulkan`, `gpu-egl`, `llvmpipe`). The EGL renderers use the drivers
+  of swb's planned path, so swb is compared with Chromium on the same
+  driver.
+- Tolerance for works items 1 and 3: the differences between the four
+  renderers (testing.md has the numbers). Eight views: grid mean at most
+  0.5, at most 1 % of the values more than 16 away. Water views (the
+  sparkle's `sin` of a large argument): grid mean at most 3, at most 7 %
+  more than 16 away. No view needs the exact hash. Tighten after swb's
+  first runs.
+- Chromium's times (1280 x 720, quiet machine, median of 3): with the JIT
+  the first frame of the world ends at 0.18 s (Vulkan) to 0.38 s (EGL:
+  the link status waits for the driver); without the JIT at 1.1 to 1.3 s.
+  On the GPU the page runs at 60 frames per second (callback 0.3 to
+  0.5 ms with the JIT, 1.3 to 2.6 ms without).
+- swb with a WebGL2 stub that does nothing (release build): the start
+  takes 2.45 s (script 0.72 s, world frame 1.74 s: 2.2 times Chromium
+  without the JIT, as expected). In play: the page's JavaScript 3 to
+  9 ms a frame, `drawHand` (Canvas 2D) 34 to 39 ms, the rest of the
+  pipeline 7 ms: 19 to 22 frames per second. The game state equals
+  Chromium's in all 70 compared values.
+- Budgets (works item 2): the start, from the navigation to the first
+  frame of the world, at most 4 s; play at 30 frames per second or more at
+  1280 x 720 on the GPU. The interpreter is not the limit; Canvas 2D is
+  (step 6).
+- The Khronos WebGL conformance suite (commit 39443210): MIT license;
+  swb may copy test shaders with the notice. `conformance2/glsl3` has 60
+  pages and about 210 cases; only 56 are static compile and link cases.
+  Step 4 records Chromium's verdicts instead: it runs the GLSL ES 3.00
+  pages in Chromium with a wrapper of the shader calls and keeps every
+  (source, compile status, log, link status) that Chromium sees, the
+  generated cases included. swb's checker runs on these without a
+  browser.
 
 ## Backlog
 

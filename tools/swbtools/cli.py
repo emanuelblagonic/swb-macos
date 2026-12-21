@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from swbtools import paths, pw_private, swb
+from swbtools import paths, pw_private, swb, webgl
 from swbtools.animation_survey import animation_cpu, animation_survey
 from swbtools.capture import DEFAULT_MAX_RESPONSES, capture, capture_missing, directory_size
 from swbtools.cli_live import Commands, add_live_commands, add_plan_arguments, plan_from_args
@@ -428,6 +428,15 @@ def build_parser() -> argparse.ArgumentParser:
         "compare --js); the references go to out/js-reference-legacy",
     )
     parser.add_argument(
+        "--webgl",
+        choices=sorted(webgl.RENDERERS),
+        metavar="NAME",
+        help="Chromium's WebGL renderer: "
+        + ", ".join(webgl.RENDERERS)
+        + " (default: Chromium's own, swiftshader); the result lists the renderer string that "
+        "the page saw. Accepted before and after the command",
+    )
+    parser.add_argument(
         "--no-intl",
         action="store_true",
         help="Chromium runs without window.Intl, as swb does (js-survey, reference --js, "
@@ -443,7 +452,17 @@ def build_parser() -> argparse.ArgumentParser:
         "with a live stream; Chromium is offline; the output goes to out/js-reference-routed "
         "(repeatable)",
     )
-    _add_commands(parser.add_subparsers(dest="command", required=True))
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    _add_commands(subparsers)
+    for subparser in subparsers.choices.values():
+        subparser.add_argument(
+            "--webgl",
+            choices=sorted(webgl.RENDERERS),
+            metavar="NAME",
+            default=argparse.SUPPRESS,
+            help="Chromium's WebGL renderer, as the global option (swiftshader, gpu-vulkan, "
+            "gpu-egl, llvmpipe)",
+        )
     return parser
 
 
@@ -1322,6 +1341,8 @@ def main(argv: list[str] | None = None) -> None:
         os.environ[paths.NO_SHARED_WORKER_ENV] = "1"
     if args.no_intl:
         os.environ[paths.NO_INTL_ENV] = "1"
+    if args.webgl:
+        os.environ[webgl.WEBGL_ENV] = args.webgl
     if args.js_route:
         os.environ[paths.JS_ROUTES_ENV] = "\n".join(args.js_route)
     level = [logging.WARNING, logging.INFO, logging.DEBUG][min(args.verbose, 2)]

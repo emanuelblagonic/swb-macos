@@ -46,6 +46,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Canvas 2D strokes      | M19 steps 2 and 2b, ADR 0052. `crates/engine/tests/canvas_strokes.rs`: every key of the 30 cases of `tools/probes/canvas-strokes.json` against Chromium's answers in `tests/data/canvas-strokes.json`; a key's pixel lists may differ by its measured bound in `tests/data/canvas-strokes-tolerances.tsv` (the largest channel difference and the number of pixels that differ; `SWB_STROKE_REPORT=<file>` writes the measurement: keep the lines with four fields whose third is not `other`, `awk -F'\t' 'NF==4 && $3!="other"'`), the reason of each key (by pattern, else by case) and the other departures in `tests/canvas_strokes/tables.rs`; `SWB_STROKE_DUMP=<file>` writes swb's results. `tools/probes/canvas-stroke-geometry.json` (2 cases: where `isPointInStroke` finds the end of a dash on circles and ellipses, and the edges of stroked circles; answers in `tests/data/canvas-stroke-geometry.json`, three equal runs) holds the measurements of ADR 0052's curve rules; no test reads it. Unit tests in `crates/canvas/src/stroke/tests.rs`, `hairline.rs`, `path.rs`. Hostile cases `canvas-stroke-*` (7) | no |
 | Racing game tests      | M18 steps 5 and 6, ADR 0051 sections 14 and 15. `crates/automation/tests/race_game.rs`: the 54 cases of `tools/probes/race-game.json` (about 6 minutes; two slow cases in an ignored release test; `SWB_RACE_CASES=a,b`, `SWB_RACE_REPORT=1`); `crates/engine/tests/race_frames.rs` (frames, damage, held keys, nearest-sampling scale; 5 tests, about 30 s); `damage_oracle.rs` `a_canvas_that_changes`; `fixture_scores.rs` (the JavaScript-off game page); `crates/automation/tests/real_input.rs` (the `keydown` and `keyup` steps hold a key until `keyup`) | no |
 | Strategy game tests    | M19 step 4a, ADR 0028 section 7 (virtual time inside a task). `crates/automation/tests/rts_game.rs`: the 35 cases of `tools/probes/rts-game.json` against Chromium's answers: the game's state exact in all 223 snapshots, canvas hashes, grids and block means and `pixels` rows within the `DEPARTURES` rules (`just check` runs ten cases in about a minute; all 35 take about 3 minutes in the ignored test; `SWB_RTS_CASES=a,b`, `SWB_RTS_REPORT=1`, `SWB_RTS_WORKERS=n`); `crates/automation/tests/focus_fixup.rs`: the cases of `tools/probes/focus-fixup.json` (the focus fixup rule) and `function-keys.json` (F1 to F12, Pause and the lock keys) and 100,000 focus changes; unit tests in `crates/engine/src/input.rs` (the key table) and `crates/web/src/clock.rs` (the work of the scripts moves the virtual time); hostile cases `virtual-time-*` and `focus-fixup-100000-changes`. See "The strategy game test, the focus fixup and the function keys (M19 step 4a)" | no |
+| Voxel game probe       | M23 step 1a (no test yet): `tools/probes/voxel-game.json` (11 cases) and `voxel-init.js` with Chromium's answers in `crates/engine/tests/data/voxel-game.json` (67 snapshots: views, calls per frame, the game's state; "Probe the voxel game" below) | yes, to regenerate |
 | Inline SVG tests       | `crates/engine/tests/inline_svg.rs` (sizes, the box dump of the `<svg>` and its descendants, painting at other scales, page styles, `<style>` in the SVG, the content-box clip, the baseline, links, `clipPath`, `use`, `shape-rendering`, hit testing of shapes); `tests/layout/inline-svg-boxes.html` (the boxes of `g`, shapes and `use` against Chromium) | no |
 | Scrolling tests        | `crates/engine/tests/scrolling.rs` (scroll containers: wheel, keys, scroll into view, paint, hit testing) | no |
 | Positioning tests      | `crates/engine/tests/positioning.rs` (fixed and sticky boxes while scrolling, clips, z-index order, transforms, `clip`; hit testing and pixels) | no |
@@ -154,12 +155,12 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 |------------------------------|----------------------------------------|--------------|
 | `just capture URL NAME`      | `capture URL NAME`                     | Downloads a page into `fixtures/pages/NAME/`. |
 | `just capture URL NAME --js` | `capture --js URL NAME [--steps FILE [--max-responses N] [--pause-ms MS]] [--hls-all]` | Downloads a page with JavaScript on into `fixtures/js/NAME/` (local only; see "Capture with JavaScript on"); with `--steps` the live page also runs the step groups of FILE and the fixture gets their responses (see "Capture with step groups"); with `--hls-all` the capture also fetches every URI of the recorded HLS playlists (see "The videojs.org player"). |
-| `just js-survey [NAME...]`   | `js-survey NAME... \| --all [--runs N]` | Replays `fixtures/js/NAME` in Chromium with JavaScript on and measures what the scripts do (see "Survey the scripts of a page"). |
+| `just js-survey [NAME...]`   | `js-survey NAME... \| --all [--runs N] [--webgl NAME]` | Replays `fixtures/js/NAME` in Chromium with JavaScript on and measures what the scripts do (see "Survey the scripts of a page"). |
 | `just capture-missing NAME`  | `capture-missing NAME`                 | Adds only the responses that the fixture does not have. |
 | `just substitute NAME...`    | `substitute NAME... [--check]`         | Replaces photos with placeholders and non-free fonts with free ones in a fixture (see "Substitute copyrighted content"). |
 | `just reference [NAME...]`   | `reference NAME... \| --all`           | Writes Chromium's `reference/boxes.json` and `reference/screenshot.png`. |
 | `just tools reference --js NAME...` | `reference --js NAME... \| --all` | Writes Chromium's output with JavaScript on for `fixtures/js/NAME` into `out/js-reference/NAME/` (local only; see "Compare with JavaScript on"). |
-| `just tools replay NAME --steps FILE --record EXPR` | `replay NAME --steps FILE --record EXPR [--setup FILE] [--out FILE] [--pause-ms MS] [--screenshots DIR] [--pixels FILE --pixels-out FILE] [--init-script FILE] [--console-out FILE] [--missing-out FILE] [--chromium-arg=ARG]... [--animations on\|off] [--slow RULE]... [--init-eval JS]...` | Replays `fixtures/js/NAME` in Chromium as `reference --js` does, runs the step groups of FILE and writes the value of EXPR after the load and after each group as a JSON list; with `--screenshots` also a screenshot of the viewport after each, with `--pixels` the colors at named points after the named groups (see "Automation tests"); `--init-script` runs a script in every frame before the page's scripts, `--console-out` writes the console of all frames, one line per message, and `--missing-out` the URLs that the fixture lacked per record (`[{"label": "load" or the group name, "missing": [...]}, ...]`); `--chromium-arg=FLAG` (repeatable) adds a flag to Chromium's launch, for example `--chromium-arg=--disable-3d-apis` (no WebGL); `--animations on` leaves the page's animations and transitions running and takes the screenshots with `animations: "allow"` (default `off`: the kill sheet after the load); `--slow RULE` (repeatable) makes the answers to some requests late and `--init-eval JS` (repeatable) adds script text before `--init-script` (see "The videojs.org player"); an uncaught exception is a line `exception  :0  MESSAGE` in the `--console-out` file. |
+| `just tools replay NAME --steps FILE --record EXPR` | `replay NAME --steps FILE --record EXPR [--setup FILE] [--out FILE] [--pause-ms MS] [--screenshots DIR] [--pixels FILE --pixels-out FILE] [--init-script FILE] [--console-out FILE] [--missing-out FILE] [--chromium-arg=ARG]... [--webgl NAME] [--animations on\|off] [--slow RULE]... [--init-eval JS]...` | Replays `fixtures/js/NAME` in Chromium as `reference --js` does, runs the step groups of FILE and writes the value of EXPR after the load and after each group as a JSON list; with `--screenshots` also a screenshot of the viewport after each, with `--pixels` the colors at named points after the named groups (see "Automation tests"); `--init-script` runs a script in every frame before the page's scripts, `--console-out` writes the console of all frames, one line per message, and `--missing-out` the URLs that the fixture lacked per record (`[{"label": "load" or the group name, "missing": [...]}, ...]`); `--chromium-arg=FLAG` (repeatable) adds a flag to Chromium's launch, for example `--chromium-arg=--disable-3d-apis` (no WebGL); `--animations on` leaves the page's animations and transitions running and takes the screenshots with `animations: "allow"` (default `off`: the kill sheet after the load); `--slow RULE` (repeatable) makes the answers to some requests late and `--init-eval JS` (repeatable) adds script text before `--init-script` (see "The videojs.org player"); an uncaught exception is a line `exception  :0  MESSAGE` in the `--console-out` file. |
 | `just compare [NAME...]`     | `compare NAME... \| --all`             | Runs swb on fixtures and compares with the references. `just` builds swb first. |
 | `just compare NAME --full-page`    | `compare NAME --full-page`       | Also compares the full-page screenshots and lists the differing regions (see "Compare swb with Chromium"). |
 | `just compare NAME --click SEL` | `compare NAME --click SELECTOR` | Compares the page after clicking the first element of SELECTOR in both browsers (repeatable). |
@@ -169,7 +170,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just perf [NAME...]`        | `perf [NAME...] [--runs N] [--js]`     | Times swb's pipeline stages and the interaction (hover, scroll) per fixture; with `--js` the fixtures of `fixtures/js/` with JavaScript on ([performance.md](performance.md)). |
 | `just tools gui-latency NAME` | `gui-latency NAME [--js] [--trace T] [--window WxH] [--json] [--log FILE] [--urls]` | Plays an input trace into the GUI on a private Xvfb and reports the input latency (see "GUI input latency"). Also `--url URL` for a live page. |
 | `just tools measure [NAME...]` | `measure [NAME...]`                  | Measures the Chromium behaviour that some of swb's data comes from (see "Measure Chromium behaviour"). `font-size-sweep` runs only when named. |
-| `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
+| `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR] [--webgl NAME]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
 | `just tools media-cpu FILE...` | `media-cpu FILE... [--window WxH] [--seconds N] [--out FILE]` | Chromium's CPU and memory while a media file plays, is paused and has ended (see "Media: test files, real files and probes"). |
 | `just tools media-fixture FIXTURE URL FILE` | `media-fixture FIXTURE URL FILE [--content-type TYPE]` | Records a media file as one whole response (status 200) to `GET URL` in a fixture directory; `capture` cannot record media. swb's replay answers `Range` requests from it (see "Media: test files, real files and probes"). |
 | `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
@@ -1880,7 +1881,7 @@ page's) or for a fixture scrolled to `Y`. `--steps FILE` (M19 step 1b) runs
 a JSON list of probe steps after the load (a game that must be started:
 `tools/probes/rts-cpu-steps.json`), and `--chromium-arg=ARG` (repeatable) adds a
 flag to Chromium's command line (`--chromium-arg=--js-flags=--jitless`); the
-result lists the flags.
+result lists the flags and, with `--webgl NAME`, the renderer string.
 
 ### Probe SVG text, dashes and SMIL (M17 step 1)
 
@@ -2541,6 +2542,362 @@ Virtual time inside a task (ADR 0028 section 7, "Virtual time inside a task"): t
 `crates/web/src/clock.rs` (`virtual_time_moves_with_the_work_of_the_scripts`); `compare --js` of the games and the
 hostile cases `virtual-time-endless-wait`, `virtual-time-many-reads` and `focus-fixup-100000-changes`
 (`hostile_cases/virtual_time.py`).
+
+### Probe the voxel game (M23 step 1)
+
+Target 16, the voxel game "Sunvale" (`senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html`), draws its 3D world
+with WebGL 2 on one canvas, with a Canvas 2D canvas (the held tool, the mobs' life bars) and DOM elements over it.
+M23 step 1a recorded what Chromium 148 does, so that the later steps test swb against it. The tool and its
+JSON files are the same as for the strategy game; edit the case file by hand.
+
+Fixtures (the owner's page; both committed, `.gitignore` names `fixtures/js/sunvale`; a line in
+`THIRD_PARTY_NOTICES.md`): `fixtures/pages/sunvale` (JavaScript off: the page, 1 response, 0.07 MB; reference;
+a row in `fixtures/scores.json`: geometry 1.0000, pixels 0.9996 at the start; without scripts the page is the
+static HUD with an empty canvas) and `fixtures/js/sunvale` (JavaScript on, the same one response). Captured with `just
+capture URL sunvale` and `just capture URL sunvale --js`. The page is one HTML file (67 KB) with an inline script and
+a WOFF2 font "Vale" in a `data:` URL; no request leaves the page. The files hold no address of a visitor and no
+cookie; the only response header is `content-type`.
+
+| File | What it is |
+|---|---|
+| `tools/probes/voxel-init.js` | The init script (below). The same file in both browsers. |
+| `tools/probes/voxel-game.json` (11 cases) | The cases. The page of every case but one is the fixture's page (`html_file`; `html_replace` inserts the init script after `<body>`); 1280 x 720, scale 1. |
+| `crates/engine/tests/data/voxel-game.json` | Chromium's answers (compact, 0.44 MB, 67 snapshots). No test reads it yet. |
+
+Regenerate the answers with
+
+```
+uv run --project tools swbtools probe --json --compact tools/probes/voxel-game.json > crates/engine/tests/data/voxel-game.json
+uv run --project tools swbtools probe --json --compact --shots-dir out/m23-s1a/views tools/probes/voxel-game.json > /dev/null   # the PNGs
+```
+
+Run-to-run variation: none. Three runs started together gave byte-identical output (the hashes, grids and
+block means of the WebGL canvas too: Chromium's software WebGL, SwiftShader, is deterministic on one machine).
+The answers come from software WebGL (`ANGLE (... SwiftShader ...)`, `WebGL 2.0 (OpenGL ES 3.0 Chromium)`);
+another GPU would round differently, so the later tests compare pixels with a tolerance and the state exactly.
+
+**The init script** (`voxel-init.js`). The game advances by `requestAnimationFrame`; its state is in top-level `let`
+variables of a classic script (`player`, `gameTime`, `playing`, `menu`, `quality`, `chunks`, ...), which a script of
+the same document reads and sets by name. The script makes the state a function of the input and the frame count:
+
+- `requestAnimationFrame` callbacks run only inside `await __go(n)`, 1/60 s apart, each frame a task of its own;
+  `__step(ms)` changes the step (the adaptive resolution needs frames over 42 ms).
+- `performance.now()` is the time of the last frame, the same for every call within a frame (1000 ms at the start).
+  The game reads it once at the start of its script and takes `now` from the frame callback, so its `dt` is the step.
+  Its adaptive resolution (`adapt`, `quality` down to 0.56 after 10 frames over 42 ms, up after 90 under 21 ms) then
+  never changes `quality`, whatever the speed of the machine. The page's `setTimeout` is virtual too (the page has none).
+- `Math.random` is seeded (the page has its own seeded `rand`), `localStorage` is empty, `fetch` rejects, `indexedDB`
+  and the audio contexts are `undefined` (no sound; the page catches the missing `AudioContext`).
+- **Pointer lock**: `Element.prototype.requestPointerLock` resolves and locks nothing, `document.exitPointerLock` does
+  nothing, `document.pointerLockElement` stays `null` (swb answers `undefined` without the getter that the script adds),
+  and no `pointerlockchange` fires. Both browsers take the same path although Chromium headless has a lock and swb
+  has none. The page's own Escape key opens the pause menu, so the menu is tested; mouse look is a synthetic
+  `mousemove` with `movementX` and `movementY`. What the probe cannot test: that the lock hides and captures the
+  pointer and that losing the lock pauses the game. A GUI test must.
+- **`getContext('webgl2', attrs)` keeps the page's attributes and adds `preserveDrawingBuffer: true`** (a difference
+  from the page: it does not preserve the buffer), so that `__hash`, `__grid` and `__blocks` can read the last frame
+  with `readPixels` (rows flipped to top first; the hash is FNV-1a over the 32-bit words of the RGBA bytes).
+- Every method of `WebGL2RenderingContext.prototype` is wrapped to count the calls. `__calls(reset)` gives the calls
+  since the last reset: `frames`, `total`, `methods` (count per method), `draws` (`pP/mM/PRIMITIVE:COUNT` with its
+  count: P the program by first `useProgram` (1 the main pass, 2 the shadow pass), M the page's `mode` uniform at
+  the draw, the count of indices or vertices), `drawCount`, `bytes` (per method: `bufferData`, `bufferSubData`,
+  `texImage*`, `texSubImage*`, `texStorage*`, textures at 4 bytes a texel) and `bytesTotal`. `__trace(true)` adds the
+  ordered calls (`seq`, at most 600). `__shaders()` the sources as passed to `shaderSource`, with the page's prefix.
+  `__perframe(n)` runs n frames and gives `[frame, calls, draws, bytes, bufferData]` for each (`__peak` is the full
+  `__calls()` of the frame with the most bytes, `__peakAt` its frame).
+- `__state()` is one object: the frame, the canvas sizes (`world`, `fx`), the pointer lock, the HUD (the hint, toast,
+  clock, hearts, the nine slots with counts and selection, the meter, the reticle colour, the body class, the focus),
+  the veil (hidden, class, heading, text) and `game` from the page's variables (the player: x, y, z, yaw, pitch,
+  speed, ground, health; `gameTime`, `tick`, `daylight`, `playing`, `started`, `menu`, `quality`, `submerged`, the
+  hotbar and the counts, the chunks (total, built, dirty), the vertex counts, the aim, the mining progress, the eye,
+  the critters). `game` is `null` when the page did not start (swb today).
+- `__view(x, y, z, yaw, pitch, gameTime, play)` puts the camera at a place and time and keeps the player still (zero
+  speed, on the ground, no bob or stride, invulnerable). With `play` false it also stops the game's clock
+  (`playing` false; the game redraws every 70 ms while not playing, so `__view` makes the next frame draw at once and
+  sets the shader clock `tick` to 0: the view is then independent of the frames before it). With `play` true it calls
+  the game's `begin()` (the clock runs 1/60 s a frame, the aim, the outline and mining work). `__at(u, v, dy, fluid)`
+  gives a place by the game's view coordinates (u across, v ahead of the spawn) on top of the land (leaves count as
+  land: the views stand on the grass, or 12 blocks above).
+- `__snap(label, level)` pushes one entry to `window.__snaps`: level 0 the state, 1 also the hashes of both canvases and
+  the WebGL calls since the last snapshot (then reset), 2 also the grids (RGB at the middle of each square of 32 px)
+  and the block means (64 px) of both canvases. A step is `{"eval": "__snap('a', 1)"}`; a case ends with the query
+  `__snaps`.
+
+**The cases**:
+
+| Case | What it records |
+|---|---|
+| `init-script-contract` | The init script alone on a page without the game: `Math.random`, `performance.now`, the frame times, `cancelAnimationFrame`, the virtual timers, `__step`, `fetch`, the pointer-lock stubs, the WebGL context attributes and the call counter (swb gives Chromium's value for 7 of the 8 queries; `getContext('webgl2')` is `null` in swb). |
+| `title-frames` | The page before the start: the state at frame 0 (before any draw: all 49 chunks dirty), frame 1 (the world is built), 2 and 6; level 2 at frames 1 and 6; the boxes of the HUD; 144 `pixels` of the page. |
+| `start-pause-resume` | A click on the canvas starts the game; frames 1, 2, 10, 160; Escape opens the pause menu (a redraw every 20 frames); the Controls button; Escape closes. |
+| `pause-menu-boxes` | The pause menu's boxes and 110 `pixels` (the veil's `backdrop-filter` over the canvas). |
+| `views` | Ten views (below), one snapshot of level 2 each, in one page load. |
+| `mine-place` | Start, aim at a grass block (`__view` with play), 10 steady frames, `mousedown` left for 30 frames (the block breaks in frame 29: `__pfMine`, `__peakMine`), `q` places a stone (`__pfPlace`, `__peakPlace`); snapshots with the calls. |
+| `calls-steady` | 10 frames with the game running and no input at four views (ground, sky, far, under water): the calls per frame. |
+| `calls-first-frame` | The calls at load, in frame 1 (the world's build) and in later frames. |
+| `keys-move-look-menus` | `w` held 30 frames, sprint (a synthetic `ShiftLeft`), strafe, jump, the arrows, a mouse look, digits, the wheel, `h`, `e` (the inventory: a click on a stash item and a recipe). |
+| `save-load` | Mine one block, Escape, Save world (`localStorage` has `sunvale.world.1` with 9 members), Load saved world. |
+| `adaptive-resolution` | Frames of 50 ms lower the WebGL canvas to 998 x 562 and 717 x 403; frames of 10 ms raise it back after 90 and 180 frames; the HUD canvas stays 1280 x 720. |
+
+The ten views (`views`, `__view`; PNGs from the Chromium run in `out/m23-s1a/views/`, via `--shots-dir`): the spawn at
+noon, the river's water, trees, a far view over the canopy to the fogged mountains, the sun and its glare, dusk
+(daylight 0.37), night with stars (daylight 0.07), under water (the eye at y 7.8; `submerged`), a tree shadow on grass
+(the depth texture and `sampler2DShadow`) and a block 3 away with the outline and the hand (playing).
+
+**What the game does per frame** (Chromium, `calls-steady`, `calls-first-frame`, `mine-place`):
+
+- A drawn frame in the steady state: about 454 to 517 calls, 48 to 55 `drawElements` (32-bit indices; 1 `drawArrays` for
+  the outline lines), 2 to 3 `bufferData` of 150 to 245 KB in all (the mobs, their shadows and the outline are
+  `DYNAMIC_DRAW` meshes of 9 floats a vertex); each draw sets `mode`, binds the buffer and sets the 3 attribute pointers
+  again. A game that is not playing draws a frame every 70 ms (every 330 ms with a menu).
+- Frame 1 builds the world: all 49 chunks at once (108 `bufferData`, 12 MB, 1,496 calls), including a depth pass of
+  98 draws into the 2048 x 2048 shadow map; later only the dirty chunks are rebuilt, but the shadow pass always draws
+  all 49 chunks again (a mined block: 1,296 calls, 151 draws, 396 KB in that frame).
+- At load: 250 calls and no draw: two programs, the texture array (`texStorage3D` of 5 levels of 16 x 16 x 23, 23
+  `texSubImage3D` from canvases, `generateMipmap`), the 2048 x 2048 `DEPTH_COMPONENT24` texture (16.8 MB), 154 buffers.
+
+The shaders, the numbers per view and the other APIs of the page are in the notes of the step (the roadmap's "Step 1
+results" of M23).
+
+**What swb answers today** (`probe --with-swb`, 2c206756): no crash and no tool error. `getContext('webgl2')` is
+`null`, the page prints its message and stops at its `throw` (`__state().game` is `null`), the WebGL canvas stays
+300 x 150 and its hashes are those of an empty buffer. Cases that click an element that the page would build
+(`#guide`, `#save`, `#reserve button`) stop at that step with `swb failed (exit 1)`; the rest run to the end. The case
+keys use the DOM key values that both browsers take (`w`, `q`, `Space`, `Escape`; not `KeyW`).
+
+### Renderers and times of the voxel game (M23 step 1b)
+
+Step 1b measured what the voxel game (target 16, step 1a's fixtures and answers) does on the
+four WebGL renderers of headless Chromium, how long Chromium takes for the start and for a
+frame, and what swb's interpreter costs with a stub that does no WebGL work. No change to swb.
+Dates and numbers: 2026-12-21, Chromium 148.0.7778.96, swb release build of 2c206756 (no WebGL
+code in swb), the development machine (20 cores, NVIDIA RTX 3060, Mesa 25.0.7).
+
+**The option `--webgl NAME`** (global, and after any command): sets the flags and the environment of
+one renderer for every Chromium that the tools start (`browser.launch`); `tools/swbtools/webgl.py`.
+The result lists the renderer string that the page saw (`WEBGL_debug_renderer_info`, read once per
+launch): a `renderer` member of each case of `probe --json`, a `renderer` member in the
+`animation-cpu` result, a warning line on stderr for every command. The launch fails when the string
+is not what the name asks for: Chromium falls back to SwiftShader without an error when a driver is
+missing (`webgl.check_renderer`; also a missing file in `SWB_EGL_VENDOR_FILE` is an error). Without
+the option Chromium's own default is used (`swiftshader`).
+
+| Name | Chromium flags and environment | Renderer string (this machine) |
+|---|---|---|
+| `swiftshader` | none (the default) | ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) |
+| `gpu-vulkan` | `--use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist` | ANGLE (NVIDIA, Vulkan 1.4.357 (NVIDIA NVIDIA GeForce RTX 3060 (0x00002504)), NVIDIA) |
+| `gpu-egl` | `--use-gl=angle --use-angle=gl-egl --ignore-gpu-blocklist` and the environment `__EGL_VENDOR_LIBRARY_FILENAMES` set to the EGL vendor file in `/usr/share/glvnd/egl_vendor.d/` that is not Mesa's (the environment variable `SWB_EGL_VENDOR_FILE` names another one) | ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3060/PCIe/SSE2, OpenGL ES 3.2) |
+| `llvmpipe` | the `gpu-egl` flags, no vendor file (glvnd takes Mesa's) | ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2) |
+
+`gpu-egl` and `llvmpipe` use the same path as swb's planned one (EGL and OpenGL ES through glvnd), so
+Chromium on them separates swb's errors from the differences between drivers. The tools name no GPU
+vendor. `tools/probes/webgl-renderer.json` is the probe case that reads the renderer, the version and
+the limits (`uv run --project tools swbtools probe --webgl NAME tools/probes/webgl-renderer.json`).
+Tests: `tools/tests/test_webgl.py`.
+
+| File | What it is |
+|---|---|
+| `tools/probes/voxel-frames.json` (6 cases) | The timing cases, in real time (no time control): `start`, `play-idle-30s`, `play-walk-30s`, and the same three with the stub (`-stub`). 1280 x 720, `js_timeout_s` 120. |
+| `tools/probes/voxel-measure.js` | The init script of the timing cases. It only measures (below). |
+| `tools/probes/voxel-stub.js` | The stub of `WebGL2RenderingContext` (below). |
+| `tools/probes/voxel-cpu-steps.json` | The steps for `animation-cpu sunvale` (start the game, keep the player alive). |
+
+**Rerun** (a quiet machine; see "Load" below):
+
+```
+uv run --project tools swbtools probe --json --webgl gpu-egl tools/probes/voxel-frames.json --case start --case play-idle-30s --case play-walk-30s
+uv run --project tools swbtools probe --json --webgl gpu-egl --chromium-arg=--js-flags=--jitless tools/probes/voxel-frames.json --case start
+uv run --project tools swbtools probe --json --with-swb --swb target/release/swb --case start-stub --case play-idle-30s-stub --case play-walk-30s-stub tools/probes/voxel-frames.json
+uv run --project tools swbtools animation-cpu sunvale --js --seconds 30 --steps tools/probes/voxel-cpu-steps.json --webgl gpu-egl
+uv run --project tools swbtools probe --json --compact --webgl llvmpipe --shots-dir DIR tools/probes/voxel-game.json   # step 1a's cases on one renderer
+```
+
+**The init script** (`voxel-measure.js`, after `<body>`; a second script, `__m.scriptEnd()`, follows the game's
+script). `requestAnimationFrame` is wrapped: for each callback it records the browser's time stamp, the start and the
+duration of the page's own callback, the page's `quality` (the adaptive resolution) and the WebGL canvas's width. The
+long tasks come from `PerformanceObserver` where the browser has them (swb has none: its `longTasks` stay empty).
+`scriptEnd` also wraps the page's top-level functions `update`, `camera`, `scene`, `rebuild`, `drawHand`, `hitBar`,
+`sunClock` and `adapt` to time them. `AudioContext` and `webkitAudioContext` are `undefined`. `__m.start()` gives the
+start; `__m.run(seconds, mode)` gives the statistics of `seconds` of play, `idle` (no input) or `walk` (W held, a
+mouse turn of 4 px a frame that changes direction every 3 s, a jump every 1.5 s, all as events to `document`). The
+player's health is set to 20 after every frame: **an idle player is killed by a slime after 22 s** (the first
+version of the case measured a dead game). The cases wait for the first drawn frame, click the canvas (`begin()`) and
+wait 1.5 s before the window. The first callback of a page runs with a time stamp from before the long script, and the
+page skips it (`now - lastDraw < 70`): "the world frame" is the first callback that takes more than 5 ms.
+
+**The stub** (`voxel-stub.js`): `canvas.getContext('webgl2')` returns an object with the 559 constants of
+`WebGL2RenderingContext` (the values of the WebGL 1.0 and 2.0 IDL of the Khronos specifications; the table was read
+from Chromium 148, which follows them) and all 227 methods of its prototype with their `length`s. A method does
+nothing and returns what the page needs: an object for `create*` and `getUniformLocation`, `true` for the compile
+and link status, `0` for `getError` and the attribute locations, `null` for `getExtension`, numbers for `getParameter`
+(a table), `true` for `is*`, the complete status for `checkFramebufferStatus`. Other context types are real. It
+loads after the init script (`voxel-init.js` or `voxel-measure.js`). To run step 1a's cases with it, add
+`<script src="voxel-stub.js"></script>` after the init script in `html_replace` and the file to each case's `files` (a
+derived case file; this one was made by a scratch script from `voxel-game.json` and is not kept).
+
+**Frames on the four renderers** (`voxel-game.json`, one run per renderer, `--shots-dir` for the PNGs):
+
+- The game states are the same on all four renderers: every field of all 11 cases except the canvas `hash`, `grid`
+  and `blocks` (the states, the HUD, the calls per frame, the boxes). Three runs on each renderer are byte-identical
+  to one another (the hashes, grids and block means too: each renderer, the GPU's included, is deterministic on
+  this machine). So the tolerance must cover only the differences between renderers.
+- The differences, per view, for the six pairs of renderers (the worst pair; points are the grid's 880 points at 3
+  channels; blocks are the 240 means of 64 px; frame is the whole PNG, 921,600 pixels, the largest of the three
+  channels' differences for the shares):
+
+| view | grid mean | grid > 2 / 8 / 16 | blocks max / mean | frame mean | frame > 2 / 8 / 16 |
+|---|---|---|---|---|---|
+| spawn-noon | 0.24 | 1.3 / 0.7 / 0.4 % | 2 / 0.07 | 0.33 | 2.0 / 1.1 / 0.7 % |
+| trees | 0.18 | 0.7 / 0.4 / 0.2 % | 2 / 0.09 | 0.23 | 1.5 / 0.8 / 0.5 % |
+| far | 0.29 | 1.6 / 0.4 / 0.2 % | 2 / 0.07 | 0.26 | 1.9 / 0.9 / 0.5 % |
+| sun | 0.10 | 0.3 / 0.2 / 0.1 % | 2 / 0.08 | 0.23 | 1.4 / 0.8 / 0.5 % |
+| sunset | 0.20 | 1.0 / 0.5 / 0.2 % | 1 / 0.08 | 0.26 | 1.7 / 0.9 / 0.5 % |
+| night-stars | 0.35 | 0.3 / 0.2 / 0.1 % | 2 / 0.12 | 0.33 | 1.1 / 0.5 / 0.2 % |
+| shadows | 0.14 | 0.7 / 0.3 / 0.3 % | 2 / 0.07 | 0.20 | 1.4 / 0.7 / 0.4 % |
+| block-close | 0.33 | 1.2 / 0.8 / 0.5 % | 4 / 0.09 | 0.32 | 2.0 / 1.1 / 0.7 % |
+| water | 2.14 | 7.1 / 4.8 / 4.6 % | 27 / 0.59 | 1.89 | 8.9 / 4.6 / 4.2 % |
+| under-water | 2.39 | 8.5 / 7.5 / 5.4 % | 29 / 0.96 | 2.28 | 10.4 / 7.0 / 6.7 % |
+
+  The largest single difference is 240 (an edge pixel, a star: the page has no antialiasing, so the pixel on one
+  side of a triangle edge differs between rasterizers), so a maximum is no criterion. The water views differ most:
+  the surface's sparkle takes `sin(rand2(cell) * 102 + time * 2)` of a large argument, which the renderers round
+  differently. The two renderers on the same GPU (`gpu-vulkan`, `gpu-egl`) differ by 0.00 to 0.10 (grid mean) in
+  the normal views and by 0.31 and 0.66 in the water views. llvmpipe and SwiftShader differ from the GPU and from
+  each other by the numbers above.
+- **Proposed tolerance** (about 1.25 times the table, rounded; compare the views as step 1a's `views` case gives them):
+  works item 1 (swb through EGL on the GPU against Chromium `gpu-egl`) and item 3 (swb on llvmpipe against Chromium
+  `llvmpipe`), the eight views without water: grid mean at most 0.5, at most 3 % of the grid values more than 2 away,
+  1.5 % more than 8, 1 % more than 16; block means at most 5 away, mean at most 0.2; the whole frame: mean at most
+  0.6, at most 3 % of the pixels more than 2 away, 1.5 % more than 16. The views `water` and `under-water`: grid
+  mean at most 3, at most 7 % of the values more than 16 away; block means at most 35 away, mean at most 1.2;
+  frame mean at most 3, at most 9 % of the pixels more than 16 away (1.25 times the table, rounded up). These are the spread between renderers. Item 1
+  and item 3 compare swb with the same driver as the reference (EGL on the same GPU; llvmpipe on llvmpipe), so swb
+  should fall well inside them (the two renderers of one GPU differ by a tenth of the proposal in the normal views);
+  tighten them to the measured values of swb's first runs if they do. No view needs the exact hash.
+
+**Chromium's times** (real time, 1280 x 720, `fixtures/js/sunvale`; three runs of each case, the median of the
+three; the machine was quiet: the cores in use before each run 0.03 to 0.19, from `/proc/stat`; the
+1-minute load average at the start of a run was 1.35 to 13.3, high after the software-renderer runs of the
+series itself, see "Load"):
+
+| renderer | JS | script (ms) | the world frame (ms) | first frame ends (ms after the navigation) |
+|---|---|---|---|---|
+| gpu-egl | JIT | 281 | 90 | 377 |
+| gpu-egl | jitless | 520 | 787 | 1,313 |
+| gpu-vulkan | JIT | 80 | 92 | 180 |
+| gpu-vulkan | jitless | 316 | 789 | 1,115 |
+| llvmpipe | JIT | 188 | 100 | 294 |
+| llvmpipe | jitless | 435 | 831 | 1,274 |
+| swiftshader | JIT | 80 | 94 | 179 |
+| swiftshader | jitless | 320 | 790 | 1,117 |
+| stub (no GL work) | JIT | 65 | 88 | 167 |
+| stub (no GL work) | jitless | 305 | 787 | 1,098 |
+
+The script is the page's top level (the 59 canvases, the generated world; the world's meshing is not in it: the
+first drawn frame does it, `rebuild()` takes 79 ms of its 88). With the JIT the script costs 65 ms without
+GL; the real contexts add 15 ms (SwiftShader, Vulkan on the GPU), 120 ms (llvmpipe) and 215 ms (EGL on the GPU: the
+program link waits for the driver's compile). Without the JIT the script is 4.7 times and the world frame 9 times
+slower.
+
+Thirty seconds of play at 1280 x 720 (the median of three runs; "largest" is the largest of the three):
+
+| renderer | JS | frames | frame interval: median / p95 / largest (ms) | page callback: median / p95 / largest (ms) | long tasks |
+|---|---|---|---|---|---|
+| gpu-egl | JIT | 1,797 | 16.7 / 16.8 / 67 | 0.50 / 0.80 / 2.0 | 0 |
+| gpu-egl | jitless | 1,794 | 16.7 / 16.8 / 67 | 2.60 / 3.00 / 7.3 | 0 |
+| gpu-vulkan | JIT | 1,792 | 16.7 / 16.8 / 50 | 0.50 / 0.70 / 2.0 | 1 |
+| gpu-vulkan | jitless | 1,799 | 16.7 / 16.7 / 100 | 2.60 / 3.50 / 5.7 | 0 |
+| llvmpipe | JIT | 1,121 | 16.7 / 50.0 / 283 | 0.70 / 1.10 / 3.4 | 48 |
+| llvmpipe | jitless | 1,109 | 16.7 / 50.0 / 300 | 3.50 / 5.50 / 9.2 | 68 |
+| swiftshader | JIT | 418 | 66.7 / 133.3 / 367 | 1.00 / 2.20 / 36.2 | 328 |
+| swiftshader | jitless | 387 | 66.7 / 150.0 / 350 | 5.40 / 7.40 / 39.5 | 331 |
+| stub | JIT | 1,796 | 16.7 / 16.7 / 83 | 0.50 / 0.60 / 1.6 | 0 |
+| stub | jitless | 1,795 | 16.7 / 16.7 / 83 | 2.50 / 2.80 / 5.7 | 0 |
+
+That is the idle case. The walk case (the player moves through new views) is the same on the GPU renderers (frame 16.7
+ms; callback 0.30 / 0.60 ms with the JIT and 1.30 / 2.50 ms without) and the same on the software renderers (llvmpipe
+1,362 and 1,329 frames, SwiftShader 423 and 393). `quality` stays 1.00 and the canvas 1,280 wide on the GPU, the stub and llvmpipe;
+SwiftShader's frames are over 42 ms, so the page lowers `quality` to 0.56 (717 x 403) in the first second
+(`qualityMin`). On the GPU the page's callback takes 0.3 to 0.5 ms with the JIT and 1.3 to 2.6 ms without: the draw
+calls are queued, the GPU works on its own; the frame is the browser's 60 Hz (a frame over 34 ms is rare: 0 to 2 in 30 s).
+The idle player ends at y 10 and the walking one at y 17 to 19; the idle view costs more in `scene` (swb 7.6 ms against
+2.2 ms; Chromium 0.37 against 0.20 ms with the JIT; the cause was not looked at).
+
+CPU over 30 s of idle play at 1280 x 800 (`animation-cpu sunvale --js --seconds 30 --steps
+tools/probes/voxel-cpu-steps.json --webgl gpu-egl`; one run each, the machine quiet): with the JIT 268 % of one core
+(browser 127, renderer 128, GPU 12), without it 280 % (browser 127, renderer 142, GPU 11). The browser process takes
+127 % in both: the headless compositor of a full-window canvas at 60 frames per second.
+
+**swb's cost with the stub** (release build, `probe --with-swb` on the three `-stub` cases, three runs, the machine quiet:
+1.5 to 1.9 load, 99 % idle before each run; real time, the page's own `requestAnimationFrame`; the Chromium columns are
+the stub rows of the tables above):
+
+| | Chromium JIT | Chromium jitless | swb |
+|---|---|---|---|
+| the page's script (ms) | 65 | 305 | 717 to 722 |
+| the world frame (ms), `rebuild()` of 49 chunks | 88 | 787 | 1,730 to 1,756 |
+| first frame ends (ms after the navigation) | 167 | 1,098 | 2,449 to 2,477 |
+| frame callback, walk: median / p95 (ms) | 0.3 / 0.5 | 1.3 / 2.5 | 36.5 / 41.5 |
+| frame callback, idle: median / p95 (ms) | 0.5 / 0.6 | 2.5 / 2.8 | 43.3 / 96.3 |
+
+swb takes 11 times the script of Chromium with the JIT and 2.4 times the script without it, 20 and 2.2 times the world
+frame. The frames in 30 s: 784 to 791 (walk) and 621 to 624 (idle); the frames are 33.4 or 50 ms apart (a multiple of
+the 60 Hz tick). The page's own functions, per frame (the three runs of swb agree within 0.05 ms; Chromium without the JIT,
+with the stub, in brackets):
+
+| function | walk (ms per frame) | idle (ms per frame) |
+|---|---|---|
+| `update` (physics and input, 1 to 2 steps) | 0.86 (0.22) | 1.33 (0.26) |
+| `scene` (the camera, the sort of the chunks, about 450 stub calls) | 2.2 (1.12) | 7.6 (2.25) |
+| `drawHand` (Canvas 2D: `clearRect` of 1280 x 720, the tool by up to 24 `drawImage`) | 34.4 (0.05) | 38.7 (0.05), p95 86 |
+| the rest of the callback (`hitBar`, `sunClock`, `adapt`, the DOM) | 0.02 | 0.02 |
+
+**The script of the 3D world is not the cost; the held tool is.** `update` and `scene` take 3 to 9 ms in swb
+(2.3 times Chromium without the JIT in the walk case, 3.6 times in the idle case); `drawHand`, Canvas 2D work of swb's raster, takes 34 to 39
+ms a frame by itself (Chromium: 0.05 ms, the GPU does it). The stub removes the GL driver's work, not the call
+count: the 450 calls of `scene` stay (as `js` calls into a closure here; real calls into a binding cost a native call each).
+
+The rest of the frame, the style, layout and raster of the page at 1280 x 720 during play (`swb --headless --js --bench 5`
+after the click: `stages` median, whole page, nothing cached): style 0.23 ms, layout 0.26, display list 0.07, raster 6.4 ms
+(the two full-window canvases composited with the page); the 42 style runs and 40 layout runs of the load, the start
+and 1.5 s of play add up to 2.2 and 11.4 ms. So about 7 ms a frame, as one full redraw.
+
+The whole pipeline, in the frame loop with painted frames (`--init-script` that clicks the canvas after 4.5 s and keeps
+the health, `--frame-loop-ms 16000`, `--eval` over the page's own record of the frames after the first second of play): idle
+19.3 frames a second (214 frames in 11.1 s, interval 50 ms, callback median 42.7 ms), walk 21.8 frames a second (244
+frames in 11.2 s, callback median 38.8 ms). The adaptive resolution went to 0.56 in both (frames over 42 ms).
+
+**What the stub's numbers leave out**: the real WebGL work in swb: about 450 calls per frame through the binding, the
+uploads of the moving meshes (150 to 250 KB a frame), the shadow pass after an edit (98 more draws), the context
+creation and the shader compile at the start (Chromium on the GPU: +215 ms in the script), the 12 MB of meshes
+and the 16.8 MB depth texture at the first frame, and the read-back or the swap of the frame into the page. No GUI
+measurement (window, compositor) was made.
+
+**Budgets proposed for works item 2** (1280 x 720 on the GPU; goal: at least 30 frames per second):
+
+- *Start*: navigation to the first frame of the world, 4 s (swb's script and world frame with the stub take 2.5 s
+  and Chromium without the JIT 1.1 to 1.3 s; the real GL work adds an unmeasured 0.2 to 1 s). Each part is a task of
+  its own under the 5 s limit of a task (the script 0.72 s, the world frame 1.74 s release, about 2.2 s in a test
+  build); the world frame is an animation-frame callback and does not count to the 30 s budget of long tasks (ADR
+  0028, amendment of 2026-12-09), the script does.
+- *Frame rate in play*: 30 frames a second (a frame of at most 33 ms: the callback including its GL calls and the
+  rest of the pipeline at most 25 ms, so that the frame comes at the 33 ms tick); 60 is not a goal (16.7 ms).
+- *Share of a frame that swb's script takes*, with `drawHand` as it is: the page's JavaScript is 3 to 9 ms of 46 to
+  52 ms (6 to 19 %), `drawHand` 34 to 39 ms (70 to 80 %), the rest of the pipeline 7 ms (14 %). With the Canvas 2D hand
+  at Chromium's cost the JavaScript would be 3 to 9 ms of 10 to 16 ms.
+- *Risk, in numbers*: 30 frames a second **is in reach for swb's interpreter** (the page's JavaScript takes 3 to 9 ms
+  of the 33 ms, with room for the 450 real GL calls: even at 20 microseconds each they come to 9 ms), **and is not in
+  reach with `drawHand` as it is** (19 to 22 frames a second now, with the stub). It needs `drawHand` at about 10 ms or
+  less (33 ms minus 3 to 9 ms of script, 7 ms of pipeline and a guess of 9 ms for the GL calls), a quarter to a third of its cost. The first thing to look at is the Canvas 2D `clearRect` and `drawImage` of the 1280 x 720
+  canvas (step 6 of the M23 plan, added after this survey). A frame that goes over 42 ms makes the page lower its resolution
+  (to 0.56: 717 x 403), which helps the GPU's work, not the script.
+
+**Load.** The timing series ran on a machine with 98 to 99 % idle CPU before each run (the whole machine used 0.03 to
+0.19 cores). The 1-minute load average is no gate: each software-renderer run (llvmpipe with 20 threads, SwiftShader)
+raises it above 3 for the next 3 to 5 minutes, so the driver gated on the cores in use (a sample of 1 s from `/proc/stat`
+before the run, at most 1 core). The first four series ran under the first gate (the load average at most 3) and the
+others under this one; every run was done, none skipped. The three runs of each series agree: the medians above vary by
+at most 3 % (the largest frame and the long tasks vary more: a task of the browser that lands in the 30 s).
 
 ### Media: test files, real files and probes (M14)
 

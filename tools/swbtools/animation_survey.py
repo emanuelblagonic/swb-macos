@@ -293,6 +293,7 @@ async def measure_cpu(
         "scroll_y": scroll_y,
         "seconds": seconds,
         "chromium_args": list(extra_args),
+        "renderer": browser.RENDERER,
         "cpu_percent_of_one_core": cpu,
         "cpu_total": round(sum(cpu.values()), 1),
         "running_animations": running,

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "method": "GET",
+      "url": "https://senko.net/vibecode-bench/2026/voxel-gpt-6.3-astra.html",
+      "status": 200,
+      "headers": [
+        [
+          "content-type",
+          "text/html; charset=utf-8"
+        ]
+      ],
+      "body": "files/907eec3b62daf9b0.html"
+    }
+  ]
+}

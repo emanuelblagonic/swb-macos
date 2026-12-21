@@ -768,6 +768,12 @@ Fonts in the fixtures:
   that the title screen uses; the JS-on fixture (`fixtures/js/senko-rts`)
   also has 500, which the capture steps load on request (the page asks
   for 400, 700 and 800 only).
+- `sunvale` (the voxel game; the page is the owner's own, so the page and
+  its script are committed in both fixtures,
+  `fixtures/pages/sunvale` and `fixtures/js/sunvale`): the page embeds
+  one font, "Vale" (1.5 KB, WOFF2 in a `data:` URL). The font data names no
+  copyright holder and no license; it is kept as part of the owner's
+  page.
 - `bbc`: the site's fonts are replaced with DejaVu Sans and DejaVu Sans
   Bold, converted to WOFF2 (a format change; the glyph data and the
   `name` table with the copyright and license are not changed). License:
