@@ -1,6 +1,6 @@
 # ADR 0061: The GLSL ES 3.00 shader checker
 
-- Status: accepted (M23 step 3). Amended by M23 step 4 (section 9).
+- Status: accepted (M23 step 3). Amended by M23 step 4 (sections 9 and 10).
 - Date: 2026-12-21
 - Records the owner's decision of 2026-12-16 (`docs/ground-rules.md`): swb
   writes its own shader checker; no `mozangle`, no code from Chromium or
@@ -651,6 +651,58 @@ pages. These facts change or add to sections 2, 6 and 7:
   Chromium compiles it as GLSL ES 1.00 after the error. The data: 795
   compiles (769 GLSL ES 3.00, 26 GLSL ES 1.00) and 447 links; the two
   renderers agree on every status and first error line.
+
+### 10. Amendment of M23 step 4c: measured semantic facts
+
+Step 4c measured 57 more shaders (probe case `semantics`; SwiftShader and
+llvmpipe agree unless noted). These facts change sections 2, 3 and 6:
+
+- **Errors after the parse** (section 2, "Order of work"). Recursion is
+  found after the parse for every function, called or not, and reported
+  without a place: `ERROR: Recursive function call in the following call
+  chain: g <- f <- g`. Section 2 said direct recursion is reported at the
+  call: that was wrong. A function that `main` reaches and that has no
+  definition is an error without a place, `ERROR: Function f() called by
+  main() is undefined`; a prototype that no code calls is fine. With more
+  than one fragment output, each output without `layout(location)` is an
+  error after the parse, the first at its own line. swb checks the
+  fragment outputs (missing locations, range, conflicts) after the parse.
+  The order of these errors in one shader is not measured.
+- **`?:`** (sections 2 and 3): rejected on any struct, not only on structs
+  that hold arrays (`ternary operator is not allowed for structures in
+  ESSL 1.0 and webgl`). WebGL 2 §6.26 names only structs with arrays;
+  swb follows Chromium.
+- **`switch`**: a statement before the first label is an error at the
+  line of that statement, a label at the end of the body an error at the
+  line of `switch`, both with the token `switch`; a label inside a nested
+  block is `case and default labels need to be inside switch statements`.
+- **Global initializers** must be constant expressions in GLSL ES 3.00 too
+  (`global variable initializers must be constant expressions`); calls of
+  built-ins with constant arguments and `const` variables are constant.
+  Section 3 said this rule (WebGL 1 §6.33) is for GLSL ES 1.00 only.
+- **Names of built-in functions**: a global variable may have one (`float
+  sin;` compiles); a local one hides the function (`'sin' : function name
+  expected` at a call); a user function with a built-in's name is an error
+  (`Name of a built-in function cannot be redeclared as function`).
+- **Precision** (section 2): an expression without a precision is not an
+  error; only declarations need one (struct members, parameters and
+  return types included).
+- **`invariant` after a use**: the renderers differ. SwiftShader accepts
+  it; llvmpipe fails in Mesa (the driver's log reaches the page through
+  Chromium). swb rejects it, as GLSL §4.6.1 says: a departure from
+  SwiftShader's answer. The emitter of section 5 can then always put
+  `invariant` on the declaration.
+- **Other facts**: `invariant out` in a fragment shader compiles; equality
+  of arrays and of structs with arrays compiles; `layout(location = 16)`
+  on a vertex input is a compile error (`Attribute location out of
+  range`).
+- **Messages** (section 6): swb uses Chromium's recorded text for about 20
+  more errors (the list is in `crates/glsl/src/sema/`), some with a leading
+  space as Chromium writes them.
+- **The score** (section 7): 762 of 769 GLSL ES 3.00 compile statuses equal
+  Chromium's (the 7 others are uniform blocks, rejected on purpose), 297
+  of 297 first error lines of the compiles that both reject, 26 of 26
+  GLSL ES 1.00 compiles rejected. `just glsl-scores [--update] [--list]`.
 
 ## Consequences
 

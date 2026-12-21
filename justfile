@@ -157,6 +157,19 @@ webgl-cts-record *ARGS:
     fi
     WEBGL_CTS_DIR="$dir" uv run --project tools swbtools webgl-cts record {{ARGS}}
 
+# Score swb-glsl's compile verdicts against Chromium's on the recorded Khronos shaders (crates/glsl/tests/data/khronos-glsl3-scores.json). --update writes the new counts; --list prints the cases that differ.
+glsl-scores *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for arg in {{ARGS}}; do
+        case "$arg" in
+            --update) export SWB_GLSL_SCORES_UPDATE=1 ;;
+            --list) export SWB_GLSL_SCORES_LIST=1 ;;
+            *) echo "usage: just glsl-scores [--update] [--list]" >&2; exit 64 ;;
+        esac
+    done
+    cargo test -q -p swb-glsl --test khronos -- --nocapture
+
 # Run JavaScript files in swb-js and Node.js 22 and diff stdout and the uncaught error. Example: just jsdiff a.js b.js
 jsdiff +FILES:
     cargo build --release -q -p swb-js

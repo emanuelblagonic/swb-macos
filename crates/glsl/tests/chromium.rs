@@ -1,31 +1,13 @@
 //! Chromium's answers to the shader cases of `tools/probes/webgl-design.json`
 //! (`tests/data/chromium-webgl-design.json`; ADR 0061 sections 6 and 8).
 //!
-//! For every compile whose verdict the front end decides, swb's compile
-//! status and the place of its first `ERROR:` line equal Chromium's, and
-//! its log equals Chromium's log up to the first error. The
-//! compiles of the link and reflection cases count too. The cases whose
-//! first error comes from a semantic rule wait for step 4c; the departures
-//! of ADR 0061 have their own expected logs.
+//! For every compile, swb's compile status and the place of its first
+//! `ERROR:` line equal Chromium's, and its log equals Chromium's log up to
+//! the first error. The compiles of the link and reflection cases count
+//! too. The departures of ADR 0061 have their own expected logs.
 
 use serde_json::Value;
 use swb_glsl::{Limits, Stage, compile};
-
-/// Compiles whose first error in Chromium is a semantic rule (step 4c).
-const STEP_4C: &[&str] = &[
-    "compile/two-errors",
-    "compile/type-mismatch-first",
-    "compile/no-precision",
-    "compile/const-index-out-of-range",
-    "compile/line-directive",
-    "compile/ternary-array",
-    "compile/texel-offset-8",
-    "version-position/spaces-before+error",
-    "version-position/block-comment-same-line+error",
-    "version-position/comment-after-version+error",
-    "link/failed-compile/fragment",
-    "link/output-location-conflict/fragment",
-];
 
 /// The departures of ADR 0061 from Chromium, with swb's log.
 const DEPARTURES: &[(&str, &str)] = &[
@@ -38,6 +20,12 @@ const DEPARTURES: &[(&str, &str)] = &[
     (
         "front-end/uniform-block",
         "ERROR: 0:4: 'B' : uniform blocks are not supported by swb\n\0",
+    ),
+    // Section 2: `invariant` after a use is an error (GLSL §4.6.1, Mesa
+    // through llvmpipe); Chromium on SwiftShader accepts it.
+    (
+        "semantics/invariant-after-use",
+        "ERROR: 0:4: 'v' : invariant declarations must come before the use of the variable\n\0",
     ),
     // Section 2: one nesting limit of 256 for parentheses and blocks.
     ("front-end/nest-parens-300", NESTING),
@@ -160,14 +148,11 @@ fn up_to_first_error(log: &str) -> String {
 }
 
 #[test]
-fn front_end_verdicts_equal_chromium() {
+fn verdicts_equal_chromium() {
     let limits = Limits::default();
     let mut covered = 0;
     let mut failures = Vec::new();
     for case in cases() {
-        if STEP_4C.contains(&case.id.as_str()) {
-            continue;
-        }
         let shader = compile(case.stage, &case.source, &limits);
         if let Some((_, log)) = DEPARTURES.iter().find(|(id, _)| *id == case.id) {
             if shader.log != *log {
@@ -203,15 +188,16 @@ fn front_end_verdicts_equal_chromium() {
         failures.len(),
         failures.join("\n")
     );
-    // The count that the report of step 4b gives; it changes when cases are
-    // added.
-    assert_eq!(covered, 161, "front-end cases");
+    // 161 front-end cases (step 4b), 12 cases of the first probe and 103 of
+    // the 104 of the case `semantics` (step 4c and its fix round; one
+    // departure); the count changes when cases are added.
+    assert_eq!(covered, 276, "checked cases");
 }
 
 #[test]
 fn every_listed_case_exists() {
     let ids: Vec<String> = cases().into_iter().map(|c| c.id).collect();
-    for id in STEP_4C.iter().chain(DEPARTURES.iter().map(|(id, _)| id)) {
+    for (id, _) in DEPARTURES {
         assert!(ids.iter().any(|i| i == id), "{id} is not a case");
     }
 }

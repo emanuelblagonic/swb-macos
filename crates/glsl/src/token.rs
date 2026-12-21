@@ -126,7 +126,7 @@ pub(crate) fn basic_type_name(t: BasicType) -> &'static str {
 }
 
 /// The keyword of `text` (§3.8), `true` and `false` excluded.
-fn keyword(text: &str) -> Option<Keyword> {
+pub(crate) fn keyword(text: &str) -> Option<Keyword> {
     use BasicType as T;
     use Keyword as K;
     Some(match text {

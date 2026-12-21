@@ -27,6 +27,7 @@ def probe():
         probe_case("version-position", f"const shaders = {json.dumps({'v': FS})};"),
         probe_case("macro-underscores", f"const shaders = {json.dumps({'m': FS})};"),
         probe_case("front-end", f"const shaders = {json.dumps({'f': FS})};"),
+        probe_case("semantics", f"const shaders = {json.dumps({'s': FS})};"),
         probe_case("link", link_js),
         probe_case("reflection", f"const r = __link(gl, {json.dumps(VS)}, {json.dumps(FS)});"),
     ]
@@ -50,6 +51,7 @@ def verdicts(good_log=""):
         "version-position": {"v": single},
         "macro-underscores": {"m": single},
         "front-end": {"f": single},
+        "semantics": {"s": single},
         "link": link,
         "reflection": reflection,
     }

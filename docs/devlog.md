@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 step 4c, the semantic rules of the shader checker
+
+- `swb-glsl` checks types, qualifiers, precision, constant folding,
+  statements and all built-in functions of GLSL ES 3.00 (611 overloads,
+  written from the specification). Results: roadmap, "M23 step 4c:
+  results".
+- Score against Chromium's recorded Khronos verdicts: all compile
+  statuses equal except 7 uniform-block shaders (rejected on purpose),
+  and every shared rejection fails at the same line. A test keeps the
+  counts from dropping (`just glsl-scores`).
+- The review looked for false rejections, which matter more than false
+  accepts (a page that Chromium runs would stop drawing): 23,280
+  generated valid shaders, none rejected.
+- Measured: Chromium reports recursion and undefined functions after the
+  parse, without a line, and counts the resource limits at link, not at
+  compile. The ADR had both wrong (amendment, ADR 0061 section 10).
+- The full check ran under the owner's video encoding (load average about
+  35); a timed focus test of `swb-automation` failed and is now in the
+  list of load-sensitive tests.
+- Next: step 4d, reflection, link and the shaders for the driver.
+
 ## 2026-12-21: M23 steps 4a and 4b, the Khronos verdicts and the checker's front end
 
 - Step 4 has four parts (roadmap, M23 plan). 4a and 4b changed separate

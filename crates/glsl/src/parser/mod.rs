@@ -10,7 +10,7 @@
 //! ambiguities (constructors and declarations that start with a type name)
 //! are resolved by asking the scopes whether an identifier names a type. One
 //! counter bounds all recursion (`Limits::nesting`). Each completed unit
-//! goes to the hook in `sema.rs`.
+//! goes to the hooks of `sema/`.
 //!
 //! This module holds the token stream, the declarations and the types;
 //! `expr.rs` the expressions, `stmt.rs` the statements.
@@ -81,7 +81,7 @@ impl<'a> Parser<'a> {
             pp: Preprocessor::new(src, stage, limits),
             slot: None,
             tree: crate::tree::Tree::default(),
-            sema: Sema::new(limits),
+            sema: Sema::new(limits, stage),
             limits,
             depth: 0,
             in_struct: false,
@@ -104,11 +104,15 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// The tree, with its names, and the warnings.
-    pub(crate) fn finish(mut self) -> (crate::tree::Tree, Vec<Diagnostic>) {
+    /// The tree, with its names, the warnings and the results of the
+    /// semantic checks.
+    pub(crate) fn finish(mut self) -> (crate::tree::Tree, Vec<Diagnostic>, crate::types::Info) {
         self.tree.names = std::mem::take(&mut self.pp.names);
         self.tree.invariant_all = self.pp.invariant_all;
-        (self.tree, std::mem::take(&mut self.pp.warnings))
+        let mut warnings = std::mem::take(&mut self.pp.warnings);
+        warnings.append(&mut self.sema.warnings);
+        warnings.sort_by_key(|w| w.offset);
+        (self.tree, warnings, self.sema.into_info())
     }
 
     // ----- The token stream -----
@@ -247,7 +251,7 @@ impl<'a> Parser<'a> {
             };
             self.tree.external.push(external);
         }
-        self.sema.finish(&self.tree, &self.pp.names)
+        self.sema.finish(self.pp.invariant_all)
     }
 
     /// Whether the next token starts a declaration and not an expression:
@@ -354,7 +358,10 @@ impl<'a> Parser<'a> {
             return self.function(ty, name, loc, offset);
         }
         self.check_name(name)?;
-        let vars = self.declarators(name)?;
+        let dt = self
+            .sema
+            .begin_variables(&self.tree, &self.pp.names, &ty, loc, offset)?;
+        let vars = self.declarators(name, &dt)?;
         self.expect(Punct::Semicolon)?;
         self.add_decl(DeclKind::Variables { ty, vars }, loc, offset)
             .map(Declaration::Decl)
@@ -374,7 +381,11 @@ impl<'a> Parser<'a> {
 
     /// `name [N] = init, name2, ...` after the first name. Each name is in
     /// scope after its initializer (GLSL ES 3.00 §4.2.2).
-    fn declarators(&mut self, first: Declared) -> Result<Vec<VarDecl>, Diagnostic> {
+    fn declarators(
+        &mut self,
+        first: Declared,
+        dt: &crate::sema::DeclType,
+    ) -> Result<Vec<VarDecl>, Diagnostic> {
         let mut vars = Vec::new();
         let mut name = first;
         loop {
@@ -395,14 +406,16 @@ impl<'a> Parser<'a> {
                 }
                 None
             };
-            self.sema.declare(name.name, Symbol::Variable);
-            vars.push(VarDecl {
+            let var = VarDecl {
                 name: name.name,
                 array,
                 init,
                 loc: name.loc,
                 offset: name.offset,
-            });
+            };
+            self.sema
+                .declare_variable(&self.tree, &self.pp.names, dt, &var)?;
+            vars.push(var);
             if !self.peek_is(Punct::Comma) {
                 return Ok(vars);
             }
@@ -517,7 +530,10 @@ impl<'a> Parser<'a> {
             let t = self.bump();
             if qual == Qual::Layout {
                 if !layout.is_empty() {
-                    return Err(qualifier_error(&t, "Only one layout qualifier is allowed."));
+                    return Err(qualifier_error(
+                        &t,
+                        "The layout qualifier specified multiple times.",
+                    ));
                 }
                 layout = self.layout_ids()?;
             }
@@ -639,7 +655,8 @@ impl<'a> Parser<'a> {
             members,
             loc: start.loc,
         });
-        self.sema.struct_defined(id, depth);
+        self.sema
+            .struct_defined(&self.tree, &self.pp.names, id, depth)?;
         if let Some(n) = name {
             self.sema.declare(n, Symbol::Type(id));
         }
@@ -710,10 +727,12 @@ impl<'a> Parser<'a> {
         offset: usize,
     ) -> Result<Declaration, Diagnostic> {
         self.check_name(name)?;
-        self.sema.declare(name.name, Symbol::Function);
         self.bump();
         self.sema.push_scope();
         let params = self.parameters()?;
+        let definition = self.peek_is(Punct::LBrace);
+        self.sema
+            .function_header(&self.tree, &self.pp.names, &return_type, name, definition)?;
         let mut f = Function {
             return_type,
             name: name.name,
@@ -727,13 +746,13 @@ impl<'a> Parser<'a> {
             f.body = Some(self.compound(false)?);
             self.sema.pop_scope();
             let id = self.tree.add_function(f);
-            self.sema.function(&self.tree, &self.pp.names, id)?;
+            self.sema.function_done();
             return Ok(Declaration::Function(id));
         }
         self.sema.pop_scope();
         self.expect(Punct::Semicolon)?;
         let id = self.tree.add_function(f);
-        self.sema.function(&self.tree, &self.pp.names, id)?;
+        self.sema.function_done();
         self.add_decl(DeclKind::Prototype(id), loc, offset)
             .map(Declaration::Decl)
     }
@@ -759,7 +778,7 @@ impl<'a> Parser<'a> {
     /// `[const] [in|out|inout] type [name [N]]` (GLSL ES 3.00 §9
     /// `parameter_declaration`).
     fn parameter(&mut self) -> Result<Param, Diagnostic> {
-        let (loc, _) = self.here();
+        let (loc, offset) = self.here();
         let is_const = self.peek_kw(Keyword::Const);
         if is_const {
             self.bump();
@@ -791,19 +810,21 @@ impl<'a> Parser<'a> {
                 } else {
                     None
                 };
-                self.sema.declare(n, Symbol::Variable);
                 (Some(n), array)
             }
             _ => (None, None),
         };
-        Ok(Param {
+        let param = Param {
             is_const,
             direction,
             spec,
             name,
             array,
             loc,
-        })
+        };
+        self.sema
+            .param(&self.tree, &self.pp.names, &param, offset)?;
+        Ok(param)
     }
 }
 

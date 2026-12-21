@@ -1,5 +1,5 @@
 """`swbtools webgl-design-data`: writes `crates/glsl/tests/data/chromium-webgl-design.json`
-(M23 steps 3 and 4b) from the answer files of `tools/probes/webgl-design.json`. No browser.
+(M23 steps 3, 4b and 4c) from the answer files of `tools/probes/webgl-design.json`. No browser.
 
 The answer files are the output of `swbtools probe --json --webgl RENDERER ...`, given in pairs
 (SwiftShader, llvmpipe); a later pair overrides the cases of an earlier one. The shaders come
@@ -19,15 +19,15 @@ from swbtools import paths
 PROBE_FILE = "tools/probes/webgl-design.json"
 DATA_FILE = "crates/glsl/tests/data/chromium-webgl-design.json"
 RENDERERS = ("swiftshader", "llvmpipe")
-COMPILE_CASES = ("compile", "version-position", "macro-underscores", "front-end")
+COMPILE_CASES = ("compile", "version-position", "macro-underscores", "front-end", "semantics")
 LINK_FIELDS = ["vs", "fs", "vlog", "flog", "link", "log"]
 REFLECTION_FIELDS = ("vs", "fs", "link", "log", "reflect", "locations", "attribs")
 STRING = r'"(?:[^"\\]|\\.)*"'
 
 ABOUT = (
     "Chromium 148's answers to the shader cases of tools/probes/webgl-design.json "
-    "(compile, link, reflection, version-position, macro-underscores, front-end), "
-    "headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3 and 4b). "
+    "(compile, link, reflection, version-position, macro-underscores, front-end, semantics), "
+    "headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3, 4b and 4c). "
     "'chromium' holds the answer when both renderers agree."
 )
 

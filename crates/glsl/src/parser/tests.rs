@@ -189,10 +189,16 @@ fn decl(t: &Tree, id: crate::tree::DeclId) -> String {
 
 /// The body of `main` in `void main() { body }`.
 fn main_body(body: &str) -> String {
-    let t = tree(&format!("void main() {{ {body} }}"));
+    main_body_with("", body)
+}
+
+/// The body of `main` in `globals void main() { body }`.
+fn main_body_with(globals: &str, body: &str) -> String {
+    let t = tree(&format!("{globals}\nvoid main() {{ {body} }}"));
     let f = t
         .external
         .iter()
+        .rev()
         .find_map(|e| match e {
             External::Function(f) => Some(*f),
             External::Decl(_) => None,
@@ -204,7 +210,12 @@ fn main_body(body: &str) -> String {
 
 /// The tree of one expression statement in `main`.
 fn expression(e: &str) -> String {
-    let body = main_body(&format!("{e};"));
+    expression_with("", e)
+}
+
+/// The tree of one expression statement in `main`, after `globals`.
+fn expression_with(globals: &str, e: &str) -> String {
+    let body = main_body_with(globals, &format!("{e};"));
     body.trim_start_matches("~{")
         .trim_end_matches(";}")
         .to_owned()
@@ -212,13 +223,24 @@ fn expression(e: &str) -> String {
 
 #[test]
 fn precedence_and_associativity() {
-    let e = expression;
+    let floats = "float a, b, c, d, e, f; vec4 m[2]; int n;";
+    let e = |x: &str| expression_with(floats, x);
     assert_eq!(e("a + b * c - d"), "(Sub (Add a (Mul b c)) d)");
     assert_eq!(e("a = b = c"), "(=Assign a (=Assign b c))");
-    assert_eq!(e("a += b ? c : d ? e : f"), "(=Add a (? b c (? d e f)))");
     assert_eq!(
-        e("a || b ^^ c && d | e ^ f & g == h < i << j + k * l"),
-        "(Or a (Xor b (And c (BitOr d (BitXor e (BitAnd f (Eq g (Lt h (Shl i (Add j (Mul k l)))))))))))"
+        expression_with("float a, c, e, f; bool b, d;", "a += b ? c : d ? e : f"),
+        "(=Add a (? b c (? d e f)))"
+    );
+    assert_eq!(
+        expression_with(
+            "bool a, b, c, g; int h, i, j, k, l;",
+            "a || b ^^ c && g == h < i << j + k * l"
+        ),
+        "(Or a (Xor b (And c (Eq g (Lt h (Shl i (Add j (Mul k l))))))))"
+    );
+    assert_eq!(
+        expression_with("int d, e, f, g;", "d | e ^ f & g"),
+        "(BitOr d (BitXor e (BitAnd f g)))"
     );
     assert_eq!(e("a - b - c"), "(Sub (Sub a b) c)");
     assert_eq!(e("-a++"), "(Minus (post++ a))");
@@ -226,6 +248,7 @@ fn precedence_and_associativity() {
     assert_eq!(e("!(a < b)"), "(Not (Lt a b))");
     assert_eq!(e("a = (b, c)"), "(=Assign a (Comma b c))");
     assert_eq!(e("n <<= 2"), "(=Shl n 2)");
+    assert_eq!(expression_with("bool a;", "a = !a"), "(=Assign a (Not a))");
 }
 
 #[test]
@@ -237,15 +260,18 @@ fn primary_expressions_and_calls() {
     assert_eq!(expression("vec4(1.0)"), "(new vec4 1.0)");
     assert_eq!(expression("float[2](1.0, 2.0)"), "(new float[2] 1.0 2.0)");
     assert_eq!(expression("float[](1.0)"), "(new float[] 1.0)");
-    assert_eq!(expression("f()"), "(call f )");
-    assert_eq!(expression("f(void)"), "(call f )");
+    let f = "float f() { return 1.0; } float x[2];";
+    assert_eq!(expression_with(f, "f()"), "(call f )");
+    assert_eq!(expression_with(f, "f(void)"), "(call f )");
     assert_eq!(expression("max(1.0, 2.0)"), "(call max 1.0 2.0)");
-    assert_eq!(expression("x.length()"), "(method x length )");
+    assert_eq!(expression_with(f, "x.length()"), "(method x length )");
     assert_eq!(expression("vec2(1.0).yx"), "(. (new vec2 1.0) yx)");
 }
 
 #[test]
 fn statements() {
+    let globals = "bool a, b; float x, y; int n;";
+    let main_body = |body: &str| main_body_with(globals, body);
     assert_eq!(main_body(";"), "~{;}");
     assert_eq!(
         main_body("if (a) if (b) x; else y;"),
@@ -273,8 +299,12 @@ fn statements() {
         main_body("switch (n) { case 1: case 2: x; break; default: return; }"),
         "~{switch n [case 1: case 2: x; break; default: return;]}"
     );
-    assert_eq!(main_body("{ { discard; } }"), "~{{{discard;}}}");
-    assert_eq!(main_body("return 1.0;"), "~{return 1.0;}");
+    assert_eq!(main_body("{ { return; } }"), "~{{{return;}}}");
+    let fragment = shader(
+        Stage::Fragment,
+        &format!("{HEAD}float f() {{ discard; return 1.0; }}\nvoid main() {{}}"),
+    );
+    assert!(fragment.compiled, "{}", fragment.log);
 }
 
 #[test]
@@ -311,7 +341,8 @@ fn type_names_follow_scopes() {
     assert_eq!(t.structs.len(), 1);
     // A struct of an inner scope is unknown outside it.
     assert!(
-        error("void main() { { struct T { float x; }; } T t; }").contains("'t' : syntax error")
+        error("void main() { { struct T { float x; }; } T t; }")
+            .contains("'T' : undeclared identifier")
     );
     // A parameter hides a type in the function.
     tree("struct S { float x; }; float f(float S) { return S; } void main() {}");
@@ -391,8 +422,8 @@ fn syntax_error_places() {
     );
     assert_eq!(error("void main() {"), "ERROR: 0:3: '' : syntax error");
     assert_eq!(
-        error("void main() {}\nvoid f() { x = ; }"),
-        "ERROR: 0:4: ';' : syntax error"
+        error("float x;\nvoid main() {}\nvoid f() { x = ; }"),
+        "ERROR: 0:5: ';' : syntax error"
     );
     assert_eq!(error("struct S {};"), "ERROR: 0:3: '}' : syntax error");
     assert_eq!(

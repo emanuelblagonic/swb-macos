@@ -10,7 +10,6 @@
 use super::{Declaration, Parser, Place};
 use crate::diag::{Diagnostic, Location};
 use crate::pp::lexer::Punct;
-use crate::sema::Symbol;
 use crate::token::{Keyword, Tok};
 use crate::tree::{Condition, DeclKind, FullType, Qualifiers, StmtId, StmtKind, VarDecl};
 
@@ -30,7 +29,9 @@ impl Parser<'_> {
     /// `statement`.
     fn statement(&mut self) -> Result<StmtId, Diagnostic> {
         self.enter()?;
+        self.sema.enter_statement();
         let s = self.statement_inner()?;
+        self.sema.leave_statement();
         self.leave();
         Ok(s)
     }
@@ -163,10 +164,15 @@ impl Parser<'_> {
         self.expect(Punct::LParen)?;
         let cond = self.expression()?;
         self.expect(Punct::RParen)?;
+        self.sema.begin_branch(&self.tree, cond, true)?;
         let then = self.scoped_statement()?;
+        self.sema.end_branch();
         let otherwise = if self.peek() == Tok::Kw(Keyword::Else) {
             self.bump();
-            Some(self.scoped_statement()?)
+            self.sema.begin_branch(&self.tree, cond, false)?;
+            let s = self.scoped_statement()?;
+            self.sema.end_branch();
+            Some(s)
         } else {
             None
         };
@@ -187,6 +193,7 @@ impl Parser<'_> {
         let selector = self.expression()?;
         self.expect(Punct::RParen)?;
         self.expect(Punct::LBrace)?;
+        self.sema.begin_switch(&self.tree, selector)?;
         self.sema.push_scope();
         let mut body = Vec::new();
         while !self.peek_is(Punct::RBrace) {
@@ -194,6 +201,7 @@ impl Parser<'_> {
         }
         self.bump();
         self.sema.pop_scope();
+        self.sema.end_switch(&self.tree, &body, t.loc, t.offset)?;
         self.add_stmt(StmtKind::Switch { selector, body }, t.loc, t.offset)
     }
 
@@ -203,14 +211,18 @@ impl Parser<'_> {
         self.sema.push_scope();
         let cond = self.condition()?;
         self.expect(Punct::RParen)?;
+        self.sema.enter_loop(&self.tree, Some(cond))?;
         let body = self.statement_no_new_scope()?;
+        self.sema.leave_loop();
         self.sema.pop_scope();
         self.add_stmt(StmtKind::While { cond, body }, t.loc, t.offset)
     }
 
     fn do_statement(&mut self) -> Result<StmtId, Diagnostic> {
         let t = self.bump();
+        self.sema.enter_loop(&self.tree, None)?;
         let body = self.scoped_statement()?;
+        self.sema.leave_loop();
         if self.peek() != Tok::Kw(Keyword::While) {
             return Err(self.unexpected());
         }
@@ -239,7 +251,9 @@ impl Parser<'_> {
             Some(self.expression()?)
         };
         self.expect(Punct::RParen)?;
+        self.sema.enter_loop(&self.tree, cond)?;
         let body = self.statement_no_new_scope()?;
+        self.sema.leave_loop();
         self.sema.pop_scope();
         self.add_stmt(
             StmtKind::For {
@@ -279,9 +293,12 @@ impl Parser<'_> {
         }
         let name = self.expect_name()?;
         self.check_name(name)?;
+        let ty = FullType { qualifiers, spec };
+        let dt = self
+            .sema
+            .begin_variables(&self.tree, &self.pp.names, &ty, loc, offset)?;
         self.expect(Punct::Assign)?;
         let init = self.assignment()?;
-        self.sema.declare(name.name, Symbol::Variable);
         let var = VarDecl {
             name: name.name,
             array: None,
@@ -289,7 +306,8 @@ impl Parser<'_> {
             loc: name.loc,
             offset: name.offset,
         };
-        let ty = FullType { qualifiers, spec };
+        self.sema
+            .declare_variable(&self.tree, &self.pp.names, &dt, &var)?;
         let d = self.add_decl(
             DeclKind::Variables {
                 ty,

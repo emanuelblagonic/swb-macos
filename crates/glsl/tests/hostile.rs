@@ -1,7 +1,7 @@
-//! Hostile shaders of ADR 0061 section 8 that concern the front end: each
-//! gives a verdict without a panic, on a thread with a 2 MiB stack (a
-//! quarter of the GUI main thread's), most of them an error that names the
-//! limit.
+//! Hostile shaders of ADR 0061 section 8 (the front end and the semantic
+//! checks): each gives a verdict without a panic, on a thread with a 2 MiB
+//! stack (a quarter of the GUI main thread's), most of them an error that
+//! names the limit.
 
 use std::fmt::Write as _;
 
@@ -389,7 +389,7 @@ fn every_prefix_gives_a_verdict() {
         "#endif\n",
         "#line 20\n",
         "layout(location = 0) out vec4 o;\n",
-        "uniform sampler2DArray s;\n",
+        "uniform highp sampler2DArray s;\n",
         "struct L { vec3 p; float r[2]; };\n",
         "uniform L lights[2];\n",
         "flat in int n;\n",
@@ -419,4 +419,128 @@ fn every_prefix_gives_a_verdict() {
             "byte {end} removed"
         );
     }
+}
+
+// ----- Semantics (M23 step 4c) -----
+
+#[test]
+fn call_chains_and_recursion_cycles() {
+    // A chain of 4,096 functions (4,095 and `main`), each calling the one
+    // before it.
+    let mut src = String::from(HEAD);
+    src.push_str("float f0(float x) { return x; }\n");
+    for i in 1..4095 {
+        let _ = writeln!(src, "float f{i}(float x) {{ return f{}(x); }}", i - 1);
+    }
+    src.push_str("void main() { o = vec4(f4094(1.0)); }\n");
+    let shader = fragment(src);
+    assert!(shader.compiled, "{}", shader.log);
+    // A recursion cycle through 4,095 functions: the walk of the call
+    // graph has no recursion.
+    let mut src = String::from(HEAD);
+    for i in 0..4095 {
+        let _ = writeln!(src, "float f{i}(float x);");
+    }
+    for i in 0..4095 {
+        let _ = writeln!(
+            src,
+            "float f{i}(float x) {{ return f{}(x); }}",
+            (i + 1) % 4095
+        );
+    }
+    src.push_str("void main() { o = vec4(f0(1.0)); }\n");
+    assert_error(
+        &fragment(src),
+        "Recursive function call in the following call chain: f0 <- f4094",
+    );
+    // 4,000 overloads of one name and 20,000 calls: lookups are by
+    // signature.
+    let mut src = String::from(HEAD);
+    for i in 1..=4000 {
+        let _ = writeln!(src, "float g(float x[{i}]) {{ return x[0]; }}");
+    }
+    src.push_str("void main() { float a[4000]; float s = 0.0;\n");
+    for _ in 0..20_000 {
+        src.push_str("s += g(a);\n");
+    }
+    src.push_str("o = vec4(s); }\n");
+    let shader = fragment(src);
+    assert!(shader.compiled, "{}", shader.log);
+}
+
+#[test]
+fn huge_arrays() {
+    for decl in [
+        "float a[2147483647];\nvoid main() {}",
+        "uniform vec4 u[2147483647];\nvoid main() {}",
+        "void main() { float a[2147483647]; }",
+        "void main() { float a = float[2147483647](1.0)[0]; }",
+        "struct S { float x[2147483647]; };\nvoid main() {}",
+        "void f(float x[2147483647]) {}\nvoid main() {}",
+        "float a[0x7fffffff * 3];\nvoid main() {}",
+    ] {
+        assert_error(&fragment(format!("{HEAD}{decl}")), "array size");
+    }
+    // The private variables: at most 1,048,576 components.
+    let mut arrays = String::new();
+    for i in 0..16 {
+        let _ = writeln!(arrays, "float a{i}[65536];");
+    }
+    let shader = fragment(format!("{HEAD}{arrays}void main() {{}}"));
+    assert!(shader.compiled, "{}", shader.log);
+    let shader = fragment(format!("{HEAD}{arrays}void main() {{ float b; }}"));
+    assert_error(&shader, "more than 1048576 components");
+    // Uniform arrays of the largest size: `length()` without values.
+    let shader = fragment(format!(
+        "{HEAD}uniform float u[65536];\nvoid main() {{ o = vec4(float(u.length())); }}"
+    ));
+    assert_error(&shader, "uniforms do not fit");
+}
+
+#[test]
+fn constant_folding_work_is_bounded() {
+    // A constant array of 50,000 elements compared with itself 20,000
+    // times would be 2 * 10^9 steps: the folding budget stops it.
+    let elements = vec!["1.0"; 50_000].join(",");
+    let compares = vec!["a == a"; 20_000].join(" && ");
+    let src = format!(
+        "{HEAD}const float a[50000] = float[50000]({elements});\nconst bool b = {compares};\nvoid main() {{}}\n"
+    );
+    assert_error(&fragment(src), "steps to fold");
+    // Deeply nested built-in calls and arithmetic fold.
+    let nested = format!("{}1.0{}", "sin(".repeat(200), ")".repeat(200));
+    let src = format!("{HEAD}const float c = {nested};\nvoid main() {{ o = vec4(c); }}\n");
+    let shader = fragment(src);
+    assert!(shader.compiled, "{}", shader.log);
+    let sum = vec!["1"; 100_000].join(" + ");
+    let src =
+        format!("{HEAD}float a[({sum}) == 100000 ? 1 : -1];\nvoid main() {{ o = vec4(1.0); }}\n");
+    let shader = fragment(src);
+    assert!(shader.compiled, "{}", shader.log);
+}
+
+#[test]
+fn many_names_in_one_scope() {
+    // 100,000 locals in one block and a use of the first and the last.
+    let mut src = format!("{HEAD}void main() {{\n");
+    for d in 0..100 {
+        let names: Vec<String> = (0..1000).map(|i| format!("v{}", d * 1000 + i)).collect();
+        let _ = writeln!(src, "float {};", names.join(","));
+    }
+    src.push_str("o = vec4(v0 + v99999);\n}\n");
+    let shader = fragment(src);
+    assert!(shader.compiled, "{}", shader.log);
+    // A struct of 50,000 members and 20,000 field selections.
+    let mut members = String::new();
+    for i in 0..50_000 {
+        let _ = write!(members, "float m{i};");
+    }
+    let mut src =
+        format!("{HEAD}struct S {{ {members} }};\nuniform S s;\nvoid main() {{ float x = 0.0;\n");
+    for i in 0..20_000 {
+        let _ = writeln!(src, "x += s.m{};", i * 2);
+    }
+    src.push_str("o = vec4(x); }\n");
+    let shader = fragment(src);
+    assert_error(&shader, "uniforms do not fit");
 }

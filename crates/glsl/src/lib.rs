@@ -1,12 +1,13 @@
 //! The GLSL ES 3.00 shader checker of WebGL 2 (ADR 0061).
 //!
 //! Every shader of a page goes through [`compile`] before the driver sees
-//! it. Step 4b of M23 (this code) is the front end: characters and lines,
-//! the `#version` rule, the preprocessor, tokens, the parser into an arena
-//! tree, the limits against hostile shaders, and the info log in Chromium's
-//! form. It gives syntax verdicts. The semantic rules (step 4c), the
-//! emitted text and the link (steps 4c and 4d) come in the hooks of
-//! `sema.rs` and in new modules.
+//! it. The front end (M23 step 4b): characters and lines, the `#version`
+//! rule, the preprocessor, tokens, the parser into an arena tree, the
+//! limits against hostile shaders, and the info log in Chromium's form. The
+//! semantic checks (step 4c, `sema/`): types, scopes, qualifiers,
+//! precision, constant folding, statements, the built-in variables and
+//! functions, and the counting of GLSL ES 3.00 chapter 11; their results
+//! are in [`types::Info`]. The emitted text and the link come with step 4d.
 //!
 //! Specifications: GLSL ES 3.00 revision 6
 //! (<https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>),
@@ -25,6 +26,7 @@ mod pp;
 mod sema;
 mod token;
 pub mod tree;
+pub mod types;
 
 pub use diag::{Diagnostic, Location, Severity};
 pub use limits::Limits;
@@ -64,6 +66,8 @@ pub struct Shader {
     pub diagnostics: Vec<Diagnostic>,
     /// The parsed shader, when it compiled.
     pub tree: Option<tree::Tree>,
+    /// The results of the semantic checks, when it compiled.
+    pub info: Option<types::Info>,
     /// What swb does not support, if that made the compile fail.
     pub unsupported: Option<Unsupported>,
 }
@@ -76,6 +80,7 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
         log: diag::info_log(std::slice::from_ref(&error)),
         diagnostics: vec![error],
         tree: None,
+        info: None,
         unsupported: None,
     };
     if source.len() > limits.source_length {
@@ -99,7 +104,7 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
     let mut parser = parser::Parser::new(source, stage, limits);
     let result = parser.run();
     let unsupported = parser.unsupported;
-    let (tree, warnings) = parser.finish();
+    let (tree, warnings, info) = parser.finish();
     let compiled = result.is_ok();
     let diagnostics = diag::select(warnings, result.err());
     Shader {
@@ -108,6 +113,7 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
         log: diag::info_log(&diagnostics),
         diagnostics,
         tree: compiled.then_some(tree),
+        info: compiled.then_some(info),
         unsupported: if compiled { None } else { unsupported },
     }
 }

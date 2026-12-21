@@ -928,6 +928,34 @@ SwiftShader and llvmpipe for them.
 - For 4c: the Khronos test compares the whole first `ERROR:` line; the
   score of ADR 0061 section 6 compares its line number only.
 
+### M23 step 4c: results (2026-12-21)
+
+- The semantic rules of `swb-glsl`: types, scopes, qualifiers and the
+  interfaces of each stage, precision, constant folding, statements,
+  expressions, the built-in variables and all 611 overloads of the
+  built-in functions of GLSL ES 3.00 §8 (written from the specification),
+  the counting of §11. `Shader::info` gives the types, the variables with
+  their static use and the functions to step 4d.
+- The score (`crates/glsl/tests/data/khronos-glsl3-scores.json`, `just
+  glsl-scores`; a test fails when a count drops): 762 of 769 GLSL ES 3.00
+  compile statuses equal Chromium's (the 7 others use uniform blocks,
+  rejected on purpose); 297 of 297 compiles that both reject fail at the
+  same line, and in 292 the first message is Chromium's text; 26 of 26
+  GLSL ES 1.00 compiles rejected. The probe's shaders: 229 of 237 equal,
+  8 departures.
+- The review generated 23,280 valid shaders (every operator and type
+  pair, all swizzles, constructors, all built-in signatures, the texture
+  functions over 15 sampler types): no false rejection. Hostile shaders
+  (call chains of 4,096, recursion cycles, 100,000 locals, arrays of
+  2^31-1 elements, large folding) give a verdict without a panic.
+- Facts that changed the ADR (amendment, ADR 0061 section 10): recursion
+  and undefined functions are found after the parse and reported
+  without a place; `?:` is refused on any struct; global initializers
+  must be constant in GLSL ES 3.00 too.
+- For 4d: Chromium counts attributes, samplers, uniforms and varyings at
+  link (a shader with 17 attributes compiles); swb counts them at
+  compile. 4d moves the counting into the link.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -3933,6 +3961,13 @@ findings to the area where they belong.
 - The recorder of the Khronos verdicts (`swbtools webgl-cts record`)
   records no reflection of uniform blocks and no transform feedback
   varyings; both are not in M23. (M23 step 4a)
+- Shader checker, small differences from Chromium: `(x, y) = 1.0`
+  compiles in Chromium (a comma expression as an l-value) and is an error
+  in swb (GLSL §5.8); the limit of 1,048,576 private components counts
+  `const` arrays, which Chromium does not limit; errors in struct
+  definitions carry no place, so a warning before them is dropped from the
+  log; not measured: the order of the errors found after the parse, the
+  counting at SwiftShader's vertex output limits. (M23 step 4c)
 
 ### Media
 
@@ -5796,6 +5831,17 @@ findings to the area where they belong.
     fixture and passed in 52 later runs; the JS runs use real-time timers,
     so a rare failure may come back. Its message names the difference
     (`StyleMap::first_difference`). (M11 feature 5)
+  - `crates/automation/tests/focus_fixup.rs`
+    `many_focus_changes_end_in_time` (a 5 s time limit): failed in the full
+    check of M23 step 4c at a load average of about 35 (the owner's video
+    encoding), and alone 2 of 3 times under the same load. The change of
+    that step was the crate `swb-glsl`, which `swb-automation` does not
+    use. It failed again in the orchestrator's check of step 4c (load
+    average about 40) and passed alone 3 of 3 on the quiet machine. In the
+    same check `crates/engine/tests/event_loop.rs`
+    `timers_fire_through_the_pump_in_real_time` failed (real-time timers
+    pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
+    use `swb-glsl` either. (M23 step 4c)
   - `crates/automation/tests/real_input.rs` `probe_cases`, case
     `javascript-link-targets`: gave `click@p` before `ran-s` once under the
     load of `just check`: the task of the `javascript:` URL of one click ran

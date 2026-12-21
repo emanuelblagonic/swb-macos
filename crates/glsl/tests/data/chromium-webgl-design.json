@@ -1,5 +1,5 @@
 {
- "about": "Chromium 148's answers to the shader cases of tools/probes/webgl-design.json (compile, link, reflection, version-position, macro-underscores, front-end), headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3 and 4b). 'chromium' holds the answer when both renderers agree.",
+ "about": "Chromium 148's answers to the shader cases of tools/probes/webgl-design.json (compile, link, reflection, version-position, macro-underscores, front-end, semantics), headless, --webgl swiftshader and --webgl llvmpipe (M23 steps 3, 4b and 4c). 'chromium' holds the answer when both renderers agree.",
  "compile": [
   {
    "case": "compile",
@@ -1460,6 +1460,1050 @@
    "name": "nul-in-code",
    "stage": "fragment",
    "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\u0000\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "global-nonconst-init",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u;\nfloat g = u;\nvoid main() { o = vec4(g); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '=' : global variable initializers must be constant expressions\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "global-init-builtin-call",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat g = sin(1.0);\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "global-init-const-var",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nconst float c = 2.0;\nfloat g = c * 2.0;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "global-builtin-name",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat sin;\nvoid main() { o = vec4(sin); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "local-builtin-name-call",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n float sin = 1.0;\n o = vec4(sin(1.0));\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'sin' : function name expected\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "builtin-redefined",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat sin(float x) { return x; }\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'sin' : Name of a built-in function cannot be redeclared as function\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "ternary-struct",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float x; };\nuniform bool b;\nvoid main() { S p, q; S r = b ? p : q; o = vec4(r.x); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: '?:' : ternary operator is not allowed for structures in ESSL 1.0 and webgl\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "switch-label-at-end",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int n;\nvoid main() { switch (n) { case 1: o = vec4(1.0);\n case 2: } }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'switch' : no statement between the last case label and the end of the switch statement\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "switch-statement-before-case",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int n;\nvoid main() { switch (n) {\n o = vec4(1.0);\n case 1: break; } }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'switch' : statement before the first label\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "switch-case-type-mismatch",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform int n;\nvoid main() { switch (n) {\n case 1u: break; } o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'case' : case label type does not match switch init-expression type\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fragment-invariant-out",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\ninvariant out vec4 o;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "undefined-function",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float x);\nvoid main() {\n o = vec4(f(1.0));\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: Function f() called by main() is undefined\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "undefined-function-uncalled",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float x);\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "missing-return",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float x) { if (x > 0.0) return 1.0; }\nvoid main() { o = vec4(f(1.0)); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "expression-no-precision",
+   "stage": "fragment",
+   "source": "#version 300 es\nout highp vec4 o;\nvoid main() {\n o = vec4(1.0) * 2.0;\n}\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "struct-member-no-precision",
+   "stage": "fragment",
+   "source": "#version 300 es\nout highp vec4 o;\nstruct S { float x; };\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: '' : No precision specified for (float)\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "local-scope-precision",
+   "stage": "fragment",
+   "source": "#version 300 es\nout highp vec4 o;\nvoid main() { { precision lowp float; }\n float f = 1.0; o = vec4(f); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '' : No precision specified for (float)\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "precision-on-bool",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nlowp bool b;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'bool' : illegal type for precision qualifier\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "scalar-swizzle",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n float f = 1.0; o = vec4(f.x);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'x' :  field selection requires structure, vector, or interface block on left hand side\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "vector-length-method",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n vec4 v = vec4(1.0); o = vec4(float(v.length()));\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'length' : length can only be called on arrays\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "int-div-zero-const",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n int x = 1 / 0; o = vec4(float(x));\n}\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:5: '/' : Divide by zero error during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "recursion-uncalled",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float x);\nfloat g(float x) { return f(x); }\nfloat f(float x) { return g(x); }\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: Recursive function call in the following call chain: g <- f <- g\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "recursion-direct",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float x) {\n return f(x);\n}\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: Recursive function call in the following call chain: f\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "array-equality",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { float a[2] = float[2](1.0, 2.0); float b[2] = a; o = vec4(a == b ? 1.0 : 0.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "array-size-from-builtin",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat a[int(sqrt(16.0))];\nvoid main() { o = vec4(float(a.length())); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "array-size-zero",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat a[0];\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '' : array size must be greater than zero\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "uniform-initializer",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u = 1.0;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'uniform' :  cannot initialize this type of qualifier \n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "const-no-init",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nconst float c;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'c' : variables with qualifier 'const' must be initialized\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "local-sampler",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform sampler2D s;\nvoid main() {\n sampler2D t = s; o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'sampler2D' : sampler2Ds must be uniform\nERROR: 0:6: '=' : Invalid operation for variables with an opaque type\nERROR: 0:6: '=' : cannot convert from 'uniform lowp sampler2D' to 'lowp sampler2D'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "param-redeclared-in-body",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float k) {\n float k = 1.0; return k;\n}\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'k' : redefinition\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "two-outputs-no-location",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nout vec4 p;\nvoid main() { o = vec4(1.0); p = o; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'o' : when EXT_blend_func_extended extension is not enabled, must explicitly specify all locations when using multiple fragment outputs\nERROR: 0:4: 'p' : when EXT_blend_func_extended extension is not enabled, must explicitly specify all locations when using multiple fragment outputs\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "local-in",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n in float x; o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'in' : Local variables can only use the const storage qualifier.\nERROR: 0:5: 'in' : invalid qualifier combination\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "output-dynamic-index",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o[2];\nuniform int i;\nvoid main() { o[i] = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '[' : array indexes for fragment outputs must be constant integral expressions\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "break-outside-loop",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n break;\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '' : break statement only allowed in loops and switch statements\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "void-variable",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid v;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'v' : illegal use of type 'void'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "return-value-in-void",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid f() {\n return 1.0;\n}\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'return' : void function cannot return a value\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "empty-declaration",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat;\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "const-init-from-uniform",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nuniform float u;\nvoid main() {\n const float c = u; o = vec4(c);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: '=' : assigning non-constant to 'const mediump float'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "array-assign",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { float a[2], b[2]; a = b; o = vec4(a[0]); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "swizzle-repeated-lvalue",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n vec4 v; v.xx = vec2(1.0); o = v;\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'assign' :  l-value of swizzle cannot have duplicate components\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "out-param-constant-arg",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid f(out float x) { x = 1.0; }\nvoid main() {\n f(1.0); o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:6: 'assign' : l-value required (can't modify a const)\nERROR: 0:6: 'f' : Constant value cannot be passed for 'out' or 'inout' parameters.\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "matrix-mul-mismatch",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n mat2x3 a; mat2x3 b = a * a; o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '*' : wrong operand types - no operation '*' exists that takes a left-hand operand of type 'mediump 2X3 matrix of float' and a right operand of type 'mediump 2X3 matrix of float' (or there is no acceptable conversion)\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "main-returns-int",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nint main() { return 0; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'int' : main function cannot return a value\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "overload-return-only",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nfloat f(float x);\nint f(float x) { return 1; }\nvoid main() { o = vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'int' : function must have the same return type in all of its declarations\nERROR: 0:5: 'return' : function return is not matching type:\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "constructor-extra-args",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n o = vec4(1.0, 2.0, 3.0, 4.0, 5.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'constructor' : too many arguments\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "constructor-short",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n o = vec4(vec2(1.0), 1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: 'constructor' : not enough data provided for construction\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "struct-equality",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nstruct S { float x; float y[2]; };\nvoid main() { S a, b; o = vec4(a == b ? 1.0 : 0.0); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "if-int-condition",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() {\n if (1) o = vec4(1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:5: '' : boolean expression expected\nERROR: 0:5: '' : boolean expression expected\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "vertex-out-int-no-flat",
+   "stage": "vertex",
+   "source": "#version 300 es\nout int i;\nvoid main() { gl_Position = vec4(0.0); i = 1; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'out' : must use 'flat' interpolation here\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "vertex-in-array",
+   "stage": "vertex",
+   "source": "#version 300 es\nin vec4 a[2];\nvoid main() { gl_Position = a[0]; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'in' : cannot declare arrays of this qualifier\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "vertex-in-bool",
+   "stage": "vertex",
+   "source": "#version 300 es\nin bool b;\nvoid main() { gl_Position = vec4(0.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'in' : cannot be bool\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "attrib-location-16",
+   "stage": "vertex",
+   "source": "#version 300 es\nlayout(location = 16) in vec4 a;\nvoid main() { gl_Position = a; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:2: 'location' : Attribute location out of range\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "discard-vertex",
+   "stage": "vertex",
+   "source": "#version 300 es\nvoid main() {\n discard;\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'discard' : discard supported in fragment shaders only\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "dfdx-vertex",
+   "stage": "vertex",
+   "source": "#version 300 es\nvoid main() {\n gl_Position = vec4(dFdx(1.0));\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'dFdx' : no matching overloaded function found\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "texture-bias-vertex",
+   "stage": "vertex",
+   "source": "#version 300 es\nuniform sampler2D s;\nvoid main() {\n gl_Position = texture(s, vec2(0.0), 1.0);\n}\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: 'texture' : no matching overloaded function found\nERROR: 0:4: '=' : dimension mismatch\nERROR: 0:4: 'assign' : cannot convert from 'const mediump float' to 'out highp 4-component vector of float'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "invariant-after-use",
+   "stage": "vertex",
+   "source": "#version 300 es\nout vec4 v;\nvoid f() { v = vec4(1.0); }\ninvariant v;\nvoid main() { gl_Position = vec4(0.0); f(); }\n",
+   "swiftshader": {
+    "status": true,
+    "log": ""
+   },
+   "llvmpipe": {
+    "status": false,
+    "log": "0:6(1): error: variable `_uv' may not be redeclared `invariant' after being used\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "invariant-input",
+   "stage": "vertex",
+   "source": "#version 300 es\nin vec4 a;\ninvariant a;\nvoid main() { gl_Position = a; }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'invariant' : Cannot be qualified as invariant.\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "dfdx-const",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = dFdx(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '=' : assigning non-constant to 'const mediump float'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "dfdy-const",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = dFdy(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '=' : assigning non-constant to 'const mediump float'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fwidth-const",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = fwidth(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '=' : assigning non-constant to 'const mediump float'\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "layout-two-loc",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nlayout(location=0, location=1) out vec4 o;\nvoid main(){ o=vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'qualifier sequence' : Output layout location specified multiple times.\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "layout-two-loc-vertex",
+   "stage": "vertex",
+   "source": "#version 300 es\nlayout(location=0, location=1) in vec4 a;\nvoid main(){ gl_Position=a; }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "layout-two-loc-split",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nlayout(location=0) layout(location=1) out vec4 o;\nvoid main(){ o=vec4(1.0); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:3: 'qualifier sequence' : The layout qualifier specified multiple times.\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "neg-index-vec",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ vec4 v=vec4(1.0); float c = v[-1]; o=vec4(c); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '[]' : index expression is negative\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "neg-index-array",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ float a[2]=float[2](1.0,2.0); float c = a[-1]; o=vec4(c); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '[]' : index expression is negative\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "neg-index-mat",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ mat2 m=mat2(1.0); float c = m[-1][0]; o=vec4(c); }\n",
+   "chromium": {
+    "status": false,
+    "log": "ERROR: 0:4: '[]' : index expression is negative\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv0",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = 1.0/0.0; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-00",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = 0.0/0.0; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Zero divided by zero during constant folding generated NaN\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-vec",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const vec2 v = vec2(1.0)/vec2(0.0, 1.0); float c = v.x; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-neg0",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = 1.0/-0.0; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-sqrt",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = sqrt(-1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'sqrt' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-log",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = log(0.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'log' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-log-neg",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = log(-1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'log' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-log2",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = log2(0.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'log2' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-acos",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = acos(2.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'acos' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-asin",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = asin(2.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'asin' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-invsqrt",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = inversesqrt(0.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'inversesqrt' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-pow",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = pow(-1.0, 0.5); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'pow' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-pow00",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = pow(0.0, 0.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'pow' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-acosh",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = acosh(0.5); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'acosh' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-atanh",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = atanh(2.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'atanh' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-vec-sqrt",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const vec2 v = sqrt(vec2(-1.0, -2.0)); float c = v.x; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'sqrt' : operation result is undefined for the values passed in\nWARNING: 0:4: 'sqrt' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-nonconst-sqrt",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ float c = sqrt(-1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'sqrt' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-nonconst-div",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ float c = 1.0/0.0; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-int-mod0",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ int c = 1 % 0; o=vec4(float(c)); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero error during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-uint-div0",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ uint c = 1u / 0u; o=vec4(float(c)); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero error during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-atanh-1",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = atanh(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'atanh' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-atanh-neg1",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = atanh(-1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'atanh' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-acosh-1",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = acosh(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-asin-1",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = asin(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-sqrt-0",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = sqrt(0.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-invsqrt-neg",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = inversesqrt(-1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'inversesqrt' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-pow-0-pos",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = pow(0.0, 1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-pow-0-neg",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = pow(0.0, -1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'pow' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-pow-neg-int",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = pow(-2.0, 2.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: 'pow' : operation result is undefined for the values passed in\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-exp-big",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = exp(1000.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-vec2",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const vec2 v = vec2(1.0)/vec2(0.0); float c = v.x; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero during constant folding\nWARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-vec-scalar0",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const vec2 v = vec2(1.0, 2.0)/0.0; float c = v.x; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Divide by zero during constant folding\nWARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-00-vec",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const vec2 v = vec2(0.0)/vec2(0.0, 1.0); float c = v.x; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Zero divided by zero during constant folding generated NaN\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-mixed",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const vec2 v = vec2(0.0, 1.0)/vec2(0.0); float c = v.x; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '/' : Zero divided by zero during constant folding generated NaN\nWARNING: 0:4: '/' : Divide by zero during constant folding\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-fdiv-0-div-nonzero",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = 0.0/2.0; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-float-big-mul",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = 1.0e30*1.0e30; o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": "WARNING: 0:4: '*' : Constant folded multiplication overflowed to infinity\n\u0000"
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-log-1",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = log(1.0); o=vec4(c); }\n",
+   "chromium": {
+    "status": true,
+    "log": ""
+   }
+  },
+  {
+   "case": "semantics",
+   "name": "fold-acos-1",
+   "stage": "fragment",
+   "source": "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main(){ const float c = acos(1.0); o=vec4(c); }\n",
    "chromium": {
     "status": true,
     "log": ""
