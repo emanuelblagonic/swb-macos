@@ -2899,6 +2899,26 @@ before the run, at most 1 core). The first four series ran under the first gate 
 others under this one; every run was done, none skipped. The three runs of each series agree: the medians above vary by
 at most 3 % (the largest frame and the long tasks vary more: a task of the browser that lands in the 30 s).
 
+### WebGL design probe (M23 step 3)
+
+`tools/probes/webgl-design.json` (20 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
+and 0061: `limits` (the `getParameter` limits and strings), `contexts` (attributes, `getContext` on the same canvas),
+six `drawing-buffer-*` sizes, `context-count`, `context-loss` (`WEBGL_lose_context`), `errors`, `compile`, `link`,
+`reflection`, `sync-and-queries`, `preserve-drawing-buffer`, `buffers-and-ranges`, `version-position`,
+`macro-underscores` and `detached-canvas`. Run it on the software renderers only:
+
+```
+uv run --project tools swbtools probe --json --webgl swiftshader tools/probes/webgl-design.json
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
+  uv run --project tools swbtools probe --json --webgl llvmpipe tools/probes/webgl-design.json
+```
+
+Each case is its own page. `drawing-buffer-8192x8192` makes Chromium refuse WebGL for the rest of its page, so keep
+it a case of its own. The two renderers agree except in the limits (ADR 0060 section 6 has the table), a texel offset
+of 8 (an error on SwiftShader, accepted on llvmpipe) and the location of an unused array element (`arr[2]`). The facts
+are in the Context sections of ADRs 0060 and 0061. No Rust test reads the answers yet: steps 4 and 5 of M23 add the
+tests and the answer files.
+
 ### Media: test files, real files and probes (M14)
 
 **Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the

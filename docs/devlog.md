@@ -4,6 +4,33 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 step 3, the ADRs of WebGL2 and of the shader checker
+
+- ADR 0060 (WebGL2 architecture) and ADR 0061 (the GLSL ES 3.00 shader
+  checker). Summary: roadmap, "M23 step 3: results".
+- The owner decided four points (ground rules, 2026-12-21, "the WebGL
+  details"): the GPU process is `swb --gpu-process` (the owner asked
+  first how Chrome and Firefox do it: on Linux both start their child
+  processes from the same binary with an argument), one per browser;
+  `VENDOR` and `RENDERER` are Chromium's strings; GLSL ES 1.00 and
+  uniform blocks wait; step 5 has two parts (5a the page's calls, 5b the
+  rest).
+- A new probe of 20 cases measured Chromium on its software renderers:
+  limits, context count, context loss, errors, compile logs, link logs,
+  reflection, sync objects, the drawing buffer. Some facts changed the
+  design: a fence never completes in the task that made it, so
+  `clientWaitSync` never waits and needs no round trip; an unused uniform
+  is not active; a canvas outside the document is never cleared.
+- The review found that a checker that runs its phases one after the
+  other can give a first error that is not the earliest in the source.
+  The checker now pulls tokens through the preprocessor and checks each
+  unit as the parser completes it.
+- Learned: the GLSL ES 3.00 specification allows nothing but white space
+  before `#version`; Chromium also accepts a block comment on the same
+  line. The review's premise (comments allowed) was wrong, and the
+  measurement settled it.
+- Next: step 4, the shader checker (`implementer-hard`).
+
 ## 2026-12-21: M23 step 2, the WebGL experiment and the design decision
 
 - An experiment on the branch `m23-webgl-experiment`: own EGL and OpenGL

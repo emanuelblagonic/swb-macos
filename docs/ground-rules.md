@@ -411,3 +411,20 @@ Measurements of the target pages are in `docs/milestone-records.md` (M17,
   on macOS and Windows in either design), embedding (a thread would be
   simpler), and that Chromium, Firefox and Safari run WebGL in a GPU
   process.
+
+## Decisions from 2026-12-21: the WebGL details (M23 step 3)
+
+- The GPU process is the `swb` binary with a hidden argument (`swb
+  --gpu-process`), not a separate binary. There is one GPU process per
+  browser. The owner compared: on Linux, Chrome and Firefox start their
+  child processes from the same binary with an argument; Safari, and
+  both browsers on macOS, use separate helper executables; all three use
+  one GPU process per browser.
+- `VENDOR` and `RENDERER` give Chromium's strings, "WebKit" and "WebKit
+  WebGL": swb sends Chrome's user-agent string (ADR 0030), and no driver
+  or GPU names reach a page.
+- GLSL ES 1.00 shaders in a WebGL 2 context and uniform blocks are not in
+  M23. They go to the backlog.
+- Step 5 has two parts: 5a, the voxel page's calls with the full
+  validation; 5b, the other WebGL 2 calls that ADR 0060 lists. 5b can
+  move to the backlog after 5a.

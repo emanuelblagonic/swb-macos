@@ -66,3 +66,5 @@ whole file before you rely on a section.
 | 0057 | [Dedicated workers](0057-dedicated-workers.md) | 2026-12-16 | accepted |
 | 0058 | [Streams and bodies](0058-streams-and-bodies.md) | 2026-12-16 | accepted |
 | 0059 | [Web Crypto and secure contexts](0059-web-crypto.md) | 2026-12-18 | accepted |
+| 0060 | [WebGL2 architecture](0060-webgl2-architecture.md) | 2026-12-21 | accepted |
+| 0061 | [The GLSL ES 3.00 shader checker](0061-glsl-shader-checker.md) | 2026-12-21 | accepted |

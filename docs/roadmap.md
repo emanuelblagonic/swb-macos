@@ -727,7 +727,9 @@ Steps:
    the validation of the WebGL 2 specification; the other members of
    `WebGL2RenderingContext` exist (step 1 decides which of them work and
    which report an error and log a warning); resources, limits and
-   context loss.
+   context loss. Two parts (owner, 2026-12-21): 5a, the GPU process and
+   the voxel page's calls; 5b, the other calls that ADR 0060 section 10
+   lists. 5b can move to the backlog after 5a.
 6. Canvas 2D speed for the page's HUD (added after step 1): the hand
    that the page draws in every frame (`drawHand`: a `clearRect` of the
    whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
@@ -834,6 +836,51 @@ a quiet machine, release build, 1280 x 720.
   the mapping) 0.06 ms; with the commands in shared memory too 0.01 ms.
 - Decision (owner, 2026-12-21; ground rules): a separate GPU process
   with shared memory, no thread version. Step 3 writes the ADRs.
+
+### M23 step 3: results (2026-12-21)
+
+ADR 0060 (WebGL2 architecture) and ADR 0061 (the GLSL ES 3.00 shader
+checker). The probe `tools/probes/webgl-design.json` (20 cases,
+`docs/testing.md`, "WebGL design probe (M23 step 3)") measured Chromium on
+SwiftShader and llvmpipe for them.
+
+- The GPU process: `swb --gpu-process` (owner: a hidden argument, as
+  Chrome and Firefox on Linux), one per browser, started at the first
+  `getContext('webgl2')`; Unix sockets and sealed `memfd` files; a 5 s
+  deadline, then `SIGKILL`, `webglcontextlost` and a restart; 3 blames
+  per page and 5 process ends per session turn WebGL off.
+- The browser validates every call on a shadow state, makes the object
+  ids, and flushes once per task. The page's script waits only for
+  `getContext`, reads (`readPixels`, `getBufferSubData`, canvas reads)
+  and uploads over 64 MiB. The render waits for the frame image each
+  frame. The voxel page's script makes no synchronous call per frame.
+- The checker answers the compile status, the link status, the
+  reflection and the attribute locations; the driver gets the checker's
+  re-emitted shaders (renamed names, clamped dynamic indices,
+  zero-initialised variables, guarded `texelFetch`). A driver that
+  rejects such a shader makes the program "not linked" from the next
+  task on, with a `warn!`.
+- Limits: the lower of Chromium's values on its two software renderers
+  (sizes 16384); 1 GiB per page and 2 GiB per browser; 16 contexts per
+  page (Chromium); caps on objects and shader text in the browser.
+- Robust buffer access is required; the browser keeps a copy of every
+  element array buffer for the index checks.
+- Strings (owner): `VENDOR` "WebKit", `RENDERER` "WebKit WebGL". No
+  extensions, no WebGL 1. GLSL ES 1.00 and uniform blocks fail to compile
+  in M23 (owner). Members that are not done log a `warn!` once and act
+  as on a lost context.
+- The compile log has Chromium's form, but only the first error (in
+  source order). The conformance score counts the compile status, the
+  link status and the line of the first error against Chromium's recorded
+  verdicts.
+- Checks: a new `just check-webgl` (llvmpipe; it fails without EGL), for
+  commits that change WebGL code, as `check-media`.
+- Chromium facts: 16 contexts per page; one `getError` flag per code;
+  fence and query results only in a later task; a canvas outside the
+  document is never cleared by `preserveDrawingBuffer: false`;
+  `#version` must start line 1 (only spaces or a block comment before
+  it); `__` in an identifier is an error and in a macro name a warning;
+  GLSL ES 1.00 compiles in a WebGL 2 context.
 
 ## Backlog
 
@@ -3803,6 +3850,37 @@ findings to the area where they belong.
 - The null body statuses (204, 205, 304) give an empty body with a stream,
   as in Chromium 148; the standard says `null` (a web platform test that
   checks it would fail). (M22 step 6)
+
+### WebGL
+
+- WebGL 1 (`getContext('webgl')`, `'experimental-webgl'`,
+  `WebGLRenderingContext`) and GLSL ES 1.00 shaders, also in a WebGL 2
+  context, where Chromium compiles them. Not in M23 (owner, 2026-12-21).
+  (M23 step 3)
+- Uniform blocks in the checker and uniform buffer objects in the context
+  (owner: not in M23); transform feedback; pixel buffer objects; the
+  texture sources `HTMLVideoElement`, `ImageBitmap`, `VideoFrame` and
+  `OffscreenCanvas`; `drawingBufferStorage`; `makeXRCompatible`. Each
+  logs a `warn!` and acts as on a lost context (ADR 0060 section 10). (M23
+  step 3)
+- Extensions: `getSupportedExtensions()` is empty. WebGL 2 §6.43 requires
+  one compressed texture suite; Chromium lists 29 to 32 extensions
+  (`WEBGL_lose_context`, `EXT_color_buffer_float`, the compressed
+  formats). (M23 step 3)
+- `OffscreenCanvas`, and WebGL in workers. (M23 step 3)
+- An asynchronous present in the GUI: show the previous image when the
+  GPU process is late. Now a shader that does not end freezes the window
+  for up to the 5 s deadline (ADR 0060 section 4). (M23 step 3)
+- Sandboxing of the GPU process (seccomp, namespaces). A filter for a
+  driver needs its `ioctl` list, which is code for a vendor (ADR 0060
+  section 1). (M23 step 3)
+- The compile log has only the first error; Chromium lists all (ADR 0061
+  section 6). (M23 step 3)
+- Graphics back ends for macOS and Windows: swb uses EGL and OpenGL ES,
+  which only Linux has as the standard interface. (M23 step 3)
+- Not measured in Chromium: a connected canvas that is not painted
+  (`display: none`) with `preserveDrawingBuffer: false`; swb presents and
+  clears it as any connected canvas (ADR 0060 section 4). (M23 step 3)
 
 ### Media
 

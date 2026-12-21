@@ -474,6 +474,37 @@ Format: source, license (for code), what it influenced.
   (https://ffmpeg.org/legal.html; from earlier reading, the page was not
   fetched in M14 step 2) — the license rules of media builds (ADR 0047
   section 2)
+- WebGL 1.0 and WebGL 2.0 Specifications (Khronos Group,
+  https://registry.khronos.org/webgl/specs/latest/1.0/ and
+  https://registry.khronos.org/webgl/specs/latest/2.0/; fetched in M23
+  steps 1 to 3) — the rules of the WebGL context that ADR 0060 records:
+  the drawing buffer and its present and clear (WebGL 1 §2.2), the context
+  attributes, context loss and restore, the argument checks, the default
+  values on a lost context, the shader restrictions that ADR 0061 records.
+  The WebGL IDL (the same documents, Khronos MIT-style license) comes with
+  step 5. The answers that Chromium gives are measured
+  (`tools/probes/webgl-design.json`), not taken from the documents.
+- OpenGL ES 3.0.6 Specification
+  (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf), OpenGL
+  ES Shading Language 3.00 revision 6
+  (https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf)
+  — the errors and framebuffer rules of the WebGL layer (ADR 0060: §2.5
+  errors, §4.3.3 blits, §4.4.4 completeness) and the language, the
+  preprocessor, the packing rules and the built-in functions of the shader
+  checker `swb-glsl` (ADR 0061).
+- EGL 1.5 Specification
+  (https://registry.khronos.org/EGL/specs/eglspec.1.5.pdf) and the Khronos
+  extensions `KHR_robustness`
+  (https://registry.khronos.org/OpenGL/extensions/KHR/KHR_robustness.txt) and
+  `KHR_robust_buffer_access_behavior`
+  (https://registry.khronos.org/OpenGL/extensions/KHR/KHR_robust_buffer_access_behavior.txt)
+  — the display, the contexts with robust access and reset detection, and
+  `eglGetProcAddress` in the GPU process (ADR 0060 sections 1, 5, 7 and 8).
+- Architecture decision records 0060 (WebGL2 architecture) and 0061 (GLSL
+  ES 3.00 shader checker): written for M23 from the documents above and
+  from black-box measurements of Chromium; no code from Chromium, ANGLE or
+  any other project. The Khronos API registry (`gl.xml`, `egl.xml`) and the
+  WebGL conformance suite come with steps 4 and 5 and get their lines then.
 
 ## Books and articles
 
