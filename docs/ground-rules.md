@@ -397,3 +397,17 @@ Measurements of the target pages are in `docs/milestone-records.md` (M17,
   (llvmpipe). The page's own shaders go through swb's shader checker
   to the driver. The development machine's NVIDIA GPU and llvmpipe are
   only where swb is tested.
+
+## Decisions from 2026-12-21: the WebGL design (M23)
+
+- The graphics driver runs in a separate GPU process, not in the
+  browser process (owner, after M23 step 2). The frame image and the
+  commands go through shared memory. A driver crash or an endless
+  shader kills only the GPU process; swb restarts it, and the page gets
+  `webglcontextlost`. There is no in-process thread version: the tests
+  start the GPU process too.
+- The owner weighed: the cost per frame (0.01 to 0.06 ms on the GPU with
+  shared memory, 1 ms through a pipe), porting (a new graphics back end
+  on macOS and Windows in either design), embedding (a thread would be
+  simpler), and that Chromium, Firefox and Safari run WebGL in a GPU
+  process.

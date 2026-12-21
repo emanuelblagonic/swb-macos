@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 step 2, the WebGL experiment and the design decision
+
+- An experiment on the branch `m23-webgl-experiment`: own EGL and OpenGL
+  ES bindings loaded at run time, a minimal `WebGL2RenderingContext`
+  without validation, the frame read back into the canvas. Results:
+  roadmap, "M23 step 2: results".
+- The voxel page renders bit for bit as Chromium does on the same
+  driver, on the GPU and on llvmpipe, in all 10 views.
+- Mesa's EGL crashed the process once (a segfault in `eglInitialize`),
+  and an endless shader on llvmpipe blocks every later GL call in the
+  process; only the end of the process stops it.
+- A GPU process costs 0.95 ms a frame with the image through a pipe, and
+  0.01 to 0.06 ms with shared memory (`memfd`), about the same as a
+  thread.
+- The owner asked about porting, embedding, crash rates and the other
+  browsers, and chose a separate GPU process with shared memory, without
+  a thread version (ground rules, 2026-12-21).
+- The owner held the timing runs while the machine was busy, and let
+  them run later. The runs checked a 1-second CPU sample and the GPU's
+  use before each series.
+- Next: step 3, the ADRs of the WebGL architecture and of the shader
+  checker.
+
 ## 2026-12-21: M23 step 1, the survey of the voxel game
 
 - Fixtures of the page (`sunvale`, committed) and a probe with fixed

@@ -802,6 +802,39 @@ Details: `docs/testing.md`, "Probe the voxel game (M23 step 1)" and
   generated cases included. swb's checker runs on these without a
   browser.
 
+### M23 step 2: results (2026-12-21)
+
+The experiment is on the branch `m23-webgl-experiment` (not merged);
+its notes are `docs/m23-webgl-experiment.md` on that branch. All times are medians of 3 runs on
+a quiet machine, release build, 1280 x 720.
+
+- Binding: own declarations of 10 EGL, 2 EGL device and 82 OpenGL ES
+  functions, loaded at run time with `libloading` (ISC) in a new crate
+  `swb-gl-ffi`, the only `unsafe` besides `media-ffi`. The display: the
+  surfaceless platform first, then the devices; the first display that
+  gives an OpenGL ES 3.0 context wins. No vendor names in code. Both
+  drivers give EGL 1.5, OpenGL ES 3.2 and robust buffer access.
+- The voxel page runs with real WebGL (no validation, no checker yet):
+  in all 10 views the WebGL canvas is bit for bit Chromium's on the same
+  driver (the GPU through EGL, and llvmpipe), with the same game state
+  and call counts.
+- Times on the GPU: the start reaches the first world frame at 2.57 s
+  (the stub: 2.45 s; the first EGL display costs 65 to 92 ms); per frame
+  the GL calls take 0.15 ms, the read back 0.3 to 2 ms, the copy into the
+  canvas 0.2 ms. The Canvas 2D hand still takes 35 to 43 ms (step 6).
+- A driver crashed the process: Mesa's `eglInitialize` of the hardware
+  device with `LIBGL_ALWAYS_SOFTWARE=1` (segfault).
+- An endless shader on llvmpipe: `drawArrays` and `glFlush` return, but
+  `glFinish`, `readPixels` and `eglDestroyContext` never return, and a
+  second context waits behind it. Only the end of the process stops it.
+  Not tested on the GPU.
+- Thread or process (the extra cost per frame against a GL thread, on
+  the GPU): the frame image through a pipe 0.95 ms (2.35 ms at 1920 x
+  1080); through shared memory (`memfd`, `glReadPixels` straight into
+  the mapping) 0.06 ms; with the commands in shared memory too 0.01 ms.
+- Decision (owner, 2026-12-21; ground rules): a separate GPU process
+  with shared memory, no thread version. Step 3 writes the ADRs.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
