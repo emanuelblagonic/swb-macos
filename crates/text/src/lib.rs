@@ -8,8 +8,9 @@
 //! line break opportunities for line layout (UAX #14 as tailored by
 //! Chromium).
 //!
-//! Fonts come from fontconfig ([`FontContext::system`]), with Chromium's
-//! rules so that both browsers pick the same fonts, or from one directory
+//! Fonts come from fontconfig, on macOS from Core Text
+//! ([`FontContext::system`]), with Chromium's rules so that both browsers
+//! pick the same fonts, or from one directory
 //! ([`FontContext::from_directory`], [`FontContext::for_tests`]) for
 //! deterministic tests. See `docs/adr/0006-text-stack.md`.
 //!

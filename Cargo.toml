@@ -110,6 +110,11 @@ html5ever = "0.40"
 # harfrust and skrifa must use the same read-fonts version (see ADR 0006).
 fontconfig = { version = "0.11", features = ["dlopen"] }
 harfrust = "0.13"
+# macOS only: the system fonts (ADR 0006). Safe wrappers of Core Text and
+# Core Foundation, MIT OR Apache-2.0. The versions that use the same
+# core-graphics and core-foundation as winit 0.30; upgrade them together.
+core-foundation = "0.9"
+core-text = "20.1"
 skrifa = "0.46"
 unicode-linebreak = "0.1"
 unicode-normalization = "0.1"

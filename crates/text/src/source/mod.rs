@@ -2,14 +2,17 @@
 //!
 //! [`FontContext`](crate::FontContext) asks a source for families and
 //! fallback faces, and does CSS matching within a family itself. There are
-//! three sources:
+//! four sources:
 //!
 //! - [`directory::DirectorySource`]: the fonts of one directory with an
 //!   explicit family map. Deterministic; used by tests.
 //! - `fontconfig::FontconfigSource`: the system fonts through fontconfig, as
 //!   Chromium does it on Linux.
+//! - `coretext::CoreTextSource`: the system fonts of macOS through Core Text.
 //! - [`EmptySource`]: no fonts, for platforms without a backend.
 
+#[cfg(target_os = "macos")]
+pub(crate) mod coretext;
 pub(crate) mod directory;
 #[cfg(all(unix, not(any(target_vendor = "apple", target_os = "android"))))]
 pub(crate) mod fontconfig;

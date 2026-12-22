@@ -1,4 +1,4 @@
-//! Tests with the system fonts (fontconfig). They depend on the installed
+//! Tests with the system fonts (fontconfig, Core Text on macOS). They depend on the installed
 //! fonts, so they check only properties that hold on any machine, and skip
 //! when there are no fonts.
 
@@ -12,7 +12,7 @@ fn system() -> Option<FontContext> {
     let families = [Generic(GenericFamily::SansSerif)];
     let font = ctx.select(&FontQuery::new(&families));
     if ctx.font_info(font).is_none() {
-        eprintln!("skipping: fontconfig found no fonts");
+        eprintln!("skipping: no system fonts");
         return None;
     }
     Some(ctx)

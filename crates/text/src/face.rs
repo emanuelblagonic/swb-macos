@@ -286,51 +286,92 @@ const MAX_CMAP_LEN: u32 = 16 << 20;
 
 /// Reads only the `cmap` table of face `index` of a font file. System
 /// fallback uses this to test character coverage without reading whole
-/// files. Parses the collection header and the table directory
-/// (<https://learn.microsoft.com/en-us/typography/opentype/spec/otff#table-directory>).
+/// files.
 pub(crate) fn read_cmap_table(path: &Path, index: u32) -> Option<Vec<u8>> {
-    use std::io::{Read, Seek, SeekFrom};
-
-    fn be32(bytes: &[u8]) -> u32 {
-        bytes
-            .get(..4)
-            .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-    }
-
     let mut file = std::fs::File::open(path).ok()?;
-    let mut header = [0u8; 12];
-    file.read_exact(&mut header).ok()?;
-    let mut face_offset = 0u64;
-    if &header[..4] == b"ttcf" {
-        if index >= be32(&header[8..]) {
+    let directory = TableDirectory::read(&mut file, index)?;
+    let record = directory.record(*b"cmap")?;
+    if record.len > MAX_CMAP_LEN {
+        return None;
+    }
+    record.read(&mut file)
+}
+
+fn be32(bytes: &[u8]) -> u32 {
+    bytes
+        .get(..4)
+        .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// The table directory of one face of a font file, read without the rest
+/// of the file
+/// (<https://learn.microsoft.com/en-us/typography/opentype/spec/otff#table-directory>).
+pub(crate) struct TableDirectory {
+    /// The table records as in the file, 16 bytes each.
+    records: Vec<u8>,
+}
+
+/// One record of a [`TableDirectory`].
+#[derive(Copy, Clone)]
+pub(crate) struct TableRecord {
+    offset: u32,
+    pub(crate) len: u32,
+}
+
+impl TableDirectory {
+    /// Reads the collection header (if there is one) and the table
+    /// directory of face `index`.
+    pub(crate) fn read(file: &mut std::fs::File, index: u32) -> Option<Self> {
+        use std::io::{Read, Seek, SeekFrom};
+
+        let mut header = [0u8; 12];
+        file.seek(SeekFrom::Start(0)).ok()?;
+        file.read_exact(&mut header).ok()?;
+        let mut face_offset = 0u64;
+        if &header[..4] == b"ttcf" {
+            if index >= be32(&header[8..]) {
+                return None;
+            }
+            let mut offset = [0u8; 4];
+            file.seek(SeekFrom::Start(12 + 4 * u64::from(index))).ok()?;
+            file.read_exact(&mut offset).ok()?;
+            face_offset = u64::from(be32(&offset));
+            file.seek(SeekFrom::Start(face_offset)).ok()?;
+            file.read_exact(&mut header).ok()?;
+        } else if index != 0 {
             return None;
         }
-        let mut offset = [0u8; 4];
-        file.seek(SeekFrom::Start(12 + 4 * u64::from(index))).ok()?;
-        file.read_exact(&mut offset).ok()?;
-        face_offset = u64::from(be32(&offset));
-        file.seek(SeekFrom::Start(face_offset)).ok()?;
-        file.read_exact(&mut header).ok()?;
-    } else if index != 0 {
-        return None;
+        let num_tables = usize::from(u16::from_be_bytes([header[4], header[5]]));
+        let mut records = vec![0u8; 16 * num_tables];
+        file.seek(SeekFrom::Start(face_offset + 12)).ok()?;
+        file.read_exact(&mut records).ok()?;
+        Some(TableDirectory { records })
     }
-    let num_tables = usize::from(u16::from_be_bytes([header[4], header[5]]));
-    let mut records = vec![0u8; 16 * num_tables];
-    file.seek(SeekFrom::Start(face_offset + 12)).ok()?;
-    file.read_exact(&mut records).ok()?;
-    let record = records
-        .as_chunks::<16>()
-        .0
-        .iter()
-        .find(|r| &r[..4] == b"cmap")?;
-    let (offset, len) = (be32(&record[8..]), be32(&record[12..]));
-    if len > MAX_CMAP_LEN {
-        return None;
+
+    /// The first record with the tag `tag`.
+    pub(crate) fn record(&self, tag: [u8; 4]) -> Option<TableRecord> {
+        self.records
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .find(|r| r[..4] == tag)
+            .map(|r| TableRecord {
+                offset: be32(&r[8..]),
+                len: be32(&r[12..]),
+            })
     }
-    let mut table = vec![0u8; len as usize];
-    file.seek(SeekFrom::Start(u64::from(offset))).ok()?;
-    file.read_exact(&mut table).ok()?;
-    Some(table)
+}
+
+impl TableRecord {
+    /// Reads the table. The caller checks `len` first: this allocates it.
+    pub(crate) fn read(self, file: &mut std::fs::File) -> Option<Vec<u8>> {
+        use std::io::{Read, Seek, SeekFrom};
+
+        let mut table = vec![0u8; self.len as usize];
+        file.seek(SeekFrom::Start(u64::from(self.offset))).ok()?;
+        file.read_exact(&mut table).ok()?;
+        Some(table)
+    }
 }
 
 /// True if a `cmap` table (from [`read_cmap_table`]) maps `c` to a glyph
@@ -383,6 +424,19 @@ fn describe_face(path: &Path, data: &Arc<[u8]>, index: u32) -> Option<(Vec<Strin
             return None;
         }
     };
+    let (names, mut desc) = describe_font(path, &font, index)?;
+    desc.data = Some(data.clone());
+    Some((names, desc))
+}
+
+/// Describes one parsed face, without its data: its family names (as
+/// [`describe_file`]) and its description. Needs only the tables `name`,
+/// `OS/2`, `head` and `fvar`. `None` (with a warning) without a family name.
+pub(crate) fn describe_font(
+    path: &Path,
+    font: &FontRef<'_>,
+    index: u32,
+) -> Option<(Vec<String>, FaceDesc)> {
     let mut names = Vec::new();
     for id in [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME] {
         if let Some(name) = font.localized_strings(id).english_or_first() {
@@ -406,7 +460,7 @@ fn describe_face(path: &Path, data: &Arc<[u8]>, index: u32) -> Option<(Vec<Strin
         skrifa::attribute::Style::Oblique(_) => FaceStyle::Oblique,
     };
     let weight = attributes.weight.value();
-    let weight = wght_range(&font).map_or((weight, weight), |axis| (axis.min, axis.max));
+    let weight = wght_range(font).map_or((weight, weight), |axis| (axis.min, axis.max));
     let desc = FaceDesc {
         path: path.to_owned(),
         index,
@@ -414,7 +468,7 @@ fn describe_face(path: &Path, data: &Arc<[u8]>, index: u32) -> Option<(Vec<Strin
         style,
         weight: Some(weight),
         stretch: attributes.stretch.percentage(),
-        data: Some(data.clone()),
+        data: None,
     };
     Some((names, desc))
 }

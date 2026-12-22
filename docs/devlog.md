@@ -4,6 +4,18 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS port, system fonts
+
+- On the branch `macos`: the release build of `swb` for Apple silicon works
+  without code changes, and the window opens. State, decisions and open
+  problems: [macos-port.md](macos-port.md).
+- System fonts come from Core Text (`text/src/source/coretext.rs`, ADR 0006
+  "Update (2026-12-22)"). Chrome on the same machine gives the same text
+  widths for the common families.
+- Learned: Apple's Chinese system font has no outlines in a documented
+  format, and some of Apple's fonts do not mark their italic faces.
+- Next: JavaScript in the window, which the stack limit of macOS turns off.
+
 ## 2026-12-22: M23 step 5b2, WebGL textures and samplers
 
 - Textures: the format and type table of WebGL 2, uploads from views and

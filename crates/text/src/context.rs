@@ -226,10 +226,10 @@ impl FontContext {
         Self::with_source(Box::new(EmptySource))
     }
 
-    /// The system fonts. On Linux and other Unix systems this uses
-    /// fontconfig, with Chromium's rules for family names and fallback. If
-    /// fontconfig is not available, the context has no fonts: text gets a
-    /// placeholder font without glyphs.
+    /// The system fonts, with Chromium's rules for family names and
+    /// fallback. On Linux and other Unix systems this uses fontconfig, on
+    /// macOS Core Text. If fontconfig is not available, the context has no
+    /// fonts: text gets a placeholder font without glyphs.
     pub fn system() -> Self {
         Self::with_source(system_source())
     }
@@ -844,6 +844,12 @@ impl FontContext {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn system_source() -> Box<dyn FontSource> {
+    Box::new(crate::source::coretext::CoreTextSource::default())
+}
+
+#[cfg(not(target_os = "macos"))]
 fn system_source() -> Box<dyn FontSource> {
     #[cfg(all(unix, not(any(target_vendor = "apple", target_os = "android"))))]
     {

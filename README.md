@@ -20,8 +20,9 @@ written in this repository.
 
 ## Quick start
 
-swb is developed and tested on Linux (Wayland or X11). Other platforms
-are not tested.
+swb is developed and tested on Linux (Wayland or X11). A port to macOS on
+Apple silicon is in progress ([docs/macos-port.md](docs/macos-port.md)).
+Other platforms are not tested.
 
 Requirements (Debian/Ubuntu package names):
 

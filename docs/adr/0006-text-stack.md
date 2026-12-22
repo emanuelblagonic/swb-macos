@@ -14,6 +14,9 @@
   [ADR 0022](0022-web-fonts.md); a font's identity now includes all its
   variation axis values (`wght`, `wdth`, `slnt`, `ital`). System fonts
   still get only `wght`.
+- Updated: 2026-12-22 (macOS port): system fonts through Core Text on
+  macOS, see "Update (2026-12-22)" at the end. Nothing changes on other
+  systems.
 
 ## Context
 
@@ -47,6 +50,7 @@ Two pieces of data are derived from Skia (BSD-3-Clause; see
 | `harfrust`             | 0.13    | MIT                | shaping                              |
 | `skrifa`               | 0.46    | MIT OR Apache-2.0  | font tables, metrics, outlines       |
 | `fontconfig`           | 0.11    | MIT                | system fonts (Unix except macOS)     |
+| `core-text`, `core-foundation` | 20.1, 0.9 | MIT OR Apache-2.0 | system fonts (macOS)       |
 | `unicode-linebreak`    | 0.1     | Apache-2.0         | Line_Break property (Unicode 15.0)   |
 | `unicode-segmentation` | 1       | MIT OR Apache-2.0  | grapheme clusters for itemization    |
 | `unicode-normalization` | 0.1    | MIT OR Apache-2.0  | NFC/NFD forms for coverage checks    |
@@ -388,3 +392,75 @@ Viewport pixel scores rise (Hacker News 0.9981 → 0.9988, senko.net
 change (only images). What remains are 1–3 % ink differences inside
 glyphs, from FreeType's own coverage computation. The hostile case
 `huge-glyphs` checks the memory of large glyphs (128 MiB limit).
+
+## Update (2026-12-22): system fonts on macOS
+
+`source/coretext.rs` implements `FontSource` with Core Text. Before, macOS
+had no system fonts.
+
+**Binding.** `core-text` 20.1 (MIT OR Apache-2.0) has safe functions for
+everything the source needs, so swb needs no `unsafe` code. It uses the
+`core-foundation` 0.9 and `core-graphics` 0.23 that winit 0.30 already
+brings, so it adds one crate to the tree; newer versions would add second
+copies of both. `objc2-core-text` is generated and most of its functions
+are `unsafe`. Reading the font directories without Core Text would lose the
+fallback order, the localized family names and the fonts that the user
+turned off.
+
+**Division of work.** Core Text answers which files a family has, which
+font is the system font, the fallback order for a language, and which fonts
+are installed. The faces are described from the tables of their files, with
+the code of the other sources, so weights, styles and `local()` names mean
+the same everywhere. Only the tables `name`, `OS/2`, `head`, `fvar` and
+`cmap` are read until a face is used, because some files have 200 MB. One
+correction comes from Core Text: a face that it calls italic is italic,
+because some of Apple's files do not mark theirs (Avenir Next Condensed).
+
+**No page text to Core Text.** For the name of a font that macOS offers but
+has not installed, Core Text asks the user to download it, and the call
+blocks. So a page could stop the browser and open system dialogs. Names of
+pages are therefore looked up in the lists of installed names, and Core Text
+only gets names from those lists. Languages are checked for their form, and
+at most 64 different ones get their own fallback order.
+
+**Unlisted families.** Those lists omit fonts that come with macOS and work
+in Chrome: Times, Courier, Iowan Old Style, Athelas, Seravek and about 100
+Noto fonts of rare scripts. Their names come from the files in
+`/System/Library/Fonts`, except names that start with `.`. This reads the
+description tables of about 370 files once, at the first name that is not in
+the lists: 12 ms when the files are in the disk cache, 60 ms in another run.
+
+**Rules.** Measured as a black box in Chrome 159 on macOS 26 (text widths
+in headless Chrome; ADR 0021):
+
+- serif is Times, sans-serif Helvetica, monospace Menlo, cursive Apple
+  Chancery, fantasy Papyrus, math STIX Two Math, `system-ui` the system
+  font. `emoji` gives the font of an unknown family, which is Times.
+- A PostScript name works as a family name (`Helvetica-Bold`), a full name
+  (`Helvetica Bold`) does not. Hidden fonts (`.AppleSystemUIFont`) do not
+  exist.
+
+**Fallback.** The cascade list of Helvetica for the content language, then
+all installed faces, regular ones first. Chrome's fallback also depends on
+the primary font (Hindi text has another width in Times than in
+Helvetica); the `FontSource` interface does not pass the primary font. When a family of
+the page exists but lacks a character, Chrome tries Times before the
+fallback; swb does not. Private use characters have no fallback (measured for
+U+E000 to U+F8FE and samples of planes 15 and 16), except U+F8FF, Apple's
+logo: the icons of a web font that did not load do not become glyphs of
+another font.
+
+**Outlines.** Faces without a `glyf`, `CFF` or `CFF2` table are left out.
+That excludes PingFang, the Chinese system font: its outlines are in
+Apple's undocumented `hvgl` table. Hiragino Sans GB (simplified) and Heiti
+TC (traditional) take its place in the cascade list.
+
+**Check.** The widths of a 40-character text at 20 px in normal, bold and
+italic are equal to Chrome's (to 0.01 px) for `serif`, `sans-serif`,
+`monospace`, `cursive`, `fantasy`, `math`, Menlo (by its PostScript name),
+Helvetica Neue, Arial, Georgia, Verdana, Avenir Next, Avenir Next
+Condensed, Futura and Lucida Grande. They differ for the system font (its
+optical size and tracking), for Skia (its weight axis), for PingFang (not
+drawn) and for italic text in `Helvetica-Bold` (Chrome takes the italic of
+the whole family). The line height differs for Times, Helvetica and
+Courier. See `docs/macos-port.md`.
