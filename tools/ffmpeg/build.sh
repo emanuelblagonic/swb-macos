@@ -18,7 +18,8 @@
 # When out/ffmpeg/VERSION/swb-build.txt already matches the pins, it does
 # nothing (the CI cache hit). It runs from any directory and writes only
 # below out/ffmpeg/ (also its temporary files). Needs a C compiler, make,
-# nasm, curl (for the download), xz and sha256sum; gpg is optional.
+# curl (for the download), xz and sha256sum, and nasm on x86-64; gpg is
+# optional. On macOS the tools of the system and of Xcode are enough.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -87,15 +88,21 @@ download() {
 
 download "ffmpeg-$version.tar.xz"
 # The size first: a wrong download is rejected before it is hashed.
-have_size="$(stat -c %s "$tarball")"
+have_size="$(($(wc -c < "$tarball")))"
 if [ "$have_size" != "$size" ]; then
     echo "ffmpeg: $tarball has $have_size bytes, not the pinned $size; delete the file and run again" >&2
     exit 1
 fi
-echo "$sha256  $tarball" | sha256sum --check --quiet - || {
+if command -v sha256sum > /dev/null; then
+    have_sha256="$(sha256sum "$tarball" | cut -d' ' -f1)"
+else
+    # macOS.
+    have_sha256="$(shasum -a 256 "$tarball" | cut -d' ' -f1)"
+fi
+if [ "$have_sha256" != "$sha256" ]; then
     echo "ffmpeg: the SHA-256 of $tarball is not the pinned one; delete the file and run again" >&2
     exit 1
-}
+fi
 
 if command -v gpg > /dev/null; then
     download "ffmpeg-$version.tar.xz.asc"
@@ -133,7 +140,7 @@ rm -rf "$src" "$build" "$prefix"
 mkdir -p "$src" "$build"
 tar -xJf "$tarball" -C "$src" --strip-components=1
 
-jobs="$(nproc 2> /dev/null || echo 4)"
+jobs="$(nproc 2> /dev/null || sysctl -n hw.ncpu 2> /dev/null || echo 4)"
 if [ "$jobs" -gt 8 ]; then
     jobs=8
 fi

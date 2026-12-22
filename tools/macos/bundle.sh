@@ -1,7 +1,10 @@
 #!/bin/bash
 # Builds swb and packs it as an application: out/macos/swb.app.
 #
-# Usage: tools/macos/bundle.sh [extra cargo arguments, e.g. --features media]
+# Usage: tools/macos/bundle.sh [extra cargo arguments]
+#
+# With an FFmpeg build of `just ffmpeg` in out/ffmpeg/, the application plays
+# sound and video (the feature `media`, ADR 0047).
 #
 # The application has an ad-hoc signature: it runs on the machine that built
 # it. It installs nothing; drag it to the Applications folder for that.
@@ -19,6 +22,13 @@ done
 unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
 target=aarch64-apple-darwin
 app=out/macos/swb.app
+
+ffmpeg=out/ffmpeg/$(sed -n 's/^FFMPEG_VERSION=//p' tools/ffmpeg/ffmpeg.env)
+if [ -f "$ffmpeg/swb-build.txt" ]; then
+    set -- --features media "$@"
+else
+    echo "bundle: no FFmpeg build, so without sound and video (just ffmpeg)" >&2
+fi
 
 cargo build --release --locked --target "$target" -p swb "$@"
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)

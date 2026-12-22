@@ -16,7 +16,7 @@
 //!
 //! The test refuses to run when the runtime directory is not a `pw-private`
 //! directory, so it cannot reach the owner's daemon by mistake.
-#![cfg(feature = "pipewire")]
+#![cfg(all(feature = "pipewire", not(target_os = "macos")))]
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

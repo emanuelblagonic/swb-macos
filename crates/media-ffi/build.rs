@@ -12,7 +12,11 @@ fn main() {
     #[cfg(feature = "ffmpeg")]
     ffmpeg::build();
     #[cfg(feature = "pipewire")]
-    pipewire::build();
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        coreaudio::build();
+    } else {
+        pipewire::build();
+    }
 }
 
 /// The C compiler setup that both C files share: C11, warnings as errors.
@@ -40,6 +44,26 @@ fn sanitize(c: &mut cc::Build) {
             .flag("-fno-omit-frame-pointer");
         println!("cargo:rustc-link-lib=dylib=asan");
         println!("cargo:rustc-link-lib=dylib=ubsan");
+    }
+}
+
+/// With the feature `pipewire` on macOS: compiles `csrc/coreaudio.c`, which
+/// has the functions of `csrc/pipewire.h` over Core Audio, and links the
+/// frameworks of the system.
+#[cfg(feature = "pipewire")]
+mod coreaudio {
+    pub(super) fn build() {
+        println!("cargo:rerun-if-env-changed=SWB_MEDIA_ASAN");
+        println!("cargo:rerun-if-changed=csrc/coreaudio.c");
+        println!("cargo:rerun-if-changed=csrc/pipewire.h");
+        let mut c = super::c_build("csrc/coreaudio.c");
+        super::sanitize(&mut c);
+        c.compile("swb_coreaudio");
+        for name in ["AudioToolbox", "CoreAudio"] {
+            println!("cargo:rustc-link-lib=framework={name}");
+        }
+        // No headers of PipeWire on this system.
+        println!("cargo:rustc-env=SWB_PIPEWIRE_HEADERS_VERSION=none");
     }
 }
 
@@ -186,8 +210,11 @@ mod ffmpeg {
             println!("cargo:rustc-link-lib=static={name}");
         }
         // FFmpeg's pkg-config files: -lm -latomic -pthread.
-        for name in ["m", "atomic", "pthread"] {
-            println!("cargo:rustc-link-lib=dylib={name}");
+        // macOS has them in its system library.
+        if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os != "macos") {
+            for name in ["m", "atomic", "pthread"] {
+                println!("cargo:rustc-link-lib=dylib={name}");
+            }
         }
         println!("cargo:rustc-env=SWB_FFMPEG_VERSION={version}");
         println!("cargo:rustc-env=SWB_FFMPEG_SHA256={sha256}");

@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS port, sound output
+
+- The audio output of media builds runs on Core Audio on macOS
+  (`media-ffi/csrc/coreaudio.c`), behind the C functions that the PipeWire
+  output has (ADR 0047). `tools/ffmpeg/build.sh` runs on macOS, but nobody
+  built FFmpeg there yet, so sound and video of a page are not tested.
+- swb names macOS in its user agent string there (ADR 0030).
+- Twelve public pages (Wikipedia, GitHub, BBC, OpenStreetMap, Apple and
+  others) loaded with JavaScript in 1.5 to 6 s with at most 340 MB and
+  without a panic.
+- Learned: Core Audio reports neither the start of the sound nor the loss of
+  the device, so the output counts its cycles.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
 ## 2026-12-22: macOS port, device pixels, controls, emoji
 
 - On Retina screens, line metrics and border widths round to device pixels

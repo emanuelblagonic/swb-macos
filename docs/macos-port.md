@@ -15,6 +15,9 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
 | Keyboard | the keys of macOS (README "Use") |
+| Sound output | works (Core Audio); used only by a build with `media` |
+| Sound and video in pages | needs the FFmpeg build, which nobody made on macOS yet |
+| WebGL | not possible now, see "Decisions" |
 
 ## Build and run
 
@@ -30,6 +33,16 @@ just app        # or tools/macos/bundle.sh; makes out/macos/swb.app
 ```
 
 It installs nothing. Drag `swb.app` to the Applications folder to keep it.
+
+For sound and video, build FFmpeg once before `just app`:
+
+```sh
+just ffmpeg     # or tools/ffmpeg/build.sh; downloads 12 MB from ffmpeg.org
+```
+
+The script checks the pinned size and SHA-256 of the download and writes only
+to `out/ffmpeg/`. `just app` turns on the feature `media` when it finds this
+build.
 
 Homebrew is not needed. Do not run `just check` on macOS: the GPU crates use
 Linux APIs. Test the crates that you change one by one, for example
@@ -90,6 +103,10 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
 - **WebGL**: not possible now. It needs EGL and OpenGL ES; macOS has neither,
   and ADR 0060 excludes ANGLE. A Metal or OpenGL backend is a project of its
   own and needs a decision.
+- **Sound**: Core Audio behind the C functions of the PipeWire output, in
+  `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
+  (2026-12-22)").
+- **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
   has no effect on such a binary, so its limit is not a check on macOS.
@@ -119,6 +136,9 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 - Linux: the build, clippy and the tests. The changes were only read for
   their effect there. Run `just check` on Linux before a merge.
+- Sound and video of pages: FFmpeg is not built. The sound output alone was
+  run on the built-in device with silence, also under the address, undefined
+  behaviour and thread sanitizers (by hand; `just media-asan` is for Linux).
 - The hostile-page set, the Python tools and the security advisories of
   cargo-deny (its checks of licenses, bans and sources pass).
 
@@ -163,6 +183,7 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. Sound and video.
+1. Build FFmpeg on macOS, then run the tests of `just test-media` for the
+   media crates and play real videos.
 2. Later: the application as a handler of links (`swb.app` opens no URL that
    macOS sends it), a menu with the browser's commands, WebGL.

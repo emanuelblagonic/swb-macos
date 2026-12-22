@@ -63,3 +63,11 @@ partial string can make them detect the wrong browser.
   `Sec-CH-UA` headers. swb's do not look like Chrome's, so such services
   can show swb more challenge pages than before. The size of this effect is
   not known. Tests cannot measure it, because they do not use the network.
+
+## Update (2026-12-22): macOS
+
+On macOS the string names `Macintosh; Intel Mac OS X 10_15_7`, as Chrome's
+does on every Mac, also on Apple silicon and on later systems.
+`navigator.platform` was `MacIntel` there already. With the Linux string,
+pages could show the shortcuts of Linux, and apple.com refused its icon font
+(404; 200 with the new string). On the other systems nothing changes.

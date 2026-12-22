@@ -77,7 +77,12 @@ mod tests {
             assert!(v.contains("FFmpeg "), "{v}");
             assert!(v.contains("LGPL-2.1-or-later"), "{v}");
             // The audio output (M14 feature 8): the system's PipeWire.
-            assert!(v.contains("PipeWire (MIT; the system's libpipewire"), "{v}");
+            let output = if cfg!(target_os = "macos") {
+                "Core Audio (the audio output of macOS"
+            } else {
+                "PipeWire (MIT; the system's libpipewire"
+            };
+            assert!(v.contains(output), "{v}");
         } else {
             assert!(v.contains("media: not in this build"), "{v}");
         }

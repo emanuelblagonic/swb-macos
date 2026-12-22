@@ -1,5 +1,8 @@
 /* The C boundary of swb's audio output (ADR 0047 sections 4 and 8): one
- * PipeWire output stream behind three functions. No PipeWire type crosses
+ * PipeWire output stream behind three functions. On macOS coreaudio.c
+ * implements them with the default output unit; what is said here about
+ * PipeWire's threads holds for Core Audio's real-time thread and for the
+ * dispatch queue of coreaudio.c. No PipeWire type crosses
  * this header. Rust holds the handle in one owner whose Drop calls
  * swb_audio_close. */
 #ifndef SWB_PIPEWIRE_H

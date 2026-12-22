@@ -25,8 +25,19 @@ use crate::response::Response;
 /// Chromium version of the reference measurements, then swb's own token,
 /// as other Chromium-based browsers add theirs. Pages that test the string
 /// for "Chrome" take the code path that they take in Chromium.
+#[cfg(not(target_os = "macos"))]
 pub const USER_AGENT: &str = concat!(
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ",
+    "Chrome/148.0.0.0 Safari/537.36 swb/",
+    env!("CARGO_PKG_VERSION")
+);
+
+/// The `User-Agent` header value on macOS: Chrome's string there, which
+/// names the same system on every Mac. Pages choose Command or Ctrl for their
+/// shortcuts by it, and some servers the fonts.
+#[cfg(target_os = "macos")]
+pub const USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ",
     "Chrome/148.0.0.0 Safari/537.36 swb/",
     env!("CARGO_PKG_VERSION")
 );
