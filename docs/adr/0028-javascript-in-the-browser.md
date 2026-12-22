@@ -138,6 +138,13 @@ engine's other work.
   argument. A page without it keeps the setting off in
   `Page::set_javascript`, whatever calls it, so no path creates a
   runtime on a small stack.)
+  (macOS port, 2026-12-22: `getrlimit` does not give the size of the main
+  thread's stack on macOS. The kernel takes the size from the executable
+  if it has one, whatever `ulimit -s` says, and the default is 8,176 KiB,
+  below the limit. `swb/build.rs` links the binary with a main stack of
+  16 MiB, as much as a page thread has, and the check asks the thread for
+  its stack with the crate `stacker` (MIT OR Apache-2.0, safe API). The
+  limit of 8 MiB does not change.)
 - A page thread for the GUI (the window thread sends input and receives
   frames) is later work. Until then a script that runs to the end of its
   time budget (section 7) freezes the window for that time.

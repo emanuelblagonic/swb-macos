@@ -11,18 +11,24 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Window | opens, loads and shows pages |
 | System fonts | work (Core Text, ADR 0006 "Update (2026-12-22)") |
 | JavaScript, headless | works |
-| JavaScript in the window | off: the stack limit of macOS is 8,176 KiB, swb needs 8,192 |
+| JavaScript in the window | works (`--js` or the JS button; off by default, as on Linux) |
 
 ## Build and run
 
 ```sh
 cargo build --release -p swb --target aarch64-apple-darwin
-target/aarch64-apple-darwin/release/swb https://senko.net/
+target/aarch64-apple-darwin/release/swb --js https://senko.net/
 ```
 
 Homebrew is not needed. Do not run `just check` on macOS: the GPU crates use
 Linux APIs. Test the crates that you change one by one, for example
 `cargo test -p swb-text`.
+
+The tests of the crate `swb` do not build on macOS: its dev-dependencies
+`swb-gpu` and `swb-gpu-ipc` use `memfd_create` and other Linux APIs. Its unit
+tests pass in a copy of the repository without these dev-dependencies
+(`cargo test -p swb --bin swb`). `cargo clippy -p swb` without
+`--all-targets` works in the checkout.
 
 ## Decisions
 
@@ -41,6 +47,38 @@ Linux APIs. Test the crates that you change one by one, for example
   `hvgl` table. Hiragino Sans GB and Heiti TC take its place.
 - **`fontconfig_bundled` tests**: not compiled on macOS, because system mode
   does not use fontconfig there.
+- **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
+  (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
+  has no effect on such a binary, so its limit is not a check on macOS.
+- **Stack check**: the crate `stacker` asks the thread for its real stack.
+  The limit of 8 MiB stays. Reading the size from the Mach-O header of the
+  executable needs no crate, but more code, and it tells what was asked for,
+  not what the thread has.
+
+## How JavaScript in the window was checked
+
+The window ran with `--js --remote-port 0`; requests of the automation server
+are handled in the window's event loop, on the main thread. A local page
+counted three clicks and its timer, ran a microtask, and recursed through
+plain calls, `map`, proxies, `toString` and nested parentheses until the
+engine's `RangeError`, without a crash; 5,000 nested JSON arrays and 20,000
+nested groups of a regular expression parsed. The same
+with `ulimit -s 4096`. Wikipedia's scripts ran without a console message.
+The pictures come from `page.screenshot`, not from the screen.
+
+No automatic test guards the link setting, because the tests of `swb` do not
+build here. By hand, this must print `stacksize 16777216`:
+
+```sh
+otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
+```
+
+## Not checked
+
+- Linux: the build, clippy and the tests. The changes were only read for
+  their effect there. Run `just check` on Linux before a merge.
+- The hostile-page set, the Python tools and the security advisories of
+  cargo-deny (its checks of licenses, bans and sources pass).
 
 ## Open problems
 
@@ -75,3 +113,13 @@ Found on the way and not fixed:
   about 0.5 ms for each different character.
 - **Leak in `core-text` 20.1.** Each lookup of a family leaves about 3 KB.
   The family cache of the font context limits it to one lookup per name.
+
+## Next steps
+
+1. The 15 % ascent rule for Times, Helvetica and Courier: small, and it
+   changes the look of most pages.
+2. `font-optical-sizing: auto` and `trak` for the system font.
+3. The keyboard shortcuts of macOS (Cmd instead of Ctrl).
+4. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
+   behind a Linux `cfg`.
+5. Color glyphs (all platforms), sound, WebGL, an application bundle.

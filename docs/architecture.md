@@ -613,7 +613,9 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
 - The headless runner and the headless automation server run the page on a
   thread that swb creates with a 16 MiB stack (`swb/src/stack.rs`). The GUI
   runs the page on the main thread and reads the stack limit of the process
-  at start: below 8 MiB it keeps JavaScript off (ADR 0028 section 2).
+  at start: below 8 MiB it keeps JavaScript off (ADR 0028 section 2). On
+  macOS the executable sets the main thread's stack to 16 MiB
+  (`swb/build.rs`), and swb reads the size from the thread.
 
 ## Page and document state
 

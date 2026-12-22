@@ -266,8 +266,9 @@ impl App {
         let scripts_allowed = crate::stack::main_stack_is_enough();
         if !scripts_allowed {
             log::warn!(
-                "the stack limit of the process is below {} MiB: JavaScript stays off (see `ulimit -s`)",
-                crate::stack::MIN_MAIN_STACK / (1024 * 1024)
+                "the stack limit of the process is below {} MiB: JavaScript stays off{}",
+                crate::stack::MIN_MAIN_STACK / (1024 * 1024),
+                crate::stack::LIMIT_HINT
             );
         }
         let config = PageConfig {
@@ -1033,6 +1034,7 @@ fn set_primary(clipboard: &mut arboard::Clipboard, text: String) -> Result<(), a
 
 /// Other platforms have no primary selection.
 #[cfg(not(target_os = "linux"))]
+#[allow(clippy::unnecessary_wraps)] // The signature of the Linux version.
 fn set_primary(_clipboard: &mut arboard::Clipboard, _text: String) -> Result<(), arboard::Error> {
     Ok(())
 }

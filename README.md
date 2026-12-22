@@ -72,7 +72,8 @@ JavaScript is off by default. The JS button and Ctrl+Shift+J apply to the
 next page that loads; reload to apply the change to the current page.
 `--js` starts with JavaScript on. JavaScript needs a stack limit of at
 least 8 MiB (`ulimit -s`). Below it, the button is gray and JavaScript
-stays off.
+stays off. On macOS the limit does not matter: `swb` sets its own stack
+size.
 
 Headless mode (for tests and scripts):
 

@@ -47,6 +47,9 @@ serde_json.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+stacker.workspace = true
+
 [dev-dependencies]
 # The GPU process tests (`tests/gpu_process*.rs`): the host side, the
 # test-only messages in both crates (ADR 0060 section 11; dev-dependencies,

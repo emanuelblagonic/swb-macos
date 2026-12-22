@@ -241,7 +241,9 @@ works the same. A page whose thread has too small a stack for scripts
 keeps JavaScript off whatever sets it: the GUI's page runs on the main
 thread, so if the stack limit of the process is below 8 MiB (`ulimit
 -s`), `page.setJavaScript true` and the toggle leave it off (the headless
-runner and server run the page on a thread with a 16 MiB stack).
+runner and server run the page on a thread with a 16 MiB stack). On macOS
+the `swb` executable sets the size of the main thread's stack (16 MiB), and
+`ulimit -s` has no effect.
 
 ### dom
 

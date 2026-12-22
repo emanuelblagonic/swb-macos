@@ -151,6 +151,9 @@ env_logger = "0.11"
 # The global allocator of the binaries, except on Windows with MSVC (ADR 0029).
 tikv-jemallocator = "0.6"
 softbuffer = "0.4"
+# macOS only: the size of the main thread's stack (ADR 0028 section 2), which
+# `getrlimit` does not know there. Safe API, MIT OR Apache-2.0.
+stacker = "0.1"
 winit = "0.30"
 
 [workspace.lints.rust]
