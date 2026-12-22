@@ -34,7 +34,7 @@ pub const USER_AGENT: &str = concat!(
 
 /// The `User-Agent` header value on macOS: Chrome's string there, which
 /// names the same system on every Mac. Pages choose Command or Ctrl for their
-/// shortcuts by it, and some servers the fonts.
+/// shortcuts by it.
 #[cfg(target_os = "macos")]
 pub const USER_AGENT: &str = concat!(
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ",

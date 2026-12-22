@@ -69,5 +69,5 @@ partial string can make them detect the wrong browser.
 On macOS the string names `Macintosh; Intel Mac OS X 10_15_7`, as Chrome's
 does on every Mac, also on Apple silicon and on later systems.
 `navigator.platform` was `MacIntel` there already. With the Linux string,
-pages could show the shortcuts of Linux, and apple.com refused its icon font
-(404; 200 with the new string). On the other systems nothing changes.
+pages could show the shortcuts and downloads of Linux. On the other systems
+nothing changes.

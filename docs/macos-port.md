@@ -168,6 +168,9 @@ Found on the way and not fixed:
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
   platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
   SVG text draws no emoji.
+- **No `Referer` header**, on all platforms. apple.com answers 404 for its
+  icon font without it, so two icons in the bar at the top of its page are
+  empty boxes (measured with curl: 200 with the header).
 - **Fallback in serif text** uses the sans-serif order (ADR 0006).
 - **Fallback before Times.** When the page's font exists but lacks a
   character and the list names no other font, Chrome takes the character
