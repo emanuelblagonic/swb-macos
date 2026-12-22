@@ -68,3 +68,4 @@ whole file before you rely on a section.
 | 0059 | [Web Crypto and secure contexts](0059-web-crypto.md) | 2026-12-18 | accepted |
 | 0060 | [WebGL2 architecture](0060-webgl2-architecture.md) | 2026-12-21 | accepted, amended |
 | 0061 | [The GLSL ES 3.00 shader checker](0061-glsl-shader-checker.md) | 2026-12-21 | accepted, amended |
+| 0062 | [The window on macOS](0062-macos-window.md) | 2026-12-22 | accepted |

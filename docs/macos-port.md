@@ -105,6 +105,8 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
 - **Sound**: Core Audio behind the C functions of the PipeWire output, in
   `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
   (2026-12-22)").
+- **Window**: frames go to the window server in shared memory, and large
+  images are drawn on several threads (ADR 0062).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
@@ -152,14 +154,6 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
-- **Video costs much time on Retina screens.** In a window of 1280 x 860 CSS
-  pixels, an MP4 of 720 x 404 CSS pixels at 24 frames a second takes 77 % of
-  a core, and the YouTube watch page shows 12 to 15 frames a second. The time
-  of the media stays right. About 45 % of the main thread's time is the
-  rasterizer, which uses one thread on all platforms and has four times the
-  pixels here. 17 % (YouTube) to 40 % (MP4) is macOS converting the colors of
-  the whole window, because softbuffer hands it over in the device color
-  space.
 - **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
   border widths still snap to whole CSS pixels. The outline of a `circle`
   list symbol is up to half a device pixel off. With an explicit
@@ -200,8 +194,5 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. Smoother video on Retina screens: present the window without the color
-   conversion of the CPU (needs `unsafe` code or another backend, so an ADR),
-   and rasterize on more than one thread.
-2. Later: the application as a handler of links (`swb.app` opens no URL that
+1. Later: the application as a handler of links (`swb.app` opens no URL that
    macOS sends it), a menu with the browser's commands, WebGL.

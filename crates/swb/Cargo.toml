@@ -30,7 +30,6 @@ swb-automation.workspace = true
 clap.workspace = true
 env_logger.workspace = true
 log.workspace = true
-softbuffer.workspace = true
 swb-dom.workspace = true
 swb-engine.workspace = true
 swb-gpu = { workspace = true, optional = true }
@@ -49,6 +48,10 @@ rustix.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 stacker.workspace = true
+swb-macos.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+softbuffer.workspace = true
 
 [dev-dependencies]
 # The GPU process tests (`tests/gpu_process*.rs`): the host side, the

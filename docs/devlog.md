@@ -4,6 +4,14 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS, faster frames
+
+- Frames go to the window server in shared memory (`crates/macos`, ADR 0062),
+  and large images and layers are drawn on several threads. The YouTube watch
+  page went from 12 to 15 frames a second to 59 on a Retina screen.
+- Learned: with a fixed division of the rows, the main thread waited longer for
+  the threads that start late than it drew. A queue of small bands fixed it.
+
 ## 2026-12-22: macOS port, sound output
 
 - The audio output of media builds runs on Core Audio on macOS

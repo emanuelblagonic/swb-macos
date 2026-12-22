@@ -26,6 +26,7 @@ swb-js-regexp = { path = "crates/js-regexp" }
 swb-js-syntax = { path = "crates/js-syntax" }
 swb-js-text = { path = "crates/js-text" }
 swb-layout = { path = "crates/layout" }
+swb-macos = { path = "crates/macos" }
 swb-media = { path = "crates/media" }
 swb-media-ffi = { path = "crates/media-ffi" }
 swb-net = { path = "crates/net" }
@@ -155,6 +156,15 @@ softbuffer = "0.4"
 # `getrlimit` does not know there. Safe API, MIT OR Apache-2.0.
 stacker = "0.1"
 winit = "0.30"
+
+# macOS only (ADR 0062): the bindings of Apple's frameworks that winit,
+# softbuffer and arboard use too, MIT or Zlib/Apache-2.0/MIT.
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColorSpace"] }
+objc2-io-surface = { version = "0.3", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2", "objc2-core-foundation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "CALayer", "CATransaction"] }
+raw-window-handle = "0.6"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

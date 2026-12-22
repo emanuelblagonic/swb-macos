@@ -1,10 +1,11 @@
-//! The windowed browser: a winit window, a softbuffer surface, the toolbar
+//! The windowed browser: a winit window, its screen, the toolbar
 //! and one page.
 
 mod compose;
 mod framelog;
 mod input_batch;
 mod pointer;
+mod screen;
 mod toolbar;
 
 use std::num::NonZeroU32;
@@ -30,6 +31,7 @@ use crate::url_input::parse_address;
 use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
+use screen::Screen;
 use toolbar::{TOOLBAR_HEIGHT, Toolbar};
 
 /// True on macOS, where the shortcuts and the editing keys are others.
@@ -145,8 +147,9 @@ pub(crate) fn run(
 }
 
 struct Gfx {
+    /// Before `window`: it must go first.
+    screen: Screen,
     window: Rc<Window>,
-    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
 }
 
 struct App {
@@ -646,9 +649,6 @@ impl App {
         let (Some(w), Some(h)) = (NonZeroU32::new(phys.width), NonZeroU32::new(phys.height)) else {
             return Ok(());
         };
-        gfx.surface
-            .resize(w, h)
-            .map_err(|e| anyhow::anyhow!("resize failed: {e}"))?;
 
         // The layers stay between frames; a new window size or scale makes
         // new ones (ADR 0040 section 5).
@@ -672,23 +672,7 @@ impl App {
         let Some(gfx) = &mut self.gfx else {
             return Ok(());
         };
-        let mut buffer = gfx
-            .surface
-            .buffer_mut()
-            .map_err(|e| anyhow::anyhow!("buffer failed: {e}"))?;
-        // A buffer that holds the last frame (age 1) gets only the rows that
-        // changed; any other gets every pixel.
-        let changed = composer.take_changed_rows().filter(|_| buffer.age() == 1);
-        composer.write_buffer(&mut buffer, changed.as_deref());
-        let composed = Instant::now();
-        // The compositor's frame callback paces the next frame (ADR 0040
-        // section 3).
-        gfx.window.pre_present_notify();
-        let presented = match changed {
-            Some(rows) => buffer.present_with_damage(&damage_rects(&rows, w)),
-            None => buffer.present(),
-        };
-        presented.map_err(|e| anyhow::anyhow!("present failed: {e}"))?;
+        let composed = gfx.screen.present(&gfx.window, (w, h), composer)?;
         self.frame_log
             .frame(started, rendered, composed, composer.damage.as_ref());
         let page = &self.page;
@@ -1178,18 +1162,10 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
         };
-        let context = match softbuffer::Context::new(Rc::clone(&window)) {
-            Ok(c) => c,
-            Err(e) => {
-                log::error!("cannot create graphics context: {e}");
-                event_loop.exit();
-                return;
-            }
-        };
-        let surface = match softbuffer::Surface::new(&context, Rc::clone(&window)) {
+        let screen = match Screen::new(&window) {
             Ok(s) => s,
             Err(e) => {
-                log::error!("cannot create surface: {e}");
+                log::error!("cannot show frames: {e}");
                 event_loop.exit();
                 return;
             }
@@ -1198,7 +1174,7 @@ impl ApplicationHandler<UserEvent> for App {
         // macOS (`WindowEvent::Ime`).
         #[cfg(target_os = "macos")]
         window.set_ime_allowed(true);
-        self.gfx = Some(Gfx { window, surface });
+        self.gfx = Some(Gfx { screen, window });
         self.shown_title = None;
         self.shown_cursor = ShownCursor::Unset;
         self.drawn = None;
@@ -1373,22 +1349,6 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.sync_page_focus();
     }
-}
-
-/// The window rows `rows` as rectangles of the window's width `width`, for
-/// `present_with_damage`.
-fn damage_rects(rows: &[std::ops::Range<usize>], width: NonZeroU32) -> Vec<softbuffer::Rect> {
-    rows.iter()
-        .filter_map(|r| {
-            let height = NonZeroU32::new(u32::try_from(r.len()).ok()?)?;
-            Some(softbuffer::Rect {
-                x: 0,
-                y: u32::try_from(r.start).ok()?,
-                width,
-                height,
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@
 //! The composer also keeps the window rows that changed since the window
 //! buffer was last written ([`Composer::take_changed_rows`]): the damage of
 //! the page, the toolbar's rows, the bubble's old and new rows. A window
-//! buffer that still holds the last frame (softbuffer's buffer age 1) gets
+//! buffer that still holds the last frame (`gui/screen.rs`) gets
 //! only those rows ([`Composer::write_buffer`] with `rows`, ADR 0044 section 19).
 //!
 //! [`compose_window`] is the simple path (headless `--with-chrome`
@@ -38,6 +38,14 @@ use super::toolbar::{TOOLBAR_HEIGHT, Toolbar, ToolbarState};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
 const BYTES_PER_PIXEL: usize = 4;
+
+/// The top byte of a pixel of the window buffer: alpha on macOS, unused in
+/// softbuffer's format.
+const OPAQUE: u32 = if cfg!(target_os = "macos") {
+    0xFF00_0000
+} else {
+    0
+};
 
 /// Extra pixels around the bubble that are copied from the page before the
 /// bubble is drawn (anti-aliased edges blend with them).
@@ -496,21 +504,29 @@ impl Composer {
         }
     }
 
-    /// Converts the window's pixels into a softbuffer buffer (`0RGB`), one
-    /// pass over the rows. `out` has one `u32` per window pixel. With
+    /// Converts the window's pixels into the buffer of the screen
+    /// (`OPAQUE | 0xRRGGBB`), one pass over the rows. `out` has `stride`
+    /// values for each row, at least one per window pixel. With
     /// `rows`, only those window rows: `out` holds the window's pixels of
     /// the last frame in the other rows.
-    pub(super) fn write_buffer(&self, out: &mut [u32], rows: Option<&[std::ops::Range<usize>]>) {
-        let width = self.width();
+    pub(super) fn write_buffer(
+        &self,
+        out: &mut [u32],
+        stride: usize,
+        rows: Option<&[std::ops::Range<usize>]>,
+    ) {
         self.each_row(|y, x0, bytes| {
             if rows.is_some_and(|rows| !rows.iter().any(|r| r.contains(&y))) {
                 return;
             }
             let (pixels, _) = bytes.as_chunks::<4>();
-            let start = y * width + x0;
+            let start = y * stride + x0;
             if let Some(dst) = out.get_mut(start..start + pixels.len()) {
                 for (dst, src) in dst.iter_mut().zip(pixels) {
-                    *dst = (u32::from(src[0]) << 16) | (u32::from(src[1]) << 8) | u32::from(src[2]);
+                    *dst = OPAQUE
+                        | (u32::from(src[0]) << 16)
+                        | (u32::from(src[1]) << 8)
+                        | u32::from(src[2]);
                 }
             }
         });
@@ -655,13 +671,13 @@ mod tests {
         assert!(frame.data() == reference.data(), "the frames differ");
         // The buffer conversion gives the same pixels.
         let mut buffer = vec![0xDEAD_BEEF_u32; frame.width() as usize * frame.height() as usize];
-        composer.write_buffer(&mut buffer, None);
+        composer.write_buffer(&mut buffer, composer.width(), None);
         let converted: Vec<u32> = reference
             .data()
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|p| (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]))
+            .map(|p| OPAQUE | (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]))
             .collect();
         assert!(buffer == converted, "the buffers differ");
         // A window buffer kept from the last frame and given only the rows
@@ -675,11 +691,11 @@ mod tests {
             let mut kept = kept.borrow_mut();
             match changed {
                 Some(rows) if kept.len() == buffer.len() => {
-                    composer.write_buffer(&mut kept, Some(&rows));
+                    composer.write_buffer(&mut kept, composer.width(), Some(&rows));
                 }
                 _ => {
                     *kept = vec![0xDEAD_BEEF_u32; buffer.len()];
-                    composer.write_buffer(&mut kept, None);
+                    composer.write_buffer(&mut kept, composer.width(), None);
                 }
             }
             assert!(*kept == converted, "the kept buffer differs");
@@ -916,7 +932,7 @@ mod tests {
                 page.mouse_move(20.0, 20.0);
                 composer.compose(page, toolbar);
                 let mut buffer = vec![0; 100 * height as usize];
-                composer.write_buffer(&mut buffer, None);
+                composer.write_buffer(&mut buffer, composer.width(), None);
             }
         });
     }

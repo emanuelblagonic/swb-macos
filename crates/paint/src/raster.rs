@@ -99,6 +99,7 @@ mod gradient;
 mod gradient_layer;
 mod layers;
 mod masks;
+mod parallel;
 mod path;
 mod radial;
 mod region;
@@ -1329,6 +1330,18 @@ impl Rasterizer<'_> {
         } else {
             (snap(device_tile), snap(self.to_device(area)))
         };
+        // A large image is drawn in bands, without a mask where the clip is a
+        // rectangle of whole pixels (a mask of 0 and 255).
+        let in_bands = !tiled && parallel::in_bands(tile.width, tile.height);
+        let area = match self.clips.last() {
+            Some(clip) if in_bands && is_whole(*clip) => {
+                let Some(area) = area.intersection(clip) else {
+                    return;
+                };
+                area
+            }
+            _ => area,
+        };
         let pieces = self.pieces(area);
         if pieces.is_empty() {
             return;
@@ -1400,7 +1413,9 @@ impl Rasterizer<'_> {
                 continue;
             };
             self.draw(piece, |p, t, m| {
-                if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
+                if in_bands && m.is_none() {
+                    parallel::fill_in_bands(p, r, &paint, t);
+                } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
                     let mut over = paint.clone();
                     over.blend_mode = tiny_skia::BlendMode::SourceOver;
                     p.fill_rect(r, &over, t, m);
@@ -1410,6 +1425,13 @@ impl Rasterizer<'_> {
             });
         }
     }
+}
+
+/// True if the edges of `r` lie between pixels.
+fn is_whole(r: Rect) -> bool {
+    [r.x, r.y, r.right(), r.bottom()]
+        .iter()
+        .all(|v| v.fract() == 0.0)
 }
 
 /// A rendered mask layer.

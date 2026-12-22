@@ -329,3 +329,62 @@ fn a_path_past_the_segment_limit_draws() {
     let many = both(&items(cull::MAX_SEGMENTS + 100), &hole);
     assert_eq!((many.drawn, many.culled), (1, 0));
 }
+
+/// A large scaled image (drawn in bands on macOS, `raster/parallel.rs`): a raster of
+/// parts gives the pixels of a full raster, without a clip, under a clip of whole
+/// pixels and under one that cuts pixels.
+#[test]
+fn a_large_image_in_parts_equals_the_full_raster() {
+    let images = OneImage(DecodedImage::from_pixmap(noise(97, 61)), None);
+    let rect = Rect::new(7.0, 5.0, 700.0, 450.0);
+    let image = DisplayItem::Image {
+        image: ImageRef::Url("x".into()),
+        rect,
+        tile: rect,
+        clip: rect,
+        pixelated: false,
+    };
+    let clips = [
+        None,
+        Some(Rect::new(20.0, 30.0, 500.0, 300.0)),
+        Some(Rect::new(20.4, 30.6, 500.5, 300.5)),
+    ];
+    let params = RasterParams {
+        scroll: Point::default(),
+        viewport_scroll: Point::default(),
+        scale: 1.0,
+    };
+    let mut fonts = FontContext::for_tests();
+    for clip in clips {
+        let mut items = vec![image.clone()];
+        if let Some(clip) = clip {
+            items.insert(0, DisplayItem::PushClip(clip));
+            items.push(DisplayItem::PopClip);
+        }
+        let list = DisplayList { items };
+        let mut full = Pixmap::new(720, 460).unwrap();
+        full.fill(tiny_skia::Color::WHITE);
+        rasterize(&list, &mut full, params, &mut fonts, &images);
+        let mut part = Pixmap::new(720, 460).unwrap();
+        let rects = [
+            PixelRect::from_edges(0, 17, 720, 41),
+            PixelRect::from_edges(33, 190, 140, 333),
+        ];
+        rasterize_region(
+            &list,
+            &mut part,
+            params,
+            &rects,
+            Some(WHITE),
+            &mut fonts,
+            &images,
+        );
+        for r in &rects {
+            for y in r.y..r.bottom() {
+                for x in r.x..r.x + r.width {
+                    assert_eq!(part.pixel(x, y), full.pixel(x, y), "({x}, {y}) {clip:?}");
+                }
+            }
+        }
+    }
+}
