@@ -146,6 +146,16 @@ impl Page {
             .or_else(|| doc.dom().element_children(NodeId::DOCUMENT).next())
     }
 
+    /// The target of a press, a release or a wheel at `point`: the locked
+    /// element while the pointer is locked, else the capture target, else
+    /// the element under the point.
+    pub(super) fn pointer_target(&mut self, point: Point) -> Option<NodeId> {
+        if let Some((element, _)) = self.locked_target() {
+            return Some(element);
+        }
+        self.capture_target().or_else(|| self.target_at(point))
+    }
+
     /// The target of the key events: the focused element, else the body
     /// (the root element without one).
     pub(super) fn key_target(&self) -> Option<NodeId> {
@@ -544,6 +554,11 @@ impl Page {
     /// `pointermove` and `mousemove` (measured in Chromium 148, probe
     /// `tools/probes/events-after-layout.json`). The events are trusted.
     pub(super) fn scripted_pointer(&mut self, point: Point, in_frame: bool, moved: bool) {
+        // A locked pointer has no boundary events and no moves of its own
+        // (`Page::pointer_motion` fires them; measured).
+        if self.locked_target().is_some() {
+            return;
+        }
         self.process_pending_capture(point);
         // A captured pointer's events go to the capture target, wherever the pointer is, and
         // it is "over" that element (measured: no `pointerover` or `pointerout` while it
@@ -626,7 +641,7 @@ impl Page {
             self.controls_press_focus(point, true);
             return false;
         }
-        let Some(target) = self.capture_target().or_else(|| self.target_at(point)) else {
+        let Some(target) = self.pointer_target(point) else {
             return true;
         };
         self.buttons_down(button);
@@ -735,7 +750,7 @@ impl Page {
         // before the `click`; measured).
         self.process_pending_capture(point);
         let captured = self.capture_target();
-        let Some(target) = captured.or_else(|| self.target_at(point)) else {
+        let Some(target) = self.pointer_target(point) else {
             self.implicit_release(point);
             return None;
         };
@@ -811,7 +826,7 @@ impl Page {
     /// documents uses it before the scroll, also for passive listeners
     /// (backlog; [`Page::wheel`] has Chromium's order).
     pub(super) fn scripted_wheel(&mut self, point: Point, dx: f32, dy: f32) -> bool {
-        let Some(target) = self.target_at(point) else {
+        let Some(target) = self.pointer_target(point) else {
             return true;
         };
         self.fire_wheel(target, point, dx, dy)
@@ -863,6 +878,7 @@ impl Page {
                 info.key_code
             },
             char_code: if keypress { info.char_code } else { 0 },
+            location: info.location,
             repeat: self.input.key_repeat && kind != "keyup",
             ..UserEvent::default()
         };

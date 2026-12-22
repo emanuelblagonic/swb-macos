@@ -1,0 +1,371 @@
+{
+ "api-surface": [
+  {
+   "dp": "function",
+   "ep": "function",
+   "ple": null,
+   "own": [
+    "onpointerlockchange",
+    "onpointerlockerror",
+    "pointerLockElement",
+    "exitPointerLock"
+   ],
+   "eown": [
+    "requestPointerLock"
+   ],
+   "hdl": [
+    true,
+    true
+   ],
+   "hdl2": [
+    false,
+    false
+   ],
+   "len": 0,
+   "ex": 0,
+   "mv": [
+    true,
+    true
+   ],
+   "pe": [
+    true
+   ],
+   "srp": true
+  }
+ ],
+ "no-activation": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "click-grant": [
+  [
+   "click",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "consumed": [
+  [
+   "click",
+   "ret [object Promise]",
+   "resolved undefined null",
+   "chg null t=doc false false false Event",
+   "later",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "again-after-exit": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "--",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "--",
+   "after-exit-sync null",
+   "chg null t=doc false false false Event",
+   "-- request without gesture after script exit",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "detached": [
+  [
+   "ret [object Promise]",
+   "rej WrongDocumentError:Failed to execute 'requestPointerLock' on 'Element': Target Element removed from DOM",
+   "err t=doc false Event"
+  ]
+ ],
+ "same-element-twice": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "-- again no gesture",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "other-element": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "-- b no gesture",
+   "ret [object Promise]",
+   "resolved undefined b",
+   "chg b t=doc false false false Event",
+   "-- state b"
+  ]
+ ],
+ "exit-timing": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "-- exit",
+   "ret undefined null",
+   "micro null",
+   "chg null t=doc false false false Event",
+   "timeout0 null",
+   "raf null"
+  ]
+ ],
+ "exit-no-lock": [
+  [
+   "exit undefined"
+  ]
+ ],
+ "remove-locked": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "-- remove",
+   "sync null",
+   "chg null t=doc false false false Event",
+   "-- state null"
+  ]
+ ],
+ "remove-in-change": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "removing",
+   "chg null t=doc false false false Event",
+   "-- state null"
+  ]
+ ],
+ "request-in-change": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "re-request",
+   "ret [object Promise]",
+   "resolved undefined b",
+   "chg b t=doc false false false Event",
+   "re-request",
+   "ret [object Promise]",
+   "resolved undefined b",
+   "chg b t=doc false false false Event",
+   "re-request",
+   "ret [object Promise]",
+   "resolved undefined b",
+   "chg b t=doc false false false Event",
+   "-- state b"
+  ]
+ ],
+ "unadjusted": [
+  [
+   "ret [object Promise]",
+   "rej NotSupportedError:The options asked for in this request are not supported on this platform.",
+   "err t=doc false Event"
+  ]
+ ],
+ "unadjusted-false": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "bad-options": [
+  [
+   "ret [object Promise]",
+   "ret [object Promise]",
+   "ret [object Promise]",
+   "rej TypeError:Failed to execute 'requestPointerLock' on 'Element': The provided value is not of type 'PointerLockOptions'.",
+   "rej InUseAttributeError:Failed to execute 'requestPointerLock' on 'Element': Pointer lock pending.",
+   "resolved undefined a",
+   "err t=doc false Event",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "escape": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "keydown Escape Escape a",
+   "keyup Escape Escape a",
+   "-- state a"
+  ]
+ ],
+ "key-while-locked": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "keydown x KeyX BODY",
+   "keyup x KeyX BODY"
+  ]
+ ],
+ "mouse-events": [
+  [
+   "pointerover t=a ct=a 50,50 0,0 0",
+   "pointerover t=a ct=BODY 50,50 0,0 0",
+   "pointerenter t=BODY ct=BODY 50,50 0,0 0",
+   "pointerenter t=a ct=a 50,50 0,0 0",
+   "mouseover t=a ct=a 50,50 0,0 0",
+   "mouseover t=a ct=BODY 50,50 0,0 0",
+   "mouseenter t=BODY ct=BODY 50,50 0,0 0",
+   "mouseenter t=a ct=a 50,50 0,0 0",
+   "-- lock (needs gesture)",
+   "pointermove t=a 100,50 50,0 mouse true",
+   "mousemove t=a 100,50 100,50 100,50 50,0 0 true",
+   "pointerdown t=a ct=a 100,50 0,0 1",
+   "pointerdown t=a ct=BODY 100,50 0,0 1",
+   "mousedown t=a ct=a 100,50 0,0 1",
+   "mousedown t=a ct=BODY 100,50 0,0 1",
+   "pointerup t=a ct=a 100,50 0,0 0",
+   "pointerup t=a ct=BODY 100,50 0,0 0",
+   "mouseup t=a ct=a 100,50 0,0 0",
+   "mouseup t=a ct=BODY 100,50 0,0 0",
+   "ret [object Promise]",
+   "click t=a ct=a 100,50 0,0 0",
+   "click t=a ct=BODY 100,50 0,0 0",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "-- move by 10,20 (over b)",
+   "pointermove t=a 100,50 10,20 mouse true",
+   "mousemove t=a 100,50 100,50 100,50 10,20 0 true",
+   "-- move by 30,150",
+   "pointermove t=a 100,50 30,150 mouse true",
+   "mousemove t=a 100,50 100,50 100,50 30,150 0 true",
+   "-- click",
+   "pointerdown t=a ct=a 100,50 0,0 1",
+   "pointerdown t=a ct=BODY 100,50 0,0 1",
+   "mousedown t=a ct=a 100,50 0,0 1",
+   "mousedown t=a ct=BODY 100,50 0,0 1",
+   "pointerup t=a ct=a 100,50 0,0 0",
+   "pointerup t=a ct=BODY 100,50 0,0 0",
+   "mouseup t=a ct=a 100,50 0,0 0",
+   "mouseup t=a ct=BODY 100,50 0,0 0",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "click t=a ct=a 100,50 0,0 0",
+   "click t=a ct=BODY 100,50 0,0 0",
+   "chg a t=doc false false false Event",
+   "-- wheel",
+   "wheel t=a ct=a 100,50 0,0 0",
+   "wheel t=a ct=BODY 100,50 0,0 0",
+   "-- hover state a=true b=false"
+  ]
+ ],
+ "hover-style": [
+  [
+   "before true false",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "locked true false",
+   "moved true false"
+  ]
+ ],
+ "shadow": [
+  [
+   "ret [object Promise]",
+   "resolved undefined host",
+   "chg host t=doc false false false Event",
+   "-- sr in doc host"
+  ]
+ ],
+ "iframe-same": [
+  {
+   "r": "ok d",
+   "parent": "null",
+   "child": "d",
+   "L": []
+  }
+ ],
+ "iframe-sandbox": [
+  [
+   "msg SecurityError:Failed to execute 'requestPointerLock' on 'Element': Blocked pointer lock on an element because the element's frame is sandboxed and the 'allow-pointer-lock' permission is not set.",
+   "msg errevent"
+  ]
+ ],
+ "iframe-allow-pl": [
+  [
+   "msg ok d"
+  ]
+ ],
+ "move-event-order": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "rawupdate",
+   "pointermove",
+   "mousemove"
+  ]
+ ],
+ "no-gesture-key": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "--",
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event"
+  ]
+ ],
+ "click-on-button-resume": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "chg a",
+   "chg null t=doc false false false Event",
+   "chg null",
+   "-- key gesture",
+   "state null"
+  ]
+ ],
+ "handlers": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "onchg",
+   "chg null t=doc false false false Event",
+   "onchg",
+   "ret [object Promise]",
+   "rej WrongDocumentError:Failed to execute 'requestPointerLock' on 'Element': Target Element removed from DOM",
+   "err t=doc false Event",
+   "onerr"
+  ]
+ ],
+ "request-then-exit-same-task": [
+  [
+   "ret [object Promise]",
+   "state null",
+   "resolved undefined null",
+   "chg null t=doc false false false Event",
+   "state null"
+  ]
+ ],
+ "lock-keeps-focus": [
+  [
+   "ret [object Promise]",
+   "resolved undefined a",
+   "chg a t=doc false false false Event",
+   "BODY"
+  ]
+ ]
+}

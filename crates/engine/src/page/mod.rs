@@ -53,6 +53,7 @@ mod late;
 mod loading;
 mod media;
 mod pipeline;
+mod pointer_lock;
 mod popovers;
 mod rendering_update;
 mod script;
@@ -80,6 +81,7 @@ pub use pipeline::{
     MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, ScreenshotError, ViewportError,
     check_scale, check_viewport_size, device_size,
 };
+pub use pointer_lock::PointerLockHost;
 pub use script::Pump;
 
 /// The loading state of a page.

@@ -1,0 +1,34 @@
+// Source: Pointer Lock 2.0, W3C Working Draft 25 February 2026,
+// https://www.w3.org/TR/pointerlock-2/ (`PointerLockOptions`,
+// `requestPointerLock()`, `exitPointerLock()`, `pointerLockElement`), with
+// the members that Chromium 148 has (measured with
+// `tools/probes/pointer-lock.json`; ADR 0062).
+//
+// This file includes material copied from this document. Copyright © 2026
+// World Wide Web Consortium.
+// https://www.w3.org/copyright/software-license-2023/ (W3C Software and
+// Document License; the full notice is in THIRD_PARTY_NOTICES.md).
+//
+// `Document.onpointerlockchange` and `onpointerlockerror` are in html.idl
+// with Chromium's other document event handlers (Chromium has no handlers
+// on `Element`). `movementX` and `movementY` are in pointer-events.idl.
+// Chromium has no global `PointerLockOptions`: a dictionary is no
+// interface object. `pointerLockElement` is a member of `Document` and
+// `ShadowRoot` (the `DocumentOrShadowRoot` mixin of the DOM standard).
+
+dictionary PointerLockOptions {
+  boolean unadjustedMovement = false;
+};
+
+partial interface Element {
+  Promise<undefined> requestPointerLock(optional PointerLockOptions options = {});
+};
+
+partial interface Document {
+  undefined exitPointerLock();
+  readonly attribute Element? pointerLockElement;
+};
+
+partial interface ShadowRoot {
+  readonly attribute Element? pointerLockElement;
+};

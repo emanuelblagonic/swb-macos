@@ -11,7 +11,8 @@
 //! `mouseup` take a button name at the pointer position; `type` takes
 //! text; `key` a key name with modifiers (`Shift+Tab`); `keydown` and
 //! `keyup` the press and the release alone of a key (a held key); `wheel` takes
-//! `[dx, dy]` at the pointer position; `wait` takes milliseconds of page
+//! `[dx, dy]` at the pointer position; `lockmove` takes `[dx, dy]`, the relative
+//! motion of a locked pointer; `wait` takes milliseconds of page
 //! time; `focus` takes a selector (the forms of the pointer steps); `eval`
 //! takes an expression; `record` takes an expression and prints its answer
 //! line to standard output, as `--eval` does; `screenshot` takes a file
@@ -258,6 +259,30 @@ fn target(page: &mut Page, argument: &Value, frame: Option<&str>) -> Result<Valu
     Ok(params)
 }
 
+/// A point step with `modifiers`: as Playwright's runner does, the modifier
+/// keys go down (with their events) before the pointer moves and up after the
+/// click, so that the page sees `keydown` of Shift, then the moves and the
+/// click with `shiftKey`, then `keyup`.
+fn modified_point_step(
+    page: &mut Page,
+    kind: &str,
+    params: Value,
+    modifiers: &Value,
+) -> Result<(), String> {
+    let names: Vec<&str> = modifiers
+        .as_array()
+        .map(|list| list.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    for name in &names {
+        call(page, "input.keyDown", json!({ "key": name }))?;
+    }
+    let result = point_step(page, kind, params);
+    for name in names.iter().rev() {
+        call(page, "input.keyUp", json!({ "key": name }))?;
+    }
+    result
+}
+
 /// A step with a point (`params` names it): the pointer moves there, and
 /// the kind of step then clicks or not.
 fn point_step(page: &mut Page, kind: &str, mut params: Value) -> Result<(), String> {
@@ -300,15 +325,15 @@ fn run_step(page: &mut Page, step: &Value, patience: Duration) -> Result<(), Str
     }
     match kind.as_str() {
         "click" | "dblclick" | "rightclick" | "middleclick" | "hover" => {
-            let mut params = target(page, argument, frame)?;
-            params["modifiers"] = modifiers;
-            point_step(page, kind, params)?;
+            let params = target(page, argument, frame)?;
+            modified_point_step(page, kind, params, &modifiers)?;
         }
         "mousedown" | "mouseup" => mouse_button_step(page, kind, argument)?,
         "type" => type_text(page, argument, patience)?,
         "key" => key_step(page, argument)?,
         "keydown" | "keyup" => key_hold_step(page, kind, argument)?,
         "wheel" => wheel_step(page, argument)?,
+        "lockmove" => lockmove_step(page, argument)?,
         "wait" => wait_step(page, argument, patience)?,
         "focus" => {
             let selector = argument.as_str().ok_or("focus needs a selector")?;
@@ -396,6 +421,15 @@ fn wheel_step(page: &mut Page, argument: &Value) -> Result<(), String> {
     let at = page.pointer_position().unwrap_or_default();
     let params = json!({ "x": at.x, "y": at.y, "dx": delta.first(), "dy": delta.get(1) });
     call(page, "input.wheel", params)?;
+    Ok(())
+}
+
+/// The `lockmove` step: the relative motion `[dx, dy]` of the mouse while
+/// the pointer is locked (`input.pointerMotion`).
+fn lockmove_step(page: &mut Page, argument: &Value) -> Result<(), String> {
+    let delta = argument.as_array().ok_or("lockmove needs [dx, dy]")?;
+    let params = json!({ "dx": delta.first(), "dy": delta.get(1) });
+    call(page, "input.pointerMotion", params)?;
     Ok(())
 }
 

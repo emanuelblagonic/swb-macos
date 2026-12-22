@@ -797,7 +797,12 @@ Steps:
 7. Pointer lock in the GUI and in the engine; key events for a modifier
    key alone (Shift is the page's sprint key; the backlog item of M8
    feature 6d2 says that Shift, Control, Alt and Meta alone fire no key
-   events).
+   events). Two parts:
+   - 7a: the engine, the bindings, the automation API, the Chromium
+     probes and the hostile cases; the GUI's key mapping of the modifier
+     keys (ADR 0062).
+   - 7b: the GUI's pointer lock: the cursor grab, the hidden cursor, the
+     relative motion of the window, Escape and the loss of focus.
 8. The page: comparison with Chromium, budgets, GUI; the other targets.
 9. Exit test, hostile cases, the owner's try; then the maintenance.
 
@@ -1283,6 +1288,31 @@ SwiftShader and llvmpipe for them.
   path for `source-over`. Each is tested against the general path or the
   library function; the probe answers of earlier milestones pass.
 - ADR 0051 amendment (sections 9 and 10).
+
+### M23 step 7a: results (2026-12-22)
+
+- Pointer lock for the top-level document: `requestPointerLock()` with
+  its promise, `exitPointerLock()`, `pointerLockElement` on `Document`
+  and `ShadowRoot`, `pointerlockchange` and `pointerlockerror`. While a
+  lock holds, the mouse events go to the locked element at the point of
+  the lock with the host's `movementX` and `movementY`, with no boundary
+  events and no hover change. The engine asks the host
+  (`PointerLockHost`: `Grant` headless, `Ask` for the GUI of 7b,
+  `Refuse` in the GUI until 7b).
+- Shift, Control, Alt and Meta alone fire `keydown` and `keyup` with their
+  side, and no `keypress` and no default action; Shift alone sets the
+  keyboard modality of `:focus-visible`. The GUI maps them.
+- Headless Chromium grants a lock without an activation and keeps it on
+  Escape; swb headless does the same. In the GUI Escape will end the lock
+  and not reach the page (ADR 0062 section 5).
+- Automation: the method `input.pointerMotion` and the probe step
+  `lockmove`. The `modifiers` of `key` steps and point steps now press
+  the modifier keys with events, as Playwright does.
+- Chromium 148: `pointer-lock.json` 25 of 31 cases equal, 5 departures
+  with reasons (frames, `pointerrawupdate`, the time of the exit event),
+  1 not compared (Chromium's own answer changes between runs);
+  `modifier-keys.json` 37 of 37. 4 hostile cases `pointer-lock-*`.
+- ADR 0062.
 
 ## Backlog
 
@@ -3232,9 +3262,23 @@ findings to the area where they belong.
   captured fires `pointerout` and `pointerleave` at the capture target;
   Chromium probably keeps the capture and fires none (not measured). (M15
   step 6a)
-- `:focus-visible` modifiers: in Chromium a Shift key alone sets the
-  keyboard modality, Control and Alt alone do not; swb sets it for every
-  key. No input path sends a modifier key alone today. (M9)
+- Pointer lock (ADR 0062 section 7): a lock in a frame (the frame's own
+  `pointerLockElement`, the `allow-pointer-lock` sandbox rule, the events
+  in the frame; the probe cases `iframe-*` hold Chromium's answers); no
+  `pointerrawupdate` (Chromium fires it before `pointermove`, also for a
+  locked mouse); the event of an exit fires after a `setTimeout(0)` of
+  the same task (Chromium: before); `unadjustedMovement` is always
+  `NotSupportedError`. (M23 step 7a)
+- Automation: a `hover` or `mouseDown` step with `modifiers` does not press
+  the modifier keys (`key`, `click` and the other point steps do);
+  Playwright sets `repeat` on the second `keydown` of any held key, swb
+  only for the modifier keys. (M23 step 7a)
+- Automation, virtual time: the test `a_host_that_asks_needs_the_focus_and_an_activation`
+  (`crates/automation/tests/pointer_lock.rs`) needs a 9 s timer after an
+  `eval` step before the step's transient activation counts as expired;
+  with shorter timers the request still had an activation. The expiry is
+  5 s. The cause is not found (the time of the activation against the
+  virtual clock of the timers). (M23 step 7a review fixes)
 - Engine: when the focused element is removed, focus becomes none, but
   `focus_start` and `last_press` can still name the removed node (a start
   for Tab and keyboard scrolling). A selection whose end is removed goes
@@ -5245,8 +5289,7 @@ findings to the area where they belong.
   dispatched before the scroll (`wheel_in_frames`); the top-level page
   scrolls first when all `wheel` listeners on the path are passive (ADR
   0028). (M13 feature 6)
-- Engine: the engine's `Key` has no modifier keys, so Shift, Control, Alt
-  and Meta alone fire no key events. The keys of a `select` fire no `input`
+- Engine: the keys of a `select` fire no `input`
   and `change`; there are no `toggle`, `textInput` and composition events. A
   drag fires no `click` (Chromium fires it at the common ancestor). The
   `offsetX` and `offsetY` of the user's events are relative to the border

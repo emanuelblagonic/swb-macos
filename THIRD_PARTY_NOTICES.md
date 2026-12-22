@@ -263,7 +263,10 @@ Resolution Time below.
 (W3C Working Draft 16 September 2025,
 https://www.w3.org/TR/cssom-view-1/: the partial `MouseEvent`) and
 Pointer Lock 2.0 (W3C Working Draft 25 February 2026,
-https://www.w3.org/TR/pointerlock-2/: `movementX`, `movementY`). swb
+https://www.w3.org/TR/pointerlock-2/: `movementX`, `movementY`).
+`crates/web/idl/pointerlock.idl` has the IDL of the same document that
+M23 step 7a added (copied on 2026-12-22: `PointerLockOptions`,
+`requestPointerLock()`, `exitPointerLock()`, `pointerLockElement`). swb
 merged the `MouseEvent` blocks into one interface in Chromium's member
 order and cut and changed members (the header of the file lists the
 changes). The license text is in the section of W3C High Resolution

@@ -124,6 +124,10 @@ impl g::shadow_root::ShadowRootImpl for WebState {
         crate::fullscreen::fullscreen_element(cx, this)
     }
 
+    fn pointer_lock_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
+        crate::pointer_lock::pointer_lock_element(cx, this)
+    }
+
     fn slot_assignment(cx: &mut Cx<'_>, this: NodeId) -> b::Result<IdlAssignment> {
         Ok(match data(cx, this)?.slot_assignment {
             SlotAssignment::Named => IdlAssignment::Named,

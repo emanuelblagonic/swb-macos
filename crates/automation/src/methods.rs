@@ -147,6 +147,7 @@ pub(crate) fn execute(page: &mut Page, method: &str, params: Value) -> Outcome {
         "dom.scrollInfo" => with_node(page, params, scroll_info),
         "input.click" => click(page, params),
         "input.wheel" => wheel(page, params),
+        "input.pointerMotion" => pointer_motion(page, params),
         "input.mouseMove" => mouse_move(page, params),
         "input.mouseDown" => mouse_down(page, params),
         "input.mouseUp" => mouse_up(page, params),
@@ -860,15 +861,84 @@ fn modifiers(names: &[String]) -> Result<Modifiers, RpcError> {
     Ok(m)
 }
 
+/// The modifiers of an input: those of its parameters and the modifier keys
+/// that earlier `input.keyDown` calls left held (Playwright's keyboard keeps
+/// them held too).
+fn with_held(page: &Page, modifiers: Modifiers) -> Modifiers {
+    let held = page.held_modifiers();
+    Modifiers {
+        shift: modifiers.shift || held.shift,
+        ctrl: modifiers.ctrl || held.ctrl,
+        alt: modifiers.alt || held.alt,
+        meta: modifiers.meta || held.meta,
+    }
+}
+
+/// The modifiers of the event of `key`: if `key` is Shift, Control, Alt or
+/// Meta, its own flag is set on its press and clear on its release (Chromium:
+/// `shiftKey` is true on the `keydown` of Shift and false on its `keyup`).
+fn with_key_flag(key: &Key, modifiers: Modifiers, down: bool) -> Modifiers {
+    let mut m = modifiers;
+    match key {
+        Key::Shift(_) => m.shift = down,
+        Key::Control(_) => m.ctrl = down,
+        Key::Alt(_) => m.alt = down,
+        Key::Meta(_) => m.meta = down,
+        _ => {}
+    }
+    m
+}
+
+#[derive(Deserialize)]
+struct MotionParams {
+    dx: f32,
+    dy: f32,
+}
+
+/// `input.pointerMotion`: the relative motion of the mouse while the pointer
+/// is locked (`Page::pointer_motion`).
+fn pointer_motion(page: &mut Page, params: Value) -> MethodResult {
+    let p: MotionParams = parse(params)?;
+    let moved = page.pointer_motion(finite(p.dx)?, finite(p.dy)?);
+    Ok(json!({ "changed": moved, "locked": page.pointer_lock_active() }))
+}
+
+/// Presses the named modifier keys (the left ones), in order, with their
+/// events and the flags that Chromium gives them: each key's own flag is set
+/// with those of the keys before it. Returns the keys.
+fn press_modifiers(page: &mut Page, names: &[String]) -> Vec<Key> {
+    let mut pressed = Vec::new();
+    for name in names {
+        let Some(key) = Key::from_dom(name).filter(Key::is_modifier) else {
+            continue;
+        };
+        let flags = with_key_flag(&key, with_held(page, Modifiers::NONE), true);
+        page.key_down_repeating(&key, flags, page.modifier_key_held(&key));
+        pressed.push(key);
+    }
+    pressed
+}
+
+/// Releases the keys that [`press_modifiers`] pressed, in reverse order.
+fn release_modifiers(page: &mut Page, pressed: &[Key]) {
+    for key in pressed.iter().rev() {
+        let flags = with_key_flag(key, with_held(page, Modifiers::NONE), false);
+        page.key_up(key, flags);
+    }
+}
+
 fn click(page: &mut Page, params: Value) -> MethodResult {
     let p: MouseParams = parse(params)?;
     let point = p.point(page)?;
-    let modifiers = modifiers(&p.modifiers)?;
+    let explicit = modifiers(&p.modifiers)?;
+    let pressed = press_modifiers(page, &p.modifiers);
+    let modifiers = with_held(page, explicit);
     let button = MouseButton::from(p.button);
     for count in 1..=p.click_count.clamp(1, 3) {
         page.mouse_down(point.x, point.y, button, modifiers, count);
         page.mouse_up(point.x, point.y, button);
     }
+    release_modifiers(page, &pressed);
     Ok(json!({}))
 }
 
@@ -882,7 +952,7 @@ fn mouse_move(page: &mut Page, params: Value) -> MethodResult {
 fn mouse_down(page: &mut Page, params: Value) -> MethodResult {
     let p: MouseParams = parse(params)?;
     let point = p.point(page)?;
-    let modifiers = modifiers(&p.modifiers)?;
+    let modifiers = with_held(page, modifiers(&p.modifiers)?);
     page.mouse_down(
         point.x,
         point.y,
@@ -942,8 +1012,9 @@ fn type_text(page: &mut Page, params: Value) -> MethodResult {
         } else {
             Key::Tab
         };
-        page.key_down(&key, Modifiers::NONE);
-        page.key_up(&key, Modifiers::NONE);
+        let held = page.held_modifiers();
+        page.key_down(&key, held);
+        page.key_up(&key, held);
         if page.load_state() == LoadState::LoadingDocument
             || (!scripted && !page.has_editable_focus())
         {
@@ -967,8 +1038,9 @@ fn type_chunk(page: &mut Page, chunk: &str) {
     for c in chunk.chars() {
         let key = Key::Character(c.to_string());
         if key.is_on_us_layout() {
-            page.key_down(&key, Modifiers::NONE);
-            page.key_up(&key, Modifiers::NONE);
+            let held = page.held_modifiers();
+            page.key_down(&key, held);
+            page.key_up(&key, held);
         } else {
             // Without an editable element there is nothing to insert into.
             page.insert_text(&c.to_string());
@@ -980,9 +1052,14 @@ fn key(page: &mut Page, params: Value) -> MethodResult {
     let p: KeyParams = parse(params)?;
     let key = Key::from_dom(&p.key)
         .ok_or_else(|| RpcError::invalid_params(format!("unknown key {}", p.key)))?;
-    let modifiers = modifiers(&p.modifiers)?;
-    let handled = page.key_down(&key, modifiers);
-    page.key_up(&key, modifiers);
+    let explicit = modifiers(&p.modifiers)?;
+    // Playwright presses the modifiers of `Control+Shift+a` first and
+    // releases them after the key, each with its events.
+    let pressed = press_modifiers(page, &p.modifiers);
+    let modifiers = with_held(page, explicit);
+    let handled = page.key_down(&key, with_key_flag(&key, modifiers, true));
+    page.key_up(&key, with_key_flag(&key, modifiers, false));
+    release_modifiers(page, &pressed);
     Ok(json!({ "handled": handled }))
 }
 
@@ -994,10 +1071,18 @@ fn key_hold(page: &mut Page, params: Value, down: bool) -> MethodResult {
     let p: KeyParams = parse(params)?;
     let key = Key::from_dom(&p.key)
         .ok_or_else(|| RpcError::invalid_params(format!("unknown key {}", p.key)))?;
-    let modifiers = modifiers(&p.modifiers)?;
+    let modifiers = with_held(page, modifiers(&p.modifiers)?);
     if down {
-        Ok(json!({ "handled": page.key_down(&key, modifiers) }))
+        // A modifier key that is held already repeats, as Playwright's does
+        // (measured: `repeat` is true on the second `keydown` of Shift, and
+        // false on the `keydown` of the other Shift key).
+        let repeat = page.modifier_key_held(&key);
+        let modifiers = with_key_flag(&key, modifiers, true);
+        Ok(json!({ "handled": page.key_down_repeating(&key, modifiers, repeat) }))
     } else {
+        // Releasing a key releases its modifier, as Playwright does, also
+        // when the other key of the pair is still down.
+        let modifiers = with_key_flag(&key, modifiers, false);
         page.key_up(&key, modifiers);
         Ok(json!({}))
     }

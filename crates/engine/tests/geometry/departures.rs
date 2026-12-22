@@ -175,8 +175,8 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         r"domrect",
         15,
-        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,elementFromPoint,elementsFromPoint"]"#,
-        r"swb has no `scrollIntoViewIfNeeded`, `onscrollsnapchange`, `onscrollsnapchanging`, `caretPositionFromPoint`, `caretRangeFromPoint`, `exitPointerLock`; `innerText` comes before the `offset*` members (the order of the IDL files)",
+        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,elementFromPoint,elementsFromPoint,exitPointerLock"]"#,
+        r"swb has no `scrollIntoViewIfNeeded`, `onscrollsnapchange`, `onscrollsnapchanging`, `caretPositionFromPoint`, `caretRangeFromPoint`; `exitPointerLock` comes after `elementsFromPoint` (the order of the IDL files); `innerText` comes before the `offset*` members (the order of the IDL files)",
     ),
     (
         r"scroll-margin",

@@ -1548,7 +1548,8 @@ tests are
   `keypress` (printable keys and Enter, not with Ctrl or Meta, not for Enter on
   a link), then the default action; `keyup` goes to the focused element or the
   body. The `Key` of the engine has no modifier keys, so Shift, Control, Alt
-  and Meta alone fire no key events (departure; backlog).
+  and Meta alone fire no key events (departure; backlog). Since M23 step 7a
+  they do: ADR 0062 section 6.
 - **Canceled defaults (measured).** A canceled `pointerdown` also suppresses
   `mousedown` and `mouseup` and the default of the press (no focus change, no
   selection); `click` still fires. A canceled `mousedown` keeps the focus

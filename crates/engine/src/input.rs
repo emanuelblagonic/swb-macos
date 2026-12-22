@@ -44,6 +44,34 @@ pub enum MouseButton {
     Forward,
 }
 
+/// Which of the two keys of a modifier is meant (`KeyboardEvent.location` 1
+/// or 2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// The left key (`location` 1).
+    Left,
+    /// The right key (`location` 2).
+    Right,
+}
+
+impl Side {
+    /// `KeyboardEvent.location`.
+    fn location(self) -> u32 {
+        match self {
+            Side::Left => 1,
+            Side::Right => 2,
+        }
+    }
+
+    /// The suffix of `code`.
+    fn suffix(self) -> &'static str {
+        match self {
+            Side::Left => "Left",
+            Side::Right => "Right",
+        }
+    }
+}
+
 /// A key. The names are the DOM `KeyboardEvent.key` values
 /// (<https://www.w3.org/TR/uievents-key/>).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +118,15 @@ pub enum Key {
     PrintScreen,
     /// A function key `F1` to `F12` (the number).
     Function(u8),
+    /// A Shift key pressed or released alone (`key` `Shift`, `code`
+    /// `ShiftLeft` or `ShiftRight`).
+    Shift(Side),
+    /// A Control key (`key` `Control`).
+    Control(Side),
+    /// An Alt key (`key` `Alt`).
+    Alt(Side),
+    /// A Meta key (`key` `Meta`).
+    Meta(Side),
 }
 
 /// The function keys `F1` to `F12`.
@@ -125,6 +162,9 @@ impl Key {
         if value == "Space" {
             return Some(Key::Character(" ".to_owned()));
         }
+        if let Some(key) = Key::modifier_from_dom(value) {
+            return Some(key);
+        }
         if let Some((key, _)) = NAMED_KEYS.iter().find(|(_, name)| *name == value) {
             return Some(key.clone());
         }
@@ -141,6 +181,42 @@ impl Key {
             (Some(_), None) => Some(Key::Character(value.to_owned())),
             _ => None,
         }
+    }
+
+    /// A modifier key from its `key` (`Shift`: the left key) or its `code`
+    /// (`ShiftRight`).
+    fn modifier_from_dom(value: &str) -> Option<Key> {
+        let (name, side) = match value.strip_suffix("Left") {
+            Some(name) => (name, Side::Left),
+            None => match value.strip_suffix("Right") {
+                Some(name) => (name, Side::Right),
+                None => (value, Side::Left),
+            },
+        };
+        match name {
+            "Shift" => Some(Key::Shift(side)),
+            "Control" => Some(Key::Control(side)),
+            "Alt" => Some(Key::Alt(side)),
+            "Meta" => Some(Key::Meta(side)),
+            _ => None,
+        }
+    }
+
+    /// True for Shift, Control, Alt and Meta: keys with events and no
+    /// default action.
+    pub fn is_modifier(&self) -> bool {
+        matches!(
+            self,
+            Key::Shift(_) | Key::Control(_) | Key::Alt(_) | Key::Meta(_)
+        )
+    }
+
+    /// True for the keys that make the keyboard the modality of
+    /// `:focus-visible`: every key but Control, Alt and Meta alone
+    /// (measured in Chromium 148 with `tools/probes/modifier-keys.json`:
+    /// Shift alone does).
+    pub(crate) fn sets_keyboard_modality(&self) -> bool {
+        !matches!(self, Key::Control(_) | Key::Alt(_) | Key::Meta(_))
     }
 
     /// True if the key is a character that a US keyboard has (a key press
@@ -181,6 +257,8 @@ pub(crate) struct KeyInfo {
     /// True if the character is on the US layout. Playwright types other
     /// characters as text without key events.
     pub(crate) on_layout: bool,
+    /// `location`: 0, or 1 and 2 for the left and right modifier keys.
+    pub(crate) location: u32,
 }
 
 /// Keys of the US layout that are not letters or digits: the characters
@@ -234,6 +312,16 @@ impl Key {
             char_code: if keypress { key_code } else { 0 },
             keypress,
             on_layout: true,
+            location: 0,
+        };
+        let modifier = |key: &str, key_code: i32, side: Side| KeyInfo {
+            key: key.to_owned(),
+            code: format!("{key}{}", side.suffix()),
+            key_code,
+            char_code: 0,
+            keypress: false,
+            on_layout: true,
+            location: side.location(),
         };
         match self {
             Key::Tab => named("Tab", 9, false),
@@ -257,6 +345,13 @@ impl Key {
             Key::PrintScreen => named("PrintScreen", 44, false),
             // F1 is 112 (measured with `tools/probes/function-keys.json`).
             Key::Function(n) => named(&format!("F{n}"), 111 + i32::from(*n), false),
+            // Measured with `tools/probes/modifier-keys.json` (Chromium 148):
+            // `keyCode` 16, 17 and 18; Meta is 91 on the left and 92 on the
+            // right; no `keypress`.
+            Key::Shift(side) => modifier("Shift", 16, *side),
+            Key::Control(side) => modifier("Control", 17, *side),
+            Key::Alt(side) => modifier("Alt", 18, *side),
+            Key::Meta(side) => modifier("Meta", if *side == Side::Left { 91 } else { 92 }, *side),
             Key::Character(text) => {
                 let c = text.chars().next().unwrap_or(' ');
                 let layout = us_layout(c);
@@ -268,6 +363,7 @@ impl Key {
                     char_code: c as i32,
                     keypress: !c.is_control(),
                     on_layout: layout.is_some(),
+                    location: 0,
                 }
             }
         }
@@ -333,6 +429,33 @@ mod tests {
         }
         // One character is the key of that character: `F` is the letter.
         assert_eq!(Key::from_dom("F"), Some(Key::Character("F".to_owned())));
+    }
+
+    #[test]
+    fn modifier_keys_match_chromium() {
+        // Measured with `tools/probes/modifier-keys.json` (Chromium 148).
+        for (name, key, code, key_code, location) in [
+            ("Shift", "Shift", "ShiftLeft", 16, 1),
+            ("ShiftRight", "Shift", "ShiftRight", 16, 2),
+            ("Control", "Control", "ControlLeft", 17, 1),
+            ("ControlRight", "Control", "ControlRight", 17, 2),
+            ("Alt", "Alt", "AltLeft", 18, 1),
+            ("AltRight", "Alt", "AltRight", 18, 2),
+            ("Meta", "Meta", "MetaLeft", 91, 1),
+            ("MetaRight", "Meta", "MetaRight", 92, 2),
+        ] {
+            let parsed = Key::from_dom(name).unwrap();
+            assert!(parsed.is_modifier(), "{name}");
+            let info = parsed.info();
+            assert_eq!((info.key.as_str(), info.code.as_str()), (key, code));
+            assert_eq!((info.key_code, info.location), (key_code, location));
+            assert!(!info.keypress && info.char_code == 0);
+        }
+        assert_eq!(Key::from_dom("ShiftLeft"), Some(Key::Shift(Side::Left)));
+        assert_eq!(Key::from_dom("Shiftx"), None);
+        assert!(Key::Shift(Side::Left).sets_keyboard_modality());
+        assert!(!Key::Alt(Side::Left).sets_keyboard_modality());
+        assert!(!Key::Enter.is_modifier());
     }
 
     #[test]

@@ -21,7 +21,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, KeyLocation, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Window, WindowId};
 
 use crate::url_input::parse_address;
@@ -282,6 +282,10 @@ impl App {
         // The window paints frames: running animations get a rendering
         // update at each frame (ADR 0044 section 8).
         page.set_paints_frames(true);
+        // The window has no cursor grab yet (M23 step 7b): a request for the
+        // pointer lock rejects, so that a page keeps its mouse look at the
+        // window's edge instead of believing the pointer is locked.
+        page.set_pointer_lock_host(swb_engine::PointerLockHost::Refuse);
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
         App {
@@ -439,6 +443,25 @@ impl App {
             alt: self.modifiers.alt_key(),
             meta: self.modifiers.super_key(),
         }
+    }
+
+    /// The modifiers for the event of a key that goes down (`pressed`) or up:
+    /// those of the window, with the flag of the key itself set after its
+    /// press and cleared after its release when it is a modifier key. winit
+    /// can report the change of the modifiers before or after the key, so the
+    /// key's own flag does not rely on the order (Chromium: `shiftKey` is true
+    /// on the `keydown` of Shift and false on its `keyup`).
+    fn key_modifiers(&self, key: &swb_engine::Key, pressed: bool) -> Modifiers {
+        use swb_engine::Key as K;
+        let mut modifiers = self.engine_modifiers();
+        match key {
+            K::Shift(_) => modifiers.shift = pressed,
+            K::Control(_) => modifiers.ctrl = pressed,
+            K::Alt(_) => modifiers.alt = pressed,
+            K::Meta(_) => modifiers.meta = pressed,
+            _ => {}
+        }
+        modifiers
     }
 
     /// Puts text on the clipboard (or, on Linux, the primary selection,
@@ -708,9 +731,9 @@ impl App {
             }
             // The page sees the release of a key (`keyup`).
             if !self.toolbar.focused
-                && let Some(key) = engine_key(&event.logical_key)
+                && let Some(key) = engine_key_of(event)
             {
-                let modifiers = self.engine_modifiers();
+                let modifiers = self.key_modifiers(&key, false);
                 self.page.key_up(&key, modifiers);
             }
             return;
@@ -775,9 +798,9 @@ impl App {
     /// repeat of the key does not reload again.
     fn reload_key(&mut self, event: &KeyEvent) {
         let handled_by_page = if !self.toolbar.focused
-            && let Some(key) = engine_key(&event.logical_key)
+            && let Some(key) = engine_key_of(event)
         {
-            let modifiers = self.engine_modifiers();
+            let modifiers = self.key_modifiers(&key, true);
             self.page.key_down_repeating(&key, modifiers, event.repeat)
         } else {
             false
@@ -910,8 +933,9 @@ impl App {
                 }
                 self.sync_address();
             }
-            key => {
-                if let Some(key) = engine_key(key) {
+            _ => {
+                if let Some(key) = engine_key_of(event) {
+                    let modifiers = self.key_modifiers(&key, true);
                     self.page.key_down_repeating(&key, modifiers, event.repeat);
                     self.sync_address();
                 }
@@ -933,6 +957,25 @@ impl App {
             "JavaScript {} for the next document",
             if enabled { "on" } else { "off" }
         );
+    }
+}
+
+/// The engine's form of the key of a window event: [`engine_key`], and
+/// Shift, Control, Alt and Meta alone with their side (`location`). The
+/// Windows or "Super" key is Meta, as in the DOM.
+fn engine_key_of(event: &KeyEvent) -> Option<swb_engine::Key> {
+    use swb_engine::{Key as K, Side};
+    let side = if event.location == KeyLocation::Right {
+        Side::Right
+    } else {
+        Side::Left
+    };
+    match &event.logical_key {
+        Key::Named(NamedKey::Shift) => Some(K::Shift(side)),
+        Key::Named(NamedKey::Control) => Some(K::Control(side)),
+        Key::Named(NamedKey::Alt) => Some(K::Alt(side)),
+        Key::Named(NamedKey::Meta | NamedKey::Super) => Some(K::Meta(side)),
+        key => engine_key(key),
     }
 }
 

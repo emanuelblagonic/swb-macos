@@ -156,6 +156,7 @@ mod page_budget;
 mod performance;
 mod performance_observer;
 mod pointer_capture;
+mod pointer_lock;
 mod range;
 mod resize_observer;
 mod runtime;
@@ -194,9 +195,10 @@ pub use host::{
     ImageDraw, ImageInfo, ImagePixels, KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery,
     MediaErrorInfo, MediaInfo, MediaTask, MseError, MseId, MseTarget, NavigationInfo,
     NavigationKind, NewFrame, ObservedBox, ObservedPosition, OffsetMetrics, PlayRejection,
-    PlayStart, PointerCaptureError, RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics,
-    ScrollRequest, SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo,
-    SourceCommand, SourceInfo, SourceState, SvgTimelineCommand, Viewport,
+    PlayStart, PointerCaptureError, PointerLockCall, PointerLockFire, PointerLockRejection,
+    PointerLockSettle, RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics, ScrollRequest,
+    SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo,
+    SourceState, SvgTimelineCommand, Viewport,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};

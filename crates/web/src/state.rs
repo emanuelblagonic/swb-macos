@@ -431,6 +431,9 @@ pub(crate) struct DocState {
     /// engine has not settled: by the engine's number, the promise and its
     /// realm (`fullscreen.rs`).
     pub(crate) fullscreen: HashMap<u64, (Gc<Object>, u32)>,
+    /// The `requestPointerLock()` promises that the engine has not settled:
+    /// by the engine's number, the promise and its realm (`pointer_lock.rs`).
+    pub(crate) pointer_lock: HashMap<u64, (Gc<Object>, u32)>,
     /// The `document.fonts.load()` calls that wait for their faces, and the
     /// `ready` promise (`font_loading.rs`).
     pub(crate) fonts: crate::font_loading::FontsState,
@@ -596,6 +599,9 @@ impl DocState {
             tracer.object(*promise);
         }
         for (promise, _) in self.fullscreen.values() {
+            tracer.object(*promise);
+        }
+        for (promise, _) in self.pointer_lock.values() {
             tracer.object(*promise);
         }
         self.fonts.trace(tracer);

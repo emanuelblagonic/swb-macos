@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 7a, pointer lock and modifier keys in the engine
+
+- Step 7 has two parts: 7a the engine, bindings, automation and probes;
+  7b the GUI's cursor grab.
+- Pointer lock for the top-level document, with the promise, the events
+  and the mouse events of a locked mouse (the locked element as the
+  target, frozen coordinates, the host's `movementX` and `movementY`).
+  Headless Chromium grants a lock without an activation and keeps it on
+  Escape; swb headless does the same. The engine asks its host
+  (`PointerLockHost`), so 7b only has to grab the cursor in the GUI.
+- Shift, Control, Alt and Meta alone now fire key events with their side;
+  Shift alone sets the keyboard modality. The automation API now presses
+  the modifier keys of a step with events, as Playwright does.
+- 25 of 31 pointer lock cases and 37 of 37 modifier cases equal Chromium;
+  the others are departures with reasons (frames, `pointerrawupdate`, the
+  time of the exit event). ADR 0062. Results: roadmap, "M23 step 7a:
+  results".
+- Next: step 7b, pointer lock in the GUI.
+
 ## 2026-12-22: M23 step 6, Canvas 2D speed for the voxel game's HUD
 
 - The owner allowed timing runs for this step (CPU only, no GPU).

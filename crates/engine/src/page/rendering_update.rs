@@ -276,7 +276,8 @@ impl Page {
         let callbacks = (self.any_runtime(ScriptRuntime::has_animation_frame_callbacks)
             || self.observers_due()
             || self.lazy_due()
-            || self.fullscreen_due())
+            || self.fullscreen_due()
+            || self.pointer_lock_due())
         .then(|| self.grid_frame_time());
         [self.input.frame_due, callbacks, animations]
             .into_iter()
@@ -495,7 +496,8 @@ impl Page {
     pub(super) fn frame_work_due(&self) -> Option<f64> {
         let observers = ((self.runs_rendering_updates()
             && (self.observers_due() || self.lazy_due()))
-            || self.fullscreen_due())
+            || self.fullscreen_due()
+            || self.pointer_lock_due())
         .then(|| self.grid_frame_time());
         self.input
             .frame_due
@@ -548,6 +550,7 @@ impl Page {
         // HTML "update the rendering": the fullscreen steps follow the
         // animation events and come before the animation frame callbacks.
         ran |= self.run_fullscreen_steps();
+        ran |= self.run_pointer_lock_steps();
         if self.has_animation_frames_in(FrameId::TOP) {
             self.run_task(|s| s.run_animation_frame_callbacks(due));
             ran = true;

@@ -1,0 +1,777 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "alone-Shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keyup": "Shift"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-ShiftLeft",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "ShiftLeft"
+    },
+    {
+     "keyup": "ShiftLeft"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-ShiftRight",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "ShiftRight"
+    },
+    {
+     "keyup": "ShiftRight"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-Control",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Control"
+    },
+    {
+     "keyup": "Control"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-ControlLeft",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "ControlLeft"
+    },
+    {
+     "keyup": "ControlLeft"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-ControlRight",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "ControlRight"
+    },
+    {
+     "keyup": "ControlRight"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-Alt",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Alt"
+    },
+    {
+     "keyup": "Alt"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-AltLeft",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "AltLeft"
+    },
+    {
+     "keyup": "AltLeft"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-AltRight",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "AltRight"
+    },
+    {
+     "keyup": "AltRight"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-Meta",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Meta"
+    },
+    {
+     "keyup": "Meta"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-MetaLeft",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "MetaLeft"
+    },
+    {
+     "keyup": "MetaLeft"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "alone-MetaRight",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "MetaRight"
+    },
+    {
+     "keyup": "MetaRight"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "press-Shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "key": "Shift"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "repeat-Shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keyup": "Shift"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "shift-then-a",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "key": "a"
+    },
+    {
+     "keyup": "Shift"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "shift-a-keyup-order",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keydown": "a"
+    },
+    {
+     "keyup": "Shift"
+    },
+    {
+     "keyup": "a"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "both-shifts",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "ShiftLeft"
+    },
+    {
+     "keydown": "ShiftRight"
+    },
+    {
+     "keyup": "ShiftLeft"
+    },
+    {
+     "keyup": "ShiftRight"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "ctrl-alt-shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Control"
+    },
+    {
+     "keydown": "Alt"
+    },
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keyup": "Shift"
+    },
+    {
+     "keyup": "Alt"
+    },
+    {
+     "keyup": "Control"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "key-combo",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "key": "Control+Shift+a"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "in-input",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#i"
+    },
+    {
+     "eval": "L.length=0"
+    },
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keyup": "Shift"
+    },
+    {
+     "eval": "lg('value=['+i.value+']')"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "click-with-shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "eval": "lg('--')"
+    },
+    {
+     "click": "#a"
+    },
+    {
+     "keyup": "Shift"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "click-modifiers-key",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#a",
+     "modifiers": [
+      "Shift",
+      "Control"
+     ]
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "keydown": "Shift"
+    },
+    {
+     "eval": "fv()"
+    },
+    {
+     "keyup": "Shift"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Control",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "keydown": "Control"
+    },
+    {
+     "eval": "fv()"
+    },
+    {
+     "keyup": "Control"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Alt",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "keydown": "Alt"
+    },
+    {
+     "eval": "fv()"
+    },
+    {
+     "keyup": "Alt"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Meta",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "keydown": "Meta"
+    },
+    {
+     "eval": "fv()"
+    },
+    {
+     "keyup": "Meta"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Shift-on-div",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "keydown": "Shift"
+    },
+    {
+     "eval": "fv()"
+    },
+    {
+     "keyup": "Shift"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Tab-then-click",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "key": "Tab"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "click": "#a"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "fv-Alt-on-input",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "click": "#i"
+    },
+    {
+     "eval": "L.length=0;fv()"
+    },
+    {
+     "keydown": "Alt"
+    },
+    {
+     "eval": "fv()"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "activation-by-shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "eval": "lg('active='+navigator.userActivation.isActive+' sticky='+navigator.userActivation.hasBeenActive)"
+    },
+    {
+     "keyup": "Shift"
+    },
+    {
+     "eval": "lg('active='+navigator.userActivation.isActive+' sticky='+navigator.userActivation.hasBeenActive)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "activation-by-Control",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Control"
+    },
+    {
+     "eval": "lg('active='+navigator.userActivation.isActive+' sticky='+navigator.userActivation.hasBeenActive)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "activation-by-Alt",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Alt"
+    },
+    {
+     "eval": "lg('active='+navigator.userActivation.isActive+' sticky='+navigator.userActivation.hasBeenActive)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "activation-by-Meta",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Meta"
+    },
+    {
+     "eval": "lg('active='+navigator.userActivation.isActive+' sticky='+navigator.userActivation.hasBeenActive)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "activation-by-Escape",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "key": "Escape"
+    },
+    {
+     "eval": "lg('active='+navigator.userActivation.isActive+' sticky='+navigator.userActivation.hasBeenActive)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "keydown-prevented-shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "keyup": "Shift"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "blur-releases",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "eval": "L.length=0;window.dispatchEvent(new Event('blur'))"
+    },
+    {
+     "key": "a"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "wheel-with-shift",
+   "html": "<!DOCTYPE html><body style='margin:0'><button id=b>btn</button><input id=i><div id=a tabindex=0 style='width:100px;height:50px'>div</div><style>#b:focus-visible,#a:focus-visible,#i:focus-visible{outline:3px solid red}</style><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nfor(const t of ['keydown','keyup','keypress','input','beforeinput','textInput'])window.addEventListener(t,e=>lg(t,'key='+e.key,'code='+e.code,'kc='+e.keyCode,'which='+e.which,'cc='+e.charCode,'loc='+e.location,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'rep='+e.repeat,'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join(''),'t='+nm(e.target),'dp='+e.defaultPrevented,e.constructor.name),true);\nfor(const t of ['mousedown','click','mousemove'])window.addEventListener(t,e=>lg(t,'S'+(+e.shiftKey)+'C'+(+e.ctrlKey)+'A'+(+e.altKey)+'M'+(+e.metaKey),'ms='+['Shift','Control','Alt','Meta'].map(m=>+e.getModifierState(m)).join('')),true);\nconst fv=()=>lg('fv', ['b','i','a'].map(id=>id+':'+(+document.getElementById(id).matches(':focus-visible'))).join(' '), 'active='+nm(document.activeElement));\n</script>",
+   "steps": [
+    {
+     "keydown": "Shift"
+    },
+    {
+     "eval": "addEventListener('wheel',e=>lg('wheel',e.shiftKey,e.deltaX,e.deltaY),true);document.body.style.height='3000px'"
+    },
+    {
+     "hover": [
+      50,
+      20
+     ]
+    },
+    {
+     "wheel": [
+      0,
+      100
+     ]
+    },
+    {
+     "wait": 100
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  }
+ ]
+}

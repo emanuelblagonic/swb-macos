@@ -48,6 +48,8 @@ allowed-confusables = ["×", "÷"]
 "swbtools/hostile_cases/mse.py" = ["E501"]
 "swbtools/hostile_cases/text_tracks.py" = ["E501"]
 "swbtools/hostile_cases/fullscreen.py" = ["E501"]
+# M23 step 7a: the same for the pointer lock cases.
+"swbtools/hostile_cases/pointer_lock.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
