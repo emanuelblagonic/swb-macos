@@ -2949,23 +2949,30 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         )
     }
 
-    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, object? dstData)`: not done.
+    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, object? dstData)`.
     fn read_pixels_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _type_: u32,
-        _dst_data: Option<Gc<Object>>,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        type_: u32,
+        dst_data: Option<Gc<Object>>,
     ) -> b::Result<()> {
-        not_done(cx, this, "readPixels")?;
-        Ok(())
+        o::read_pixels(
+            cx,
+            this,
+            [x, y, width, height],
+            (format, type_),
+            dst_data,
+            0,
+        )
     }
 
-    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLintptr offset)`: not done.
+    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLintptr offset)`:
+    /// no buffer is bound to `PIXEL_PACK_BUFFER` in M23.
     fn read_pixels_2(
         cx: &mut Cx<'_>,
         this: Platform,
@@ -2977,24 +2984,30 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _type_: u32,
         _offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "readPixels")?;
+        w::ctx(cx, this)?.read_pixels_to_buffer();
         Ok(())
     }
 
-    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, object dstData, unsigned long long dstOffset)`: not done.
+    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, object dstData, unsigned long long dstOffset)`.
     fn read_pixels_3(
         cx: &mut Cx<'_>,
         this: Platform,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _type_: u32,
-        _dst_data: Gc<Object>,
-        _dst_offset: u64,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        type_: u32,
+        dst_data: Gc<Object>,
+        dst_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "readPixels")?;
-        Ok(())
+        o::read_pixels(
+            cx,
+            this,
+            [x, y, width, height],
+            (format, type_),
+            Some(dst_data),
+            dst_offset,
+        )
     }
 }

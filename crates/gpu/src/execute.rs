@@ -84,7 +84,7 @@ impl From<swb_gl_ffi::Error> for Lost {
 
 impl From<crate::drawing::Failed> for Lost {
     fn from(failed: crate::drawing::Failed) -> Lost {
-        log::warn!("the drawing buffer: {}", failed.0);
+        log::warn!("the drawing buffer: {}{}", failed.0, crate::limit_note());
         Lost::Reason(LossReason::BadCommand)
     }
 }

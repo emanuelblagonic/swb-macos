@@ -299,6 +299,13 @@ fn sizes_and_other_context_types() {
             []
         ])
     );
+    // The sink gets the new size with the context's next record (M23 step
+    // 5a4b: the resizes of a task make one in the GPU process).
+    assert_eq!(recorder.borrow().contexts[0].1, 1);
+    answer(
+        &mut rt,
+        "document.getElementById('c').getContext('webgl2').depthMask(false)",
+    );
     assert_eq!(recorder.borrow().contexts[0].1, 16384);
 }
 

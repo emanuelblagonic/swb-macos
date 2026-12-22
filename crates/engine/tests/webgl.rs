@@ -10,6 +10,10 @@
 //!   `preserveDrawingBuffer`, a canvas outside the document, the
 //!   attributes `premultipliedAlpha` and `alpha`, `toDataURL`);
 //! - a resize (`present-resize`);
+//! - `readPixels` (`read-pixels`, M23 step 5a4b): the drawing buffer with
+//!   its attributes, pixels outside it, the pack parameters, `dstOffset`,
+//!   a texture of a framebuffer (normalized and unsigned integer), the
+//!   errors and their order;
 //! - a screenshot of drawn canvases (`present-screenshot`);
 //! - a context loss and its restore (`context-loss`, here with
 //!   `Page::lose_webgl_contexts` instead of `WEBGL_lose_context`);
@@ -59,6 +63,12 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         ".resized",
         "[97,97,0,false]",
         "the memory rule: the first context, still alive, holds most of the page's 1 GiB",
+    ),
+    (
+        "read-pixels",
+        ".readNone",
+        "1282",
+        "a read of the drawing buffer after readBuffer(NONE): INVALID_OPERATION by OpenGL ES 3.0.6 §4.3.2 (Chromium reads)",
     ),
 ];
 
@@ -188,6 +198,36 @@ fn the_present_and_the_reads_of_a_canvas() {
         let host = host(TEST_DEADLINE);
         let failures = run_js_cases(&["present-reads", "present-resize"], &host);
         assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+#[test]
+fn read_pixels_reads_the_drawing_buffer_and_framebuffers() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let failures = run_js_cases(&["read-pixels"], &host);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// A 1 x 1 read into a large view at `PACK_SKIP_ROWS` near its end writes
+/// its own 4 bytes and leaves the rest of the view as it was.
+#[test]
+fn a_small_read_into_a_large_view_writes_only_its_pixel() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let mut page = open(
+            "<!DOCTYPE html><body>",
+            swb_engine::Size::new(200.0, 100.0),
+            &host,
+        );
+        let js = "(() => { const c = document.createElement('canvas'); c.width = 4; c.height = 4; \
+            const gl = c.getContext('webgl2'); const v = new Uint8Array(62 << 20).fill(9); \
+            gl.pixelStorei(gl.PACK_ROW_LENGTH, 256); gl.pixelStorei(gl.PACK_SKIP_ROWS, 60000); \
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, v); \
+            const at = 60000 * 1024; let nine = 0; for (let i = 0; i < v.length; i++) { if (v[i] === 9) nine++; } \
+            return [gl.getError(), v.length - nine, v[at], v[at - 1], v[at + 4]]; })()";
+        assert_eq!(answer(&mut page, js), json!([0, 4, 0, 9, 9]));
     });
 }
 

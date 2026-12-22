@@ -85,6 +85,12 @@ impl PageWebGl {
             .unwrap_or_default()
     }
 
+    /// When the channel's earliest outstanding reply is due: the event loop
+    /// wakes then to find a passed deadline (ADR 0060 section 5).
+    pub(crate) fn next_due(&self) -> Option<std::time::Instant> {
+        self.channel.as_ref()?.try_borrow().ok()?.next_due()
+    }
+
     /// Gives `runtime` (of the current document's page) the channel.
     pub(crate) fn give(&self, runtime: &mut ScriptRuntime) {
         if let (Some(host), Some(channel)) = (&self.host, &self.channel) {

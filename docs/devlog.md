@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5a4b, the voxel page against Chromium
+
+- The voxel page runs in a `webgl` build with a GPU process on llvmpipe:
+  all 11 probe cases equal Chromium on the same driver, and the WebGL
+  canvas of every view was measured bit for bit equal to Chromium's (the
+  test asserts the works list's tolerance). Step 5a is done.
+  Results: roadmap, "M23 step 5a4b: results".
+- The page's probe needed `readPixels`; no state call of step 5b.
+- Eight WebGL hostile cases found four faults: the driver's memory had no
+  bound (a draw of 2^31-1 points grew llvmpipe by 2.4 GB a second), a
+  passed deadline was noticed only at the next task, every resize
+  reached the GPU process, and a warning per lost context. All fixed. The
+  memory limit is not tested on the NVIDIA driver yet (step 8).
+- Next: the owner decides about step 5b (the other WebGL calls, or the
+  backlog); then step 6, Canvas 2D speed.
+
 ## 2026-12-22: M23 step 5a4a, WebGL in the engine
 
 - Pages now reach the GPU process: the present into the canvas bitmap,

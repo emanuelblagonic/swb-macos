@@ -89,10 +89,28 @@ impl Channel {
             return;
         }
         if let Err(error) = send(&self.socket, message, &[]) {
-            log::warn!("an answer was not sent, the channel ends: {error}");
+            // The page's end is gone (it closed normally): no warning.
+            if is_peer_gone(&error) {
+                log::debug!("an answer was not sent, the channel ends: {error}");
+            } else {
+                log::warn!("an answer was not sent, the channel ends: {error}");
+            }
             self.broken.set(true);
             let _ = self.socket.shutdown(Shutdown::Both);
         }
+    }
+}
+
+/// An error of a send that means the socket's peer is gone (the page
+/// closed its channel), not a page that is slow or broken.
+fn is_peer_gone(error: &swb_gpu_ipc::Error) -> bool {
+    match error {
+        swb_gpu_ipc::Error::Closed => true,
+        swb_gpu_ipc::Error::Io(e) => matches!(
+            e.kind(),
+            std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+        ),
+        _ => false,
     }
 }
 
@@ -161,6 +179,9 @@ pub(crate) fn serve(control: UnixStream, test_commands: bool) -> i32 {
             return 3;
         }
     };
+    // After the display and the probe context: the driver's own start-up
+    // memory is not counted in the limit.
+    crate::limit_memory();
     if send(&control, &ToBrowser::Ready(Box::new(ready)), &[]).is_err() {
         return 1;
     }
@@ -530,7 +551,7 @@ impl Server {
                 Ok(())
             }
             Err(reason) => {
-                log::warn!("context {context}: {reason}");
+                log::warn!("context {context}: {reason}{}", crate::limit_note());
                 Err(cut_text(&reason).to_owned())
             }
         };
@@ -564,7 +585,10 @@ impl Server {
         let result = match frame {
             Ok(frame) => live.resize(width, height, frame),
             Err(reason) => {
-                log::warn!("context {context}: the resize failed: {reason}");
+                log::warn!(
+                    "context {context}: the resize failed: {reason}{}",
+                    crate::limit_note()
+                );
                 Err(Lost::Reason(LossReason::OutOfMemory))
             }
         };

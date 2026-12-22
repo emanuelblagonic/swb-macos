@@ -336,6 +336,10 @@ impl Context {
     /// draw into the drawing buffer makes the next present show it (WebGL 1
     /// §2.2).
     pub(super) fn record(&mut self, command: &Command<'_>) {
+        if !self.page.apply_resize(&self.shared) {
+            self.live();
+            return;
+        }
         let result = match self.page.sink.try_borrow_mut() {
             Ok(mut sink) => sink.record(self.shared.id, command),
             Err(_) => Err(swb_gpu_ipc::HostError::ProcessEnded),
@@ -1042,16 +1046,11 @@ impl Context {
             return;
         }
         self.size = size;
-        let result = match self.page.sink.try_borrow_mut() {
-            Ok(mut sink) => sink.resize(self.shared.id, size.0, size.1),
-            Err(_) => Err(swb_gpu_ipc::HostError::ProcessEnded),
-        };
-        if let Err(error) = result {
-            log::warn!("WebGL: a resize failed ({error}): the context is lost");
-            self.page.lose_restorable(&self.shared);
-            self.live();
-            return;
-        }
+        // The sink gets the size with the next record, present or read
+        // (`PageGl::apply_resize`): the records before it ran at the old
+        // size, and a resize clears the buffer, so only the last of several
+        // resizes between them matters.
+        self.shared.resize_pending.set(true);
         // A present of the old size is no longer read; the new, cleared
         // buffer is shown at the next one.
         self.shared.size.set(size);

@@ -91,30 +91,36 @@ check-media-no-asan: ffmpeg lint-media deny test-media
 # (Mesa's EGL vendor file, `LIBGL_ALWAYS_SOFTWARE`, two llvmpipe threads). A commit that changes
 # WebGL code passes `just check-webgl` as well as `just check`.
 
-# Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe.
-check-webgl: lint-webgl deny test-webgl
+# Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe, the WebGL hostile cases.
+check-webgl: lint-webgl deny test-webgl hostile-webgl
 
 # Run clippy with the WebGL features (webgl, the driver tests, the test-only commands) on all crates and targets; warnings are errors.
 lint-webgl:
-    cargo clippy --workspace --all-targets --locked --features swb/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands -- -D warnings
+    cargo clippy --workspace --all-targets --locked --features swb/webgl,swb-automation/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands -- -D warnings
 
-# Run the WebGL tests on llvmpipe: first the swb binary with webgl (the GPU process that the tests start), then the driver tests of swb-gl-ffi, the tests of swb-gpu and swb-gpu-ipc, the GPU process tests and the driver test of the shader checker, the tests of swb-web with webgl (the validation against a recorder; no driver), and the engine's WebGL tests (pages with a GPU process). Fails with the name of what is missing without EGL or Mesa.
-test-webgl:
+# Fails with the name of what is missing without glvnd's libEGL.so.1, Mesa's EGL (libEGL_mesa.so.0) or an EGL vendor file of Mesa; the check of test-webgl and hostile-webgl (the recipe's name goes into the message).
+_check-egl name:
     #!/usr/bin/env bash
     set -euo pipefail
     ldconfig_bin="$(command -v ldconfig || echo /sbin/ldconfig)"
     libraries="$("$ldconfig_bin" -p 2>/dev/null || true)"
     for library in libEGL.so.1 libEGL_mesa.so.0; do
         if ! grep -q "$library " <<<"$libraries"; then
-            echo "test-webgl: the library $library is missing (WebGL needs glvnd's libEGL.so.1 and Mesa's EGL, libEGL_mesa.so.0, for llvmpipe)" >&2
+            echo "{{name}}: the library $library is missing (WebGL needs glvnd's libEGL.so.1 and Mesa's EGL, libEGL_mesa.so.0, for llvmpipe)" >&2
             exit 1
         fi
     done
     vendor="${SWB_TEST_EGL_VENDOR_FILE:-$(grep -l libEGL_mesa /usr/share/glvnd/egl_vendor.d/*.json 2>/dev/null | head -n 1 || true)}"
     if [ -z "$vendor" ]; then
-        echo "test-webgl: no EGL vendor file of Mesa's library (libEGL_mesa) in /usr/share/glvnd/egl_vendor.d; set SWB_TEST_EGL_VENDOR_FILE" >&2
+        echo "{{name}}: no EGL vendor file of Mesa's library (libEGL_mesa) in /usr/share/glvnd/egl_vendor.d; set SWB_TEST_EGL_VENDOR_FILE" >&2
         exit 1
     fi
+
+# Run the WebGL tests on llvmpipe: first the swb binary with webgl (the GPU process that the tests start), then the driver tests of swb-gl-ffi, the tests of swb-gpu and swb-gpu-ipc, the GPU process tests and the driver test of the shader checker, the tests of swb-web with webgl (the validation against a recorder; no driver), the engine's WebGL tests (pages with a GPU process) and the voxel game against Chromium (swb-automation). Fails with the name of what is missing without EGL or Mesa.
+test-webgl: (_check-egl "test-webgl")
+    #!/usr/bin/env bash
+    set -euo pipefail
+    vendor="${SWB_TEST_EGL_VENDOR_FILE:-$(grep -l libEGL_mesa /usr/share/glvnd/egl_vendor.d/*.json 2>/dev/null | head -n 1 || true)}"
     cargo test --locked -p swb --features webgl --no-run
     export __EGL_VENDOR_LIBRARY_FILENAMES="$vendor" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
     status=0
@@ -123,7 +129,13 @@ test-webgl:
     cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_flag || status=1
     cargo test --locked --no-fail-fast -p swb-web --features webgl || status=1
     cargo test --locked --no-fail-fast -p swb-engine --features webgl --test webgl || status=1
+    cargo test --locked --no-fail-fast -p swb-automation --features webgl --test voxel_game || status=1
     exit "$status"
+
+# Run the WebGL hostile cases (default: all of them, `tools/swbtools/hostile_cases/webgl.py`) with the WebGL build of the tests (`target/debug/swb`, as `just test-webgl` builds it); the GPU process runs on llvmpipe only.
+hostile-webgl *NAMES: (_check-egl "hostile-webgl")
+    cargo test --locked -p swb --features webgl --no-run
+    uv run --project tools swbtools hostile --webgl-build --swb target/debug/swb {{NAMES}}
 
 # --- JavaScript engine tools (crates/js, tools/). See docs/testing.md. ---
 

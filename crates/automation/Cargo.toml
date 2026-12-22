@@ -11,6 +11,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# WebGL 2 in the pages (`swb-engine/webgl`): only the voxel game's test
+# (`tests/voxel_game.rs`, ADR 0060 section 11) needs it.
+webgl = ["swb-engine/webgl"]
+
 [dependencies]
 data-encoding.workspace = true
 log.workspace = true
@@ -26,3 +31,9 @@ tungstenite.workspace = true
 jiff.workspace = true
 swb-layout.workspace = true
 swb-paint.workspace = true
+
+# The voxel game against Chromium on llvmpipe (M23 step 5a4b): pages with a
+# GPU process; `just test-webgl` builds `swb` with the feature first.
+[[test]]
+name = "voxel_game"
+required-features = ["webgl"]

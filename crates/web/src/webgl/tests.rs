@@ -718,7 +718,11 @@ fn drawing_buffer_sizes() {
     assert_eq!(gl.parameter(0x0BA2), Param::Int32Array(vec![0, 0, 1, 1]));
     gl.resize((70_000, 10));
     assert_eq!(gl.size(), (16384, 10));
+    // The sink gets the last size with the next record: one resize for
+    // the two (M23 step 5a4b).
     let id = recorder.borrow().contexts[0].0;
+    assert_eq!(recorder.borrow().contexts[0], (id, 1, 1));
+    gl.depth_mask(false);
     assert_eq!(recorder.borrow().contexts[0], (id, 16384, 10));
     let big = context_on(&page, (16384, 16384), Attributes::default());
     let (w, h) = big.size();

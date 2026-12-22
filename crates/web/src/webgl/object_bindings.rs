@@ -14,6 +14,7 @@ use super::ActiveInfo;
 use super::bindings::{ContextData, ctx, data, invalidated, new_object, object_ref, param_value};
 use super::context::{Context, ObjectKind, ObjectRef};
 use super::programs::{ActiveEntry, Location};
+use super::reads::ReadDestination;
 use super::textures::{PixelSource, Region};
 use super::uniforms::{Form, UniformData};
 use crate::bindings::{self as b, Cx, Exception, Platform};
@@ -802,6 +803,53 @@ fn flip_rows(rgba: &mut [u8], width: u32) {
 }
 
 // ----- Framebuffers -----
+
+/// `readPixels` into a view (M23 step 5a4b): the view's element type and
+/// its bytes from `dstOffset` on go to the checks; the rows that the read
+/// gives are written into the view's buffer.
+pub(crate) fn read_pixels(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    rect: [i32; 4],
+    format_type: (u32, u32),
+    dst_data: Option<Gc<Object>>,
+    dst_offset: u64,
+) -> b::Result<()> {
+    let mut target = None;
+    let destination = match dst_data {
+        None => ReadDestination::Null,
+        Some(view) => {
+            let Slots::View { element, .. } = cx.rt.slots_of(view)? else {
+                return Err(Exception::NotOfType("ArrayBufferView".into()));
+            };
+            let (buffer, start, length) = crate::text_codec::byte_range(cx.rt, view)?;
+            let size = super::bindings::element_size(element);
+            let skip = usize::try_from(dst_offset)
+                .ok()
+                .and_then(|o| o.checked_mul(size))
+                .filter(|&o| o <= length);
+            match skip {
+                Some(skip) => {
+                    target = Some((buffer, start + skip));
+                    ReadDestination::View {
+                        element,
+                        len: length - skip,
+                    }
+                }
+                None => ReadDestination::OutOfRange,
+            }
+        }
+    };
+    let rows = ctx(cx, this)?.read_pixels(rect, format_type.0, format_type.1, destination);
+    if let (Some(rows), Some((buffer, at))) = (rows, target) {
+        // Each row at its own offset: no copy of the span between them.
+        for (offset, bytes) in rows.segments() {
+            cx.rt
+                .write_buffer_bytes(buffer, at.saturating_add(offset), bytes)?;
+        }
+    }
+    Ok(())
+}
 
 pub(crate) fn create_framebuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
     let id = ctx(cx, this)?.create_framebuffer();

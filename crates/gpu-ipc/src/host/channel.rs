@@ -557,6 +557,14 @@ impl Channel {
         self.sent(sent)
     }
 
+    /// When the earliest outstanding reply is due (its deadline), if any.
+    /// A page's event loop wakes then (M23 step 5a4b), so that
+    /// [`Channel::poll`] finds a passed deadline also while the page has no
+    /// other work.
+    pub fn next_due(&self) -> Option<Instant> {
+        self.link.as_ref()?.pending.iter().map(|p| p.due).min()
+    }
+
     /// Handles the messages that are there and checks the deadlines,
     /// without waiting; gives the events since the last call.
     pub fn poll(&mut self) -> Vec<Event> {

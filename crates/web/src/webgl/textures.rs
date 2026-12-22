@@ -203,6 +203,21 @@ pub(crate) struct PixelStoreState {
     pack: [u32; 4],
 }
 
+impl PixelStoreState {
+    /// The pack parameters of `readPixels` (no image height or image
+    /// skips).
+    pub(crate) fn pack(&self) -> PixelStore {
+        let [alignment, row_length, skip_pixels, skip_rows] = self.pack;
+        PixelStore {
+            alignment,
+            row_length,
+            skip_pixels,
+            skip_rows,
+            ..PixelStore::TIGHT
+        }
+    }
+}
+
 impl Default for PixelStoreState {
     fn default() -> PixelStoreState {
         PixelStoreState {
@@ -417,7 +432,7 @@ pub(super) fn format_info(format: SizedFormat) -> FormatInfo {
 
 /// The bytes of one pixel group of `format` and `type` (OpenGL ES 3.0.6
 /// §3.7.2).
-fn group_size(format: u32, kind: u32) -> Option<u64> {
+pub(super) fn group_size(format: u32, kind: u32) -> Option<u64> {
     let packed = match kind {
         UNSIGNED_SHORT_5_6_5 | UNSIGNED_SHORT_4_4_4_4 | UNSIGNED_SHORT_5_5_5_1 => Some(2),
         UNSIGNED_INT_2_10_10_10_REV

@@ -78,6 +78,12 @@ class Case:
     media_only: bool = False
     """The case shows nothing without the feature `media` (its log needs
     decoded media): a binary without it skips the case."""
+    webgl: bool = False
+    """The case needs a build with the Cargo feature `webgl` (M23 step 5a4b,
+    ADR 0060 section 11): a binary without it skips the case; `just
+    hostile-webgl` runs it, with the GPU process on llvmpipe."""
+    env: tuple[tuple[str, str], ...] = ()
+    """Environment variables of swb for this case (and its GPU process)."""
 
 
 CASES: list[Case] = []
@@ -96,6 +102,8 @@ def case(
     forbid_log: str | None = None,
     media: bool = False,
     media_only: bool = False,
+    webgl: bool = False,
+    env: tuple[tuple[str, str], ...] = (),
 ) -> Callable[[Callable[[], Page]], Callable[[], Page]]:
     """Registers the decorated generator as a case."""
 
@@ -116,6 +124,8 @@ def case(
                 server,
                 media or media_only,
                 media_only,
+                webgl,
+                env,
             )
         )
         return build

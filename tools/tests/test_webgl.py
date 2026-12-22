@@ -11,6 +11,7 @@ from swbtools import browser, cli, webgl
 def _clean_environment(monkeypatch):
     monkeypatch.delenv(webgl.WEBGL_ENV, raising=False)
     monkeypatch.delenv(webgl.EGL_VENDOR_FILE_ENV, raising=False)
+    monkeypatch.delenv(webgl.TEST_EGL_VENDOR_FILE_ENV, raising=False)
 
 
 def test_the_default_renderer_adds_no_flags():
@@ -52,6 +53,30 @@ def test_gpu_egl_without_a_vendor_file_fails_clearly(tmp_path):
     _vendor_file(tmp_path, "50_mesa.json", "libEGL_mesa.so.0")
     with pytest.raises(FileNotFoundError, match="SWB_EGL_VENDOR_FILE"):
         webgl.egl_vendor_file(tmp_path)
+
+
+def test_swb_on_llvmpipe_takes_mesas_vendor_file(tmp_path, monkeypatch):
+    _vendor_file(tmp_path, "10_gpu.json", "libEGL_gpu.so.0")
+    _vendor_file(tmp_path, "50_mesa.json", "libEGL_mesa.so.0")
+    env = webgl.swb_llvmpipe_environment(tmp_path)
+    assert env == {
+        "__EGL_VENDOR_LIBRARY_FILENAMES": str(tmp_path / "50_mesa.json"),
+        "LIBGL_ALWAYS_SOFTWARE": "1",
+        "LP_NUM_THREADS": "2",
+    }
+    given = tmp_path / "other.json"
+    _vendor_file(tmp_path, "other.json", "libEGL_mesa.so.0")
+    monkeypatch.setenv(webgl.TEST_EGL_VENDOR_FILE_ENV, str(given))
+    assert webgl.mesa_vendor_file(tmp_path) == given
+
+
+def test_swb_on_llvmpipe_without_mesa_fails_clearly(tmp_path, monkeypatch):
+    _vendor_file(tmp_path, "10_gpu.json", "libEGL_gpu.so.0")
+    with pytest.raises(FileNotFoundError, match="SWB_TEST_EGL_VENDOR_FILE"):
+        webgl.mesa_vendor_file(tmp_path)
+    monkeypatch.setenv(webgl.TEST_EGL_VENDOR_FILE_ENV, str(tmp_path / "missing.json"))
+    with pytest.raises(FileNotFoundError, match="not a file"):
+        webgl.mesa_vendor_file(tmp_path)
 
 
 def test_a_missing_vendor_file_in_the_environment_fails(tmp_path, monkeypatch):

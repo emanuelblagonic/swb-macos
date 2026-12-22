@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
 - Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2, 5a3a,
-  5a3b and 5a4a (sections 12 to 16).
+  5a3b, 5a4a and 5a4b (sections 12 to 17).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -1219,6 +1219,55 @@ to sections 1, 4 and 5 (Chromium 148 on llvmpipe, probe cases
   task after `webglcontextlost`. `Errors` and `ProgramFailed` apply at the
   context's next call. A lost context's canvas keeps its last frame (not
   measured in Chromium).
+
+### 17. Amendment of M23 step 5a4b: `readPixels`, the voxel page, the hostile cases
+
+Step 5a4b ran the voxel page against Chromium on llvmpipe and added the
+WebGL hostile cases. These facts change or add to sections 4, 5, 6, 10
+and 11:
+
+- **`readPixels`** (section 10): done for a view, with and without
+  `dstOffset`; the pixel pack buffer form gives `INVALID_OPERATION` (no
+  pack buffers in M23). Chromium's order (probe case `read-pixels`):
+  `null` and a `dstOffset` past the view give `INVALID_VALUE` before the
+  enums; a bad format or type `INVALID_ENUM` before a negative size; then
+  the framebuffer, the read buffer, the format and type pair, the view's
+  type and size. Bytes of pixels outside the read buffer stay unchanged.
+  The browser reads the part inside the read buffer in tight rows, in
+  parts of at most 64 MiB, and applies the pack parameters itself.
+  Departure: after `readBuffer(NONE)` on the drawing buffer Chromium
+  still reads; swb gives `INVALID_OPERATION` (OpenGL ES 3.0.6 §4.3.2).
+- **Resize** (section 4): a resize reaches the GPU process before the
+  context's next record, present or read, so many resizes in one task
+  make one. Before, 300 resizes of 4096 x 4096 in one task passed the
+  5 s deadline.
+- **Deadline** (section 5): the page's event loop wakes at the earliest
+  due reply of its channel, so a passed deadline loses the contexts at
+  once, not at the page's next task. In virtual time the loop does not
+  wake at the GPU deadline while time jumps.
+- **The driver's own memory** (section 6): the pages' limits do not count
+  it; `drawArrays(POINTS, 0, 2^31-1)` makes llvmpipe allocate about
+  2.4 GB a second. The GPU process sets `RLIMIT_DATA` after the display
+  and its probe context exist: its data size at that time plus 3 GiB
+  (2 GiB for the pages, 1 GiB for the driver), so the driver's own
+  reservations at start do not count. Past it allocations fail, and the
+  deadline or the driver's error ends the context; the GPU process's
+  error names the limit. The limit counts virtual size (the heap and
+  private writable mappings, not shared ones). Not tested on a hardware
+  driver yet (step 8).
+- **The voxel page** (section 11): all 11 probe cases equal Chromium 148
+  on llvmpipe (the game state and WebGL call counts of 67 snapshots, the
+  menus, save and load, the resolution drop, the boxes); the WebGL canvas
+  of every view was measured bit for bit equal to Chromium's on the same
+  driver (equal hashes). The test asserts the tolerance of step 1b, not
+  the hash, because a Mesa update changes one side until the probe runs
+  again.
+- **Hostile cases** (section 11): the 8 cases of
+  `tools/swbtools/hostile_cases/webgl.py` run in `just check-webgl` with
+  the test build on llvmpipe; the runner counts the GPU process's resident
+  memory. `SWB_GPU_DEADLINE_MS` (100 to 5,000 ms) can only shorten the
+  deadline; the hostile cases use it for the endless shader and the long
+  draw.
 
 ## Consequences
 

@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from swbtools import hostile_live, paths, swb
+from swbtools import hostile_live, paths, swb, webgl
 from swbtools.hostile_cases import CASES, Case
 from swbtools.procfs import status_kib
 
@@ -54,16 +54,52 @@ UNEXPECTED_PASS = "unexpected pass"
 SKIPPED = "skipped"
 
 
-def has_media(binary: Path) -> bool:
-    """Whether `binary` is a build with the Cargo feature `media` (its
-    `--version` names FFmpeg)."""
+def _version(binary: Path) -> str:
+    """The text of `binary --version` ("" if it does not run)."""
     try:
         result = subprocess.run(
             [str(binary), "--version"], capture_output=True, text=True, timeout=30, check=False
         )
     except (OSError, subprocess.TimeoutExpired):
-        return False
-    return "FFmpeg" in result.stdout
+        return ""
+    return result.stdout
+
+
+def has_media(binary: Path) -> bool:
+    """Whether `binary` is a build with the Cargo feature `media` (its
+    `--version` names FFmpeg)."""
+    return "FFmpeg" in _version(binary)
+
+
+def has_webgl(binary: Path) -> bool:
+    """Whether `binary` is a build with the Cargo feature `webgl` (its
+    `--version` says `webgl: in this build`)."""
+    return "webgl: in this build" in _version(binary)
+
+
+_warned_children = False
+"""Whether the missing `children` files were reported (once per run)."""
+
+
+def children(pid: int) -> list[int]:
+    """The child processes of `pid` (its GPU process), from
+    `/proc/PID/task/*/children`. Without those files (a kernel without
+    `CONFIG_PROC_CHILDREN`) the list is empty and the GPU process's memory is
+    not counted: a warning says so once."""
+    global _warned_children
+    found: list[int] = []
+    paths = list(Path(f"/proc/{pid}/task").glob("*/children"))
+    if not paths and not _warned_children and Path(f"/proc/{pid}/task").is_dir():
+        _warned_children = True
+        log.warning(
+            "/proc/%d/task/*/children is missing (no CONFIG_PROC_CHILDREN): "
+            "the memory of the GPU process is not counted",
+            pid,
+        )
+    for path in paths:
+        with contextlib.suppress(OSError, ValueError):
+            found.extend(int(word) for word in path.read_text(encoding="utf-8").split())
+    return found
 
 
 @dataclass(frozen=True)
@@ -123,6 +159,7 @@ def run_limited(
     max_wall_s: float,
     max_rss_mib: float,
     poll_s: float = POLL_S,
+    extra_env: dict[str, str] | None = None,
 ) -> RunResult:
     """Runs `command` and returns its exit status, wall time and peak
     memory. Output goes to `log_file`. The watchdog kills the process when
@@ -133,10 +170,17 @@ def run_limited(
     when it is above that, and then it is exact. Otherwise the peak is the
     watchdog's last sample of the kernel's high-water mark (for runs of a
     few poll intervals, that can be low); with no useful sample it is
-    `ru_maxrss`."""
+    `ru_maxrss`. The child processes of swb (the GPU process of a WebGL
+    build, M23 step 5a4b) count too: each sample adds their resident
+    memory to swb's high-water mark (not their high-water marks: a killed
+    GPU process that is still exiting keeps its mark while its successor
+    grows); `ru_maxrss` is then the largest of swb and its children, and the
+    peak is the larger of it and the samples. `extra_env` is added to the
+    environment."""
     log_file.parent.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     env.setdefault("RUST_LOG", "warn")
+    env.update(extra_env or {})
     start = time.monotonic()
     killed = None
     sampled_kib = 0
@@ -156,7 +200,9 @@ def run_limited(
                 done, status, usage = os.wait4(pid, os.WNOHANG)
                 if done:
                     break
-                sampled_kib = max(sampled_kib, status_kib(pid, "VmHWM"))
+                own = status_kib(pid, "VmHWM")
+                tree = own + sum(status_kib(child, "VmRSS") for child in children(pid))
+                sampled_kib = max(sampled_kib, tree)
                 if killed is None:
                     if sampled_kib / 1024 > max_rss_mib:
                         killed = "memory"
@@ -177,7 +223,8 @@ def run_limited(
         process.returncode = 0  # reaped above; keeps Popen from waiting again
     code = os.waitstatus_to_exitcode(status)
     if usage.ru_maxrss > parent_kib or sampled_kib < MIN_SAMPLE_KIB:
-        peak_kib = usage.ru_maxrss
+        # `ru_maxrss` covers the children too, as the largest of them.
+        peak_kib = max(usage.ru_maxrss, sampled_kib)
     else:
         peak_kib = sampled_kib
     text = _read_log(log_file)
@@ -357,17 +404,28 @@ def write_case(case: Case, directory: Path, port: int = 0) -> Path:
     return index
 
 
-def run_case(case: Case, binary: Path, root: Path) -> RunResult:
-    """Writes and runs one case in `root/NAME/`."""
+def run_case(case: Case, binary: Path, root: Path, with_webgl: bool = False) -> RunResult:
+    """Writes and runs one case in `root/NAME/` (`with_webgl`: `binary` is a
+    WebGL build, see `case_environment`)."""
     stall = StallServer(case.server, root / case.name) if case.server else None
     try:
-        return _run_case(case, binary, root, stall.port if stall else 0)
+        env = case_environment(case, with_webgl)
+        return _run_case(case, binary, root, stall.port if stall else 0, env)
     finally:
         if stall is not None:
             stall.close()
 
 
-def _run_case(case: Case, binary: Path, root: Path, port: int) -> RunResult:
+def case_environment(case: Case, with_webgl: bool) -> dict[str, str]:
+    """The environment of swb for `case`: with a WebGL build, the GPU process
+    runs on llvmpipe only (`webgl.swb_llvmpipe_environment`), for every case;
+    then the case's own variables."""
+    env = webgl.swb_llvmpipe_environment() if with_webgl else {}
+    env.update(dict(case.env))
+    return env
+
+
+def _run_case(case: Case, binary: Path, root: Path, port: int, env: dict[str, str]) -> RunResult:
     directory = root / case.name
     index = write_case(case, directory, port)
     # `{dir}` in an option is the directory of the case (a fixture to
@@ -384,7 +442,9 @@ def _run_case(case: Case, binary: Path, root: Path, port: int) -> RunResult:
     )
     cap = min(2 * case.rss_limit_mib, MAX_RSS_CAP_MIB)
     log.info("running %s", " ".join(command))
-    return run_limited(command, directory / "swb.log", KILL_FACTOR * case.time_limit_s, cap, POLL_S)
+    return run_limited(
+        command, directory / "swb.log", KILL_FACTOR * case.time_limit_s, cap, POLL_S, env
+    )
 
 
 def format_line(case: Case, run: RunResult, result: str) -> str:
@@ -392,11 +452,12 @@ def format_line(case: Case, run: RunResult, result: str) -> str:
     return f"{case.name:34} {run.wall_s:6.2f} s {run.peak_mib:7.0f} MiB  {result}"
 
 
-def select(names: list[str], media: bool = False) -> list[Case] | None:
+def select(names: list[str], media: bool = False, webgl: bool = False) -> list[Case] | None:
     """Returns the cases for `names` (all if empty; with `media`, all that
-    need a media build), or None if a name is unknown."""
+    need a media build; with `webgl`, all that need a WebGL build), or None
+    if a name is unknown."""
     if not names:
-        return [case for case in CASES if case.media or not media]
+        return [case for case in CASES if (case.media or not media) and (case.webgl or not webgl)]
     by_name = {case.name: case for case in CASES}
     unknown = [name for name in names if name not in by_name]
     if unknown:
@@ -405,28 +466,36 @@ def select(names: list[str], media: bool = False) -> list[Case] | None:
     return [by_name[name] for name in names]
 
 
-def list_cases(media: bool = False) -> int:
-    """Prints the cases (with `media`, those that need a media build) with
-    their limits and descriptions."""
+def list_cases(media: bool = False, webgl: bool = False) -> int:
+    """Prints the cases (with `media`, those that need a media build; with
+    `webgl`, those that need a WebGL build) with their limits and
+    descriptions."""
     for case in CASES:
-        if media and not case.media:
+        if (media and not case.media) or (webgl and not case.webgl):
             continue
         note = f"  [known failure: {case.known_failure}]" if case.known_failure else ""
         note += "  [media build]" if case.media else ""
+        note += "  [WebGL build]" if case.webgl else ""
         print(f"{case.name:34} {case.time_limit_s:4g} s {case.rss_limit_mib:5g} MiB  ", end="")
         print(f"{case.description}{note}")
     return 0
 
 
 def hostile(
-    names: list[str], swb_path: Path | None, list_only: bool, keep: bool, media: bool = False
+    names: list[str],
+    swb_path: Path | None,
+    list_only: bool,
+    keep: bool,
+    media: bool = False,
+    webgl: bool = False,
 ) -> int:
     """Runs the cases (with `media` and no names: the cases that need a media
-    build) and prints one line per case and a summary. Returns 1 if a case
-    fails that is not a known failure, or a known failure passes."""
+    build; with `webgl`, those that need a WebGL build) and prints one line
+    per case and a summary. Returns 1 if a case fails that is not a known
+    failure, or a known failure passes."""
     if list_only:
-        return list_cases(media)
-    cases = select(names, media)
+        return list_cases(media, webgl)
+    cases = select(names, media, webgl)
     if cases is None:
         return 2
     binary = swb.find_swb(swb_path)
@@ -440,12 +509,17 @@ def hostile(
     counts: dict[str, int] = {}
     total = 0.0
     with_media = has_media(binary)
+    with_webgl = has_webgl(binary)
     for case in cases:
         if case.media_only and not with_media:
             print(f"{case.name:34} skipped (needs a media build: just hostile-media)")
             counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
             continue
-        run = run_case(case, binary, root)
+        if case.webgl and not with_webgl:
+            print(f"{case.name:34} skipped (needs a WebGL build: just hostile-webgl)")
+            counts[SKIPPED] = counts.get(SKIPPED, 0) + 1
+            continue
+        run = run_case(case, binary, root, with_webgl)
         result, passed = verdict(case, classify(case, run))
         print(format_line(case, run, result), flush=True)
         counts[result] = counts.get(result, 0) + 1

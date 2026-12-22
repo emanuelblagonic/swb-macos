@@ -75,6 +75,42 @@ def egl_vendor_file(directory: Path = EGL_VENDOR_DIR) -> Path:
     return found[0]
 
 
+TEST_EGL_VENDOR_FILE_ENV = "SWB_TEST_EGL_VENDOR_FILE"
+"""A vendor file of Mesa's EGL for swb's GPU process, instead of the search in
+`EGL_VENDOR_DIR` (the same variable as the Rust tests' `GpuHost::for_tests`)."""
+
+
+def mesa_vendor_file(directory: Path = EGL_VENDOR_DIR) -> Path:
+    """The EGL vendor file of Mesa (llvmpipe): `SWB_TEST_EGL_VENDOR_FILE`, else the first
+    file of `directory` in name order whose name or library is Mesa's. Raises
+    FileNotFoundError when there is none."""
+    given = os.environ.get(TEST_EGL_VENDOR_FILE_ENV)
+    if given:
+        path = Path(given)
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"{TEST_EGL_VENDOR_FILE_ENV} names {given}, which is not a file"
+            )
+        return path
+    found = sorted(path for path in directory.glob("*.json") if _is_mesa(path))
+    if not found:
+        raise FileNotFoundError(
+            f"no EGL vendor file of Mesa in {directory}; set {TEST_EGL_VENDOR_FILE_ENV}"
+        )
+    return found[0]
+
+
+def swb_llvmpipe_environment(directory: Path = EGL_VENDOR_DIR) -> dict[str, str]:
+    """The environment of an swb with WebGL whose GPU process must run on llvmpipe only (as
+    `just test-webgl` and `GpuHost::for_tests`): Mesa's vendor file, the software renderer
+    and two llvmpipe threads. The GPU process inherits it from the browser."""
+    return {
+        "__EGL_VENDOR_LIBRARY_FILENAMES": str(mesa_vendor_file(directory)),
+        "LIBGL_ALWAYS_SOFTWARE": "1",
+        "LP_NUM_THREADS": "2",
+    }
+
+
 def _is_mesa(path: Path) -> bool:
     """True if the vendor file's name or its library is Mesa's."""
     try:

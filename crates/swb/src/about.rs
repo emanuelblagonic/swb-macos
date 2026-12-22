@@ -9,9 +9,18 @@ const LICENSE: &str = include_str!("../../../LICENSE");
 /// The notices of the third-party material (`THIRD_PARTY_NOTICES.md`).
 const NOTICES: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
 
+/// The line of `--version` that says whether the build has WebGL (ADR 0060
+/// section 9; the hostile-page set reads it to run its WebGL cases).
+const WEBGL_LINE: &str = if cfg!(feature = "webgl") {
+    "webgl: in this build (the GPU process: the system's EGL and OpenGL ES driver)"
+} else {
+    "webgl: not in this build (built without the `webgl` feature)"
+};
+
 /// The text of `--version`: swb's version, then one line per media
 /// component of the build (FFmpeg's version and configure line, PipeWire's
-/// headers version), or a line that says the build has no media support.
+/// headers version), or a line that says the build has no media support,
+/// and the line of WebGL.
 pub(crate) fn long_version() -> &'static str {
     static TEXT: OnceLock<String> = OnceLock::new();
     TEXT.get_or_init(|| {
@@ -24,6 +33,8 @@ pub(crate) fn long_version() -> &'static str {
             text.push('\n');
             text.push_str(&line);
         }
+        text.push('\n');
+        text.push_str(WEBGL_LINE);
         text
     })
 }
@@ -70,6 +81,11 @@ mod tests {
         } else {
             assert!(v.contains("media: not in this build"), "{v}");
         }
+        assert_eq!(
+            v.contains("webgl: in this build"),
+            cfg!(feature = "webgl"),
+            "{v}"
+        );
     }
 
     #[test]

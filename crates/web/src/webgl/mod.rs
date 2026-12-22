@@ -14,6 +14,7 @@
 //!   ADR 0060 section 10.
 //! - `page.rs`: what a page's contexts share (the sink, the memory budgets,
 //!   the context count, the end of a task, the reports of the GPU process).
+//! - `reads.rs`: `readPixels` (M23 step 5a4b).
 //! - `present.rs`: the canvas bitmap of a context, its frames (the present
 //!   of ADR 0060 section 4) and the reads of the canvas.
 //! - `sink.rs`: [`GpuSink`] (a page's `swb_gpu_ipc::Channel`, or the
@@ -45,6 +46,7 @@ mod object_bindings;
 mod page;
 mod present;
 mod programs;
+mod reads;
 mod sink;
 #[cfg(test)]
 mod tests;

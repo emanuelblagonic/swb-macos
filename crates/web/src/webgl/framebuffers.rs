@@ -480,6 +480,44 @@ impl Context {
             .is_none_or(|id| self.framebuffer_status(id) == FRAMEBUFFER_COMPLETE)
     }
 
+    /// The read buffer of the read framebuffer for `readPixels` (OpenGL ES
+    /// 3.0.6 §4.3.2): its size and the class of its values (the drawing
+    /// buffer is normalized fixed point). Errors: an incomplete read
+    /// framebuffer (`INVALID_FRAMEBUFFER_OPERATION`), a read buffer `NONE`
+    /// or one without an image (`INVALID_OPERATION`).
+    pub(super) fn read_source(&self) -> Result<([u32; 2], ValueClass), ErrorCode> {
+        let Some(id) = self.shadow.framebuffers.read else {
+            if self.shadow.framebuffers.default_read == ColorBuffer::None {
+                return Err(ErrorCode::InvalidOperation);
+            }
+            let (width, height) = self.size();
+            return Ok(([width, height], ValueClass::Float));
+        };
+        if self.framebuffer_status(id) != FRAMEBUFFER_COMPLETE {
+            return Err(ErrorCode::InvalidFramebufferOperation);
+        }
+        let state = self.shadow.framebuffers.framebuffers.get(&id);
+        let point = state.and_then(|s| {
+            [
+                ColorBuffer::Color0,
+                ColorBuffer::Color1,
+                ColorBuffer::Color2,
+                ColorBuffer::Color3,
+                ColorBuffer::Color4,
+                ColorBuffer::Color5,
+            ]
+            .iter()
+            .position(|&b| b == s.read_buffer)
+        });
+        let image = point
+            .and_then(|i| state.and_then(|s| s.points[i]))
+            .and_then(|a| self.attached_image(a));
+        match image {
+            Some((size, info)) => Ok((size, info.class)),
+            None => Err(ErrorCode::InvalidOperation),
+        }
+    }
+
     /// The textures (and levels) attached to the draw framebuffer.
     pub(super) fn draw_attachments(&self) -> Vec<Attached> {
         self.shadow

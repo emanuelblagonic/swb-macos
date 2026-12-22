@@ -68,6 +68,19 @@ pub trait GpuSink {
         let _ = len;
         Err(HostError::NoContext(context))
     }
+    /// Sends the records and runs `readPixels` of `request` in `context`
+    /// (`len` is the bytes that the request's size, format, type and pack
+    /// parameters need, at most 64 MiB): the pixels as the driver gives
+    /// them, the bottom row first.
+    fn read_pixels(
+        &mut self,
+        context: u32,
+        request: ReadRequest,
+        len: u64,
+    ) -> Result<Vec<u8>, HostError> {
+        let _ = (request, len);
+        Err(HostError::NoContext(context))
+    }
     /// What the GPU process reported since the last call (losses, errors,
     /// rejected programs), without waiting.
     fn poll(&mut self) -> Vec<Event> {
@@ -132,6 +145,15 @@ impl GpuSink for Channel {
 
     fn read_drawing_buffer(&mut self, context: u32, len: u64) -> Result<Vec<u8>, HostError> {
         Channel::read(self, context, ReadRequest::DrawingBuffer { offset: 0 }, len)
+    }
+
+    fn read_pixels(
+        &mut self,
+        context: u32,
+        request: ReadRequest,
+        len: u64,
+    ) -> Result<Vec<u8>, HostError> {
+        Channel::read(self, context, request, len)
     }
 
     fn poll(&mut self) -> Vec<Event> {
@@ -271,6 +293,16 @@ impl GpuSink for Recorder {
         let mut out = vec![0; usize::try_from(len).unwrap_or(0)];
         self.read_frame(context, &mut out)?;
         Ok(out)
+    }
+
+    fn read_pixels(
+        &mut self,
+        context: u32,
+        request: ReadRequest,
+        len: u64,
+    ) -> Result<Vec<u8>, HostError> {
+        let _ = request;
+        self.read_drawing_buffer(context, len)
     }
 
     fn poll(&mut self) -> Vec<Event> {

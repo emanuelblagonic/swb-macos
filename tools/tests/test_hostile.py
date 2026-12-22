@@ -42,8 +42,10 @@ def test_cases_have_descriptions_and_sane_limits():
         # 40 s: the budget of a document's long tasks is 30 s (ADR 0028 section 16).
         assert 0 < case.time_limit_s <= 40, case.name
         # A media build may hold up to the runner's cap (the frame budget of
-        # the pipelines is 2 GiB, M14 feature 10a).
-        most = hostile.MAX_RSS_CAP_MIB if case.media_only else 2048
+        # the pipelines is 2 GiB, M14 feature 10a); so may a WebGL case,
+        # whose GPU process counts too (its data limit is 3 GiB, M23 step
+        # 5a4b).
+        most = hostile.MAX_RSS_CAP_MIB if case.media_only or case.webgl else 2048
         assert 0 < case.rss_limit_mib <= most, case.name
         assert case.known_failure is None or case.known_failure.strip(), case.name
 
@@ -93,6 +95,39 @@ def test_a_binary_without_media_skips_the_media_only_cases(tmp_path, capsys):
     only = [case for case in CASES if case.media_only][:1]
     assert hostile.hostile([c.name for c in only], plain, False, False) == 0
     assert "skipped (needs a media build" in capsys.readouterr().out
+
+
+def test_select_finds_the_webgl_cases():
+    cases = hostile.select([], webgl=True) or []
+    assert cases and all(case.webgl for case in cases)
+    assert {case.name for case in cases} == {case.name for case in CASES if case.webgl}
+    for name in ("webgl-endless-shader", "webgl-1000-contexts", "webgl-draw-of-2-31-vertices"):
+        assert name in {case.name for case in cases}
+
+
+def test_a_binary_without_webgl_skips_the_webgl_cases(tmp_path, capsys):
+    plain = tmp_path / "plain"
+    plain.write_text("#!/bin/sh\necho 'swb 0.1.0'\necho 'webgl: not in this build'\n")
+    plain.chmod(0o755)
+    with_webgl = tmp_path / "webgl"
+    with_webgl.write_text("#!/bin/sh\necho 'swb 0.1.0'\necho 'webgl: in this build (x)'\n")
+    with_webgl.chmod(0o755)
+    assert not hostile.has_webgl(plain)
+    assert hostile.has_webgl(with_webgl)
+    assert not hostile.has_webgl(tmp_path / "missing")
+    only = [case for case in CASES if case.webgl][:1]
+    assert hostile.hostile([c.name for c in only], plain, False, False) == 0
+    assert "skipped (needs a WebGL build" in capsys.readouterr().out
+
+
+def test_a_webgl_build_runs_every_case_on_llvmpipe(monkeypatch):
+    llvmpipe = {"__EGL_VENDOR_LIBRARY_FILENAMES": "mesa.json", "LIBGL_ALWAYS_SOFTWARE": "1"}
+    monkeypatch.setattr(hostile.webgl, "swb_llvmpipe_environment", lambda: dict(llvmpipe))
+    plain = fake_case()
+    short = fake_case(env=(("SWB_GPU_DEADLINE_MS", "1500"),))
+    assert hostile.case_environment(plain, False) == {}
+    assert hostile.case_environment(plain, True) == llvmpipe
+    assert hostile.case_environment(short, True) == {**llvmpipe, "SWB_GPU_DEADLINE_MS": "1500"}
 
 
 def test_write_case_writes_the_page_and_its_files(tmp_path):
@@ -310,6 +345,39 @@ def test_run_limited_kills_the_children_of_the_process(tmp_path):
     run = hostile.run_limited(python(code), tmp_path / "log", 0.3, 4096)
     assert run.killed == "time"
     assert run.wall_s < 10
+
+
+def test_run_limited_counts_the_memory_of_the_children(tmp_path):
+    # The child holds 200 MiB while its parent holds little (a GPU process).
+    child = "import time; b = bytearray(b'x' * (200 << 20)); time.sleep(1.5)"
+    code = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])"
+    run = hostile.run_limited(python(code), tmp_path / "log", 30, 4096, poll_s=0.02)
+    assert run.killed is None
+    assert 200 < run.peak_mib < 600
+
+
+def test_run_limited_adds_the_environment(tmp_path):
+    code = "import os; print(os.environ['SWB_HOSTILE_TEST'])"
+    run = hostile.run_limited(
+        python(code), tmp_path / "log", 10, 4096, extra_env={"SWB_HOSTILE_TEST": "yes"}
+    )
+    assert run.returncode == 0
+    assert "yes" in run.log
+
+
+def test_children_lists_the_child_processes():
+    import subprocess
+
+    child = subprocess.Popen([sys.executable, "-c", SLEEP_FOREVER])
+    try:
+        deadline = time.monotonic() + 5
+        while child.pid not in hostile.children(os.getpid()) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert child.pid in hostile.children(os.getpid())
+    finally:
+        child.kill()
+        child.wait()
+    assert hostile.children(-1) == []
 
 
 def test_run_limited_kills_the_process_on_ctrl_c(tmp_path, monkeypatch):

@@ -174,11 +174,12 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR] [--webgl NAME]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
 | `just tools media-cpu FILE...` | `media-cpu FILE... [--window WxH] [--seconds N] [--out FILE]` | Chromium's CPU and memory while a media file plays, is paused and has ended (see "Media: test files, real files and probes"). |
 | `just tools media-fixture FIXTURE URL FILE` | `media-fixture FIXTURE URL FILE [--content-type TYPE]` | Records a media file as one whole response (status 200) to `GET URL` in a fixture directory; `capture` cannot record media. swb's replay answers `Range` requests from it (see "Media: test files, real files and probes"). |
-| `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
+| `just hostile [NAME...]`     | `hostile [NAME...] [--swb PATH] [--list] [--keep] [--media] [--webgl-build]` | Runs swb on the hostile-page set and checks time and memory limits (see "Hostile-page set"). `just` builds swb first. |
 | `just wpt [SET...]` | `wpt [SET...] [--scope window\|worker] [--chromium] [--diff] [--update] [--dir DIR] [--swb PATH]` | Runs a subset of the web platform tests in swb and compares the pass counts with `tools/wpt/scores.json` (see "The APIs of M22 and the web platform tests"). `just` builds swb and fetches the tests once. |
 | `just webgl-cts-record` | `webgl-cts record [--dir DIR] [--out FILE]` | Records the shader compiles and links of the 60 pages of `conformance2/glsl3` of the Khronos WebGL conformance suite in Chromium (SwiftShader and llvmpipe) into `crates/glsl/tests/data/khronos-glsl3.json` (see "Khronos GLSL ES 3.00 verdicts (M23 step 4a)"). `just` clones the suite once. |
 | `just glsl-scores [--update] [--list]` |                     | Scores `swb-glsl`'s compile and link verdicts and its reflection against Chromium's on the recorded Khronos shaders (`cargo test -p swb-glsl --test khronos`); `--update` writes `crates/glsl/tests/data/khronos-glsl3-scores.json` (see "The conformance score of the shader checker"). |
-| `just check-webgl`           |                                        | Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe (`just lint-webgl`, `just test-webgl`; see "The GPU process (M23 step 5a2)"). Needs EGL and Mesa's llvmpipe; fails with the name of what is missing. |
+| `just check-webgl`           |                                        | Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe, the WebGL hostile cases (`just lint-webgl`, `just test-webgl`, `just hostile-webgl`; see "The GPU process (M23 step 5a2)"). Needs EGL and Mesa's llvmpipe; fails with the name of what is missing. |
+| `just hostile-webgl [NAME...]` | `hostile --webgl-build [NAME...] --swb target/debug/swb` | Runs the WebGL hostile cases with the WebGL build of the tests; the GPU process runs on llvmpipe (see "Hostile-page set", "WebGL builds of the set"). |
 | `just bindings`              |                                        | Regenerates the binding glue from the IDL files with `swb-webidl` (see "Web API bindings"). |
 | `just test262 [ARGS]`        |                                        | Runs the test262 subset in `swb-js` and compares the pass counts with `crates/js/test262/scores.json`; `--parse-only` runs only the front end over `test/language/`, `test/built-ins/` and `test/annexB/` against `parse-scores.json` (see "JavaScript engine tools"). |
 | `just jsdiff FILE...`        | `jsdiff FILE...`                       | Runs files in `swb-js` and in Node.js and diffs stdout and the uncaught error. |
@@ -2567,7 +2568,8 @@ cookie; the only response header is `content-type`.
 |---|---|
 | `tools/probes/voxel-init.js` | The init script (below). The same file in both browsers. |
 | `tools/probes/voxel-game.json` (11 cases) | The cases. The page of every case but one is the fixture's page (`html_file`; `html_replace` inserts the init script after `<body>`); 1280 x 720, scale 1. |
-| `crates/engine/tests/data/voxel-game.json` | Chromium's answers (compact, 0.44 MB, 67 snapshots). No test reads it yet. |
+| `crates/engine/tests/data/voxel-game.json` | Chromium's answers (compact, 0.44 MB, 67 snapshots), SwiftShader. No test reads it. |
+| `crates/engine/tests/data/voxel-game-llvmpipe.json` | Chromium's answers on llvmpipe (`--webgl llvmpipe`; M23 step 5a4b), which `crates/automation/tests/voxel_game.rs` compares with swb ("The voxel game against Chromium on llvmpipe (M23 step 5a4b)"). The same bytes as the three llvmpipe runs of step 1b. |
 
 Regenerate the answers with
 
@@ -2906,7 +2908,7 @@ at most 3 % (the largest frame and the long tasks vary more: a task of the brows
 
 ### WebGL design probe (M23 step 3)
 
-`tools/probes/webgl-design.json` (37 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
+`tools/probes/webgl-design.json` (38 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
 and 0061: `limits` (the `getParameter` limits and strings), `contexts` (attributes, `getContext` on the same canvas),
 six `drawing-buffer-*` sizes, `context-count`, `context-loss` (`WEBGL_lose_context`), `errors`, `compile`, `link`,
 `reflection`, `sync-and-queries`, `preserve-drawing-buffer`, `buffers-and-ranges`, `version-position`,
@@ -2916,8 +2918,9 @@ programs for the link, its counting and the reflection, M23 step 4d: each with i
 names that it asks `getUniformLocation`, `getAttribLocation` and `getFragDataLocation` for), and from M23 step 5a3a
 `prototype` (the members and their `length`), `state-calls`, `buffer-calls`, `parameters` (every name of the WebGL 2
 `getParameter` table and names that WebGL 2 does not have) and `not-done-calls` ("The WebGL validation (M23 step
-5a3a)"), the six cases of step 5a3b, and from M23 step 5a4a `present-reads`, `present-resize` and `present-screenshot`
-("WebGL in the engine (M23 step 5a4a)"). Run it on the software renderers only (`--case NAME` runs one case):
+5a3a)"), the six cases of step 5a3b, from M23 step 5a4a `present-reads`, `present-resize` and `present-screenshot`
+("WebGL in the engine (M23 step 5a4a)"), and from M23 step 5a4b `read-pixels`. Run it on the software renderers only
+(`--case NAME` runs one case):
 
 ```
 uv run --project tools swbtools probe --json --webgl swiftshader tools/probes/webgl-design.json
@@ -3130,19 +3133,21 @@ The GPU process (`swb --gpu-process`, the crate `swb-gpu`) and the browser's sid
   no failed compile. Result at step 5a2: 1,020 cases (467 programs, 553 single shaders, 1,487 shaders), 0 failures,
   under a second.
 
-`just check-webgl` (clippy with `--features swb/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands`,
-cargo-deny, `just test-webgl`) runs them all. `just test-webgl` first checks that `libEGL.so.1` and `libEGL_mesa.so.0`
+`just check-webgl` (clippy with `--features
+swb/webgl,swb-automation/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands`, cargo-deny, `just test-webgl`,
+`just hostile-webgl`) runs them all. `just test-webgl` first checks that `libEGL.so.1` and `libEGL_mesa.so.0`
 are installed and finds Mesa's vendor file (else it fails with the name of what is missing), builds `swb` with
 `--features webgl` in the test profile (`target/debug/swb`, the binary that the tests start; `GpuHost::for_tests`
 looks for `SWB_GPU_BINARY`, then `swb` next to the test binary's directory, then `CARGO_BIN_EXE_swb`), then runs the
 driver tests of `swb-gl-ffi`, the tests of `swb-gpu` and `swb-gpu-ipc` with the test-only commands, and the four
 GPU process test files, all with `__EGL_VENDOR_LIBRARY_FILENAMES` set to Mesa's vendor file, `LIBGL_ALWAYS_SOFTWARE=1`
 and `LP_NUM_THREADS=2`, then the tests of `swb-web` with `--features webgl` (no driver; "The WebGL validation (M23
-step 5a3a)"), and last the engine's WebGL tests (`crates/engine/tests/webgl.rs`, "WebGL in the engine (M23 step
-5a4a)").
+step 5a3a)"), the engine's WebGL tests (`crates/engine/tests/webgl.rs`, "WebGL in the engine (M23 step
+5a4a)") and last the voxel game (`crates/automation/tests/voxel_game.rs`, "The voxel game against Chromium on
+llvmpipe (M23 step 5a4b)").
 `just check` stays without EGL: its `cargo test --workspace` builds `swb` without `webgl`, and the test files that
-need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 need a
-page whose runtime has a sink (step 5a4).
+need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 are in
+"Hostile-page set", "WebGL builds of the set".
 
 ### The WebGL validation (M23 steps 5a3a and 5a3b)
 
@@ -3214,6 +3219,13 @@ their labels; the scripts are in `tools/probes/webgl-design.json`):
 - `present-resize`: a new size clears the buffer and keeps the viewport; the same width again does not clear;
 - `present-screenshot`: the screenshot of five drawn canvases (a viewport draw, `alpha: false`, straight and
   premultiplied half alpha over white, a canvas scaled by CSS with its top half drawn), each channel within 2;
+- `read-pixels` (M23 step 5a4b, `readPixels` into a view): the drawing buffer with its attributes, a rectangle partly
+  and wholly outside it (those bytes stay as they were), `PACK_ALIGNMENT`, `PACK_ROW_LENGTH`, `PACK_SKIP_PIXELS` and
+  `PACK_SKIP_ROWS`, `dstOffset`, an RGBA8 and an RGBA8UI texture of a framebuffer, and the errors and their order
+  (`null` first, then the enums, then the sizes; an incomplete framebuffer, a read buffer `NONE`, a format and type
+  that the read buffer does not take, a view of another type, a destination too small, the `PIXEL_PACK_BUFFER`
+  form); one listed departure: after `readBuffer(NONE)` Chromium still reads the drawing buffer, swb gives
+  `INVALID_OPERATION` (OpenGL ES 3.0.6 §4.3.2);
 - `context-loss` with `Page::lose_webgl_contexts` in the place of `WEBGL_lose_context`: the answers of a lost
   context, `webglcontextlost`, `preventDefault`, `webglcontextrestored` (no error, the old buffer is no buffer);
 - the one endless shader of the engine tests (64 x 64, a deadline of 1.5 s): the render that waits for its frame
@@ -3225,6 +3237,35 @@ uv run --project tools swbtools probe --json --webgl llvmpipe tools/probes/webgl
 (what makes a present, the premultiplied frame, the reports of the GPU process, which losses are restored) and
 `crates/web/tests/webgl.rs` (a loss and its restore through scripts, a canceled restore, reports between tasks,
 `drawImage` of a WebGL canvas) use a `Recorder`.
+
+### The voxel game against Chromium on llvmpipe (M23 step 5a4b)
+
+`crates/automation/tests/voxel_game.rs` (`required-features = ["webgl"]`; `just test-webgl` runs it) loads the voxel
+game (target 16) with real WebGL and compares it with Chromium 148 on the same driver: the 11 cases of
+`tools/probes/voxel-game.json` against `crates/engine/tests/data/voxel-game-llvmpipe.json`. Each case page is the
+game's HTML with `tools/probes/voxel-init.js` (the init script contract of "Probe the voxel game (M23 step 1)"),
+served from memory, in virtual time, headless, with one GPU process on llvmpipe for all pages of the test
+(`GpuHost::for_tests`). The steps go through `swb_automation::run_steps_within` (the test lives in `swb-automation`
+for the step runner, as `rts_game.rs`); the probe tool's `shot` steps are left out, and a frame of 17 ms follows each
+input step. Up to 4 cases run at once (`SWB_VOXEL_WORKERS`); `SWB_VOXEL_CASES=a,b` runs some, `SWB_VOXEL_REPORT=1`
+prints the measure of each view and row and does not fail.
+
+What it compares: every snapshot's `state` (the HUD, the veil and its menus, the player, the clock, the hotbar and
+counts, the chunks, the vertex and mesh counts, the aim and the mining) and `calls` (the WebGL calls since the last
+snapshot per method, per draw and in bytes) exactly; the other `js` rows exactly (the init script's contract, the
+calls of a mined and a placed block, the saved world); `boxes` rows within 1 px (a `null` rect: no box); `pixels`
+rows (the page's screenshot over the WebGL canvas) with no value more than 8 away; and the `grid` of the WebGL canvas
+`world` and of the HUD canvas `fx` in every snapshot of level 2 (the ten views and the two title frames) with the
+tolerance of step 1b (mean at most 0.5 and at most 1 % of the values more than 16 away; `water` and `under-water`
+at most 3 and 7 %). The block means and the hashes are reported.
+
+Result (M23 step 5a4b): all 11 cases equal Chromium's answers. The ten views and the title frames of the WebGL
+canvas are bit for bit Chromium's (the same FNV-1a hash, grid and block means); the HUD canvas `fx` (Canvas 2D, the
+hand) differs at most at one grid point by up to 75 (0.11 % of the values, mean 0.061) and in its hash; the
+screenshot points differ by at most 6 (the title) and 3 (the pause menu's `backdrop-filter`). Every game state and
+WebGL call count of the 67 snapshots equals Chromium's, and the page logs no console error. The test takes about 45 s
+(debug build, 4 cases at once). The init script reads the WebGL canvas with `readPixels`, which step 5a4b added for
+this test.
 
 ### Media: test files, real files and probes (M14)
 
@@ -5782,7 +5823,8 @@ most 4 GiB), so that a bug cannot take the machine down. Times have the
 resolution of the poll interval. The peak memory is the kernel's high-water
 mark of the resident set; for runs shorter than a few polls it is the
 `ru_maxrss` of the child, which includes the runner's own memory (about
-50 to 90 MiB too high). The set has 845 cases (M22). A run of the whole
+50 to 90 MiB too high). The set has 845 cases (M22) and 853 with the 8 WebGL cases of M23 step 5a4b, which a build without the feature
+skips. A run of the whole
 set takes about 22 minutes on a release build without media (M22
 maintenance: 811 ok, 33 media cases skipped, 1 known failure). The known
 failure is `nest-div-100000` (`hostile_cases/generic.py`): html5ever's tree
@@ -5881,6 +5923,33 @@ videos through the 16 places in 1,000 s of virtual time: both budgets
 hold; 1.6 GiB), `media-100-streams` (MP4 and Ogg fail, WebM keeps 16
 streams), `media-stalled-open` (a server that never sends a byte: since M16 step 2b no
 error, one `stalled` at 3.24 s of page time; before it code 3 after 10 s).
+
+**WebGL builds of the set** (M23 step 5a4b, ADR 0060 section 11; `hostile_cases/webgl.py`). The 8 cases with
+`Case.webgl` need a build with the feature `webgl`: a binary whose `--version` does not say `webgl: in this build`
+skips them with a line `skipped (needs a WebGL build: just hostile-webgl)`. `just hostile-webgl [NAME...]` (and `just
+check-webgl`) runs them with the test build (`target/debug/swb`, as `just test-webgl` builds it): `swbtools hostile
+--webgl-build --swb target/debug/swb` (not `--webgl`, which names Chromium's renderer). With a WebGL build the
+runner gives every case the environment of llvmpipe (Mesa's EGL vendor file, `SWB_TEST_EGL_VENDOR_FILE` overrides
+it; `LIBGL_ALWAYS_SOFTWARE=1`; `LP_NUM_THREADS=2`; `webgl.swb_llvmpipe_environment`), which the GPU process inherits,
+so no case runs on a GPU; `Case.env` adds the case's own variables. The memory of a case is swb's high-water mark plus
+the resident memory of its child processes (the GPU process) in each sample. The pages run in real time (the
+deadline is real time), log `mse-ok NAME` at their end and `mse-fail` when a count is not what ADR 0060 says. Debug
+build, 2026-12-22:
+
+| Case | What | Time, memory (limit) |
+|---|---|---|
+| `webgl-buffers-past-the-memory-limit` | 24 buffers of 64 MiB: 15 fit, 9 `OUT_OF_MEMORY` (one warning); 40 uploads of 16 MiB; the same 15 fit again; the context draws | 1.9 s, 1,208 MiB (2,048) |
+| `webgl-textures-past-the-memory-limit` | 8192 x 8192 RGBA8 textures until the page's 1 GiB is full; 16384 x 16384 RGBA32F and a 2048^3 array: `OUT_OF_MEMORY` | 1.2 s, 977 MiB (2,048) |
+| `webgl-1000-contexts` | 1,000 contexts in one task: 16 live, 984 lost (one warning), their events in later tasks, no restore | 7.4 s, 668 MiB (1,536) |
+| `webgl-draw-of-2-31-vertices` | `drawArrays(POINTS, 0, 2^31-1)` on 16 x 16, deadline 1.5 s: llvmpipe's memory grows at about 2.4 GB/s up to the GPU process's data limit (3 GiB, about 2.4 GiB resident); the deadline ends the process; lost and restored; `drawElements` of 2^31-1 indices: `INVALID_OPERATION` | 6.1 s, 2,506 MiB (3,584) |
+| `webgl-endless-shader` | the endless fragment shader on 16 x 16, deadline 1.5 s: lost at the deadline, restored on a new process, draws there | 6.1 s, 205 MiB (1,024) |
+| `webgl-lost-and-restored-in-a-loop` | each restore draws the endless shader again: 3 losses, 2 restores, then no WebGL for the page (blamed 3 times) | 12.1 s, 203 MiB (1,024) |
+| `webgl-many-programs` | 1,100 programs (1,024 linked, 76 `OUT_OF_MEMORY`), 4,200 shaders (4,096 live, 106 `OUT_OF_MEMORY`) | 1.1 s, 343 MiB (1,536) |
+| `webgl-resizes-in-a-loop` | 300 resizes in one task (one resize reaches the GPU process), then 20 tasks between 20000 x 20000 (4939 x 4939 by the memory rule) and 64 x 32, each with a draw and a present | 15.5 s, 1,879 MiB (3,072) |
+
+`SWB_GPU_DEADLINE_MS` (100 to 5,000; `crates/swb/src/webgl.rs`) shortens the deadline of the GPU process's replies
+of a WebGL build; only the hostile cases use it. The limits of a WebGL case may go up to the runner's cap (4,096 MiB),
+as for `media_only`: its GPU process counts too.
 
 **The live cases of M16 step 3b1** (works item 8; ADR 0047 notes of step 3b1; the module
 `hostile_cases/media.py`, the stations in `tools/swbtools/hostile_live.py`, which `hostile.StallServer`

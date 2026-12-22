@@ -1144,13 +1144,30 @@ impl Page {
     }
 
     /// When the next task of the document is due, in real time; in virtual
-    /// time only a task that is due now counts.
+    /// time only a task that is due now counts. The deadline of a pending
+    /// GPU reply (a real-time instant) counts too, also with a virtual
+    /// clock.
     pub fn next_task_instant(&self) -> Option<Instant> {
-        let time = self.next_task_time()?;
-        if self.clock.is_virtual() && time > self.clock.now() {
-            return None;
-        }
-        Some(self.clock.instant_of(time))
+        let task = self.next_task_time().and_then(|time| {
+            (!self.clock.is_virtual() || time <= self.clock.now())
+                .then(|| self.clock.instant_of(time))
+        });
+        task.into_iter().chain(self.gpu_due()).min()
+    }
+
+    /// When the earliest reply of the page's GPU process is due (real
+    /// time): the loops wake then, so that a passed deadline loses the
+    /// contexts without other work (ADR 0060 section 5).
+    #[cfg(feature = "webgl")]
+    fn gpu_due(&self) -> Option<Instant> {
+        self.webgl.next_due()
+    }
+
+    /// No GPU process without WebGL.
+    #[cfg(not(feature = "webgl"))]
+    #[allow(clippy::unused_self, reason = "the same call as with the feature")]
+    fn gpu_due(&self) -> Option<Instant> {
+        None
     }
 
     /// Runs the event loop for `duration` of page time (real time waits;
@@ -1300,6 +1317,9 @@ impl Page {
                 for time in next.into_iter().chain(end) {
                     until = until.min(self.clock.instant_of(time));
                 }
+            }
+            if let Some(due) = self.gpu_due() {
+                until = until.min(due);
             }
             let wait = until.saturating_duration_since(Instant::now());
             if let Some(completion) = self.loader.recv_timeout(wait) {

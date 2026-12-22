@@ -63,7 +63,7 @@ impl Frames {
 impl FrameSource for Frames {
     fn request(&self) {
         let shared = &self.shared;
-        if shared.lost.get() || !shared.drew.get() {
+        if shared.lost.get() || !shared.drew.get() || !self.page.apply_resize(shared) {
             return;
         }
         let Ok(mut sink) = self.page.sink.try_borrow_mut() else {
@@ -182,6 +182,9 @@ fn read_drawing_buffer(ctx: &mut Context) -> Option<Arc<Pixmap>> {
                 "WebGL: a read of a canvas of {width} x {height} (more than the read area of 64 MiB): transparent"
             );
         }
+        return None;
+    }
+    if !ctx.page.apply_resize(&ctx.shared) {
         return None;
     }
     let read = match ctx.page.sink.try_borrow_mut() {

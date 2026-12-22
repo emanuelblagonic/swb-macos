@@ -34,6 +34,7 @@ mod server;
 
 use std::ffi::OsString;
 use std::io::Write as _;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The command line of the GPU process (after the program name).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,6 +109,82 @@ pub fn run(options: &Options) -> i32 {
     server::serve(control, test_commands)
 }
 
+/// What the process may add to its private writable memory (`RLIMIT_DATA`: the
+/// heap and the private writable mappings, Linux 4.7 and later; not the
+/// shared files of the protocol) after the display is open. The browser
+/// counts what the pages ask the driver for (ADR 0060 section 6: at most
+/// 2 GiB for a `GpuHost`); the driver's own memory is not counted, and a
+/// draw can make it grow without bound (llvmpipe: about 2.4 GB a second
+/// for `drawArrays(POINTS, 0, 2^31-1)`, M23 step 5a4b). Past the limit an
+/// allocation fails: the driver reports `OUT_OF_MEMORY` (the context is
+/// lost) or the process ends, and the browser goes on (ADR 0060 section
+/// 5). 2 GiB for the pages and 1 GiB for the driver, its compiled shaders
+/// and the process. The limit is relative to the size at the start, so
+/// that the driver's own reservations there (the NVIDIA driver reserves
+/// much address space) cannot make the start fail.
+pub const MEMORY_HEADROOM: u64 = 3 << 30;
+
+/// The limit that the process set (0: none), for the messages of failures.
+static LIMIT_SET: AtomicU64 = AtomicU64::new(0);
+
+/// The size in bytes of the line `VmData:` of the text of
+/// `/proc/self/status` (given in kB).
+fn parse_vm_data(status: &str) -> Option<u64> {
+    let line = status.lines().find_map(|l| l.strip_prefix("VmData:"))?;
+    let kilobytes: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    kilobytes.checked_mul(1024)
+}
+
+/// Sets `RLIMIT_DATA` (soft and hard) to the process's data size now plus
+/// [`MEMORY_HEADROOM`], unless a limit is lower already; a `warn!` if the
+/// system refuses. Without the data size, the fixed [`MEMORY_HEADROOM`] is
+/// the limit (a `warn!`).
+pub(crate) fn limit_memory() {
+    let data = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|text| parse_vm_data(&text));
+    let bytes = if let Some(data) = data {
+        data.saturating_add(MEMORY_HEADROOM)
+    } else {
+        log::warn!(
+            "the data size of the GPU process is unknown: the memory limit is the fixed {} MiB",
+            MEMORY_HEADROOM >> 20
+        );
+        MEMORY_HEADROOM
+    };
+    set_data_limit(data, bytes);
+}
+
+/// Sets the limit to `bytes`, or keeps a lower one.
+fn set_data_limit(data: Option<u64>, bytes: u64) {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let current = getrlimit(Resource::Data);
+    let lower = |limit: Option<u64>| limit.map_or(bytes, |l| l.min(bytes));
+    let wanted = Rlimit {
+        current: Some(lower(current.current)),
+        maximum: Some(lower(current.maximum)),
+    };
+    log::debug!(
+        "the GPU process's memory limit (RLIMIT_DATA): {} MiB, from a data size of {} MiB",
+        wanted.current.map_or(0, |l| l >> 20),
+        data.map_or_else(|| "?".to_owned(), |d| (d >> 20).to_string())
+    );
+    match setrlimit(Resource::Data, wanted) {
+        Ok(()) => LIMIT_SET.store(wanted.current.unwrap_or(0), Ordering::Relaxed),
+        Err(error) => log::warn!("the GPU process's memory limit was not set: {error}"),
+    }
+}
+
+/// Text for a failure message: names the memory limit when it is set, so
+/// that a failure on another driver is easy to recognise (an allocation
+/// that the limit refused).
+pub(crate) fn limit_note() -> String {
+    match LIMIT_SET.load(Ordering::Relaxed) {
+        0 => String::new(),
+        bytes => format!(" (the process's data limit is {} MiB)", bytes >> 20),
+    }
+}
+
 /// `log` with `env_logger` (`RUST_LOG`, default `warn`), each line with
 /// the prefix `swb-gpu`.
 fn init_logging() {
@@ -126,7 +203,7 @@ fn init_logging() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Options, parse_arguments};
+    use super::{Options, parse_arguments, parse_vm_data};
     use std::ffi::OsString;
 
     fn args(list: &[&str]) -> Vec<OsString> {
@@ -161,5 +238,14 @@ mod tests {
         assert!(parse_arguments(&args(&["--ipc-fd", "0"])).is_err());
         assert!(parse_arguments(&args(&["--gpu-process", "--ipc-fd", "0", "--x"])).is_err());
         assert!(parse_arguments(&args(&[])).is_err());
+    }
+
+    #[test]
+    fn reads_the_data_size() {
+        let status = "Name:\tswb\nVmData:\t  381952 kB\nVmStk:\t 132 kB\n";
+        assert_eq!(parse_vm_data(status), Some(381_952 * 1024));
+        assert_eq!(parse_vm_data("Name:\tswb\n"), None);
+        assert_eq!(parse_vm_data("VmData:\tmany kB\n"), None);
+        assert_eq!(parse_vm_data("VmData:\t5\n"), None);
     }
 }

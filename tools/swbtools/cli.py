@@ -200,7 +200,7 @@ def cmd_webgl_design_data(args: argparse.Namespace) -> int:
 
 
 def cmd_hostile(args: argparse.Namespace) -> int:
-    return hostile(args.names, args.swb, args.list, args.keep, args.media)
+    return hostile(args.names, args.swb, args.list, args.keep, args.media, args.webgl_build)
 
 
 def cmd_layout_refs(args: argparse.Namespace) -> int:
@@ -686,6 +686,13 @@ def _add_hostile(commands: Commands) -> None:
         action="store_true",
         help="run (or list) only the cases that need a build with the feature `media` "
         "(`just hostile-media`)",
+    )
+    p.add_argument(
+        "--webgl-build",
+        action="store_true",
+        help="run (or list) only the cases that need a build with the feature `webgl` "
+        "(`just hostile-webgl`; the GPU process runs on llvmpipe). Not --webgl, which "
+        "names Chromium's renderer",
     )
     p.set_defaults(func=cmd_hostile)
 

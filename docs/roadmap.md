@@ -1125,6 +1125,30 @@ SwiftShader and llvmpipe for them.
   and an endless shader that the deadline ends while the page goes on.
 - ADR 0060 amendment (section 16).
 
+### M23 step 5a4b: results (2026-12-22)
+
+- The voxel page with real WebGL (`crates/automation/tests/voxel_game.rs`,
+  in `just test-webgl`): all 11 cases of `tools/probes/voxel-game.json`
+  equal Chromium 148 on llvmpipe (the game state and WebGL calls of the
+  67 snapshots, the menus, save and load, the resolution drop, the
+  boxes). The WebGL canvas of all ten views and the title frames was
+  measured bit for bit equal to Chromium's on the same driver; the test
+  asserts the tolerance of step 1b. The HUD canvas (Canvas 2D) differs
+  at one grid point.
+- `readPixels` (the probe's init script reads the frames with it), with
+  Chromium's error order (probe case `read-pixels`, one departure).
+- The WebGL hostile cases (8, `hostile_cases/webgl.py`, in `just
+  check-webgl`): huge buffers and textures, 1,000 contexts, a draw of
+  2^31-1 vertices, an endless shader, a loss loop, many programs, resizes
+  in a loop: no panic, no hang, memory within the limits, the page goes
+  on. They found four faults, fixed here: the driver's memory had no
+  bound (now `RLIMIT_DATA`: the GPU process's size after its start plus
+  3 GiB), a passed
+  deadline was noticed only at the page's next task, each resize reached
+  the GPU process, and the context-limit warning was logged per context.
+- Step 5a is done: the voxel page's WebGL works in a `webgl` build.
+- ADR 0060 amendment (section 17).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -4196,6 +4220,21 @@ findings to the area where they belong.
 - A GPU process that dies while a page is idle is noticed at the page's
   next task or turn (the GUI's idle wait does not wake on the GPU
   socket); Chromium fires `webglcontextlost` at once. (M23 step 5a4a)
+- The GPU process's data limit (`RLIMIT_DATA`: its size after the start
+  plus 3 GiB) is not tested on a hardware driver; step 8 measures
+  `VmData` of the GPU process on the GPU after the display opens, after
+  the first context, with the voxel page and near the 2 GiB host limit,
+  with and without the limit. (M23 step 5a4b)
+- A draw that the driver cannot finish within the deadline loses the
+  context and blames the page, also when the page is not hostile but the
+  machine is slow (llvmpipe). In virtual time the event loop does not
+  wake at the GPU deadline while time jumps. (M23 step 5a4b)
+- `readPixels` after `readBuffer(NONE)`: Chromium reads the drawing
+  buffer, swb gives `INVALID_OPERATION`; `readPixels` into a pixel pack
+  buffer waits for pack buffers (step 5b). The GPU process logs a
+  "Broken pipe" warning when a page closes while a reply is on its way
+  (could be a debug message). The voxel page's HUD canvas (Canvas 2D)
+  differs from Chromium at one grid point by 75. (M23 step 5a4b)
 
 ### Media
 

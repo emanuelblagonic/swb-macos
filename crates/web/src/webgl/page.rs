@@ -74,6 +74,12 @@ pub(crate) struct ContextShared {
     pub(crate) restorable: Cell<bool>,
     /// What the GPU process reported for the context, for its next call.
     pub(crate) reports: RefCell<Vec<Report>>,
+    /// The sink's drawing buffer does not have [`ContextShared::size`] yet:
+    /// a resize waits for the next record, present or read
+    /// ([`PageGl::apply_resize`]), so that many resizes in one task make
+    /// one in the GPU process (M23 step 5a4b; each resize there allocates
+    /// and clears the buffers).
+    pub(crate) resize_pending: Cell<bool>,
 }
 
 impl ContextShared {
@@ -103,6 +109,7 @@ impl ContextShared {
             canvas: RefCell::new(Weak::new()),
             restorable: Cell::new(false),
             reports: RefCell::default(),
+            resize_pending: Cell::new(false),
         }
     }
 
@@ -150,6 +157,8 @@ pub(crate) struct PageGl {
     lost_events: RefCell<Vec<(DocKey, NodeId)>>,
     /// True after a warning about the memory limit.
     memory_warned: Cell<bool>,
+    /// True after a warning about the context limits.
+    contexts_warned: Cell<bool>,
     /// True while records wait for a flush.
     pub(crate) dirty: Cell<bool>,
 }
@@ -176,8 +185,29 @@ impl PageGl {
             destroyed: RefCell::new(Vec::new()),
             lost_events: RefCell::new(Vec::new()),
             memory_warned: Cell::new(false),
+            contexts_warned: Cell::new(false),
             dirty: Cell::new(false),
         }
+    }
+
+    /// Sends the waiting resize of `context` to the sink (before its next
+    /// record, present or read); a failure loses the context. False if the
+    /// context is lost.
+    pub(crate) fn apply_resize(&self, context: &ContextShared) -> bool {
+        if !context.resize_pending.replace(false) || context.lost.get() {
+            return !context.lost.get();
+        }
+        let (width, height) = context.size.get();
+        let result = match self.sink.try_borrow_mut() {
+            Ok(mut sink) => sink.resize(context.id, width, height),
+            Err(_) => Err(swb_gpu_ipc::HostError::ProcessEnded),
+        };
+        if let Err(error) = result {
+            log::warn!("WebGL: a resize failed ({error}): the context is lost");
+            self.lose_restorable(context);
+            return false;
+        }
+        true
     }
 
     /// The bytes that the page's contexts hold.
@@ -264,15 +294,21 @@ impl PageGl {
         if self.contexts.borrow().len() >= PAGE_CONTEXTS
             && let Some(old) = oldest()
         {
-            log::warn!("WebGL: a page has more than {PAGE_CONTEXTS} contexts: the oldest is lost");
+            if !self.contexts_warned.replace(true) {
+                log::warn!(
+                    "WebGL: a page has more than {PAGE_CONTEXTS} contexts: the oldest is lost"
+                );
+            }
             self.lose(&old);
         }
         if self.host.contexts() >= HOST_CONTEXTS {
             match oldest() {
                 Some(old) => {
-                    log::warn!(
-                        "WebGL: the GPU host has {HOST_CONTEXTS} contexts: the page's oldest is lost"
-                    );
+                    if !self.contexts_warned.replace(true) {
+                        log::warn!(
+                            "WebGL: the GPU host has {HOST_CONTEXTS} contexts: the page's oldest is lost"
+                        );
+                    }
                     self.lose(&old);
                 }
                 None => return false,
