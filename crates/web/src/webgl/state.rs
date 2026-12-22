@@ -56,6 +56,11 @@ pub(super) struct FixedState {
 }
 
 impl FixedState {
+    /// True if the color mask writes no component.
+    pub(super) fn color_masked(&self) -> bool {
+        self.color_mask == [false; 4]
+    }
+
     /// The initial state (OpenGL ES 3.0.6 Tables 6.13 to 6.22); the
     /// scissor box is the drawing buffer at creation (WebGL 1 §2.3).
     pub(super) fn new(size: (u32, u32)) -> FixedState {

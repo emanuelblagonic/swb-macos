@@ -38,6 +38,8 @@ pub(crate) enum ObjectKind {
     Framebuffer,
     VertexArray,
     Sampler,
+    Renderbuffer,
+    Query,
 }
 
 /// A WebGL object as a call gets it: the key of the context that made it
@@ -127,6 +129,10 @@ pub(super) struct Shadow {
     pub(super) framebuffers: super::framebuffers::FramebufferBindings,
     /// Sampler objects and the sampler of each unit (`samplers.rs`).
     pub(super) samplers: super::samplers::Samplers,
+    /// Renderbuffers and their binding (`renderbuffers.rs`).
+    pub(super) renderbuffers: super::renderbuffers::Renderbuffers,
+    /// Query objects and the active queries (`queries.rs`).
+    pub(super) queries: super::queries::Queries,
 }
 
 impl Shadow {
@@ -147,6 +153,8 @@ impl Shadow {
             textures: super::textures::TextureUnits::new(units),
             framebuffers: super::framebuffers::FramebufferBindings::default(),
             samplers: super::samplers::Samplers::new(units),
+            renderbuffers: super::renderbuffers::Renderbuffers::default(),
+            queries: super::queries::Queries::default(),
         }
     }
 }
@@ -172,6 +180,8 @@ pub(crate) enum Param {
     Float32Array(Vec<f32>),
     Uint32Array(Vec<u32>),
     Bools(Vec<bool>),
+    /// A list of numbers (`getActiveUniforms`).
+    Ints(Vec<i64>),
     /// A WebGL object of this context.
     Object(ObjectKind, u32),
 }
@@ -305,6 +315,7 @@ impl Context {
                     shader_log,
                     link_log,
                 } => self.program_failed(program, &shader_log, &link_log),
+                Report::QueryResults(results) => self.query_results(&results),
             }
         }
     }
@@ -332,6 +343,7 @@ impl Context {
                         | Command::DrawElements { .. }
                         | Command::DrawArraysInstanced { .. }
                         | Command::DrawElementsInstanced { .. }
+                        | Command::BlitFramebuffer { .. }
                 );
                 if draws && self.shadow.framebuffers.draw.is_none() {
                     self.shared.mark_drawn();
@@ -1056,6 +1068,7 @@ impl Context {
             0x8F36 => buffer(self.shadow.copy_read), // COPY_READ_BUFFER_BINDING
             0x8F37 => buffer(self.shadow.copy_write), // COPY_WRITE_BUFFER_BINDING
             0x85B5 => self.vertex_array_binding(),   // VERTEX_ARRAY_BINDING
+            0x8CA7 => self.renderbuffer_binding(),   // RENDERBUFFER_BINDING
             // The drawing buffer (WebGL 1 §2.2, the attributes).
             0x0D52..=0x0D54 => Param::Int(8), // RED_BITS, GREEN_BITS, BLUE_BITS
             0x0D55 => bits(attrs.alpha, 8),   // ALPHA_BITS
@@ -1073,12 +1086,11 @@ impl Context {
             0x8B9B => int(0x1908),                    // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
             0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
             0x8E24 | 0x8E23 => Param::Bool(false), // TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
-            // The bindings of objects that M23 does not make yet:
-            // RENDERBUFFER_BINDING, PIXEL_PACK_BUFFER_BINDING,
-            // PIXEL_UNPACK_BUFFER_BINDING, SAMPLER_BINDING,
-            // TRANSFORM_FEEDBACK_BINDING, TRANSFORM_FEEDBACK_BUFFER_BINDING,
-            // UNIFORM_BUFFER_BINDING.
-            0x8CA7 | 0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28 => Param::Null,
+            // The bindings of objects that M23 does not make:
+            // PIXEL_PACK_BUFFER_BINDING, PIXEL_UNPACK_BUFFER_BINDING,
+            // SAMPLER_BINDING, TRANSFORM_FEEDBACK_BINDING,
+            // TRANSFORM_FEEDBACK_BUFFER_BINDING, UNIFORM_BUFFER_BINDING.
+            0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28 => Param::Null,
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null

@@ -71,6 +71,18 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "a read of the drawing buffer after readBuffer(NONE): INVALID_OPERATION by OpenGL ES 3.0.6 §4.3.2 (Chromium reads)",
     ),
     (
+        "query-sync-results",
+        ".frames[1]",
+        "37145",
+        "a sync of a timer task is SIGNALED two animation frames later, after its flush completed (Chromium: still UNSIGNALED then, SIGNALED 50 ms later; WebGL 2 §5.14.13 allows both)",
+    ),
+    (
+        "query-sync-results",
+        ".frames[2]",
+        "37148",
+        "the same sync: CONDITION_SATISFIED (Chromium: TIMEOUT_EXPIRED while it is unsignaled)",
+    ),
+    (
         "texture-pixels",
         ".canvasFormats.rgba8ui",
         "[[255,128,0,255,10,199,100,128,77,33,250,255,255,255,255,64],0]",
@@ -158,11 +170,16 @@ fn compare(case: &str, swb: &Value, chromium: &Value) -> Vec<String> {
     failures
 }
 
-/// The compact JSON text of the value at `path` (`.key` steps) of `value`.
+/// The compact JSON text of the value at `path` (`.key` and `[index]`
+/// steps) of `value`.
 fn path_value(value: &Value, path: &str) -> String {
     let mut at = value;
-    for key in path.split('.').filter(|k| !k.is_empty()) {
-        at = &at[key];
+    let steps = path.replace('[', ".").replace(']', "");
+    for key in steps.split('.').filter(|k| !k.is_empty()) {
+        at = match (at, key.parse::<usize>()) {
+            (Value::Array(items), Ok(i)) => &items[i],
+            _ => &at[key],
+        };
     }
     at.to_string()
 }
@@ -444,6 +461,56 @@ fn image_sources_upload_their_pixels() {
         );
         let swb = answer(&mut page, "window.__value");
         let failures = compare("image-sources", &swb, &chromium["results"][0]["value"]);
+        assert!(failures.is_empty(), "{failures:#?}\nswb {swb}");
+    });
+}
+
+/// Probe case `blit-pixels` (M23 step 5b3): a multisampled renderbuffer
+/// drawn and resolved with `blitFramebuffer`, blits from and to the
+/// drawing buffer with and without `antialias`, a source rectangle partly
+/// outside the read framebuffer (the destination pixels of the outside
+/// stay), `LINEAR`, the scissor, a stencil blit, the layers of a 2D array
+/// and a 3D texture as color attachments, renderbuffer formats and the
+/// zeros of a new renderbuffer, each read back with `readPixels`.
+#[test]
+fn renderbuffers_blits_and_layers_read_back() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let failures = run_js_cases(&["blit-pixels"], &host);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `query-sync-results` (M23 step 5b3, a script that waits for
+/// a timer and two animation frames): occlusion queries (drawn, nothing
+/// drawn, rasterizer discard, the conservative target, a failed depth
+/// test), `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` and sync objects are not
+/// available in their task and are in the next one; a query that begins
+/// again loses its result.
+#[test]
+fn query_results_and_syncs_come_in_a_later_task() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let cases = cases();
+        let (case, chromium) = cases["query-sync-results"];
+        let mut page = open(case["html"].as_str().unwrap(), viewport_of(chromium), &host);
+        let js = case["measure"][0]["js"].as_str().unwrap();
+        answer(
+            &mut page,
+            &format!(
+                "{js}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        let swb = answer(&mut page, "window.__value");
+        let failures = compare("query-sync-results", &swb, &chromium["results"][0]["value"]);
         assert!(failures.is_empty(), "{failures:#?}\nswb {swb}");
     });
 }

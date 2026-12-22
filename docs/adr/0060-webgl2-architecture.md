@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 steps 5a1 to 5a4b, 5b1
-  and 5b2 (sections 12 to 19).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1 to 5a4b and
+  5b1 to 5b3 (sections 12 to 20).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -1398,6 +1398,84 @@ SwiftShader and llvmpipe, probe cases `tex-image-calls`,
   (Chromium's order).
 - **The protocol** (section 12): 8 records (ops 73 to 80) and
   `IdKind::Sampler`; 149 declared functions (11 EGL, 138 OpenGL ES).
+
+### 20. Amendment of M23 step 5b3: renderbuffers, blits, queries, syncs
+
+Step 5b3 added renderbuffers, `framebufferTextureLayer`,
+`blitFramebuffer`, `invalidate(Sub)Framebuffer`,
+`getInternalformatParameter`, queries, sync objects, the fragment output
+rule of the draws, `getUniformIndices` and `getActiveUniforms`. Step 5b
+is done: every member of the list in section 10 works, and only the
+members of "Not in M23" follow the not-done rule. These facts change or
+add to sections 2, 3, 4, 6 and 10 (Chromium 148 on SwiftShader and
+llvmpipe, probe cases `renderbuffer-calls`,
+`framebuffer-renderbuffer-calls`, `framebuffer-texture-params`,
+`framebuffer-layer-calls`, `blit-calls`, `invalidate-calls`,
+`internalformat-calls`, `query-calls`, `sync-calls`, `output-types`,
+`uniform-indices`, `blit-pixels` and `query-sync-results`):
+
+- **Renderbuffers** (sections 3 and 6): the binding is the browser's
+  only. The storage record names the renderbuffer; the GPU process binds
+  it for the call, clears the new image (WebGL 1 §4.1) through a
+  framebuffer of its own and restores the page's state. The browser
+  rounds the samples up to the format's smallest count that is not
+  smaller; the bytes times the samples count against the page's and the
+  host's limits. A deleted renderbuffer or texture stays charged while a
+  framebuffer that is not bound keeps it, because the driver keeps it
+  too; the bytes go back when the last such framebuffer lets it go
+  (added after the review; before, a delete gave them back at once, and
+  a page could pass its limit). `DEPTH_STENCIL` is `DEPTH24_STENCIL8` and
+  reads back as `DEPTH_STENCIL`; `framebufferRenderbuffer` takes only a
+  renderbuffer that was bound once.
+- **Sample counts** (section 6): `Ready` carries the driver's sample
+  counts of every renderbuffer format (`glGetInternalformativ`). The
+  browser keeps those up to `MAX_SAMPLES` and none for integer formats (an
+  OpenGL ES 3.2 driver such as llvmpipe gives some; OpenGL ES 3.0 and
+  Chromium give none).
+- **Completeness** (section 3): sample counts that differ give
+  `FRAMEBUFFER_INCOMPLETE_MULTISAMPLE`; one image at two color
+  attachments gives `FRAMEBUFFER_UNSUPPORTED`; a layer past the depth of
+  its level has no image.
+- **Blits** (section 4): the page's framebuffer 0 is the drawing buffer's
+  framebuffer, multisampled with `antialias`, so a blit into it gives
+  `INVALID_OPERATION` and a blit from it must keep its rectangle, as in
+  Chromium. Chromium adds three errors to OpenGL ES 3.0.6 §4.3.3: a buffer
+  of the mask that the read framebuffer does not have and the draw
+  framebuffer has, the same image as source and destination, and a
+  rectangle whose span does not fit an `int`. The driver clips a source
+  rectangle to the read framebuffer (the destination pixels outside stay,
+  as in Chromium on llvmpipe); the browser does not clip.
+- **Queries** (section 3): `endQuery` records a serial of the context.
+  After the fences of a flush signaled, the GPU process reads the result
+  of the last end of each query in that flush (`QUERY_RESULT_AVAILABLE`
+  first, never a read that waits) and sends `QueryResults` before the
+  flush's `Completed`; a result that is not there yet keeps the flush
+  pending, under the deadline, and the results already read are kept.
+  The browser applies a result between tasks, for the end of its serial.
+  Deleting an active query ends it first. A new GPU process starts its
+  flush numbers again; the page starts its count of completed flushes
+  again with it.
+- **Sync objects** (section 3): no driver object and no record. A sync
+  belongs to the task that made it: at each task end the page notes the
+  newest flush that has not completed, and a sync is signaled when the
+  flushes of its task and of the tasks before it completed.
+  `clientWaitSync` gives `CONDITION_SATISFIED` the first time it sees the
+  sync signaled and `ALREADY_SIGNALED` after; a timeout over 0 gives
+  `INVALID_OPERATION`. Chromium signals the sync of a timer task later
+  than swb (still unsignaled two animation frames after it; WebGL 2
+  §5.14.13 allows both). In virtual time a task that made a sync or ended
+  a query waits at its end for the `Completed` of its flush.
+- **Fragment outputs** (section 10): the checker's reflection keeps the
+  types of the outputs. Each draw buffer with an image needs an active
+  output of its class at its location (also when the shader has no
+  outputs), except while rasterizer discard is on or the color mask is all
+  false (Chromium, measured).
+- **Invalidation** (section 10): the arguments are checked; nothing is
+  recorded.
+- **The protocol** (sections 2 and 12): 10 records (ops 81 to 90),
+  `IdKind::Renderbuffer` and `IdKind::Query`, the message `QueryResults`
+  (kind 111) and the sample counts in `Ready`; 156 declared functions
+  (11 EGL, 145 OpenGL ES).
 
 ## Consequences
 

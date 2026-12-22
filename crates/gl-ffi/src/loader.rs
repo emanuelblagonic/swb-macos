@@ -213,6 +213,14 @@ function_table!(GlFunctions {
     delete_renderbuffers: c"glDeleteRenderbuffers" => fn(i32, *const u32);
     bind_renderbuffer: c"glBindRenderbuffer" => fn(u32, u32);
     renderbuffer_storage_multisample: c"glRenderbufferStorageMultisample" => fn(u32, i32, u32, i32, i32);
+    framebuffer_texture_layer: c"glFramebufferTextureLayer" => fn(u32, u32, u32, i32, i32);
+    get_internalformativ: c"glGetInternalformativ" => fn(u32, u32, u32, i32, *mut i32);
+    // Queries.
+    gen_queries: c"glGenQueries" => fn(i32, *mut u32);
+    delete_queries: c"glDeleteQueries" => fn(i32, *const u32);
+    begin_query: c"glBeginQuery" => fn(u32, u32);
+    end_query: c"glEndQuery" => fn(u32);
+    get_query_objectuiv: c"glGetQueryObjectuiv" => fn(u32, u32, *mut u32);
     read_pixels: c"glReadPixels" => fn(i32, i32, i32, i32, u32, u32, *mut c_void);
     // Shaders, programs and uniforms.
     create_shader: c"glCreateShader" => fn(u32) -> u32;

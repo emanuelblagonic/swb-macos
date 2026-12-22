@@ -1053,3 +1053,129 @@ fn other_context_refuses(sampler: &swb_gl_ffi::Sampler) -> bool {
     other.bind_sampler(0, Some(sampler)).is_err()
         && other.sampler_parameteri(sampler, 0x2801, 0x2600).is_err()
 }
+
+/// The sample counts of the renderbuffer formats: the driver writes at
+/// most the counts that the layer asks for; a name that is no format gives
+/// none. (An OpenGL ES 3.2 driver may give counts for integer formats too:
+/// the browser gives none, as OpenGL ES 3.0.)
+#[test]
+fn sample_counts_of_the_renderbuffer_formats() {
+    let gl = context();
+    let rgba8 = gl.internalformat_samples(GL_RGBA8).expect("counts");
+    assert!(rgba8.contains(&4), "{rgba8:?}");
+    assert!(rgba8.windows(2).all(|w| w[0] > w[1]), "{rgba8:?}");
+    let rgba8ui = gl.internalformat_samples(0x8D7C).expect("counts");
+    assert!(rgba8ui.len() <= 16, "{rgba8ui:?}");
+    let depth = gl.internalformat_samples(0x88F0).expect("counts");
+    assert!(depth.contains(&4), "{depth:?}");
+    assert_eq!(gl.internalformat_samples(0x1234).expect("counts"), []);
+    // The driver raised INVALID_ENUM for the bad name only.
+    assert_eq!(gl.get_error().expect("error"), 0x0500);
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// A layer of a 2D array texture as a color attachment: a clear reaches
+/// that layer only.
+#[test]
+fn a_layer_of_an_array_texture_is_drawn() {
+    let mut gl = context();
+    let texture = gl.create_texture().expect("texture");
+    gl.bind_texture(GL_TEXTURE_2D_ARRAY, Some(&texture))
+        .expect("bind");
+    gl.tex_storage_3d(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, [4, 4, 3])
+        .expect("storage");
+    let framebuffer = gl.create_framebuffer().expect("framebuffer");
+    gl.bind_framebuffer(GL_FRAMEBUFFER, Some(&framebuffer))
+        .expect("bind");
+    let other = context();
+    let foreign = other.create_texture().expect("texture");
+    assert!(
+        gl.framebuffer_texture_layer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Some(&foreign), 0, 0)
+            .is_err(),
+        "a texture of another context"
+    );
+    for (layer, value) in [(0, 0.0), (1, 1.0), (2, 0.0)] {
+        gl.framebuffer_texture_layer(
+            GL_FRAMEBUFFER,
+            GL_COLOR_ATTACHMENT0,
+            Some(&texture),
+            0,
+            layer,
+        )
+        .expect("attach");
+        assert_eq!(
+            gl.check_framebuffer_status(GL_FRAMEBUFFER).expect("status"),
+            GL_FRAMEBUFFER_COMPLETE
+        );
+        gl.clear_color([value, 0.0, 1.0 - value, 1.0])
+            .expect("color");
+        gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+    }
+    for (layer, red) in [(0, 0), (1, 255), (2, 0)] {
+        gl.framebuffer_texture_layer(
+            GL_FRAMEBUFFER,
+            GL_COLOR_ATTACHMENT0,
+            Some(&texture),
+            0,
+            layer,
+        )
+        .expect("attach");
+        let pixels = read_rgba(&mut gl, 1);
+        assert_eq!(pixels, [red, 0, 255 - red, 255], "layer {layer}");
+    }
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// Occlusion queries: a result after the fence of the commands, read
+/// without waiting; a query without samples gives 0; the layer refuses
+/// another context's query and targets outside the three.
+#[test]
+fn occlusion_queries_are_read_after_a_fence() {
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let _positions = positions(&mut gl, 8, &[-1.0, -1.0, 3.0, -1.0, -1.0, 3.0]);
+    let drew = gl.create_query().expect("query");
+    let empty = gl.create_query().expect("query");
+    gl.begin_query(0x8C2F, &drew).expect("begin");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    gl.end_query(0x8C2F).expect("end");
+    gl.begin_query(0x8D6A, &empty).expect("begin");
+    gl.end_query(0x8D6A).expect("end");
+    let fence = gl.fence().expect("fence");
+    let status = gl.client_wait(&fence, true, 10_000_000_000).expect("wait");
+    assert!(
+        status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED,
+        "{status:#x}"
+    );
+    gl.delete_fence(fence).expect("delete");
+    for (query, expected) in [(&drew, 1), (&empty, 0)] {
+        assert!(gl.query_result_available(query).expect("available"));
+        assert_eq!(gl.query_result(query).expect("result"), expected);
+    }
+    let tf = gl.create_query().expect("query");
+    gl.begin_query(0x8C88, &tf).expect("begin");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    gl.end_query(0x8C88).expect("end");
+    assert!(
+        gl.begin_query(0x1234, &tf).is_err(),
+        "a target outside the three"
+    );
+    assert!(gl.end_query(0x1234).is_err());
+    let other = context();
+    let foreign = other.create_query().expect("query");
+    assert!(
+        gl.begin_query(0x8C2F, &foreign).is_err(),
+        "another context's query"
+    );
+    let fence = gl.fence().expect("fence");
+    gl.client_wait(&fence, true, 10_000_000_000).expect("wait");
+    gl.delete_fence(fence).expect("delete");
+    assert!(gl.query_result_available(&tf).expect("available"));
+    assert_eq!(gl.query_result(&tf).expect("result"), 0);
+    gl.delete_query(drew).expect("delete");
+    gl.delete_query(empty).expect("delete");
+    gl.delete_query(tf).expect("delete");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}

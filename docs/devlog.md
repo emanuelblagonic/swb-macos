@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5b3, WebGL renderbuffers, blits, queries, syncs
+
+- The last part of step 5b: renderbuffers with multisample,
+  `framebufferTextureLayer`, `blitFramebuffer`,
+  `invalidate(Sub)Framebuffer`, `getInternalformatParameter`, queries,
+  sync objects, the fragment output type rule of the draws,
+  `getUniformIndices` and `getActiveUniforms`. Results: roadmap, "M23
+  step 5b3: results". Step 5b is done.
+- Query results come from the GPU process with the `Completed` of their
+  flush and reach the page only between tasks. Sync objects need no
+  driver object: a sync is signaled when the flushes of the task that
+  made it completed.
+- The shader checker now keeps the types of the fragment outputs, so the
+  draws can check them against the color buffers.
+- Next: step 6, Canvas 2D speed for the page's HUD.
+
 ## 2026-12-22: M23 step 5b2, WebGL textures and samplers
 
 - Textures: the format and type table of WebGL 2, uploads from views and

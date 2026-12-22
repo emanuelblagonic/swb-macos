@@ -20,13 +20,13 @@
 //! framebuffer 0.
 
 use swb_gl_ffi::{
-    BytesMut, Framebuffer, GL_BACK, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DEPTH_ATTACHMENT,
-    GL_DEPTH_BUFFER_BIT, GL_DEPTH_STENCIL_ATTACHMENT, GL_DEPTH24_STENCIL8, GL_DRAW_FRAMEBUFFER,
-    GL_FRAMEBUFFER, GL_FRAMEBUFFER_COMPLETE, GL_FRONT, GL_NEAREST, GL_READ_FRAMEBUFFER, GL_RGB8,
-    GL_RGBA, GL_RGBA8, GL_SCISSOR_TEST, GL_STENCIL_BUFFER_BIT, GL_UNSIGNED_BYTE, GlContext,
-    PixelLayout, Renderbuffer,
+    BytesMut, Framebuffer, GL_BACK, GL_COLOR, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT,
+    GL_DEPTH_ATTACHMENT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_STENCIL_ATTACHMENT, GL_DEPTH24_STENCIL8,
+    GL_DRAW_FRAMEBUFFER, GL_FRAMEBUFFER, GL_FRAMEBUFFER_COMPLETE, GL_FRONT, GL_NEAREST,
+    GL_READ_FRAMEBUFFER, GL_RGB8, GL_RGBA, GL_RGBA8, GL_SCISSOR_TEST, GL_STENCIL_BUFFER_BIT,
+    GL_UNSIGNED_BYTE, GlContext, PixelLayout, Renderbuffer,
 };
-use swb_gpu_ipc::{Capability, ContextAttributes, SizedFormat};
+use swb_gpu_ipc::{Capability, ContextAttributes, RenderbufferFormat, SizedFormat};
 
 /// `STENCIL_INDEX8` (a renderbuffer format only).
 const STENCIL_INDEX8: u32 = 0x8D48;
@@ -376,6 +376,69 @@ impl DrawingBuffer {
 pub(crate) struct PageBindings<'a> {
     pub(crate) draw: Option<&'a Framebuffer>,
     pub(crate) read: Option<&'a Framebuffer>,
+}
+
+/// Clears the new image of the page's renderbuffer `renderbuffer` of
+/// `format` (WebGL 1 §4.1: a new renderbuffer reads as color (0, 0, 0, 0),
+/// depth 1 and stencil 0; the driver leaves it undefined) through the
+/// framebuffer `scratch`, with every mask open and no scissor or discard.
+/// Restores the page's masks, clear values, toggles and draw framebuffer
+/// (`page`: the page's bindings and the drawing buffer's framebuffer).
+pub(crate) fn clear_renderbuffer(
+    gl: &GlContext,
+    scratch: &Framebuffer,
+    renderbuffer: &Renderbuffer,
+    format: RenderbufferFormat,
+    state: &PageState,
+    page: (PageBindings<'_>, &Framebuffer),
+) -> Result<(), Failed> {
+    let attachment = match (format.has_depth(), format.has_stencil()) {
+        (true, true) => GL_DEPTH_STENCIL_ATTACHMENT,
+        (true, false) => GL_DEPTH_ATTACHMENT,
+        (false, true) => STENCIL_ATTACHMENT,
+        (false, false) => GL_COLOR_ATTACHMENT0,
+    };
+    let toggles = Toggles::off(gl, state)?;
+    gl.bind_framebuffer(GL_DRAW_FRAMEBUFFER, Some(scratch))?;
+    gl.framebuffer_renderbuffer(GL_DRAW_FRAMEBUFFER, attachment, Some(renderbuffer))?;
+    if gl.check_framebuffer_status(GL_DRAW_FRAMEBUFFER)? == GL_FRAMEBUFFER_COMPLETE {
+        gl.color_mask([true; 4])?;
+        gl.depth_mask(true)?;
+        gl.stencil_mask(u32::MAX)?;
+        match format.integer() {
+            Some(true) => gl.clear_buffer_uint(0, &[0; 4])?,
+            Some(false) => gl.clear_buffer_int(GL_COLOR, 0, &[0; 4])?,
+            None if attachment == GL_COLOR_ATTACHMENT0 => {
+                gl.clear_color([0.0; 4])?;
+                gl.clear(GL_COLOR_BUFFER_BIT)?;
+            }
+            None => {
+                gl.clear_depth(1.0)?;
+                gl.clear_stencil(0)?;
+                let mut mask = 0;
+                if format.has_depth() {
+                    mask |= GL_DEPTH_BUFFER_BIT;
+                }
+                if format.has_stencil() {
+                    mask |= GL_STENCIL_BUFFER_BIT;
+                }
+                gl.clear(mask)?;
+            }
+        }
+        gl.color_mask(state.color_mask)?;
+        gl.depth_mask(state.depth_mask)?;
+        gl.stencil_mask_separate(GL_FRONT, state.stencil_mask)?;
+        gl.stencil_mask_separate(GL_BACK, state.stencil_back_mask)?;
+        gl.clear_color(state.clear_color)?;
+        gl.clear_depth(state.clear_depth)?;
+        gl.clear_stencil(state.clear_stencil)?;
+    } else {
+        log::warn!("a new renderbuffer image could not be cleared (an incomplete framebuffer)");
+    }
+    gl.framebuffer_renderbuffer(GL_DRAW_FRAMEBUFFER, attachment, None)?;
+    let (bindings, main) = page;
+    gl.bind_framebuffer(GL_DRAW_FRAMEBUFFER, Some(bindings.draw.unwrap_or(main)))?;
+    toggles.restore(gl)
 }
 
 /// A framebuffer with one color renderbuffer (no storage yet).

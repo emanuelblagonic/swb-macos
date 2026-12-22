@@ -972,6 +972,95 @@ impl Context {
         })
     }
 
+    /// `getUniformIndices` (OpenGL ES 3.0.6 §2.12.6): the index of each
+    /// name (`INVALID_INDEX` for a name that is not an active uniform; all
+    /// of them for a program that did not link, without an error); an
+    /// empty list with the error of another context's or a deleted program
+    /// (Chromium, measured: probe case `uniform-indices`).
+    pub(crate) fn uniform_indices(
+        &mut self,
+        program: ObjectRef,
+        names: &[String],
+    ) -> Option<Vec<u32>> {
+        if !self.live() {
+            return None;
+        }
+        let Some(id) = self.program_arg(program) else {
+            return Some(Vec::new());
+        };
+        let link = self
+            .shadow
+            .programs
+            .programs
+            .get(&id)
+            .and_then(|p| p.linked_program().cloned());
+        Some(
+            names
+                .iter()
+                .map(|name| {
+                    link.as_ref()
+                        .and_then(|l| l.uniform_index(name))
+                        .and_then(|i| u32::try_from(i).ok())
+                        .unwrap_or(u32::MAX)
+                })
+                .collect(),
+        )
+    }
+
+    /// `getActiveUniforms` (WebGL 2 §5.14.11, OpenGL ES 3.0.6 §2.12.6):
+    /// the name (`INVALID_ENUM`; `UNIFORM_NAME_LENGTH` is not a WebGL
+    /// name), an index past the active uniforms (`INVALID_VALUE`), then a
+    /// list of the uniforms' types or sizes; without uniform blocks the
+    /// block index, offsets and strides are -1 and no matrix is row major.
+    pub(crate) fn active_uniforms(
+        &mut self,
+        program: ObjectRef,
+        indices: &[u32],
+        pname: u32,
+    ) -> Param {
+        const TYPE: u32 = 0x8A37;
+        const SIZE: u32 = 0x8A38;
+        const IS_ROW_MAJOR: u32 = 0x8A3E;
+        if !self.live() {
+            return Param::Null;
+        }
+        let Some(id) = self.program_arg(program) else {
+            return Param::Null;
+        };
+        if !matches!(pname, TYPE | SIZE | IS_ROW_MAJOR | 0x8A3A..=0x8A3D) {
+            self.error(ErrorCode::InvalidEnum);
+            return Param::Null;
+        }
+        let link = self
+            .shadow
+            .programs
+            .programs
+            .get(&id)
+            .and_then(|p| p.linked_program().cloned());
+        let count = link.as_ref().map_or(0, |l| l.uniforms.len());
+        let entries: Option<Vec<&swb_glsl::ActiveUniform>> = indices
+            .iter()
+            .map(|&i| {
+                usize::try_from(i)
+                    .ok()
+                    .filter(|&i| i < count)
+                    .and_then(|i| link.as_ref()?.uniforms.get(i))
+            })
+            .collect();
+        let Some(entries) = entries else {
+            self.error(ErrorCode::InvalidValue);
+            return Param::Null;
+        };
+        match pname {
+            TYPE => Param::Ints(entries.iter().map(|u| i64::from(u.ty)).collect()),
+            SIZE => Param::Ints(entries.iter().map(|u| i64::from(u.size)).collect()),
+            IS_ROW_MAJOR => Param::Bools(vec![false; entries.len()]),
+            // UNIFORM_BLOCK_INDEX, UNIFORM_OFFSET, the array and matrix
+            // strides: no uniform blocks (ADR 0061 section 1).
+            _ => Param::Ints(vec![-1; entries.len()]),
+        }
+    }
+
     fn active_entry(
         &mut self,
         program: ObjectRef,

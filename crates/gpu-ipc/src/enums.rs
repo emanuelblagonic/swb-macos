@@ -587,6 +587,125 @@ protocol_enum!(
 );
 
 protocol_enum!(
+    /// The internal formats of `renderbufferStorage*` (M23 step 5b3): the
+    /// color-renderable sized formats of OpenGL ES 3.0.6 Table 3.13 and the
+    /// depth and stencil formats of Table 3.14 with `STENCIL_INDEX8`
+    /// (without `EXT_color_buffer_float`, which swb does not offer, no
+    /// floating-point format is color-renderable). The browser records
+    /// WebGL's `DEPTH_STENCIL` as `DEPTH24_STENCIL8` (WebGL 1 §6.6).
+    RenderbufferFormat {
+        R8 = 0x8229 ("R8"),
+        Rg8 = 0x822B ("RG8"),
+        Rgb8 = 0x8051 ("RGB8"),
+        Rgb565 = 0x8D62 ("RGB565"),
+        Rgba4 = 0x8056 ("RGBA4"),
+        Rgb5A1 = 0x8057 ("RGB5_A1"),
+        Rgba8 = 0x8058 ("RGBA8"),
+        Rgb10A2 = 0x8059 ("RGB10_A2"),
+        Rgb10A2ui = 0x906F ("RGB10_A2UI"),
+        Srgb8Alpha8 = 0x8C43 ("SRGB8_ALPHA8"),
+        R8i = 0x8231 ("R8I"),
+        R8ui = 0x8232 ("R8UI"),
+        R16i = 0x8233 ("R16I"),
+        R16ui = 0x8234 ("R16UI"),
+        R32i = 0x8235 ("R32I"),
+        R32ui = 0x8236 ("R32UI"),
+        Rg8i = 0x8237 ("RG8I"),
+        Rg8ui = 0x8238 ("RG8UI"),
+        Rg16i = 0x8239 ("RG16I"),
+        Rg16ui = 0x823A ("RG16UI"),
+        Rg32i = 0x823B ("RG32I"),
+        Rg32ui = 0x823C ("RG32UI"),
+        Rgba8i = 0x8D8E ("RGBA8I"),
+        Rgba8ui = 0x8D7C ("RGBA8UI"),
+        Rgba16i = 0x8D88 ("RGBA16I"),
+        Rgba16ui = 0x8D76 ("RGBA16UI"),
+        Rgba32i = 0x8D82 ("RGBA32I"),
+        Rgba32ui = 0x8D70 ("RGBA32UI"),
+        DepthComponent16 = 0x81A5 ("DEPTH_COMPONENT16"),
+        DepthComponent24 = 0x81A6 ("DEPTH_COMPONENT24"),
+        DepthComponent32f = 0x8CAC ("DEPTH_COMPONENT32F"),
+        Depth24Stencil8 = 0x88F0 ("DEPTH24_STENCIL8"),
+        Depth32fStencil8 = 0x8CAD ("DEPTH32F_STENCIL8"),
+        StencilIndex8 = 0x8D48 ("STENCIL_INDEX8"),
+    }
+);
+
+impl RenderbufferFormat {
+    /// The value class of a color format: `Some(true)` for an unsigned
+    /// integer format, `Some(false)` for a signed one, `None` for the
+    /// others (which a new image clears with `glClear`).
+    pub fn integer(self) -> Option<bool> {
+        use RenderbufferFormat as F;
+        match self {
+            F::Rgb10A2ui
+            | F::R8ui
+            | F::R16ui
+            | F::R32ui
+            | F::Rg8ui
+            | F::Rg16ui
+            | F::Rg32ui
+            | F::Rgba8ui
+            | F::Rgba16ui
+            | F::Rgba32ui => Some(true),
+            F::R8i
+            | F::R16i
+            | F::R32i
+            | F::Rg8i
+            | F::Rg16i
+            | F::Rg32i
+            | F::Rgba8i
+            | F::Rgba16i
+            | F::Rgba32i => Some(false),
+            _ => None,
+        }
+    }
+
+    /// True for the formats with depth.
+    pub fn has_depth(self) -> bool {
+        use RenderbufferFormat as F;
+        matches!(
+            self,
+            F::DepthComponent16
+                | F::DepthComponent24
+                | F::DepthComponent32f
+                | F::Depth24Stencil8
+                | F::Depth32fStencil8
+        )
+    }
+
+    /// True for the formats with stencil.
+    pub fn has_stencil(self) -> bool {
+        use RenderbufferFormat as F;
+        matches!(
+            self,
+            F::Depth24Stencil8 | F::Depth32fStencil8 | F::StencilIndex8
+        )
+    }
+}
+
+protocol_enum!(
+    /// The targets of `beginQuery` and `endQuery` (OpenGL ES 3.0.6 §2.14,
+    /// §4.1.6).
+    QueryTarget {
+        AnySamplesPassed = 0x8C2F ("ANY_SAMPLES_PASSED"),
+        AnySamplesPassedConservative = 0x8D6A ("ANY_SAMPLES_PASSED_CONSERVATIVE"),
+        TransformFeedbackPrimitivesWritten = 0x8C88 ("TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN"),
+    }
+);
+
+impl QueryTarget {
+    /// The slot of the target's active query: the two occlusion targets
+    /// share one (OpenGL ES 3.0.6 §2.14: one occlusion query at a time).
+    pub fn slot(self) -> usize {
+        match self {
+            QueryTarget::AnySamplesPassed | QueryTarget::AnySamplesPassedConservative => 0,
+            QueryTarget::TransformFeedbackPrimitivesWritten => 1,
+        }
+    }
+}
+
+protocol_enum!(
     /// The error codes that the GPU process reports (`Errors`; OpenGL ES
     /// 3.0.6 §2.5).
     ErrorCode {

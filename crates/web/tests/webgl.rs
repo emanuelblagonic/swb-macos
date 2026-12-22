@@ -245,9 +245,9 @@ fn members_that_are_not_done() {
         const out = {}; \
         out.none = [gl.beginTransformFeedback(gl.POINTS), e(), e()]; \
         out.result = [gl.getUniformBlockIndex(gl.createProgram(), 'x'), e(), e()]; \
-        const q = gl.createQuery(); out.create = [Object.prototype.toString.call(q), e(), gl.isQuery(q), e()]; \
-        out.nullable = [gl.getQuery(gl.ANY_SAMPLES_PASSED, gl.CURRENT_QUERY), e(), e()]; \
-        out.any = [gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH), e(), e()]; \
+        const t = gl.createTransformFeedback(); out.create = [Object.prototype.toString.call(t), e(), gl.isTransformFeedback(t), e()]; \
+        out.nullable = [gl.getTransformFeedbackVarying(gl.createProgram(), 0), e(), e()]; \
+        out.any = [gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 0), e(), e()]; \
         out.xr = Object.prototype.toString.call(gl.makeXRCompatible()); \
         return out; })()";
     let before = recorder.borrow().commands.len();
@@ -256,14 +256,14 @@ fn members_that_are_not_done() {
         serde_json::json!({
             "none": [null, 1282, 0],
             "result": [u32::MAX, 1282, 0],
-            "create": ["[object WebGLQuery]", 1282, false, 1282],
+            "create": ["[object WebGLTransformFeedback]", 1282, false, 1282],
             "nullable": [null, 1282, 0],
             "any": [null, 1282, 0],
             "xr": "[object Promise]",
         })
     );
-    // The only record is the program's.
-    assert_eq!(recorder.borrow().commands.len(), before + 1);
+    // The only records are the programs'.
+    assert_eq!(recorder.borrow().commands.len(), before + 2);
 }
 
 /// Setting `width` or `height` resizes the drawing buffer; a canvas with a
@@ -668,4 +668,49 @@ fn compressed_and_sampler_calls_through_scripts() {
     check_case("compressed-calls", &[]);
     check_case("sampler-calls", &[]);
     check_case("sampler-draws", &[]);
+}
+
+/// Probe cases `renderbuffer-calls`, `framebuffer-renderbuffer-calls`,
+/// `framebuffer-texture-params` and `framebuffer-layer-calls` (M23 step
+/// 5b3): renderbuffers and their storage, sample counts and parameters;
+/// renderbuffer and layer attachments, completeness with sample counts and
+/// layers, every attachment parameter, reads and copies from a
+/// multisampled framebuffer, feedback loops with layers.
+#[test]
+fn renderbuffer_and_layer_calls_through_scripts() {
+    check_case("renderbuffer-calls", &[]);
+    check_case("framebuffer-renderbuffer-calls", &[]);
+    check_case("framebuffer-texture-params", &[]);
+    check_case(
+        "framebuffer-layer-calls",
+        &[(
+            "arrayLevelMax",
+            r#"["undefined", 0]"#,
+            "MAX_TEXTURE_SIZE is 16384: level 14 of a 2D array texture exists (SwiftShader: 8192)",
+        )],
+    );
+}
+
+/// Probe cases `blit-calls`, `invalidate-calls` and `internalformat-calls`
+/// (M23 step 5b3): every rule of `blitFramebuffer` and its order, also with
+/// the drawing buffer (multisampled with `antialias`); the attachments of
+/// the invalidation calls; the sample counts of the formats.
+#[test]
+fn blit_invalidate_and_format_calls_through_scripts() {
+    check_case("blit-calls", &[]);
+    check_case("invalidate-calls", &[]);
+    check_case("internalformat-calls", &[]);
+}
+
+/// Probe cases `query-calls`, `sync-calls`, `output-types` and
+/// `uniform-indices` (M23 step 5b3): query and sync objects in one task
+/// (results come in later tasks: `crates/engine/tests/webgl.rs`), the
+/// fragment output types of the draws, `getUniformIndices` and
+/// `getActiveUniforms`.
+#[test]
+fn query_sync_output_and_uniform_calls_through_scripts() {
+    check_case("query-calls", &[]);
+    check_case("sync-calls", &[]);
+    check_case("output-types", &[]);
+    check_case("uniform-indices", &[]);
 }

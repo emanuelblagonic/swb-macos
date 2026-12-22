@@ -852,7 +852,7 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
-        let Some(read_size) = self.copy_source(format, (texture, target, level)) else {
+        let Some(read_size) = self.copy_source(format, (texture, target, level, 0)) else {
             return;
         };
         let image = Image { format, size };
@@ -928,7 +928,8 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        let Some(read_size) = self.copy_source(image.format, (texture, target, level)) else {
+        let dest = (texture, target, level, offset[2]);
+        let Some(read_size) = self.copy_source(image.format, dest) else {
             return;
         };
         self.record_copy(
@@ -942,13 +943,16 @@ impl Context {
     }
 
     /// The read framebuffer of a copy into an image of `format` (the
-    /// texture, target and level of the destination): its size, or `None`
+    /// texture, target, level and layer of the destination; a copy into a
+    /// layer of a 3D or 2D array texture that the read buffer has is a
+    /// feedback loop, another layer is not: Chromium, measured, probe case
+    /// `framebuffer-layer-calls`): its size, or `None`
     /// with the error of an incomplete framebuffer, a missing read buffer,
     /// formats that do not match, or a copy into an attached image.
     fn copy_source(
         &mut self,
         format: TexFormat,
-        dest: (u32, ImageTarget, u32),
+        dest: (u32, ImageTarget, u32, u32),
     ) -> Option<[u32; 2]> {
         let (size, info, attached) = match self.read_image() {
             Ok(read) => read,
@@ -957,9 +961,7 @@ impl Context {
                 return None;
             }
         };
-        let feedback = attached.is_some_and(|a| {
-            a.texture == dest.0 && a.level == dest.2 && a.target.gl() == dest.1.gl()
-        });
+        let feedback = attached.is_some_and(|a| a.is_image(dest.0, dest.1, dest.2, dest.3));
         if !copy_compatible(format, &info) || feedback {
             self.error(ErrorCode::InvalidOperation);
             return None;

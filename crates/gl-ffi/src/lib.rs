@@ -97,6 +97,7 @@ mod images;
 mod loader;
 mod pixels;
 mod program;
+mod queries;
 mod shm;
 mod vertex;
 
@@ -110,8 +111,8 @@ pub use context::{ContextInfo, FLOAT_LIMITS, GlContext, INTEGER_LIMITS};
 pub use data::{Bytes, BytesMut};
 pub use display::{Display, DisplayInfo, DisplayKind};
 pub use handles::{
-    Buffer, Fence, Framebuffer, Program, Renderbuffer, Sampler, Shader, Texture, UniformLocation,
-    VertexArray,
+    Buffer, Fence, Framebuffer, Program, Query, Renderbuffer, Sampler, Shader, Texture,
+    UniformLocation, VertexArray,
 };
 pub use pixels::{PixelLayout, group_size, transfer_size};
 pub use shm::{Access, SharedMemory, SharedRange};

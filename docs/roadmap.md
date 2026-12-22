@@ -783,8 +783,10 @@ Steps:
        `HTMLImageElement` and WebGL canvases, the `compressedTex*` rule,
        samplers, `getShaderPrecisionFormat`, the shadow sampler check.
      - 5b3: renderbuffers (with multisample), `framebufferTextureLayer`,
-       `blitFramebuffer`, `invalidate(Sub)Framebuffer`, queries, sync
-       objects, the fragment output types against the color buffers.
+       `blitFramebuffer`, `invalidate(Sub)Framebuffer`,
+       `getInternalformatParameter`, queries, sync objects, the fragment
+       output types against the color buffers, `getUniformIndices`,
+       `getActiveUniforms`.
 6. Canvas 2D speed for the page's HUD (added after step 1): the hand
    that the page draws in every frame (`drawHand`: a `clearRect` of the
    whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
@@ -1225,6 +1227,32 @@ SwiftShader and llvmpipe for them.
   cases on llvmpipe agree except 3 canvas conversions. A new hostile case
   `webgl-texture-uploads`.
 - ADR 0060 amendment (section 19).
+
+### M23 step 5b3: results (2026-12-22)
+
+- Renderbuffers: storage with the driver's sample counts (from `Ready`),
+  new images cleared, the memory times the samples charged.
+  `framebufferTextureLayer`, every attachment parameter, completeness
+  with sample counts and layers.
+- `blitFramebuffer` with the rules of OpenGL ES 3.0.6 §4.3.3 and
+  Chromium's additions, also from and into the multisampled drawing
+  buffer; `invalidate(Sub)Framebuffer` checks its arguments and records
+  nothing; `getInternalformatParameter`.
+- Queries: the GPU process reads the results after the flush's fence and
+  sends them before `Completed`; the browser applies them between tasks.
+  Sync objects need no driver object: a sync is signaled when the flushes
+  of its task completed.
+- The draws check the fragment output types against the color buffers
+  (the checker's reflection now has the output types);
+  `getUniformIndices` and `getActiveUniforms`.
+- Step 5b is done: only the members of ADR 0060 "Not in M23" follow the
+  not-done rule.
+- 7 new driver functions (156 declared), 10 new records and a message.
+  13 new probe cases: the 11 validation cases agree with Chromium on
+  SwiftShader except the level limit of a 2D array texture; the 2 pixel
+  cases on llvmpipe agree except the time at which a sync of a timer task
+  is signaled. A new hostile case `webgl-framebuffers-and-queries`.
+- ADR 0060 amendment (section 20).
 
 ## Backlog
 
@@ -4259,8 +4287,6 @@ findings to the area where they belong.
   looks outstanding and can take the blame for a later page's hang; a fix
   needs the host to read every page's socket. The blame after a driver
   reset is not tested (llvmpipe has no reset). (M23 step 5a2)
-- `clientWaitSync` has no record in step 5a: `MAX_CLIENT_WAIT_TIMEOUT_WEBGL`
-  is 0. (M23 step 5a2)
 - The memory rule of the drawing buffer makes a 5000 x 5000 canvas about
   4940 x 4940; Chromium gives 5000 x 5000. (M23 step 5a3a)
 - `getBufferSubData` of a deleted buffer that only a vertex array keeps
@@ -4292,14 +4318,28 @@ findings to the area where they belong.
 - The zero fill of `texStorage*` costs one GPU process upload per MiB
   (16 for the voxel page's depth texture); step 8 measures it.
   (M23 step 5b2)
+- WebGL active uniforms: Chromium lists struct members first and
+  samplers last; swb's checker lists them in declaration order
+  (`getActiveUniform`, `getUniformIndices`). (M23 step 5b3)
+- WebGL queries: 20,000 begin/end pairs of one occlusion query in one
+  task lost the context on llvmpipe (the GPU process deadline) before the
+  review fix (each result is read once now); after it, the case passed
+  once in a debug build. Measure the margin against the deadline in a
+  release build before the case goes into the hostile set; the browser
+  could also drop the pairs whose results no page can read. (M23 step
+  5b3)
+- WebGL: `getParameter(RED_BITS)` and the other bit counts give the
+  drawing buffer's bits also with a framebuffer object bound. One image
+  at two color attachments gives `FRAMEBUFFER_UNSUPPORTED` for every kind
+  of attachment; Chromium was measured with layers only. Not measured:
+  the order of some pairs of errors (the blit span check against the
+  others), a sync made in a callback without commands (swb can signal it
+  in a later callback of the same frame). (M23 step 5b3)
 - `webglcontextlost` fires only at a canvas of the current document; a
   context of another document is lost without an event. Not measured in
   Chromium: the status message of `webglcontextcreationerror` for causes
   other than the size, and the event of `getContext('webgl')` on a canvas
   with a WebGL 2 context. (M23 step 5a3a)
-- Not checked yet: fragment output types against the color buffer
-  formats (WebGL 2 §5; the checker's reflection has no output types).
-  (M23 step 5a3b; shadow samplers are checked since step 5b2)
 - `ProgramFailed` has no link number: when a page relinks a program before
   the message of its older link arrives, the new link counts as rejected
   too. (M23 step 5a3b)

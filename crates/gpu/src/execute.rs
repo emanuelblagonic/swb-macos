@@ -19,14 +19,14 @@ use std::collections::HashMap;
 
 use swb_gl_ffi::{
     AttribValue, Buffer, BufferData, Bytes, BytesMut, Framebuffer, GL_COLOR, GL_COLOR_ATTACHMENT0,
-    GL_CONTEXT_LOST, GL_DEPTH, GL_NO_ERROR, GL_NONE, GL_OUT_OF_MEMORY, GL_STENCIL, GlContext,
-    PixelLayout, Program, Sampler, Shader, SharedMemory, Texture, UniformLocation, VertexArray,
-    group_size,
+    GL_CONTEXT_LOST, GL_DEPTH, GL_LINEAR, GL_NEAREST, GL_NO_ERROR, GL_NONE, GL_OUT_OF_MEMORY,
+    GL_STENCIL, GlContext, PixelLayout, Program, Query, Renderbuffer, Sampler, Shader,
+    SharedMemory, Texture, UniformLocation, VertexArray, group_size,
 };
 use swb_gpu_ipc::{
     Attachment, BufferSource, Capability, ClearValue, ColorBuffer, Command, Data, ErrorCode, Face,
-    FramebufferTarget, ImageTarget, LossReason, PixelFormat, PixelStore, PixelType, ShaderKind,
-    TextureTarget, ToBrowser, UniformName, UniformValues, Vec4Value, cut_log,
+    FramebufferTarget, ImageTarget, LossReason, PixelFormat, PixelStore, PixelType, QueryTarget,
+    ShaderKind, TextureTarget, ToBrowser, UniformName, UniformValues, Vec4Value, cut_log,
 };
 
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
@@ -117,12 +117,40 @@ struct InUse {
     uniforms: Vec<Option<UniformLocation>>,
 }
 
+/// A query object and its last end.
+#[derive(Debug)]
+struct QueryObject {
+    query: Query,
+    /// The `serial` of its last `EndQuery`.
+    last_end: Option<u32>,
+    /// It is active (between `BeginQuery` and `EndQuery`).
+    active: bool,
+}
+
+/// What a query of a completed flush gives ([`Live::query_result`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum QueryAnswer {
+    /// The query is gone, active again or ended again later: no result.
+    Skip,
+    /// The driver has no result yet.
+    NotReady,
+    /// `QUERY_RESULT`.
+    Value(u32),
+}
+
 /// The driver's objects of a context, by the browser's ids.
 #[derive(Debug, Default)]
 struct Objects {
     buffers: HashMap<u32, Buffer>,
     textures: HashMap<u32, Texture>,
     framebuffers: HashMap<u32, Framebuffer>,
+    renderbuffers: HashMap<u32, Renderbuffer>,
+    queries: HashMap<u32, QueryObject>,
+    /// The active query of each slot (`QueryTarget::slot`) and its target.
+    active_queries: [Option<(u32, QueryTarget)>; 2],
+    /// The framebuffer through which new renderbuffer images are cleared
+    /// (made at the first one).
+    scratch: Option<Framebuffer>,
     shaders: HashMap<u32, (Shader, ShaderKind)>,
     programs: HashMap<u32, ProgramObject>,
     vertex_arrays: HashMap<u32, VertexArray>,
@@ -158,6 +186,8 @@ pub(crate) struct Env<'a> {
     pub(crate) errors: &'a mut Vec<ErrorCode>,
     /// [`ZERO_PART`] zero bytes.
     pub(crate) zeros: &'a [u8],
+    /// The queries that ended in this flush: (query, serial).
+    pub(crate) ended_queries: &'a mut Vec<(u32, u32)>,
 }
 
 impl Live {
@@ -764,12 +794,34 @@ impl Live {
         Ok(())
     }
 
+    /// The result of the query `query` for its end `serial`, read after the
+    /// fence of the flush of that end signaled (it does not wait).
+    pub(crate) fn query_result(&self, query: u32, serial: u32) -> QueryAnswer {
+        let Some(object) = self.objects.queries.get(&query) else {
+            return QueryAnswer::Skip;
+        };
+        if object.active || object.last_end != Some(serial) {
+            return QueryAnswer::Skip;
+        }
+        match self.gl.query_result_available(&object.query) {
+            Ok(true) => self
+                .gl
+                .query_result(&object.query)
+                .map_or(QueryAnswer::Skip, QueryAnswer::Value),
+            Ok(false) => QueryAnswer::NotReady,
+            Err(error) => {
+                log::warn!("a query result: {error}");
+                QueryAnswer::Skip
+            }
+        }
+    }
+
     /// The records of step 5b1: the fixed-function state (the values that
     /// the drawing buffer's own work restores go to [`PageState`]),
     /// `clearBuffer*`, buffer ranges, vertex attributes and arrays, the
     /// instanced draws.
     #[allow(clippy::too_many_lines, reason = "one arm per command")]
-    fn execute_5b(&mut self, command: &Command<'_>, env: &Env<'_>) -> Result<(), Lost> {
+    fn execute_5b(&mut self, command: &Command<'_>, env: &mut Env<'_>) -> Result<(), Lost> {
         let gl = &mut self.gl;
         let objects = &mut self.objects;
         let state = &mut self.state;
@@ -957,7 +1009,7 @@ impl Live {
 
     /// The records of step 5b2: images, copies and samplers.
     #[allow(clippy::too_many_lines, reason = "one arm per command")]
-    fn execute_textures(&mut self, command: &Command<'_>, env: &Env<'_>) -> Result<(), Lost> {
+    fn execute_textures(&mut self, command: &Command<'_>, env: &mut Env<'_>) -> Result<(), Lost> {
         let limits = env.limits;
         let gl = &mut self.gl;
         let objects = &mut self.objects;
@@ -1103,6 +1155,181 @@ impl Live {
                 let handle = optional(&objects.samplers, Some(*sampler))?
                     .ok_or_else(|| refuse("sampler"))?;
                 gl.sampler_parameterf(handle, parameter.gl(), *value)?;
+            }
+            other => return self.execute_framebuffers(other, env),
+        }
+        Ok(())
+    }
+
+    /// The framebuffer bound to `target` by the page (`None`: the drawing
+    /// buffer, which takes no attachments).
+    fn bound_page_framebuffer(&self, target: FramebufferTarget) -> Result<u32, Lost> {
+        let bound = if target == FramebufferTarget::ReadFramebuffer {
+            self.state.read_framebuffer
+        } else {
+            self.state.draw_framebuffer
+        };
+        bound.ok_or_else(|| refuse("an attachment to framebuffer 0"))
+    }
+
+    /// The records of step 5b3: renderbuffers, layers, blits, queries.
+    #[allow(clippy::too_many_lines, reason = "one arm per command")]
+    fn execute_framebuffers(
+        &mut self,
+        command: &Command<'_>,
+        env: &mut Env<'_>,
+    ) -> Result<(), Lost> {
+        let limits = env.limits;
+        match command {
+            Command::CreateRenderbuffer { renderbuffer } => {
+                let handle = self.gl.create_renderbuffer()?;
+                self.objects.renderbuffers.insert(*renderbuffer, handle);
+            }
+            Command::DeleteRenderbuffer { renderbuffer } => {
+                if let Some(handle) = self.objects.renderbuffers.remove(renderbuffer) {
+                    self.gl.delete_renderbuffer(handle)?;
+                }
+            }
+            Command::RenderbufferStorage {
+                renderbuffer,
+                samples,
+                format,
+                width,
+                height,
+            } => {
+                if *width > limits.renderbuffer_size || *height > limits.renderbuffer_size {
+                    return Err(refuse("a renderbuffer larger than the driver's limit"));
+                }
+                if i64::from(*samples) > limits.samples {
+                    return Err(refuse("more samples than the driver's limit"));
+                }
+                if self.objects.scratch.is_none() {
+                    self.objects.scratch = Some(self.gl.create_framebuffer()?);
+                }
+                let objects = &self.objects;
+                let (Some(handle), Some(scratch)) = (
+                    objects.renderbuffers.get(renderbuffer),
+                    objects.scratch.as_ref(),
+                ) else {
+                    return Err(refuse("renderbuffer"));
+                };
+                self.gl.bind_renderbuffer(Some(handle))?;
+                self.gl.renderbuffer_storage(
+                    *samples as i32,
+                    format.gl(),
+                    *width as i32,
+                    *height as i32,
+                )?;
+                self.gl.bind_renderbuffer(None)?;
+                if *width > 0 && *height > 0 {
+                    let page = page_bindings(objects, &self.state);
+                    crate::drawing::clear_renderbuffer(
+                        &self.gl,
+                        scratch,
+                        handle,
+                        *format,
+                        &self.state,
+                        (page, self.drawing.framebuffer()),
+                    )?;
+                }
+            }
+            Command::FramebufferRenderbuffer {
+                target,
+                attachment,
+                renderbuffer,
+            } => {
+                self.bound_page_framebuffer(*target)?;
+                if color_index(*attachment).is_some_and(|i| i >= limits.color_attachments) {
+                    return Err(refuse("a color attachment past the driver's limit"));
+                }
+                let handle = optional(&self.objects.renderbuffers, *renderbuffer)?;
+                self.gl
+                    .framebuffer_renderbuffer(target.gl(), attachment.gl(), handle)?;
+            }
+            Command::FramebufferTextureLayer {
+                target,
+                attachment,
+                texture,
+                level,
+                layer,
+            } => {
+                self.bound_page_framebuffer(*target)?;
+                if color_index(*attachment).is_some_and(|i| i >= limits.color_attachments) {
+                    return Err(refuse("a color attachment past the driver's limit"));
+                }
+                if *layer >= limits.array_layers.max(limits.texture_3d_size) {
+                    return Err(refuse("a layer past the driver's limit"));
+                }
+                let handle = optional(&self.objects.textures, *texture)?;
+                self.gl.framebuffer_texture_layer(
+                    target.gl(),
+                    attachment.gl(),
+                    handle,
+                    *level as i32,
+                    *layer as i32,
+                )?;
+            }
+            Command::BlitFramebuffer {
+                source,
+                destination,
+                mask,
+                linear,
+            } => {
+                // The page's framebuffer 0 is the drawing buffer's, which is
+                // bound in its place (the driver checks the multisample
+                // rules of OpenGL ES 3.0.6 §4.3.3 again).
+                let filter = if *linear { GL_LINEAR } else { GL_NEAREST };
+                self.gl
+                    .blit_framebuffer(*source, *destination, *mask, filter)?;
+            }
+            Command::CreateQuery { query } => {
+                let handle = self.gl.create_query()?;
+                self.objects.queries.insert(
+                    *query,
+                    QueryObject {
+                        query: handle,
+                        last_end: None,
+                        active: false,
+                    },
+                );
+            }
+            Command::DeleteQuery { query } => {
+                if let Some(object) = self.objects.queries.remove(query) {
+                    if object.active {
+                        return Err(refuse("a delete of an active query"));
+                    }
+                    self.gl.delete_query(object.query)?;
+                }
+            }
+            Command::BeginQuery { target, query } => {
+                let objects = &mut self.objects;
+                let slot = target.slot();
+                let Some(object) = objects.queries.get_mut(query) else {
+                    return Err(refuse("query"));
+                };
+                if objects.active_queries[slot].is_some() || object.active {
+                    return Err(refuse("a begin of an active query or target"));
+                }
+                self.gl.begin_query(target.gl(), &object.query)?;
+                object.active = true;
+                objects.active_queries[slot] = Some((*query, *target));
+            }
+            Command::EndQuery { target, serial } => {
+                let objects = &mut self.objects;
+                let slot = target.slot();
+                let Some((query, begun)) = objects.active_queries[slot] else {
+                    return Err(refuse("an end without an active query"));
+                };
+                if begun != *target {
+                    return Err(refuse("an end of another target"));
+                }
+                self.gl.end_query(target.gl())?;
+                objects.active_queries[slot] = None;
+                if let Some(object) = objects.queries.get_mut(&query) {
+                    object.active = false;
+                    object.last_end = Some(*serial);
+                }
+                env.ended_queries.push((query, *serial));
             }
             other => return Err(refuse(&format!("an unknown record {}", describe(other)))),
         }

@@ -58,11 +58,16 @@ impl ActiveUniform {
     }
 }
 
-/// An active fragment output.
+/// An active fragment output (statically written: an output that the
+/// shader declares and never writes is not active).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActiveOutput {
     /// The page's name.
     pub name: String,
+    /// The GL type enum of an element (`FLOAT_VEC4`, `INT`, ...): the draws
+    /// check its class against the color buffers (WebGL 2 §5 "Fragment
+    /// shader output types must match the color buffer", M23 step 5b3).
+    pub ty: u32,
     /// The location of its first element.
     pub location: u32,
     /// The array size of an array.
@@ -122,6 +127,10 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
         .filter(|(_, x)| x.used)
         .map(|(_, x)| ActiveOutput {
             name: x.name.clone(),
+            ty: gl_type(Type {
+                array: None,
+                ..x.ty
+            }),
             location: x.location.unwrap_or(0),
             size: x.ty.array,
         })

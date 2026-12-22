@@ -18,6 +18,7 @@ use super::bindings::{self as w, not_done};
 use super::context::ObjectKind;
 use super::draws::Elements;
 use super::object_bindings as o;
+use super::query_bindings as q;
 use super::state::ClearInput;
 use super::texture_bindings as tb;
 use super::uniforms::{Form, UniformData};
@@ -169,11 +170,10 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn bind_renderbuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _renderbuffer: Option<Platform>,
+        target: u32,
+        renderbuffer: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "bindRenderbuffer")?;
-        Ok(())
+        o::bind_renderbuffer(cx, this, target, renderbuffer)
     }
 
     /// `undefined bindTexture(GLenum target, WebGLTexture? texture)`
@@ -349,8 +349,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
 
     /// `WebGLRenderbuffer createRenderbuffer()`: not done.
     fn create_renderbuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        not_done(cx, this, "createRenderbuffer")?;
-        w::invalidated(cx, g::WEB_GL_RENDERBUFFER)
+        o::create_renderbuffer(cx, this)
     }
 
     /// `WebGLShader? createShader(GLenum type)`
@@ -392,10 +391,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn delete_renderbuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _renderbuffer: Option<Platform>,
+        renderbuffer: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "deleteRenderbuffer")?;
-        Ok(())
+        o::delete(cx, this, renderbuffer, ObjectKind::Renderbuffer)
     }
 
     /// `undefined deleteShader(WebGLShader? shader)`
@@ -492,13 +490,17 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn framebuffer_renderbuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _attachment: u32,
-        _renderbuffertarget: u32,
-        _renderbuffer: Option<Platform>,
+        target: u32,
+        attachment: u32,
+        renderbuffertarget: u32,
+        renderbuffer: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "framebufferRenderbuffer")?;
-        Ok(())
+        o::framebuffer_renderbuffer(
+            cx,
+            this,
+            (target, attachment, renderbuffertarget),
+            renderbuffer,
+        )
     }
 
     /// `undefined framebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, WebGLTexture? texture, GLint level)`
@@ -618,11 +620,10 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn get_renderbuffer_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _pname: u32,
+        target: u32,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getRenderbufferParameter")?;
-        Ok(Value::Null)
+        o::get_renderbuffer_parameter(cx, this, target, pname)
     }
 
     /// `any getShaderParameter(WebGLShader shader, GLenum pname)`
@@ -747,10 +748,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn is_renderbuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _renderbuffer: Option<Platform>,
+        renderbuffer: Option<Platform>,
     ) -> b::Result<bool> {
-        not_done(cx, this, "isRenderbuffer")?;
-        Ok(false)
+        o::is(cx, this, renderbuffer, ObjectKind::Renderbuffer)
     }
 
     /// `GLboolean isShader(WebGLShader? shader)`
@@ -789,12 +789,12 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn renderbuffer_storage(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _internalformat: u32,
-        _width: i32,
-        _height: i32,
+        target: u32,
+        internalformat: u32,
+        width: i32,
+        height: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "renderbufferStorage")?;
+        w::ctx(cx, this)?.renderbuffer_storage(target, 0, internalformat, [width, height], false);
         Ok(())
     }
 
@@ -1224,18 +1224,23 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn blit_framebuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _src_x0: i32,
-        _src_y0: i32,
-        _src_x1: i32,
-        _src_y1: i32,
-        _dst_x0: i32,
-        _dst_y0: i32,
-        _dst_x1: i32,
-        _dst_y1: i32,
-        _mask: u32,
-        _filter: u32,
+        src_x0: i32,
+        src_y0: i32,
+        src_x1: i32,
+        src_y1: i32,
+        dst_x0: i32,
+        dst_y0: i32,
+        dst_x1: i32,
+        dst_y1: i32,
+        mask: u32,
+        filter: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "blitFramebuffer")?;
+        w::ctx(cx, this)?.blit_framebuffer(
+            [src_x0, src_y0, src_x1, src_y1],
+            [dst_x0, dst_y0, dst_x1, dst_y1],
+            mask,
+            filter,
+        );
         Ok(())
     }
 
@@ -1243,24 +1248,23 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn framebuffer_texture_layer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _attachment: u32,
-        _texture: Option<Platform>,
-        _level: i32,
-        _layer: i32,
+        target: u32,
+        attachment: u32,
+        texture: Option<Platform>,
+        level: i32,
+        layer: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "framebufferTextureLayer")?;
-        Ok(())
+        o::framebuffer_texture_layer(cx, this, (target, attachment), texture, level, layer)
     }
 
     /// `undefined invalidateFramebuffer(GLenum target, sequence<GLenum> attachments)`: not done.
     fn invalidate_framebuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _attachments: Vec<u32>,
+        target: u32,
+        attachments: Vec<u32>,
     ) -> b::Result<()> {
-        not_done(cx, this, "invalidateFramebuffer")?;
+        w::ctx(cx, this)?.invalidate_framebuffer(target, &attachments, None);
         Ok(())
     }
 
@@ -1268,14 +1272,14 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn invalidate_sub_framebuffer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _attachments: Vec<u32>,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
+        target: u32,
+        attachments: Vec<u32>,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "invalidateSubFramebuffer")?;
+        w::ctx(cx, this)?.invalidate_framebuffer(target, &attachments, Some([x, y, width, height]));
         Ok(())
     }
 
@@ -1288,25 +1292,30 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn get_internalformat_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _internalformat: u32,
-        _pname: u32,
+        target: u32,
+        internalformat: u32,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getInternalformatParameter")?;
-        Ok(Value::Null)
+        o::get_internalformat_parameter(cx, this, (target, internalformat), pname)
     }
 
     /// `undefined renderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height)`: not done.
     fn renderbuffer_storage_multisample(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _samples: i32,
-        _internalformat: u32,
-        _width: i32,
-        _height: i32,
+        target: u32,
+        samples: i32,
+        internalformat: u32,
+        width: i32,
+        height: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "renderbufferStorageMultisample")?;
+        w::ctx(cx, this)?.renderbuffer_storage(
+            target,
+            samples,
+            internalformat,
+            [width, height],
+            true,
+        );
         Ok(())
     }
 
@@ -2088,59 +2097,47 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
 
     /// `WebGLQuery createQuery()`: not done.
     fn create_query(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        not_done(cx, this, "createQuery")?;
-        w::invalidated(cx, g::WEB_GL_QUERY)
+        q::create_query(cx, this)
     }
 
     /// `undefined deleteQuery(WebGLQuery? query)`: not done.
-    fn delete_query(cx: &mut Cx<'_>, this: Platform, _query: Option<Platform>) -> b::Result<()> {
-        not_done(cx, this, "deleteQuery")?;
-        Ok(())
+    fn delete_query(cx: &mut Cx<'_>, this: Platform, query: Option<Platform>) -> b::Result<()> {
+        o::delete(cx, this, query, ObjectKind::Query)
     }
 
     /// `GLboolean isQuery(WebGLQuery? query)`: not done.
-    fn is_query(cx: &mut Cx<'_>, this: Platform, _query: Option<Platform>) -> b::Result<bool> {
-        not_done(cx, this, "isQuery")?;
-        Ok(false)
+    fn is_query(cx: &mut Cx<'_>, this: Platform, query: Option<Platform>) -> b::Result<bool> {
+        o::is(cx, this, query, ObjectKind::Query)
     }
 
     /// `undefined beginQuery(GLenum target, WebGLQuery query)`: not done.
-    fn begin_query(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        _target: u32,
-        _query: Platform,
-    ) -> b::Result<()> {
-        not_done(cx, this, "beginQuery")?;
-        Ok(())
+    fn begin_query(cx: &mut Cx<'_>, this: Platform, target: u32, query: Platform) -> b::Result<()> {
+        q::begin_query(cx, this, target, query)
     }
 
     /// `undefined endQuery(GLenum target)`: not done.
-    fn end_query(cx: &mut Cx<'_>, this: Platform, _target: u32) -> b::Result<()> {
-        not_done(cx, this, "endQuery")?;
-        Ok(())
+    fn end_query(cx: &mut Cx<'_>, this: Platform, target: u32) -> b::Result<()> {
+        q::end_query(cx, this, target)
     }
 
     /// `WebGLQuery? getQuery(GLenum target, GLenum pname)`: not done.
     fn get_query(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _pname: u32,
+        target: u32,
+        pname: u32,
     ) -> b::Result<Option<Gc<Object>>> {
-        not_done(cx, this, "getQuery")?;
-        Ok(None)
+        q::get_query(cx, this, target, pname)
     }
 
     /// `any getQueryParameter(WebGLQuery query, GLenum pname)`: not done.
     fn get_query_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _query: Platform,
-        _pname: u32,
+        query: Platform,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getQueryParameter")?;
-        Ok(Value::Null)
+        q::get_query_parameter(cx, this, query, pname)
     }
 
     /// `WebGLSampler createSampler()`
@@ -2204,58 +2201,52 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn fence_sync(
         cx: &mut Cx<'_>,
         this: Platform,
-        _condition: u32,
-        _flags: u32,
+        condition: u32,
+        flags: u32,
     ) -> b::Result<Option<Gc<Object>>> {
-        not_done(cx, this, "fenceSync")?;
-        Ok(None)
+        q::fence_sync(cx, this, condition, flags)
     }
 
     /// `GLboolean isSync(WebGLSync? sync)`: not done.
-    fn is_sync(cx: &mut Cx<'_>, this: Platform, _sync: Option<Platform>) -> b::Result<bool> {
-        not_done(cx, this, "isSync")?;
-        Ok(false)
+    fn is_sync(cx: &mut Cx<'_>, this: Platform, sync: Option<Platform>) -> b::Result<bool> {
+        q::is_sync(cx, this, sync)
     }
 
     /// `undefined deleteSync(WebGLSync? sync)`: not done.
-    fn delete_sync(cx: &mut Cx<'_>, this: Platform, _sync: Option<Platform>) -> b::Result<()> {
-        not_done(cx, this, "deleteSync")?;
-        Ok(())
+    fn delete_sync(cx: &mut Cx<'_>, this: Platform, sync: Option<Platform>) -> b::Result<()> {
+        q::delete_sync(cx, this, sync)
     }
 
     /// `GLenum clientWaitSync(WebGLSync sync, GLbitfield flags, GLuint64 timeout)`: not done.
     fn client_wait_sync(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sync: Platform,
-        _flags: u32,
-        _timeout: u64,
+        sync: Platform,
+        flags: u32,
+        timeout: u64,
     ) -> b::Result<u32> {
-        not_done(cx, this, "clientWaitSync")?;
-        Ok(0x911D)
+        q::client_wait_sync(cx, this, sync, flags, timeout)
     }
 
     /// `undefined waitSync(WebGLSync sync, GLbitfield flags, GLint64 timeout)`: not done.
     fn wait_sync(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sync: Platform,
-        _flags: u32,
-        _timeout: i64,
+        sync: Platform,
+        flags: u32,
+        timeout: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "waitSync")?;
-        Ok(())
+        q::wait_sync(cx, this, sync, flags, timeout)
     }
 
     /// `any getSyncParameter(WebGLSync sync, GLenum pname)`: not done.
     fn get_sync_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sync: Platform,
-        _pname: u32,
+        sync: Platform,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getSyncParameter")?;
-        Ok(Value::Null)
+        q::get_sync_parameter(cx, this, sync, pname)
     }
 
     /// `WebGLTransformFeedback createTransformFeedback()`: not done.
@@ -2387,23 +2378,21 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
     fn get_uniform_indices(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _uniform_names: Vec<String>,
+        program: Platform,
+        uniform_names: Vec<String>,
     ) -> b::Result<Option<Vec<u32>>> {
-        not_done(cx, this, "getUniformIndices")?;
-        Ok(None)
+        o::get_uniform_indices(cx, this, program, &uniform_names)
     }
 
     /// `any getActiveUniforms(WebGLProgram program, sequence<GLuint> uniformIndices, GLenum pname)`: not done.
     fn get_active_uniforms(
         cx: &mut Cx<'_>,
         this: Platform,
-        _program: Platform,
-        _uniform_indices: Vec<u32>,
-        _pname: u32,
+        program: Platform,
+        uniform_indices: Vec<u32>,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getActiveUniforms")?;
-        Ok(Value::Null)
+        o::get_active_uniforms(cx, this, program, &uniform_indices, pname)
     }
 
     /// `GLuint getUniformBlockIndex(WebGLProgram program, DOMString uniformBlockName)`: not done.

@@ -94,9 +94,27 @@ pub trait GpuSink {
         Err(HostError::NoContext(context))
     }
     /// What the GPU process reported since the last call (losses, errors,
-    /// rejected programs), without waiting.
+    /// rejected programs, completed flushes, query results), without
+    /// waiting.
     fn poll(&mut self) -> Vec<Event> {
         Vec::new()
+    }
+    /// The sequence number of the newest flush (`None` before the first);
+    /// its `Completed` comes from [`GpuSink::poll`].
+    fn last_flush(&self) -> Option<u64> {
+        None
+    }
+    /// The number of the connection to the GPU process that the sequence
+    /// numbers of [`GpuSink::last_flush`] belong to (`None` without one):
+    /// a new process starts them again at 1.
+    fn link_generation(&self) -> Option<u64> {
+        None
+    }
+    /// Waits until the flush `sequence` completed (its `Completed` stays
+    /// for the next [`GpuSink::poll`]).
+    fn wait_completed(&mut self, sequence: u64) -> Result<(), HostError> {
+        let _ = sequence;
+        Ok(())
     }
     /// False once the page may not restore a lost context (it was blamed
     /// too often, or WebGL is off for the session).
@@ -188,6 +206,18 @@ impl GpuSink for Channel {
         Channel::poll(self)
     }
 
+    fn last_flush(&self) -> Option<u64> {
+        Channel::last_flush(self)
+    }
+
+    fn link_generation(&self) -> Option<u64> {
+        Channel::link_generation(self)
+    }
+
+    fn wait_completed(&mut self, sequence: u64) -> Result<(), HostError> {
+        Channel::wait_completed(self, sequence)
+    }
+
     fn restore_allowed(&self) -> bool {
         self.webgl_allowed()
     }
@@ -220,9 +250,20 @@ pub struct Recorder {
     pub events: Vec<Event>,
     next_context: u32,
     pending: bool,
+    /// The newest flush whose `Completed` [`GpuSink::poll`] gave.
+    completed: u32,
+    generation: u64,
 }
 
 impl Recorder {
+    /// A new GPU process: the flush sequence starts again at 1.
+    pub fn restart_process(&mut self) {
+        self.generation += 1;
+        self.flushes = 0;
+        self.completed = 0;
+        self.pending = false;
+    }
+
     /// The `Debug` texts of the records of `context`.
     pub fn commands_of(&self, context: u32) -> Vec<String> {
         self.commands
@@ -350,8 +391,25 @@ impl GpuSink for Recorder {
         Ok(vec![0; usize::try_from(len).unwrap_or(0)])
     }
 
+    /// The test's events, then the `Completed` of the newest flush: the
+    /// recorder's flushes complete at the next poll.
     fn poll(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.events)
+        let mut events = std::mem::take(&mut self.events);
+        if self.flushes > self.completed {
+            self.completed = self.flushes;
+            events.push(Event::Completed {
+                sequence: u64::from(self.flushes),
+            });
+        }
+        events
+    }
+
+    fn last_flush(&self) -> Option<u64> {
+        (self.flushes > 0).then_some(u64::from(self.flushes))
+    }
+
+    fn link_generation(&self) -> Option<u64> {
+        Some(self.generation)
     }
 
     fn restore_allowed(&self) -> bool {

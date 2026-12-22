@@ -120,7 +120,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Deep nesting test      | `crates/layout/tests/deep_nesting.rs` (documents nested beyond the box depth limit lay out and drop on a 2 MiB stack) | no |
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
-| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
+| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
 | Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
@@ -3071,8 +3071,11 @@ compile and 467 of 467 programs link, on llvmpipe and on SwiftShader.
   OpenGL ES 3.0.6 Tables 3.2 and 3.3 with `texImage2D`, `texSubImage2D`, `texImage3D` and `texSubImage3D` and an
   unusual unpack layout (alignment 8, a longer row and image, every skip) from memory that ends where an unreadable
   area (`mprotect` without access) starts, so a read past the computed size faults; one byte less is refused before
-  the driver; `samplers_and_copies` (samplers of another context are refused). They run on Mesa's software renderer
-  only:
+  the driver; `samplers_and_copies` (samplers of another context are refused). M23 step 5b3:
+  `sample_counts_of_the_renderbuffer_formats` (`glGetInternalformativ` writes at most the count that the layer
+  passes; llvmpipe gives `[4]` for RGBA8 and also counts for integer formats, which the browser drops),
+  `a_layer_of_an_array_texture_is_drawn`, `occlusion_queries_are_read_after_a_fence` (results without a wait after
+  the fence; a query or texture of another context is refused). They run on Mesa's software renderer only:
 
 ```
 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 \
@@ -3154,7 +3157,7 @@ llvmpipe (M23 step 5a4b)").
 need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 are in
 "Hostile-page set", "WebGL builds of the set".
 
-### The WebGL validation (M23 steps 5a3a, 5a3b, 5b1 and 5b2)
+### The WebGL validation (M23 steps 5a3a, 5a3b, 5b1, 5b2 and 5b3)
 
 The browser's side of WebGL 2 (`crates/web/src/webgl/`, ADR 0060 section 3) is tested without a GPU process: a
 `Recorder` (`swb_web::Recorder`, a `GpuSink` that keeps the records as `Debug` texts, the transfers, the contexts and
@@ -3179,7 +3182,10 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `formats.rs`, `uploads.rs`, `textures.rs`, `texture_bindings.rs`): the format table against OpenGL ES 3.0.6
   Tables 3.2 and 3.3 and the image source table (every pair converts, the zero fill pair of each format is an upload
   pair), the conversions of image pixels, the copy rules, images without data, uploads over 64 MiB in parts, flipped
-  views, copies cut to the read framebuffer, samplers, the memory of images and mipmaps.
+  views, copies cut to the read framebuffer, samplers, the memory of images and mipmaps. Step 5b3
+  (`tests_framebuffers.rs`, the tests of `blits.rs`): renderbuffer storage records (samples rounded up,
+  `DEPTH_STENCIL` as `DEPTH24_STENCIL8`) and their memory, a renderbuffer deleted while attached, blit and layer
+  records, query results that apply only for their last end, a sync that signals after its task and flush.
 - **Through scripts** (`crates/web/tests/webgl.rs`, `#![cfg(feature = "webgl")]`): the probe cases `prototype`,
   `contexts`, `errors`, `state-calls`, `buffer-calls` and `parameters` of `tools/probes/webgl-design.json` run in swb
   (the case's page, a recorder as the sink) and are compared key by key with Chromium's answers on SwiftShader
@@ -3196,7 +3202,10 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `instanced-calls` and `vertex-array-calls` (departures: a NaN component of the clear color; the pixels and the
   buffer bytes, which the recorder does not have). Step 5b2 adds `tex-image-calls`, `tex-image-3d-calls`,
   `copy-tex-calls`, `compressed-calls`, `sampler-calls` and `sampler-draws` (departures: level 14 of a 2D texture
-  exists with swb's `MAX_TEXTURE_SIZE` of 16384). The comparison goes into arrays element by element (so -0 and 0
+  exists with swb's `MAX_TEXTURE_SIZE` of 16384). Step 5b3 adds `renderbuffer-calls`,
+  `framebuffer-renderbuffer-calls`, `framebuffer-texture-params`, `framebuffer-layer-calls`, `blit-calls`,
+  `invalidate-calls`, `internalformat-calls`, `query-calls`, `sync-calls`, `output-types` and `uniform-indices`
+  (departure: level 14 of a 2D array texture, as above). The comparison goes into arrays element by element (so -0 and 0
   are equal).
 - **The voxel page** (`crates/web/tests/webgl_voxel.rs`, feature `webgl`): the fixture `fixtures/js/sunvale` loaded
   with a recorder records Chromium's counts of its load (154 buffers, two programs through the checker, 23 layers
@@ -3219,7 +3228,10 @@ and 5b). Step 5a3b added `program-calls`, `uniform-calls`, `texture-calls`, `fra
 `canvas-upload` (the texel values of a 2D canvas upload: straight by default, premultiplied and flipped by the unpack
 parameters; it needs `framebufferTextureLayer` and `readPixels`, which step 5a3b does not do, so no swb test reads
 it) and ran them with `buffers-and-ranges`, `errors`, `link` and `reflection`, each case in its own run (`--case
-NAME`; with all ten in one run Chromium's page load timed out at the sixth).
+NAME`; with all ten in one run Chromium's page load timed out at the sixth). Step 5b3 ran its eleven validation
+cases in one run on SwiftShader (`uniform-indices` again after its uniforms were declared in the order of Chromium's
+reflection, which lists struct members first and samplers last) and `blit-pixels` and `query-sync-results` on
+llvmpipe (`--webgl llvmpipe`, answers in `crates/engine/tests/data/webgl-llvmpipe.json`).
 
 ### WebGL in the engine (M23 step 5a4a)
 
@@ -3253,6 +3265,12 @@ their labels; the scripts are in `tools/probes/webgl-design.json`):
   from a float); `image-sources` (an asynchronous script, data URLs): image elements without `src`, loading, broken
   (`INVALID_VALUE`) and loaded, with the unpack parameters, by format, as sub uploads, a WebGL canvas, an
   `ImageData`, a texture array from an image;
+- `blit-pixels` (M23 step 5b3): a multisampled renderbuffer resolved, blits from and into the drawing buffer with
+  and without `antialias`, a source rectangle partly outside the read framebuffer (those destination pixels stay; the
+  driver clips), `LINEAR`, the scissor, a stencil blit, layers of 2D array and 3D textures, renderbuffer formats and
+  the zeros of a new renderbuffer; `query-sync-results` (an asynchronous script): occlusion queries, the transform
+  feedback query and sync objects unavailable in their task and available in the next, a query that begins again
+  (departures: two animation frames after a timer task swb's sync is signaled, Chromium's not yet);
 - `context-loss` with `Page::lose_webgl_contexts` in the place of `WEBGL_lose_context`: the answers of a lost
   context, `webglcontextlost`, `preventDefault`, `webglcontextrestored` (no error, the old buffer is no buffer);
 - the one endless shader of the engine tests (64 x 64, a deadline of 1.5 s): the render that waits for its frame
@@ -5951,7 +5969,7 @@ hold; 1.6 GiB), `media-100-streams` (MP4 and Ogg fail, WebM keeps 16
 streams), `media-stalled-open` (a server that never sends a byte: since M16 step 2b no
 error, one `stalled` at 3.24 s of page time; before it code 3 after 10 s).
 
-**WebGL builds of the set** (M23 steps 5a4b and 5b2, ADR 0060 section 11; `hostile_cases/webgl.py`). The 9 cases with
+**WebGL builds of the set** (M23 steps 5a4b, 5b2 and 5b3, ADR 0060 section 11; `hostile_cases/webgl.py`). The 10 cases with
 `Case.webgl` need a build with the feature `webgl`: a binary whose `--version` does not say `webgl: in this build`
 skips them with a line `skipped (needs a WebGL build: just hostile-webgl)`. `just hostile-webgl [NAME...]` (and `just
 check-webgl`) runs them with the test build (`target/debug/swb`, as `just test-webgl` builds it): `swbtools hostile
@@ -5973,6 +5991,7 @@ build, 2026-12-22:
 | `webgl-lost-and-restored-in-a-loop` | each restore draws the endless shader again: 3 losses, 2 restores, then no WebGL for the page (blamed 3 times) | 12.1 s, 203 MiB (1,024) |
 | `webgl-many-programs` | 1,100 programs (1,024 linked, 76 `OUT_OF_MEMORY`), 4,200 shaders (4,096 live, 106 `OUT_OF_MEMORY`) | 1.1 s, 343 MiB (1,536) |
 | `webgl-resizes-in-a-loop` | 300 resizes in one task (one resize reaches the GPU process), then 20 tasks between 20000 x 20000 (4939 x 4939 by the memory rule) and 64 x 32, each with a draw and a present | 15.5 s, 1,879 MiB (3,072) |
+| `webgl-framebuffers-and-queries` | M23 step 5b3: renderbuffers of 4 GiB and 1 GiB (`OUT_OF_MEMORY`), 2^31-1 samples, a 256 MiB multisampled renderbuffer that the GPU process clears, blits with rectangles of 2^31-1 and -2^31 (also from the multisampled drawing buffer), 70,000 queries (65,536 made), one query ended 2,000 times in a task, a query left active, an active query deleted, 100,000 syncs, a renderbuffer deleted while attached to a framebuffer that is not bound; the results come in a later task, the context draws | 5.2 s, 595 MiB (3,072) |
 | `webgl-texture-uploads` | M23 step 5b2: sizes of 2^31-1, a 4 GiB RGBA32F image (`OUT_OF_MEMORY`), unpack parameters near 2^31 with small views and `null`, offsets near 2^31 in sub uploads and copies, image sources in every state, an upload of 64 MiB and 16 KiB in parts that reads back; the context draws | 1.1 s, 478 MiB (3,072) |
 
 `SWB_GPU_DEADLINE_MS` (100 to 5,000; `crates/swb/src/webgl.rs`) shortens the deadline of the GPU process's replies

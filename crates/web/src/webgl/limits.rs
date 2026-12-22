@@ -7,7 +7,7 @@
 //! on both EGL renderers. So a page never sees more than in Chromium, and
 //! every driver gives the same values unless it has less.
 
-use swb_gpu_ipc::{LimitValues, PRECISION_TYPES, Ready, ShaderKind};
+use swb_gpu_ipc::{LimitValues, PRECISION_TYPES, Ready, RenderbufferFormat, ShaderKind};
 
 /// How the driver's value lowers a cap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +71,8 @@ pub(crate) const MAX_ARRAY_TEXTURE_LAYERS: u32 = 0x88FF;
 pub(crate) const MAX_CUBE_MAP_TEXTURE_SIZE: u32 = 0x851C;
 /// `MAX_ELEMENT_INDEX`.
 pub(crate) const MAX_ELEMENT_INDEX: u32 = 0x8D6B;
+/// `MAX_RENDERBUFFER_SIZE`.
+pub(crate) const MAX_RENDERBUFFER_SIZE: u32 = 0x84E8;
 const MAX_UNIFORM_BLOCK_SIZE: u32 = 0x8A30;
 const MAX_VERTEX_UNIFORM_BLOCKS: u32 = 0x8A2B;
 const MAX_FRAGMENT_UNIFORM_BLOCKS: u32 = 0x8A2D;
@@ -159,6 +161,9 @@ pub(crate) struct Limits {
     /// `getShaderPrecisionFormat` answers: the shader stage, the precision
     /// type, `[rangeMin, rangeMax]` and `precision`.
     precisions: Vec<(ShaderKind, u32, [i32; 2], i32)>,
+    /// The driver's sample counts of each renderbuffer format (`Ready`),
+    /// largest first; `None` without a driver.
+    samples: Option<Vec<(RenderbufferFormat, Vec<u32>)>>,
 }
 
 /// The precision formats without a driver (tests with a recorder):
@@ -204,7 +209,26 @@ impl Limits {
                 })
                 .collect(),
         };
-        let mut limits = Limits { values, precisions };
+        let samples = ready.filter(|r| !r.samples.is_empty()).map(|ready| {
+            ready
+                .samples
+                .iter()
+                .map(|s| {
+                    let counts = s
+                        .counts
+                        .iter()
+                        .filter_map(|&c| u32::try_from(c).ok())
+                        .filter(|&c| c > 0)
+                        .collect();
+                    (s.format, counts)
+                })
+                .collect()
+        });
+        let mut limits = Limits {
+            values,
+            precisions,
+            samples,
+        };
         // OpenGL ES 3.0.6 Table 6.32: the combined uniform components are
         // the blocks' words plus the default block's components; Chromium
         // reports this sum (SwiftShader: 14 x 65536 / 4 + 16384 = 245760).
@@ -265,6 +289,28 @@ impl Limits {
             .iter()
             .find(|p| p.0 == shader && p.1 == precision)
             .map(|p| (p.2, p.3))
+    }
+
+    /// The sample counts of a renderbuffer format (WebGL 2 §5.14.7,
+    /// `getInternalformatParameter`): the driver's counts up to
+    /// `MAX_SAMPLES`, largest first; none for the integer formats (OpenGL
+    /// ES 3.0.6 §4.4.2.2: an OpenGL ES 3.2 driver has some, ES 3.0 none);
+    /// without a driver (tests with a recorder) `[MAX_SAMPLES]`, as
+    /// Chromium on `SwiftShader` and llvmpipe (probe case
+    /// `internalformat-calls`).
+    pub(crate) fn sample_counts(&self, format: RenderbufferFormat) -> Vec<u32> {
+        if format.integer().is_some() {
+            return Vec::new();
+        }
+        let max = self.count(MAX_SAMPLES);
+        match &self.samples {
+            Some(all) => all
+                .iter()
+                .find(|(f, _)| *f == format)
+                .map(|(_, counts)| counts.iter().copied().filter(|&c| c <= max).collect())
+                .unwrap_or_default(),
+            None => vec![max],
+        }
     }
 
     /// An integer limit as a count (0 for a negative value).
