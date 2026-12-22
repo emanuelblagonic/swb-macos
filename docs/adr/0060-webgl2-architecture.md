@@ -1,6 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 step 5a1 (section 12).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1 and 5a2
+  (sections 12 and 13).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -963,6 +964,99 @@ change or add to sections 2, 3, 6 and 8:
 - **Tests** (section 11): the tests that open EGL are behind the crate
   feature `driver-tests` (`required-features`), on llvmpipe through Mesa's
   vendor file; `just check-webgl` (step 5a2) runs them.
+
+### 13. Amendment of M23 step 5a2: the GPU process and `GpuHost`
+
+Step 5a2 built the GPU process (`swb-gpu`) and `GpuHost` with its
+channels (`swb-gpu-ipc`, `host/`). These facts change or add to sections
+1 to 5 and 11:
+
+- **The control socket is the child's standard input** (sections 1 and
+  2). The spawn puts the child's end at descriptor 0, the command line is
+  `swb --gpu-process --ipc-fd 0`, and the GPU process takes the socket
+  from `std::io::stdin()`; it refuses any other number. Reason: to take
+  ownership of a raw descriptor number needs `unsafe` code, and the browser
+  crates have none. No close-on-exec flag is cleared by hand.
+- **What the child inherits** (section 1): the browser's environment (plus
+  the variables of `HostConfig`) and its working directory; no descriptor
+  other than 0, 1 and 2, because swb's sockets are close-on-exec. There is
+  no `PR_SET_PDEATHSIG`: the child exits when its control socket reports
+  end of file, which the kernel gives when the browser exits or dies.
+- **Threads** (section 1): one I/O thread per socket (the control socket
+  and each channel), all feeding one bounded queue of 256 messages in
+  arrival order, and the GL thread. At most 64 channels and 64 contexts per
+  GPU process; a further `Open` ends that channel only. A second `Open`
+  of a channel id ends the new channel and leaves the first (each `Open`
+  has a generation that its reader's messages carry). The browser's own
+  limit of 32 live contexts per `GpuHost` (section 6) stays below the GPU
+  process's cap.
+- **Order of the replies of a flush** (section 3): `ProgramFailed` and
+  `ContextLost` as they happen, then `Errors`, then `Consumed` after the GPU
+  process has run all records of the flush (the command buffer and the
+  flush's transfer data are free again), then `Completed` when the fences
+  signal.
+- **Records** (section 2, "The GPU process trusts nothing it reads"): a
+  record that does not decode loses every context of its channel (the
+  records after it cannot be found); a record that the safe layer refuses
+  or that breaks a driver limit loses its context. A lost context keeps its
+  ids until `DestroyContext`, so its later records still decode. The
+  decoder caps a shader source at 16 MiB and a uniform list at 4 + 4096 x
+  2056 bytes, because the GPU process copies them. Texture sizes, texture
+  units, draw buffers and attachments are checked against the driver's own
+  limits, not only against the protocol's. `BufferData::Zeroed` is filled
+  in parts of 1 MiB.
+- **A program that the driver rejected** (section 3, `ProgramFailed`): the
+  GPU process does not use it (`useProgram(0)`) and drops the draws and
+  uniforms while it is the current program. `shader_log` is `<stage>
+  shader: <log>` of the first attached shader whose compile failed, or
+  empty.
+- **The drawing buffer** (section 4): a context whose size is over
+  `min(MAX_RENDERBUFFER_SIZE, MAX_VIEWPORT_DIMS)` of the driver fails
+  (`ContextCreated` with the reason); a resize over it loses the context.
+  The present turns off the scissor test and rasterizer discard, blits
+  (resolve, then a flipped blit into the present target), reads into the
+  frame file and restores the page's state. The 5a protocol has no records
+  for `clearColor`, `clearDepth`, `clearStencil`, `colorMask`,
+  `stencilMask` and `scissor`, and these calls are not done in 5a (section
+  10), so the GPU process restores their defaults; step 5b adds the
+  records and restores the page's values.
+- **Deadlines** (section 5): the deadline covers the start too (`Hello`
+  and `Ready`). A reply that is already in the socket counts, even when the
+  page reads it after its due time. Every send of the browser has a send
+  timeout (the time left to the earliest outstanding reply, at most the
+  deadline); a send that times out counts as a passed deadline. A request
+  counts as outstanding from before its send. `present` and `request` first
+  read the replies that are already in the socket. The GPU process never
+  blocks on one page's socket: a reply that does not fit within 5 ms ends
+  that channel only.
+- **Blame** (section 5, replaces "the page whose channel had the late
+  reply"): the GL thread runs the work of all channels in arrival order,
+  so the oldest outstanding request blocks the others. On a passed
+  deadline, the host blames the channel with the oldest outstanding
+  request of the process, whichever channel noticed it. On a crash, it
+  blames the channel with the oldest outstanding `Completed`, or, after a
+  reset report, the channels with a guilty context. The host assigns blame
+  once per process. A dropped channel first reads the replies in its
+  socket and keeps its entry until the process ends, so the next page does
+  not take the blame for a closed page's hang. Found by the review: the
+  first version blamed the page that noticed first. Known gap: a page
+  whose answered request still sits unread in its socket looks
+  outstanding and can take the blame of a later page's hang (backlog).
+- **Kill and reap** (section 5): after `SIGKILL` the host waits at most 2 s
+  for the child to exit; a child that does not exit (stuck in the driver)
+  is logged and reaped later. The browser never waits without a bound.
+- **Test commands** (section 11): `TestCrash` is the message kind 99 on a
+  channel; the process makes itself not dumpable and aborts (no core
+  file). A normal `cargo build -p swb --features webgl` does not enable
+  `gpu-test-commands` (the review checked the feature graph); only the test
+  targets' dev-dependencies do.
+- **Test helpers** (section 11): `GpuHost::for_tests(fallback, deadline)`
+  and `GpuHost::start_for_tests(config)` (for a test that changes the
+  child's environment). They set Mesa's vendor file, `LP_NUM_THREADS=2`
+  and `LIBGL_ALWAYS_SOFTWARE=1`, and fail the test when the renderer is
+  not the software renderer.
+- **Declarations** (section 12): `glBufferSubData` added; 95 functions
+  (11 EGL, 84 OpenGL ES).
 
 ## Consequences
 

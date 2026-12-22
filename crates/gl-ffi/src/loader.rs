@@ -139,6 +139,7 @@ function_table!(GlFunctions {
     delete_buffers: c"glDeleteBuffers" => fn(i32, *const u32);
     bind_buffer: c"glBindBuffer" => fn(u32, u32);
     buffer_data: c"glBufferData" => fn(u32, isize, *const c_void, u32);
+    buffer_sub_data: c"glBufferSubData" => fn(u32, isize, isize, *const c_void);
     gen_vertex_arrays: c"glGenVertexArrays" => fn(i32, *mut u32);
     bind_vertex_array: c"glBindVertexArray" => fn(u32);
     enable_vertex_attrib_array: c"glEnableVertexAttribArray" => fn(u32);

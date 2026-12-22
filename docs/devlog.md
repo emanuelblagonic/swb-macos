@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5a2, the GPU process
+
+- The owner is away for the night and asked for no commits: each step is
+  kept as a patch in `out/m23-patches/` and committed in the morning.
+- `swb --gpu-process` runs the WebGL driver in its own process;
+  `GpuHost` in the browser starts it, gives each page a channel, and
+  kills and restarts it when a reply is late. Results: roadmap, "M23 step
+  5a2: results".
+- The GPU process takes its control socket on standard input, because
+  taking a raw descriptor number needs `unsafe` code, which the browser
+  crates do not have.
+- The review sent hostile messages over a raw socket to the real process.
+  Each ended only its channel. It found two bugs in the host: blame went to
+  whichever page noticed a hang first, and a send could block without a
+  limit. Blame now goes to the page with the oldest outstanding request,
+  because the GPU process runs all pages' work in arrival order.
+- The WebGL tests now also set `LIBGL_ALWAYS_SOFTWARE=1`, so that Mesa
+  cannot pick a hardware driver before the renderer check.
+- Step 5a3 splits into 5a3a (context, state, buffers) and 5a3b (shaders,
+  textures, framebuffers, draws). 5a3a started while 5a2 was in review,
+  because it changes other crates.
+- Next: step 5a3a.
+
 ## 2026-12-21: M23 step 5a1, the GL binding and the GPU protocol
 
 - Step 5a has four parts (roadmap, M23 plan); the owner asked that agents

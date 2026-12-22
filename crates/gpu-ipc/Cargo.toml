@@ -9,6 +9,12 @@ repository.workspace = true
 publish.workspace = true
 build = "build.rs"
 
+[features]
+# The test-only messages (`ToGpu::TestCrash`, ADR 0060 section 11): enabled
+# by the test targets only, never by `just run`, a release build or
+# `--features webgl`.
+gpu-test-commands = []
+
 [dependencies]
 log.workspace = true
 # memfd, seals and `fstat` of the shared files; `sendmsg` and `recvmsg`

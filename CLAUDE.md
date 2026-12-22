@@ -35,6 +35,16 @@ Before you start work, read:
   check-media-no-asan` (the same without the sanitizers) is enough. A
   change in `swb-media` alone still needs the sanitizers: new Rust code
   can pass new inputs to the C code.
+- `just check-webgl`: clippy with the WebGL features, cargo-deny, and the
+  WebGL tests (`swb` built with `--features webgl` first, because the GPU
+  process tests start that binary; the driver tests of `swb-gl-ffi`; the
+  tests of `swb-gpu` and `swb-gpu-ipc`; the GPU process tests; the driver
+  test of the shader checker). It needs EGL and Mesa and fails with the
+  name of what is missing. It runs every WebGL test on llvmpipe (Mesa's
+  vendor file, `LIBGL_ALWAYS_SOFTWARE=1`, `LP_NUM_THREADS=2`; ADR 0060).
+  A commit that changes WebGL code (`crates/gl-ffi`, `crates/gpu`,
+  `crates/gpu-ipc`, `crates/glsl`, or code behind the feature `webgl`)
+  passes `just check-webgl` as well as `just check`.
 - Use the rustup toolchain in `~/.cargo/bin`. `/usr/bin/cargo` is too old.
   The justfile sets `PATH`. In raw shell commands, run
   `export PATH="$HOME/.cargo/bin:$PATH"` first.
@@ -81,7 +91,9 @@ more often than this:
 - A fix round runs clippy for both feature sets (`just lint`, and
   `just lint-media` for media code) and the tests of the crates that it
   changed (`cargo test -p <crate>`, with `--features swb/media` for
-  media code), not the full checks.
+  media code), not the full checks. For WebGL code: `just lint-webgl` and
+  the WebGL tests of the changed crates with the environment of `just
+  test-webgl`.
 - The orchestrator runs the full checks once in main on the final code,
   before the commit. When that code is byte-identical to a tree in
   which the full checks passed (compare the patches with `cmp`) and only

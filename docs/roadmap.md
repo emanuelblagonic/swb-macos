@@ -759,7 +759,11 @@ Steps:
    - 5a3: the IDL gating (`[SwbFeature=webgl]`), `WebGL2RenderingContext`
      in `swb-web` with the validation and shadow state for the voxel
      page's calls, the checker in `compileShader` and `linkProgram`, the
-     rule for members that are not done.
+     rule for members that are not done. Two parts (2026-12-22, too large
+     for one session): 5a3a, the IDL and its gating, the context object,
+     ids, the shadow state, the recorder, the not-done rule, the page's
+     state calls and buffers; 5a3b, shaders and programs with the checker,
+     uniforms, textures, framebuffers and draws.
    - 5a4: the engine: the present into the canvas bitmap, context loss
      and its events, a `GpuHost` per page; the probe cases of
      `webgl-design.json` and the voxel page's views against Chromium on
@@ -1020,6 +1024,35 @@ SwiftShader and llvmpipe for them.
   display left the record of the current context stale, so a context's
   calls ran with no context; fixed, with a test.
 - ADR 0060 amendment (section 12).
+
+### M23 step 5a2: results (2026-12-22)
+
+- The GPU process (`swb-gpu`, no `unsafe`): `swb --gpu-process --ipc-fd
+  0`, with the control socket on its standard input; one I/O thread per
+  socket and one GL thread; the drawing buffer (antialias resolve,
+  flipped present into the frame file, `preserveDrawingBuffer`, resize,
+  reads). A default build exits with status 2 and a message.
+- `GpuHost` and `Channel` (`swb-gpu-ipc` `host/`): start and handshake
+  with errors that name the binary and the cause, 5 s deadlines on
+  replies and sends, kill and bounded reap, restart, blame (3 per page),
+  WebGL off after 5 ends or a failed start.
+- `just check-webgl`: clippy with the WebGL features, cargo-deny, and the
+  WebGL tests on llvmpipe (Mesa's vendor file, `LIBGL_ALWAYS_SOFTWARE=1`,
+  2 threads). Tests: 17 host tests with a fake GPU process; 10 tests of
+  the real process (frames with and without antialias, reads, resize,
+  crash, hang and restart, parent death, wrong binaries, a page that does
+  not read its replies); 5 hostile tests
+  of the real process (files that are not sealed or not memfd, wrong
+  sizes, unknown and foreign ids, the context and channel caps, a
+  duplicate channel, a test command without its flag): each ends only its
+  channel or context.
+- The driver compiles and links every shader that the checker emits
+  (ADR 0061 section 7): 1,020 cases, 1,487 shaders, 0 failures.
+- The review found no hole in the GPU process's input checks. It found
+  that blame went to the page that noticed a hang first, not to the page
+  that caused it, and that sends had no deadline, so one page could stall
+  the GPU process for all. Both fixed with tests.
+- ADR 0060 amendment (section 13).
 
 ## Backlog
 
@@ -4042,6 +4075,19 @@ findings to the area where they belong.
   `gl_PointSize` no default value; a page that draws points without
   writing it gets the driver's undefined size (GLSL ES 3.00 §7.1). (M23
   step 4d)
+- GPU process, transfers: reads are at most 64 MiB (a canvas read of a
+  drawing buffer over 4096 x 4096 needs parts); uploads over 64 MiB need
+  a sub-data record to go in parts; an idle transfer or read area is not
+  released (no message for it). (M23 step 5a2)
+- GPU process, memory: no accounting of its own; texture storage is
+  checked against the driver's size limits only (the browser's limits of
+  ADR 0060 section 6 come in step 5a3). (M23 step 5a2)
+- Blame: a page whose answered request still sits unread in its socket
+  looks outstanding and can take the blame for a later page's hang; a fix
+  needs the host to read every page's socket. The blame after a driver
+  reset is not tested (llvmpipe has no reset). (M23 step 5a2)
+- `clientWaitSync` has no record in step 5a: `MAX_CLIENT_WAIT_TIMEOUT_WEBGL`
+  is 0. (M23 step 5a2)
 
 ### Media
 

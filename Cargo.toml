@@ -19,6 +19,7 @@ swb-dom = { path = "crates/dom" }
 swb-engine = { path = "crates/engine" }
 swb-gl-ffi = { path = "crates/gl-ffi" }
 swb-glsl = { path = "crates/glsl" }
+swb-gpu = { path = "crates/gpu" }
 swb-gpu-ipc = { path = "crates/gpu-ipc" }
 swb-js = { path = "crates/js" }
 swb-js-regexp = { path = "crates/js-regexp" }

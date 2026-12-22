@@ -85,6 +85,44 @@ check-media: ffmpeg lint-media deny media-asan test-media
 # `check-media` without the sanitizers: enough for a commit that changes neither crates/media nor crates/media-ffi (CLAUDE.md). CI runs `check-media`.
 check-media-no-asan: ffmpeg lint-media deny test-media
 
+# --- WebGL builds (the Cargo feature `webgl`, ADR 0060). ---
+# The recipes above build without WebGL and need no EGL. These need glvnd's
+# libEGL.so.1 and Mesa's EGL (llvmpipe); every test runs on llvmpipe only
+# (Mesa's EGL vendor file, `LIBGL_ALWAYS_SOFTWARE`, two llvmpipe threads). A commit that changes
+# WebGL code passes `just check-webgl` as well as `just check`.
+
+# Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe.
+check-webgl: lint-webgl deny test-webgl
+
+# Run clippy with the WebGL features (webgl, the driver tests, the test-only commands) on all crates and targets; warnings are errors.
+lint-webgl:
+    cargo clippy --workspace --all-targets --locked --features swb/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands -- -D warnings
+
+# Run the WebGL tests on llvmpipe: first the swb binary with webgl (the GPU process that the tests start), then the driver tests of swb-gl-ffi, the tests of swb-gpu and swb-gpu-ipc, the GPU process tests and the driver test of the shader checker. Fails with the name of what is missing without EGL or Mesa.
+test-webgl:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ldconfig_bin="$(command -v ldconfig || echo /sbin/ldconfig)"
+    libraries="$("$ldconfig_bin" -p 2>/dev/null || true)"
+    for library in libEGL.so.1 libEGL_mesa.so.0; do
+        if ! grep -q "$library " <<<"$libraries"; then
+            echo "test-webgl: the library $library is missing (WebGL needs glvnd's libEGL.so.1 and Mesa's EGL, libEGL_mesa.so.0, for llvmpipe)" >&2
+            exit 1
+        fi
+    done
+    vendor="${SWB_TEST_EGL_VENDOR_FILE:-$(grep -l libEGL_mesa /usr/share/glvnd/egl_vendor.d/*.json 2>/dev/null | head -n 1 || true)}"
+    if [ -z "$vendor" ]; then
+        echo "test-webgl: no EGL vendor file of Mesa's library (libEGL_mesa) in /usr/share/glvnd/egl_vendor.d; set SWB_TEST_EGL_VENDOR_FILE" >&2
+        exit 1
+    fi
+    cargo test --locked -p swb --features webgl --no-run
+    export __EGL_VENDOR_LIBRARY_FILENAMES="$vendor" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
+    status=0
+    cargo test --locked --no-fail-fast -p swb-gl-ffi --features driver-tests || status=1
+    cargo test --locked --no-fail-fast -p swb-gpu -p swb-gpu-ipc --all-features || status=1
+    cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_flag || status=1
+    exit "$status"
+
 # --- JavaScript engine tools (crates/js, tools/). See docs/testing.md. ---
 
 # The test262 commit that `just test262` uses (the only place that names it).

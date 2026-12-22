@@ -5,6 +5,8 @@
 //!   pipeline stages with `--bench` (`headless`, `bench`).
 //! - `--remote-port`: serve the automation protocol, with or without a
 //!   window.
+//! - `--gpu-process` (hidden, first argument): the GPU process of a build
+//!   with the Cargo feature `webgl` (ADR 0060 section 1).
 
 mod about;
 mod bench;
@@ -384,8 +386,36 @@ fn route_replay(fetcher: Arc<dyn Fetcher>, routes: &[String]) -> Result<Arc<dyn 
     ))
 }
 
-fn main() -> Result<()> {
+/// `swb --gpu-process --ipc-fd 0`: the GPU process (`swb-gpu`). Only the
+/// browser builds this command line; it is not in `--help`.
+#[cfg(feature = "webgl")]
+fn gpu_process() -> ! {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    std::process::exit(swb_gpu::main(&args))
+}
+
+/// A build without the Cargo feature `webgl` has no GPU process.
+#[cfg(not(feature = "webgl"))]
+fn gpu_process() -> ! {
+    eprintln!("swb: this build has no WebGL (no GPU process)");
+    std::process::exit(2)
+}
+
+/// The start of the process: if the first argument is `--gpu-process`,
+/// runs the GPU process and exits before any other start-up (ADR 0060
+/// section 1); else sets up the browser's logging.
+fn start_up() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == "--gpu-process")
+    {
+        gpu_process();
+    }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+}
+
+fn main() -> Result<()> {
+    start_up();
     let matches = Args::command()
         .long_version(about::long_version())
         .get_matches();

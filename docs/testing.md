@@ -120,6 +120,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Deep nesting test      | `crates/layout/tests/deep_nesting.rs` (documents nested beyond the box depth limit lay out and drop on a 2 MiB stack) | no |
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
+| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
 | Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
@@ -177,6 +178,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just wpt [SET...]` | `wpt [SET...] [--scope window\|worker] [--chromium] [--diff] [--update] [--dir DIR] [--swb PATH]` | Runs a subset of the web platform tests in swb and compares the pass counts with `tools/wpt/scores.json` (see "The APIs of M22 and the web platform tests"). `just` builds swb and fetches the tests once. |
 | `just webgl-cts-record` | `webgl-cts record [--dir DIR] [--out FILE]` | Records the shader compiles and links of the 60 pages of `conformance2/glsl3` of the Khronos WebGL conformance suite in Chromium (SwiftShader and llvmpipe) into `crates/glsl/tests/data/khronos-glsl3.json` (see "Khronos GLSL ES 3.00 verdicts (M23 step 4a)"). `just` clones the suite once. |
 | `just glsl-scores [--update] [--list]` |                     | Scores `swb-glsl`'s compile and link verdicts and its reflection against Chromium's on the recorded Khronos shaders (`cargo test -p swb-glsl --test khronos`); `--update` writes `crates/glsl/tests/data/khronos-glsl3-scores.json` (see "The conformance score of the shader checker"). |
+| `just check-webgl`           |                                        | Every check of a WebGL commit (with `just check`): clippy with the WebGL features, cargo-deny, the WebGL tests on llvmpipe (`just lint-webgl`, `just test-webgl`; see "The GPU process (M23 step 5a2)"). Needs EGL and Mesa's llvmpipe; fails with the name of what is missing. |
 | `just bindings`              |                                        | Regenerates the binding glue from the IDL files with `swb-webidl` (see "Web API bindings"). |
 | `just test262 [ARGS]`        |                                        | Runs the test262 subset in `swb-js` and compares the pass counts with `crates/js/test262/scores.json`; `--parse-only` runs only the front end over `test/language/`, `test/built-ins/` and `test/annexB/` against `parse-scores.json` (see "JavaScript engine tools"). |
 | `just jsdiff FILE...`        | `jsdiff FILE...`                       | Runs files in `swb-js` and in Node.js and diffs stdout and the uncaught error. |
@@ -3056,19 +3058,20 @@ compile and 467 of 467 programs link, on llvmpipe and on SwiftShader.
   `uv run --project tools swbtools khronos-registry` (it reads the names from `loader.rs`; the registry commits are
   pinned in `tools/swbtools/khronos_registry.py`; tests never use the network). The constants of `consts.rs` and the
   enums of `swb-gpu-ipc` were checked against the same `gl.xml` and `egl.xml` once, by hand (all equal).
-- **With the driver** (`tests/driver.rs`, Cargo feature `driver-tests`; not in `just check`, step 5a2 puts them into
-  `just check-webgl`): contexts on llvmpipe, draws read back into memory and into shared memory, a multisample
+- **With the driver** (`tests/driver.rs`, Cargo feature `driver-tests`; not in `just check`; in `just check-webgl`): contexts on llvmpipe, draws read back into memory and into shared memory, a multisample
   resolve and a flipped blit, texture uploads with an unpack layout, the refusals of the safe layer, a failed compile,
   two contexts on one thread. They run on Mesa's software renderer only:
 
 ```
-__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LP_NUM_THREADS=2 \
-  cargo test -p swb-gl-ffi --features driver-tests
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 \
+  LP_NUM_THREADS=2 cargo test -p swb-gl-ffi --features driver-tests
 ```
 
 Each test first checks that `__EGL_VENDOR_LIBRARY_FILENAMES` names a file of Mesa's library (else it panics before it
-opens EGL) and that the renderer is llvmpipe. Do not set `LIBGL_ALWAYS_SOFTWARE` with it: Mesa then crashes in
-`eglInitialize` of a hardware device (M23 step 2). Result at step 5a1: 7 of 7 pass (0.3 s).
+opens EGL) and that the renderer is llvmpipe. `LIBGL_ALWAYS_SOFTWARE=1` goes with the vendor file (step 5a2 fix
+round: Mesa never picks a hardware device, also on a machine whose GPU has a Mesa driver; step 2 had seen a crash in
+`eglInitialize` of a device candidate with the variable and without the vendor file, and the tests pass with both
+on the development machine, whose other vendor file is NVIDIA's). Result at step 5a1: 7 of 7 pass (0.3 s).
 
 `swb-gpu-ipc` (in `just check`): every command and message round-trips; the hostile tables of `tests/codec.rs`
 (records: lengths past the end, unknown operations, ids that do not exist or are in use, enums outside the sets,
@@ -3076,6 +3079,64 @@ inline data over 64 KiB, transfer ranges past the area, uniform counts without t
 wrong-direction kinds, sizes, area sizes, limits and logs) and of `tests/framing.rs` (over a socket pair in the test
 process: a header over 64 KiB, a message or header cut short, too few, too many and extra descriptors, a payload that
 does not decode, received files without seals or of another size) each give their error.
+
+### The GPU process (M23 step 5a2)
+
+The GPU process (`swb --gpu-process`, the crate `swb-gpu`) and the browser's side of it (`GpuHost` and `Channel` in
+`swb-gpu-ipc`, ADR 0060 sections 1 to 5) have three kinds of tests.
+
+- **Without a driver** (in `just check`): the host against a fake GPU process (`crates/gpu-ipc/src/host/tests.rs`: a
+  thread that speaks the protocol over the socket pairs and answers, hangs at a flush, crashes at a flush, ends before
+  `Ready`, reports another build id, sends a reply that was not asked for or stops reading its channel; a deadline of
+  300 ms): flushes with their back pressure, deadlines in waits and in `poll`, a reply that came in time but was read
+  late, kills, restarts, a send to a process that does not read (it ends at the deadline), the blame (the page with the
+  oldest outstanding request, not the page that notices first, A; a page that was dropped while its request hung, B; a
+  crash with two flushes pending blames the older one only, C), 3 blames end WebGL for the page, 5 ends or a process
+  that is not `Ready` end it for the session, the transfer area, drops; a bounded reap of a child that outlives its
+  kill (`host/process.rs`). The unit tests of `swb-gpu`
+  (the command line, the ids of a context, the page state, the driver's limits from `Ready`). `crates/swb/tests/gpu_process_flag.rs`:
+  a default build answers `--gpu-process` with "swb: this build has no WebGL (no GPU process)" and status 2, and a
+  `GpuHost` on it names the path, the status and the feature; a `webgl` build refuses other command lines.
+- **The GPU process tests** (`crates/swb/tests/gpu_process.rs`, `required-features = ["webgl"]`): the real
+  `swb --gpu-process` of the test build (`CARGO_BIN_EXE_swb`; Cargo builds it with the tests' features, among them the
+  test-only commands of the dev-dependencies) started by `GpuHost::for_tests`, which sets Mesa's EGL vendor file and
+  `LIBGL_ALWAYS_SOFTWARE=1` and `LP_NUM_THREADS=2` for the child and panics unless the renderer is llvmpipe. Cases: the frame image equals the drawn
+  pixels top row first, with and without `antialias`; `readPixels` of framebuffer 0 (bottom row first) and a read of
+  the drawing buffer; `preserveDrawingBuffer` `false` and `true`; a resize (cleared; the page's scissor test is still
+  on after a present); data through the transfer area and a `bufferData` of 3 MiB of zeros; a driver error
+  (`Errors`) and a program that the driver rejects (`ProgramFailed`, then its draws are dropped); a bad record that
+  loses its context only; a crash (`TestCrash`: the contexts are lost, a new process draws); a hang (the one endless
+  shader of the tests, llvmpipe, 64 x 64, a deadline of 1.5 s: the process is killed, the page is blamed, a new
+  process draws); the end of the GPU process when its browser is killed (the test binary runs itself as the browser);
+  the wrong binaries (a missing file, a file that is not a program, a program that is not swb, a script that answers as
+  a default build does, a stale build id).
+- **The hostile tests of the process** (`crates/swb/tests/gpu_process_hostile.rs`, `required-features = ["webgl"]`): a
+  raw socket speaks the protocol to the real process like a hostile page. A file that is not a memfd, an unsealed
+  memfd, a file of another size than the message says, a flush without a command buffer, a context id that does not
+  exist, the id of another channel's context, context id 0 and `TestCrash` without `--gpu-test-commands` each end
+  their channel only; the process and a good channel go on. The 65th context fails without ending its channel; a
+  second `Open` of an id ends the duplicate and not the original; the 65th channel ends alone, and closed channels
+  free their places; a channel that does not read its answers while the process presents in a loop ends alone (the GL
+  thread's send times out after 5 ms) and the other channel keeps working.
+- **The driver test** (`crates/swb/tests/gpu_process_shaders.rs`, ADR 0061 section 7): every program that the checker
+  links and every shader that it accepts in `crates/glsl/tests/data/khronos-glsl3.json` and
+  `chromium-webgl-design.json` is emitted and sent through the protocol (`CompileShader`, `AttachShader`,
+  `LinkProgram` with the checker's uniform list) to the GPU process on llvmpipe. A program must link; a shader that no
+  recorded link uses is linked alone, so the driver's link fails for the missing stage, and `ProgramFailed` must name
+  no failed compile. Result at step 5a2: 1,020 cases (467 programs, 553 single shaders, 1,487 shaders), 0 failures,
+  under a second.
+
+`just check-webgl` (clippy with `--features swb/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands`,
+cargo-deny, `just test-webgl`) runs them all. `just test-webgl` first checks that `libEGL.so.1` and `libEGL_mesa.so.0`
+are installed and finds Mesa's vendor file (else it fails with the name of what is missing), builds `swb` with
+`--features webgl` in the test profile (`target/debug/swb`, the binary that the tests start; `GpuHost::for_tests`
+looks for `SWB_GPU_BINARY`, then `swb` next to the test binary's directory, then `CARGO_BIN_EXE_swb`), then runs the
+driver tests of `swb-gl-ffi`, the tests of `swb-gpu` and `swb-gpu-ipc` with the test-only commands, and the four
+GPU process test files, all with `__EGL_VENDOR_LIBRARY_FILENAMES` set to Mesa's vendor file, `LIBGL_ALWAYS_SOFTWARE=1`
+and `LP_NUM_THREADS=2`.
+`just check` stays without EGL: its `cargo test --workspace` builds `swb` without `webgl`, and the test files that
+need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 need the
+WebGL API of the page (step 5a3 and later).
 
 ### Media: test files, real files and probes (M14)
 

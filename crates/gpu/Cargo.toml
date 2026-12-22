@@ -1,0 +1,26 @@
+[package]
+name = "swb-gpu"
+description = "The GPU process of swb as a library (`swb --gpu-process`): the sockets, the GL thread that checks and runs the command records, the drawing buffers, fences and presents (ADR 0060)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# The test-only messages (`ToGpu::TestCrash`; ADR 0060 section 11). Enabled
+# by the test targets only; the process takes them only when it was started
+# with `--gpu-test-commands`.
+gpu-test-commands = ["swb-gpu-ipc/gpu-test-commands"]
+
+[dependencies]
+env_logger.workspace = true
+log.workspace = true
+# `set_dumpable_behavior` before the test-only abort (no core file).
+rustix.workspace = true
+swb-gl-ffi.workspace = true
+swb-gpu-ipc.workspace = true
+
+[lints]
+workspace = true

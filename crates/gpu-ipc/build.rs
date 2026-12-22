@@ -5,14 +5,14 @@
 //!
 //! The hash covers `Cargo.toml`, `build.rs` and every file under `src/` of
 //! each crate of `CRATES` (paths relative to this crate), in the order of
-//! their sorted paths. Step 5a2 adds `swb-gpu` (`../gpu`) to the list.
+//! their sorted paths.
 //! FNV-1a (64 bits): not cryptographic, it only tells builds apart.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The crates of the GPU process, relative to this crate.
-const CRATES: &[&str] = &[".", "../gl-ffi"];
+const CRATES: &[&str] = &[".", "../gl-ffi", "../gpu"];
 
 fn main() {
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("set by Cargo"));

@@ -246,6 +246,21 @@ impl GlContext {
         Ok(())
     }
 
+    /// `glBufferSubData` of the buffer bound to `target`: `data` at
+    /// `offset`. The driver checks the range against the buffer's size
+    /// (`INVALID_VALUE` outside it, OpenGL ES 3.0.6 §2.10.2) and reads
+    /// `data.len()` bytes.
+    pub fn buffer_sub_data(&self, target: u32, offset: u64, data: Bytes<'_>) -> Result<(), Error> {
+        self.vertex.bound(target)?;
+        let offset = isize::try_from(offset).map_err(|_| Error::Refused("buffer offset"))?;
+        let size = isize::try_from(data.len()).map_err(|_| Error::Refused("buffer size"))?;
+        let gl = self.gl()?;
+        // SAFETY: the driver reads `size` bytes from the pointer, which has
+        // that many (the slice or the checked shared range).
+        unsafe { (gl.buffer_sub_data)(target, offset, size, data.pointer()) };
+        Ok(())
+    }
+
     /// `glEnableVertexAttribArray`.
     pub fn enable_vertex_attrib_array(&mut self, index: u32) -> Result<(), Error> {
         self.vertex.ready()?;

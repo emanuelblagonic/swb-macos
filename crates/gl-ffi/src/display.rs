@@ -7,9 +7,11 @@
 //! `eglQueryDevicesEXT` in their order (M23 step 2: Mesa crashes in
 //! `eglInitialize` of a hardware device when `LIBGL_ALWAYS_SOFTWARE` is
 //! set; the surfaceless platform works on both drivers of the test
-//! machine). The first display on which an OpenGL ES 3.0 context with
-//! robust buffer access and the reset strategy `LOSE_CONTEXT_ON_RESET` can
-//! be made current without a surface wins. No vendor or device names.
+//! machine). The WebGL tests set that variable (ADR 0060 section 13), so
+//! the surfaceless platform must stay the first candidate. The first
+//! display on which an OpenGL ES 3.0 context with robust buffer access and
+//! the reset strategy `LOSE_CONTEXT_ON_RESET` can be made current without a
+//! surface wins. No vendor or device names.
 //!
 //! A display is never terminated: EGL gives the same handle to every
 //! `eglGetPlatformDisplay` of one device in a process, and `eglTerminate`

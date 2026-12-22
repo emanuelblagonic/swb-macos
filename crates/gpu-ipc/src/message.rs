@@ -198,6 +198,12 @@ pub enum ToGpu {
     },
     /// A new file for an area of the channel; it comes with the message.
     NewArea { area: Area, len: u64 },
+    /// Test only (ADR 0060 section 11): the GPU process aborts, as in a
+    /// crash. Exists only with the Cargo feature `gpu-test-commands`, and
+    /// the GPU process takes it only when it was started with
+    /// `--gpu-test-commands`.
+    #[cfg(feature = "gpu-test-commands")]
+    TestCrash,
 }
 
 /// Why a context was lost.
@@ -300,6 +306,8 @@ mod kind {
     pub(super) const PRESENT: u32 = 7;
     pub(super) const READ: u32 = 8;
     pub(super) const NEW_AREA: u32 = 9;
+    #[cfg(feature = "gpu-test-commands")]
+    pub(super) const TEST_CRASH: u32 = 99;
     pub(super) const HELLO_BACK: u32 = 101;
     pub(super) const READY: u32 = 102;
     pub(super) const CONTEXT_CREATED: u32 = 103;
@@ -430,6 +438,8 @@ impl Message for ToGpu {
             ToGpu::Present { .. } => kind::PRESENT,
             ToGpu::Read { .. } => kind::READ,
             ToGpu::NewArea { .. } => kind::NEW_AREA,
+            #[cfg(feature = "gpu-test-commands")]
+            ToGpu::TestCrash => kind::TEST_CRASH,
         }
     }
 
@@ -497,6 +507,8 @@ impl Message for ToGpu {
                 w.u8(area.tag());
                 w.u64(*len);
             }
+            #[cfg(feature = "gpu-test-commands")]
+            ToGpu::TestCrash => {}
         }
         Ok(w.bytes)
     }
@@ -555,6 +567,8 @@ impl Message for ToGpu {
                 }
                 ToGpu::NewArea { area, len }
             }
+            #[cfg(feature = "gpu-test-commands")]
+            kind::TEST_CRASH => ToGpu::TestCrash,
             other => return Err(Error::UnknownMessage(other)),
         };
         r.finish()?;
@@ -813,5 +827,28 @@ impl Message for ToBrowser {
         };
         r.finish()?;
         Ok(message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Message, ToGpu};
+    #[cfg(not(feature = "gpu-test-commands"))]
+    use crate::Error;
+
+    /// The test-only message exists only with the Cargo feature; without
+    /// it, its kind is unknown.
+    #[test]
+    fn the_test_crash_message_needs_the_feature() {
+        let decoded = ToGpu::decode(99, &[]);
+        #[cfg(feature = "gpu-test-commands")]
+        {
+            assert_eq!(decoded.ok(), Some(ToGpu::TestCrash));
+            assert_eq!(ToGpu::TestCrash.kind(), 99);
+            assert_eq!(ToGpu::TestCrash.descriptors(), 0);
+            assert!(ToGpu::decode(99, &[0]).is_err(), "no payload");
+        }
+        #[cfg(not(feature = "gpu-test-commands"))]
+        assert!(matches!(decoded, Err(Error::UnknownMessage(99))));
     }
 }

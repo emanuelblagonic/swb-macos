@@ -18,6 +18,9 @@ workspace = true
 # `swb-media/pipewire` (`swb` reads the version lines of `swb-media`, which
 # the same features enable).
 media = ["swb-engine/media"]
+# WebGL 2 (ADR 0060): the GPU process (`swb --gpu-process`, the crate
+# `swb-gpu`). Off by default: a default build has no GPU process.
+webgl = ["dep:swb-gpu"]
 
 [dependencies]
 anyhow.workspace = true
@@ -29,6 +32,7 @@ log.workspace = true
 softbuffer.workspace = true
 swb-dom.workspace = true
 swb-engine.workspace = true
+swb-gpu = { workspace = true, optional = true }
 swb-layout.workspace = true
 swb-media.workspace = true
 swb-net.workspace = true
@@ -41,6 +45,27 @@ serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
+
+[dev-dependencies]
+# The GPU process tests (`tests/gpu_process*.rs`): the host side, the
+# test-only messages in both crates (ADR 0060 section 11; dev-dependencies,
+# so never in `just run`, a release build or `--features webgl`), and the
+# shader checker of the driver test.
+swb-glsl.workspace = true
+swb-gpu = { workspace = true, features = ["gpu-test-commands"] }
+swb-gpu-ipc = { workspace = true, features = ["gpu-test-commands"] }
+
+[[test]]
+name = "gpu_process"
+required-features = ["webgl"]
+
+[[test]]
+name = "gpu_process_hostile"
+required-features = ["webgl"]
+
+[[test]]
+name = "gpu_process_shaders"
+required-features = ["webgl"]
 
 # ADR 0029: jemalloc does not build for MSVC; Windows keeps the system allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]

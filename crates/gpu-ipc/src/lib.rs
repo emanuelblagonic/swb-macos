@@ -19,11 +19,15 @@
 //! treats a bad message from the GPU process as its crash (ADR 0060
 //! section 5).
 //!
-//! Step 5a2 adds `GpuHost` (the process, its channels and deadlines) here,
-//! and the GPU process itself in `swb-gpu`.
+//! - `host/`: the browser's side of the GPU process: [`GpuHost`] (the
+//!   process, its start, ends and restarts) and [`Channel`] (one page's
+//!   connection, its contexts and deadlines).
+//!
+//! The GPU process itself is the crate `swb-gpu`.
 
 mod command;
 mod enums;
+mod host;
 mod limits;
 mod message;
 mod shared;
@@ -32,15 +36,20 @@ mod wire;
 
 pub use command::{
     BufferSource, Command, Data, Decoder, Encoder, INLINE_DATA_MAX, IdKind, Ids,
-    MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_STRIDE, MAX_TEXTURE_SIZE,
-    MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_NAME, MAX_UNIFORM_VALUES, MAX_UNIFORMS,
-    MAX_VERTEX_ATTRIBS, PixelStore, UniformName, UniformValues, decode_uniform_names,
-    encode_uniform_names,
+    MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SHADER_SOURCE, MAX_STRIDE,
+    MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST, MAX_UNIFORM_NAME,
+    MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore, UniformName, UniformValues,
+    decode_uniform_names, encode_uniform_names,
 };
 pub use enums::{
     Attachment, AttribType, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS, Capability,
     ColorBuffer, DrawMode, ErrorCode, FramebufferTarget, IndexType, PixelFormat, PixelType,
     ShaderKind, SizedFormat, TextureImageTarget, TextureParameter, TextureTarget,
+};
+pub use host::{
+    Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss,
+    PAGE_BLAME_LIMIT, PROCESS_END_LIMIT, TEST_DEADLINE, TEST_EGL_VENDOR_FILE_ENV, browser_binary,
+    mesa_vendor_file, test_binary,
 };
 pub use limits::{
     LIMITS, Limit, LimitKind, LimitQuery, LimitValues, PRECISION_TYPES, Precision, limit_query,

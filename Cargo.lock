@@ -2933,6 +2933,9 @@ dependencies = [
  "swb-automation",
  "swb-dom",
  "swb-engine",
+ "swb-glsl",
+ "swb-gpu",
+ "swb-gpu-ipc",
  "swb-layout",
  "swb-media",
  "swb-net",
@@ -3033,6 +3036,17 @@ name = "swb-glsl"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "swb-gpu"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "log",
+ "rustix 1.1.5",
+ "swb-gl-ffi",
+ "swb-gpu-ipc",
 ]
 
 [[package]]

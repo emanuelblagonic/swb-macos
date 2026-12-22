@@ -34,6 +34,7 @@ glBindVertexArray	void	GLuint
 glBlendFunc	void	GLenum	GLenum
 glBlitFramebuffer	void	GLint	GLint	GLint	GLint	GLint	GLint	GLint	GLint	GLbitfield	GLenum
 glBufferData	void	GLenum	GLsizeiptr	const void *	GLenum
+glBufferSubData	void	GLenum	GLintptr	GLsizeiptr	const void *
 glCheckFramebufferStatus	GLenum	GLenum
 glClear	void	GLbitfield
 glClearColor	void	GLfloat	GLfloat	GLfloat	GLfloat

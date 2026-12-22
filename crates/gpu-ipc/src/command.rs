@@ -51,6 +51,13 @@ pub const MAX_UNIFORM_NAME: usize = 2048;
 /// GPU process resolves each with `glGetUniformLocation`; the uniform
 /// vector limits of both stages are 1024 each, ADR 0060 section 6).
 pub const MAX_UNIFORM_ELEMENTS: u64 = 8192;
+/// The longest shader source of a record (the GPU process copies it into
+/// its own memory): the checker's 1 Mi UTF-16 units as UTF-8 (at most 3
+/// MiB) and room for what the emitter adds.
+pub const MAX_SHADER_SOURCE: u64 = 16 << 20;
+/// The longest uniform list of a record: [`MAX_UNIFORMS`] names of
+/// [`MAX_UNIFORM_NAME`] bytes with their lengths and sizes.
+pub const MAX_UNIFORM_LIST: u64 = 4 + MAX_UNIFORMS as u64 * (8 + MAX_UNIFORM_NAME as u64);
 
 /// The kinds of ids that the decoder checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -441,6 +448,25 @@ fn read_data<'a>(r: &mut Reader<'a>, transfer_len: u64) -> Result<Data<'a>, Erro
             value: u32::from(tag),
         }),
     }
+}
+
+/// Data of at most `max` bytes (a shader source or a uniform list, which
+/// the GPU process copies).
+fn read_capped_data<'a>(
+    r: &mut Reader<'a>,
+    transfer_len: u64,
+    what: &'static str,
+    max: u64,
+) -> Result<Data<'a>, Error> {
+    let data = read_data(r, transfer_len)?;
+    if data.len() > max {
+        return Err(Error::TooLong {
+            what,
+            len: data.len(),
+            max,
+        });
+    }
+    Ok(data)
 }
 
 fn read_enum<T>(
@@ -907,7 +933,7 @@ fn decode_payload<'a>(
         },
         op::COMPILE_SHADER => Command::CompileShader {
             shader: read_id(r, ids, Shader)?,
-            source: read_data(r, transfer_len)?,
+            source: read_capped_data(r, transfer_len, "shader source", MAX_SHADER_SOURCE)?,
         },
         op::ATTACH_SHADER => Command::AttachShader {
             program: read_id(r, ids, Program)?,
@@ -915,7 +941,7 @@ fn decode_payload<'a>(
         },
         op::LINK_PROGRAM => Command::LinkProgram {
             program: read_id(r, ids, Program)?,
-            uniforms: read_data(r, transfer_len)?,
+            uniforms: read_capped_data(r, transfer_len, "uniform list", MAX_UNIFORM_LIST)?,
         },
         op::USE_PROGRAM => Command::UseProgram {
             program: read_optional_id(r, ids, Program)?,
@@ -1180,6 +1206,12 @@ impl Encoder {
     /// Removes all records (after a flush).
     pub fn clear(&mut self) {
         self.writer.bytes.clear();
+    }
+
+    /// Removes the records after the first `len` bytes (a length that
+    /// [`Encoder::bytes`] had before a push).
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.writer.bytes.truncate(len);
     }
 }
 
