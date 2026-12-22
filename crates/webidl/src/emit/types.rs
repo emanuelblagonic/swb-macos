@@ -5,7 +5,7 @@
 //! of a set.
 
 use crate::Error;
-use crate::ast::{ConstValue, FloatType, IntegerType, Type, TypeKind};
+use crate::ast::{ConstValue, ExtValue, FloatType, IntegerType, Type, TypeKind};
 use crate::model::Kind;
 
 use super::Gen;
@@ -228,7 +228,7 @@ impl Gen<'_> {
             TypeKind::UsvString => format!("b::convert::usv_string(rt, {v})"),
             TypeKind::ByteString => format!("b::convert::byte_string(rt, {v})"),
             TypeKind::Object => match t.ext_attrs.get("SwbBuffer").map(|a| &a.value) {
-                Some(crate::ast::ExtValue::Ident(name)) => {
+                Some(ExtValue::Ident(name)) => {
                     format!("b::convert::buffer(rt, {v}, {})", literal(name))
                 }
                 _ => format!("b::convert::object({v})"),
@@ -501,6 +501,7 @@ impl Gen<'_> {
             flags.push("optional");
         }
         let mut dictionary = false;
+        let mut buffers: Vec<String> = Vec::new();
         for m in &members {
             match &m.kind {
                 TypeKind::Named(name) => match self.model.kind(name) {
@@ -515,6 +516,13 @@ impl Gen<'_> {
                     None => {}
                 },
                 TypeKind::Record(..) => flags.push("object_like"),
+                TypeKind::Object if m.ext_attrs.has("SwbBuffer") => {
+                    if let Some(ExtValue::Ident(name)) =
+                        m.ext_attrs.get("SwbBuffer").map(|a| &a.value)
+                    {
+                        buffers.push(literal(name));
+                    }
+                }
                 TypeKind::Object => flags.push("object"),
                 TypeKind::Sequence(_) | TypeKind::FrozenArray(_) => flags.push("sequence"),
                 TypeKind::Boolean => flags.push("boolean"),
@@ -532,6 +540,11 @@ impl Gen<'_> {
         flags.sort_unstable();
         flags.dedup();
         let mut fields: Vec<String> = flags.iter().map(|f| format!("{f}: true")).collect();
+        if !buffers.is_empty() {
+            buffers.sort_unstable();
+            buffers.dedup();
+            fields.push(format!("buffers: &[{}]", buffers.join(", ")));
+        }
         if !interfaces.is_empty() {
             fields.push(format!("interfaces: &[{}]", interfaces.join(", ")));
         }

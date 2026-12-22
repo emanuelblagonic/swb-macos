@@ -86,6 +86,10 @@ pub(crate) enum Slot {
     TextTracks,
     /// The 2D context of a `canvas` element (`getContext('2d')`, ADR 0051).
     Canvas2d,
+    /// The WebGL 2 context of a `canvas` element (`getContext('webgl2')`,
+    /// ADR 0060).
+    #[cfg(feature = "webgl")]
+    WebGl,
     /// `document.fonts` (`FontFaceSet`, ADR 0051 section 13).
     Fonts,
     /// The `FontFace` object of the face with this number, on the document
@@ -227,6 +231,10 @@ pub(crate) struct WebState {
     /// The bodies of `fetch()` responses that arrive in parts
     /// (`fetch/network.rs`).
     pub(crate) bodies: crate::fetch::network::Bodies,
+    /// The WebGL contexts of the runtime and their GPU process (`webgl/`);
+    /// `None` without a GPU host.
+    #[cfg(feature = "webgl")]
+    pub(crate) webgl: Option<Rc<crate::webgl::PageGl>>,
 }
 
 /// The binding state of one document and its `Window`.

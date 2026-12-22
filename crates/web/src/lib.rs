@@ -174,6 +174,8 @@ mod text_tracks;
 mod timers;
 mod tree_walker;
 mod url_api;
+#[cfg(feature = "webgl")]
+mod webgl;
 mod webvtt;
 mod window;
 mod window_proxy;
@@ -212,6 +214,8 @@ pub use storage::{
 };
 pub use structured::Serialized;
 pub use swb_js::{ConsoleLevel, ScriptError, TerminationHandle, TimeZone};
+#[cfg(feature = "webgl")]
+pub use webgl::{GpuSink, HostBudget, Recorder};
 pub use workers::{
     HeldBlob, NoWorker, WorkerHandle, WorkerScript, WorkerStart, WorkerSurroundings,
 };

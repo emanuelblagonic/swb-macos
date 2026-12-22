@@ -2906,14 +2906,17 @@ at most 3 % (the largest frame and the long tasks vary more: a task of the brows
 
 ### WebGL design probe (M23 step 3)
 
-`tools/probes/webgl-design.json` (23 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
+`tools/probes/webgl-design.json` (28 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
 and 0061: `limits` (the `getParameter` limits and strings), `contexts` (attributes, `getContext` on the same canvas),
 six `drawing-buffer-*` sizes, `context-count`, `context-loss` (`WEBGL_lose_context`), `errors`, `compile`, `link`,
 `reflection`, `sync-and-queries`, `preserve-drawing-buffer`, `buffers-and-ranges`, `version-position`,
 `macro-underscores`, `detached-canvas`, `front-end` (84 shaders for the preprocessor, the tokens and the parser, M23
 step 4b), `semantics` (105 shaders for the semantic rules, M23 step 4c and its fix rounds) and `link-rules` (75
 programs for the link, its counting and the reflection, M23 step 4d: each with its `bindAttribLocation` calls and the
-names that it asks `getUniformLocation`, `getAttribLocation` and `getFragDataLocation` for). Run it on the software renderers only (`--case NAME` runs one case):
+names that it asks `getUniformLocation`, `getAttribLocation` and `getFragDataLocation` for), and from M23 step 5a3a
+`prototype` (the members and their `length`), `state-calls`, `buffer-calls`, `parameters` (every name of the WebGL 2
+`getParameter` table and names that WebGL 2 does not have) and `not-done-calls` ("The WebGL validation (M23 step
+5a3a)"). Run it on the software renderers only (`--case NAME` runs one case):
 
 ```
 uv run --project tools swbtools probe --json --webgl swiftshader tools/probes/webgl-design.json
@@ -3133,10 +3136,43 @@ are installed and finds Mesa's vendor file (else it fails with the name of what 
 looks for `SWB_GPU_BINARY`, then `swb` next to the test binary's directory, then `CARGO_BIN_EXE_swb`), then runs the
 driver tests of `swb-gl-ffi`, the tests of `swb-gpu` and `swb-gpu-ipc` with the test-only commands, and the four
 GPU process test files, all with `__EGL_VENDOR_LIBRARY_FILENAMES` set to Mesa's vendor file, `LIBGL_ALWAYS_SOFTWARE=1`
-and `LP_NUM_THREADS=2`.
+and `LP_NUM_THREADS=2`, and last the tests of `swb-web` with `--features webgl` (no driver; "The WebGL validation (M23
+step 5a3a)").
 `just check` stays without EGL: its `cargo test --workspace` builds `swb` without `webgl`, and the test files that
-need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 need the
-WebGL API of the page (step 5a3 and later).
+need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 need a
+page whose runtime has a sink (step 5a4).
+
+### The WebGL validation (M23 step 5a3a)
+
+The browser's side of WebGL 2 (`crates/web/src/webgl/`, ADR 0060 section 3) is tested without a GPU process: a
+`Recorder` (`swb_web::Recorder`, a `GpuSink` that keeps the records as `Debug` texts, the transfers, the contexts and
+their sizes) stands in for the page's channel. The tests need the feature `webgl` of `swb-web` and no driver; `just
+test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` runs the default build.
+
+- **Unit tests** (`crates/web/src/webgl/tests.rs` and the tests of `limits.rs`, `drawing.rs`, `errors.rs`): each
+  rule of the calls of step 5a3a with its error code (the error flags, `enable` and `isEnabled`, `blendFunc`,
+  `viewport`, `clear`, `bindBuffer` with the WebGL buffer types and the targets that are not done, `bufferData` in
+  Chromium's order of checks, `deleteBuffer`, `vertexAttribPointer` with its alignment and stride rules,
+  `getVertexAttrib`, `getParameter`), the records of a short sequence, the transfer of data over 64 KiB, the memory
+  limits of the page and the host, the 16 contexts of a page and the 32 of a host, a lost context's answers, the
+  limits lowered by a `Ready`, the sizes of the drawing buffer.
+- **Through scripts** (`crates/web/tests/webgl.rs`, `#![cfg(feature = "webgl")]`): the probe cases `prototype`,
+  `contexts`, `errors`, `state-calls`, `buffer-calls` and `parameters` of `tools/probes/webgl-design.json` run in swb
+  (the case's page, a recorder as the sink) and are compared key by key with Chromium's answers on SwiftShader
+  (`crates/web/tests/webgl/chromium-swiftshader.json`); the keys where swb departs are listed with their reason, and
+  a departure that agrees with Chromium fails the test. `prototype` compares the members of
+  `WebGL2RenderingContext` (227 functions with their `length`, the attributes, 559 constants) and the WebGL
+  interfaces. Also: a member of each kind that is not done, the sizes and the other context types of a canvas, one
+  flush per task, no WebGL names in a worker. `crates/web/tests/webgl_off.rs` (`#![cfg(not(feature = "webgl"))]`, in
+  `just check`): a default build has no WebGL names and `getContext('webgl2')` is `null`.
+- **The IDL gating** (`crates/webidl/src/lib.rs`, in `just check`): the output of `[SwbFeature]` on an interface and
+  on members, its errors, and the buffer types in overloads and unions.
+
+The answers of the probe cases `prototype`, `state-calls`, `buffer-calls`, `parameters` and `not-done-calls` (M23
+step 5a3a) come from one run on SwiftShader (`uv run --project tools swbtools probe --json --webgl swiftshader
+tools/probes/webgl-design.json --case prototype --case state-calls --case buffer-calls --case parameters --case
+not-done-calls`); `not-done-calls` records what Chromium does for members that swb does not do yet (for steps 5a3b
+and 5b).
 
 ### Media: test files, real files and probes (M14)
 

@@ -4,7 +4,10 @@
 //! distinguishing index picks the overload. The generator computes the
 //! argument count and the distinguishing index; the glue describes the
 //! type of each candidate at that index ([`Candidate`]) and calls
-//! [`select`]. Buffer source and `bigint` types are not in the subset.
+//! [`select`]. A buffer source candidate names its types (`buffers`): a
+//! value selects it only if it has one of them (an `ArrayBuffer`, a
+//! `DataView`, or, as in Chromium, a typed array of any element type for a
+//! typed array type); `bigint` types are not in the subset.
 
 use swb_js::{ClassId, Runtime, Value};
 
@@ -25,6 +28,9 @@ pub struct Candidate {
     pub interfaces: &'static [ClassId],
     /// `object`.
     pub object: bool,
+    /// The buffer source types (`ArrayBuffer`, `DataView`, a typed array
+    /// type, `ArrayBufferView`, `BufferSource`, ...), by name.
+    pub buffers: &'static [&'static str],
     /// A callback function type.
     pub callback_function: bool,
     /// A sequence type.
@@ -65,6 +71,22 @@ pub fn select(rt: &mut Runtime, value: Value, candidates: &[Candidate]) -> Resul
     {
         return Ok(i);
     }
+    // Steps 12.5 to 12.7: an object with `[[ArrayBufferData]]`,
+    // `[[DataView]]` or `[[TypedArrayName]]`.
+    // The substeps name the type: `ArrayBuffer`, `DataView`, a typed array
+    // type, or a buffer union.
+    if super::convert::is_buffer(rt, value, "BufferSource")? {
+        for (i, c) in candidates.iter().enumerate() {
+            for name in c.buffers {
+                if selects_buffer(rt, value, name)? {
+                    return Ok(i);
+                }
+            }
+        }
+        if let Some(i) = find(&|c| c.object) {
+            return Ok(i);
+        }
+    }
     let is_object = matches!(value, Value::Object(_));
     if is_object
         && rt.callable(value)?
@@ -102,4 +124,21 @@ pub fn select(rt: &mut Runtime, value: Value, candidates: &[Candidate]) -> Resul
         }
     }
     Err(Exception::type_error("Overload resolution failed."))
+}
+
+/// Whether the buffer `value` selects a candidate of the buffer source type
+/// `name` (step 12.5 to 12.7). Deliberate departure from Web IDL step 12.7,
+/// as Chromium 148 does (measured with `ImageData`, probe
+/// `tools/probes/web-osm-gaps.json` and the M23 step 5a3a review): a typed
+/// array selects a candidate of any typed array type, not only of its own
+/// (`new ImageData(new Uint8Array(8), 2)` then fails in the conversion with
+/// a `TypeError`); an `ArrayBuffer` and a `DataView` select only their own
+/// types and the unions.
+fn selects_buffer(rt: &mut Runtime, value: Value, name: &str) -> Result<bool> {
+    let typed_array_type = name.ends_with("Array");
+    if typed_array_type {
+        return Ok(super::convert::is_buffer(rt, value, "ArrayBufferView")?
+            && !super::convert::is_buffer(rt, value, "DataView")?);
+    }
+    super::convert::is_buffer(rt, value, name)
 }

@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use crate::Error;
-use crate::ast::{Argument, Member, Type, TypeKind};
+use crate::ast::{Argument, ExtValue, Member, Type, TypeKind};
 use crate::model::Kind;
 
 use super::Gen;
@@ -382,7 +382,8 @@ impl Gen<'_> {
         };
         let find = |test: &dyn Fn(&Type) -> bool| members.iter().find(|m| test(m));
         let dictionary = find(&|m| kind_of(m) == Some(Kind::Dictionary));
-        let object = find(&|m| matches!(m.kind, TypeKind::Object));
+        let object = find(&|m| matches!(m.kind, TypeKind::Object) && !is_buffer(m));
+        let buffers: Vec<&Type> = members.iter().filter(|m| is_buffer(m)).collect();
         if let Some(u) = find(&|m| matches!(m.kind, TypeKind::Undefined)) {
             let _ = writeln!(
                 body,
@@ -422,6 +423,19 @@ impl Gen<'_> {
                 );
             }
             body.push_str("        }\n");
+        }
+        // Steps 5 to 7: an `ArrayBuffer`, a `DataView` or a typed array of a
+        // buffer type of the union, before the callable and iterable steps
+        // (a typed array has an `@@iterator`).
+        for m in &buffers {
+            if let Some(ExtValue::Ident(buffer)) = m.ext_attrs.get("SwbBuffer").map(|a| &a.value) {
+                let _ = writeln!(
+                    body,
+                    "        if b::convert::is_buffer(rt, value, {})? {{ {} }}",
+                    literal(buffer),
+                    variant(m, self.js_to_rust(m, "value", "", "realm", 0))
+                );
+            }
         }
         let callback = find(&|m| kind_of(m) == Some(Kind::Callback));
         if callback.is_some() || object.is_some() {
@@ -501,7 +515,7 @@ impl Gen<'_> {
             find(&|m| kind_of(m) == Some(Kind::Dictionary)),
             find(&|m| matches!(m.kind, TypeKind::Record(..))),
             find(&|m| kind_of(m) == Some(Kind::CallbackInterface)),
-            find(&|m| matches!(m.kind, TypeKind::Object)),
+            find(&|m| matches!(m.kind, TypeKind::Object) && !is_buffer(m)),
         ];
         if sequence.is_none() && others.iter().all(Option::is_none) {
             return;
@@ -527,6 +541,11 @@ impl Gen<'_> {
         }
         body.push_str("        }\n");
     }
+}
+
+/// Whether a type is a buffer source type (an `object` with `[SwbBuffer]`).
+fn is_buffer(ty: &Type) -> bool {
+    matches!(ty.kind, TypeKind::Object) && ty.ext_attrs.has("SwbBuffer")
 }
 
 /// An enumeration: a Rust enum with its values.

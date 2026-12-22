@@ -53,6 +53,9 @@ pub(crate) struct TestDocument {
     /// The lists of adopted style sheets by scope
     /// (`EngineHost::adopted_sheets`).
     pub(crate) adopted: HashMap<swb_dom::NodeId, Vec<SheetRef>>,
+    /// The canvases' budget when the document makes 2D canvases
+    /// (`EngineHost::new_canvas`); `None`: it makes none, as the default.
+    pub(crate) canvases: Option<swb_canvas::DocumentCanvasState>,
 }
 
 impl TestDocument {
@@ -67,6 +70,7 @@ impl TestDocument {
             module_fetches: Rc::default(),
             delayed_fetches: Rc::default(),
             adopted: HashMap::new(),
+            canvases: None,
         }
     }
 
@@ -91,6 +95,7 @@ impl TestDocument {
             module_fetches: Rc::default(),
             delayed_fetches: Rc::default(),
             adopted: HashMap::new(),
+            canvases: None,
         }
     }
 }
@@ -114,6 +119,19 @@ impl TestDocument {
 impl EngineHost for TestDocument {
     fn dom(&self) -> &Document {
         &self.dom
+    }
+
+    fn new_canvas(
+        &mut self,
+        node: swb_dom::NodeId,
+        size: (u32, u32),
+        opaque: bool,
+    ) -> Option<Rc<RefCell<swb_canvas::Canvas>>> {
+        let _ = node;
+        let budget = self.canvases.as_ref()?;
+        Some(Rc::new(RefCell::new(swb_canvas::Canvas::new(
+            size.0, size.1, opaque, budget,
+        ))))
     }
 
     fn dom_mut(&mut self) -> &mut Document {

@@ -231,12 +231,15 @@ pub(crate) fn of_global(attrs: &ExtAttrs) -> Result<Option<GlobalKind>, Error> {
     }
 }
 
-/// Gives `[Exposed]` and `[SecureContext]` of a partial interface, a mixin or
-/// a partial mixin to its members (Web IDL "exposure set" of a member: its own
+/// Gives `[Exposed]`, `[SecureContext]` and `[SwbFeature]` of a partial
+/// interface, a mixin or a partial mixin to its members (Web IDL "exposure set" of a member: its own
 /// `[Exposed]` comes first, then the one of the construct that declares it).
 pub(crate) fn inherit(from: &Interface) -> Result<Vec<Member>, Error> {
     for attr in &from.ext_attrs.0 {
-        if !matches!(attr.name.as_str(), "Exposed" | "SecureContext") {
+        if !matches!(
+            attr.name.as_str(),
+            "Exposed" | "SecureContext" | "SwbFeature"
+        ) {
             let what = if from.mixin {
                 "mixin"
             } else {

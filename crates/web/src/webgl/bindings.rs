@@ -1,0 +1,559 @@
+//! The members of `WebGL2RenderingContext` that work in step 5a3a, and the
+//! helpers of the members that are not done: the conversions between the
+//! script's values and [`Context`]. `members.rs` calls them from the trait
+//! of the generated glue.
+//!
+//! The context object's data ([`ContextData`]) holds the context and the
+//! script objects of its buffers by id, so that a query returns the same
+//! object that `createBuffer` made (`getParameter(ARRAY_BUFFER_BINDING) ===
+//! buffer`, measured).
+
+use std::collections::HashMap;
+
+use swb_dom::NodeId;
+use swb_js::{ClassId, Gc, GenericData, Object, Runtime, Slots, Tracer, Value};
+
+use super::context::{BufferInput, Context, ObjectKind, ObjectRef, Param};
+use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::generated as g;
+use crate::generated::types::{PredefinedColorSpace, WebGLContextAttributes};
+
+/// `RGBA8`, the format of the drawing buffer (`drawingBufferFormat`).
+const RGBA8: u32 = 0x8058;
+
+/// The data of a `WebGL2RenderingContext` object.
+pub(crate) struct ContextData {
+    pub(crate) ctx: Context,
+    /// The canvas element.
+    pub(crate) element: NodeId,
+    /// The script objects of the context's buffers, by id.
+    objects: HashMap<(ObjectKind, u32), Gc<Object>>,
+    /// `drawingBufferColorSpace` and `unpackColorSpace`: kept, not used
+    /// (the drawing buffer is sRGB).
+    color_spaces: [PredefinedColorSpace; 2],
+}
+
+impl ContextData {
+    /// The data of a new context of the canvas `element`.
+    pub(crate) fn new(ctx: Context, element: NodeId) -> ContextData {
+        ContextData {
+            ctx,
+            element,
+            objects: HashMap::new(),
+            color_spaces: [PredefinedColorSpace::Srgb; 2],
+        }
+    }
+}
+
+impl GenericData for ContextData {
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        for object in self.objects.values() {
+            tracer.object(*object);
+        }
+    }
+
+    /// The driver's memory and the shadow copies count against the page's
+    /// WebGL budget, not the script heap.
+    fn heap_size(&self) -> usize {
+        self.objects.len() * 32
+    }
+}
+
+/// The data of a WebGL object (`WebGLBuffer`, ...): its context's key and
+/// its id; both 0 for an invalidated object.
+#[derive(Debug)]
+pub(crate) struct GlObject {
+    pub(crate) object: ObjectRef,
+}
+
+impl GenericData for GlObject {
+    fn trace(&self, _tracer: &mut Tracer<'_>) {}
+
+    fn heap_size(&self) -> usize {
+        0
+    }
+}
+
+/// The data of `this`.
+pub(crate) fn data<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut ContextData> {
+    b::glue::generic_data_mut::<ContextData>(cx.rt, this)
+}
+
+/// The context of `this`.
+fn ctx<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut Context> {
+    Ok(&mut data(cx, this)?.ctx)
+}
+
+/// The object of a WebGL object argument.
+fn object_ref(rt: &Runtime, object: Platform) -> b::Result<ObjectRef> {
+    Ok(b::glue::generic_data::<GlObject>(rt, object)?.object)
+}
+
+/// A new WebGL object of `class`.
+fn new_object(cx: &mut Cx<'_>, class: ClassId, object: ObjectRef) -> b::Result<Gc<Object>> {
+    let realm = cx.realm();
+    let data = cx.rt.alloc_host_data(GlObject { object })?;
+    Ok(cx.rt.new_host_object(realm, class, data)?)
+}
+
+/// A new invalidated object of `class` (a `create*` of a lost context, of
+/// a member that is not done, or past a cap).
+pub(crate) fn invalidated(cx: &mut Cx<'_>, class: ClassId) -> b::Result<Gc<Object>> {
+    new_object(cx, class, ObjectRef { context: 0, id: 0 })
+}
+
+/// The rule for a member that is not done (ADR 0060 section 10).
+pub(crate) fn not_done(cx: &mut Cx<'_>, this: Platform, member: &'static str) -> b::Result<()> {
+    ctx(cx, this)?.not_done(member);
+    Ok(())
+}
+
+/// The script value of a query's answer.
+fn param_value(cx: &mut Cx<'_>, this: Platform, param: Param) -> b::Result<Value> {
+    let realm = cx.realm();
+    let typed = |rt: &mut Runtime, kind: &'static str, bytes: Vec<u8>| -> b::Result<Value> {
+        let length = bytes.len();
+        let buffer = rt.create_array_buffer(realm, bytes, None)?;
+        Ok(rt
+            .create_view(realm, Some(kind), buffer, 0, Some(length))?
+            .into())
+    };
+    Ok(match param {
+        Param::Null => Value::Null,
+        Param::Bool(v) => Value::Bool(v),
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "GLint64 values in WebGL are below 2^53 but MAX_SERVER_WAIT_TIMEOUT, which is a number in Chromium too"
+        )]
+        Param::Int(v) => Value::number(v as f64),
+        Param::Float(v) => Value::number(v),
+        Param::Text(text) => cx.rt.string_value(text)?,
+        Param::Int32Array(values) => typed(
+            cx.rt,
+            "Int32",
+            values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        )?,
+        Param::Float32Array(values) => typed(
+            cx.rt,
+            "Float32",
+            values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        )?,
+        Param::Uint32Array(values) => typed(
+            cx.rt,
+            "Uint32",
+            values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        )?,
+        Param::Bools(values) => {
+            let items: Vec<Value> = values.into_iter().map(Value::Bool).collect();
+            cx.rt.new_array_of(realm, &items)?.into()
+        }
+        Param::Object(kind, id) => data(cx, this)?
+            .objects
+            .get(&(kind, id))
+            .map_or(Value::Null, |object| Value::Object(*object)),
+    })
+}
+
+// ----- Attributes and the context -----
+
+pub(crate) fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<NodeId> {
+    Ok(data(cx, this)?.element)
+}
+
+fn side(v: u32) -> i32 {
+    i32::try_from(v).unwrap_or(i32::MAX)
+}
+
+pub(crate) fn drawing_buffer_width(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
+    Ok(side(ctx(cx, this)?.size().0))
+}
+
+pub(crate) fn drawing_buffer_height(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
+    Ok(side(ctx(cx, this)?.size().1))
+}
+
+pub(crate) fn drawing_buffer_format(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
+    let _ = data(cx, this)?;
+    Ok(RGBA8)
+}
+
+pub(crate) fn drawing_buffer_color_space(
+    cx: &mut Cx<'_>,
+    this: Platform,
+) -> b::Result<PredefinedColorSpace> {
+    Ok(data(cx, this)?.color_spaces[0])
+}
+
+pub(crate) fn set_drawing_buffer_color_space(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    value: PredefinedColorSpace,
+) -> b::Result<()> {
+    data(cx, this)?.color_spaces[0] = value;
+    Ok(())
+}
+
+pub(crate) fn unpack_color_space(
+    cx: &mut Cx<'_>,
+    this: Platform,
+) -> b::Result<PredefinedColorSpace> {
+    Ok(data(cx, this)?.color_spaces[1])
+}
+
+pub(crate) fn set_unpack_color_space(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    value: PredefinedColorSpace,
+) -> b::Result<()> {
+    data(cx, this)?.color_spaces[1] = value;
+    Ok(())
+}
+
+/// `getContextAttributes()`: the actual parameters, `null` when lost.
+pub(crate) fn get_context_attributes(
+    cx: &mut Cx<'_>,
+    this: Platform,
+) -> b::Result<Option<WebGLContextAttributes>> {
+    let ctx = ctx(cx, this)?;
+    if !ctx.live() {
+        return Ok(None);
+    }
+    let a = ctx.attributes;
+    Ok(Some(WebGLContextAttributes {
+        alpha: a.alpha,
+        antialias: a.antialias,
+        depth: a.depth,
+        desynchronized: a.desynchronized,
+        fail_if_major_performance_caveat: a.fail_if_major_performance_caveat,
+        power_preference: a.power_preference,
+        premultiplied_alpha: a.premultiplied_alpha,
+        preserve_drawing_buffer: a.preserve_drawing_buffer,
+        stencil: a.stencil,
+        xr_compatible: a.xr_compatible,
+    }))
+}
+
+pub(crate) fn is_context_lost(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
+    Ok(!ctx(cx, this)?.live())
+}
+
+/// No extensions (ADR 0060 section 10); `null` when lost.
+pub(crate) fn get_supported_extensions(
+    cx: &mut Cx<'_>,
+    this: Platform,
+) -> b::Result<Option<Vec<String>>> {
+    Ok(ctx(cx, this)?.live().then(Vec::new))
+}
+
+pub(crate) fn get_extension(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    name: String,
+) -> b::Result<Option<Gc<Object>>> {
+    let _ = (data(cx, this)?, name);
+    Ok(None)
+}
+
+pub(crate) fn get_parameter(cx: &mut Cx<'_>, this: Platform, pname: u32) -> b::Result<Value> {
+    let param = ctx(cx, this)?.parameter(pname);
+    param_value(cx, this, param)
+}
+
+pub(crate) fn get_error(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
+    Ok(ctx(cx, this)?.get_error())
+}
+
+/// `flush()` and `finish()`: the records go at the end of the task anyway;
+/// `finish()` waits for nothing that a page can see (ADR 0060 section 3).
+pub(crate) fn flush(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+    let _ = data(cx, this)?;
+    Ok(())
+}
+
+pub(crate) fn finish(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+    flush(cx, this)
+}
+
+/// `makeXRCompatible()`: swb has no `WebXR`; the promise is rejected with
+/// `InvalidStateError` (ADR 0060 section 10).
+pub(crate) fn make_xr_compatible(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+    let ctx = ctx(cx, this)?;
+    if ctx.live() {
+        ctx.warn_once("makeXRCompatible");
+    }
+    let realm = cx.realm();
+    let error = b::dom_exception::create(
+        cx.rt,
+        realm,
+        g::DOM_EXCEPTION,
+        "InvalidStateError",
+        "swb has no WebXR.",
+    )?;
+    b::convert::rejected_promise(cx.rt, realm, error.into())
+}
+
+// ----- State -----
+
+pub(crate) fn enable(cx: &mut Cx<'_>, this: Platform, cap: u32) -> b::Result<()> {
+    ctx(cx, this)?.set_capability(cap, true);
+    Ok(())
+}
+
+pub(crate) fn disable(cx: &mut Cx<'_>, this: Platform, cap: u32) -> b::Result<()> {
+    ctx(cx, this)?.set_capability(cap, false);
+    Ok(())
+}
+
+pub(crate) fn is_enabled(cx: &mut Cx<'_>, this: Platform, cap: u32) -> b::Result<bool> {
+    Ok(ctx(cx, this)?.is_enabled(cap))
+}
+
+pub(crate) fn blend_func(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    sfactor: u32,
+    dfactor: u32,
+) -> b::Result<()> {
+    ctx(cx, this)?.blend_func(sfactor, dfactor);
+    Ok(())
+}
+
+pub(crate) fn depth_mask(cx: &mut Cx<'_>, this: Platform, flag: bool) -> b::Result<()> {
+    ctx(cx, this)?.depth_mask(flag);
+    Ok(())
+}
+
+pub(crate) fn viewport(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> b::Result<()> {
+    ctx(cx, this)?.viewport(x, y, width, height);
+    Ok(())
+}
+
+pub(crate) fn clear(cx: &mut Cx<'_>, this: Platform, mask: u32) -> b::Result<()> {
+    ctx(cx, this)?.clear(mask);
+    Ok(())
+}
+
+// ----- Buffers -----
+
+pub(crate) fn create_buffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+    let ctx = ctx(cx, this)?;
+    let key = ctx.key();
+    let Some(id) = ctx.create_buffer() else {
+        return invalidated(cx, g::WEB_GL_BUFFER);
+    };
+    let object = new_object(cx, g::WEB_GL_BUFFER, ObjectRef { context: key, id })?;
+    data(cx, this)?
+        .objects
+        .insert((ObjectKind::Buffer, id), object);
+    Ok(object)
+}
+
+pub(crate) fn delete_buffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    buffer: Option<Platform>,
+) -> b::Result<()> {
+    let object = buffer.map(|b| object_ref(cx.rt, b)).transpose()?;
+    let data = data(cx, this)?;
+    data.ctx.delete_buffer(object);
+    if let Some(object) = object
+        && object.context == data.ctx.key()
+    {
+        data.objects.remove(&(ObjectKind::Buffer, object.id));
+    }
+    Ok(())
+}
+
+pub(crate) fn is_buffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    buffer: Option<Platform>,
+) -> b::Result<bool> {
+    let object = buffer.map(|b| object_ref(cx.rt, b)).transpose()?;
+    Ok(ctx(cx, this)?.is_buffer(object))
+}
+
+pub(crate) fn bind_buffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    buffer: Option<Platform>,
+) -> b::Result<()> {
+    let object = buffer.map(|b| object_ref(cx.rt, b)).transpose()?;
+    ctx(cx, this)?.bind_buffer(target, object);
+    Ok(())
+}
+
+/// `bufferData(target, size, usage)`.
+pub(crate) fn buffer_data_1(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    size: i64,
+    usage: u32,
+) -> b::Result<()> {
+    ctx(cx, this)?.buffer_data(target, BufferInput::Size(size), usage);
+    Ok(())
+}
+
+/// `bufferData(target, srcData, usage)` with a buffer or a view, or `null`.
+pub(crate) fn buffer_data_2(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    src_data: Option<Gc<Object>>,
+    usage: u32,
+) -> b::Result<()> {
+    let bytes = match src_data {
+        Some(object) => {
+            let (buffer, offset, length) = crate::text_codec::byte_range(cx.rt, object)?;
+            Some(cx.rt.buffer_range(buffer, offset, length)?)
+        }
+        None => None,
+    };
+    let input = bytes
+        .as_deref()
+        .map_or(BufferInput::Null, BufferInput::Bytes);
+    ctx(cx, this)?.buffer_data(target, input, usage);
+    Ok(())
+}
+
+/// `bufferData(target, srcData, usage, srcOffset, length)` (WebGL 2
+/// §5.14.5): `srcOffset` and `length` count elements of the view; a
+/// `length` of 0 takes the rest.
+pub(crate) fn buffer_data_3(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    src_data: Gc<Object>,
+    usage: u32,
+    src_offset: u64,
+    length: u32,
+) -> b::Result<()> {
+    let range = view_range(cx.rt, src_data, src_offset, length)?;
+    let bytes = match range {
+        Some((buffer, start, len)) => Some(cx.rt.buffer_range(buffer, start, len)?),
+        None => None,
+    };
+    let input = bytes
+        .as_deref()
+        .map_or(BufferInput::OutOfRange, BufferInput::Bytes);
+    ctx(cx, this)?.buffer_data(target, input, usage);
+    Ok(())
+}
+
+/// The bytes of `length` elements of a view from element `offset` (all
+/// after `offset` for a length of 0): the buffer, the start and the length
+/// in bytes, or `None` past the end of the view.
+fn view_range(
+    rt: &mut Runtime,
+    view: Gc<Object>,
+    offset: u64,
+    length: u32,
+) -> b::Result<Option<(Gc<Object>, usize, usize)>> {
+    let element = match rt.slots_of(view)? {
+        Slots::View { element, .. } => element_size(element),
+        _ => return Err(Exception::NotOfType("ArrayBufferView".into())),
+    };
+    let (buffer, start, bytes) = crate::text_codec::byte_range(rt, view)?;
+    let count = (bytes / element) as u64;
+    if offset > count {
+        return Ok(None);
+    }
+    let take = if length == 0 {
+        count - offset
+    } else {
+        u64::from(length)
+    };
+    if offset + take > count {
+        return Ok(None);
+    }
+    let (Ok(first), Ok(take)) = (usize::try_from(offset), usize::try_from(take)) else {
+        return Ok(None);
+    };
+    Ok(Some((buffer, start + first * element, take * element)))
+}
+
+/// The bytes of an element of a view (1 for a `DataView`).
+fn element_size(element: Option<&str>) -> usize {
+    match element {
+        Some("Int16" | "Uint16" | "Float16") => 2,
+        Some("Int32" | "Uint32" | "Float32") => 4,
+        Some("Float64" | "BigInt64" | "BigUint64") => 8,
+        _ => 1,
+    }
+}
+
+pub(crate) fn get_buffer_parameter(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    pname: u32,
+) -> b::Result<Value> {
+    let param = ctx(cx, this)?.buffer_parameter(target, pname);
+    param_value(cx, this, param)
+}
+
+// ----- Vertex attributes -----
+
+pub(crate) fn enable_vertex_attrib_array(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+) -> b::Result<()> {
+    ctx(cx, this)?.set_attrib_array(index, true);
+    Ok(())
+}
+
+pub(crate) fn disable_vertex_attrib_array(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+) -> b::Result<()> {
+    ctx(cx, this)?.set_attrib_array(index, false);
+    Ok(())
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the arguments of vertexAttribPointer"
+)]
+pub(crate) fn vertex_attrib_pointer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    size: i32,
+    type_: u32,
+    normalized: bool,
+    stride: i32,
+    offset: i64,
+) -> b::Result<()> {
+    ctx(cx, this)?.vertex_attrib_pointer(index, size, type_, normalized, stride, offset);
+    Ok(())
+}
+
+pub(crate) fn get_vertex_attrib(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    pname: u32,
+) -> b::Result<Value> {
+    let param = ctx(cx, this)?.vertex_attrib(index, pname);
+    param_value(cx, this, param)
+}
+
+pub(crate) fn get_vertex_attrib_offset(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    pname: u32,
+) -> b::Result<i64> {
+    Ok(ctx(cx, this)?.vertex_attrib_offset(index, pname))
+}

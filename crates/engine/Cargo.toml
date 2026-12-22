@@ -17,6 +17,10 @@ workspace = true
 # GUI can play the sound (`Page::set_audio_output`). Off: the element exists
 # and every load fails with code 4 without a fetch.
 media = ["swb-media/ffmpeg", "swb-media/net", "swb-media/pipewire"]
+# WebGL 2 (ADR 0060 section 9): the WebGL interfaces of `swb-web`. Step 5a4
+# gives each page the channel of its `GpuHost`; until then
+# `getContext('webgl2')` returns `null` in the browser.
+webgl = ["swb-web/webgl"]
 
 [dependencies]
 encoding_rs.workspace = true

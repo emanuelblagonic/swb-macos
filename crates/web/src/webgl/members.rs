@@ -1,0 +1,2863 @@
+//! The members of `WebGL2RenderingContext`: the trait of the generated glue,
+//! with the members that work delegating to `bindings.rs` and every other
+//! member under the rule for members that are not done (ADR 0060 section
+//! 10, [`super::bindings::not_done`]): no check, no record, a warning once
+//! per context and member, `INVALID_OPERATION`, and the result of a lost
+//! context (`null`, 0, `false`, -1 for a location, an invalidated object for
+//! `create*`). M23 step 5a3b moves its members out of the rule.
+
+#![allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "the members of the generated trait"
+)]
+
+use swb_js::{Gc, Object, Value};
+
+use super::bindings::{self as w, not_done};
+use crate::bindings::{self as b, Cx, Platform};
+use crate::generated as g;
+use crate::generated::types as t;
+use crate::state::WebState;
+
+impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
+    /// `readonly attribute HTMLCanvasElement canvas`.
+    fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<b::NodeId> {
+        w::canvas(cx, this)
+    }
+
+    /// `readonly attribute GLsizei drawingBufferWidth`.
+    fn drawing_buffer_width(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
+        w::drawing_buffer_width(cx, this)
+    }
+
+    /// `readonly attribute GLsizei drawingBufferHeight`.
+    fn drawing_buffer_height(cx: &mut Cx<'_>, this: Platform) -> b::Result<i32> {
+        w::drawing_buffer_height(cx, this)
+    }
+
+    /// `readonly attribute GLenum drawingBufferFormat`.
+    fn drawing_buffer_format(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
+        w::drawing_buffer_format(cx, this)
+    }
+
+    /// `attribute PredefinedColorSpace drawingBufferColorSpace`.
+    fn drawing_buffer_color_space(
+        cx: &mut Cx<'_>,
+        this: Platform,
+    ) -> b::Result<t::PredefinedColorSpace> {
+        w::drawing_buffer_color_space(cx, this)
+    }
+
+    /// `attribute PredefinedColorSpace drawingBufferColorSpace`.
+    fn set_drawing_buffer_color_space(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: t::PredefinedColorSpace,
+    ) -> b::Result<()> {
+        w::set_drawing_buffer_color_space(cx, this, value)
+    }
+
+    /// `attribute PredefinedColorSpace unpackColorSpace`.
+    fn unpack_color_space(cx: &mut Cx<'_>, this: Platform) -> b::Result<t::PredefinedColorSpace> {
+        w::unpack_color_space(cx, this)
+    }
+
+    /// `attribute PredefinedColorSpace unpackColorSpace`.
+    fn set_unpack_color_space(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        value: t::PredefinedColorSpace,
+    ) -> b::Result<()> {
+        w::set_unpack_color_space(cx, this, value)
+    }
+
+    /// `WebGLContextAttributes? getContextAttributes()`.
+    fn get_context_attributes(
+        cx: &mut Cx<'_>,
+        this: Platform,
+    ) -> b::Result<Option<t::WebGLContextAttributes>> {
+        w::get_context_attributes(cx, this)
+    }
+
+    /// `boolean isContextLost()`.
+    fn is_context_lost(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
+        w::is_context_lost(cx, this)
+    }
+
+    /// `sequence<DOMString>? getSupportedExtensions()`.
+    fn get_supported_extensions(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Vec<String>>> {
+        w::get_supported_extensions(cx, this)
+    }
+
+    /// `object? getExtension(DOMString name)`.
+    fn get_extension(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        name: String,
+    ) -> b::Result<Option<Gc<Object>>> {
+        w::get_extension(cx, this, name)
+    }
+
+    /// `undefined drawingBufferStorage(GLenum sizedFormat, unsigned long width, unsigned long height)`: not done.
+    fn drawing_buffer_storage(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sized_format: u32,
+        _width: u32,
+        _height: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "drawingBufferStorage")?;
+        Ok(())
+    }
+
+    /// `undefined activeTexture(GLenum texture)`: not done.
+    fn active_texture(cx: &mut Cx<'_>, this: Platform, _texture: u32) -> b::Result<()> {
+        not_done(cx, this, "activeTexture")?;
+        Ok(())
+    }
+
+    /// `undefined attachShader(WebGLProgram program, WebGLShader shader)`: not done.
+    fn attach_shader(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _shader: Platform,
+    ) -> b::Result<()> {
+        not_done(cx, this, "attachShader")?;
+        Ok(())
+    }
+
+    /// `undefined bindAttribLocation(WebGLProgram program, GLuint index, DOMString name)`: not done.
+    fn bind_attrib_location(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _index: u32,
+        _name: String,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindAttribLocation")?;
+        Ok(())
+    }
+
+    /// `undefined bindBuffer(GLenum target, WebGLBuffer? buffer)`.
+    fn bind_buffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        target: u32,
+        buffer: Option<Platform>,
+    ) -> b::Result<()> {
+        w::bind_buffer(cx, this, target, buffer)
+    }
+
+    /// `undefined bindFramebuffer(GLenum target, WebGLFramebuffer? framebuffer)`: not done.
+    fn bind_framebuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _framebuffer: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindFramebuffer")?;
+        Ok(())
+    }
+
+    /// `undefined bindRenderbuffer(GLenum target, WebGLRenderbuffer? renderbuffer)`: not done.
+    fn bind_renderbuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _renderbuffer: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindRenderbuffer")?;
+        Ok(())
+    }
+
+    /// `undefined bindTexture(GLenum target, WebGLTexture? texture)`: not done.
+    fn bind_texture(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _texture: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindTexture")?;
+        Ok(())
+    }
+
+    /// `undefined blendColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`: not done.
+    fn blend_color(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _red: f32,
+        _green: f32,
+        _blue: f32,
+        _alpha: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "blendColor")?;
+        Ok(())
+    }
+
+    /// `undefined blendEquation(GLenum mode)`: not done.
+    fn blend_equation(cx: &mut Cx<'_>, this: Platform, _mode: u32) -> b::Result<()> {
+        not_done(cx, this, "blendEquation")?;
+        Ok(())
+    }
+
+    /// `undefined blendEquationSeparate(GLenum modeRGB, GLenum modeAlpha)`: not done.
+    fn blend_equation_separate(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _mode_rgb: u32,
+        _mode_alpha: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "blendEquationSeparate")?;
+        Ok(())
+    }
+
+    /// `undefined blendFunc(GLenum sfactor, GLenum dfactor)`.
+    fn blend_func(cx: &mut Cx<'_>, this: Platform, sfactor: u32, dfactor: u32) -> b::Result<()> {
+        w::blend_func(cx, this, sfactor, dfactor)
+    }
+
+    /// `undefined blendFuncSeparate(GLenum srcRGB, GLenum dstRGB, GLenum srcAlpha, GLenum dstAlpha)`: not done.
+    fn blend_func_separate(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _src_rgb: u32,
+        _dst_rgb: u32,
+        _src_alpha: u32,
+        _dst_alpha: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "blendFuncSeparate")?;
+        Ok(())
+    }
+
+    /// `GLenum checkFramebufferStatus(GLenum target)`: not done.
+    fn check_framebuffer_status(cx: &mut Cx<'_>, this: Platform, _target: u32) -> b::Result<u32> {
+        not_done(cx, this, "checkFramebufferStatus")?;
+        Ok(0x8CDD)
+    }
+
+    /// `undefined clear(GLbitfield mask)`.
+    fn clear(cx: &mut Cx<'_>, this: Platform, mask: u32) -> b::Result<()> {
+        w::clear(cx, this, mask)
+    }
+
+    /// `undefined clearColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`: not done.
+    fn clear_color(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _red: f32,
+        _green: f32,
+        _blue: f32,
+        _alpha: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "clearColor")?;
+        Ok(())
+    }
+
+    /// `undefined clearDepth(GLclampf depth)`: not done.
+    fn clear_depth(cx: &mut Cx<'_>, this: Platform, _depth: f32) -> b::Result<()> {
+        not_done(cx, this, "clearDepth")?;
+        Ok(())
+    }
+
+    /// `undefined clearStencil(GLint s)`: not done.
+    fn clear_stencil(cx: &mut Cx<'_>, this: Platform, _s: i32) -> b::Result<()> {
+        not_done(cx, this, "clearStencil")?;
+        Ok(())
+    }
+
+    /// `undefined colorMask(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha)`: not done.
+    fn color_mask(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _red: bool,
+        _green: bool,
+        _blue: bool,
+        _alpha: bool,
+    ) -> b::Result<()> {
+        not_done(cx, this, "colorMask")?;
+        Ok(())
+    }
+
+    /// `undefined compileShader(WebGLShader shader)`: not done.
+    fn compile_shader(cx: &mut Cx<'_>, this: Platform, _shader: Platform) -> b::Result<()> {
+        not_done(cx, this, "compileShader")?;
+        Ok(())
+    }
+
+    /// `undefined copyTexImage2D(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border)`: not done.
+    fn copy_tex_image2_d(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: u32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "copyTexImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined copyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    fn copy_tex_sub_image2_d(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "copyTexSubImage2D")?;
+        Ok(())
+    }
+
+    /// `WebGLBuffer createBuffer()`.
+    fn create_buffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        w::create_buffer(cx, this)
+    }
+
+    /// `WebGLFramebuffer createFramebuffer()`: not done.
+    fn create_framebuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createFramebuffer")?;
+        w::invalidated(cx, g::WEB_GL_FRAMEBUFFER)
+    }
+
+    /// `WebGLProgram createProgram()`: not done.
+    fn create_program(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createProgram")?;
+        w::invalidated(cx, g::WEB_GL_PROGRAM)
+    }
+
+    /// `WebGLRenderbuffer createRenderbuffer()`: not done.
+    fn create_renderbuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createRenderbuffer")?;
+        w::invalidated(cx, g::WEB_GL_RENDERBUFFER)
+    }
+
+    /// `WebGLShader? createShader(GLenum type)`: not done.
+    fn create_shader(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _type_: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "createShader")?;
+        Ok(Some(w::invalidated(cx, g::WEB_GL_SHADER)?))
+    }
+
+    /// `WebGLTexture createTexture()`: not done.
+    fn create_texture(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createTexture")?;
+        w::invalidated(cx, g::WEB_GL_TEXTURE)
+    }
+
+    /// `undefined cullFace(GLenum mode)`: not done.
+    fn cull_face(cx: &mut Cx<'_>, this: Platform, _mode: u32) -> b::Result<()> {
+        not_done(cx, this, "cullFace")?;
+        Ok(())
+    }
+
+    /// `undefined deleteBuffer(WebGLBuffer? buffer)`.
+    fn delete_buffer(cx: &mut Cx<'_>, this: Platform, buffer: Option<Platform>) -> b::Result<()> {
+        w::delete_buffer(cx, this, buffer)
+    }
+
+    /// `undefined deleteFramebuffer(WebGLFramebuffer? framebuffer)`: not done.
+    fn delete_framebuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _framebuffer: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteFramebuffer")?;
+        Ok(())
+    }
+
+    /// `undefined deleteProgram(WebGLProgram? program)`: not done.
+    fn delete_program(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteProgram")?;
+        Ok(())
+    }
+
+    /// `undefined deleteRenderbuffer(WebGLRenderbuffer? renderbuffer)`: not done.
+    fn delete_renderbuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _renderbuffer: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteRenderbuffer")?;
+        Ok(())
+    }
+
+    /// `undefined deleteShader(WebGLShader? shader)`: not done.
+    fn delete_shader(cx: &mut Cx<'_>, this: Platform, _shader: Option<Platform>) -> b::Result<()> {
+        not_done(cx, this, "deleteShader")?;
+        Ok(())
+    }
+
+    /// `undefined deleteTexture(WebGLTexture? texture)`: not done.
+    fn delete_texture(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _texture: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteTexture")?;
+        Ok(())
+    }
+
+    /// `undefined depthFunc(GLenum func)`: not done.
+    fn depth_func(cx: &mut Cx<'_>, this: Platform, _func: u32) -> b::Result<()> {
+        not_done(cx, this, "depthFunc")?;
+        Ok(())
+    }
+
+    /// `undefined depthMask(GLboolean flag)`.
+    fn depth_mask(cx: &mut Cx<'_>, this: Platform, flag: bool) -> b::Result<()> {
+        w::depth_mask(cx, this, flag)
+    }
+
+    /// `undefined depthRange(GLclampf zNear, GLclampf zFar)`: not done.
+    fn depth_range(cx: &mut Cx<'_>, this: Platform, _z_near: f32, _z_far: f32) -> b::Result<()> {
+        not_done(cx, this, "depthRange")?;
+        Ok(())
+    }
+
+    /// `undefined detachShader(WebGLProgram program, WebGLShader shader)`: not done.
+    fn detach_shader(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _shader: Platform,
+    ) -> b::Result<()> {
+        not_done(cx, this, "detachShader")?;
+        Ok(())
+    }
+
+    /// `undefined disable(GLenum cap)`.
+    fn disable(cx: &mut Cx<'_>, this: Platform, cap: u32) -> b::Result<()> {
+        w::disable(cx, this, cap)
+    }
+
+    /// `undefined disableVertexAttribArray(GLuint index)`.
+    fn disable_vertex_attrib_array(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<()> {
+        w::disable_vertex_attrib_array(cx, this, index)
+    }
+
+    /// `undefined drawArrays(GLenum mode, GLint first, GLsizei count)`: not done.
+    fn draw_arrays(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _mode: u32,
+        _first: i32,
+        _count: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "drawArrays")?;
+        Ok(())
+    }
+
+    /// `undefined drawElements(GLenum mode, GLsizei count, GLenum type, GLintptr offset)`: not done.
+    fn draw_elements(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _mode: u32,
+        _count: i32,
+        _type_: u32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "drawElements")?;
+        Ok(())
+    }
+
+    /// `undefined enable(GLenum cap)`.
+    fn enable(cx: &mut Cx<'_>, this: Platform, cap: u32) -> b::Result<()> {
+        w::enable(cx, this, cap)
+    }
+
+    /// `undefined enableVertexAttribArray(GLuint index)`.
+    fn enable_vertex_attrib_array(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<()> {
+        w::enable_vertex_attrib_array(cx, this, index)
+    }
+
+    /// `undefined finish()`.
+    fn finish(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        w::finish(cx, this)
+    }
+
+    /// `undefined flush()`.
+    fn flush(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        w::flush(cx, this)
+    }
+
+    /// `undefined framebufferRenderbuffer(GLenum target, GLenum attachment, GLenum renderbuffertarget, WebGLRenderbuffer? renderbuffer)`: not done.
+    fn framebuffer_renderbuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _attachment: u32,
+        _renderbuffertarget: u32,
+        _renderbuffer: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "framebufferRenderbuffer")?;
+        Ok(())
+    }
+
+    /// `undefined framebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, WebGLTexture? texture, GLint level)`: not done.
+    fn framebuffer_texture2_d(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _attachment: u32,
+        _textarget: u32,
+        _texture: Option<Platform>,
+        _level: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "framebufferTexture2D")?;
+        Ok(())
+    }
+
+    /// `undefined frontFace(GLenum mode)`: not done.
+    fn front_face(cx: &mut Cx<'_>, this: Platform, _mode: u32) -> b::Result<()> {
+        not_done(cx, this, "frontFace")?;
+        Ok(())
+    }
+
+    /// `undefined generateMipmap(GLenum target)`: not done.
+    fn generate_mipmap(cx: &mut Cx<'_>, this: Platform, _target: u32) -> b::Result<()> {
+        not_done(cx, this, "generateMipmap")?;
+        Ok(())
+    }
+
+    /// `WebGLActiveInfo? getActiveAttrib(WebGLProgram program, GLuint index)`: not done.
+    fn get_active_attrib(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _index: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "getActiveAttrib")?;
+        Ok(None)
+    }
+
+    /// `WebGLActiveInfo? getActiveUniform(WebGLProgram program, GLuint index)`: not done.
+    fn get_active_uniform(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _index: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "getActiveUniform")?;
+        Ok(None)
+    }
+
+    /// `sequence<WebGLShader>? getAttachedShaders(WebGLProgram program)`: not done.
+    fn get_attached_shaders(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+    ) -> b::Result<Option<Vec<Gc<Object>>>> {
+        not_done(cx, this, "getAttachedShaders")?;
+        Ok(None)
+    }
+
+    /// `GLint getAttribLocation(WebGLProgram program, DOMString name)`: not done.
+    fn get_attrib_location(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _name: String,
+    ) -> b::Result<i32> {
+        not_done(cx, this, "getAttribLocation")?;
+        Ok(-1)
+    }
+
+    /// `any getBufferParameter(GLenum target, GLenum pname)`.
+    fn get_buffer_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        target: u32,
+        pname: u32,
+    ) -> b::Result<Value> {
+        w::get_buffer_parameter(cx, this, target, pname)
+    }
+
+    /// `any getParameter(GLenum pname)`.
+    fn get_parameter(cx: &mut Cx<'_>, this: Platform, pname: u32) -> b::Result<Value> {
+        w::get_parameter(cx, this, pname)
+    }
+
+    /// `GLenum getError()`.
+    fn get_error(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
+        w::get_error(cx, this)
+    }
+
+    /// `any getFramebufferAttachmentParameter(GLenum target, GLenum attachment, GLenum pname)`: not done.
+    fn get_framebuffer_attachment_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _attachment: u32,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getFramebufferAttachmentParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `any getProgramParameter(WebGLProgram program, GLenum pname)`: not done.
+    fn get_program_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getProgramParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `DOMString? getProgramInfoLog(WebGLProgram program)`: not done.
+    fn get_program_info_log(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+    ) -> b::Result<Option<String>> {
+        not_done(cx, this, "getProgramInfoLog")?;
+        Ok(None)
+    }
+
+    /// `any getRenderbufferParameter(GLenum target, GLenum pname)`: not done.
+    fn get_renderbuffer_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getRenderbufferParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `any getShaderParameter(WebGLShader shader, GLenum pname)`: not done.
+    fn get_shader_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _shader: Platform,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getShaderParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `WebGLShaderPrecisionFormat? getShaderPrecisionFormat(GLenum shadertype, GLenum precisiontype)`: not done.
+    fn get_shader_precision_format(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _shadertype: u32,
+        _precisiontype: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "getShaderPrecisionFormat")?;
+        Ok(None)
+    }
+
+    /// `DOMString? getShaderInfoLog(WebGLShader shader)`: not done.
+    fn get_shader_info_log(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _shader: Platform,
+    ) -> b::Result<Option<String>> {
+        not_done(cx, this, "getShaderInfoLog")?;
+        Ok(None)
+    }
+
+    /// `DOMString? getShaderSource(WebGLShader shader)`: not done.
+    fn get_shader_source(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _shader: Platform,
+    ) -> b::Result<Option<String>> {
+        not_done(cx, this, "getShaderSource")?;
+        Ok(None)
+    }
+
+    /// `any getTexParameter(GLenum target, GLenum pname)`: not done.
+    fn get_tex_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getTexParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `any getUniform(WebGLProgram program, WebGLUniformLocation location)`: not done.
+    fn get_uniform(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _location: Platform,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getUniform")?;
+        Ok(Value::Null)
+    }
+
+    /// `WebGLUniformLocation? getUniformLocation(WebGLProgram program, DOMString name)`: not done.
+    fn get_uniform_location(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _name: String,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "getUniformLocation")?;
+        Ok(None)
+    }
+
+    /// `any getVertexAttrib(GLuint index, GLenum pname)`.
+    fn get_vertex_attrib(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        index: u32,
+        pname: u32,
+    ) -> b::Result<Value> {
+        w::get_vertex_attrib(cx, this, index, pname)
+    }
+
+    /// `GLintptr getVertexAttribOffset(GLuint index, GLenum pname)`.
+    fn get_vertex_attrib_offset(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        index: u32,
+        pname: u32,
+    ) -> b::Result<i64> {
+        w::get_vertex_attrib_offset(cx, this, index, pname)
+    }
+
+    /// `undefined hint(GLenum target, GLenum mode)`: not done.
+    fn hint(cx: &mut Cx<'_>, this: Platform, _target: u32, _mode: u32) -> b::Result<()> {
+        not_done(cx, this, "hint")?;
+        Ok(())
+    }
+
+    /// `GLboolean isBuffer(WebGLBuffer? buffer)`.
+    fn is_buffer(cx: &mut Cx<'_>, this: Platform, buffer: Option<Platform>) -> b::Result<bool> {
+        w::is_buffer(cx, this, buffer)
+    }
+
+    /// `GLboolean isEnabled(GLenum cap)`.
+    fn is_enabled(cx: &mut Cx<'_>, this: Platform, cap: u32) -> b::Result<bool> {
+        w::is_enabled(cx, this, cap)
+    }
+
+    /// `GLboolean isFramebuffer(WebGLFramebuffer? framebuffer)`: not done.
+    fn is_framebuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _framebuffer: Option<Platform>,
+    ) -> b::Result<bool> {
+        not_done(cx, this, "isFramebuffer")?;
+        Ok(false)
+    }
+
+    /// `GLboolean isProgram(WebGLProgram? program)`: not done.
+    fn is_program(cx: &mut Cx<'_>, this: Platform, _program: Option<Platform>) -> b::Result<bool> {
+        not_done(cx, this, "isProgram")?;
+        Ok(false)
+    }
+
+    /// `GLboolean isRenderbuffer(WebGLRenderbuffer? renderbuffer)`: not done.
+    fn is_renderbuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _renderbuffer: Option<Platform>,
+    ) -> b::Result<bool> {
+        not_done(cx, this, "isRenderbuffer")?;
+        Ok(false)
+    }
+
+    /// `GLboolean isShader(WebGLShader? shader)`: not done.
+    fn is_shader(cx: &mut Cx<'_>, this: Platform, _shader: Option<Platform>) -> b::Result<bool> {
+        not_done(cx, this, "isShader")?;
+        Ok(false)
+    }
+
+    /// `GLboolean isTexture(WebGLTexture? texture)`: not done.
+    fn is_texture(cx: &mut Cx<'_>, this: Platform, _texture: Option<Platform>) -> b::Result<bool> {
+        not_done(cx, this, "isTexture")?;
+        Ok(false)
+    }
+
+    /// `undefined lineWidth(GLfloat width)`: not done.
+    fn line_width(cx: &mut Cx<'_>, this: Platform, _width: f32) -> b::Result<()> {
+        not_done(cx, this, "lineWidth")?;
+        Ok(())
+    }
+
+    /// `undefined linkProgram(WebGLProgram program)`: not done.
+    fn link_program(cx: &mut Cx<'_>, this: Platform, _program: Platform) -> b::Result<()> {
+        not_done(cx, this, "linkProgram")?;
+        Ok(())
+    }
+
+    /// `undefined pixelStorei(GLenum pname, GLint param)`: not done.
+    fn pixel_storei(cx: &mut Cx<'_>, this: Platform, _pname: u32, _param: i32) -> b::Result<()> {
+        not_done(cx, this, "pixelStorei")?;
+        Ok(())
+    }
+
+    /// `undefined polygonOffset(GLfloat factor, GLfloat units)`: not done.
+    fn polygon_offset(cx: &mut Cx<'_>, this: Platform, _factor: f32, _units: f32) -> b::Result<()> {
+        not_done(cx, this, "polygonOffset")?;
+        Ok(())
+    }
+
+    /// `undefined renderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height)`: not done.
+    fn renderbuffer_storage(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "renderbufferStorage")?;
+        Ok(())
+    }
+
+    /// `undefined sampleCoverage(GLclampf value, GLboolean invert)`: not done.
+    fn sample_coverage(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _value: f32,
+        _invert: bool,
+    ) -> b::Result<()> {
+        not_done(cx, this, "sampleCoverage")?;
+        Ok(())
+    }
+
+    /// `undefined scissor(GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    fn scissor(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "scissor")?;
+        Ok(())
+    }
+
+    /// `undefined shaderSource(WebGLShader shader, DOMString source)`: not done.
+    fn shader_source(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _shader: Platform,
+        _source: String,
+    ) -> b::Result<()> {
+        not_done(cx, this, "shaderSource")?;
+        Ok(())
+    }
+
+    /// `undefined stencilFunc(GLenum func, GLint ref, GLuint mask)`: not done.
+    fn stencil_func(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _func: u32,
+        _ref_: i32,
+        _mask: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "stencilFunc")?;
+        Ok(())
+    }
+
+    /// `undefined stencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask)`: not done.
+    fn stencil_func_separate(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _face: u32,
+        _func: u32,
+        _ref_: i32,
+        _mask: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "stencilFuncSeparate")?;
+        Ok(())
+    }
+
+    /// `undefined stencilMask(GLuint mask)`: not done.
+    fn stencil_mask(cx: &mut Cx<'_>, this: Platform, _mask: u32) -> b::Result<()> {
+        not_done(cx, this, "stencilMask")?;
+        Ok(())
+    }
+
+    /// `undefined stencilMaskSeparate(GLenum face, GLuint mask)`: not done.
+    fn stencil_mask_separate(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _face: u32,
+        _mask: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "stencilMaskSeparate")?;
+        Ok(())
+    }
+
+    /// `undefined stencilOp(GLenum fail, GLenum zfail, GLenum zpass)`: not done.
+    fn stencil_op(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _fail: u32,
+        _zfail: u32,
+        _zpass: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "stencilOp")?;
+        Ok(())
+    }
+
+    /// `undefined stencilOpSeparate(GLenum face, GLenum fail, GLenum zfail, GLenum zpass)`: not done.
+    fn stencil_op_separate(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _face: u32,
+        _fail: u32,
+        _zfail: u32,
+        _zpass: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "stencilOpSeparate")?;
+        Ok(())
+    }
+
+    /// `undefined texParameterf(GLenum target, GLenum pname, GLfloat param)`: not done.
+    fn tex_parameterf(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _pname: u32,
+        _param: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texParameterf")?;
+        Ok(())
+    }
+
+    /// `undefined texParameteri(GLenum target, GLenum pname, GLint param)`: not done.
+    fn tex_parameteri(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _pname: u32,
+        _param: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texParameteri")?;
+        Ok(())
+    }
+
+    /// `undefined uniform1f(WebGLUniformLocation? location, GLfloat x)`: not done.
+    fn uniform1f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform1f")?;
+        Ok(())
+    }
+
+    /// `undefined uniform2f(WebGLUniformLocation? location, GLfloat x, GLfloat y)`: not done.
+    fn uniform2f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: f32,
+        _y: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform2f")?;
+        Ok(())
+    }
+
+    /// `undefined uniform3f(WebGLUniformLocation? location, GLfloat x, GLfloat y, GLfloat z)`: not done.
+    fn uniform3f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: f32,
+        _y: f32,
+        _z: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform3f")?;
+        Ok(())
+    }
+
+    /// `undefined uniform4f(WebGLUniformLocation? location, GLfloat x, GLfloat y, GLfloat z, GLfloat w)`: not done.
+    fn uniform4f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: f32,
+        _y: f32,
+        _z: f32,
+        _w: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform4f")?;
+        Ok(())
+    }
+
+    /// `undefined uniform1i(WebGLUniformLocation? location, GLint x)`: not done.
+    fn uniform1i(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform1i")?;
+        Ok(())
+    }
+
+    /// `undefined uniform2i(WebGLUniformLocation? location, GLint x, GLint y)`: not done.
+    fn uniform2i(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: i32,
+        _y: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform2i")?;
+        Ok(())
+    }
+
+    /// `undefined uniform3i(WebGLUniformLocation? location, GLint x, GLint y, GLint z)`: not done.
+    fn uniform3i(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform3i")?;
+        Ok(())
+    }
+
+    /// `undefined uniform4i(WebGLUniformLocation? location, GLint x, GLint y, GLint z, GLint w)`: not done.
+    fn uniform4i(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+        _w: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform4i")?;
+        Ok(())
+    }
+
+    /// `undefined useProgram(WebGLProgram? program)`: not done.
+    fn use_program(cx: &mut Cx<'_>, this: Platform, _program: Option<Platform>) -> b::Result<()> {
+        not_done(cx, this, "useProgram")?;
+        Ok(())
+    }
+
+    /// `undefined validateProgram(WebGLProgram program)`: not done.
+    fn validate_program(cx: &mut Cx<'_>, this: Platform, _program: Platform) -> b::Result<()> {
+        not_done(cx, this, "validateProgram")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib1f(GLuint index, GLfloat x)`: not done.
+    fn vertex_attrib1f(cx: &mut Cx<'_>, this: Platform, _index: u32, _x: f32) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib1f")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib2f(GLuint index, GLfloat x, GLfloat y)`: not done.
+    fn vertex_attrib2f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _x: f32,
+        _y: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib2f")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfloat z)`: not done.
+    fn vertex_attrib3f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _x: f32,
+        _y: f32,
+        _z: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib3f")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w)`: not done.
+    fn vertex_attrib4f(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _x: f32,
+        _y: f32,
+        _z: f32,
+        _w: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib4f")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib1fv(GLuint index, Float32List values)`: not done.
+    fn vertex_attrib1fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _values: t::ObjectOrUnrestrictedFloatSequence,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib1fv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib2fv(GLuint index, Float32List values)`: not done.
+    fn vertex_attrib2fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _values: t::ObjectOrUnrestrictedFloatSequence,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib2fv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib3fv(GLuint index, Float32List values)`: not done.
+    fn vertex_attrib3fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _values: t::ObjectOrUnrestrictedFloatSequence,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib3fv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttrib4fv(GLuint index, Float32List values)`: not done.
+    fn vertex_attrib4fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _values: t::ObjectOrUnrestrictedFloatSequence,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttrib4fv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, GLintptr offset)`.
+    fn vertex_attrib_pointer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        index: u32,
+        size: i32,
+        type_: u32,
+        normalized: bool,
+        stride: i32,
+        offset: i64,
+    ) -> b::Result<()> {
+        w::vertex_attrib_pointer(cx, this, index, size, type_, normalized, stride, offset)
+    }
+
+    /// `undefined viewport(GLint x, GLint y, GLsizei width, GLsizei height)`.
+    fn viewport(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    ) -> b::Result<()> {
+        w::viewport(cx, this, x, y, width, height)
+    }
+
+    /// `Promise<undefined> makeXRCompatible()`.
+    fn make_xr_compatible(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        w::make_xr_compatible(cx, this)
+    }
+
+    /// `undefined copyBufferSubData(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)`: not done.
+    fn copy_buffer_sub_data(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _read_target: u32,
+        _write_target: u32,
+        _read_offset: i64,
+        _write_offset: i64,
+        _size: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "copyBufferSubData")?;
+        Ok(())
+    }
+
+    /// `undefined getBufferSubData(GLenum target, GLintptr srcByteOffset, object dstBuffer, optional unsigned long long dstOffset, optional GLuint length)`: not done.
+    fn get_buffer_sub_data(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _src_byte_offset: i64,
+        _dst_buffer: Gc<Object>,
+        _dst_offset: u64,
+        _length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "getBufferSubData")?;
+        Ok(())
+    }
+
+    /// `undefined blitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)`: not done.
+    fn blit_framebuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _src_x0: i32,
+        _src_y0: i32,
+        _src_x1: i32,
+        _src_y1: i32,
+        _dst_x0: i32,
+        _dst_y0: i32,
+        _dst_x1: i32,
+        _dst_y1: i32,
+        _mask: u32,
+        _filter: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "blitFramebuffer")?;
+        Ok(())
+    }
+
+    /// `undefined framebufferTextureLayer(GLenum target, GLenum attachment, WebGLTexture? texture, GLint level, GLint layer)`: not done.
+    fn framebuffer_texture_layer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _attachment: u32,
+        _texture: Option<Platform>,
+        _level: i32,
+        _layer: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "framebufferTextureLayer")?;
+        Ok(())
+    }
+
+    /// `undefined invalidateFramebuffer(GLenum target, sequence<GLenum> attachments)`: not done.
+    fn invalidate_framebuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _attachments: Vec<u32>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "invalidateFramebuffer")?;
+        Ok(())
+    }
+
+    /// `undefined invalidateSubFramebuffer(GLenum target, sequence<GLenum> attachments, GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    fn invalidate_sub_framebuffer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _attachments: Vec<u32>,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "invalidateSubFramebuffer")?;
+        Ok(())
+    }
+
+    /// `undefined readBuffer(GLenum src)`: not done.
+    fn read_buffer(cx: &mut Cx<'_>, this: Platform, _src: u32) -> b::Result<()> {
+        not_done(cx, this, "readBuffer")?;
+        Ok(())
+    }
+
+    /// `any getInternalformatParameter(GLenum target, GLenum internalformat, GLenum pname)`: not done.
+    fn get_internalformat_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _internalformat: u32,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getInternalformatParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `undefined renderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height)`: not done.
+    fn renderbuffer_storage_multisample(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _samples: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "renderbufferStorageMultisample")?;
+        Ok(())
+    }
+
+    /// `undefined texStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height)`: not done.
+    fn tex_storage2_d(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _levels: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texStorage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texStorage3D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth)`: not done.
+    fn tex_storage3_d(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _levels: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texStorage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
+    fn tex_image3_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _pbo_offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, TexImageSource source)`: not done.
+    fn tex_image3_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, object? srcData)`: not done.
+    fn tex_image3_d_3(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _src_data: Option<Gc<Object>>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`: not done.
+    fn tex_image3_d_4(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
+    fn tex_sub_image3_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _zoffset: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _format: u32,
+        _type_: u32,
+        _pbo_offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, TexImageSource source)`: not done.
+    fn tex_sub_image3_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _zoffset: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _format: u32,
+        _type_: u32,
+        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, object? srcData, optional unsigned long long srcOffset)`: not done.
+    fn tex_sub_image3_d_3(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _zoffset: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _format: u32,
+        _type_: u32,
+        _src_data: Option<Gc<Object>>,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined copyTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    fn copy_tex_sub_image3_d(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _zoffset: i32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "copyTexSubImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLsizei imageSize, GLintptr offset)`: not done.
+    fn compressed_tex_image3_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _border: i32,
+        _image_size: i32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    fn compressed_tex_image3_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _border: i32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+        _src_length_override: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei imageSize, GLintptr offset)`: not done.
+    fn compressed_tex_sub_image3_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _zoffset: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _format: u32,
+        _image_size: i32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexSubImage3D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    fn compressed_tex_sub_image3_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _zoffset: i32,
+        _width: i32,
+        _height: i32,
+        _depth: i32,
+        _format: u32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+        _src_length_override: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexSubImage3D")?;
+        Ok(())
+    }
+
+    /// `GLint getFragDataLocation(WebGLProgram program, DOMString name)`: not done.
+    fn get_frag_data_location(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _name: String,
+    ) -> b::Result<i32> {
+        not_done(cx, this, "getFragDataLocation")?;
+        Ok(-1)
+    }
+
+    /// `undefined uniform1ui(WebGLUniformLocation? location, GLuint v0)`: not done.
+    fn uniform1ui(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _v0: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform1ui")?;
+        Ok(())
+    }
+
+    /// `undefined uniform2ui(WebGLUniformLocation? location, GLuint v0, GLuint v1)`: not done.
+    fn uniform2ui(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _v0: u32,
+        _v1: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform2ui")?;
+        Ok(())
+    }
+
+    /// `undefined uniform3ui(WebGLUniformLocation? location, GLuint v0, GLuint v1, GLuint v2)`: not done.
+    fn uniform3ui(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _v0: u32,
+        _v1: u32,
+        _v2: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform3ui")?;
+        Ok(())
+    }
+
+    /// `undefined uniform4ui(WebGLUniformLocation? location, GLuint v0, GLuint v1, GLuint v2, GLuint v3)`: not done.
+    fn uniform4ui(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _v0: u32,
+        _v1: u32,
+        _v2: u32,
+        _v3: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform4ui")?;
+        Ok(())
+    }
+
+    /// `undefined uniform1uiv(WebGLUniformLocation? location, Uint32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform1uiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnsignedLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform1uiv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform2uiv(WebGLUniformLocation? location, Uint32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform2uiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnsignedLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform2uiv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform3uiv(WebGLUniformLocation? location, Uint32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform3uiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnsignedLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform3uiv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform4uiv(WebGLUniformLocation? location, Uint32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform4uiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnsignedLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform4uiv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix3x2fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix3x2fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix3x2fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix4x2fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix4x2fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix4x2fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix2x3fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix2x3fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix2x3fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix4x3fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix4x3fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix4x3fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix2x4fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix2x4fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix2x4fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix3x4fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix3x4fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix3x4fv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w)`: not done.
+    fn vertex_attrib_i4i(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+        _w: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttribI4i")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribI4iv(GLuint index, Int32List values)`: not done.
+    fn vertex_attrib_i4iv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _values: t::ObjectOrLongSequence,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttribI4iv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w)`: not done.
+    fn vertex_attrib_i4ui(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _x: u32,
+        _y: u32,
+        _z: u32,
+        _w: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttribI4ui")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribI4uiv(GLuint index, Uint32List values)`: not done.
+    fn vertex_attrib_i4uiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _values: t::ObjectOrUnsignedLongSequence,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttribI4uiv")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, GLintptr offset)`: not done.
+    fn vertex_attrib_i_pointer(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _size: i32,
+        _type_: u32,
+        _stride: i32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttribIPointer")?;
+        Ok(())
+    }
+
+    /// `undefined vertexAttribDivisor(GLuint index, GLuint divisor)`: not done.
+    fn vertex_attrib_divisor(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _index: u32,
+        _divisor: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "vertexAttribDivisor")?;
+        Ok(())
+    }
+
+    /// `undefined drawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instanceCount)`: not done.
+    fn draw_arrays_instanced(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _mode: u32,
+        _first: i32,
+        _count: i32,
+        _instance_count: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "drawArraysInstanced")?;
+        Ok(())
+    }
+
+    /// `undefined drawElementsInstanced(GLenum mode, GLsizei count, GLenum type, GLintptr offset, GLsizei instanceCount)`: not done.
+    fn draw_elements_instanced(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _mode: u32,
+        _count: i32,
+        _type_: u32,
+        _offset: i64,
+        _instance_count: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "drawElementsInstanced")?;
+        Ok(())
+    }
+
+    /// `undefined drawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, GLintptr offset)`: not done.
+    fn draw_range_elements(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _mode: u32,
+        _start: u32,
+        _end: u32,
+        _count: i32,
+        _type_: u32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "drawRangeElements")?;
+        Ok(())
+    }
+
+    /// `undefined drawBuffers(sequence<GLenum> buffers)`: not done.
+    fn draw_buffers(cx: &mut Cx<'_>, this: Platform, _buffers: Vec<u32>) -> b::Result<()> {
+        not_done(cx, this, "drawBuffers")?;
+        Ok(())
+    }
+
+    /// `undefined clearBufferfv(GLenum buffer, GLint drawbuffer, Float32List values, optional unsigned long long srcOffset)`: not done.
+    fn clear_bufferfv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _buffer: u32,
+        _drawbuffer: i32,
+        _values: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "clearBufferfv")?;
+        Ok(())
+    }
+
+    /// `undefined clearBufferiv(GLenum buffer, GLint drawbuffer, Int32List values, optional unsigned long long srcOffset)`: not done.
+    fn clear_bufferiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _buffer: u32,
+        _drawbuffer: i32,
+        _values: t::ObjectOrLongSequence,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "clearBufferiv")?;
+        Ok(())
+    }
+
+    /// `undefined clearBufferuiv(GLenum buffer, GLint drawbuffer, Uint32List values, optional unsigned long long srcOffset)`: not done.
+    fn clear_bufferuiv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _buffer: u32,
+        _drawbuffer: i32,
+        _values: t::ObjectOrUnsignedLongSequence,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "clearBufferuiv")?;
+        Ok(())
+    }
+
+    /// `undefined clearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)`: not done.
+    fn clear_bufferfi(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _buffer: u32,
+        _drawbuffer: i32,
+        _depth: f32,
+        _stencil: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "clearBufferfi")?;
+        Ok(())
+    }
+
+    /// `WebGLQuery createQuery()`: not done.
+    fn create_query(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createQuery")?;
+        w::invalidated(cx, g::WEB_GL_QUERY)
+    }
+
+    /// `undefined deleteQuery(WebGLQuery? query)`: not done.
+    fn delete_query(cx: &mut Cx<'_>, this: Platform, _query: Option<Platform>) -> b::Result<()> {
+        not_done(cx, this, "deleteQuery")?;
+        Ok(())
+    }
+
+    /// `GLboolean isQuery(WebGLQuery? query)`: not done.
+    fn is_query(cx: &mut Cx<'_>, this: Platform, _query: Option<Platform>) -> b::Result<bool> {
+        not_done(cx, this, "isQuery")?;
+        Ok(false)
+    }
+
+    /// `undefined beginQuery(GLenum target, WebGLQuery query)`: not done.
+    fn begin_query(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _query: Platform,
+    ) -> b::Result<()> {
+        not_done(cx, this, "beginQuery")?;
+        Ok(())
+    }
+
+    /// `undefined endQuery(GLenum target)`: not done.
+    fn end_query(cx: &mut Cx<'_>, this: Platform, _target: u32) -> b::Result<()> {
+        not_done(cx, this, "endQuery")?;
+        Ok(())
+    }
+
+    /// `WebGLQuery? getQuery(GLenum target, GLenum pname)`: not done.
+    fn get_query(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _pname: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "getQuery")?;
+        Ok(None)
+    }
+
+    /// `any getQueryParameter(WebGLQuery query, GLenum pname)`: not done.
+    fn get_query_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _query: Platform,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getQueryParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `WebGLSampler createSampler()`: not done.
+    fn create_sampler(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createSampler")?;
+        w::invalidated(cx, g::WEB_GL_SAMPLER)
+    }
+
+    /// `undefined deleteSampler(WebGLSampler? sampler)`: not done.
+    fn delete_sampler(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sampler: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteSampler")?;
+        Ok(())
+    }
+
+    /// `GLboolean isSampler(WebGLSampler? sampler)`: not done.
+    fn is_sampler(cx: &mut Cx<'_>, this: Platform, _sampler: Option<Platform>) -> b::Result<bool> {
+        not_done(cx, this, "isSampler")?;
+        Ok(false)
+    }
+
+    /// `undefined bindSampler(GLuint unit, WebGLSampler? sampler)`: not done.
+    fn bind_sampler(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _unit: u32,
+        _sampler: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindSampler")?;
+        Ok(())
+    }
+
+    /// `undefined samplerParameteri(WebGLSampler sampler, GLenum pname, GLint param)`: not done.
+    fn sampler_parameteri(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sampler: Platform,
+        _pname: u32,
+        _param: i32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "samplerParameteri")?;
+        Ok(())
+    }
+
+    /// `undefined samplerParameterf(WebGLSampler sampler, GLenum pname, GLfloat param)`: not done.
+    fn sampler_parameterf(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sampler: Platform,
+        _pname: u32,
+        _param: f32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "samplerParameterf")?;
+        Ok(())
+    }
+
+    /// `any getSamplerParameter(WebGLSampler sampler, GLenum pname)`: not done.
+    fn get_sampler_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sampler: Platform,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getSamplerParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `WebGLSync? fenceSync(GLenum condition, GLbitfield flags)`: not done.
+    fn fence_sync(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _condition: u32,
+        _flags: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "fenceSync")?;
+        Ok(None)
+    }
+
+    /// `GLboolean isSync(WebGLSync? sync)`: not done.
+    fn is_sync(cx: &mut Cx<'_>, this: Platform, _sync: Option<Platform>) -> b::Result<bool> {
+        not_done(cx, this, "isSync")?;
+        Ok(false)
+    }
+
+    /// `undefined deleteSync(WebGLSync? sync)`: not done.
+    fn delete_sync(cx: &mut Cx<'_>, this: Platform, _sync: Option<Platform>) -> b::Result<()> {
+        not_done(cx, this, "deleteSync")?;
+        Ok(())
+    }
+
+    /// `GLenum clientWaitSync(WebGLSync sync, GLbitfield flags, GLuint64 timeout)`: not done.
+    fn client_wait_sync(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sync: Platform,
+        _flags: u32,
+        _timeout: u64,
+    ) -> b::Result<u32> {
+        not_done(cx, this, "clientWaitSync")?;
+        Ok(0x911D)
+    }
+
+    /// `undefined waitSync(WebGLSync sync, GLbitfield flags, GLint64 timeout)`: not done.
+    fn wait_sync(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sync: Platform,
+        _flags: u32,
+        _timeout: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "waitSync")?;
+        Ok(())
+    }
+
+    /// `any getSyncParameter(WebGLSync sync, GLenum pname)`: not done.
+    fn get_sync_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _sync: Platform,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getSyncParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `WebGLTransformFeedback createTransformFeedback()`: not done.
+    fn create_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createTransformFeedback")?;
+        w::invalidated(cx, g::WEB_GL_TRANSFORM_FEEDBACK)
+    }
+
+    /// `undefined deleteTransformFeedback(WebGLTransformFeedback? tf)`: not done.
+    fn delete_transform_feedback(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _tf: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteTransformFeedback")?;
+        Ok(())
+    }
+
+    /// `GLboolean isTransformFeedback(WebGLTransformFeedback? tf)`: not done.
+    fn is_transform_feedback(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _tf: Option<Platform>,
+    ) -> b::Result<bool> {
+        not_done(cx, this, "isTransformFeedback")?;
+        Ok(false)
+    }
+
+    /// `undefined bindTransformFeedback(GLenum target, WebGLTransformFeedback? tf)`: not done.
+    fn bind_transform_feedback(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _tf: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindTransformFeedback")?;
+        Ok(())
+    }
+
+    /// `undefined beginTransformFeedback(GLenum primitiveMode)`: not done.
+    fn begin_transform_feedback(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _primitive_mode: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "beginTransformFeedback")?;
+        Ok(())
+    }
+
+    /// `undefined endTransformFeedback()`: not done.
+    fn end_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        not_done(cx, this, "endTransformFeedback")?;
+        Ok(())
+    }
+
+    /// `undefined transformFeedbackVaryings(WebGLProgram program, sequence<DOMString> varyings, GLenum bufferMode)`: not done.
+    fn transform_feedback_varyings(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _varyings: Vec<String>,
+        _buffer_mode: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "transformFeedbackVaryings")?;
+        Ok(())
+    }
+
+    /// `WebGLActiveInfo? getTransformFeedbackVarying(WebGLProgram program, GLuint index)`: not done.
+    fn get_transform_feedback_varying(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _index: u32,
+    ) -> b::Result<Option<Gc<Object>>> {
+        not_done(cx, this, "getTransformFeedbackVarying")?;
+        Ok(None)
+    }
+
+    /// `undefined pauseTransformFeedback()`: not done.
+    fn pause_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        not_done(cx, this, "pauseTransformFeedback")?;
+        Ok(())
+    }
+
+    /// `undefined resumeTransformFeedback()`: not done.
+    fn resume_transform_feedback(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        not_done(cx, this, "resumeTransformFeedback")?;
+        Ok(())
+    }
+
+    /// `undefined bindBufferBase(GLenum target, GLuint index, WebGLBuffer? buffer)`: not done.
+    fn bind_buffer_base(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _index: u32,
+        _buffer: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindBufferBase")?;
+        Ok(())
+    }
+
+    /// `undefined bindBufferRange(GLenum target, GLuint index, WebGLBuffer? buffer, GLintptr offset, GLsizeiptr size)`: not done.
+    fn bind_buffer_range(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _index: u32,
+        _buffer: Option<Platform>,
+        _offset: i64,
+        _size: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindBufferRange")?;
+        Ok(())
+    }
+
+    /// `any getIndexedParameter(GLenum target, GLuint index)`: not done.
+    fn get_indexed_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _index: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getIndexedParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `sequence<GLuint>? getUniformIndices(WebGLProgram program, sequence<DOMString> uniformNames)`: not done.
+    fn get_uniform_indices(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _uniform_names: Vec<String>,
+    ) -> b::Result<Option<Vec<u32>>> {
+        not_done(cx, this, "getUniformIndices")?;
+        Ok(None)
+    }
+
+    /// `any getActiveUniforms(WebGLProgram program, sequence<GLuint> uniformIndices, GLenum pname)`: not done.
+    fn get_active_uniforms(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _uniform_indices: Vec<u32>,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getActiveUniforms")?;
+        Ok(Value::Null)
+    }
+
+    /// `GLuint getUniformBlockIndex(WebGLProgram program, DOMString uniformBlockName)`: not done.
+    fn get_uniform_block_index(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _uniform_block_name: String,
+    ) -> b::Result<u32> {
+        not_done(cx, this, "getUniformBlockIndex")?;
+        Ok(u32::MAX)
+    }
+
+    /// `any getActiveUniformBlockParameter(WebGLProgram program, GLuint uniformBlockIndex, GLenum pname)`: not done.
+    fn get_active_uniform_block_parameter(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _uniform_block_index: u32,
+        _pname: u32,
+    ) -> b::Result<Value> {
+        not_done(cx, this, "getActiveUniformBlockParameter")?;
+        Ok(Value::Null)
+    }
+
+    /// `DOMString? getActiveUniformBlockName(WebGLProgram program, GLuint uniformBlockIndex)`: not done.
+    fn get_active_uniform_block_name(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _uniform_block_index: u32,
+    ) -> b::Result<Option<String>> {
+        not_done(cx, this, "getActiveUniformBlockName")?;
+        Ok(None)
+    }
+
+    /// `undefined uniformBlockBinding(WebGLProgram program, GLuint uniformBlockIndex, GLuint uniformBlockBinding)`: not done.
+    fn uniform_block_binding(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _program: Platform,
+        _uniform_block_index: u32,
+        _uniform_block_binding: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformBlockBinding")?;
+        Ok(())
+    }
+
+    /// `WebGLVertexArrayObject createVertexArray()`: not done.
+    fn create_vertex_array(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        not_done(cx, this, "createVertexArray")?;
+        w::invalidated(cx, g::WEB_GL_VERTEX_ARRAY_OBJECT)
+    }
+
+    /// `undefined deleteVertexArray(WebGLVertexArrayObject? vertexArray)`: not done.
+    fn delete_vertex_array(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _vertex_array: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "deleteVertexArray")?;
+        Ok(())
+    }
+
+    /// `GLboolean isVertexArray(WebGLVertexArrayObject? vertexArray)`: not done.
+    fn is_vertex_array(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _vertex_array: Option<Platform>,
+    ) -> b::Result<bool> {
+        not_done(cx, this, "isVertexArray")?;
+        Ok(false)
+    }
+
+    /// `undefined bindVertexArray(WebGLVertexArrayObject? array)`: not done.
+    fn bind_vertex_array(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _array: Option<Platform>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bindVertexArray")?;
+        Ok(())
+    }
+
+    /// `undefined bufferData(GLenum target, GLsizeiptr size, GLenum usage)`.
+    fn buffer_data_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        target: u32,
+        size: i64,
+        usage: u32,
+    ) -> b::Result<()> {
+        w::buffer_data_1(cx, this, target, size, usage)
+    }
+
+    /// `undefined bufferData(GLenum target, object? srcData, GLenum usage)`.
+    fn buffer_data_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        target: u32,
+        src_data: Option<Gc<Object>>,
+        usage: u32,
+    ) -> b::Result<()> {
+        w::buffer_data_2(cx, this, target, src_data, usage)
+    }
+
+    /// `undefined bufferData(GLenum target, object srcData, GLenum usage, unsigned long long srcOffset, optional GLuint length)`.
+    fn buffer_data_3(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        target: u32,
+        src_data: Gc<Object>,
+        usage: u32,
+        src_offset: u64,
+        length: u32,
+    ) -> b::Result<()> {
+        w::buffer_data_3(cx, this, target, src_data, usage, src_offset, length)
+    }
+
+    /// `undefined bufferSubData(GLenum target, GLintptr dstByteOffset, object srcData)`: not done.
+    fn buffer_sub_data_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _dst_byte_offset: i64,
+        _src_data: Gc<Object>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bufferSubData")?;
+        Ok(())
+    }
+
+    /// `undefined bufferSubData(GLenum target, GLintptr dstByteOffset, object srcData, unsigned long long srcOffset, optional GLuint length)`: not done.
+    fn buffer_sub_data_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _dst_byte_offset: i64,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+        _length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "bufferSubData")?;
+        Ok(())
+    }
+
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object? pixels)`: not done.
+    fn tex_image2_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _pixels: Option<Gc<Object>>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLenum format, GLenum type, TexImageSource source)`: not done.
+    fn tex_image2_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _format: u32,
+        _type_: u32,
+        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
+    fn tex_image2_d_3(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _pbo_offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, TexImageSource source)`: not done.
+    fn tex_image2_d_4(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`: not done.
+    fn tex_image2_d_5(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: i32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+        _format: u32,
+        _type_: u32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, object? pixels)`: not done.
+    fn tex_sub_image2_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _pixels: Option<Gc<Object>>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLenum format, GLenum type, TexImageSource source)`: not done.
+    fn tex_sub_image2_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _format: u32,
+        _type_: u32,
+        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
+    fn tex_sub_image2_d_3(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _pbo_offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, TexImageSource source)`: not done.
+    fn tex_sub_image2_d_4(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`: not done.
+    fn tex_sub_image2_d_5(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "texSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, GLintptr offset)`: not done.
+    fn compressed_tex_image2_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+        _image_size: i32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    fn compressed_tex_image2_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _internalformat: u32,
+        _width: i32,
+        _height: i32,
+        _border: i32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+        _src_length_override: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, GLintptr offset)`: not done.
+    fn compressed_tex_sub_image2_d_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _image_size: i32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    fn compressed_tex_sub_image2_d_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _target: u32,
+        _level: i32,
+        _xoffset: i32,
+        _yoffset: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _src_data: Gc<Object>,
+        _src_offset: u64,
+        _src_length_override: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "compressedTexSubImage2D")?;
+        Ok(())
+    }
+
+    /// `undefined uniform1fv(WebGLUniformLocation? location, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform1fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform1fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform2fv(WebGLUniformLocation? location, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform2fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform2fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform3fv(WebGLUniformLocation? location, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform3fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform3fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform4fv(WebGLUniformLocation? location, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform4fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform4fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform1iv(WebGLUniformLocation? location, Int32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform1iv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform1iv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform2iv(WebGLUniformLocation? location, Int32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform2iv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform2iv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform3iv(WebGLUniformLocation? location, Int32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform3iv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform3iv")?;
+        Ok(())
+    }
+
+    /// `undefined uniform4iv(WebGLUniformLocation? location, Int32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform4iv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _data: t::ObjectOrLongSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniform4iv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix2fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix2fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix3fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix3fv")?;
+        Ok(())
+    }
+
+    /// `undefined uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose, Float32List data, optional unsigned long long srcOffset, optional GLuint srcLength)`: not done.
+    fn uniform_matrix4fv(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _location: Option<Platform>,
+        _transpose: bool,
+        _data: t::ObjectOrUnrestrictedFloatSequence,
+        _src_offset: u64,
+        _src_length: u32,
+    ) -> b::Result<()> {
+        not_done(cx, this, "uniformMatrix4fv")?;
+        Ok(())
+    }
+
+    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, object? dstData)`: not done.
+    fn read_pixels_1(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _dst_data: Option<Gc<Object>>,
+    ) -> b::Result<()> {
+        not_done(cx, this, "readPixels")?;
+        Ok(())
+    }
+
+    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLintptr offset)`: not done.
+    fn read_pixels_2(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _offset: i64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "readPixels")?;
+        Ok(())
+    }
+
+    /// `undefined readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, object dstData, unsigned long long dstOffset)`: not done.
+    fn read_pixels_3(
+        cx: &mut Cx<'_>,
+        this: Platform,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+        _format: u32,
+        _type_: u32,
+        _dst_data: Gc<Object>,
+        _dst_offset: u64,
+    ) -> b::Result<()> {
+        not_done(cx, this, "readPixels")?;
+        Ok(())
+    }
+}

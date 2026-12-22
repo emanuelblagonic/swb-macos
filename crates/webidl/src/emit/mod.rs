@@ -32,7 +32,7 @@ use std::fmt::Write as _;
 use crate::Error;
 use crate::ast::Type;
 use crate::exposure::GlobalKind;
-use crate::model::{Iface, Model};
+use crate::model::{Iface, Model, cfg_line};
 
 use names::{constant, literal, snake};
 
@@ -98,11 +98,24 @@ impl Gen<'_> {
             self.sources.join(", ")
         );
         for iface in &self.model.interfaces {
-            let _ = writeln!(out, "pub mod {};", snake(&iface.name));
+            let _ = writeln!(
+                out,
+                "{}pub mod {};",
+                cfg_line(iface.feature(), ""),
+                snake(&iface.name)
+            );
         }
         out.push_str("pub mod types;\n\n");
         let _ = writeln!(out, "use {} as b;\n", self.support);
-        for (i, iface) in self.model.interfaces.iter().enumerate() {
+        // The classes of the interfaces with `[SwbFeature]` come last, after
+        // the iterator classes: a build without the feature registers the
+        // same numbers for all other classes.
+        let (plain, gated): (Vec<&Iface>, Vec<&Iface>) = self
+            .model
+            .interfaces
+            .iter()
+            .partition(|i| i.feature().is_none());
+        for (i, iface) in plain.iter().enumerate() {
             let _ = writeln!(
                 out,
                 "/// The class of `{}`.\npub const {}: swb_js::ClassId = swb_js::ClassId::from_index({i});",
@@ -117,7 +130,7 @@ impl Gen<'_> {
                 "/// The class of the default iterator objects of `{}` (Web IDL §3.7.9.1).\npub const {}: swb_js::ClassId = swb_js::ClassId::from_index({});",
                 iface.name,
                 legacy::iterator_constant(&iface.name),
-                self.model.interfaces.len() + i
+                plain.len() + i
             );
         }
         let async_iterators = self.async_iterables();
@@ -127,52 +140,24 @@ impl Gen<'_> {
                 "/// The class of the default asynchronous iterator objects of `{}` (Web IDL §3.7.10.1).\npub const {}: swb_js::ClassId = swb_js::ClassId::from_index({});",
                 iface.name,
                 async_iter::async_iterator_constant(&iface.name),
-                self.model.interfaces.len() + iterators.len() + i
+                plain.len() + iterators.len() + i
             );
         }
-        let traits: Vec<String> = self
-            .model
-            .interfaces
-            .iter()
-            .map(|i| format!("{}::{}Impl", snake(&i.name), i.name))
-            .collect();
-        let _ = writeln!(
-            out,
-            "\n/// The hand-written behaviour of all interfaces of the set.\npub trait Bindings: b::Host + {} {{}}\n\nimpl<T: b::Host + {}> Bindings for T {{}}\n",
-            traits.join(" + "),
-            traits.join(" + ")
-        );
-        out.push_str("/// Registers the classes of the set in a new runtime, before any other\n/// class (the glue names them by number).\n#[allow(clippy::too_many_lines)]\npub fn define_classes<H: Bindings>(rt: &mut swb_js::Runtime) -> swb_js::VmResult<()> {\n");
-        for iface in &self.model.interfaces {
-            let mut spec = format!("swb_js::ClassSpec::new({})", literal(&iface.name));
-            if let Some(parent) = &iface.parent {
-                let _ = write!(spec, ".parent({})", constant(parent));
-            }
-            if let Some(length) = constructor_length(iface) {
-                let _ = write!(
-                    spec,
-                    ".constructor({}::construct::<H>, {length})",
-                    snake(&iface.name)
-                );
-            }
-            if iface.callback {
-                spec.push_str(".callback_interface()");
-            }
-            if self.model.legacy(iface).is_legacy() {
-                let _ = write!(spec, ".hooks({}::hooks::<H>())", snake(&iface.name));
-            }
-            if iface.ext_attrs.has("SwbHtmlDda") {
-                let _ = write!(
-                    spec,
-                    ".html_dda({}::html_dda_call::<H>)",
-                    snake(&iface.name)
-                );
-            }
+        let first_gated = plain.len() + iterators.len() + async_iterators.len();
+        for (i, iface) in gated.iter().enumerate() {
             let _ = writeln!(
                 out,
-                "    b::glue::define_class(rt, {spec}, {})?;",
-                constant(&iface.name)
+                "/// The class of `{}` (only in a build with the feature `{}`).\npub const {}: swb_js::ClassId = swb_js::ClassId::from_index({});",
+                iface.name,
+                iface.feature().unwrap_or_default(),
+                constant(&iface.name),
+                first_gated + i
             );
+        }
+        self.bindings_trait(&mut out);
+        out.push_str("/// Registers the classes of the set in a new runtime, before any other\n/// class (the glue names them by number).\n#[allow(clippy::too_many_lines)]\npub fn define_classes<H: Bindings>(rt: &mut swb_js::Runtime) -> swb_js::VmResult<()> {\n");
+        for iface in &plain {
+            self.define_class_line(iface, &mut out);
         }
         for iface in &iterators {
             let _ = writeln!(
@@ -190,11 +175,79 @@ impl Gen<'_> {
                 async_iter::async_iterator_constant(&iface.name)
             );
         }
+        for iface in &gated {
+            self.define_class_line(iface, &mut out);
+        }
         out.push_str("    Ok(())\n}\n\n");
         self.globals_table(&mut out);
         self.creation(&mut out);
         self.lazy_hooks(&mut out);
         out
+    }
+
+    /// The trait `Bindings` with the traits of all interfaces. The traits of
+    /// the interfaces of a feature are bundled in a trait of the feature
+    /// (`FeatureWebgl`), which is empty in a build without the feature.
+    fn bindings_trait(&self, out: &mut String) {
+        let mut features: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut traits: Vec<String> = Vec::new();
+        for iface in &self.model.interfaces {
+            let name = format!("{}::{}Impl", snake(&iface.name), iface.name);
+            match iface.feature() {
+                Some(feature) => features.entry(feature).or_default().push(name),
+                None => traits.push(name),
+            }
+        }
+        for (feature, members) in &features {
+            let name = feature_trait(feature);
+            let _ = writeln!(
+                out,
+                "\n/// The hand-written behaviour of the interfaces of the feature `{feature}`.\n#[cfg(feature = \"{feature}\")]\npub trait {name}: {} {{}}\n\n#[cfg(feature = \"{feature}\")]\nimpl<T: {}> {name} for T {{}}\n\n/// Empty: the build has no feature `{feature}`.\n#[cfg(not(feature = \"{feature}\"))]\npub trait {name} {{}}\n\n#[cfg(not(feature = \"{feature}\"))]\nimpl<T> {name} for T {{}}",
+                members.join(" + "),
+                members.join(" + ")
+            );
+            traits.push(name);
+        }
+        let _ = writeln!(
+            out,
+            "\n/// The hand-written behaviour of all interfaces of the set.\npub trait Bindings: b::Host + {} {{}}\n\nimpl<T: b::Host + {}> Bindings for T {{}}\n",
+            traits.join(" + "),
+            traits.join(" + ")
+        );
+    }
+
+    /// The line of `define_classes` that registers the class of `iface`.
+    fn define_class_line(&self, iface: &Iface, out: &mut String) {
+        let mut spec = format!("swb_js::ClassSpec::new({})", literal(&iface.name));
+        if let Some(parent) = &iface.parent {
+            let _ = write!(spec, ".parent({})", constant(parent));
+        }
+        if let Some(length) = constructor_length(iface) {
+            let _ = write!(
+                spec,
+                ".constructor({}::construct::<H>, {length})",
+                snake(&iface.name)
+            );
+        }
+        if iface.callback {
+            spec.push_str(".callback_interface()");
+        }
+        if self.model.legacy(iface).is_legacy() {
+            let _ = write!(spec, ".hooks({}::hooks::<H>())", snake(&iface.name));
+        }
+        if iface.ext_attrs.has("SwbHtmlDda") {
+            let _ = write!(
+                spec,
+                ".html_dda({}::html_dda_call::<H>)",
+                snake(&iface.name)
+            );
+        }
+        let _ = writeln!(
+            out,
+            "{}    b::glue::define_class(rt, {spec}, {})?;",
+            cfg_line(iface.feature(), "    "),
+            constant(&iface.name)
+        );
     }
 
     /// `create_interfaces`, and for each `[Global]` interface the function
@@ -243,23 +296,24 @@ impl Gen<'_> {
             }
             let class = constant(&iface.name);
             let exposure = iface.exposure.rust();
+            let cfg = cfg_line(iface.feature(), "    ");
             for (name, _) in iface::factory_operations(iface) {
                 let _ = writeln!(
                     out,
-                    "    b::glue::GlobalName {{ name: {}, class: {class}, factory: true, exposure: {exposure} }},",
+                    "{cfg}    b::glue::GlobalName {{ name: {}, class: {class}, factory: true, exposure: {exposure} }},",
                     literal(&name)
                 );
             }
             let _ = writeln!(
                 out,
-                "    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
+                "{cfg}    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
                 literal(&iface.name)
             );
             let exposure = iface.exposure.window_only().rust();
             for alias in iface::window_aliases(iface) {
                 let _ = writeln!(
                     out,
-                    "    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
+                    "{cfg}    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
                     literal(&alias)
                 );
             }
@@ -275,7 +329,8 @@ impl Gen<'_> {
         for iface in &self.model.interfaces {
             let _ = writeln!(
                 out,
-                "        {} => {}::define::<H>(rt, realm)?,",
+                "{}        {} => {}::define::<H>(rt, realm)?,",
+                cfg_line(iface.feature(), "        "),
                 constant(&iface.name),
                 snake(&iface.name)
             );
@@ -302,6 +357,20 @@ impl Gen<'_> {
             .filter(|i| crate::legacy::iterable(i).is_some_and(|it| it.key.is_some()))
             .collect()
     }
+}
+
+/// The name of the trait that bundles the traits of the interfaces of a
+/// feature: `FeatureWebgl` for `webgl`.
+fn feature_trait(feature: &str) -> String {
+    let mut name = String::from("Feature");
+    for part in feature.split('-') {
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            name.push(first.to_ascii_uppercase());
+            name.extend(chars);
+        }
+    }
+    name
 }
 
 /// The `length` of the interface object: the shortest required argument

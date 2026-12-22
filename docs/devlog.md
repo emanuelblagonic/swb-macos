@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5a3a, the WebGL 2 context in the browser
+
+- `WebGL2RenderingContext` exists behind the Cargo feature `webgl`: the
+  Khronos IDL with a new `[SwbFeature]` attribute of the bindings
+  generator, ids, the shadow state, the error flags, the memory and
+  context limits, the sink to the GPU process. The voxel page's state
+  calls and buffers work; the other members set `INVALID_OPERATION` with a
+  warning. Results: roadmap, "M23 step 5a3a: results".
+- Step 5a3a ran while 5a2 was in review (separate crates); its patch
+  then had two small conflicts in `justfile` and `docs/testing.md` with
+  the 5a2 fixes, resolved by hand.
+- The WebGL overloads needed buffer types in the Web IDL overload and union
+  rules. That changes every API: the review checked the other generated
+  code and found only `ImageData` and one union affected, both now closer
+  to Chromium.
+- The review found no panic with hostile scripts. It found that a lost
+  context kept its copies of index buffers: a page that makes and drops
+  contexts could hold gigabytes while its budget read 0. Fixed.
+- Next: step 5a3b, shaders, textures, framebuffers and draws.
+
 ## 2026-12-22: M23 step 5a2, the GPU process
 
 - The owner is away for the night and asked for no commits: each step is

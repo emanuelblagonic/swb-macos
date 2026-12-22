@@ -1054,6 +1054,36 @@ SwiftShader and llvmpipe for them.
   the GPU process for all. Both fixed with tests.
 - ADR 0060 amendment (section 13).
 
+### M23 step 5a3a: results (2026-12-22)
+
+- `crates/web/idl/webgl.idl` from the Khronos WebGL 1.0 and 2.0 IDL (MIT
+  license, notice kept), without WebGL 1 and workers. The new extended
+  attribute `[SwbFeature=webgl]` of `swb-webidl` puts `#[cfg]` on the
+  generated code: a default build has no WebGL names.
+- `WebGL2RenderingContext` in `swb-web` (`webgl/`, Cargo feature `webgl`
+  in `swb-web`, `swb-engine` and `swb`): ids, the shadow state, the error
+  flags, the sink (the page's `Channel`, or a recorder in tests), one flush
+  per task, memory limits (1 GiB per page, 2 GiB per host), 16 contexts per
+  page and 32 per host, `getContext('webgl2')` with its attributes and the
+  drawing buffer size, `getParameter` for the whole WebGL 2 table.
+- Done with the checks of WebGL 2 and OpenGL ES 3.0.6 in Chromium's
+  measured order: the voxel page's state calls (`enable`, `disable`,
+  `blendFunc`, `depthMask`, `viewport`, `clear`), its buffers and vertex
+  attributes. The other members (219) follow the not-done rule.
+- The prototype has Chromium's 227 functions with the same `length`s.
+  Five new probe cases; their answers in swb equal Chromium's except the
+  listed departures (ADR 0060 section 14).
+- Buffer types now take part in Web IDL overload resolution and union
+  conversion, for every API; `new ImageData` with a plain object or an
+  array now throws as in Chromium.
+- The review ran 10 hostile scripts (huge sizes, detached buffers,
+  re-entrant option getters and event handlers, 70,000 buffers): no
+  panic. It found that a lost context kept its copies of element array
+  buffers while the budget counted them as free; fixed.
+- In the browser `getContext('webgl2')` still returns `null`: step 5a4
+  gives each page its channel.
+- ADR 0060 amendment (section 14).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -4088,6 +4118,15 @@ findings to the area where they belong.
   reset is not tested (llvmpipe has no reset). (M23 step 5a2)
 - `clientWaitSync` has no record in step 5a: `MAX_CLIENT_WAIT_TIMEOUT_WEBGL`
   is 0. (M23 step 5a2)
+- `bufferData` with more than 64 MiB of data gives `OUT_OF_MEMORY` (no
+  sub-data record yet); Chromium accepts it. (M23 step 5a3a)
+- The memory rule of the drawing buffer makes a 5000 x 5000 canvas about
+  4940 x 4940; Chromium gives 5000 x 5000. (M23 step 5a3a)
+- `webglcontextlost` fires only at a canvas of the current document; a
+  context of another document is lost without an event. Not measured in
+  Chromium: the status message of `webglcontextcreationerror` for causes
+  other than the size, and the event of `getContext('webgl')` on a canvas
+  with a WebGL 2 context. (M23 step 5a3a)
 
 ### Media
 
@@ -5908,7 +5947,8 @@ findings to the area where they belong.
     and 7a, M22 steps 5.1 and 5.3, M23 step 4d; a test that waits for the
     abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
-    equal delay in the other order; M20 steps 3a and 8b).
+    equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
+    while an agent built in parallel, 3 of 3 alone).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
     `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other

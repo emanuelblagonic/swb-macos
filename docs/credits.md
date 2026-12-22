@@ -481,9 +481,15 @@ Format: source, license (for code), what it influenced.
   the drawing buffer and its present and clear (WebGL 1 §2.2), the context
   attributes, context loss and restore, the argument checks, the default
   values on a lost context, the shader restrictions that ADR 0061 records.
-  The WebGL IDL (the same documents, Khronos MIT-style license) comes with
-  step 5. The answers that Chromium gives are measured
-  (`tools/probes/webgl-design.json`), not taken from the documents.
+  The WebGL IDL (https://registry.khronos.org/webgl/specs/latest/1.0/webgl.idl
+  and https://registry.khronos.org/webgl/specs/latest/2.0/webgl2.idl, Khronos
+  MIT-style license, copied on 2026-12-22 in M23 step 5a3a) is
+  `crates/web/idl/webgl.idl` with swb's changes listed at its top
+  (`THIRD_PARTY_NOTICES.md`); the two lines of `xrCompatible` and
+  `makeXRCompatible` follow the WebXR Device API
+  (https://immersive-web.github.io/webxr/). The answers that Chromium gives
+  are measured (`tools/probes/webgl-design.json`), not taken from the
+  documents.
 - OpenGL ES 3.0.6 Specification
   (https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf), OpenGL
   ES Shading Language 3.00 revision 6

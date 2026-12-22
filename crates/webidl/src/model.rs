@@ -34,9 +34,10 @@ const INTERFACE_ATTRS: &[&str] = &[
     "SwbLateMembers",
     "SwbNotANode",
     "SwbHtmlDda",
+    "SwbFeature",
 ];
 /// The extended attributes of every kind of member.
-const MEMBER_ATTRS: &[&str] = &["Exposed", "SecureContext"];
+const MEMBER_ATTRS: &[&str] = &["Exposed", "SecureContext", "SwbFeature"];
 const ATTRIBUTE_ATTRS: &[&str] = &[
     "CEReactions",
     "SameObject",
@@ -60,6 +61,7 @@ const ATTRIBUTE_ATTRS: &[&str] = &[
     "SwbCrossOriginSetter",
     "Exposed",
     "SecureContext",
+    "SwbFeature",
 ];
 const OPERATION_ATTRS: &[&str] = &[
     "HTMLConstructor",
@@ -71,6 +73,7 @@ const OPERATION_ATTRS: &[&str] = &[
     "SwbRejectsOnError",
     "Exposed",
     "SecureContext",
+    "SwbFeature",
 ];
 /// `[SwbNullIsInvalid]`: `null` is no value of the dictionary (Chromium's
 /// `TypeError` for `attachShadow(null)`, measured; Web IDL converts it to an
@@ -116,6 +119,18 @@ pub(crate) struct Iface {
 }
 
 impl Iface {
+    /// The Cargo feature of `[SwbFeature=name]`: the interface exists only
+    /// in a build of `swb-web` with that feature.
+    pub(crate) fn feature(&self) -> Option<&str> {
+        feature_of(&self.ext_attrs)
+    }
+
+    /// The Cargo feature of a member that the interface itself does not
+    /// have: the member needs its own `#[cfg]`.
+    pub(crate) fn member_feature<'a>(&self, attrs: &'a ExtAttrs) -> Option<&'a str> {
+        feature_of(attrs).filter(|_| self.feature().is_none())
+    }
+
     /// When a member with the extended attributes `attrs` exists in a realm
     /// that has the interface.
     pub(crate) fn condition(&self, attrs: &ExtAttrs) -> Condition {
@@ -248,7 +263,7 @@ impl Model {
             target.members.extend(partial.members);
         }
         check_cycles(&dictionaries, &typedefs, &typedef_places)?;
-        let interfaces = class_order(interfaces)?;
+        let interfaces = features_last(class_order(interfaces)?);
         let model = Model {
             interfaces,
             callback_interfaces,
@@ -519,6 +534,123 @@ impl Model {
             self.check_type(&callback.ret, &callback.place)?;
             self.check_args(&callback.args, &callback.place)?;
         }
+        for iface in &self.interfaces {
+            self.check_features(iface)?;
+        }
+        for iface in &self.callback_interfaces {
+            if let Some(attr) = iface.ext_attrs.get("SwbFeature") {
+                return error(
+                    &attr.place,
+                    "[SwbFeature] is not generated for a callback interface",
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// The rules of `[SwbFeature]` (ADR 0060 section 9): the generated code
+    /// of a gated interface or member carries `#[cfg(feature = "name")]`, so
+    /// nothing else may depend on it. A gated interface is no global, has no
+    /// iterator classes (its class numbers come after all others) and no
+    /// interface without the feature inherits from it; a gated member is an
+    /// attribute, a constant or a regular operation, with the same feature on
+    /// all its overloads.
+    fn check_features(&self, iface: &Iface) -> Result<(), Error> {
+        check_feature(&iface.ext_attrs)?;
+        if let Some(feature) = iface.feature() {
+            if iface.global.is_some() {
+                return error(
+                    &iface.place,
+                    "[SwbFeature] is not generated for a [Global] interface",
+                );
+            }
+            if iface
+                .members
+                .iter()
+                .any(|m| matches!(m, Member::Iterable(_) | Member::AsyncIterable(_)))
+            {
+                return error(
+                    &iface.place,
+                    "[SwbFeature] is not generated for an interface with an iterable declaration",
+                );
+            }
+            let parent = iface.parent.as_deref().and_then(|p| self.iface(p));
+            if let Some(parent_feature) = parent.and_then(Iface::feature)
+                && parent_feature != feature
+            {
+                return error(
+                    &iface.place,
+                    "an interface and its parent have different [SwbFeature]s",
+                );
+            }
+        } else if let Some(parent) = iface.parent.as_deref().and_then(|p| self.iface(p))
+            && parent.feature().is_some()
+        {
+            return error(
+                &iface.place,
+                format!(
+                    "'{}' has no [SwbFeature] and inherits from an interface that has one",
+                    iface.name
+                ),
+            );
+        }
+        let mut operations: HashMap<(&str, bool), Option<&str>> = HashMap::new();
+        for member in &iface.members {
+            let (attrs, place, allowed) = match member {
+                Member::Const(c) => (&c.ext_attrs, &c.place, true),
+                Member::Attribute(a) => {
+                    (&a.ext_attrs, &a.place, !a.ext_attrs.has("SwbCrossOrigin"))
+                }
+                Member::Operation(op) => (
+                    &op.ext_attrs,
+                    &op.place,
+                    op.special.is_none()
+                        && op.name.is_some()
+                        && !op.ext_attrs.has("SwbCrossOrigin"),
+                ),
+                Member::Constructor(op) => (&op.ext_attrs, &op.place, false),
+                Member::Stringifier(attrs, place) => (attrs, place, false),
+                Member::Iterable(_) | Member::AsyncIterable(_) => continue,
+            };
+            check_feature(attrs)?;
+            let Some(feature) = feature_of(attrs) else {
+                if let Member::Operation(op) = member
+                    && let Some(name) = op.name.as_deref()
+                    && operations
+                        .insert((name, op.is_static), None)
+                        .is_some_and(|f| f.is_some())
+                {
+                    return error(
+                        place,
+                        "the overloads of an operation have different [SwbFeature]s",
+                    );
+                }
+                continue;
+            };
+            if iface.feature().is_some_and(|own| own != feature) {
+                return error(
+                    place,
+                    "a member and its interface have different [SwbFeature]s",
+                );
+            }
+            if !allowed {
+                return error(
+                    place,
+                    "[SwbFeature] on a member is generated only for attributes, constants and regular operations without [SwbCrossOrigin]",
+                );
+            }
+            if let Member::Operation(op) = member
+                && let Some(name) = op.name.as_deref()
+                && operations
+                    .insert((name, op.is_static), Some(feature))
+                    .is_some_and(|f| f != Some(feature))
+            {
+                return error(
+                    place,
+                    "the overloads of an operation have different [SwbFeature]s",
+                );
+            }
+        }
         Ok(())
     }
 
@@ -646,6 +778,38 @@ impl Model {
     }
 }
 
+/// The Cargo feature of `[SwbFeature=name]` in `attrs`.
+pub(crate) fn feature_of(attrs: &ExtAttrs) -> Option<&str> {
+    match &attrs.get("SwbFeature")?.value {
+        ExtValue::Ident(name) => Some(name),
+        _ => None,
+    }
+}
+
+/// The `#[cfg]` line of a feature, indented by `indent`, or nothing.
+pub(crate) fn cfg_line(feature: Option<&str>, indent: &str) -> String {
+    feature.map_or_else(String::new, |f| {
+        format!("{indent}#[cfg(feature = \"{f}\")]\n")
+    })
+}
+
+/// Fails for a `[SwbFeature]` that has no feature name.
+fn check_feature(attrs: &ExtAttrs) -> Result<(), Error> {
+    let Some(attr) = attrs.get("SwbFeature") else {
+        return Ok(());
+    };
+    let named = matches!(&attr.value, ExtValue::Ident(name)
+        if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+    if named {
+        Ok(())
+    } else {
+        error(
+            &attr.place,
+            "[SwbFeature] needs the name of a Cargo feature: [SwbFeature=name]",
+        )
+    }
+}
+
 /// Fails for an extended attribute that is not in `allowed`.
 fn check_attrs(attrs: &ExtAttrs, allowed: &[&str], place: &Place, what: &str) -> Result<(), Error> {
     for attr in &attrs.0 {
@@ -671,6 +835,15 @@ fn check_attrs(attrs: &ExtAttrs, allowed: &[&str], place: &Place, what: &str) ->
     }
     let _ = place;
     Ok(())
+}
+
+/// Moves the interfaces with `[SwbFeature]` after all others (in their
+/// order): their class numbers then follow every other class, so that a
+/// build without the feature registers the same numbers for the rest.
+fn features_last(interfaces: Vec<Iface>) -> Vec<Iface> {
+    let (plain, gated): (Vec<Iface>, Vec<Iface>) =
+        interfaces.into_iter().partition(|i| i.feature().is_none());
+    plain.into_iter().chain(gated).collect()
 }
 
 /// Orders the interfaces so that each parent comes before its children,

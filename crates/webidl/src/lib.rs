@@ -913,4 +913,127 @@ mod tests {
             "x.idl:1: a set of IDL files needs the interface DOMException (crates/web/idl/webidl.idl)"
         );
     }
+
+    /// `[SwbFeature=name]` (ADR 0060 section 9): the module of a gated
+    /// interface, its `mod` line, its class registration, its global name
+    /// and its dispatch carry `#[cfg]`; its class number follows every
+    /// other class, also the iterator classes, so that a build without
+    /// the feature numbers the others the same.
+    #[test]
+    fn a_gated_interface() {
+        let idl = "[Exposed=Window, SwbFeature=webgl] interface G { undefined f(); };\n[Exposed=Window] interface P { iterable<long, long>; };\n[Exposed=Window] interface Q {};";
+        let module = file(idl, "mod.rs");
+        assert!(module.contains("#[cfg(feature = \"webgl\")]\npub mod g;\n"));
+        assert!(module.contains("pub const P: swb_js::ClassId = swb_js::ClassId::from_index(1);"));
+        assert!(module.contains("pub const Q: swb_js::ClassId = swb_js::ClassId::from_index(2);"));
+        assert!(
+            module.contains(
+                "pub const P_ITERATOR: swb_js::ClassId = swb_js::ClassId::from_index(3);"
+            )
+        );
+        assert!(module.contains("pub const G: swb_js::ClassId = swb_js::ClassId::from_index(4);"));
+        assert!(module.contains("    #[cfg(feature = \"webgl\")]\n    b::glue::define_class(rt, swb_js::ClassSpec::new(\"G\"), G)?;\n    Ok(())"));
+        assert!(module.contains(
+            "    #[cfg(feature = \"webgl\")]\n    b::glue::GlobalName { name: \"G\", class: G,"
+        ));
+        assert!(module.contains(
+            "        #[cfg(feature = \"webgl\")]\n        G => g::define::<H>(rt, realm)?,"
+        ));
+        assert!(
+            module.contains("#[cfg(feature = \"webgl\")]\npub trait FeatureWebgl: g::GImpl {}")
+        );
+        assert!(module.contains("#[cfg(not(feature = \"webgl\"))]\npub trait FeatureWebgl {}"));
+        assert!(module.contains("pub trait Bindings: b::Host + dom_exception::DOMExceptionImpl + p::PImpl + q::QImpl + FeatureWebgl {}"));
+        // The module itself has no `#[cfg]`: its `mod` line has.
+        assert!(!file(idl, "g.rs").contains("#[cfg("));
+    }
+
+    /// `[SwbFeature]` on members, directly and through a partial
+    /// interface: the trait method, the native and the definition.
+    #[test]
+    fn gated_members() {
+        let idl = "[Exposed=Window] interface A { [SwbFeature=webgl] const long C = 1; [SwbFeature=webgl] attribute long x; undefined plain(); };\n[SwbFeature=webgl] partial interface A { undefined g(long a); };";
+        let a = file(idl, "a.rs");
+        assert!(a.contains("    #[cfg(feature = \"webgl\")]\n    fn x(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<i32>;"));
+        assert!(a.contains("    #[cfg(feature = \"webgl\")]\n    fn set_x(cx: &mut b::Cx<'_>, this: b::Platform, value: i32) -> b::Result<()>;"));
+        assert!(a.contains("    #[cfg(feature = \"webgl\")]\n    fn g(cx: &mut b::Cx<'_>, this: b::Platform, a: i32) -> b::Result<()>;"));
+        assert!(
+            a.contains("    fn plain(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;")
+        );
+        assert!(!a.contains("#[cfg(feature = \"webgl\")]\n    fn plain("));
+        assert!(a.contains("#[cfg(feature = \"webgl\")]\nfn op_g<H: AImpl>("));
+        assert!(a.contains("#[cfg(feature = \"webgl\")]\nfn get_x<H: AImpl>("));
+        assert!(a.contains("    #[cfg(feature = \"webgl\")]\n    rt.define_method(realm, target, \"g\", 1, op_g::<H>"));
+        assert!(a.contains(
+            "    #[cfg(feature = \"webgl\")]\n    rt.define_accessor(realm, target, \"x\""
+        ));
+        assert!(a.contains(
+            "    #[cfg(feature = \"webgl\")]\n    rt.define_value(interface.object, \"C\""
+        ));
+        assert!(a.contains(
+            "    #[cfg(feature = \"webgl\")]\n    rt.define_value(interface.prototype, \"C\""
+        ));
+        assert!(!file(idl, "mod.rs").contains("#[cfg("));
+    }
+
+    #[test]
+    fn errors_of_features() {
+        let cases = [
+            (
+                "[SwbFeature] interface A {};",
+                "t.idl:1: [SwbFeature] needs the name of a Cargo feature: [SwbFeature=name]",
+            ),
+            (
+                "[Global=Window, Exposed=Window, SwbFeature=x] interface W {};",
+                "t.idl:1: [SwbFeature] is not generated for a [Global] interface",
+            ),
+            (
+                "[SwbFeature=x] interface A { iterable<long, long>; };",
+                "t.idl:1: [SwbFeature] is not generated for an interface with an iterable declaration",
+            ),
+            (
+                "[SwbFeature=x] interface A {};\ninterface B : A {};",
+                "t.idl:2: 'B' has no [SwbFeature] and inherits from an interface that has one",
+            ),
+            (
+                "[SwbFeature=x] interface A { [SwbFeature=y] undefined f(); };",
+                "t.idl:1: a member and its interface have different [SwbFeature]s",
+            ),
+            (
+                "interface A { [SwbFeature=x] constructor(); };",
+                "t.idl:1: [SwbFeature] on a member is generated only for attributes, constants and regular operations without [SwbCrossOrigin]",
+            ),
+            (
+                "interface A { [SwbFeature=x] undefined f(); undefined f(long a); };",
+                "t.idl:1: the overloads of an operation have different [SwbFeature]s",
+            ),
+        ];
+        for (idl, expected) in cases {
+            assert_eq!(error(idl), expected, "{idl}");
+        }
+    }
+
+    /// Buffer source types in overloads and unions (Web IDL §3.6 step 12,
+    /// §3.2.25 steps 5 to 7): an `ArrayBuffer` or a view selects them
+    /// before the callable and iterable steps; another object does not.
+    #[test]
+    fn buffers_in_overloads_and_unions() {
+        let idl = "[Exposed=Window] interface T { undefined f(long long size); undefined f(AllowSharedBufferSource? data); undefined g(([AllowShared] Float32Array or sequence<float>) v); };";
+        let t = file(idl, "t.rs");
+        assert!(t.contains("b::overload::Candidate { numeric: true, ..b::overload::Candidate::default() }, b::overload::Candidate { nullable_or_dictionary: true, buffers: &[\"AllowSharedBufferSource\"], ..b::overload::Candidate::default() }"));
+        // Each typed array type selects only its own values.
+        let ty = file(
+            "[Exposed=Window] interface T { undefined f(long long size); undefined f(Uint8ClampedArray data); };",
+            "t.rs",
+        );
+        assert!(ty.contains("buffers: &[\"Uint8ClampedArray\"]"));
+        let types = file(idl, "types.rs");
+        let buffer = types
+            .find("if b::convert::is_buffer(rt, value, \"Float32Array\")? {")
+            .unwrap();
+        let sequence = types
+            .find("b::convert::iterator_method(rt, value)?")
+            .unwrap();
+        assert!(buffer < sequence);
+    }
 }

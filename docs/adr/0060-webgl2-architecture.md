@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 steps 5a1 and 5a2
-  (sections 12 and 13).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2 and 5a3a
+  (sections 12 to 14).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -1057,6 +1057,73 @@ channels (`swb-gpu-ipc`, `host/`). These facts change or add to sections
   not the software renderer.
 - **Declarations** (section 12): `glBufferSubData` added; 95 functions
   (11 EGL, 84 OpenGL ES).
+
+### 14. Amendment of M23 step 5a3a: the context in the browser
+
+Step 5a3a built `WebGL2RenderingContext` in `swb-web` (`webgl/`): the IDL
+and its gating, ids, the shadow state, the sink, the limits, the state
+calls and the buffers of the voxel page. These facts change or add to
+sections 3, 4, 6, 9 and 10 (Chromium 148, measured on SwiftShader with
+the probe cases `prototype`, `state-calls`, `buffer-calls`, `parameters`
+and `not-done-calls`):
+
+- **The IDL gating** (section 9): `[SwbFeature=name]` on an interface, a
+  partial, a mixin or a member puts `#[cfg(feature = "name")]` on the
+  generated module, its class registration, global names and dispatch, or
+  on a member's trait method, native function and definition. The gated
+  classes are numbered after all others, so the checked-in output is the
+  same for both builds. A gated interface has no iterable and no
+  `[Global]`. The dictionaries, enums and unions of `webgl.idl` and the
+  class id constants are not gated: they compile in a default build as
+  unused code, and no name reaches script.
+- **Buffer types in overloads and unions** (ADR 0028): an `ArrayBuffer` or
+  a `DataView` selects a buffer overload of its own type, a typed array
+  selects one of any typed array type (Chromium, measured with
+  `ImageData`; Web IDL §3.6 step 12.7 asks for the same element type), and
+  a plain object no longer selects one; the
+  union conversion tests the buffer types before callables and sequences,
+  so a `Float32Array` is no longer converted as a sequence (Web IDL §3.2.25
+  to §3.2.27, §3.6). This applies to every API, not only to WebGL.
+- **The sink** (section 3): the context records into a `GpuSink`, with two
+  implementations: the page's `Channel` and the tests' `Recorder`. One
+  sink per script runtime (`ScriptRuntime::set_webgl_sink`); one flush per
+  task, after the outermost microtask checkpoint. A sink error loses the
+  context. Data up to 64 KiB goes inline, larger data through the
+  transfer area.
+- **Ids** (section 3): per context and kind, counted up from 1 and never
+  reused; at 65,536 live buffers (or `u32::MAX` ids) a `create*` gives
+  `OUT_OF_MEMORY` and an invalidated object.
+- **Errors** (section 3): Chromium returns a code twice when its client
+  and its GPU process both set it (`[1280, 1281, 1281]`); swb keeps one
+  flag per code (`[1280, 1281, 0]`). `getBufferParameter` with no buffer
+  bound gives 0 and `INVALID_OPERATION`, as Chromium.
+- **Vertex attributes** (sections 7 and 10): `vertexAttribPointer` without
+  an `ARRAY_BUFFER` and with offset 0 is valid in WebGL 2 and gives the
+  attribute no buffer; the browser keeps that in its shadow and records
+  nothing; a draw with that attribute enabled is `INVALID_OPERATION`. An
+  offset over 2^31-1 is `INVALID_OPERATION` (Chromium).
+- **Uploads over 64 MiB** (section 2): `bufferData` with more than 64 MiB
+  of data gives `OUT_OF_MEMORY` with a warning until the protocol has a
+  sub-data record. A zero-filled buffer can have up to 2^31-1 bytes.
+- **Targets that 5a does not record** (section 10): `bindBuffer` to the
+  copy, uniform, transform feedback and pixel targets follows the
+  not-done rule for a buffer and changes nothing for `null`.
+- **Limits** (section 6): `MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS` and the
+  fragment form are the blocks' words plus the default block's components
+  (ES 3.0.6 Table 6.32, as Chromium sums them). For
+  `UNIFORM_BUFFER_OFFSET_ALIGNMENT` and `MIN_PROGRAM_TEXEL_OFFSET` a driver
+  can only raise swb's value; ranges take the larger low and the smaller
+  high end.
+- **The drawing buffer** (section 4): `DRAW_BUFFERi` of the drawing buffer
+  is `BACK` for every `i` below `MAX_DRAW_BUFFERS` (Chromium gives `BACK`
+  for 0 and 1, where OpenGL ES says `NONE` for 1). The memory rule makes a
+  5000 x 5000 canvas about 4940 x 4940; Chromium gives 5000 x 5000.
+- **The prototype** (section 10): 227 functions (225 of the Khronos IDL,
+  `makeXRCompatible` and `constructor`), 559 constants, six accessors,
+  each function with Chromium's `length`; `WebGLObject` has no `label`.
+- **Events** (section 5): `webglcontextlost` fires only at a canvas of the
+  current document; a context of another document is lost without an
+  event.
 
 ## Consequences
 

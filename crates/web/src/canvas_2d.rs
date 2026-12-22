@@ -179,6 +179,8 @@ pub(crate) fn size_attribute_changed(
         return Ok(());
     }
     let Some(context) = side_object(rt, element, Slot::Canvas2d)? else {
+        #[cfg(feature = "webgl")]
+        crate::webgl::size_changed(rt, element)?;
         return Ok(());
     };
     let Some(size) = dom(rt)?.element(element).map(swb_dom::canvas_size) else {

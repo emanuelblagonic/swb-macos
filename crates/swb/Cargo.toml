@@ -19,8 +19,9 @@ workspace = true
 # the same features enable).
 media = ["swb-engine/media"]
 # WebGL 2 (ADR 0060): the GPU process (`swb --gpu-process`, the crate
-# `swb-gpu`). Off by default: a default build has no GPU process.
-webgl = ["dep:swb-gpu"]
+# `swb-gpu`) and the WebGL interfaces (`swb-engine/webgl`). Off by default:
+# a default build has neither.
+webgl = ["dep:swb-gpu", "swb-engine/webgl"]
 
 [dependencies]
 anyhow.workspace = true

@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use crate::Error;
 use crate::ast::{Argument, Attribute, ExtValue, Member, Operation, Place, TypeKind};
 use crate::exposure::Condition;
-use crate::model::{Iface, Kind};
+use crate::model::{Iface, Kind, cfg_line};
 
 use super::Gen;
 use super::names::{constant, ident, literal, snake};
@@ -67,11 +67,19 @@ impl Gen<'_> {
                 if iface.condition(&attr.ext_attrs) == Condition::Never {
                     continue;
                 }
+                let start = (trait_items.len(), glue.len());
                 self.attribute(iface, attr, &mut trait_items, &mut glue, &mut claim)?;
+                let feature = iface.member_feature(&attr.ext_attrs);
+                gate_items(&mut trait_items, start.0, feature);
+                gate_items(&mut glue, start.1, feature);
             }
         }
         for group in &groups {
+            let start = (trait_items.len(), glue.len());
             self.operation(iface, group, &mut trait_items, &mut glue, &mut claim)?;
+            let feature = group_feature(iface, group);
+            gate_items(&mut trait_items, start.0, feature);
+            gate_items(&mut glue, start.1, feature);
         }
         let factory_ops = factory_operations(iface);
         let factories: Vec<OpGroup<'_>> = factory_ops
@@ -1045,6 +1053,44 @@ fn guarded(condition: Condition, line: &str, needs_traits: &mut bool) -> String 
     }
 }
 
+/// The statements `text` of `define` under the `#[cfg]` of `feature`.
+fn gated(feature: Option<&str>, text: String) -> String {
+    match feature {
+        Some(_) if !text.is_empty() => format!("{}{text}", cfg_line(feature, "    ")),
+        _ => text,
+    }
+}
+
+/// Puts the `#[cfg]` of `feature` on each function of `text` after
+/// `start`: the trait methods (indented) and the native functions that a
+/// gated member added.
+fn gate_items(text: &mut String, start: usize, feature: Option<&str>) {
+    if feature.is_none() {
+        return;
+    }
+    let added = text.split_off(start);
+    for line in added.split_inclusive('\n') {
+        let code = line.trim_start();
+        if code.starts_with("fn ")
+            || code.starts_with("pub(super) fn ")
+            || code.starts_with("pub fn ")
+        {
+            let indent = &line[..line.len() - code.len()];
+            text.push_str(&cfg_line(feature, indent));
+        }
+        text.push_str(line);
+    }
+}
+
+/// The feature of an operation's overloads that the interface does not
+/// have (the model checked that they have the same).
+fn group_feature<'a>(iface: &Iface, group: &OpGroup<'a>) -> Option<&'a str> {
+    group
+        .overloads
+        .first()
+        .and_then(|op| iface.member_feature(&op.ext_attrs))
+}
+
 /// The accessor definitions of the attributes, in IDL order; those that
 /// `[SwbLateMembers]` names go to `late_out`.
 fn define_attributes(
@@ -1091,10 +1137,12 @@ fn define_attributes(
             "    rt.define_accessor(realm, {object}, {}, (Some({get} as swb_js::NativeFn), {set}), {attributes})?;",
             literal(&attr.name)
         );
+        let feature = iface.member_feature(&attr.ext_attrs);
+        let line = gated(feature, guarded(condition, &line, needs_traits));
         if late.contains(&attr.name) {
-            late_out.push_str(&guarded(condition, &line, needs_traits));
+            late_out.push_str(&line);
         } else {
-            out.push_str(&guarded(condition, &line, needs_traits));
+            out.push_str(&line);
         }
     }
 }
@@ -1118,17 +1166,18 @@ fn define_constants(iface: &Iface, out: &mut String, needs_traits: &mut bool) ->
             _ => return Err(err(&c.place, "a constant needs a boolean or a number")),
         };
         let condition = iface.condition(&c.ext_attrs);
+        let feature = iface.member_feature(&c.ext_attrs);
         let line = format!(
             "    rt.define_value(interface.object, {0}, {value}, swb_js::Attributes::CONSTANT)?;",
             literal(&c.name)
         );
-        out.push_str(&guarded(condition, &line, needs_traits));
+        out.push_str(&gated(feature, guarded(condition, &line, needs_traits)));
         if !iface.callback {
             let line = format!(
                 "    rt.define_value(interface.prototype, {0}, {value}, swb_js::Attributes::CONSTANT)?;",
                 literal(&c.name)
             );
-            out.push_str(&guarded(condition, &line, needs_traits));
+            out.push_str(&gated(feature, guarded(condition, &line, needs_traits)));
         }
     }
     Ok(())
@@ -1176,7 +1225,10 @@ fn define_operations(
         );
         definitions.push((
             group.name.clone(),
-            guarded(group_condition(iface, group)?, &line, needs_traits),
+            gated(
+                group_feature(iface, group),
+                guarded(group_condition(iface, group)?, &line, needs_traits),
+            ),
         ));
     }
     let stringifier_attr = iface.members.iter().find_map(|m| match m {

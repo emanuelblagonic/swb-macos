@@ -52,6 +52,17 @@ fn fresh_failures(queries: &'static [(&'static str, &'static str)]) -> Vec<Strin
     all
 }
 
+/// The global names without those of WebGL: `globals.txt` is the list of a
+/// default build; a build with the feature `webgl` has the 17 names of the
+/// WebGL interfaces too (ADR 0060 section 9), after all others.
+fn without_webgl(list: &str) -> String {
+    let (webgl, rest): (Vec<&str>, Vec<&str>) =
+        list.lines().partition(|line| line.starts_with("WebGL"));
+    let expected = if cfg!(feature = "webgl") { 17 } else { 0 };
+    assert_eq!(webgl.len(), expected, "{webgl:?}");
+    rest.join("\n")
+}
+
 #[test]
 fn the_global_object_has_the_keys_of_the_eager_creation() {
     on_big_stack(|| {
@@ -65,7 +76,7 @@ fn the_global_object_has_the_keys_of_the_eager_creation() {
             grown < 100_000,
             "listing the names grew the heap by {grown} bytes"
         );
-        let names = names.as_str().unwrap().to_owned();
+        let names = without_webgl(names.as_str().unwrap());
         let base_names: Vec<&str> = base
             .lines()
             .map(|line| line.rsplit_once(':').map_or(line, |(name, _)| name))
@@ -74,7 +85,7 @@ fn the_global_object_has_the_keys_of_the_eager_creation() {
         // The attributes (this reads every value, so every interface is
         // created; the order stays).
         let keys = answer(&mut rt, KEYS);
-        assert_eq!(keys.as_str().unwrap(), base);
+        assert_eq!(without_webgl(keys.as_str().unwrap()), base);
     });
 }
 

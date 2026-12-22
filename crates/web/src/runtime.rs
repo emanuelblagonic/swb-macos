@@ -514,6 +514,20 @@ impl ScriptRuntime {
         self.time_limit = Some(limit);
     }
 
+    /// Gives the runtime's WebGL contexts their GPU process: `sink` (the
+    /// page's channel of its `GpuHost`, or a [`crate::Recorder`] in tests),
+    /// and `host`, the memory and context counts of all pages of that host
+    /// (ADR 0060 sections 3 and 6). Without a sink `getContext('webgl2')`
+    /// returns `null`.
+    #[cfg(feature = "webgl")]
+    pub fn set_webgl_sink(
+        &mut self,
+        sink: Rc<std::cell::RefCell<dyn crate::GpuSink>>,
+        host: Arc<crate::HostBudget>,
+    ) {
+        crate::webgl::set_sink(&mut self.rt, sink, host);
+    }
+
     /// Sets the heap limit in bytes (tests use a small one).
     pub fn set_heap_limit(&mut self, limit: usize) {
         self.rt.set_heap_limit(limit);
@@ -948,6 +962,10 @@ impl ScriptRuntime {
             }),
             Task::IntersectionObservers => self.task("intersection observers", |rt| {
                 crate::intersection_observer::deliver(rt)
+            }),
+            #[cfg(feature = "webgl")]
+            Task::WebGlContextLost(node) => self.task("the event 'webglcontextlost'", |rt| {
+                crate::webgl::fire_context_lost(rt, node).map_err(task_error)
             }),
             Task::IdleTimeout(handle) => self.task("an idle callback", |rt| {
                 crate::idle_callbacks::run(rt, handle, None)

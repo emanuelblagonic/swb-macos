@@ -99,6 +99,11 @@ pub(crate) enum Other {
     Track {
         track: Option<Gc<Object>>,
     },
+    /// `WebGLContextEvent` (WebGL 1 §5.15.1, `webgl/`).
+    #[cfg(feature = "webgl")]
+    WebGlContext {
+        status_message: String,
+    },
 }
 
 /// The state of a trusted `ProgressEvent`.
@@ -121,6 +126,22 @@ pub(crate) fn fire_progress(
 ) -> swb_js::VmResult<()> {
     let extra = Extra::Other(Box::new(progress(computable, loaded, total)));
     super::fire_at_object(rt, target, g::PROGRESS_EVENT, kind, false, extra).map(|_| ())
+}
+
+/// Fires the trusted `WebGLContextEvent` `kind` at `target` (WebGL 1
+/// §5.15); true if it was not canceled.
+#[cfg(feature = "webgl")]
+pub(crate) fn fire_webgl_context_event(
+    rt: &mut Runtime,
+    target: Gc<Object>,
+    kind: &str,
+    cancelable: bool,
+    status_message: &str,
+) -> swb_js::VmResult<bool> {
+    let extra = Extra::Other(Box::new(Other::WebGlContext {
+        status_message: status_message.to_owned(),
+    }));
+    super::fire_at_object(rt, target, g::WEB_GL_CONTEXT_EVENT, kind, cancelable, extra)
 }
 
 /// The state of a trusted `FormDataEvent`.
@@ -232,6 +253,28 @@ fn init(
     cancelable: bool,
 ) -> b::Result<bool> {
     super::ui::init_event(cx, this, kind, bubbles, cancelable)
+}
+
+#[cfg(feature = "webgl")]
+impl g::web_gl_context_event::WebGLContextEventImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        kind: String,
+        init: crate::generated::types::WebGLContextEventInit,
+    ) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::WebGlContext {
+            status_message: init.status_message,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn status_message(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        match other(cx, this)? {
+            Other::WebGlContext { status_message } => Ok(status_message.clone()),
+            _ => Ok(String::new()),
+        }
+    }
 }
 
 impl g::submit_event::SubmitEventImpl for WebState {

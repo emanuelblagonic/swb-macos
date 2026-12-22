@@ -87,6 +87,32 @@ fn image_data_with_a_data_array_checks_the_array() {
     });
 }
 
+/// Web IDL §3.6 step 12: an `ArrayBuffer` or a `DataView` does not select the
+/// `Uint8ClampedArray` overload; they take the numeric one (Chromium:
+/// `IndexSizeError`; review of M23 step 5a3a).
+#[test]
+fn image_data_overloads_select_by_buffer_type() {
+    on_big_stack(|| {
+        let mut rt = load("<!DOCTYPE html><p>x", false);
+        let out = answer(
+            &mut rt,
+            "(() => { const e = (f) => { try { return f(); } catch (x) { return x.name; } }; \
+             const u8 = new Uint8ClampedArray(8); \
+             return [e(() => new ImageData(u8.buffer, 2)), \
+             e(() => new ImageData(new DataView(u8.buffer), 1)), \
+             e(() => new ImageData(u8, 2).height), \
+             e(() => new ImageData(new Uint8Array(8), 2))]; })()",
+        );
+        // Chromium 148: a typed array of another type selects the array
+        // overload and fails its conversion (`TypeError`); an `ArrayBuffer`
+        // and a `DataView` take the numeric overload.
+        assert_eq!(
+            out,
+            json!(["IndexSizeError", "IndexSizeError", 1, "TypeError"])
+        );
+    });
+}
+
 /// The length of the data array comes from the array itself, not from a
 /// `length` property that the page defines (review of feature 2).
 #[test]

@@ -49,6 +49,10 @@ pub(crate) enum Task {
     /// The `timeout` of an idle callback is over: run it if it still
     /// waits (`requestIdleCallback`).
     IdleTimeout(u32),
+    /// The WebGL context of the canvas was lost: fire `webglcontextlost`
+    /// (WebGL 1 §5.15.2; `webgl/`).
+    #[cfg(feature = "webgl")]
+    WebGlContextLost(swb_dom::NodeId),
     /// Run the cleanup of a finalization registry.
     FinalizationCleanup,
     /// The time of an `AbortSignal.timeout()` signal is over (`abort.rs`).
@@ -354,6 +358,10 @@ pub(crate) fn microtask_checkpoint(rt: &mut Runtime) -> Result<(), ScriptError> 
     if let Ok(state) = state_mut(rt) {
         state.event_loop.performing_checkpoint = false;
     }
+    // The WebGL records of the task go to the GPU process (ADR 0060
+    // section 3: one flush per task).
+    #[cfg(feature = "webgl")]
+    crate::webgl::end_of_task(rt);
     result?;
     note_rejections(rt).map_err(crate::runtime::task_error)
 }

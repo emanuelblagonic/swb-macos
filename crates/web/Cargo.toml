@@ -11,6 +11,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# WebGL 2 (ADR 0060 section 9): the WebGL interfaces exist and
+# `getContext('webgl2')` makes a context that records commands for the GPU
+# process. Without it the interfaces do not exist and `getContext('webgl2')`
+# returns `null`.
+webgl = ["dep:swb-gpu-ipc"]
+
 [dependencies]
 aes.workspace = true
 cbc.workspace = true
@@ -26,6 +33,7 @@ serde_json.workspace = true
 swb-canvas.workspace = true
 swb-css.workspace = true
 swb-dom.workspace = true
+swb-gpu-ipc = { workspace = true, optional = true }
 swb-js.workspace = true
 swb-js-text.workspace = true
 swb-net.workspace = true

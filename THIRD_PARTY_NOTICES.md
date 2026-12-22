@@ -20,9 +20,9 @@ This file lists:
   source code and binaries must include their license texts below) and
   from Servo (MPL-2.0);
 - the WebIDL files of `crates/web/idl/`, copied from WHATWG standards
-  (BSD-3-Clause) and W3C specifications (W3C Software and Document
-  License), from which the binding glue in `crates/web/src/generated/` is
-  generated;
+  (BSD-3-Clause), W3C specifications (W3C Software and Document
+  License) and the Khronos WebGL specifications (a MIT-style license), from
+  which the binding glue in `crates/web/src/generated/` is generated;
 - third-party content in the test fixtures (not in binaries).
 
 It does not reproduce the notices of the permissive dependencies (MIT,
@@ -692,6 +692,38 @@ swb's MIT License. The file carries the notice of the MPL-2.0:
   this file come from the MPL-2.0.
 - The project owner decided on 2026-10-07 to keep this code for now,
   with this notice; a rewrite may follow.
+
+## Khronos WebGL 1.0 and 2.0: IDL (Khronos MIT-style license)
+
+`crates/web/idl/webgl.idl` is copied from the IDL of the WebGL 1.0 and WebGL 2.0 specifications
+(https://registry.khronos.org/webgl/specs/latest/1.0/webgl.idl and
+https://registry.khronos.org/webgl/specs/latest/2.0/webgl2.idl, copied on 2026-12-22; M23 step 5a3a),
+with swb's changes listed at the top of the file. The binding glue of the WebGL interfaces in
+`crates/web/src/generated/` is generated from it (compiled only in builds with the `webgl` feature).
+The notice of the Khronos files, which the IDL file keeps:
+
+```
+Copyright (c) 2026 The Khronos Group Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and/or associated documentation files (the
+"Materials"), to deal in the Materials without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Materials, and to
+permit persons to whom the Materials are furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Materials.
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
+```
 
 ## Khronos WebGL conformance suite shaders (MIT)
 

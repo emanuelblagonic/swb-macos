@@ -261,31 +261,14 @@ pub fn object(value: Value) -> Result<Gc<Object>> {
 
 /// A buffer source type (Web IDL §3.2.25 to §3.2.27): an `ArrayBuffer`
 /// and/or a view, by `name` (`ArrayBuffer`, `ArrayBufferView`,
-/// `BufferSource`, `AllowSharedBufferSource`, `Uint8Array`, `Float32Array`
-/// or `Float64Array`). swb has no
-/// shared memory, so the shared types are the plain ones.
+/// `BufferSource`, `AllowSharedBufferSource`, `DataView` or a typed array
+/// type such as `Uint8Array` or `Float32Array`). swb has no shared memory,
+/// so the shared types are the plain ones.
 pub fn buffer(rt: &mut Runtime, value: Value, name: &'static str) -> Result<Gc<Object>> {
-    if let Value::Object(object) = value {
-        let accepted = match rt.slots_of(object)? {
-            swb_js::Slots::ArrayBuffer { .. } => {
-                matches!(
-                    name,
-                    "ArrayBuffer" | "BufferSource" | "AllowSharedBufferSource"
-                )
-            }
-            swb_js::Slots::View { element, .. } => match name {
-                "ArrayBufferView" | "BufferSource" | "AllowSharedBufferSource" => true,
-                "Uint8Array" => element == Some("Uint8"),
-                "Uint8ClampedArray" => element == Some("Uint8Clamped"),
-                "Float32Array" => element == Some("Float32"),
-                "Float64Array" => element == Some("Float64"),
-                _ => false,
-            },
-            _ => false,
-        };
-        if accepted {
-            return Ok(object);
-        }
+    if let Value::Object(object) = value
+        && is_buffer(rt, value, name)?
+    {
+        return Ok(object);
     }
     // Chromium names the union `ArrayBuffer` in its message (measured:
     // `new TextDecoder().decode(5)`).
@@ -294,6 +277,29 @@ pub fn buffer(rt: &mut Runtime, value: Value, name: &'static str) -> Result<Gc<O
         other => other,
     };
     Err(Exception::NotOfType(shown.into()))
+}
+
+/// Whether `value` is a value of the buffer source type `name` (see
+/// [`buffer`]): the test of the steps 5 to 7 of the union conversion and of
+/// the overload resolution (Web IDL §3.2.25, §3.6).
+pub fn is_buffer(rt: &mut Runtime, value: Value, name: &str) -> Result<bool> {
+    let Value::Object(object) = value else {
+        return Ok(false);
+    };
+    Ok(match rt.slots_of(object)? {
+        swb_js::Slots::ArrayBuffer { .. } => {
+            matches!(
+                name,
+                "ArrayBuffer" | "BufferSource" | "AllowSharedBufferSource"
+            )
+        }
+        swb_js::Slots::View { element, .. } => match name {
+            "ArrayBufferView" | "BufferSource" | "AllowSharedBufferSource" => true,
+            "DataView" => element.is_none(),
+            typed => element.is_some_and(|e| typed.strip_suffix("Array") == Some(e)),
+        },
+        _ => false,
+    })
 }
 
 /// An interface type that inherits from `Node`: the node of a wrapper of
