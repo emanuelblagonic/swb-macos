@@ -39,6 +39,7 @@ swb-style.workspace = true
 swb-text.workspace = true
 swb-web.workspace = true
 thiserror.workspace = true
+unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]

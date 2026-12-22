@@ -16,7 +16,7 @@ use swb_style::cssom::resolved::PseudoElement;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory};
 use swb_style::{ComputedStyle, ElementStates};
 
-use crate::storage::SharedStorage;
+use crate::storage::{SharedStorage, StorageKind};
 
 /// The result of a script write to the value of a control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -863,7 +863,8 @@ pub trait EngineHost: Any {
     /// creates one store for the page). The default has none; the
     /// runtime then uses a store of its own, which lasts as long as the
     /// runtime.
-    fn storage(&self) -> Option<SharedStorage> {
+    fn storage(&self, kind: StorageKind) -> Option<SharedStorage> {
+        let _ = kind;
         None
     }
 
@@ -1331,6 +1332,20 @@ pub trait EngineHost: Any {
     fn user_activation(&self, now: f64) -> (bool, bool) {
         let _ = now;
         (false, false)
+    }
+
+    /// `window.open()` of a new window with `url` (absolute, serialized), at the
+    /// page time `now` (milliseconds). It opens when the task ends, if the
+    /// window has a transient activation, which it consumes. True if it does.
+    fn open_window(&mut self, url: &str, now: f64) -> bool {
+        let _ = (url, now);
+        false
+    }
+
+    /// `document.hidden`: the user does not see the page (its window is hidden,
+    /// or it is in a tab behind another one).
+    fn page_hidden(&self) -> bool {
+        false
     }
 
     /// `document.fullscreenEnabled`: the document may use the Fullscreen

@@ -44,8 +44,30 @@ struct Waiter {
     deadline: Instant,
 }
 
+/// A request for the browser's window (a method `window.*`), which the host
+/// executes and answers.
+#[derive(Debug)]
+pub struct WindowRequest {
+    /// The method, without `window.`.
+    pub method: String,
+    /// The parameters.
+    pub params: Value,
+    id: Value,
+    reply: Sender<Reply>,
+}
+
+impl WindowRequest {
+    /// Sends the result to the client.
+    pub fn answer(self, result: Result<Value, RpcError>) {
+        // The client may be gone; then nobody needs the answer.
+        let _ = self.reply.send(Reply::new(Response::new(self.id, result)));
+    }
+}
+
 /// The automation server, as seen from the page thread.
 pub struct Automation {
+    /// The requests for the window; `None` if the host has no window.
+    window: Option<Vec<WindowRequest>>,
     listener: Listener,
     waiters: Vec<Waiter>,
     /// True after a client sent `browser.close`.
@@ -60,11 +82,23 @@ impl Automation {
     /// then calls [`Automation::process`] on the page thread.
     pub fn start(port: u16, wake: Arc<dyn Fn() + Send + Sync>) -> io::Result<Self> {
         Ok(Automation {
+            window: None,
             listener: server::listen(port, wake)?,
             waiters: Vec::new(),
             close_requested: false,
             close_written: None,
         })
+    }
+
+    /// From now on the methods `window.*` wait in
+    /// [`Automation::take_window_requests`] for the host.
+    pub fn serve_window(&mut self) {
+        self.window.get_or_insert_default();
+    }
+
+    /// The requests for the window that arrived.
+    pub fn take_window_requests(&mut self) -> Vec<WindowRequest> {
+        self.window.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
     /// The port the server listens on.
@@ -82,6 +116,17 @@ impl Automation {
         while let Ok(Command { request, reply }) = self.listener.commands.try_recv() {
             executed = true;
             log::debug!("automation: {} {}", request.method, request.params);
+            if let Some(window) = &mut self.window
+                && let Some(method) = request.method.strip_prefix("window.")
+            {
+                window.push(WindowRequest {
+                    method: method.to_owned(),
+                    params: request.params,
+                    id: request.id,
+                    reply,
+                });
+                continue;
+            }
             match methods::execute(page, &request.method, request.params) {
                 Outcome::Done(result) => {
                     // The client may be gone; then nobody needs the answer.

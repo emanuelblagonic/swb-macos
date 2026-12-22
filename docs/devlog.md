@@ -4,6 +4,15 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS, tabs and the browser UI
+
+- The window on macOS has tabs in the title bar, a menu bar, a context menu,
+  find in page, zoom, search from the address field and dark mode (ADR 0063).
+  Links that ask for a new window and `window.open` make tabs.
+- The automation methods `window.*` drive the window and take its picture.
+- Learned: `AppKit` moves a window for presses in a transparent title bar even
+  when winit's view gets them; the view must say that it does not want that.
+
 ## 2026-12-22: macOS, faster frames
 
 - Frames go to the window server in shared memory (`crates/macos`, ADR 0062),

@@ -38,6 +38,7 @@ mod changes;
 mod cssom;
 mod derived;
 mod element_events;
+mod find;
 mod fonts_api;
 mod frame_damage;
 pub(crate) mod frames;
@@ -115,6 +116,18 @@ pub(crate) struct View {
     pub(crate) color_scheme: swb_css::ColorScheme,
 }
 
+impl View {
+    /// A view without scroll indicators, in the light color scheme.
+    pub(crate) fn plain(viewport: Size, scale: f32) -> View {
+        View {
+            viewport,
+            scale,
+            indicators: false,
+            color_scheme: swb_css::ColorScheme::Light,
+        }
+    }
+}
+
 /// The layout products that a pending targeted restyle may put back
 /// (ADR 0042 section 6).
 pub(crate) struct KeptLayout {
@@ -152,7 +165,7 @@ pub(crate) struct DocumentInit {
     /// The page's loader.
     pub(crate) loader: Rc<Loader>,
     /// The page's Web Storage.
-    pub(crate) storage: swb_web::SharedStorage,
+    pub(crate) storage: swb_web::PageStorage,
     /// The viewport.
     pub(crate) view: View,
     /// Where to scroll after the first layout.
@@ -279,7 +292,7 @@ pub struct DocumentState {
     /// The `iframe` elements that the drain saw change, for the page.
     pub(crate) frame_changes: frames::FrameChanges,
     /// The page's Web Storage (`localStorage`, `sessionStorage`).
-    storage: swb_web::SharedStorage,
+    storage: swb_web::PageStorage,
     /// The running requests of the document's subresources.
     pub(crate) requests: Requests,
     /// The fetches of the scripts of script elements: the queue beyond the
@@ -756,8 +769,8 @@ impl swb_web::EngineHost for DocumentState {
         self.referrer.clone()
     }
 
-    fn storage(&self) -> Option<swb_web::SharedStorage> {
-        Some(Rc::clone(&self.storage))
+    fn storage(&self, kind: swb_web::StorageKind) -> Option<swb_web::SharedStorage> {
+        Some(Rc::clone(self.storage.store(kind)))
     }
 
     fn parse_step(&mut self) -> Option<(ParseStep, Option<TextPosition>)> {
@@ -974,6 +987,14 @@ impl swb_web::EngineHost for DocumentState {
 
     fn user_activation(&self, now: f64) -> (bool, bool) {
         self.activation_state(now)
+    }
+
+    fn open_window(&mut self, url: &str, now: f64) -> bool {
+        self.script_open_window(url, now)
+    }
+
+    fn page_hidden(&self) -> bool {
+        self.media.window_hidden()
     }
 
     fn fullscreen_enabled(&self) -> bool {

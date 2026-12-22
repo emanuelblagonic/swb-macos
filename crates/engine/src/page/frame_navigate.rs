@@ -6,9 +6,10 @@
 //! the document's own frame (`_self`, no target), the parent (`_parent`), the
 //! top level (`_top`), or the frame that has the name.
 //!
-//! swb has one tab, so a `_blank` target or a name that no frame has opens
-//! nothing new: the navigation goes to the frame of the document that asked
-//! (Chromium opens a new tab and leaves the frame as it is), and a sandboxed
+//! A `_blank` target or a name that no frame has opens a new window if the
+//! front end has tabs (`new_window.rs`). Without tabs nothing new opens: the
+//! navigation goes to the frame of the document that asked
+//! (Chromium opens a new tab and leaves the frame as it is). A sandboxed
 //! frame without
 //! `allow-popups` does nothing (measured). A name is compared exactly; the
 //! keywords without ASCII case (measured). The rule that a document may
@@ -38,6 +39,8 @@ pub(super) struct FrameNavigation {
     /// True for the request of a script (`a.click()`, `form.submit()`): the
     /// `by-user-activation` token of a sandbox does not count.
     pub(super) by_script: bool,
+    /// The user's click that follows the link, if one runs.
+    pub(super) click: Option<super::new_window::Click>,
 }
 
 /// The browsing context that a navigation goes to.
@@ -65,7 +68,13 @@ impl Page {
         // A modified click on a `javascript:` link is for a new browsing context,
         // and runs nothing here (measured, ADR 0028).
         let modifiers = self.input.modifiers;
-        if url.scheme() == "javascript" && (modifiers.ctrl || modifiers.shift || modifiers.meta) {
+        let middle = matches!(
+            self.current_click(),
+            Some(super::new_window::Click::NewWindow { .. })
+        );
+        if url.scheme() == "javascript"
+            && (modifiers.ctrl || modifiers.shift || modifiers.meta || middle)
+        {
             return false;
         }
         let navigation = FrameNavigation {
@@ -74,6 +83,7 @@ impl Page {
             post,
             target,
             by_script: false,
+            click: self.current_click(),
         };
         if self.active_frame == FrameId::TOP {
             return self.navigate_as_asked(navigation);
@@ -100,7 +110,16 @@ impl Page {
             post,
             target,
             by_script,
+            click,
         } = navigation;
+        if let Some(opened) = self.navigate_new_window(
+            source,
+            (&url, post.as_ref()),
+            target.as_deref(),
+            (click, by_script),
+        ) {
+            return opened;
+        }
         let allows = if by_script {
             Sandbox::script_top_navigation_allowed
         } else {
@@ -161,7 +180,7 @@ impl Page {
 
     /// True if the `target` of a link asks for a new browsing context: `_blank`,
     /// or a name that no frame has.
-    fn names_new_context(&self, target: Option<&str>) -> bool {
+    pub(super) fn names_new_context(&self, target: Option<&str>) -> bool {
         let name = target.map_or("", str::trim);
         let own = ["", "_self", "_top", "_parent"]
             .iter()
@@ -297,8 +316,8 @@ impl Page {
         }
     }
 
-    /// A link or form of `source` asks for a new browsing context: swb has
-    /// one tab, so the navigation goes to `source`. A sandbox without
+    /// A link or form of `source` asks for a new browsing context in
+    /// a front end without tabs: the navigation goes to `source`. A sandbox without
     /// `allow-popups` opens nothing (measured, case `input-target-sb-blank`).
     fn new_context_for(&self, source: FrameId) -> Chosen {
         if self.sandbox_of(source).popups_allowed() {

@@ -1,6 +1,6 @@
 [package]
 name = "swb-macos"
-description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface (ADR 0062). Empty on other systems."
+description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the menu bar, URLs from other applications (ADR 0062). Empty on other systems."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,9 +9,12 @@ repository.workspace = true
 publish.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+log.workspace = true
 objc2.workspace = true
+objc2-app-kit.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
 objc2-io-surface.workspace = true
 objc2-quartz-core.workspace = true
 raw-window-handle.workspace = true

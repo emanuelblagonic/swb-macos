@@ -60,6 +60,8 @@ pub(crate) struct ScriptRequests {
     /// order; the page applies them before it acts on `navigation` and
     /// `traversal`.
     pub(crate) state_changes: Vec<super::history_api::StateChange>,
+    /// The URLs of the windows that `window.open()` opens.
+    pub(crate) windows: Vec<Url>,
     /// The `history.go()`, `back()` and `forward()` calls of the task, in
     /// order (0 reloads; it is in the list at most once). At most
     /// [`MAX_PENDING_TRAVERSALS`]: later calls are dropped.
@@ -74,6 +76,22 @@ pub(crate) struct ScriptRequests {
 pub(crate) const MAX_PENDING_TRAVERSALS: usize = 64;
 
 impl DocumentState {
+    /// `window.open(url)`: a window opens when the task ends if the user
+    /// activated the page, and uses the activation up (HTML "consume user
+    /// activation"), so the list has at most one entry for each activation.
+    pub(crate) fn script_open_window(&mut self, url: &str, now: f64) -> bool {
+        let Ok(url) = Url::parse(url) else {
+            return false;
+        };
+        if self.retired || !self.activation_state(now).1 {
+            log::info!("window.open() without a click or a key: not opening a window");
+            return false;
+        }
+        self.activations.consume();
+        self.script_requests.windows.push(url);
+        true
+    }
+
     /// The requests that scripts made since the last call.
     pub(crate) fn take_script_requests(&mut self) -> ScriptRequests {
         std::mem::take(&mut self.script_requests)

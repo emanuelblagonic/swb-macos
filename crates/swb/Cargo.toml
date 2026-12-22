@@ -41,6 +41,7 @@ swb-style.workspace = true
 swb-text.workspace = true
 tiny-skia.workspace = true
 winit.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]

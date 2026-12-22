@@ -724,6 +724,7 @@ impl Page {
             navigation,
             scroll_into_view,
             state_changes,
+            windows,
             traversals,
         } = doc.take_script_requests();
         if let Some(node) = scroll_into_view {
@@ -741,6 +742,9 @@ impl Page {
                 });
             }
         }
+        for url in &windows {
+            self.script_opens_window(id, url);
+        }
         match navigation {
             Some(ScriptNavigation::Link(url, target)) => {
                 self.navigate_as_asked(super::frame_navigate::FrameNavigation {
@@ -749,6 +753,7 @@ impl Page {
                     post: None,
                     target,
                     by_script: true,
+                    click: self.current_click(),
                 });
             }
             Some(ScriptNavigation::Form(request)) => {
@@ -760,6 +765,7 @@ impl Page {
                         post: request.post,
                         target: request.target,
                         by_script: true,
+                        click: self.current_click(),
                     });
                 } else {
                     log::info!("{id}: the sandbox has no `allow-forms`: not submitting");
@@ -852,6 +858,9 @@ impl Page {
         if self.doc.as_deref().is_some_and(|d| !d.scrolled.is_empty()) {
             self.update_hover(false);
             self.note_scroll(None);
+        }
+        for url in &requests.windows {
+            self.script_opens_window(FrameId::TOP, url);
         }
         match requests.navigation {
             Some(ScriptNavigation::Link(url, target)) => {

@@ -15,6 +15,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
 | Keyboard | the keys of macOS (README "Use") |
+| Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0063) |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
 
@@ -107,6 +108,11 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   (2026-12-22)").
 - **Window**: frames go to the window server in shared memory, and large
   images are drawn on several threads (ADR 0062).
+- **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
+  Linux behaves as before (ADR 0063). What follows a web specification
+  (`window.open`, `document.hidden`) is in the engine for all systems, but
+  opens windows only where the shell takes them.
+- **Search**: DuckDuckGo (ADR 0063).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
@@ -176,6 +182,11 @@ Found on the way and not fixed:
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
   platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
   SVG text draws no emoji.
+- **Tabs.** `window.open` returns `null` and a new tab has no `opener`, so a
+  sign-in through a popup that talks to its opener does not work. `storage`
+  events do not go from tab to tab. All tabs run on one thread. The find bar
+  marks only the current match. The page does not see the keys that the menu
+  bar takes, except those of find, reload and "select all".
 - **No `Referer` header**, on all platforms. apple.com answers 404 for its
   icon font without it, so two icons in the bar at the top of its page are
   empty boxes (measured with curl: 200 with the header).
@@ -194,5 +205,5 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. Later: the application as a handler of links (`swb.app` opens no URL that
-   macOS sends it), a menu with the browser's commands, WebGL.
+1. History, bookmarks, downloads, and cookies that stay after the end.
+2. Later: WebGL.

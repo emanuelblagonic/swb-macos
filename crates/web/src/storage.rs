@@ -154,6 +154,41 @@ pub struct StorageStore {
 /// The handle of a [`StorageStore`] that the page and its documents share.
 pub type SharedStorage = Rc<RefCell<StorageStore>>;
 
+/// The stores of a page: one for both kinds, unless the page shares its
+/// `localStorage` with the other pages of the browser (tabs).
+#[derive(Clone, Debug)]
+pub struct PageStorage {
+    /// The store with the areas of `localStorage`.
+    pub local: SharedStorage,
+    /// The store with the areas of `sessionStorage`.
+    pub session: SharedStorage,
+}
+
+impl PageStorage {
+    /// The stores of a page of its own.
+    pub fn new() -> PageStorage {
+        let store = StorageStore::shared();
+        PageStorage {
+            local: Rc::clone(&store),
+            session: store,
+        }
+    }
+
+    /// The store that has the areas of `kind`.
+    pub fn store(&self, kind: StorageKind) -> &SharedStorage {
+        match kind {
+            StorageKind::Local => &self.local,
+            StorageKind::Session => &self.session,
+        }
+    }
+}
+
+impl Default for PageStorage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// One area: the keys and values of a storage key in one kind.
 #[derive(Debug, Default)]
 struct Area {
@@ -419,8 +454,8 @@ fn area_of(rt: &Runtime, this: Platform) -> b::Result<(StorageKind, Rc<StorageKe
 
 /// The store of the document: the page's, or the runtime's own when the
 /// engine has none.
-fn store(rt: &mut Runtime) -> b::Result<SharedStorage> {
-    if let Some(shared) = engine(rt)?.storage() {
+fn store(rt: &mut Runtime, kind: StorageKind) -> b::Result<SharedStorage> {
+    if let Some(shared) = engine(rt)?.storage(kind) {
         return Ok(shared);
     }
     let state = state_mut(rt)?;
@@ -480,13 +515,13 @@ pub(crate) fn storage_object(cx: &mut Cx<'_>, kind: StorageKind) -> b::Result<Gc
 impl g::storage::StorageImpl for WebState {
     fn length(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
         let (kind, key) = area_of(cx.rt, this)?;
-        let len = store(cx.rt)?.borrow().len(kind, &key);
+        let len = store(cx.rt, kind)?.borrow().len(kind, &key);
         Ok(u32::try_from(len).unwrap_or(u32::MAX))
     }
 
     fn clear(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let (kind, key) = area_of(cx.rt, this)?;
-        let changed = store(cx.rt)?.borrow_mut().clear(kind, &key);
+        let changed = store(cx.rt, kind)?.borrow_mut().clear(kind, &key);
         if changed {
             crate::storage_events::queue(cx.rt, kind, &key, crate::storage_events::Change::Clear)?;
         }
@@ -495,18 +530,18 @@ impl g::storage::StorageImpl for WebState {
 
     fn get_item(cx: &mut Cx<'_>, this: Platform, key: String) -> b::Result<Option<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt)?.borrow().get(kind, &area, &key))
+        Ok(store(cx.rt, kind)?.borrow().get(kind, &area, &key))
     }
 
     fn key(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<Option<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
         let index = usize::try_from(index).unwrap_or(usize::MAX);
-        Ok(store(cx.rt)?.borrow().key(kind, &area, index))
+        Ok(store(cx.rt, kind)?.borrow().key(kind, &area, index))
     }
 
     fn remove_item(cx: &mut Cx<'_>, this: Platform, key: String) -> b::Result<()> {
         let (kind, area) = area_of(cx.rt, this)?;
-        let store = store(cx.rt)?;
+        let store = store(cx.rt, kind)?;
         // The old value is for the event, which only another document of the runtime
         // can get.
         let old = crate::storage_events::has_peers(cx.rt)?
@@ -522,7 +557,7 @@ impl g::storage::StorageImpl for WebState {
 
     fn set_item(cx: &mut Cx<'_>, this: Platform, key: String, value: String) -> b::Result<()> {
         let (kind, area) = area_of(cx.rt, this)?;
-        let store = store(cx.rt)?;
+        let store = store(cx.rt, kind)?;
         let peers = crate::storage_events::has_peers(cx.rt)?;
         let old = peers
             .then(|| store.borrow().get(kind, &area, &key))
@@ -551,12 +586,12 @@ impl g::storage::StorageImpl for WebState {
 
     fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt)?.borrow().keys(kind, &area))
+        Ok(store(cx.rt, kind)?.borrow().keys(kind, &area))
     }
 
     fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt)?.borrow().contains(kind, &area, name))
+        Ok(store(cx.rt, kind)?.borrow().contains(kind, &area, name))
     }
 }
 

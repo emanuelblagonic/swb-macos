@@ -34,6 +34,8 @@ use swb_engine::{FrameDamage, Page, Pixmap, Size, TextEdit};
 use swb_layout::{Point, Rect};
 use swb_paint::{DecodedImage, ImageRef, ImageSource, RasterParams, VectorCache};
 
+use super::chrome::Look;
+use super::find::FindBar;
 use super::toolbar::{TOOLBAR_HEIGHT, Toolbar, ToolbarState};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
@@ -70,6 +72,7 @@ pub(super) struct ToolbarKey {
     state: ToolbarState,
     address: TextEdit,
     focused: bool,
+    look: Look,
 }
 
 impl ToolbarKey {
@@ -79,6 +82,7 @@ impl ToolbarKey {
             state: toolbar_state(page),
             address: toolbar.address.clone(),
             focused: toolbar.focused,
+            look: toolbar.look.clone(),
         }
     }
 }
@@ -127,9 +131,12 @@ pub(super) struct Composer {
     toolbar_key: Option<ToolbarKey>,
     bubble: Option<Bubble>,
     /// The fullscreen notice ("Press Esc to exit full screen") shows
-    /// ([`Composer::set_notice`]) and its pixels in `chrome`.
+    /// ([`Composer::set_notice`]).
     notice_on: bool,
+    /// The pixels of the notice or of the find bar in `chrome`, and the find bar
+    /// that they show.
     notice: Option<PixelRect>,
+    find: Option<FindBar>,
     pub(super) rasters: Rasters,
     /// What the page raster of the last composition drew (`None`: the page
     /// was not drawn), for the frame log.
@@ -187,6 +194,7 @@ impl Composer {
             bubble: None,
             notice_on: false,
             notice: None,
+            find: None,
             rasters: Rasters::default(),
             damage: None,
             changed: None,
@@ -251,7 +259,7 @@ impl Composer {
         let (old_bubble, bubbles) = (self.bubble.as_ref().map(|b| b.rect), self.rasters.bubble);
         self.draw_bubble(page, page_drawn || toolbar_drawn);
         let (old_notice, notices) = (self.notice, self.rasters.notice);
-        self.draw_notice(page, page_drawn || toolbar_drawn);
+        self.draw_notice(page, toolbar, page_drawn || toolbar_drawn);
         // The rows that changed.
         if let Some(damage) = self.damage.clone() {
             if damage.full {
@@ -387,19 +395,25 @@ impl Composer {
         self.rasters.bubble += 1;
     }
 
-    /// Draws the fullscreen notice if it shows and is new or if the layers
-    /// under it were drawn again (`under_changed`). When it ends, the page's
-    /// pixels show again at once.
-    fn draw_notice(&mut self, page: &mut Page, under_changed: bool) {
-        if !self.notice_on {
+    /// Draws the fullscreen notice or the find bar if it shows and is new or if
+    /// the layers under it were drawn again (`under_changed`). When it ends, the
+    /// page's pixels show again at once.
+    fn draw_notice(&mut self, page: &mut Page, toolbar: &Toolbar, under_changed: bool) {
+        let find = toolbar.find.as_ref().filter(|_| self.toolbar_visible);
+        if !self.notice_on && find.is_none() {
             self.notice = None;
+            self.find = None;
             return;
         }
-        if !under_changed && self.notice.is_some() {
+        if !under_changed && self.notice.is_some() && self.find.as_ref() == find {
             return;
         }
+        self.find = find.cloned();
         let (css_w, _) = self.css_size();
-        let (list, rect) = Toolbar::notice_list(page.fonts(), css_w);
+        let (list, rect) = match find {
+            Some(find) => find.display_list(page.fonts(), &toolbar.look, css_w),
+            None => Toolbar::notice_list(page.fonts(), css_w),
+        };
         let pixels = self.pixel_rect(rect, false);
         self.copy_page_under(pixels);
         self.rasterize(&list, page);
@@ -586,6 +600,9 @@ pub(super) fn compose_window(
     if let Some(url) = page.hovered_link() {
         let status = url.as_str().to_owned();
         lists.push(Toolbar::status_list(page.fonts(), &status, css_width, css_height).0);
+    }
+    if let Some(find) = &toolbar.find {
+        lists.push(find.display_list(page.fonts(), &toolbar.look, css_width).0);
     }
     for list in &lists {
         swb_paint::rasterize(
@@ -865,10 +882,11 @@ mod tests {
 
     #[test]
     fn toolbar_and_bubble_at_a_scale_with_an_edge_row() {
-        // 40 * 33/32 = 41.25 px: the toolbar covers a part of the page's
-        // first row.
-        assert_eq!(toolbar_rows(1.03125), 41);
-        toolbar_and_bubble(1.03125);
+        // 40 * 41/32 = 51.25 px (macOS: 82 * 41/32 = 105.06 px): the toolbar
+        // covers a part of the page's first row.
+        let scale = 1.28125;
+        assert!((toolbar_rows(scale) as f32) < TOOLBAR_HEIGHT * scale);
+        toolbar_and_bubble(scale);
     }
 
     #[test]

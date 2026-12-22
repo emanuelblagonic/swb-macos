@@ -163,6 +163,12 @@ impl Page {
         self.input.hovered_link.as_ref()
     }
 
+    /// True if the browser may show its context menu after the last press of the
+    /// secondary button: no listener canceled `contextmenu`.
+    pub fn allows_context_menu(&self) -> bool {
+        !self.menu_canceled
+    }
+
     /// The mouse cursor for the pointer position (never `auto`).
     pub fn cursor(&self) -> Cursor {
         match self.input.cursor {
@@ -436,6 +442,7 @@ impl Page {
         click_count: u32,
     ) -> bool {
         self.input.modifiers = modifiers;
+        self.menu_canceled = false;
         let point = Point::new(x, y);
         let route = self.route_through_frames(point);
         self.note_activation(route.last().frame);
@@ -625,7 +632,8 @@ impl Page {
     /// submits or resets the form, or changes the control. Returns true if
     /// a repaint is needed.
     pub fn mouse_up(&mut self, x: f32, y: f32, button: MouseButton) -> bool {
-        let (changed, activated) = self.release(x, y, button);
+        let middle = button == MouseButton::Middle;
+        let (changed, activated) = self.with_click(middle, |page| page.release(x, y, button));
         changed || activated
     }
 
@@ -694,7 +702,9 @@ impl Page {
             .or_else(|| self.root_element());
         let dismissed = target.is_some_and(|t| self.light_dismiss_up(t, point));
         if button != MouseButton::Primary {
-            return (dismissed, false);
+            let followed = button == MouseButton::Middle
+                && target.is_some_and(|target| self.middle_click(target));
+            return (dismissed, followed);
         }
         let press = self.input.press.take();
         let mut changed = self.update_states(|s| s.active = None) | dismissed;
@@ -758,7 +768,7 @@ impl Page {
         if proceed && button == MouseButton::Primary {
             changed |= self.controls_picture_click(target);
         }
-        let mut activated = false;
+        let mut activated = proceed && button == MouseButton::Middle && self.middle_click(target);
         if proceed && button == MouseButton::Primary {
             let activation = self.activation_target(target, point);
             activated = activation.is_some();

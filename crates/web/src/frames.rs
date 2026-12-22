@@ -682,6 +682,13 @@ pub(crate) enum ScriptTarget {
     None,
 }
 
+/// The frame that the name `target` means for the current document, if it may
+/// navigate it; `None` for a name without a frame (a new window).
+pub(crate) fn choose(rt: &Runtime, target: &str) -> VmResult<Option<u32>> {
+    let source = state(rt)?.doc.frame;
+    Ok(read(rt, |f| f.choose_frame(source, target))?.flatten())
+}
+
 /// The document of the frame that the name `target` means for the current
 /// document, for a `javascript:` URL in a link or a form.
 pub(crate) fn script_target(rt: &mut Runtime, target: &str) -> VmResult<ScriptTarget> {

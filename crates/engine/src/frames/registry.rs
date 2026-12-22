@@ -41,7 +41,7 @@ pub(crate) const BLANK: &str = "";
 /// What a new frame document needs from the page.
 pub(crate) struct DocumentMaker {
     pub(crate) loader: Rc<Loader>,
-    pub(crate) storage: swb_web::SharedStorage,
+    pub(crate) storage: RefCell<swb_web::PageStorage>,
     pub(crate) fonts: Rc<LentFonts>,
     pub(crate) images: Arc<ByteBudget>,
     pub(crate) vectors: Arc<swb_paint::VectorCache>,
@@ -112,7 +112,7 @@ impl DocumentMaker {
             content_type: init.content_type,
             images,
             loader: Rc::clone(&self.loader),
-            storage: Rc::clone(&self.storage),
+            storage: self.storage.borrow().clone(),
             view: init.view,
             scroll_target,
             parse: init.parse,

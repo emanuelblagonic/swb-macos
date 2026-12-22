@@ -165,6 +165,9 @@ pub trait WindowImpl: b::Host {
     /// `undefined postMessage(any message, optional WindowPostMessageOptions options)`.
     fn post_message_2(cx: &mut b::Cx<'_>, this: b::Platform, message: swb_js::Value, options: super::types::WindowPostMessageOptions) -> b::Result<()>;
 
+    /// `WindowProxy? open(optional USVString url, optional DOMString target, optional DOMString features)`.
+    fn open(cx: &mut b::Cx<'_>, this: b::Platform, url: String, target: String, features: String) -> b::Result<Option<swb_js::Gc<swb_js::Object>>>;
+
     /// `undefined alert()`.
     fn alert_1(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
 
@@ -2716,6 +2719,20 @@ fn op_post_message<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Nativ
     })
 }
 
+fn op_open<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Window", "open"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::WINDOW)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { String::new() } else { b::convert::usv_string(rt, v).map_err(|e| e.argument(0))? };
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { String::from("_blank") } else { b::convert::dom_string(rt, v).map_err(|e| e.argument(1))? };
+        let v = rt.arg(call, 2);
+        let a2 = if v.is_undefined() { String::new() } else { b::convert::dom_string_null_empty(rt, v).map_err(|e| e.argument(2))? };
+        let result = <H as WindowImpl>::open(&mut b::Cx::new(rt, call, super::WINDOW), this, a0, a1, a2)?;
+        Ok((match result { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
 fn op_alert<H: WindowImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Window", "alert"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::WINDOW)?;
@@ -3114,6 +3131,7 @@ pub fn define<H: WindowImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::Vm
     rt.define_method(realm, target, "getComputedStyle", 1, op_get_computed_style::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getSelection", 0, op_get_selection::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "matchMedia", 1, op_match_media::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "open", 0, op_open::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "postMessage", 1, op_post_message::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "print", 0, op_print::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "prompt", 0, op_prompt::<H>, swb_js::Attributes::MEMBER)?;

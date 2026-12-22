@@ -50,7 +50,7 @@ fn state_with(
         encoding: encoding_rs::UTF_8,
         images: Images::default(),
         loader,
-        storage: swb_web::StorageStore::shared(),
+        storage: swb_web::PageStorage::new(),
         view: View {
             viewport: Size::new(1280.0, 800.0),
             scale: 1.0,

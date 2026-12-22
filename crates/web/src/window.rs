@@ -103,6 +103,16 @@ impl g::window::WindowImpl for WebState {
         crate::location::history_object(cx)
     }
 
+    fn open(
+        cx: &mut Cx<'_>,
+        _this: Platform,
+        url: String,
+        target: String,
+        _features: String,
+    ) -> b::Result<Option<Gc<Object>>> {
+        crate::window_open::open(cx, &url, &target)
+    }
+
     /// `alert()` (HTML "simple dialogs"): dismissed at once.
     fn alert_1(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
         crate::dialogs::alert(cx, "");

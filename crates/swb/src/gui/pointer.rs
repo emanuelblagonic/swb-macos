@@ -5,40 +5,67 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton};
 use winit::window::CursorIcon;
 
+use super::find::FindHit;
 use super::input_batch::Input;
 use super::toolbar::{Toolbar, ToolbarHit};
-use super::{App, ShownCursor, cursor_icon};
+use super::{App, MAC, ShownCursor, cursor_icon};
+
+/// How far a pressed tab moves before it is dragged, in CSS px.
+const TAB_DRAG_DISTANCE: f32 = 6.0;
+
+/// A press of the left button in the tab strip.
+#[derive(Debug)]
+pub(super) struct StripPress {
+    hit: ToolbarHit,
+    x: f32,
+    dragged: bool,
+}
 
 impl App {
     pub(super) fn handle_mouse_button(&mut self, button: MouseButton, state: ElementState) {
         let scale = self.scale();
         let x = self.cursor.x as f32 / scale;
         let y = self.cursor.y as f32 / scale;
+        let (page_x, page_y) = self.page_point(x, y);
+        // Control+click is the secondary button on macOS.
+        let button = if MAC && button == MouseButton::Left && self.control_click(state) {
+            MouseButton::Right
+        } else {
+            button
+        };
         match (button, state) {
+            (_, ElementState::Pressed) if self.find_hit(x, y).is_some() => {
+                if let Some(hit) = self.find_hit(x, y).filter(|_| button == MouseButton::Left) {
+                    self.press_find(hit);
+                }
+            }
             (MouseButton::Left, ElementState::Pressed) => {
                 if y < self.toolbar_height() {
                     self.press_toolbar(x, y);
                 } else {
-                    self.toolbar.focused = false;
-                    let y = y - self.toolbar_height();
+                    self.toolbar.blur();
                     let count = self.click_count(x, y);
                     let modifiers = self.engine_modifiers();
                     self.page_pressed = true;
-                    self.page
-                        .mouse_down(x, y, swb_engine::MouseButton::Primary, modifiers, count);
+                    self.page.mouse_down(
+                        page_x,
+                        page_y,
+                        swb_engine::MouseButton::Primary,
+                        modifiers,
+                        count,
+                    );
                 }
                 self.sync_address();
             }
             (MouseButton::Left, ElementState::Released) => {
-                if self.selecting {
+                if let Some(press) = self.strip_press.take() {
+                    self.release_strip(&press, x, y);
+                } else if self.selecting {
                     self.selecting = false;
                 } else if self.page_pressed {
                     self.page_pressed = false;
-                    self.page.mouse_up(
-                        x,
-                        y - self.toolbar_height(),
-                        swb_engine::MouseButton::Primary,
-                    );
+                    self.page
+                        .mouse_up(page_x, page_y, swb_engine::MouseButton::Primary);
                     let selected = self.page.selected_text();
                     self.copy(selected, true);
                     self.sync_address();
@@ -47,26 +74,36 @@ impl App {
             // The middle and the right button: the page gets the pointer
             // events (the game pans with the middle button and commands
             // with the right one). `contextmenu` follows the press in the
-            // engine; swb shows no menu, and the middle button neither
-            // scrolls nor pastes.
+            // engine; the browser's menu comes after it (macOS), and the middle
+            // button neither scrolls nor pastes.
+            (MouseButton::Middle, ElementState::Pressed) if y < self.toolbar_height() => {
+                if let Some(ToolbarHit::Tab(index) | ToolbarHit::CloseTab(index)) =
+                    self.toolbar.hit(x, y, self.window_size().width)
+                {
+                    self.close_tab(index);
+                }
+            }
             (MouseButton::Middle | MouseButton::Right, ElementState::Pressed) => {
                 if let Some((slot, engine_button)) = aux_button(button)
                     && y >= self.toolbar_height()
                 {
-                    self.toolbar.focused = false;
+                    self.toolbar.blur();
                     let modifiers = self.engine_modifiers();
                     self.page_aux_pressed[slot] = true;
                     self.page
-                        .mouse_down(x, y - self.toolbar_height(), engine_button, modifiers, 1);
+                        .mouse_down(page_x, page_y, engine_button, modifiers, 1);
                     self.sync_address();
+                    if button == MouseButton::Right && self.context_menu(x, y) {
+                        self.page_aux_pressed[slot] = false;
+                        self.page.mouse_up(page_x, page_y, engine_button);
+                    }
                 }
             }
             (MouseButton::Middle | MouseButton::Right, ElementState::Released) => {
                 if let Some((slot, engine_button)) = aux_button(button)
                     && std::mem::take(&mut self.page_aux_pressed[slot])
                 {
-                    self.page
-                        .mouse_up(x, y - self.toolbar_height(), engine_button);
+                    self.page.mouse_up(page_x, page_y, engine_button);
                     self.sync_address();
                 }
             }
@@ -85,7 +122,11 @@ impl App {
     /// A press of the left button at (x, y) in the toolbar (CSS px of the
     /// window).
     fn press_toolbar(&mut self, x: f32, y: f32) {
-        match Toolbar::hit(x, y, self.window_size().width) {
+        match self.toolbar.hit(x, y, self.window_size().width) {
+            Some(hit @ (ToolbarHit::Tab(_) | ToolbarHit::CloseTab(_) | ToolbarHit::TitleBar)) => {
+                self.press_strip(hit, x, y);
+            }
+            Some(ToolbarHit::NewTab) => self.new_tab(),
             Some(ToolbarHit::Back) => {
                 self.page.go_back();
             }
@@ -103,9 +144,11 @@ impl App {
             Some(ToolbarHit::JavaScript) => self.toggle_javascript(),
             Some(ToolbarHit::Address(text_x)) => {
                 if self.toolbar.focused {
+                    let width = self.window_size().width;
                     self.toolbar.place_cursor(
                         self.page.fonts(),
                         text_x,
+                        width,
                         self.modifiers.shift_key(),
                     );
                     self.selecting = true;
@@ -114,7 +157,67 @@ impl App {
                     self.toolbar.address.select_all();
                 }
             }
-            None => {}
+            Some(ToolbarHit::Star) | None => {}
+        }
+    }
+
+    /// The point of the page at (x, y) in CSS px of the window.
+    pub(super) fn page_point(&self, x: f32, y: f32) -> (f32, f32) {
+        (x / self.zoom, (y - self.toolbar_height()) / self.zoom)
+    }
+
+    /// True if a press or a release of the left button is a click with Control: the
+    /// release belongs to the button of its press.
+    fn control_click(&self, state: ElementState) -> bool {
+        match state {
+            ElementState::Pressed => self.modifiers.control_key(),
+            ElementState::Released => {
+                self.page_aux_pressed[1]
+                    && !self.page_pressed
+                    && !self.selecting
+                    && self.strip_press.is_none()
+            }
+        }
+    }
+
+    /// A press in the tab strip: a tab shows at once and may be dragged; a close
+    /// button acts at the release; the empty part moves the window, and a double
+    /// click there zooms it.
+    fn press_strip(&mut self, hit: ToolbarHit, x: f32, y: f32) {
+        match hit {
+            ToolbarHit::Tab(index) => {
+                self.show_tab(index);
+                self.strip_press = Some(StripPress {
+                    hit,
+                    x,
+                    dragged: false,
+                });
+            }
+            ToolbarHit::CloseTab(_) => {
+                self.strip_press = Some(StripPress {
+                    hit,
+                    x,
+                    dragged: false,
+                });
+            }
+            _ => {
+                let double = self.click_count(x, y) == 2;
+                if let Some(gfx) = &self.gfx {
+                    if double {
+                        gfx.window.set_maximized(!gfx.window.is_maximized());
+                    } else if let Err(e) = gfx.window.drag_window() {
+                        log::debug!("the window does not move: {e}");
+                    }
+                }
+            }
+        }
+    }
+
+    fn release_strip(&mut self, press: &StripPress, x: f32, y: f32) {
+        if let ToolbarHit::CloseTab(index) = press.hit
+            && self.toolbar.hit(x, y, self.window_size().width) == Some(press.hit)
+        {
+            self.close_tab(index);
         }
     }
 
@@ -130,8 +233,10 @@ impl App {
     /// Whether the pointer at window height `y` (CSS px) counts as in the
     /// page area. While a button is held after a press in the page, the
     /// page gets the movement also above the page area (drag selection).
-    fn pointer_in_page(&self, y: f32) -> bool {
-        y >= self.toolbar_height() || self.page_pressed || self.page_aux_pressed.iter().any(|&p| p)
+    fn pointer_in_page(&self, x: f32, y: f32) -> bool {
+        y >= self.toolbar_height() && self.find_hit(x, y).is_none()
+            || self.page_pressed
+            || self.page_aux_pressed.iter().any(|&p| p)
     }
 
     /// Applies a pointer move: the toolbar's drag selection, or the page's
@@ -140,23 +245,49 @@ impl App {
         let scale = self.scale();
         let x = position.x as f32 / scale;
         let y = position.y as f32 / scale;
+        let width = self.window_size().width;
         if self.selecting {
             // Dragging outside the field selects to the start or the end.
-            let text_x = Toolbar::text_x(x, self.window_size().width);
-            self.toolbar.place_cursor(self.page.fonts(), text_x, true);
+            let text_x = Toolbar::text_x(x, width);
+            self.toolbar
+                .place_cursor(self.page.fonts(), text_x, width, true);
             return;
         }
-        let in_page = self.pointer_in_page(y);
+        if let Some(press) = &mut self.strip_press {
+            if matches!(press.hit, ToolbarHit::Tab(_)) {
+                press.dragged |= (x - press.x).abs() > TAB_DRAG_DISTANCE;
+                if press.dragged {
+                    self.move_tab(super::chrome::drop_index(&self.toolbar.look, x, width));
+                }
+            }
+            return;
+        }
+        let in_page = self.pointer_in_page(x, y);
         if in_page {
-            self.page.mouse_move(x, y - self.toolbar_height());
+            let (page_x, page_y) = self.page_point(x, y);
+            self.page.mouse_move(page_x, page_y);
         } else {
             self.page.mouse_leave();
         }
+        let hit = if in_page {
+            None
+        } else {
+            self.toolbar.hit(x, y, width)
+        };
+        if super::BROWSER_UI {
+            self.toolbar.look.hover = hit.filter(|h| !matches!(h, ToolbarHit::Address(_)));
+        }
         let icon = if in_page {
             cursor_icon(self.page.cursor())
+        } else if let Some(hit) = self.find_hit(x, y) {
+            Some(match hit {
+                FindHit::Text(_) => CursorIcon::Text,
+                _ => CursorIcon::Default,
+            })
         } else {
-            match Toolbar::hit(x, y, self.window_size().width) {
+            match hit {
                 Some(ToolbarHit::Address(_)) => Some(CursorIcon::Text),
+                Some(_) if super::BROWSER_UI => Some(CursorIcon::Default),
                 Some(_) => Some(CursorIcon::Pointer),
                 None => Some(CursorIcon::Default),
             }
@@ -173,8 +304,9 @@ impl App {
         if self.selecting {
             return;
         }
+        let x = self.cursor.x as f32 / self.scale();
         let y = self.cursor.y as f32 / self.scale();
-        if self.pointer_in_page(y) && self.pointer_inside {
+        if self.pointer_in_page(x, y) && self.pointer_inside {
             self.show_cursor(cursor_icon(self.page.cursor()));
         }
     }

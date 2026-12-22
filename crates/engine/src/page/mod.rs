@@ -38,6 +38,7 @@
 mod agents;
 mod completions;
 mod events;
+mod find;
 mod forms;
 mod frame_commit;
 mod frame_focus;
@@ -53,6 +54,7 @@ mod late;
 mod loading;
 mod mac_keys;
 mod media;
+mod new_window;
 mod pipeline;
 mod popovers;
 mod rendering_update;
@@ -76,7 +78,9 @@ use crate::history::{Commit, Entry, History, PostData};
 
 pub use crate::document::ElementScroll;
 pub use agents::{AgentLimits, MAX_AGENTS};
+pub use find::{FindStep, Found};
 pub(crate) use frames::clamp_viewport;
+pub use new_window::NewWindow;
 pub use pipeline::{
     MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, ScreenshotError, ViewportError,
     check_scale, check_viewport_size, device_size,
@@ -375,7 +379,7 @@ pub struct Page {
     /// The Web Storage of the page (ADR 0028 section 12): `localStorage`
     /// and `sessionStorage` by origin, lent to each document. They outlive
     /// the documents.
-    storage: swb_web::SharedStorage,
+    storage: swb_web::PageStorage,
     fonts: FontContext,
     history: History,
     pending: Option<PendingNavigation>,
@@ -483,6 +487,13 @@ pub struct Page {
     /// The navigations that the input in a frame document asked for; the
     /// page acts on them when the frame's document is back in its place.
     deferred_navigations: Vec<frame_navigate::FrameNavigation>,
+    /// The match that [`Page::find`] went to last, and its index.
+    found: Option<(crate::selection::Selection, usize)>,
+    /// The windows that the page asked for (`new_window.rs`).
+    new_windows: new_window::NewWindows,
+    /// A listener canceled the `contextmenu` event of the last press of the
+    /// secondary button, in any document.
+    menu_canceled: bool,
     /// While [`Page::in_frame`] runs: what the frame's document replaced.
     exchange: Option<frame_input::Exchange>,
     /// The bodies of frame documents that the workers have read and the page
@@ -508,7 +519,7 @@ impl Page {
         ));
         // A new document: the color table logs again when it is full.
         swb_style::reset_color_table_warnings();
-        let storage = swb_web::StorageStore::shared();
+        let storage = swb_web::PageStorage::new();
         let frame_bodies = swb_net::ByteBudget::new(crate::frames::MAX_SOURCE_BYTES);
         let frame_images = swb_net::ByteBudget::new(crate::frames::MAX_IMAGE_BYTES);
         let frame_styles = swb_net::ByteBudget::new(crate::frames::MAX_STYLE_BYTES);
@@ -528,7 +539,7 @@ impl Page {
         let maker = Rc::new(crate::frames::registry::DocumentMaker {
             activations: Rc::clone(&activations),
             loader: Rc::clone(&loader),
-            storage: Rc::clone(&storage),
+            storage: RefCell::new(storage.clone()),
             fonts: Rc::clone(&lent_fonts),
             images: Arc::clone(&frame_images),
             vectors: Arc::clone(&frame_vectors),
@@ -542,12 +553,7 @@ impl Page {
             media: crate::media::MediaContext::new(),
             workers: Arc::clone(workers.pool()),
         });
-        let view = View {
-            viewport,
-            scale,
-            indicators: false,
-            color_scheme: swb_css::ColorScheme::Light,
-        };
+        let view = View::plain(viewport, scale);
         let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry {
             frames: new_frames(),
             maker: Rc::clone(&maker),
@@ -599,6 +605,9 @@ impl Page {
             active_frame: FrameId::TOP,
             frame_inputs: std::collections::HashMap::new(),
             deferred_navigations: Vec::new(),
+            found: None,
+            new_windows: new_window::NewWindows::default(),
+            menu_canceled: false,
             exchange: None,
             frame_bodies,
             frame_fonts,
@@ -626,6 +635,21 @@ impl Page {
         for runtime in self.all_runtimes_mut() {
             runtime.lose_webgl_contexts();
         }
+    }
+
+    // ----- Storage -----
+
+    /// The `localStorage` of the page.
+    pub fn local_storage(&self) -> &swb_web::SharedStorage {
+        &self.storage.local
+    }
+
+    /// Uses `store` for `localStorage`, so that the pages of all tabs see the
+    /// same data. Call it before the first navigation. (No `storage` events go
+    /// from one page to another.)
+    pub fn set_local_storage(&mut self, store: &swb_web::SharedStorage) {
+        self.storage.local = Rc::clone(store);
+        self.maker.storage.replace(self.storage.clone());
     }
 
     // ----- Animation setting -----

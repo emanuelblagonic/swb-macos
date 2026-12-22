@@ -178,6 +178,7 @@ mod url_api;
 mod webgl;
 mod webvtt;
 mod window;
+mod window_open;
 mod window_proxy;
 mod worker_global;
 mod workers;
@@ -209,8 +210,9 @@ pub use runtime::{
 };
 pub use scripts::{FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type};
 pub use storage::{
-    AREA_COST_BYTES, AREA_QUOTA_UNITS, KEY_COST_BYTES, MAX_KEYS_PER_AREA, QuotaExceeded,
-    SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore, TOTAL_LIMIT_BYTES,
+    AREA_COST_BYTES, AREA_QUOTA_UNITS, KEY_COST_BYTES, MAX_KEYS_PER_AREA, PageStorage,
+    QuotaExceeded, SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore,
+    TOTAL_LIMIT_BYTES,
 };
 pub use structured::Serialized;
 pub use swb_js::{ConsoleLevel, ScriptError, TerminationHandle, TimeZone};

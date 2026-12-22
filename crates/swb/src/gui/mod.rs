@@ -1,12 +1,20 @@
 //! The windowed browser: a winit window, its screen, the toolbar
-//! and one page.
+//! and the page. On macOS the window has tabs (`tabs.rs`), each with its page.
 
+mod automation;
+mod chrome;
+mod command;
 mod compose;
+mod find;
 mod framelog;
 mod input_batch;
+#[cfg(target_os = "macos")]
+mod mac;
 mod pointer;
 mod screen;
+mod tabs;
 mod toolbar;
+mod zoom;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -16,26 +24,34 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use swb_automation::Automation;
 use swb_engine::{
-    ClockMode, Cursor, Modifiers, Page, PageClock, PageConfig, Pixmap, Size, TextEdit, Url,
+    ClockMode, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Size, TextEdit, Url,
 };
 use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, Ime, KeyEvent, MouseScrollDelta, StartCause, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
 use winit::window::{CursorIcon, Window, WindowId};
 
-use crate::url_input::parse_address;
+use crate::url_input::{parse_address, parse_address_or_search};
+use command::Command;
 use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
+use pointer::StripPress;
 use screen::Screen;
+use tabs::{PageMaker, Tabs};
 use toolbar::{TOOLBAR_HEIGHT, Toolbar};
 
 /// True on macOS, where the shortcuts and the editing keys are others.
 const MAC: bool = cfg!(target_os = "macos");
+
+/// True for the browser UI with tabs in the title bar, the menu bar and the
+/// commands of `command.rs` (macOS). Other systems have the plain toolbar and one
+/// page.
+const BROWSER_UI: bool = MAC;
 
 /// Pixels scrolled per wheel "line".
 const LINE_SCROLL: f32 = 48.0;
@@ -99,26 +115,56 @@ fn window_hidden(size: (u32, u32), occluded: bool, minimized: Option<bool>) -> b
 }
 
 /// Events sent to the event loop from other threads.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum UserEvent {
-    /// A network request completed.
-    Network,
+    /// A network request of the page of the tab with this number completed.
+    Network(u32),
     /// An automation request arrived.
     Automation,
+    /// The user chose the menu item with this number.
+    #[cfg(target_os = "macos")]
+    Menu(u32),
+    /// Another application opens this URL.
+    #[cfg(target_os = "macos")]
+    OpenUrl(String),
+}
+
+/// A press or a release of a key.
+struct KeyPress {
+    logical_key: Key,
+    physical_key: PhysicalKey,
+    text: Option<SmolStr>,
+    pressed: bool,
+    repeat: bool,
+}
+
+impl KeyPress {
+    fn of(event: KeyEvent) -> KeyPress {
+        KeyPress {
+            logical_key: event.logical_key,
+            physical_key: event.physical_key,
+            text: event.text,
+            pressed: event.state == ElementState::Pressed,
+            repeat: event.repeat,
+        }
+    }
 }
 
 /// Runs the GUI until the window is closed. With `remote_port`, also runs
 /// the automation server.
 pub(crate) fn run(
     fetcher: Arc<dyn Fetcher>,
-    fonts: FontContext,
+    fonts: Box<dyn Fn() -> FontContext>,
     start_url: Option<Url>,
     remote_port: Option<u16>,
     (javascript, animations): (bool, bool),
     now: Option<f64>,
     audio_output: bool,
 ) -> Result<()> {
-    let event_loop = EventLoop::<UserEvent>::with_user_event()
+    let mut builder = EventLoop::<UserEvent>::with_user_event();
+    #[cfg(target_os = "macos")]
+    winit::platform::macos::EventLoopBuilderExtMacOS::with_default_menu(&mut builder, false);
+    let event_loop = builder
         .build()
         .context("cannot create the event loop (is a display available?)")?;
     event_loop.set_control_flow(ControlFlow::Wait);
@@ -130,17 +176,56 @@ pub(crate) fn run(
                 // The event loop may already be gone at shutdown.
                 let _ = proxy.send_event(UserEvent::Automation);
             });
-            let automation = Automation::start(port, wake)
+            let mut automation = Automation::start(port, wake)
                 .with_context(|| format!("cannot start the automation server on port {port}"))?;
+            if BROWSER_UI {
+                automation.serve_window();
+            }
             crate::print_server_address(automation.port())?;
             Some(automation)
         }
         None => None,
     };
-    let mut app = App::new(fetcher, fonts, start_url, proxy, javascript);
-    app.page.set_clock(PageClock::new(ClockMode::Real, now));
-    app.page.set_animations(animations);
-    app.audio_output(audio_output);
+    // The page runs on the main thread: its stack limit must be enough
+    // for JavaScript (ADR 0028 section 2). Without it, the page keeps
+    // JavaScript off whatever sets it.
+    let scripts_allowed = crate::stack::main_stack_is_enough();
+    if !scripts_allowed {
+        log::warn!(
+            "the stack limit of the process is below {} MiB: JavaScript stays off{}",
+            crate::stack::MIN_MAIN_STACK / (1024 * 1024),
+            crate::stack::LIMIT_HINT
+        );
+    }
+    #[cfg(target_os = "macos")]
+    let native = mac::Native::new(&proxy);
+    let mut app = App::new(
+        PageMaker {
+            fetcher,
+            fonts,
+            proxy,
+            scripts_allowed,
+            javascript,
+            animations,
+            dark: false,
+            clock: PageClock::new(ClockMode::Real, now),
+            // The media elements that play with audio join one mixer (M14 feature
+            // 8, ADR 0047 section 8). The device opens when an element first plays
+            // with audio; no server or no device leaves the elements on the silent
+            // output.
+            #[cfg(feature = "media")]
+            audio: audio_output.then(swb_media::output::Output::pipewire),
+            local_storage: None,
+        },
+        start_url,
+    );
+    // Without the feature `media` there is nothing to play.
+    #[cfg(not(feature = "media"))]
+    let _ = audio_output;
+    #[cfg(target_os = "macos")]
+    {
+        app.native = native;
+    }
     app.automation = automation;
     event_loop.run_app(&mut app).context("event loop failed")?;
     Ok(())
@@ -153,7 +238,20 @@ struct Gfx {
 }
 
 struct App {
+    /// The page of the active tab.
     page: Page,
+    /// The tabs, with the pages of the others.
+    tabs: Tabs,
+    maker: PageMaker,
+    /// The zoom of the page (1: 100 %), and the zoom of each host.
+    zoom: f32,
+    zooms: zoom::Zooms,
+    /// The press of the left button in the tab strip.
+    strip_press: Option<StripPress>,
+    /// The user closed the last tab.
+    quit: bool,
+    #[cfg(target_os = "macos")]
+    native: Option<mac::Native>,
     start_url: Option<Url>,
     gfx: Option<Gfx>,
     toolbar: Toolbar,
@@ -169,7 +267,7 @@ struct App {
     page_pressed: bool,
     /// True while the middle or the secondary button is held after a press
     /// in the page (the page gets the pointer events of these buttons and
-    /// nothing else: swb has no context menu and no autoscroll or paste).
+    /// nothing else: swb has no autoscroll or paste).
     page_aux_pressed: [bool; 2],
     /// The pointer is over the window (a move since the last `CursorLeft`).
     pointer_inside: bool,
@@ -233,6 +331,7 @@ struct FrameKey {
     status: Option<String>,
     /// The fullscreen notice shows.
     notice: bool,
+    find: Option<find::FindBar>,
 }
 
 /// The mouse cursor that the window shows.
@@ -257,44 +356,19 @@ impl ShownCursor {
 }
 
 impl App {
-    fn new(
-        fetcher: Arc<dyn Fetcher>,
-        fonts: FontContext,
-        start_url: Option<Url>,
-        proxy: EventLoopProxy<UserEvent>,
-        javascript: bool,
-    ) -> Self {
-        let notify = Arc::new(move || {
-            // The event loop may already be gone at shutdown.
-            let _ = proxy.send_event(UserEvent::Network);
-        });
-        // The page runs on the main thread: its stack limit must be enough
-        // for JavaScript (ADR 0028 section 2). Without it, the page keeps
-        // JavaScript off whatever sets it.
-        let scripts_allowed = crate::stack::main_stack_is_enough();
-        if !scripts_allowed {
-            log::warn!(
-                "the stack limit of the process is below {} MiB: JavaScript stays off{}",
-                crate::stack::MIN_MAIN_STACK / (1024 * 1024),
-                crate::stack::LIMIT_HINT
-            );
-        }
-        let config = PageConfig {
-            fetcher,
-            notify,
-            network_threads: PageConfig::DEFAULT_NETWORK_THREADS,
-            scripts_allowed,
-        };
-        let mut page = Page::new(config, fonts, SIZE_WITHOUT_WINDOW, 1.0);
-        crate::webgl::give_host(&mut page);
-        page.set_javascript(javascript && scripts_allowed);
-        // The window paints frames: running animations get a rendering
-        // update at each frame (ADR 0044 section 8).
-        page.set_paints_frames(true);
-        // Scrollbars take no space; overlay indicators show what scrolls.
-        page.set_scroll_indicators(true);
+    fn new(mut maker: PageMaker, start_url: Option<Url>) -> Self {
+        let tabs = Tabs::new();
+        let page = maker.make(tabs.slots.active_id());
         App {
             page,
+            tabs,
+            maker,
+            zoom: 1.0,
+            zooms: zoom::Zooms::default(),
+            strip_press: None,
+            quit: false,
+            #[cfg(target_os = "macos")]
+            native: None,
             start_url,
             gfx: None,
             toolbar: Toolbar::default(),
@@ -324,22 +398,6 @@ impl App {
             page_focus_sent: true,
             notice_until: None,
         }
-    }
-
-    /// Turns the audio output on (M14 feature 8, ADR 0047 section 8): the
-    /// media elements that play with audio join the PipeWire mixer. The
-    /// device opens when an element first plays with audio; no server or no
-    /// device leaves the elements on the silent output. Without the feature
-    /// `media` there is nothing to play.
-    #[cfg_attr(not(feature = "media"), allow(clippy::unused_self))]
-    fn audio_output(&mut self, on: bool) {
-        #[cfg(feature = "media")]
-        if on {
-            self.page
-                .set_audio_output(Some(swb_media::output::Output::pipewire()));
-        }
-        #[cfg(not(feature = "media"))]
-        let _ = on;
     }
 
     /// Tells the page whether the window is hidden, so that the videos
@@ -374,11 +432,13 @@ impl App {
         }
         let scale = self.scale();
         let x = self.cursor.x as f32 / scale;
-        let y = self.cursor.y as f32 / scale - self.toolbar_height();
-        if y >= 0.0 {
-            self.page.wheel(x, y, whole_x, whole_y);
+        let y = self.cursor.y as f32 / scale;
+        let (dx, dy) = ((whole_x / self.zoom).round(), (whole_y / self.zoom).round());
+        if y >= self.toolbar_height() {
+            let (x, y) = self.page_point(x, y);
+            self.page.wheel(x, y, dx, dy);
         } else {
-            self.page.wheel_page(whole_x, whole_y);
+            self.page.wheel_page(dx, dy);
         }
     }
 
@@ -411,6 +471,7 @@ impl App {
             toolbar: ToolbarKey::of(&self.page, &self.toolbar),
             status: self.page.hovered_link().map(|u| u.as_str().to_owned()),
             notice: self.notice_active(),
+            find: self.toolbar.find.clone(),
         })
     }
 
@@ -465,8 +526,9 @@ impl App {
         if text.chars().any(char::is_control) {
             return;
         }
-        if self.toolbar.focused {
-            self.toolbar.address.insert(text);
+        if let Some(field) = self.toolbar.field() {
+            field.insert(text);
+            self.find_typed();
         } else if self.page.has_editable_focus() {
             self.page.insert_text(text);
         }
@@ -542,10 +604,13 @@ impl App {
 
     fn update_viewport(&mut self) {
         let size = self.window_size();
-        let scale = self.scale();
+        let zoom = self.zoom;
         self.page.set_viewport(
-            Size::new(size.width, (size.height - self.toolbar_height()).max(1.0)),
-            scale,
+            Size::new(
+                size.width / zoom,
+                (size.height - self.toolbar_height()).max(1.0) / zoom,
+            ),
+            self.scale() * zoom,
         );
     }
 
@@ -580,6 +645,7 @@ impl App {
             if wanted {
                 self.toolbar.focused = false;
                 self.selecting = false;
+                self.close_find();
             }
             self.flush_move();
             self.update_viewport();
@@ -607,8 +673,11 @@ impl App {
     }
 
     fn sync_address(&mut self) {
+        self.sync_zoom();
         if !self.toolbar.focused {
-            let text = self.page.url().map_or("", Url::as_str).to_owned();
+            let text = self.page.url().map_or("", Url::as_str);
+            let blank = BROWSER_UI && text == "about:blank";
+            let text = if blank { "" } else { text }.to_owned();
             if text != self.toolbar.address.text() {
                 self.toolbar.address.set_text(&text);
             }
@@ -629,7 +698,13 @@ impl App {
     }
 
     fn navigate_to_input(&mut self) {
-        match parse_address(self.toolbar.address.text()) {
+        let text = self.toolbar.address.text();
+        let url = if BROWSER_UI {
+            parse_address_or_search(text)
+        } else {
+            parse_address(text)
+        };
+        match url {
             Ok(url) => {
                 self.toolbar.focused = false;
                 self.page.navigate(url);
@@ -696,6 +771,10 @@ impl App {
             automation.finish_close();
             event_loop.exit();
         }
+        let requests = automation.take_window_requests();
+        for request in requests {
+            self.window_request(event_loop, request);
+        }
         executed
     }
 
@@ -704,22 +783,149 @@ impl App {
     /// `focus` and `document.hasFocus()` follows. Only a change is sent, so a
     /// page that gave the focus up itself (Tab) keeps it that way.
     fn sync_page_focus(&mut self) {
-        let focused = self.window_focused && !self.toolbar.focused;
+        let focused = self.window_focused && !self.toolbar.has_focus();
         if focused != self.page_focus_sent {
             self.page_focus_sent = focused;
             self.page.set_window_focus(focused);
         }
     }
 
-    fn handle_key(&mut self, event_loop: &ActiveEventLoop, event: &KeyEvent) {
-        if event.state != ElementState::Pressed {
+    /// Runs a command of the menu bar or of a key.
+    fn run_command(&mut self, event_loop: &ActiveEventLoop, command: Command) {
+        self.frame_failed = false;
+        match command {
+            Command::NewTab => self.new_tab(),
+            Command::CloseTab => self.close_tab(self.tabs.slots.active()),
+            Command::ReopenTab => self.reopen_tab(),
+            Command::Quit => event_loop.exit(),
+            Command::Copy | Command::Cut => {
+                let cut = command == Command::Cut;
+                if self.page_takes(if cut { "x" } else { "c" }) {
+                    return;
+                }
+                let text = if let Some(field) = self.toolbar.field() {
+                    let text = field.selected_text().to_owned();
+                    if cut {
+                        field.delete_selection();
+                    }
+                    text
+                } else if cut && self.page.has_editable_focus() {
+                    self.page.cut_selection()
+                } else {
+                    self.page.selected_text()
+                };
+                self.copy(text, false);
+            }
+            Command::Paste => {
+                if self.page_takes("v") {
+                    return;
+                }
+                if let Some(text) = self.paste() {
+                    if let Some(field) = self.toolbar.field() {
+                        // The fields of the browser have one line.
+                        let line = text.replace(['\n', '\r'], " ");
+                        field.insert(line.trim());
+                    } else if self.page.has_editable_focus() {
+                        self.page.paste_text(&text);
+                    }
+                }
+            }
+            Command::SelectAll => {
+                if let Some(field) = self.toolbar.field() {
+                    field.select_all();
+                } else if !self.page_takes("a") {
+                    self.page.select_all();
+                }
+            }
+            // The address field has no toolbar to show in fullscreen.
+            Command::FocusAddress => {
+                if !self.fullscreen_shown {
+                    self.toolbar.focused = true;
+                    self.toolbar.address.select_all();
+                }
+            }
+            Command::Find => {
+                if !self.page_takes("f") {
+                    self.open_find();
+                }
+            }
+            Command::FindNext => self.find_step(FindStep::Next),
+            Command::FindPrevious => self.find_step(FindStep::Previous),
+            Command::Reload => {
+                if !self.page_takes("r") {
+                    self.page.reload();
+                }
+            }
+            Command::Back => {
+                self.page.go_back();
+            }
+            Command::Forward => {
+                self.page.go_forward();
+            }
+            Command::ZoomIn => self.zoom_step(1),
+            Command::ZoomOut => self.zoom_step(-1),
+            Command::ZoomReset => self.zoom_step(0),
+            Command::ToggleJavaScript => self.toggle_javascript(),
+            Command::NextTab => self.step_tab(1),
+            Command::PreviousTab => self.step_tab(-1),
+            Command::SelectTab(index) => {
+                if let Some(index) = command::tab_of(index, self.tabs.slots.len()) {
+                    self.show_tab(index);
+                }
+            }
+        }
+        self.find_typed();
+        self.sync_address();
+        self.sync_page_focus();
+    }
+
+    /// Gives the page the key of a command first, as other browsers do: true if a
+    /// listener canceled it and the command must not run.
+    fn page_takes(&mut self, key: &str) -> bool {
+        if self.toolbar.has_focus() {
+            return false;
+        }
+        let modifiers = Modifiers {
+            meta: true,
+            ..Modifiers::default()
+        };
+        self.page
+            .key_down(&swb_engine::Key::Character(key.to_owned()), modifiers)
+    }
+
+    /// The state that the browser UI shows besides the address and the page's
+    /// buttons.
+    fn sync_look(&mut self) {
+        if !BROWSER_UI {
+            return;
+        }
+        self.toolbar.look.tabs = self.tab_labels();
+        self.toolbar.look.active = self.tabs.slots.active();
+        self.toolbar.look.no_window_buttons = self
+            .gfx
+            .as_ref()
+            .is_some_and(|gfx| gfx.window.fullscreen().is_some());
+        #[cfg(target_os = "macos")]
+        self.sync_menu();
+    }
+
+    /// The window is light or dark: the pages follow (`prefers-color-scheme`).
+    fn set_dark(&mut self, dark: bool) {
+        self.toolbar.look.dark = dark;
+        self.maker.dark = dark;
+        self.page.set_color_scheme(dark);
+        self.tabs.set_dark(dark);
+    }
+
+    fn handle_key(&mut self, event_loop: &ActiveEventLoop, event: &KeyPress) {
+        if !event.pressed {
             if matches!(event.logical_key, Key::Named(NamedKey::Escape))
                 && std::mem::take(&mut self.swallow_escape_release)
             {
                 return;
             }
             // The page sees the release of a key (`keyup`).
-            if !self.toolbar.focused
+            if !self.toolbar.has_focus()
                 && let Some(key) = engine_key(&event.logical_key)
             {
                 let modifiers = self.engine_modifiers();
@@ -733,6 +939,13 @@ impl App {
             && matches!(event.logical_key, Key::Named(NamedKey::Escape))
             && self.swallow_escape_release
         {
+            return;
+        }
+        if BROWSER_UI
+            && let Some(command) =
+                Command::of_key(&event.logical_key, event.physical_key, self.modifiers)
+        {
+            self.run_command(event_loop, command);
             return;
         }
         let command = self.command_key();
@@ -784,6 +997,7 @@ impl App {
                 self.sync_address();
             }
             _ if self.toolbar.focused => self.handle_address_key(event),
+            _ if self.toolbar.find_focused() => self.handle_find_key(event),
             _ => self.handle_page_key(event),
         }
     }
@@ -792,7 +1006,7 @@ impl App {
     /// on macOS Command with the keys right of P (`[` and `]` on a US
     /// keyboard, other letters elsewhere), and Command with the arrows when
     /// no text field has the focus (there they move the caret).
-    fn history_key(&mut self, event: &KeyEvent) -> Option<History> {
+    fn history_key(&mut self, event: &KeyPress) -> Option<History> {
         let key = &event.logical_key;
         if !MAC {
             return match key {
@@ -811,7 +1025,7 @@ impl App {
             PhysicalKey::Code(KeyCode::BracketRight) => return Some(History::Forward),
             _ => {}
         }
-        let editing = self.toolbar.focused || self.page.has_editable_focus();
+        let editing = self.toolbar.has_focus() || self.page.has_editable_focus();
         match key {
             Key::Named(NamedKey::ArrowLeft) if !editing => Some(History::Back),
             Key::Named(NamedKey::ArrowRight) if !editing => Some(History::Forward),
@@ -823,7 +1037,7 @@ impl App {
     /// only if the page did not handle it (Chromium; a script may keep the
     /// page). The address field has the focus: the page sees nothing. A
     /// repeat of the key does not reload again.
-    fn reload_key(&mut self, event: &KeyEvent) {
+    fn reload_key(&mut self, event: &KeyPress) {
         let handled_by_page = if !self.toolbar.focused
             && let Some(key) = engine_key(&event.logical_key)
         {
@@ -839,14 +1053,7 @@ impl App {
     }
 
     /// A key press while the address field has the focus.
-    fn handle_address_key(&mut self, event: &KeyEvent) {
-        let ctrl = self.command_key();
-        let shift = self.modifiers.shift_key();
-        let alt = self.modifiers.alt_key();
-        let field = &mut self.toolbar.address;
-        if MAC && mac_field_key(field, &event.logical_key, ctrl, alt, shift) {
-            return;
-        }
+    fn handle_address_key(&mut self, event: &KeyPress) {
         match &event.logical_key {
             Key::Named(NamedKey::Enter) => {
                 self.navigate_to_input();
@@ -855,6 +1062,22 @@ impl App {
                 self.toolbar.focused = false;
                 self.sync_address();
             }
+            _ => self.handle_field_key(event),
+        }
+    }
+
+    /// A key press that edits the field of the browser that has the focus.
+    fn handle_field_key(&mut self, event: &KeyPress) {
+        let ctrl = self.command_key();
+        let shift = self.modifiers.shift_key();
+        let alt = self.modifiers.alt_key();
+        let Some(field) = self.toolbar.field() else {
+            return;
+        };
+        if MAC && mac_field_key(field, &event.logical_key, ctrl, alt, shift) {
+            return;
+        }
+        match &event.logical_key {
             Key::Named(NamedKey::Backspace) => {
                 field.backspace();
             }
@@ -879,10 +1102,12 @@ impl App {
                 }
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") => {
-                if let Some(text) = self.paste() {
-                    // The address is one line.
+                if let Some(text) = self.paste()
+                    && let Some(field) = self.toolbar.field()
+                {
+                    // The fields of the browser have one line.
                     let line = text.replace(['\n', '\r'], " ");
-                    self.toolbar.address.insert(line.trim());
+                    field.insert(line.trim());
                 }
             }
             _ if !(ctrl || MAC && self.modifiers.control_key()) => {
@@ -903,7 +1128,7 @@ impl App {
     /// the page handles focus navigation, activation and scrolling. While
     /// a text field of the page has the focus, typed text, Backspace and
     /// cut and paste go to the field.
-    fn handle_page_key(&mut self, event: &KeyEvent) {
+    fn handle_page_key(&mut self, event: &KeyPress) {
         let modifiers = self.engine_modifiers();
         let command = self.command_key();
         let editing = self.page.has_editable_focus();
@@ -985,6 +1210,8 @@ impl App {
         }
         let enabled = !self.page.javascript();
         self.page.set_javascript(enabled);
+        // New tabs follow the last choice.
+        self.maker.javascript = enabled;
         log::info!(
             "JavaScript {} for the next document",
             if enabled { "on" } else { "off" }
@@ -1154,6 +1381,8 @@ impl ApplicationHandler<UserEvent> for App {
         let attributes = Window::default_attributes()
             .with_title("swb")
             .with_inner_size(LogicalSize::new(1280.0, 900.0));
+        #[cfg(target_os = "macos")]
+        let attributes = mac::window_attributes(attributes);
         let window = match event_loop.create_window(attributes) {
             Ok(w) => Rc::new(w),
             Err(e) => {
@@ -1174,6 +1403,11 @@ impl ApplicationHandler<UserEvent> for App {
         // macOS (`WindowEvent::Ime`).
         #[cfg(target_os = "macos")]
         window.set_ime_allowed(true);
+        #[cfg(target_os = "macos")]
+        swb_macos::take_title_bar(&*window);
+        if BROWSER_UI {
+            self.set_dark(window.theme() == Some(winit::window::Theme::Dark));
+        }
         self.gfx = Some(Gfx { screen, window });
         self.shown_title = None;
         self.shown_cursor = ShownCursor::Unset;
@@ -1191,8 +1425,16 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
-        if matches!(event, UserEvent::Network) {
-            self.page.process_network();
+        match event {
+            UserEvent::Network(id) if id == self.tabs.slots.active_id() => {
+                self.page.process_network();
+            }
+            UserEvent::Network(id) => self.tabs.network_event(id),
+            UserEvent::Automation => {}
+            #[cfg(target_os = "macos")]
+            UserEvent::Menu(id) => self.run_menu(event_loop, id),
+            #[cfg(target_os = "macos")]
+            UserEvent::OpenUrl(url) => self.open_from_outside(&url),
         }
         self.process_automation(event_loop);
         // The frame decision comes at the end of the batch (`about_to_wait`).
@@ -1220,6 +1462,8 @@ impl ApplicationHandler<UserEvent> for App {
             // Tasks may have settled what a waiting request waits for.
             self.process_automation(event_loop);
         }
+        self.open_new_windows();
+        let parked = self.pump_parked();
         // A script may have changed the cursor under a still pointer
         // (the game sets `canvas.style.cursor` in its frames).
         self.refresh_cursor();
@@ -1230,6 +1474,11 @@ impl ApplicationHandler<UserEvent> for App {
         // (ADR 0040 section 2).
         self.sync_address();
         self.sync_window_hidden();
+        self.sync_look();
+        if self.quit {
+            event_loop.exit();
+            return;
+        }
         let frame = self.frame_wanted();
         if frame {
             self.request_redraw();
@@ -1239,6 +1488,7 @@ impl ApplicationHandler<UserEvent> for App {
         // that the pump could not consume does not spin the loop.
         let deadline = self.automation.as_ref().and_then(Automation::next_deadline);
         let deadline = earliest(deadline, self.page.next_task_instant());
+        let deadline = earliest(deadline, parked);
         // The fullscreen notice goes away on time: the loop wakes up then
         // (no timer thread, no busy loop).
         let deadline = earliest(deadline, self.notice_until.filter(|_| self.notice_active()));
@@ -1291,6 +1541,9 @@ impl ApplicationHandler<UserEvent> for App {
                     self.frame_failed = true;
                 }
             }
+            WindowEvent::ThemeChanged(theme) if BROWSER_UI => {
+                self.set_dark(theme == winit::window::Theme::Dark);
+            }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::KeyboardInput {
                 event,
@@ -1306,7 +1559,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 self.frame_log.counts_mut().keys += 1;
                 self.before_input(Input::Key);
-                self.handle_key(event_loop, &event);
+                self.handle_key(event_loop, &KeyPress::of(event));
             }
             WindowEvent::Ime(Ime::Commit(text)) => {
                 self.frame_log.counts_mut().keys += 1;
@@ -1319,6 +1572,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::CursorLeft { .. } => {
                 self.pointer_inside = false;
+                self.toolbar.look.hover = None;
                 self.before_input(Input::Leave);
                 self.page.mouse_leave();
             }

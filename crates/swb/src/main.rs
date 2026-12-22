@@ -445,10 +445,10 @@ fn main() -> Result<()> {
         ),
         (None, None, None) => Arc::new(NetworkFetcher::new()),
     };
-    let fonts = if args.test_fonts {
-        FontContext::for_tests()
+    let make_fonts: fn() -> FontContext = if args.test_fonts {
+        FontContext::for_tests
     } else {
-        FontContext::system()
+        FontContext::system
     };
     let url = args
         .url
@@ -476,7 +476,7 @@ fn main() -> Result<()> {
         return stack::on_page_thread(|| {
             headless::serve(
                 fetcher,
-                fonts,
+                make_fonts(),
                 args.size,
                 args.scale,
                 port,
@@ -511,11 +511,11 @@ fn main() -> Result<()> {
             settle: Duration::from_millis(args.settle_ms),
             frame_loop: Duration::from_millis(args.frame_loop_ms),
         };
-        return stack::on_page_thread(|| headless::run(fonts, &options))?;
+        return stack::on_page_thread(|| headless::run(make_fonts(), &options))?;
     }
     gui::run(
         fetcher,
-        fonts,
+        Box::new(make_fonts),
         url,
         args.remote_port,
         (javascript, animations),

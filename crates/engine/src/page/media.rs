@@ -428,9 +428,10 @@ impl Page {
         }
     }
 
-    /// Tells the page that the window is hidden (minimized, or fully
-    /// covered where the platform says so) or shown again (ADR 0047 notes of
-    /// feature 7b): while it is hidden no video converts frames. Decoding,
+    /// Tells the page that the window is hidden (minimized, fully
+    /// covered where the platform says so, or showing another tab) or shown
+    /// again (ADR 0047 notes of feature 7b): `document.hidden` follows and
+    /// `visibilitychange` fires in every document (Page Visibility §4.4), and while it is hidden no video converts frames. Decoding,
     /// the clocks and the events go on. A video that is shown again shows
     /// its frame (a paused one through the quiet seek of
     /// `Pipeline::set_painted`). Does nothing if the state is the same.
@@ -446,6 +447,16 @@ impl Page {
             if let Some(doc) = self.doc_of_mut(frame) {
                 doc.update_media_visibility();
             }
+        }
+        if !self.script_input() && self.frames.count() == 0 {
+            return;
+        }
+        let mut event = swb_web::TrustedEvent::new("visibilitychange");
+        event.bubbles = true;
+        let document = swb_web::DispatchTarget::Node(NodeId::DOCUMENT);
+        self.dispatch_event(document, &event);
+        for frame in self.frames.tree_order().into_iter().skip(1) {
+            self.in_frame(frame, |page| page.dispatch_event(document, &event));
         }
     }
 

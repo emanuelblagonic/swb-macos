@@ -397,6 +397,24 @@ A cookie:
 |--------|------------|--------|
 | `browser.close` | — | `{}`, then swb exits (also with a window) |
 
+## The window
+
+Only in a window with tabs (macOS, ADR 0063). The methods above act on the page
+of the active tab. These act on the whole window, as the user does; positions are
+in CSS px from the top left of the window. `modifiers` is a list of `Shift`,
+`Control`, `Alt` and `Meta`.
+
+| Method | Parameters | Result |
+|--------|------------|--------|
+| `window.move` | `x`, `y` | `{}` |
+| `window.press`, `window.release` | `button` (`left`, `middle`, `right`), `modifiers` | `{}`; at the place of the last `window.move` |
+| `window.key` | `key` (a character or a name such as `Enter`), `modifiers` | `{}` after the press and the release |
+| `window.state` | — | `tabs` (titles), `active`, `address`, `addressFocused`, `zoom`, `find` (`current/count` or null) |
+| `window.screenshot` | `path` of the PNG file to write | `width`, `height` in device px |
+
+`window.press` of the right button opens the context menu, which waits for the
+user.
+
 ## Clients
 
 - Rust: `swb_automation::Client` (blocking). The integration tests in

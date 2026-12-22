@@ -69,7 +69,11 @@ command line, a relative file path also works.
 | Ctrl+Shift+J                         | Turn JavaScript on or off |
 | Ctrl+Q, Ctrl+W                       | Quit |
 
-On macOS, Command takes the place of Ctrl. The other keys that differ there:
+On macOS the window has tabs in its title bar and a menu bar with the commands
+and their keys; Command takes the place of Ctrl. Text in the address field that
+is no address is searched with DuckDuckGo. Command+click or a middle click opens
+a link in a new tab; the secondary button opens a menu. The keys that differ
+there:
 
 | Input (macOS)                        | Action |
 |--------------------------------------|--------|
@@ -80,8 +84,13 @@ On macOS, Command takes the place of Ctrl. The other keys that differ there:
 | Option with an arrow or Backspace    | Move or delete by words in a text field |
 | Command+Backspace                    | Delete to the start of the line |
 | Command+M, Command+H                 | Minimize, hide |
+| Command+T, Command+W, Command+Shift+T | New tab, close the tab, open the closed tab again |
+| Command+1 to 8, Command+9            | The tab with this number, the last tab |
+| Ctrl+Tab, Ctrl+Shift+Tab             | The next tab, the one before |
+| Command+F, Command+G, Command+Shift+G | Find in the page, the next match, the one before |
+| Command++, Command+-, Command+0      | Larger, smaller, 100 % |
 
-JavaScript is off by default (on in the application `swb.app`). The JS button and Ctrl+Shift+J apply to the
+JavaScript is off by default (on in the application `swb.app`). On macOS the menu View has the switch instead of the button. The JS button and Ctrl+Shift+J apply to the
 next page that loads; reload to apply the change to the current page.
 `--js` starts with JavaScript on. JavaScript needs a stack limit of at
 least 8 MiB (`ulimit -s`). Below it, the button is gray and JavaScript

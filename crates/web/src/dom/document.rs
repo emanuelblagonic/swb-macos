@@ -313,12 +313,10 @@ impl g::document::DocumentImpl for WebState {
         Ok(crate::scripts::ready_state(cx.rt, this)?)
     }
 
-    /// `document.hidden` (Page Visibility §4): swb's window is always
-    /// visible; a document without a browsing context is hidden. The
-    /// engine never fires `visibilitychange` (the GUI does not tell the
-    /// engine about minimizing yet).
+    /// `document.hidden` (Page Visibility §4): the page is hidden, or the
+    /// document has no browsing context.
     fn hidden(cx: &mut Cx<'_>, this: NodeId) -> b::Result<bool> {
-        Ok(!is_main(this) || state(cx.rt)?.doc.retired)
+        Ok(!is_main(this) || state(cx.rt)?.doc.retired || engine(cx.rt)?.page_hidden())
     }
 
     fn visibility_state(
@@ -326,10 +324,10 @@ impl g::document::DocumentImpl for WebState {
         this: NodeId,
     ) -> b::Result<crate::generated::types::VisibilityState> {
         use crate::generated::types::VisibilityState;
-        Ok(if is_main(this) && !state(cx.rt)?.doc.retired {
-            VisibilityState::Visible
-        } else {
+        Ok(if Self::hidden(cx, this)? {
             VisibilityState::Hidden
+        } else {
+            VisibilityState::Visible
         })
     }
 

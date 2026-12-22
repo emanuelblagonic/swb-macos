@@ -299,6 +299,7 @@ focus:dwec
 getComputedStyle:dwec
 getSelection:dwec
 matchMedia:dwec
+open:dwec
 postMessage:dwec
 print:dwec
 prompt:dwec

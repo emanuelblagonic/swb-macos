@@ -26,6 +26,8 @@ pub struct Sandbox {
     pub allow_forms: bool,
     /// The `allow-popups` token.
     pub allow_popups: bool,
+    /// The `allow-popups-to-escape-sandbox` token.
+    pub allow_popups_to_escape_sandbox: bool,
     /// The `allow-top-navigation` token.
     pub allow_top_navigation: bool,
     /// The `allow-top-navigation-by-user-activation` token.
@@ -51,6 +53,7 @@ impl Sandbox {
             allow_scripts: has("allow-scripts"),
             allow_forms: has("allow-forms"),
             allow_popups: has("allow-popups"),
+            allow_popups_to_escape_sandbox: has("allow-popups-to-escape-sandbox"),
             allow_top_navigation: has("allow-top-navigation"),
             allow_top_navigation_by_user_activation: has("allow-top-navigation-by-user-activation"),
         }
@@ -75,6 +78,7 @@ impl Sandbox {
             allow_scripts: token(|s| s.allow_scripts),
             allow_forms: token(|s| s.allow_forms),
             allow_popups: token(|s| s.allow_popups),
+            allow_popups_to_escape_sandbox: token(|s| s.allow_popups_to_escape_sandbox),
             allow_top_navigation: token(|s| s.allow_top_navigation),
             allow_top_navigation_by_user_activation: token(|s| {
                 s.allow_top_navigation_by_user_activation
@@ -104,6 +108,12 @@ impl Sandbox {
     /// "sandboxed auxiliary navigation browsing context flag" not set).
     pub fn popups_allowed(self) -> bool {
         !self.sandboxed || self.allow_popups
+    }
+
+    /// True if a new browsing context that the frame opens has no sandbox (HTML
+    /// "sandbox propagates to auxiliary browsing contexts flag" not set).
+    pub fn popups_escape(self) -> bool {
+        !self.sandboxed || self.allow_popups_to_escape_sandbox
     }
 
     /// True if a sandbox lets a script of the frame navigate the top level
@@ -146,7 +156,9 @@ mod tests {
             !closed.forms_allowed() && !closed.popups_allowed() && !closed.top_navigation_allowed()
         );
         assert!(Sandbox::parse(Some("allow-forms")).forms_allowed());
-        assert!(Sandbox::parse(Some("allow-popups")).popups_allowed());
+        let popups = Sandbox::parse(Some("allow-popups"));
+        assert!(popups.popups_allowed() && !popups.popups_escape() && free.popups_escape());
+        assert!(Sandbox::parse(Some("allow-popups-to-escape-sandbox")).popups_escape());
         assert!(Sandbox::parse(Some("allow-top-navigation")).top_navigation_allowed());
         let activation = Sandbox::parse(Some("allow-top-navigation-by-user-activation"));
         assert!(activation.top_navigation_allowed());

@@ -156,6 +156,8 @@ partial interface Document {
 // copied on 2026-10-30 (feature 11c2 of M8). swb shows no dialog and prints
 // nothing (ADR 0028 section 4).
 partial interface Window {
+  // copied on 2026-12-22
+  WindowProxy? open(optional USVString url = "", optional DOMString target = "_blank", optional [LegacyNullToEmptyString] DOMString features = "");
   undefined alert();
   undefined alert(DOMString message);
   boolean confirm(optional DOMString message = "");

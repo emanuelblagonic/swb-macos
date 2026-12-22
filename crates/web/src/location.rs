@@ -335,7 +335,7 @@ fn check_empty_host(cx: &mut Cx<'_>, value: &str) -> b::Result<()> {
 
 /// `location.href = value`, `assign` and `replace`: a URL parse that fails
 /// is a `SyntaxError`.
-fn assign_url(cx: &mut Cx<'_>, value: &str, replace: bool) -> b::Result<()> {
+pub(crate) fn assign_url(cx: &mut Cx<'_>, value: &str, replace: bool) -> b::Result<()> {
     match parse_against_base(cx.rt, value)? {
         Some(url) => navigate(cx, &url, replace),
         None => Err(Exception::dom(

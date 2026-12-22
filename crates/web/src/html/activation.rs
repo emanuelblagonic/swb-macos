@@ -463,11 +463,12 @@ pub(crate) fn javascript_source(url: &str) -> Option<String> {
 }
 
 /// True if a click with the modifier keys `mods` opens the link in a new
-/// tab (Ctrl) or window (Shift) or downloads it (Alt). Meta does nothing
-/// special on Linux (measured, `javascript-link-modifiers`).
+/// tab (Ctrl, Command on macOS) or window (Shift) or downloads it (Alt). Meta
+/// does nothing special on Linux (measured, `javascript-link-modifiers`).
 fn opens_elsewhere(mods: u16) -> bool {
-    use crate::events::modifiers::{ALT, CONTROL, SHIFT};
-    mods & (CONTROL | SHIFT | ALT) != 0
+    use crate::events::modifiers::{ALT, CONTROL, META, SHIFT};
+    let command = if cfg!(target_os = "macos") { META } else { 0 };
+    mods & (CONTROL | SHIFT | ALT | command) != 0
 }
 
 /// The `target` of the link `node`, else of the first `base` element.
