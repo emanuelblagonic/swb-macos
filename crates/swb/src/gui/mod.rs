@@ -14,14 +14,16 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use swb_automation::Automation;
-use swb_engine::{ClockMode, Cursor, Modifiers, Page, PageClock, PageConfig, Pixmap, Size, Url};
+use swb_engine::{
+    ClockMode, Cursor, Modifiers, Page, PageClock, PageConfig, Pixmap, Size, TextEdit, Url,
+};
 use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{ElementState, Ime, KeyEvent, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorIcon, Window, WindowId};
 
 use crate::url_input::parse_address;
@@ -29,6 +31,9 @@ use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
 use toolbar::{TOOLBAR_HEIGHT, Toolbar};
+
+/// True on macOS, where the shortcuts and the editing keys are others.
+const MAC: bool = cfg!(target_os = "macos");
 
 /// Pixels scrolled per wheel "line".
 const LINE_SCROLL: f32 = 48.0;
@@ -442,6 +447,28 @@ impl App {
         }
     }
 
+    /// True while the modifier of the browser's shortcuts is down: Command on
+    /// macOS, Ctrl on other systems.
+    fn command_key(&self) -> bool {
+        if MAC {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        }
+    }
+
+    /// Text from an input method or a dead key: it goes to the focused field.
+    fn insert_composed(&mut self, text: &str) {
+        if text.chars().any(char::is_control) {
+            return;
+        }
+        if self.toolbar.focused {
+            self.toolbar.address.insert(text);
+        } else if self.page.has_editable_focus() {
+            self.page.insert_text(text);
+        }
+    }
+
     /// Puts text on the clipboard (or, on Linux, the primary selection,
     /// which a middle click pastes).
     fn copy(&mut self, text: String, primary: bool) {
@@ -724,8 +751,8 @@ impl App {
         {
             return;
         }
-        let ctrl = self.modifiers.control_key();
-        let alt = self.modifiers.alt_key();
+        let command = self.command_key();
+        let history = self.history_key(event);
 
         // Global shortcuts.
         match &event.logical_key {
@@ -737,36 +764,74 @@ impl App {
                 self.sync_fullscreen();
             }
             Key::Character(c)
-                if ctrl && (c.eq_ignore_ascii_case("q") || c.eq_ignore_ascii_case("w")) =>
+                if command && (c.eq_ignore_ascii_case("q") || c.eq_ignore_ascii_case("w")) =>
             {
                 event_loop.exit();
             }
             // The address field has no toolbar to show in fullscreen: the
             // key goes to the page like any other.
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("l") && !self.fullscreen_shown => {
+            Key::Character(c)
+                if command && c.eq_ignore_ascii_case("l") && !self.fullscreen_shown =>
+            {
                 self.toolbar.focused = true;
                 self.toolbar.address.select_all();
             }
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("r") => {
+            Key::Character(c) if command && c.eq_ignore_ascii_case("r") => {
                 self.reload_key(event);
+            }
+            Key::Character(c) if MAC && command && c.eq_ignore_ascii_case("m") => {
+                if let Some(gfx) = &self.gfx {
+                    gfx.window.set_minimized(true);
+                }
             }
             // Ctrl+Shift+J: the JavaScript toggle.
             Key::Character(c)
-                if ctrl && self.modifiers.shift_key() && c.eq_ignore_ascii_case("j") =>
+                if command && self.modifiers.shift_key() && c.eq_ignore_ascii_case("j") =>
             {
                 self.toggle_javascript();
             }
             Key::Named(NamedKey::F5) => self.reload_key(event),
-            Key::Named(NamedKey::ArrowLeft) if alt => {
+            _ if history == Some(History::Back) => {
                 self.page.go_back();
                 self.sync_address();
             }
-            Key::Named(NamedKey::ArrowRight) if alt => {
+            _ if history == Some(History::Forward) => {
                 self.page.go_forward();
                 self.sync_address();
             }
             _ if self.toolbar.focused => self.handle_address_key(event),
             _ => self.handle_page_key(event),
+        }
+    }
+
+    /// The move in the history that a key asks for: Alt+Left and Alt+Right;
+    /// on macOS Command with the keys right of P (`[` and `]` on a US
+    /// keyboard, other letters elsewhere), and Command with the arrows when
+    /// no text field has the focus (there they move the caret).
+    fn history_key(&mut self, event: &KeyEvent) -> Option<History> {
+        let key = &event.logical_key;
+        if !MAC {
+            return match key {
+                Key::Named(NamedKey::ArrowLeft) if self.modifiers.alt_key() => Some(History::Back),
+                Key::Named(NamedKey::ArrowRight) if self.modifiers.alt_key() => {
+                    Some(History::Forward)
+                }
+                _ => None,
+            };
+        }
+        if !self.command_key() {
+            return None;
+        }
+        match event.physical_key {
+            PhysicalKey::Code(KeyCode::BracketLeft) => return Some(History::Back),
+            PhysicalKey::Code(KeyCode::BracketRight) => return Some(History::Forward),
+            _ => {}
+        }
+        let editing = self.toolbar.focused || self.page.has_editable_focus();
+        match key {
+            Key::Named(NamedKey::ArrowLeft) if !editing => Some(History::Back),
+            Key::Named(NamedKey::ArrowRight) if !editing => Some(History::Forward),
+            _ => None,
         }
     }
 
@@ -791,9 +856,13 @@ impl App {
 
     /// A key press while the address field has the focus.
     fn handle_address_key(&mut self, event: &KeyEvent) {
-        let ctrl = self.modifiers.control_key();
+        let ctrl = self.command_key();
         let shift = self.modifiers.shift_key();
+        let alt = self.modifiers.alt_key();
         let field = &mut self.toolbar.address;
+        if MAC && mac_field_key(field, &event.logical_key, ctrl, alt, shift) {
+            return;
+        }
         match &event.logical_key {
             Key::Named(NamedKey::Enter) => {
                 self.navigate_to_input();
@@ -832,7 +901,7 @@ impl App {
                     self.toolbar.address.insert(line.trim());
                 }
             }
-            _ if !ctrl => {
+            _ if !ctrl && !(MAC && self.modifiers.control_key()) => {
                 // Tab and other control keys produce text too.
                 if let Some(text) = event
                     .text
@@ -852,26 +921,28 @@ impl App {
     /// cut and paste go to the field.
     fn handle_page_key(&mut self, event: &KeyEvent) {
         let modifiers = self.engine_modifiers();
+        let command = self.command_key();
         let editing = self.page.has_editable_focus();
         match &event.logical_key {
-            Key::Character(c) if modifiers.ctrl && c.eq_ignore_ascii_case("c") => {
+            Key::Character(c) if command && c.eq_ignore_ascii_case("c") => {
                 let text = self.page.selected_text();
                 self.copy(text, false);
             }
-            Key::Character(c) if editing && modifiers.ctrl && c.eq_ignore_ascii_case("x") => {
+            Key::Character(c) if editing && command && c.eq_ignore_ascii_case("x") => {
                 let text = self.page.cut_selection();
                 self.copy(text, false);
             }
-            Key::Character(c) if editing && modifiers.ctrl && c.eq_ignore_ascii_case("v") => {
+            Key::Character(c) if editing && command && c.eq_ignore_ascii_case("v") => {
                 if let Some(text) = self.paste() {
                     self.page.paste_text(&text);
                 }
             }
             // Typed text (also composed characters and Space) without
-            // shortcut modifiers.
+            // shortcut modifiers. On macOS, Option is how a keyboard writes
+            // further characters (`@` on many layouts), not a shortcut.
             _ if editing
                 && !modifiers.ctrl
-                && !modifiers.alt
+                && (MAC || !modifiers.alt)
                 && !modifiers.meta
                 && event
                     .text
@@ -935,6 +1006,43 @@ impl App {
             if enabled { "on" } else { "off" }
         );
     }
+}
+
+/// A move in the session history.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum History {
+    Back,
+    Forward,
+}
+
+/// The editing keys of macOS in the address field: Option moves and deletes
+/// by words, Command to the ends of the line, and so do the up and down
+/// arrows. Returns false for other keys.
+fn mac_field_key(field: &mut TextEdit, key: &Key, command: bool, alt: bool, shift: bool) -> bool {
+    let Key::Named(key) = key else {
+        return false;
+    };
+    match key {
+        NamedKey::ArrowLeft if command => field.home(shift),
+        NamedKey::ArrowRight if command => field.end(shift),
+        NamedKey::ArrowLeft if alt => field.word_left(shift),
+        NamedKey::ArrowRight if alt => field.word_right(shift),
+        NamedKey::ArrowUp => field.home(shift),
+        NamedKey::ArrowDown => field.end(shift),
+        NamedKey::Backspace | NamedKey::Delete if command || alt => {
+            if field.selection().is_empty() {
+                match (key, command) {
+                    (NamedKey::Backspace, true) => field.home(true),
+                    (NamedKey::Backspace, false) => field.word_left(true),
+                    (_, true) => field.end(true),
+                    (_, false) => field.word_right(true),
+                }
+            }
+            field.delete_selection();
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// The engine's form of a key, for keys that the page handles.
@@ -1086,6 +1194,10 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
         };
+        // Dead keys (an accent, then a letter) come as input method text on
+        // macOS (`WindowEvent::Ime`).
+        #[cfg(target_os = "macos")]
+        window.set_ime_allowed(true);
         self.gfx = Some(Gfx { window, surface });
         self.shown_title = None;
         self.shown_cursor = ShownCursor::Unset;
@@ -1220,6 +1332,11 @@ impl ApplicationHandler<UserEvent> for App {
                 self.before_input(Input::Key);
                 self.handle_key(event_loop, &event);
             }
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                self.frame_log.counts_mut().keys += 1;
+                self.before_input(Input::Key);
+                self.insert_composed(&text);
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.frame_log.counts_mut().moves += 1;
                 self.handle_cursor_moved(position);
@@ -1286,6 +1403,61 @@ mod tests {
         assert!(window_hidden((1280, 0), false, None), "no height");
         assert!(window_hidden((1280, 900), true, None), "occluded");
         assert!(window_hidden((1280, 900), false, Some(true)), "minimized");
+    }
+
+    #[test]
+    fn the_macos_keys_edit_the_address_by_words_and_to_its_ends() {
+        let named = Key::Named;
+        let mut field = TextEdit::new();
+        field.set_text("one two three");
+        field.end(false);
+        assert!(mac_field_key(
+            &mut field,
+            &named(NamedKey::Backspace),
+            false,
+            true,
+            false
+        ));
+        assert_eq!(field.text(), "one two ");
+        assert!(mac_field_key(
+            &mut field,
+            &named(NamedKey::ArrowLeft),
+            false,
+            true,
+            false
+        ));
+        assert_eq!(field.cursor(), 4);
+        assert!(mac_field_key(
+            &mut field,
+            &named(NamedKey::Backspace),
+            true,
+            false,
+            false
+        ));
+        assert_eq!(field.text(), "two ");
+        assert!(mac_field_key(
+            &mut field,
+            &named(NamedKey::ArrowRight),
+            true,
+            false,
+            true
+        ));
+        assert_eq!(field.selected_text(), "two ");
+        // Plain keys stay with the common code.
+        assert!(!mac_field_key(
+            &mut field,
+            &named(NamedKey::ArrowLeft),
+            false,
+            false,
+            false
+        ));
+        assert!(!mac_field_key(
+            &mut field,
+            &Key::Character("a".into()),
+            true,
+            false,
+            false
+        ));
     }
 
     #[test]

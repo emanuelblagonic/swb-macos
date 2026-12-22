@@ -4,6 +4,15 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS port, application and keys
+
+- `just app` packs swb as `out/macos/swb.app` (`tools/macos/`), which starts
+  with a double click and has JavaScript on.
+- The window uses Command for its shortcuts on macOS, and text fields and
+  scrolling follow the keys of macOS (`page/mac_keys.rs`). Option writes
+  characters such as `@`; before, the page dropped them.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
 ## 2026-12-22: macOS port, size of the system font
 
 - `system-ui` text has the width of Chrome: the optical size axis and the

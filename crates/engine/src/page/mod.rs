@@ -51,6 +51,7 @@ mod idle;
 mod input;
 mod late;
 mod loading;
+mod mac_keys;
 mod media;
 mod pipeline;
 mod popovers;

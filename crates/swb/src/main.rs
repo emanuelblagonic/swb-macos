@@ -10,6 +10,7 @@
 
 mod about;
 mod bench;
+mod bundle;
 mod gui;
 mod headless;
 mod init_script;
@@ -136,8 +137,8 @@ struct Args {
     #[arg(long, value_name = "DIR")]
     record_missing: Option<PathBuf>,
 
-    /// Run the scripts of pages (JavaScript on). Off by default; the
-    /// setting applies to the documents that load after it is set. The
+    /// Run the scripts of pages (JavaScript on). Off by default, but on in
+    /// the application of macOS (`swb.app`); the setting applies to the documents that load after it is set. The
     /// GUI keeps it off if the stack limit of the process is below 8 MiB.
     #[arg(long, conflicts_with = "javascript")]
     js: bool,
@@ -263,10 +264,11 @@ impl Args {
         !self.headless && !self.no_audio_output && self.remote_port.is_none()
     }
 
-    /// Whether JavaScript runs from the command line (`--js` or
-    /// `--javascript on`).
+    /// Whether JavaScript runs: what the command line says (`--js` or
+    /// `--javascript`), else on in the application of macOS ([`bundle`])
+    /// and off everywhere else.
     fn javascript(&self) -> bool {
-        self.js || self.javascript == Some(true)
+        self.js || self.javascript.unwrap_or_else(bundle::runs_as_application)
     }
 
     /// `--init-script` without JavaScript: the script is inserted into the

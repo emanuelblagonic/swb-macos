@@ -8,7 +8,7 @@ use swb_dom::{ClickRole, ClickTarget, Document, LabelMemo, NodeId, local_name, n
 use swb_layout::{FragmentRef, Point};
 use swb_style::{PseudoKind, is_actually_disabled};
 
-use super::Page;
+use super::{Page, mac_keys};
 use crate::edit::TextEdit;
 use crate::forms::{
     ButtonType, ControlType, FormContext, Forms, InputType, Submitter, blocking_fields,
@@ -605,6 +605,13 @@ impl Page {
     pub(super) fn control_key(&mut self, key: &Key, modifiers: Modifiers) -> Option<bool> {
         let node = self.focused_element()?;
         let ty = self.control_type(node)?;
+        let translated;
+        let (key, modifiers) = if mac_keys::ON && ty.is_text() {
+            translated = mac_keys::editing_key(key, modifiers);
+            (&translated.0, translated.1)
+        } else {
+            (key, modifiers)
+        };
         if modifiers.alt {
             return None;
         }
@@ -999,6 +1006,7 @@ fn edit_key(
     modifiers: Modifiers,
 ) -> Option<bool> {
     let ctrl = modifiers.ctrl || modifiers.meta;
+    let line = mac_keys::deletes_line(modifiers);
     match key {
         Key::Character(c) if !ctrl => {
             if field.editable {
@@ -1012,7 +1020,7 @@ fn edit_key(
         }
         key if ctrl && key.is_char('a') => edit.select_all(),
         Key::Backspace | Key::Delete if field.editable => {
-            return Some(delete(edit, field, key == &Key::Backspace, ctrl));
+            return Some(delete(edit, field, key == &Key::Backspace, ctrl, line));
         }
         Key::Enter if field.multiline && field.editable => return Some(edit.insert("\n")),
         // A field that cannot be edited uses these keys without a change.
@@ -1041,6 +1049,7 @@ fn input_plan(
         return None;
     }
     let ctrl = modifiers.ctrl || modifiers.meta;
+    let line = mac_keys::deletes_line(modifiers);
     match key {
         Key::Character(c) if !ctrl => {
             let text = if field.number {
@@ -1050,6 +1059,8 @@ fn input_plan(
             };
             (!text.is_empty()).then_some(("insertText", Some(text)))
         }
+        Key::Backspace if line => Some(("deleteSoftLineBackward", None)),
+        Key::Delete if line => Some(("deleteSoftLineForward", None)),
         Key::Backspace if ctrl => Some(("deleteWordBackward", None)),
         Key::Backspace => Some(("deleteContentBackward", None)),
         Key::Delete if ctrl => Some(("deleteWordForward", None)),
@@ -1060,10 +1071,16 @@ fn input_plan(
 }
 
 /// Backspace (`backspace` is true) or Delete: deletes the selection, else
-/// the previous or next character (with Ctrl, word). Returns whether the
-/// text changed.
-fn delete(edit: &mut TextEdit, field: FieldKind, backspace: bool, ctrl: bool) -> bool {
-    if ctrl && edit.selection().is_empty() {
+/// the previous or next character (with Ctrl, word; with `line`, the text
+/// up to the start or end of the line). Returns whether the text changed.
+fn delete(edit: &mut TextEdit, field: FieldKind, backspace: bool, ctrl: bool, line: bool) -> bool {
+    if line && edit.selection().is_empty() {
+        if backspace {
+            edit.home(true);
+        } else {
+            edit.end(true);
+        }
+    } else if ctrl && edit.selection().is_empty() {
         if backspace {
             field.word_left(edit, true);
         } else {

@@ -337,7 +337,8 @@ from the DOM (see `scrollable` below):
   Ctrl+C, Backspace for back) are not part of the page.
 - A focused form control gets keys first: in a text field or text area,
   characters type, and Backspace, Delete, the arrows (Shift selects,
-  Control moves by words), Home, End and Ctrl+A edit; Enter submits the
+  Control moves by words), Home, End and Ctrl+A edit (on macOS also the
+  Option and Command keys of `mac_keys.rs`); Enter submits the
   form of a text field (implicit submission) and adds a line in a text
   area. Space and Enter click buttons; Space toggles checkboxes and radio
   buttons, the arrows move between the radio buttons of a group; the

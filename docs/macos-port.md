@@ -11,7 +11,9 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Window | opens, loads and shows pages |
 | System fonts | work (Core Text, ADR 0006 "Update (2026-12-22)") |
 | JavaScript, headless | works |
-| JavaScript in the window | works (`--js` or the JS button; off by default, as on Linux) |
+| JavaScript in the window | works; on by default in the application, off by default on the command line, as on Linux |
+| Application (`swb.app`) | works, for the machine that built it |
+| Keyboard | the keys of macOS (README "Use") |
 
 ## Build and run
 
@@ -19,6 +21,14 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 cargo build --release -p swb --target aarch64-apple-darwin
 target/aarch64-apple-darwin/release/swb --js https://senko.net/
 ```
+
+As an application, for a double click in the Finder:
+
+```sh
+just app        # or tools/macos/bundle.sh; makes out/macos/swb.app
+```
+
+It installs nothing. Drag `swb.app` to the Applications folder to keep it.
 
 Homebrew is not needed. Do not run `just check` on macOS: the GPU crates use
 Linux APIs. Test the crates that you change one by one, for example
@@ -51,6 +61,22 @@ tests pass in a copy of the repository without these dev-dependencies
   `hvgl` table. Hiragino Sans GB and Heiti TC take its place.
 - **`fontconfig_bundled` tests**: not compiled on macOS, because system mode
   does not use fontconfig there.
+- **Application**: a script packs the release binary, `Info.plist` and the
+  icon (`tools/macos/`). The signature is ad hoc: other machines refuse the
+  application. The icon file is made from `icon.svg` (Chrome's screenshot,
+  `sips`, `iconutil`).
+- **JavaScript in the application**: on, because the Finder passes no options
+  and the application is for browsing (`crates/swb/src/bundle.rs`).
+- **Keys**: Command takes the place of Ctrl for the browser's shortcuts. The
+  page translates the editing and scrolling keys of macOS after their events
+  (`crates/engine/src/page/mac_keys.rs`), so scripts see the pressed key.
+  Ctrl keeps its meaning from Linux in the page (Ctrl+A selects all), so that
+  the tests hold on both systems.
+- **Dead keys** come through winit's input method events, which are on only
+  on macOS.
+- **WebGL**: not possible now. It needs EGL and OpenGL ES; macOS has neither,
+  and ADR 0060 excludes ANGLE. A Metal or OpenGL backend is a project of its
+  own and needs a decision.
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
   has no effect on such a binary, so its limit is not a check on macOS.
@@ -92,6 +118,10 @@ Found on the way and not fixed:
   ascent and descent to device pixels, so to half CSS pixels (Times 14 px: 14 +
   4, 9 px: 8.5 + 2.5); swb rounds to CSS pixels at every scale, on all
   systems. Lines are up to 1 px higher or lower than in Chrome.
+- **Keyboard.** The text that an input method composes (Pinyin, Japanese)
+  shows only when it is finished. A dead key gives scripts no `keydown`. In
+  a read-only text field, Command with the left and right arrows moves in the
+  history, not in the field.
 - **System font.** `font-stretch` does not reach its width axis (Chrome:
   75 % makes text 10 to 14 % narrower). `ch` does not follow the font size
   (Chrome: 0.630em at 12 px, 0.606em at 28 px; swb uses 0.606em).
@@ -122,7 +152,8 @@ Found on the way and not fixed:
 ## Next steps
 
 1. Line metrics rounded to device pixels, for Retina screens.
-2. The keyboard shortcuts of macOS (Cmd instead of Ctrl).
-3. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
+2. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
    behind a Linux `cfg`.
-4. Color glyphs (all platforms), sound, WebGL, an application bundle.
+3. Color glyphs (all platforms), sound and video.
+4. Later: the application as a handler of links (`swb.app` opens no URL that
+   macOS sends it), a menu with the browser's commands, WebGL.

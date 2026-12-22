@@ -1,0 +1,38 @@
+#!/bin/bash
+# Builds swb and packs it as an application: out/macos/swb.app.
+#
+# Usage: tools/macos/bundle.sh [extra cargo arguments, e.g. --features media]
+#
+# The application has an ad-hoc signature: it runs on the machine that built
+# it. It installs nothing; drag it to the Applications folder for that.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+for argument in "$@"; do
+    case "$argument" in
+        --profile* | --target* | --debug)
+            echo "bundle: $argument changes where cargo puts the binary" >&2
+            exit 2
+            ;;
+    esac
+done
+unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
+target=aarch64-apple-darwin
+app=out/macos/swb.app
+
+cargo build --release --locked --target "$target" -p swb "$@"
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+
+# Build next to the old application and swap, so that a failure keeps it.
+new=out/macos/swb.app.new
+rm -rf "$new"
+mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
+cp "target/$target/release/swb" "$new/Contents/MacOS/swb"
+cp tools/macos/swb.icns "$new/Contents/Resources/swb.icns"
+sed "s/@VERSION@/${version:-0.0.0}/" tools/macos/Info.plist > "$new/Contents/Info.plist"
+plutil -lint -s "$new/Contents/Info.plist"
+codesign --force --sign - "$new"
+codesign --verify --strict "$new"
+rm -rf "$app"
+mv "$new" "$app"
+echo "$PWD/$app"

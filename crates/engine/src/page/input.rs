@@ -8,11 +8,11 @@ use swb_dom::NodeId;
 use swb_layout::{Point, Size};
 use swb_style::{Cursor, ElementStates, UserSelect};
 
-use super::Page;
 use super::events::Down;
 use super::frame_focus::KeyOutcome;
 use super::frame_input::FramePress;
 use super::rendering_update::{ObservedState, ScrollSeen};
+use super::{Page, mac_keys};
 use crate::focus;
 use crate::frames::{FrameId, MAX_DEPTH};
 use crate::hit_test::{self, HitResult};
@@ -947,6 +947,9 @@ impl Page {
                 }
                 KeyOutcome::Handled(true)
             }
+            key if mac_keys::ON && mac_keys::scroll_key(key, modifiers).is_some() => {
+                KeyOutcome::Scroll
+            }
             _ if ctrl || modifiers.alt => KeyOutcome::Handled(false),
             _ => KeyOutcome::Scroll,
         }
@@ -965,7 +968,12 @@ impl Page {
         match *outcome {
             KeyOutcome::Handled(handled) => handled,
             KeyOutcome::Tab => self.tab_from(frame, modifiers.shift),
-            KeyOutcome::Scroll => self.scroll_keys(frame, key, modifiers.shift),
+            KeyOutcome::Scroll => {
+                let translated = mac_keys::ON
+                    .then(|| mac_keys::scroll_key(key, modifiers))
+                    .flatten();
+                self.scroll_keys(frame, translated.as_ref().unwrap_or(key), modifiers.shift)
+            }
         }
     }
 

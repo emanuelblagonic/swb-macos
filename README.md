@@ -68,7 +68,19 @@ command line, a relative file path also works.
 | Ctrl+Shift+J                         | Turn JavaScript on or off |
 | Ctrl+Q, Ctrl+W                       | Quit |
 
-JavaScript is off by default. The JS button and Ctrl+Shift+J apply to the
+On macOS, Command takes the place of Ctrl. The other keys that differ there:
+
+| Input (macOS)                        | Action |
+|--------------------------------------|--------|
+| Command+Left, Command+Right          | Back, forward (in a text field: the ends of the line) |
+| Command with the two keys right of P (`[`, `]` on a US keyboard) | Back, forward |
+| Command+Up, Command+Down             | The top and the bottom of the page (or of the text) |
+| Option+Up, Option+Down               | One screen up or down |
+| Option with an arrow or Backspace    | Move or delete by words in a text field |
+| Command+Backspace                    | Delete to the start of the line |
+| Command+M, Command+H                 | Minimize, hide |
+
+JavaScript is off by default (on in the application `swb.app`). The JS button and Ctrl+Shift+J apply to the
 next page that loads; reload to apply the change to the current page.
 `--js` starts with JavaScript on. JavaScript needs a stack limit of at
 least 8 MiB (`ulimit -s`). Below it, the button is gray and JavaScript

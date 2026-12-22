@@ -103,6 +103,32 @@ fn shown_text(page: &mut Page) -> String {
 
 const BODY: &str = "<!DOCTYPE html><body style='margin:0; font: 16px/20px sans-serif'>";
 
+/// The editing keys of macOS (`page/mac_keys.rs`).
+#[cfg(target_os = "macos")]
+#[test]
+fn the_macos_keys_edit_a_text_field() {
+    const OPTION: Modifiers = Modifiers {
+        alt: true,
+        ..Modifiers::NONE
+    };
+    const COMMAND: Modifiers = Modifiers {
+        meta: true,
+        ..Modifiers::NONE
+    };
+    let (mut page, _) = open(&format!("{BODY}<input id=t value='one two three'>"));
+    click(&mut page, "t");
+    page.key_down(&Key::ArrowRight, COMMAND);
+    page.key_down(&Key::Backspace, OPTION);
+    assert_eq!(value(&page, "t"), "one two ");
+    page.key_down(&Key::ArrowLeft, OPTION);
+    page.key_down(&Key::Character("@".to_owned()), OPTION);
+    assert_eq!(value(&page, "t"), "one @two ");
+    page.key_down(&Key::Backspace, COMMAND);
+    assert_eq!(value(&page, "t"), "two ");
+    page.key_down(&Key::Delete, COMMAND);
+    assert_eq!(value(&page, "t"), "");
+}
+
 #[test]
 fn typing_and_editing_a_text_field() {
     let (mut page, _) = open(&format!("{BODY}<input id=t value=abc>"));
