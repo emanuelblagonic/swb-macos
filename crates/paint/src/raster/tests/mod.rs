@@ -1446,6 +1446,8 @@ mod backdrop;
 mod blend;
 mod border;
 mod cache;
+#[cfg(target_os = "macos")]
+mod emoji;
 mod frame;
 mod gradient;
 mod radial;

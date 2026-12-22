@@ -178,6 +178,7 @@ fn text_difference(a: &TextFragment, b: &TextFragment, path: &mut Vec<usize>) ->
         || a.font != b.font
         || a.font_size != b.font_size
         || a.glyphs != b.glyphs
+        || a.symbol != b.symbol
         || a.carets != b.carets
         || a.line_top != b.line_top
         || a.line_height != b.line_height

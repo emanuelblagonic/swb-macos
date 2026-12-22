@@ -13,6 +13,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | JavaScript, headless | works |
 | JavaScript in the window | works; on by default in the application, off by default on the command line, as on Linux |
 | Application (`swb.app`) | works, for the machine that built it |
+| Emoji | in color, with the sizes of Chrome |
 | Keyboard | the keys of macOS (README "Use") |
 
 ## Build and run
@@ -34,11 +35,8 @@ Homebrew is not needed. Do not run `just check` on macOS: the GPU crates use
 Linux APIs. Test the crates that you change one by one, for example
 `cargo test -p swb-text`.
 
-The tests of the crate `swb` do not build on macOS: its dev-dependencies
-`swb-gpu` and `swb-gpu-ipc` use `memfd_create` and other Linux APIs. Its unit
-tests pass in a copy of the repository without these dev-dependencies
-(`cargo test -p swb --bin swb`). `cargo clippy -p swb` without
-`--all-targets` works in the checkout.
+The tests of the crate `swb` build without its GPU dev-dependencies on
+macOS; the tests of the GPU process need the feature `webgl` and Linux.
 
 ## Decisions
 
@@ -57,6 +55,21 @@ tests pass in a copy of the repository without these dev-dependencies
   (15 % of ascent plus descent), on macOS only (ADR 0006).
 - **System font**: its optical size and tracking follow the font size, as in
   Chrome, on macOS only (`text/src/system_ui.rs`, ADR 0006).
+- **Device pixels**: on a Retina screen, line metrics, half leading and
+  border widths round to device pixels, as in Chrome, on macOS only
+  (`FontContext::set_device_scale`, `LengthContext::device_scale`; ADR 0006,
+  ADR 0007). Other systems keep whole CSS pixels at every scale.
+- **List symbols**: `disc`, `circle` and `square` are drawn as shapes with
+  Chrome's size and place (`layout/src/list_symbol.rs`). A marker with its
+  own `content` stays text.
+- **Form controls**: text fields, text areas and selects have Chrome's sizes
+  on macOS (`layout/src/control.rs`), and the arrow of a select is thinner.
+- **Rules of layout by the font context**: list symbols and the sizes of
+  controls follow macOS only with the system fonts
+  (`FontContext::mac_rules`), so the layout tests, which use the bundled
+  fonts, expect the same numbers on every system.
+- **Emoji**: read from the file one by one, not loaded whole (190 MB); ADR
+  0006.
 - **PingFang**: left out, because its outlines are in the undocumented
   `hvgl` table. Hiragino Sans GB and Heiti TC take its place.
 - **`fontconfig_bundled` tests**: not compiled on macOS, because system mode
@@ -96,8 +109,7 @@ nested groups of a regular expression parsed. The same
 with `ulimit -s 4096`. Wikipedia's scripts ran without a console message.
 The pictures come from `page.screenshot`, not from the screen.
 
-No automatic test guards the link setting, because the tests of `swb` do not
-build here. By hand, this must print `stacksize 16777216`:
+No automatic test guards the link setting. By hand, this must print `stacksize 16777216`:
 
 ```sh
 otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
@@ -114,10 +126,15 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
-- **Line height at 2 device pixels per CSS pixel** (Retina). Chrome rounds
-  ascent and descent to device pixels, so to half CSS pixels (Times 14 px: 14 +
-  4, 9 px: 8.5 + 2.5); swb rounds to CSS pixels at every scale, on all
-  systems. Lines are up to 1 px higher or lower than in Chrome.
+- **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
+  border widths still snap to whole CSS pixels. The outline of a `circle`
+  list symbol is up to half a device pixel off. With an explicit
+  `line-height`, 21 of 240 measured lines with superscripts or subscripts
+  differ by one device pixel.
+- **Controls that swb does not draw natively**, on all platforms: `<progress>`
+  shows nothing, `<input type=range>` shows its value as text, number and
+  date fields have the width of a text field, and a disabled select is not
+  pale.
 - **Keyboard.** The text that an input method composes (Pinyin, Japanese)
   shows only when it is finished. A dead key gives scripts no `keydown`. In
   a read-only text field, Command with the left and right arrows moves in the
@@ -128,20 +145,15 @@ Found on the way and not fixed:
 - **`font-kerning: none`** has no effect, in any font.
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
-- **List bullets.** swb draws a disc as the character `•` of the font, on all
-  platforms. In Times it is about 7 px closer to the text than Chrome's disc.
-- **Color glyphs.** swb does not draw them on any platform. On macOS,
-  characters that only Apple Color Emoji has are invisible.
-- **Memory.** A face is read whole on first use. Apple Color Emoji has about
-  200 MB; a page with one emoji reads it.
+- **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
+  platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
+  SVG text draws no emoji.
 - **Fallback in serif text** uses the sans-serif order (ADR 0006).
 - **Fallback before Times.** When the page's font exists but lacks a
   character and the list names no other font, Chrome takes the character
   from Times, swb from the fallback order.
 - **`-apple-system`** is the system font in swb (the style crate maps it to
   `system-ui`, on all platforms), but Times in the measured Chrome.
-- **❤ (U+2764)** without a variation selector: Chrome takes a wider glyph
-  (91 px instead of 60 px at 100 px).
 - **Cost of the first fallback.** The first character that the fallback
   order does not have, and the first `local()`, read all installed fonts'
   tables (0.5 s). A character that no font has is looked for in all faces,
@@ -151,9 +163,6 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. Line metrics rounded to device pixels, for Retina screens.
-2. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
-   behind a Linux `cfg`.
-3. Color glyphs (all platforms), sound and video.
-4. Later: the application as a handler of links (`swb.app` opens no URL that
+1. Sound and video.
+2. Later: the application as a handler of links (`swb.app` opens no URL that
    macOS sends it), a menu with the browser's commands, WebGL.

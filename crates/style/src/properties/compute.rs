@@ -47,6 +47,11 @@ impl ComputeContext<'_> {
         value.compute(&self.lengths).resolve(0.0)
     }
 
+    /// Computes a length to px and snaps it in device pixels.
+    fn snapped(&self, snap: fn(f32) -> f32, value: &Lp) -> f32 {
+        in_device_pixels(snap, self.px(value), self.lengths.device_scale)
+    }
+
     fn lp_or_auto(&self, value: Option<&Lp>) -> LengthPercentageOrAuto {
         match value {
             None => LengthPercentageOrAuto::Auto,
@@ -83,6 +88,11 @@ pub(crate) fn snap_outline_offset(px: f32) -> f32 {
     } else {
         snap_border_width(px)
     }
+}
+
+/// `snap` in device pixels, for a value in CSS px.
+fn in_device_pixels(snap: fn(f32) -> f32, px: f32, device_scale: f32) -> f32 {
+    snap(px * device_scale) / device_scale
 }
 
 /// Stores the computed value of `value` in `s`.
@@ -216,10 +226,10 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::PaddingRight(v) => s.padding_right = cx.non_negative(v),
         V::PaddingBottom(v) => s.padding_bottom = cx.non_negative(v),
         V::PaddingLeft(v) => s.padding_left = cx.non_negative(v),
-        V::BorderTopWidth(v) => s.border_top_width = snap_border_width(cx.px(v)),
-        V::BorderRightWidth(v) => s.border_right_width = snap_border_width(cx.px(v)),
-        V::BorderBottomWidth(v) => s.border_bottom_width = snap_border_width(cx.px(v)),
-        V::BorderLeftWidth(v) => s.border_left_width = snap_border_width(cx.px(v)),
+        V::BorderTopWidth(v) => s.border_top_width = cx.snapped(snap_border_width, v),
+        V::BorderRightWidth(v) => s.border_right_width = cx.snapped(snap_border_width, v),
+        V::BorderBottomWidth(v) => s.border_bottom_width = cx.snapped(snap_border_width, v),
+        V::BorderLeftWidth(v) => s.border_left_width = cx.snapped(snap_border_width, v),
         V::BorderTopStyle(v) => s.border_top_style = *v,
         V::BorderRightStyle(v) => s.border_right_style = *v,
         V::BorderBottomStyle(v) => s.border_bottom_style = *v,
@@ -232,10 +242,10 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BorderTopRightRadius(v) => s.border_top_right_radius = radius(cx, v),
         V::BorderBottomRightRadius(v) => s.border_bottom_right_radius = radius(cx, v),
         V::BorderBottomLeftRadius(v) => s.border_bottom_left_radius = radius(cx, v),
-        V::OutlineWidth(v) => s.outline_width = snap_border_width(cx.px(v)),
+        V::OutlineWidth(v) => s.outline_width = cx.snapped(snap_border_width, v),
         V::OutlineStyle(v) => s.outline_style = *v,
         V::OutlineColor(v) => s.outline_color = *v,
-        V::OutlineOffset(v) => s.outline_offset = snap_outline_offset(cx.px(v)),
+        V::OutlineOffset(v) => s.outline_offset = cx.snapped(snap_outline_offset, v),
         V::BackgroundColor(v) => s.background_color = *v,
         V::BackgroundImage(v) => {
             s.background_image = v
@@ -389,6 +399,10 @@ mod tests {
         assert_eq!(snap_outline_offset(-0.75), -1.0);
         assert_eq!(snap_outline_offset(2.7), 2.0);
         assert_eq!(snap_outline_offset(0.0), 0.0);
+        // Two device pixels per CSS px (Chrome on macOS).
+        for (px, expected) in [(0.2, 0.5), (0.5, 0.5), (1.0, 1.0), (1.5, 1.5), (1.7, 1.5)] {
+            assert_eq!(in_device_pixels(snap_border_width, px, 2.0), expected);
+        }
     }
 
     #[test]

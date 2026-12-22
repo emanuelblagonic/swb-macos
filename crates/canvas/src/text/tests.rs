@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::tests::{d, red};
-use crate::{DocumentCanvasState, Matrix, Quality};
+use crate::{DocumentCanvasState, Quality};
 
 /// A canvas of `w` x `h` with the fill style red and the 16 px monospace
 /// font.
@@ -321,4 +321,45 @@ fn the_work_of_text_is_charged_to_the_task() {
     let before = c.budget.work_left();
     c.fill_text(&mut fonts, "Hello", 0.0, 20.0, None, false);
     assert!(c.budget.work_left() < before);
+}
+
+/// The largest alpha of the pixels.
+#[cfg(target_os = "macos")]
+fn max_alpha(c: &Canvas) -> u8 {
+    let mut out = vec![0u8; (c.width() * c.height() * 4) as usize];
+    c.read_pixels(0, 0, c.width(), c.height(), &mut out);
+    out.iter().skip(3).step_by(4).copied().max().unwrap_or(0)
+}
+
+/// Emoji are pictures of the system's emoji font: the numbers are those of
+/// Chrome 159.
+#[cfg(target_os = "macos")]
+#[test]
+fn emoji_follow_the_alpha_and_the_composite_operation_at_every_scale() {
+    let (mut c, _) = canvas(160, 50);
+    let mut fonts = FontContext::system();
+    c.state_mut().text.font = Rc::new(spec(16.0, Family::Generic(GenericFamily::SansSerif)));
+    for scale in [1.0, 2.0] {
+        fonts.set_device_scale(scale);
+        c.clear_rect(0.0, 0.0, 160.0, 50.0);
+        c.fill_text(&mut fonts, "😀😀", 5.0, 35.0, None, false);
+        let [x0, _, x1, _] = ink(&c).expect("ink");
+        assert_eq!((x0, x1), (5, 44), "two pictures of 20 px at scale {scale}");
+        assert_eq!(fonts.device_scale(), scale);
+    }
+    for (alpha, expected) in [(0, 0..=0), (128, 126..=130)] {
+        c.clear_rect(0.0, 0.0, 160.0, 50.0);
+        c.state_mut().fill.color = [255, 0, 0, alpha];
+        c.fill_text(&mut fonts, "😀", 5.0, 35.0, None, false);
+        assert!(expected.contains(&max_alpha(&c)), "{}", max_alpha(&c));
+    }
+    c.state_mut().fill = red();
+    for op in [Composite::Copy, Composite::SourceIn] {
+        c.state_mut().composite = Composite::SourceOver;
+        c.fill_rect(0.0, 0.0, 160.0, 50.0);
+        c.state_mut().composite = op;
+        c.fill_text(&mut fonts, "😀😀", 5.0, 35.0, None, false);
+        let [x0, _, x1, _] = ink(&c).expect("ink");
+        assert_eq!((x0, x1), (5, 44), "{op:?}: both pictures, and nothing else");
+    }
 }

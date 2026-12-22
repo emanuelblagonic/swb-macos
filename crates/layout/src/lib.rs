@@ -51,6 +51,9 @@ mod line_clamp;
 #[cfg(test)]
 mod line_clamp_tests;
 mod list_marker;
+mod list_symbol;
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests;
 mod media;
 mod paint_restyle;
 mod positioned;
@@ -86,6 +89,7 @@ pub use fragment::{
     TextFragment,
 };
 pub use geom::{Edges, KAPPA, Matrix, Point, Rect, Size};
+pub use list_symbol::{ListSymbol, ListSymbolShape};
 pub use media::{
     MediaHit, THUMB_BAND, THUMB_SIZE, VolumeSlider, media_hit, media_time_text, time_label,
     timeline_fraction, volume_fraction, volume_slider,

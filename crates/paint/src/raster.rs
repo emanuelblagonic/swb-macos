@@ -1145,6 +1145,12 @@ impl Rasterizer<'_> {
             visible.width,
             visible.height,
         );
+        if fonts.has_pictures(font) {
+            if stroke.is_none() {
+                self.pictures((font, device_size), glyphs, start, color.a, fonts);
+            }
+            return;
+        }
         let Some(mut pixmap) = self.surface_mut() else {
             return;
         };
@@ -1178,6 +1184,75 @@ impl Rasterizer<'_> {
                 height: mask.height,
             };
             blit_mask(&mut pixmap, &alpha, (left, top), color, clip);
+        }
+    }
+
+    /// Draws glyphs that are pictures (emoji) with the opacity `alpha`, in
+    /// squares of whole device pixels. `start` is the pen position in device
+    /// pixels.
+    fn pictures(
+        &mut self,
+        (font, device_size): (swb_text::FontId, f32),
+        glyphs: &[swb_layout::PositionedGlyph],
+        start: Point,
+        alpha: u8,
+        fonts: &mut FontContext,
+    ) {
+        let scale = self.params.scale;
+        let baseline = start.y.round();
+        for g in glyphs {
+            let (x, y) = (
+                (start.x + g.x * scale).round(),
+                baseline + (g.y * scale).round(),
+            );
+            // Before the picture is read from the font file.
+            let reach = Rect::new(
+                x - device_size,
+                y - 2.0 * device_size,
+                4.0 * device_size,
+                4.0 * device_size,
+            );
+            if self
+                .visible_area()
+                .and_then(|v| v.intersection(&reach))
+                .is_none()
+            {
+                continue;
+            }
+            let Some(glyph) = fonts.color_glyph(font, g.id, device_size) else {
+                continue;
+            };
+            let picture = &*glyph.picture;
+            let Some(pixels) =
+                tiny_skia::PixmapRef::from_bytes(&picture.data, picture.width, picture.height)
+            else {
+                continue;
+            };
+            let square = Rect::new(x, y + glyph.top, glyph.side, glyph.side);
+            let Some(area) = skia_rect(square) else {
+                continue;
+            };
+            let (sx, sy) = (
+                glyph.side / picture.width as f32,
+                glyph.side / picture.height as f32,
+            );
+            let quality = if sx == 1.0 && sy == 1.0 {
+                FilterQuality::Nearest
+            } else {
+                FilterQuality::Bilinear
+            };
+            let paint = Paint {
+                shader: Pattern::new(
+                    pixels,
+                    SpreadMode::Pad,
+                    quality,
+                    f32::from(alpha) / 255.0,
+                    Transform::from_row(sx, 0.0, 0.0, sy, square.x, square.y),
+                ),
+                anti_alias: false,
+                ..Paint::default()
+            };
+            self.draw(square, |p, t, m| p.fill_rect(area, &paint, t, m));
         }
     }
 

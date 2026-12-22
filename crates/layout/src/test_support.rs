@@ -110,9 +110,13 @@ pub(crate) fn layout_with_popovers(html: &str, open: &[&str]) -> TestLayout {
 
 /// Lays out a document.
 pub(crate) fn layout_document(doc: Document) -> TestLayout {
+    layout_document_with(doc, &mut FontContext::for_tests())
+}
+
+/// Lays out a document with the fonts of `fonts`.
+pub(crate) fn layout_document_with(doc: Document, fonts: &mut FontContext) -> TestLayout {
     let styles = styles_for(&doc);
-    let mut fonts = FontContext::for_tests();
-    let mut ctx = LayoutContext::new(&mut fonts);
+    let mut ctx = LayoutContext::new(fonts);
     let input = LayoutInput {
         document: &doc,
         styles: &styles,

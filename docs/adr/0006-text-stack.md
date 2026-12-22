@@ -178,7 +178,8 @@ ascent and descent for line layout (`FontMetrics::line_ascent` and
   strokes and fills the outline like Skia (stroke width: font size times
   1/24 at 9 px, 1/32 at 36 px, linear in between). Synthetic oblique shears
   by 0.25. Advances do not change for synthetic bold, as in Skia.
-- Color glyphs (COLR, CBDT, sbix) are not supported yet: `glyph_mask`
+- Color glyphs (COLR, CBDT, sbix; except the emoji font of macOS, see
+  "Update (2026-12-22)") are not supported yet: `glyph_mask`
   returns `None` and logs a warning once per face.
 
 ## Consequences
@@ -194,9 +195,10 @@ ascent and descent for line layout (`FontMetrics::line_ascent` and
   masks are cached up to 64 MiB in total (at most 32K entries); when a new
   mask does not fit, the cache is cleared. Masks larger than 256×256
   pixels are not cached; they are rasterized for every use.
-- Not done yet: color glyphs, vertical text,
+- Not done yet: color glyphs and emoji presentation selection (done for the
+  emoji font of macOS, see the updates of 2026-12-22), vertical text,
   `font-synthesis`, Blink's "first family at normal style" fallback step
-  for bold or italic text, emoji presentation selection.
+  for bold or italic text.
 
 ## Update (2026-10-04)
 
@@ -487,3 +489,25 @@ in Chrome. The widths of a 46-character text and of 100 times `n` are then
 within 0.05 px of Chrome's at 25 sizes from 6 to 200 px in six styles (before:
 12 % narrower at 12 px). Chromium also sets `opsz` for web fonts, on all
 systems; swb does not (roadmap backlog). `ch` is still measured at one size.
+
+**Emoji and dingbats.** Apple Color Emoji stores PNG pictures in the table
+`sbix` (190 MB of 192). `text/src/color_bitmap.rs` builds a font of the other
+tables and reads a picture from the file when it is drawn, so a page with
+emoji costs a few MB. The decoder is the crate `image` (already used by
+`paint`), with a limit on the side and on the cache (32 MB). `raster.rs` of
+`paint` and `text.rs` of `canvas` draw the pictures; the alpha of `color` or
+of the fill style is their opacity. A canvas has one device pixel per CSS px
+on every screen, and its composite operation sees a text with emoji as one
+source. Core Text makes small emoji larger (16 px: 20 px), which Chrome
+measures in device pixels; swb follows it in advances, metrics and position
+(equal to Chrome's at 45 sizes, at one and at two device pixels per CSS px).
+A cluster with U+FE0F or with an emoji base takes the emoji font, and the
+other characters of the block Dingbats take Zapf Dingbats
+(`itemize.rs`). The rule is on with the system fonts of macOS only
+(`FontContext::mac_rules`). COLR and CBDT glyphs are still not drawn, on any
+system.
+
+**Device pixels.** Chrome on macOS rounds ascent, descent, line gap and half
+leading to device pixels, so to half CSS pixels on a Retina screen. swb does
+the same on macOS (`FontContext::set_device_scale`). The other systems keep a
+scale of 1 there, because nobody has measured them at other scales.

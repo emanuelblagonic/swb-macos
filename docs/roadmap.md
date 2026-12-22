@@ -6180,7 +6180,8 @@ findings to the area where they belong.
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature
     7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
-    alone) and M18 steps 2b and 4; M14 feature 4).
+    alone) and M18 steps 2b and 4; M14 feature 4; three times on macOS,
+    before and after the changes of 2026-12-22).
   - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
     failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
     times alone, and 5 of 30 times on the base commit f7546af: the

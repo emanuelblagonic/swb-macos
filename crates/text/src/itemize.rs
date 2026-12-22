@@ -19,6 +19,9 @@
 //!    character;
 //! 4. the first font of the query (the text renders with `.notdef`).
 //!
+//! On macOS, emoji take the emoji font before step 1 (with U+FE0F) or before
+//! step 2, and dingbats take Zapf Dingbats before step 2.
+//!
 //! Whitespace, control characters and default-ignorable characters stay in
 //! the current run if its font covers them.
 
@@ -30,7 +33,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::FontId;
 use crate::context::{FontContext, fallback_language};
-use crate::query::FontQuery;
+use crate::query::{FamilyName, FontQuery};
 use crate::web::FamilySlot;
 
 /// A range of text with the font to render it.
@@ -92,24 +95,61 @@ impl FontContext {
         for (start, cluster) in text.grapheme_indices(true) {
             let previous = runs.last().map(|run| run.font);
             let font = match previous {
-                Some(font) if is_neutral(cluster) && self.covers_cluster(font, cluster) => font,
+                // A space after an emoji has the width of a space in the
+                // text's font.
+                Some(font)
+                    if is_neutral(cluster)
+                        && !self.has_pictures(font)
+                        && self.covers_cluster(font, cluster) =>
+                {
+                    font
+                }
                 _ => {
-                    let family_font = *slot_cache
-                        .entry(cluster)
-                        .or_insert_with(|| self.family_font_for_cluster(cluster, &slots));
-                    match family_font {
+                    // Asked before the family fonts only for a cluster with
+                    // U+FE0F.
+                    let selected = cluster.contains('\u{FE0F}');
+                    let mut chosen = None;
+                    if selected {
+                        chosen = self.symbol_font(cluster, query);
+                    }
+                    if chosen.is_none() {
+                        chosen = *slot_cache
+                            .entry(cluster)
+                            .or_insert_with(|| self.family_font_for_cluster(cluster, &slots));
+                    }
+                    if chosen.is_none() && !selected {
+                        chosen = self.symbol_font(cluster, query);
+                    }
+                    match chosen {
                         Some(font) => font,
                         None => self.fallback_for_cluster(cluster, &fonts, &language, query),
                     }
                 }
             };
-            let range = start..start + cluster.len();
-            match runs.last_mut() {
-                Some(run) if run.font == font => run.range.end = range.end,
-                _ => runs.push(FontRun { range, font }),
-            }
+            push_run(&mut runs, start..start + cluster.len(), font);
         }
         runs
+    }
+
+    /// The font of macOS that Chrome takes for a symbol before the fallback
+    /// order: the emoji font for a cluster with the variation selector U+FE0F
+    /// (also before the family fonts, so the caller asks first) and for one
+    /// whose base is an emoji by default, and Zapf Dingbats for dingbats.
+    fn symbol_font(&mut self, cluster: &str, query: &FontQuery<'_>) -> Option<FontId> {
+        if !self.mac_rules() || cluster.is_ascii() {
+            return None;
+        }
+        let base = cluster.chars().next()?;
+        let selected = cluster.contains('\u{FE0F}');
+        let family = if selected || (is_emoji_by_default(base) && !cluster.contains('\u{FE0E}')) {
+            EMOJI_FAMILY
+        } else if ('\u{2701}'..='\u{27BE}').contains(&base) {
+            DINGBATS_FAMILY
+        } else {
+            return None;
+        };
+        self.family_font(FamilyName::Named(family), query)
+            .filter(|font| self.covers_cluster(*font, cluster))
     }
 
     /// Step 1: the first family font that covers the cluster. Requests the
@@ -176,6 +216,78 @@ impl FontContext {
     pub fn covers_cluster(&self, font: FontId, cluster: &str) -> bool {
         cluster_covered(cluster, |c| self.has_glyph(font, c))
     }
+}
+
+/// Adds a cluster to the last run if it has the same font.
+fn push_run(runs: &mut Vec<FontRun>, range: Range<usize>, font: FontId) {
+    match runs.last_mut() {
+        Some(run) if run.font == font => run.range.end = range.end,
+        _ => runs.push(FontRun { range, font }),
+    }
+}
+
+/// The emoji font of macOS.
+const EMOJI_FAMILY: &str = "Apple Color Emoji";
+
+/// The font of macOS for the block Dingbats. Chrome 159 takes all of its
+/// characters that are not emoji from it (measured by their widths).
+const DINGBATS_FAMILY: &str = "Zapf Dingbats";
+
+/// True for characters that are emoji without a variation selector
+/// (`Emoji_Presentation`, <https://www.unicode.org/reports/tr51/>). From
+/// U+1F000 the ranges are wider: the emoji font covers few other characters
+/// there, and no other font of macOS has them. U+26F9, U+270C and U+270D do
+/// not have the property, but Chrome on macOS shows them as emoji.
+fn is_emoji_by_default(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x231A..=0x231B
+            | 0x23E9..=0x23EC
+            | 0x23F0
+            | 0x23F3
+            | 0x25FD..=0x25FE
+            | 0x2614..=0x2615
+            | 0x2648..=0x2653
+            | 0x267F
+            | 0x2693
+            | 0x26A1
+            | 0x26AA..=0x26AB
+            | 0x26BD..=0x26BE
+            | 0x26C4..=0x26C5
+            | 0x26CE
+            | 0x26D4
+            | 0x26EA
+            | 0x26F2..=0x26F3
+            | 0x26F5
+            | 0x26F9..=0x26FA
+            | 0x26FD
+            | 0x2705
+            | 0x270A..=0x270D
+            | 0x2728
+            | 0x274C
+            | 0x274E
+            | 0x2753..=0x2755
+            | 0x2757
+            | 0x2795..=0x2797
+            | 0x27B0
+            | 0x27BF
+            | 0x2B1B..=0x2B1C
+            | 0x2B50
+            | 0x2B55
+            | 0x1F004
+            | 0x1F0CF
+            | 0x1F18E
+            | 0x1F191..=0x1F19A
+            | 0x1F1E6..=0x1F202
+            | 0x1F21A
+            | 0x1F22F
+            | 0x1F232..=0x1F23A
+            | 0x1F250..=0x1F251
+            | 0x1F300..=0x1F64F
+            | 0x1F680..=0x1F6FF
+            | 0x1F7E0..=0x1F7FF
+            | 0x1F900..=0x1FAFF
+    )
 }
 
 /// True if `has_glyph` holds for all characters of `cluster` that need a

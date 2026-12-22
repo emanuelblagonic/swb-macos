@@ -92,6 +92,7 @@ impl LineBuilder<'_, '_> {
             carets: Arc::from([]),
             line_top: host.line_top + host.rect.y - top,
             line_height: host.line_height,
+            symbol: None,
             ellipsized: false,
         })
     }

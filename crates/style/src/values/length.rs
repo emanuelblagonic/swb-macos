@@ -163,6 +163,9 @@ pub struct LengthContext {
     pub viewport_width: f32,
     /// Viewport height in CSS px.
     pub viewport_height: f32,
+    /// Device pixels per CSS px, for border and outline widths. Always 1 on
+    /// systems other than macOS.
+    pub device_scale: f32,
     /// The sizes of the container query units.
     pub container: ContainerBasis,
     /// True if `ex` and `ch` use the font that the cascade of the element
@@ -186,6 +189,7 @@ impl LengthContext {
         root_line_height: 18.0,
         viewport_width: 800.0,
         viewport_height: 600.0,
+        device_scale: 1.0,
         container: ContainerBasis {
             width: 800.0,
             height: 600.0,
@@ -626,6 +630,7 @@ mod tests {
             root_line_height: 12.0,
             viewport_width: 1000.0,
             viewport_height: 500.0,
+            device_scale: 1.0,
             container: ContainerBasis {
                 width: 400.0,
                 height: 300.0,

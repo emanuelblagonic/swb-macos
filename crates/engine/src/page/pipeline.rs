@@ -360,6 +360,7 @@ impl Page {
         let resized = viewport != self.view.viewport;
         self.view.viewport = viewport;
         self.view.scale = scale;
+        self.fonts.set_device_scale(scale);
         // Image sources (selected at the next style computation) and media
         // queries may change, so styles are recomputed.
         if let Some(doc) = self.doc.as_deref_mut() {

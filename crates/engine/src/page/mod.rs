@@ -562,7 +562,7 @@ impl Page {
         Page {
             loader,
             storage,
-            fonts,
+            fonts: fonts.with_device_scale(scale),
             history: History::default(),
             pending: None,
             document_request: None,

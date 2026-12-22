@@ -14,6 +14,7 @@ use swb_style::{ComputedStyle, PseudoKind};
 use swb_text::{FontId, GlyphId};
 
 use crate::geom::{Edges, Matrix, Point, Rect};
+use crate::list_symbol::ListSymbol;
 use crate::scroll::{NoScroll, ScrollOffsets, ScrollState, clamp_scroll_offset, scroll_range};
 use crate::{Ancestry, GroupTransform, StickyCache};
 
@@ -766,6 +767,8 @@ pub struct TextFragment {
     pub font_size: f32,
     /// The glyphs.
     pub glyphs: Arc<[PositionedGlyph]>,
+    /// The symbol of a list marker that is drawn instead of the glyphs.
+    pub symbol: Option<ListSymbol>,
     /// The text of the run (after white-space processing). For debugging
     /// dumps, and for the hanging white space at its end
     /// (`scroll::text_overflow_rect`).

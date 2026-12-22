@@ -42,6 +42,9 @@
 //!   line plus 1 px above and below high. With `appearance: none` there is
 //!   no such padding and no arrow: the box is the CSS padding around one
 //!   line.
+//! - On macOS (Chrome 159) `a` is the width of `x` and `m` the ascent
+//!   ([`mac_char_width`]), the scroll bar of a text area is 16 px and the
+//!   right padding of a select 12 px wide.
 //! - Checkboxes and radio buttons are 13 × 13 px; their baseline is the
 //!   bottom of the border box.
 //!
@@ -54,7 +57,7 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{
     Appearance, BackgroundBox, BorderStyle, BoxSizing, ComputedStyle, Display, FieldSizing,
-    PseudoKind, Rgba, WhiteSpace,
+    LineHeight, PseudoKind, Rgba, WhiteSpace,
 };
 
 use crate::LayoutContext;
@@ -189,8 +192,10 @@ pub(crate) enum ControlContents {
 /// The size of checkboxes and radio buttons (Chromium's theme).
 const CHECKBOX_SIZE: f32 = 13.0;
 
-/// The width that Chromium reserves for the scroll bar of a text area.
+/// The width that Chromium reserves for the scroll bar of a text area, on
+/// Linux and on macOS.
 const SCROLLBAR_WIDTH: f32 = 15.0;
+const MAC_SCROLLBAR_WIDTH: f32 = 16.0;
 
 /// The space around the label of a select.
 #[derive(Clone, Copy)]
@@ -216,16 +221,24 @@ const SELECT_PADDING: SelectPadding = SelectPadding {
     bottom: 1.0,
 };
 
+/// The space on the right of the label on macOS.
+const MAC_SELECT_RIGHT: f32 = 12.0;
+
 /// The space around the label of the select with `style`: none with
 /// `appearance: none`, where only the CSS padding counts (measured in
 /// Chromium 148, `tools/probes/svg-symbol.json`, cases `select-*`).
-fn select_padding(style: &ComputedStyle) -> SelectPadding {
+fn select_padding(ctx: &LayoutContext<'_>, style: &ComputedStyle) -> SelectPadding {
     if style.appearance == Appearance::None {
         SelectPadding {
             left: 0.0,
             right: 0.0,
             top: 0.0,
             bottom: 0.0,
+        }
+    } else if ctx.fonts.mac_rules() {
+        SelectPadding {
+            right: MAC_SELECT_RIGHT,
+            ..SELECT_PADDING
         }
     } else {
         SELECT_PADDING
@@ -359,7 +372,7 @@ pub(crate) fn content_sizes(
             max: width,
         };
     }
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     let width = match (&control.control.kind, &control.contents) {
         (ControlKind::TextField { size }, _) => text_field_width(ctx, style, *size),
         (ControlKind::TextArea { cols, .. }, _) => text_area_width(ctx, style, *cols),
@@ -410,7 +423,7 @@ fn fitted_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, control: &Co
     } else {
         control.control.content_fit.unwrap_or(0.0)
     };
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     match control.control.kind {
         ControlKind::TextField { .. } => text.max(1.0) + buttons,
         ControlKind::TextArea { .. } => text.max(1.0),
@@ -478,15 +491,17 @@ pub(crate) fn layout(
     let edges = BoxEdges::resolve(style, cb.width);
     let edge_sum = edges.sum();
     let kind = control.control.kind;
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     let text_width = match kind {
         ControlKind::Select => (content_width - pad.left - pad.right).max(0.0),
         _ => content_width,
     };
     let container = layout_container(ctx, base, control, content_width, content_height, cb);
     let is_container = container.is_some();
+    let gap = select_line_gap(ctx, style, kind);
     let (inner, height) = container.unwrap_or_else(|| {
-        let inner = layout_inner(ctx, base.node, control, style, text_width);
+        let mut inner = layout_inner(ctx, base.node, control, style, text_width);
+        inner.height = (inner.height - gap).max(0.0);
         let height = content_height.unwrap_or_else(|| {
             let fit = fits_content(style, control).then(|| {
                 (
@@ -505,11 +520,12 @@ pub(crate) fn layout(
     let (x, y) = if is_container {
         (0.0, 0.0)
     } else {
-        content_position(style, kind, height, inner.height)
+        content_position(pad, kind, height, inner.height)
     };
     let scroll = scroll_offset(&control.control, &inner, content_width, height);
     let dx = x - scroll.x;
-    let dy = y - scroll.y;
+    let scale = ctx.fonts.device_scale();
+    let dy = y - scroll.y - (gap / 2.0 * scale).floor() / scale;
     let mut children = inner.fragments;
     for child in &mut children {
         child.move_by(dx, dy);
@@ -555,7 +571,7 @@ fn intrinsic_height(
     inner_height: f32,
     fit: Option<(bool, usize)>,
 ) -> f32 {
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     match (kind, fit) {
         // With `field-sizing: content` the lines of the text count (also an
         // empty last line); a select without text has no line.
@@ -572,16 +588,29 @@ fn intrinsic_height(
     }
 }
 
+/// The part of the line of a select that does not count for its height: on
+/// macOS the line gap of a font with a normal line height (measured in Chrome
+/// 159 with ten fonts at 13 sizes; only Arial has a gap).
+fn select_line_gap(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, kind: ControlKind) -> f32 {
+    if !ctx.fonts.mac_rules()
+        || kind != ControlKind::Select
+        || style.line_height != LineHeight::Normal
+    {
+        return 0.0;
+    }
+    let font = fonts::primary_font(ctx.fonts, style);
+    ctx.fonts.metrics(font, style.font_size).rounded_line_gap()
+}
+
 /// Where content `inner_height` px high goes in a content box `height` px
 /// high, before scrolling: text areas start at the top, other controls
 /// center their content vertically.
 fn content_position(
-    style: &ComputedStyle,
+    pad: SelectPadding,
     kind: ControlKind,
     height: f32,
     inner_height: f32,
 ) -> (f32, f32) {
-    let pad = select_padding(style);
     match kind {
         ControlKind::TextArea { .. } => (0.0, 0.0),
         ControlKind::Select => (
@@ -883,6 +912,14 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
         }
         _ => false,
     };
+    if ctx.fonts.mac_rules() && !zero_width_family {
+        let x = ctx
+            .fonts
+            .shape(font, size, "x", &swb_text::ShapeOptions::default())
+            .advance;
+        // Chrome measures `x` without the tracking of the system font.
+        return mac_char_width(x - ctx.fonts.tracking(font, size), &metrics);
+    }
     if let Some(average) = metrics.avg_char_width.filter(|_| !zero_width_family) {
         // FreeType sizes are 26.6 fixed-point numbers.
         let scale = if size > 0.0 {
@@ -902,6 +939,19 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
     CharWidth::Zero(run.advance)
 }
 
+/// The character width on macOS: the average is the width of `x`, rounded up
+/// when its fraction is 0.5 or more, and the maximum is the rounded ascent,
+/// both in device pixels (measured in Chrome 159 with six fonts at six
+/// sizes, at one and at two device pixels per CSS px).
+fn mac_char_width(x: f32, metrics: &swb_text::FontMetrics) -> CharWidth {
+    let scale = metrics.device_scale;
+    let average = (x * scale).round().max(x * scale) / scale;
+    CharWidth::Average {
+        average,
+        max: metrics.line_ascent().max(average),
+    }
+}
+
 /// The content width of a text field `size` characters wide.
 fn text_field_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, size: u32) -> f32 {
     let n = size.max(1) as f32;
@@ -909,7 +959,7 @@ fn text_field_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, size: u3
         CharWidth::Average { average, max } => average * n + max - average,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_px(width)
+    ceil_device(ctx, width)
 }
 
 /// The content width of a text area `cols` characters wide, with room
@@ -920,7 +970,18 @@ fn text_area_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, cols: u32
         CharWidth::Average { average, .. } => average * n,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_px(width) + SCROLLBAR_WIDTH
+    let scroll_bar = if ctx.fonts.mac_rules() {
+        MAC_SCROLLBAR_WIDTH
+    } else {
+        SCROLLBAR_WIDTH
+    };
+    ceil_device(ctx, width) + scroll_bar
+}
+
+/// Rounds up to whole device pixels on macOS and to whole px elsewhere.
+fn ceil_device(ctx: &LayoutContext<'_>, v: f32) -> f32 {
+    let scale = ctx.fonts.device_scale();
+    ceil_px(v * scale) / scale
 }
 
 /// Rounds up, ignoring float noise below 1/1000 px.
@@ -953,7 +1014,7 @@ fn options_width(
         widest = widest.max(width);
     }
     if round_up {
-        ceil_px(widest)
+        ceil_device(ctx, widest)
     } else {
         clamp_length(widest)
     }

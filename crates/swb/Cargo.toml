@@ -56,6 +56,10 @@ stacker.workspace = true
 # so never in `just run`, a release build or `--features webgl`), and the
 # shader checker of the driver test.
 swb-glsl.workspace = true
+
+# These crates use Linux APIs that macOS does not have. The tests that need
+# them are behind the feature `webgl`.
+[target.'cfg(not(target_os = "macos"))'.dev-dependencies]
 swb-gpu = { workspace = true, features = ["gpu-test-commands"] }
 swb-gpu-ipc = { workspace = true, features = ["gpu-test-commands"] }
 

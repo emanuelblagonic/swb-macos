@@ -273,7 +273,14 @@ fn to_data_url_gives_a_png_and_data_comma_for_an_empty_canvas() {
             ),
             1
         );
-        pump_for(&mut page, Duration::from_millis(200));
+        // The first `data:` fetch of the test's site loads the system's root
+        // certificates, which takes about 200 ms on macOS.
+        common::until(
+            &mut page,
+            "window.img.complete",
+            Duration::from_secs(10),
+            |page| pump_for(page, Duration::from_millis(5)),
+        );
         assert_eq!(
             answer(
                 &mut page,

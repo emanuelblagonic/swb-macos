@@ -3253,6 +3253,7 @@ dependencies = [
  "flate2",
  "fontconfig",
  "harfrust",
+ "image",
  "log",
  "skrifa",
  "thiserror 2.0.21",

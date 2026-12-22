@@ -17,6 +17,9 @@ pub(crate) struct LineMetrics {
     pub(crate) line_gap: f32,
     /// The x-height.
     pub(crate) x_height: f32,
+    /// Device pixels per CSS px, for the rounding of the leading (always 1
+    /// on systems other than macOS).
+    pub(crate) device_scale: f32,
 }
 
 impl LineMetrics {
@@ -126,13 +129,14 @@ pub(crate) fn positioned_glyphs(run: &swb_text::ShapedRun) -> Vec<PositionedGlyp
 
 /// Metrics of `font` at `size`, rounded the way Blink rounds them
 /// (`SimpleFontData::PlatformInit`): ascent, descent and line gap are
-/// rounded to whole pixels.
+/// rounded to whole pixels (on macOS to device pixels).
 pub(crate) fn line_metrics(fonts: &FontContext, font: FontId, size: f32) -> LineMetrics {
     let m = fonts.metrics(font, size);
     LineMetrics {
         ascent: m.line_ascent(),
         descent: m.line_descent(),
-        line_gap: m.line_gap.round(),
+        line_gap: m.rounded_line_gap(),
         x_height: m.x_height,
+        device_scale: m.device_scale,
     }
 }

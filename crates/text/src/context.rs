@@ -8,6 +8,7 @@ use harfrust::{ShapePlan, ShaperInstance};
 use skrifa::instance::NormalizedCoord;
 use skrifa::{MetadataProvider, Tag};
 
+use crate::color_bitmap::{ColorBitmaps, ColorGlyph, PictureCache};
 use crate::error::TextError;
 use crate::face::{self, FaceDesc, FamilyDesc, LoadedFace};
 use crate::mask_cache::{MASK_CACHE_BUDGET, MaskCache, MaskKey};
@@ -196,6 +197,12 @@ pub struct FontContext {
     masks: MaskCache,
     /// Faces for which "color glyphs are not supported" was logged.
     color_warned: HashSet<usize>,
+    pictures: PictureCache,
+    /// Device pixels per CSS px, for line metrics
+    /// ([`FontContext::set_device_scale`]).
+    pub(crate) device_scale: f32,
+    /// See [`FontContext::mac_rules`].
+    mac_rules: bool,
     /// The web font faces of the document.
     pub(crate) web: WebFonts,
     /// The `ex` and `ch` measures of the fonts that
@@ -223,6 +230,9 @@ impl FontContext {
             fallback: HashMap::new(),
             masks: MaskCache::new(MASK_CACHE_BUDGET),
             color_warned: HashSet::new(),
+            pictures: PictureCache::default(),
+            device_scale: 1.0,
+            mac_rules: false,
             web: WebFonts::default(),
             unit_ratios: HashMap::new(),
         }
@@ -240,7 +250,18 @@ impl FontContext {
     /// macOS Core Text. If fontconfig is not available, the context has no
     /// fonts: text gets a placeholder font without glyphs.
     pub fn system() -> Self {
-        Self::with_source(system_source())
+        FontContext {
+            mac_rules: cfg!(target_os = "macos"),
+            ..Self::with_source(system_source())
+        }
+    }
+
+    /// True if layout follows the rules of Chrome on macOS that depend on
+    /// the platform (form control sizes, list symbols): on macOS with the
+    /// system fonts. With the fonts of a directory, layout is the same on all
+    /// systems.
+    pub fn mac_rules(&self) -> bool {
+        self.mac_rules
     }
 
     /// Only the fonts in `dir` (`.ttf`, `.otf`, `.ttc`, `.otc`; not
@@ -284,20 +305,64 @@ impl FontContext {
         self.default_font(query)
     }
 
+    /// Sets the device pixels per CSS px. Line metrics are rounded to device
+    /// pixels (the layout works in them in Chrome), so lines that were laid
+    /// out before are outdated. It has an effect on macOS only: the
+    /// other systems round to CSS px at every scale. A scale that is not a
+    /// positive number counts as 1.
+    pub fn set_device_scale(&mut self, scale: f32) {
+        let valid = scale.is_finite() && scale > 0.0;
+        self.device_scale = if cfg!(target_os = "macos") && valid {
+            scale
+        } else {
+            1.0
+        };
+    }
+
+    /// The context with the device scale `scale`
+    /// ([`FontContext::set_device_scale`]).
+    #[must_use]
+    pub fn with_device_scale(mut self, scale: f32) -> FontContext {
+        self.set_device_scale(scale);
+        self
+    }
+
+    /// The device pixels per CSS px that line metrics are rounded to
+    /// ([`FontContext::set_device_scale`]).
+    pub fn device_scale(&self) -> f32 {
+        self.device_scale
+    }
+
     /// Font metrics in pixels for a font size of `size` pixels.
     pub fn metrics(&self, font: FontId, size: f32) -> FontMetrics {
+        let mut metrics = self.unscaled_metrics(font, size);
+        metrics.device_scale = self.device_scale;
+        metrics
+    }
+
+    fn unscaled_metrics(&self, font: FontId, size: f32) -> FontMetrics {
         match self
             .instance(font)
             .and_then(|i| i.face.as_ref().map(|f| (i, f)))
         {
             Some((instance, face)) => {
                 let size = sanitize_size(size * face.size_adjust);
+                let size = face.metrics_size(size, self.device_scale);
                 let mut metrics = metrics::compute(face, &instance.coords, size);
                 face.metric_overrides.apply(&mut metrics, size);
                 metrics
             }
             None => FontMetrics::placeholder(sanitize_size(size)),
         }
+    }
+
+    /// The tracking that [`FontContext::shape`] adds to every advance of
+    /// `font` at `size` pixels, in pixels: 0 except for the system font of
+    /// macOS.
+    pub fn tracking(&self, font: FontId, size: f32) -> f32 {
+        self.instance(font)
+            .and_then(|i| i.face.as_ref()?.adaptation.as_ref())
+            .map_or(0.0, |a| a.tracking(size) * size)
     }
 
     /// The synthetic styles of a font.
@@ -407,6 +472,24 @@ impl FontContext {
             stroke: width.min(1024.0).to_bits(),
         };
         self.cached_mask(key)
+    }
+
+    /// True if the glyphs of `font` are pictures
+    /// ([`FontContext::color_glyph`]), which have no masks and no outlines.
+    pub fn has_pictures(&self, font: FontId) -> bool {
+        self.instance(font)
+            .and_then(|i| i.face.as_ref())
+            .is_some_and(|face| face.bitmaps.is_some())
+    }
+
+    /// The picture of a glyph at a font size of `size` device pixels, for the
+    /// emoji font of macOS. `None` for other fonts and for glyphs without a
+    /// picture (a space).
+    pub fn color_glyph(&mut self, font: FontId, glyph: GlyphId, size: f32) -> Option<ColorGlyph> {
+        let instance = self.instances.get(font.0 as usize)?;
+        let bitmaps = instance.face.as_ref()?.bitmaps.as_ref()?;
+        self.pictures
+            .glyph(bitmaps, instance.key.face?, glyph, sanitize_size(size))
     }
 
     /// The unhinted outline of a glyph at `size` px, in the pen's space
@@ -659,11 +742,28 @@ impl FontContext {
             FaceState::Unloaded => {}
         }
         let desc = &entry.desc;
-        let result = match &desc.data {
-            Some(data) => Ok(data.clone()),
-            None => face::read_font_file(&desc.path),
-        }
-        .and_then(|data| LoadedFace::new(&desc.path, &data, desc.index));
+        // Only the system's emoji font: its rules of sizes are not those of
+        // other fonts with bitmaps, which can also have outlines.
+        let emoji_font = desc
+            .path
+            .file_name()
+            .is_some_and(|name| name == "Apple Color Emoji.ttc");
+        let bitmaps = if cfg!(target_os = "macos") && desc.data.is_none() && emoji_font {
+            ColorBitmaps::open(&desc.path, desc.index)
+        } else {
+            None
+        };
+        let result = match (bitmaps, &desc.data) {
+            (Some((data, bitmaps)), _) => {
+                LoadedFace::new(&desc.path, &data, 0).map(|mut loaded| {
+                    loaded.bitmaps = Some(bitmaps);
+                    loaded
+                })
+            }
+            (None, Some(data)) => LoadedFace::new(&desc.path, data, desc.index),
+            (None, None) => face::read_font_file(&desc.path)
+                .and_then(|data| LoadedFace::new(&desc.path, &data, desc.index)),
+        };
         // The parsed face keeps its own reference to the data.
         entry.desc.data = None;
         match result {

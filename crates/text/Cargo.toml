@@ -15,6 +15,7 @@ workspace = true
 brotli-decompressor.workspace = true
 flate2.workspace = true
 harfrust.workspace = true
+image.workspace = true
 log.workspace = true
 skrifa.workspace = true
 thiserror.workspace = true

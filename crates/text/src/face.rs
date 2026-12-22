@@ -10,6 +10,7 @@ use skrifa::raw::TableProvider;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
 
+use crate::color_bitmap::{self, ColorBitmaps};
 use crate::error::TextError;
 use crate::matching::FaceStyle;
 use crate::metrics::{self, FontMetrics};
@@ -125,6 +126,8 @@ pub(crate) struct LoadedFace {
     range: Option<Arc<[(u32, u32)]>>,
     /// For a system font that changes with the font size (macOS).
     pub(crate) adaptation: Option<SizeAdaptation>,
+    /// The pictures of the emoji font of macOS. Their table is not in `data`.
+    pub(crate) bitmaps: Option<ColorBitmaps>,
     /// For a web font face: `size-adjust` as a ratio. It scales the font
     /// size for shaping, metrics and rasterization.
     pub(crate) size_adjust: f32,
@@ -214,6 +217,7 @@ impl LoadedFace {
             taller_ascent: metrics::has_taller_ascent(&font),
             range: None,
             adaptation: None,
+            bitmaps: None,
             size_adjust: 1.0,
             metric_overrides: MetricOverrides::default(),
             variation_settings: Arc::from([]),
@@ -237,6 +241,26 @@ impl LoadedFace {
         self.range
             .as_ref()
             .is_none_or(|range| ranges_contain(range, u32::from(c)))
+    }
+
+    /// The size for the metrics of the face at a font size of `size` px:
+    /// another one only for the emoji font of macOS
+    /// ([`crate::color_bitmap`]), whose size depends on device pixels.
+    pub(crate) fn metrics_size(&self, size: f32, device_scale: f32) -> f32 {
+        if self.bitmaps.is_some() {
+            color_bitmap::used_size(size * device_scale) / device_scale
+        } else {
+            size
+        }
+    }
+
+    /// The size for the advances of the face, as [`LoadedFace::metrics_size`].
+    pub(crate) fn advance_size(&self, size: f32, device_scale: f32) -> f32 {
+        if self.bitmaps.is_some() {
+            color_bitmap::side(size * device_scale) / device_scale
+        } else {
+            size
+        }
     }
 
     /// A reference to the parsed font. `new` already checked that the data
@@ -321,7 +345,7 @@ pub(crate) struct TableDirectory {
 /// One record of a [`TableDirectory`].
 #[derive(Copy, Clone)]
 pub(crate) struct TableRecord {
-    offset: u32,
+    pub(crate) offset: u32,
     pub(crate) len: u32,
 }
 
@@ -355,17 +379,22 @@ impl TableDirectory {
         Some(TableDirectory { records })
     }
 
+    /// All records with their tags.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ([u8; 4], TableRecord)> + '_ {
+        self.records.as_chunks::<16>().0.iter().map(|r| {
+            (
+                [r[0], r[1], r[2], r[3]],
+                TableRecord {
+                    offset: be32(&r[8..]),
+                    len: be32(&r[12..]),
+                },
+            )
+        })
+    }
+
     /// The first record with the tag `tag`.
     pub(crate) fn record(&self, tag: [u8; 4]) -> Option<TableRecord> {
-        self.records
-            .as_chunks::<16>()
-            .0
-            .iter()
-            .find(|r| r[..4] == tag)
-            .map(|r| TableRecord {
-                offset: be32(&r[8..]),
-                len: be32(&r[12..]),
-            })
+        self.iter().find(|r| r.0 == tag).map(|r| r.1)
     }
 }
 

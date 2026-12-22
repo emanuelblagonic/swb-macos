@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS port, device pixels, controls, emoji
+
+- On Retina screens, line metrics and border widths round to device pixels
+  on macOS, as in Chrome. The line boxes of 21 families at 20 sizes are equal
+  to Chrome's at both scales.
+- `disc`, `circle` and `square` are drawn as shapes on macOS
+  (`layout/src/list_symbol.rs`), and text fields and selects have Chrome's
+  sizes there.
+- Emoji are drawn in color on macOS (`text/src/color_bitmap.rs`), with the
+  pictures read one by one from the 190 MB font file, and dingbats come from
+  Zapf Dingbats (ADR 0006).
+- The tests of the crate `swb` build on macOS. A test of `canvas_text.rs`
+  waits for its image now: the first `data:` fetch of the test's site loads
+  the root certificates, about 200 ms on macOS.
+- Learned: Chrome on macOS sizes a text field with the width of `x` and the
+  ascent of the font, not with its average and maximum widths.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
 ## 2026-12-22: macOS port, application and keys
 
 - `just app` packs swb as `out/macos/swb.app` (`tools/macos/`), which starts

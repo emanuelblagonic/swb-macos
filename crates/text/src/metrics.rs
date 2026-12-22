@@ -76,10 +76,18 @@ pub struct FontMetrics {
     /// The font is one of the families whose lines Chrome makes higher on
     /// macOS ([`FontMetrics::line_ascent`]). Always false on other systems.
     pub taller_ascent: bool,
+    /// Device pixels per CSS px: line layout rounds to device pixels. Always
+    /// 1 on systems other than macOS ([`crate::FontContext::set_device_scale`]).
+    pub device_scale: f32,
 }
 
 impl FontMetrics {
-    /// The ascent for line layout, in whole pixels as in Blink.
+    /// `value` (CSS px) in whole device pixels.
+    fn round_to_device(&self, value: f32) -> f32 {
+        (value * self.device_scale).round() / self.device_scale
+    }
+
+    /// The ascent for line layout, in whole device pixels as in Blink.
     ///
     /// Chrome on macOS adds 15 % of ascent plus descent to the ascent of
     /// Times, Helvetica and Courier, computed from the rounded values and
@@ -87,17 +95,22 @@ impl FontMetrics {
     /// `ascent-override` and `size-adjust`). The baselines of canvas text do
     /// not use it.
     pub fn line_ascent(&self) -> f32 {
-        let ascent = self.ascent.round();
+        let ascent = self.round_to_device(self.ascent);
         if self.taller_ascent {
-            ascent + ((ascent + self.line_descent()) * TALLER_ASCENT).round()
+            ascent + self.round_to_device((ascent + self.line_descent()) * TALLER_ASCENT)
         } else {
             ascent
         }
     }
 
-    /// The descent for line layout, in whole pixels as in Blink.
+    /// The descent for line layout, in whole device pixels as in Blink.
     pub fn line_descent(&self) -> f32 {
-        self.descent.round()
+        self.round_to_device(self.descent)
+    }
+
+    /// The line gap for line layout, in whole device pixels as in Blink.
+    pub fn rounded_line_gap(&self) -> f32 {
+        self.round_to_device(self.line_gap)
     }
 
     /// Metrics for the placeholder font that is used when no fonts exist.
@@ -117,6 +130,7 @@ impl FontMetrics {
             max_char_width: size,
             units_per_em: 1000,
             taller_ascent: false,
+            device_scale: 1.0,
         }
     }
 }
@@ -166,6 +180,7 @@ pub(crate) fn compute(face: &LoadedFace, coords: &[NormalizedCoord], size: f32) 
         max_char_width: m.bounds.map_or(0.0, |b| (b.x_max - b.x_min).max(0.0)),
         units_per_em: face.units_per_em,
         taller_ascent: face.taller_ascent,
+        device_scale: 1.0,
     }
 }
 
@@ -238,6 +253,32 @@ mod tests {
                 ascent: ascent * size,
                 descent: descent * size,
                 taller_ascent: true,
+                ..FontMetrics::placeholder(size)
+            };
+            assert_eq!(
+                (metrics.line_ascent(), metrics.line_descent()),
+                expected,
+                "{ascent} {size}"
+            );
+        }
+    }
+
+    #[test]
+    fn line_metrics_are_whole_device_pixels() {
+        // Chrome on macOS at two device pixels per CSS px: Times (ascent
+        // 0.75, descent 0.25) and Arial.
+        for (ascent, descent, taller, size, expected) in [
+            (0.75, 0.25, true, 9.0, (8.5, 2.5)),
+            (0.75, 0.25, true, 14.0, (12.5, 3.5)),
+            (0.75, 0.25, true, 16.0, (14.5, 4.0)),
+            (0.905_273_4, 0.211_914_06, false, 13.0, (12.0, 3.0)),
+            (0.905_273_4, 0.211_914_06, false, 14.0, (12.5, 3.0)),
+        ] {
+            let metrics = FontMetrics {
+                ascent: ascent * size,
+                descent: descent * size,
+                taller_ascent: taller,
+                device_scale: 2.0,
                 ..FontMetrics::placeholder(size)
             };
             assert_eq!(

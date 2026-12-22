@@ -17,6 +17,7 @@
 //! Units: sizes and all returned lengths are pixels. Vertical offsets use y
 //! down.
 
+mod color_bitmap;
 mod context;
 mod decode;
 mod error;
@@ -34,6 +35,7 @@ mod system_ui;
 mod unit_ratios;
 mod web;
 
+pub use color_bitmap::{ColorGlyph, Picture};
 pub use context::{FontContext, FontInfo, Synthesis};
 pub use decode::decode_web_font;
 pub use error::TextError;

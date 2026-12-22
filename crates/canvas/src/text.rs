@@ -27,10 +27,10 @@ use swb_text::{
     OutlineSegment, ShapeOptions,
 };
 
-use crate::Canvas;
 use crate::coverage::{Coverage, Shape};
 use crate::path::{Path, Pt};
 use crate::raster::FillRule;
+use crate::{Canvas, Composite, DrawState, Matrix};
 
 /// The work of shaping and placing one character, in solid pixels (about
 /// 70 ns).
@@ -314,10 +314,13 @@ struct Laid {
 
 /// Shapes `text` in the font of `spec`: itemized by font (which asks the
 /// font context for the web faces that the text needs), shaped run by run.
-/// The ascent and descent are those of the primary font, rounded as the
-/// page's line boxes round them.
+/// The ascent and descent are those of the primary font, rounded to whole px
+/// as the page's line boxes at one device pixel per CSS px.
 fn lay_out(fonts: &mut FontContext, spec: &FontSpec, text: &str) -> Laid {
-    spec.with_query(|query| {
+    // The bitmap has one pixel per CSS px on every screen.
+    let page_scale = fonts.device_scale();
+    fonts.set_device_scale(1.0);
+    let laid = spec.with_query(|query| {
         let items = fonts.itemize(text, query);
         let primary = fonts.select(query);
         let metrics = fonts.metrics(primary, spec.size);
@@ -351,7 +354,9 @@ fn lay_out(fonts: &mut FontContext, spec: &FontSpec, text: &str) -> Laid {
             descent: metrics.descent.round(),
             runs,
         }
-    })
+    });
+    fonts.set_device_scale(page_scale);
+    laid
 }
 
 /// Where the glyphs go: the origin of the pen in user space after the
@@ -462,12 +467,112 @@ impl Canvas {
             scale_x,
         };
         let size = f64::from(state.font.size);
-        let uniform = m.b == 0.0 && m.c == 0.0 && m.a == m.d && m.a > 0.0;
-        if uniform && scale_x == 1.0 && size * m.a <= MAX_MASK_SIZE {
-            self.draw_glyph_masks(fonts, &laid, &placement, size);
+        let pictures = laid.runs.iter().any(|run| fonts.has_pictures(run.font));
+        if pictures && self.state.composite != Composite::SourceOver {
+            self.draw_in_layer(|layer| layer.draw_laid(fonts, &laid, &placement, size));
         } else {
-            self.draw_glyph_outlines(fonts, &laid, &placement, size);
+            self.draw_laid(fonts, &laid, &placement, size);
         }
+    }
+
+    /// Draws text with emoji on a transparent bitmap and that bitmap on this
+    /// one, so that `globalCompositeOperation` sees one source (as in
+    /// Chromium, measured).
+    fn draw_in_layer(&mut self, draw: impl FnOnce(&mut Canvas)) {
+        let work = u64::from(self.width) * u64::from(self.height);
+        if !self.budget.spend_work(work) {
+            return;
+        }
+        let mut layer = Canvas::new(self.width, self.height, false, &self.budget);
+        layer.state = DrawState {
+            global_alpha: 1.0,
+            composite: Composite::SourceOver,
+            clip: None,
+            ..self.state.clone()
+        };
+        draw(&mut layer);
+        let Some(bitmap) = layer.bitmap.clone() else {
+            return;
+        };
+        let source = crate::ImageSource {
+            width: self.width,
+            height: self.height,
+            data: bitmap.data(),
+            origin_clean: true,
+        };
+        let all = [0.0, 0.0, f64::from(self.width), f64::from(self.height)];
+        let transform = std::mem::replace(&mut self.state.transform, Matrix::IDENTITY);
+        self.draw_image(&source, all, all);
+        self.state.transform = transform;
+    }
+
+    /// Draws the glyphs of `laid`.
+    fn draw_laid(
+        &mut self,
+        fonts: &mut FontContext,
+        laid: &Laid,
+        placement: &Placement,
+        size: f64,
+    ) {
+        self.draw_pictures(fonts, laid, placement, size);
+        let m = self.state.transform;
+        let uniform = m.b == 0.0 && m.c == 0.0 && m.a == m.d && m.a > 0.0;
+        if uniform && placement.scale_x == 1.0 && size * m.a <= MAX_MASK_SIZE {
+            self.draw_glyph_masks(fonts, laid, placement, size);
+        } else {
+            self.draw_glyph_outlines(fonts, laid, placement, size);
+        }
+    }
+
+    /// Draws the glyphs that are pictures (emoji), as `drawImage` does. Of
+    /// the fill style, only the alpha of a color has an effect; the
+    /// smoothing of images has none (Chromium, measured).
+    fn draw_pictures(
+        &mut self,
+        fonts: &mut FontContext,
+        laid: &Laid,
+        placement: &Placement,
+        size: f64,
+    ) {
+        let (alpha, smoothing) = (self.state.global_alpha, self.state.smoothing);
+        if self.state.fill.gradient.is_none() {
+            self.state.global_alpha *= f64::from(self.state.fill.color[3]) / 255.0;
+        }
+        self.state.smoothing = true;
+        for run in &laid.runs {
+            if !fonts.has_pictures(run.font) {
+                continue;
+            }
+            for g in &run.glyphs {
+                let Some(glyph) = fonts.color_glyph(run.font, g.id, size as f32) else {
+                    continue;
+                };
+                let picture = &*glyph.picture;
+                let source = crate::ImageSource {
+                    width: picture.width,
+                    height: picture.height,
+                    data: &picture.data,
+                    origin_clean: true,
+                };
+                self.draw_image(
+                    &source,
+                    [
+                        0.0,
+                        0.0,
+                        f64::from(picture.width),
+                        f64::from(picture.height),
+                    ],
+                    [
+                        placement.x + placement.scale_x * f64::from(g.x),
+                        placement.baseline + f64::from(g.y) + f64::from(glyph.top),
+                        placement.scale_x * f64::from(glyph.side),
+                        f64::from(glyph.side),
+                    ],
+                );
+            }
+        }
+        self.state.global_alpha = alpha;
+        self.state.smoothing = smoothing;
     }
 
     /// Draws the glyphs as the masks of the font at the device size: the

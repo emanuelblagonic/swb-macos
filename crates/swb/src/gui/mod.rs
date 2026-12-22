@@ -901,7 +901,7 @@ impl App {
                     self.toolbar.address.insert(line.trim());
                 }
             }
-            _ if !ctrl && !(MAC && self.modifiers.control_key()) => {
+            _ if !(ctrl || MAC && self.modifiers.control_key()) => {
                 // Tab and other control keys produce text too.
                 if let Some(text) = event
                     .text

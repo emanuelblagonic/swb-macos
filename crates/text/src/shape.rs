@@ -126,6 +126,10 @@ impl FontContext {
         };
         // `size-adjust` of a web font face scales the font size.
         let size = sanitize_size(size * instance.size_adjust());
+        let size = match &instance.face {
+            Some(face) => face.advance_size(size, self.device_scale),
+            None => size,
+        };
         if options.direction == Direction::Rtl || options.bidi_override || !text.chars().any(is_rtl)
         {
             return shape_with(instance, size, text, options)

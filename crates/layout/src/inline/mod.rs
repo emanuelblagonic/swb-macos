@@ -885,8 +885,10 @@ fn strut_for(style: &ComputedStyle, metrics: LineMetrics) -> Strut {
     let line_height = clamp_length(style.used_line_height(metrics.normal_line_height()));
     let leading = line_height - content;
     // Blink gives the ascent side the floor of half the leading and the
-    // descent side the rest (`CalculateLeadingSpace` in LayoutNG).
-    let half = (leading / 2.0).floor();
+    // descent side the rest (`CalculateLeadingSpace` in LayoutNG), in device
+    // pixels.
+    let scale = metrics.device_scale;
+    let half = (leading / 2.0 * scale).floor() / scale;
     Strut {
         above: metrics.ascent + half,
         below: metrics.descent + (leading - half),
@@ -1598,9 +1600,12 @@ fn baseline_shift(
             VerticalAlignKeyword::Baseline
             | VerticalAlignKeyword::Top
             | VerticalAlignKeyword::Bottom => 0.0,
-            // As Blink: the parent's font size / 5 + 1 down, / 3 + 1 up.
-            VerticalAlignKeyword::Sub => parent.font_size / 5.0 + 1.0,
-            VerticalAlignKeyword::Super => -(parent.font_size / 3.0 + 1.0),
+            // As Blink: the parent's font size / 5 + 1 down, / 3 + 1 up (the
+            // 1 is a device pixel).
+            VerticalAlignKeyword::Sub => parent.font_size / 5.0 + 1.0 / parent.metrics.device_scale,
+            VerticalAlignKeyword::Super => {
+                -(parent.font_size / 3.0 + 1.0 / parent.metrics.device_scale)
+            }
             VerticalAlignKeyword::TextTop => above - parent.metrics.ascent,
             VerticalAlignKeyword::TextBottom => parent.metrics.descent - (height - above),
             VerticalAlignKeyword::Middle => above - height / 2.0 - parent.metrics.x_height / 2.0,
@@ -1732,6 +1737,7 @@ fn text_fragment(
         carets: carets.into(),
         line_top: 0.0,
         line_height: run.metrics.ascent + run.metrics.descent,
+        symbol: None,
         ellipsized: false,
     }
 }
@@ -1896,6 +1902,7 @@ mod tests {
             descent: 7.0,
             line_gap: 0.0,
             x_height: 15.0,
+            device_scale: 1.0,
         };
         let mut style = ComputedStyle::clone(&ComputedStyle::initial());
         style.font_size = 30.0;

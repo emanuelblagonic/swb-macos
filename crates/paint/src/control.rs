@@ -165,7 +165,23 @@ fn radio(items: &mut Vec<DisplayItem>, control: &ControlContent, r: Rect) {
 
 /// The arrow of a select: a chevron centered 9 px from the right edge,
 /// scaled with the font size (13.33 px is Chromium's default).
+///
+/// On macOS (Chrome 159) it is thinner, centered 6 px from the edge and has
+/// one size.
 fn arrow(items: &mut Vec<DisplayItem>, style: &ComputedStyle, r: Rect) {
+    if cfg!(target_os = "macos") {
+        let (cx, cy) = (r.right() - 6.0, r.y + r.height / 2.0);
+        items.push(DisplayItem::Polyline {
+            points: Arc::from([
+                Point::new(cx - 3.75, cy - 2.0),
+                Point::new(cx, cy + 1.75),
+                Point::new(cx + 3.75, cy - 2.0),
+            ]),
+            width: 1.0,
+            color: style.color,
+        });
+        return;
+    }
     let k = (style.font_size / 13.333_333).clamp(0.5, 4.0);
     let cx = r.right() - 9.0 * k;
     let cy = r.y + r.height / 2.0;

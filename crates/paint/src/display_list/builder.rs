@@ -11,9 +11,9 @@ use swb_dom::NodeId;
 use swb_layout::svg::{ClipPath, SvgPath};
 use swb_layout::{
     Ancestry, BoxContent, BoxFragment, CollapsedEdge, Fragment, FragmentTree, GroupTransform,
-    Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment, clip_property_area,
-    forms_stacking_context, has_rounded_corner, has_transform, is_absolute_containing_block,
-    is_fixed_containing_block, rounded_path,
+    ListSymbol, ListSymbolShape, Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment,
+    clip_property_area, forms_stacking_context, has_rounded_corner, has_transform,
+    is_absolute_containing_block, is_fixed_containing_block, rounded_path,
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
@@ -1385,10 +1385,17 @@ impl Builder<'_> {
             self.list
                 .push(DisplayItem::HitRegion { rect, node: t.node });
         }
+        let baseline = Point::new(rect.x, rect.y + t.baseline);
+        // Shadows, decorations and `background-clip: text` do not affect the
+        // symbol (measured in Chrome 159).
+        if let Some(symbol) = &t.symbol {
+            let color = style.text_fill_color.resolve(style.color);
+            self.list.push(symbol_item(symbol, baseline, color));
+            return;
+        }
         if t.glyphs.is_empty() {
             return;
         }
-        let baseline = Point::new(rect.x, rect.y + t.baseline);
         // The highlight fills the line box, as in Chromium.
         let selected = self
             .highlights
@@ -1509,6 +1516,42 @@ impl Builder<'_> {
             radii: [(0.0, 0.0); 4],
             color,
         });
+    }
+}
+
+/// Draws a list symbol whose pen position is `origin`. The rasterizer moves
+/// the outline of a circle to whole device pixels, so it is half a device pixel
+/// to the right and down of Chrome's.
+fn symbol_item(symbol: &ListSymbol, origin: Point, color: Rgba) -> DisplayItem {
+    let rect = symbol.rect.translate(origin);
+    let circle = |rect: Rect| [(rect.width / 2.0, rect.height / 2.0); 4];
+    match symbol.shape {
+        ListSymbolShape::Square => DisplayItem::Rect {
+            rect,
+            radii: [(0.0, 0.0); 4],
+            color,
+        },
+        ListSymbolShape::Disc => DisplayItem::Rect {
+            rect,
+            radii: circle(rect),
+            color,
+        },
+        ListSymbolShape::Circle => {
+            let half = symbol.stroke / 2.0;
+            let outer = Rect::new(
+                rect.x - half,
+                rect.y - half,
+                rect.width + symbol.stroke,
+                rect.height + symbol.stroke,
+            );
+            DisplayItem::Border {
+                rect: outer,
+                widths: [symbol.stroke; 4],
+                colors: [color; 4],
+                styles: [BorderStyle::Solid; 4],
+                radii: circle(outer),
+            }
+        }
     }
 }
 
