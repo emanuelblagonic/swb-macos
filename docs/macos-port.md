@@ -43,6 +43,8 @@ tests pass in a copy of the repository without these dev-dependencies
   a font download dialog and block the browser. Only installed names go to
   Core Text; the names of the fonts that macOS does not list (Times,
   Courier, rare scripts) come from the system's font files (ADR 0006).
+- **Line height**: Times, Helvetica and Courier get Chrome's taller ascent
+  (15 % of ascent plus descent), on macOS only (ADR 0006).
 - **PingFang**: left out, because its outlines are in the undocumented
   `hvgl` table. Hiragino Sans GB and Heiti TC take its place.
 - **`fontconfig_bundled` tests**: not compiled on macOS, because system mode
@@ -84,17 +86,13 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
-- **Line height of Times, Helvetica and Courier.** Chrome on macOS makes the
-  ascent of these three families larger by 15 % of ascent plus descent
-  (measured at 100 px: Helvetica 92 + 23, the file says 77 + 23). swb uses
-  the values of the file, so `line-height: normal` is 1.0 and not 1.15.
-  Times and Helvetica are the default fonts, so many pages have tighter
-  lines than in Chrome.
 - **System font.** San Francisco has an optical size axis (`opsz`) and a
   tracking table (`trak`). swb applies neither: `system-ui` text is
   narrower than in Chrome (12 % at 12 px, 5 % at 20 px, 2 % at 40 px).
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
+- **List bullets.** swb draws a disc as the character `•` of the font, on all
+  platforms. In Times it is about 7 px closer to the text than Chrome's disc.
 - **Color glyphs.** swb does not draw them on any platform. On macOS,
   characters that only Apple Color Emoji has are invisible.
 - **Memory.** A face is read whole on first use. Apple Color Emoji has about
@@ -116,10 +114,8 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. The 15 % ascent rule for Times, Helvetica and Courier: small, and it
-   changes the look of most pages.
-2. `font-optical-sizing: auto` and `trak` for the system font.
-3. The keyboard shortcuts of macOS (Cmd instead of Ctrl).
-4. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
+1. `font-optical-sizing: auto` and `trak` for the system font.
+2. The keyboard shortcuts of macOS (Cmd instead of Ctrl).
+3. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
    behind a Linux `cfg`.
-5. Color glyphs (all platforms), sound, WebGL, an application bundle.
+4. Color glyphs (all platforms), sound, WebGL, an application bundle.

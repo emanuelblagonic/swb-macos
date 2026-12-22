@@ -4,6 +4,14 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS port, line height
+
+- Times, Helvetica and Courier have the line height of Chrome on macOS: 15 %
+  more, added to the ascent (`FontMetrics::line_ascent`, ADR 0006 "Update
+  (2026-12-22)"). Times and Helvetica are the default fonts, so this changes
+  most pages without fonts of their own.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
 ## 2026-12-22: macOS port, JavaScript in the window
 
 - The `swb` binary has a main stack of 16 MiB on macOS, and the check asks the

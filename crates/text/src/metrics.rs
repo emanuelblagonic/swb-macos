@@ -19,14 +19,25 @@
 //!   fXMin`). Text fields use them for their width.
 //!
 //! All values are unrounded. Blink rounds ascent and descent to integers
-//! for line layout on Linux; that is the caller's decision.
+//! for line layout: [`FontMetrics::line_ascent`] and
+//! [`FontMetrics::line_descent`]. On macOS, the rounded ascent of three
+//! families is larger ([`FontMetrics::taller_ascent`]).
 
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::outline::DrawSettings;
 use skrifa::outline::pen::ControlBoundsPen;
+use skrifa::raw::types::NameId;
 use skrifa::{FontRef, MetadataProvider};
 
 use crate::face::LoadedFace;
+
+/// The families that get a taller ascent on macOS, by the family name in the
+/// font (name ID 1), in this spelling only.
+const TALLER_ASCENT_FAMILIES: [&str; 3] = ["Courier", "Helvetica", "Times"];
+
+/// The part of the rounded ascent plus descent that is added to the ascent
+/// of these families.
+const TALLER_ASCENT: f32 = 0.15;
 
 /// Font metrics in pixels for one font size. Vertical offsets use y down.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -62,9 +73,33 @@ pub struct FontMetrics {
     pub max_char_width: f32,
     /// Font design units per em.
     pub units_per_em: u16,
+    /// The font is one of the families whose lines Chrome makes higher on
+    /// macOS ([`FontMetrics::line_ascent`]). Always false on other systems.
+    pub taller_ascent: bool,
 }
 
 impl FontMetrics {
+    /// The ascent for line layout, in whole pixels as in Blink.
+    ///
+    /// Chrome on macOS adds 15 % of ascent plus descent to the ascent of
+    /// Times, Helvetica and Courier, computed from the rounded values and
+    /// rounded again (measured for 20 sizes from 9 to 1000 px, and with
+    /// `ascent-override` and `size-adjust`). The baselines of canvas text do
+    /// not use it.
+    pub fn line_ascent(&self) -> f32 {
+        let ascent = self.ascent.round();
+        if self.taller_ascent {
+            ascent + ((ascent + self.line_descent()) * TALLER_ASCENT).round()
+        } else {
+            ascent
+        }
+    }
+
+    /// The descent for line layout, in whole pixels as in Blink.
+    pub fn line_descent(&self) -> f32 {
+        self.descent.round()
+    }
+
     /// Metrics for the placeholder font that is used when no fonts exist.
     pub(crate) fn placeholder(size: f32) -> Self {
         let thickness = size / 14.0;
@@ -81,6 +116,7 @@ impl FontMetrics {
             avg_char_width: None,
             max_char_width: size,
             units_per_em: 1000,
+            taller_ascent: false,
         }
     }
 }
@@ -129,7 +165,22 @@ pub(crate) fn compute(face: &LoadedFace, coords: &[NormalizedCoord], size: f32) 
         avg_char_width: m.average_width.filter(|w| *w > 0.0),
         max_char_width: m.bounds.map_or(0.0, |b| (b.x_max - b.x_min).max(0.0)),
         units_per_em: face.units_per_em,
+        taller_ascent: face.taller_ascent,
     }
+}
+
+/// True if line layout on this system uses a taller ascent for the font. It
+/// applies to web fonts too, because only the name in the font counts.
+pub(crate) fn has_taller_ascent(font: &FontRef<'_>) -> bool {
+    cfg!(target_os = "macos")
+        && font
+            .localized_strings(NameId::FAMILY_NAME)
+            .english_or_first()
+            .is_some_and(|name| {
+                TALLER_ASCENT_FAMILIES
+                    .iter()
+                    .any(|family| name.chars().eq(family.chars()))
+            })
 }
 
 /// The x-height: the OS/2 value if it is positive, else the measured
@@ -164,6 +215,48 @@ fn measure_height(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_ascent_of_the_taller_families() {
+        // Ascent and descent in the font at 1 px, and what Chrome on macOS
+        // measures at a font size.
+        let helvetica = (0.77, 0.23);
+        let times = (0.75, 0.25);
+        for ((ascent, descent), size, expected) in [
+            (helvetica, 9.0, (8.0, 2.0)),
+            (helvetica, 10.0, (10.0, 2.0)),
+            (helvetica, 16.0, (14.0, 4.0)),
+            (helvetica, 100.0, (92.0, 23.0)),
+            (times, 13.0, (12.0, 3.0)),
+            (times, 16.0, (14.0, 4.0)),
+            (times, 17.0, (16.0, 4.0)),
+            (times, 1000.0, (900.0, 250.0)),
+            // `ascent-override: 50%`.
+            ((0.5, 0.23), 13.0, (9.0, 3.0)),
+        ] {
+            let metrics = FontMetrics {
+                ascent: ascent * size,
+                descent: descent * size,
+                taller_ascent: true,
+                ..FontMetrics::placeholder(size)
+            };
+            assert_eq!(
+                (metrics.line_ascent(), metrics.line_descent()),
+                expected,
+                "{ascent} {size}"
+            );
+        }
+    }
+
+    #[test]
+    fn line_ascent_of_other_fonts_is_only_rounded() {
+        let metrics = FontMetrics {
+            ascent: 12.4,
+            descent: 3.6,
+            ..FontMetrics::placeholder(16.0)
+        };
+        assert_eq!((metrics.line_ascent(), metrics.line_descent()), (12.0, 4.0));
+    }
 
     #[test]
     fn x_height_sources_in_order() {

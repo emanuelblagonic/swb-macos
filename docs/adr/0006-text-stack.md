@@ -165,7 +165,8 @@ the typographic values for such fonts even with FreeType versions that
 ignore the flag. skrifa's `Metrics` implements the same order and applies
 `MVAR` deltas for variable fonts. x-height and cap height come from OS/2,
 or from the outlines of `x` and `H`. Values are not rounded; Blink rounds
-ascent and descent for line layout, which is the layout crate's decision.
+ascent and descent for line layout (`FontMetrics::line_ascent` and
+`line_descent`).
 
 ### Shaping and rasterization
 
@@ -462,5 +463,15 @@ Helvetica Neue, Arial, Georgia, Verdana, Avenir Next, Avenir Next
 Condensed, Futura and Lucida Grande. They differ for the system font (its
 optical size and tracking), for Skia (its weight axis), for PingFang (not
 drawn) and for italic text in `Helvetica-Bold` (Chrome takes the italic of
-the whole family). The line height differs for Times, Helvetica and
-Courier. See `docs/macos-port.md`.
+the whole family). See `docs/macos-port.md`.
+
+**Line height.** Chrome on macOS makes the lines of Times, Helvetica and
+Courier higher: it adds 15 % of ascent plus descent to the ascent. It takes
+the rounded values and rounds the result, after `ascent-override` and
+`size-adjust`. The family name in the font (name ID 1) decides, in this
+spelling, also for web fonts. `FontMetrics::line_ascent` implements this for
+line layout and SVG text. The line boxes (above and below the baseline) are
+then equal to Chrome's for 21 family names (system fonts and `local()` web
+fonts) at 20 sizes from 9 to 1000 px. The `textBaseline` positions of canvas
+text do not use the taller ascent, as in Chrome. On other systems the rule is
+off.

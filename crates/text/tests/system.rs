@@ -71,3 +71,28 @@ fn itemize_covers_mixed_text() {
         assert_eq!(pair[0].range.end, pair[1].range.start);
     }
 }
+
+/// The values of Chrome on macOS at 100 px (ascent, descent).
+#[cfg(target_os = "macos")]
+#[test]
+fn line_metrics_are_those_of_chrome() {
+    let mut ctx = FontContext::system();
+    for (family, expected) in [
+        ("Times", (90.0, 25.0)),
+        ("Helvetica", (92.0, 23.0)),
+        ("Helvetica-Light", (92.0, 23.0)),
+        ("Courier", (90.0, 25.0)),
+        // Chrome's line box has 91 + 24: half of the line gap of 4 px is on
+        // each side.
+        ("Times New Roman", (89.0, 22.0)),
+        ("Menlo", (93.0, 24.0)),
+    ] {
+        let font = ctx.select(&FontQuery::new(&[Named(family)]));
+        let metrics = ctx.metrics(font, 100.0);
+        assert_eq!(
+            (metrics.line_ascent(), metrics.line_descent()),
+            expected,
+            "{family}"
+        );
+    }
+}

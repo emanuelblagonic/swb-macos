@@ -12,7 +12,7 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
 
 use crate::error::TextError;
 use crate::matching::FaceStyle;
-use crate::metrics::FontMetrics;
+use crate::metrics::{self, FontMetrics};
 use crate::shape::Feature;
 
 /// A face as a font source describes it, before its file is parsed.
@@ -117,6 +117,8 @@ pub(crate) struct LoadedFace {
     pub(crate) slanted: bool,
     /// The face has color glyph tables (COLR, CBDT or sbix).
     pub(crate) has_color: bool,
+    /// See [`FontMetrics::taller_ascent`].
+    pub(crate) taller_ascent: bool,
     /// For a web font face: the code points of its `unicode-range`, as
     /// sorted, disjoint inclusive ranges. The face covers only these.
     range: Option<Arc<[(u32, u32)]>>,
@@ -206,6 +208,7 @@ impl LoadedFace {
             ital: axis_range(&font, *b"ital"),
             slanted: attributes.style != skrifa::attribute::Style::Normal,
             has_color,
+            taller_ascent: metrics::has_taller_ascent(&font),
             range: None,
             size_adjust: 1.0,
             metric_overrides: MetricOverrides::default(),

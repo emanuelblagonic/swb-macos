@@ -121,14 +121,14 @@ pub(crate) fn positioned_glyphs(run: &swb_text::ShapedRun) -> Vec<PositionedGlyp
         .collect()
 }
 
-/// Metrics of `font` at `size`, rounded the way Blink rounds them on Linux
+/// Metrics of `font` at `size`, rounded the way Blink rounds them
 /// (`SimpleFontData::PlatformInit`): ascent, descent and line gap are
 /// rounded to whole pixels.
 pub(crate) fn line_metrics(fonts: &FontContext, font: FontId, size: f32) -> LineMetrics {
     let m = fonts.metrics(font, size);
     LineMetrics {
-        ascent: m.ascent.round(),
-        descent: m.descent.round(),
+        ascent: m.line_ascent(),
+        descent: m.line_descent(),
         line_gap: m.line_gap.round(),
         x_height: m.x_height,
     }
