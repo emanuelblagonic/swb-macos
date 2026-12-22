@@ -787,11 +787,12 @@ Steps:
        `getInternalformatParameter`, queries, sync objects, the fragment
        output types against the color buffers, `getUniformIndices`,
        `getActiveUniforms`.
-6. Canvas 2D speed for the page's HUD (added after step 1): the hand
+6. Canvas 2D speed for the page's HUD (added after step 1;
+   `implementer-hard`): the hand
    that the page draws in every frame (`drawHand`: a `clearRect` of the
    whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
    34 to 39 ms in swb. The goal of 30 frames per second (works item 2)
-   needs at most 10 ms. Work in the Canvas 2D raster path (`swb-paint`),
+   needs at most 10 ms. Work in the Canvas 2D raster path (`swb-canvas`),
    separate from the WebGL crates.
 7. Pointer lock in the GUI and in the engine; key events for a modifier
    key alone (Shift is the page's sprint key; the backlog item of M8
@@ -1253,6 +1254,35 @@ SwiftShader and llvmpipe for them.
   cases on llvmpipe agree except the time at which a sync of a timer task
   is signaled. A new hostile case `webgl-framebuffers-and-queries`.
 - ADR 0060 amendment (section 20).
+
+### M23 step 6: results (2026-12-22)
+
+- `drawHand` (release build, the `drawHand` row of the page's own record,
+  `play-*-30s-stub` cases of `voxel-frames.json`, median of 3 runs):
+
+  | case | before (2cdbe1f5) | after | frame interval mean | frames in 30 s |
+  |---|---|---|---|---|
+  | walk | 34.1 ms a frame | 8.6 ms | 37.9 -> 16.8 ms | 793 -> 1,792 |
+  | idle | 38.7 ms a frame | 10.4 ms | 48.4 -> 19.3 ms | 621 -> 1,559 |
+
+  The hand alone takes 8.6 to 8.8 ms a call (34 before; Chromium 0.05 ms):
+  the goal of 10 ms is met. The idle mean is 0.35 ms over it because of the
+  hit flash (a radial gradient over the whole canvas when a slime hits the
+  player): those frames went from 85 to 27 ms (p95). The script and the
+  bindings of the hand cost 0.013 ms; the rest is raster.
+- The causes (profile with callgrind on a unit test of the hand): the
+  general per-pixel path of the 25 rotated `drawImage` calls (7.3 ns a
+  pixel of the bounds, two `floor` library calls a pixel), the coverage
+  maps, and in the hit flash the radial gradient's per-pixel terms and
+  library roundings.
+- The fixes, with the general path's bytes: a rotated path for the nearest
+  and `low` filters (lines over the coverage map, nearest in runs of one
+  source pixel found with exact samples), exact floor and rounding
+  replacements, the coverage map's inner spans at once, a new zeroed bitmap
+  for a whole-canvas clear while a frame holds the old one, a gradient fast
+  path for `source-over`. Each is tested against the general path or the
+  library function; the probe answers of earlier milestones pass.
+- ADR 0051 amendment (sections 9 and 10).
 
 ## Backlog
 
@@ -2242,6 +2272,17 @@ findings to the area where they belong.
   `globalAlpha` 0.5). The operations other than `source-over`, `lighter`,
   `multiply`, `screen` and `destination-out` blend the dithered bytes (not
   measured). (M18 step 5)
+- Canvas 2D speed: the voxel game's hit flash (a radial gradient over 1280
+  x 720) still takes 17 ms (unit test), so the idle case's mean `drawHand`
+  is 10.4 ms. Ideas: fewer instructions in `Sources::graded_at` (`f32::clamp`
+  with its NaN rules, the table's saturating casts); the coverage of a
+  whole-pixel rectangle per line instead of `Shape::at` per pixel.
+  (M23 step 6)
+- Canvas 2D speed: rotated nearest draws could lose about 1 ms more of the
+  hand's 6.6 ms (the transitions of each source axis apart, fixed-size
+  buffers in the clip of `polygon_shape`, the spans of each line from the
+  coverage map). The `low` filter under a rotation samples each pixel (no
+  runs). (M23 step 6)
 
 #### SVG
 

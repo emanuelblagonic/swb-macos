@@ -44,10 +44,14 @@
 //!   `fillRect`.
 //!
 //! The unscaled copy at a whole offset (the sprites of a game) has a path of
-//! its own that copies rows; everything else samples per pixel.
+//! its own that copies rows; `source-over` with the nearest or `low` filter
+//! has fast paths with the general path's bytes (tables of the source rows
+//! and columns without a rotation, the coverage map's lines and runs of one
+//! source pixel under a rotation or a shear); everything else samples per
+//! pixel.
 
 use crate::composite::{self, Composite, Source};
-use crate::coverage::{Axis, Shape};
+use crate::coverage::{Axis, Coverage, Shape};
 use crate::{Canvas, Matrix, Quality, area, coverage, get, put, scaled};
 
 /// How `globalAlpha` applies to an image: the source's scale and the mask
@@ -375,7 +379,8 @@ impl Canvas {
         if op == Composite::SourceOver
             && matches!(filter, Filter::Nearest | Filter::Low)
             && !general_only()
-            && self.sample_rows(image, plan, filter, mask)
+            && (self.sample_rows(image, plan, filter, mask)
+                || self.sample_map(image, plan, filter, mask))
         {
             return;
         }
@@ -456,6 +461,60 @@ impl Canvas {
                 cover_y: u32::from(ay.at(y)),
             };
             draw_row(out, (&cols, &covers), &row, filter, mask);
+        }
+        self.note_change();
+        true
+    }
+
+    /// The fast path of [`Canvas::sample`] for `source-over` with the nearest
+    /// or the `low` filter under a rotation or a shear (the held tool of the
+    /// voxel game, M23 step 6), with no clip or a clip of whole pixels: each
+    /// line runs only over the columns that the coverage map covers; the
+    /// `low` filter samples each pixel with [`Mapping::source_at`] and
+    /// [`Reader::bilinear`], the nearest filter finds the runs of pixels that
+    /// show one source pixel ([`nearest_line`]); the blend is
+    /// [`composite::source_over`]. The bytes are the general path's (the tests
+    /// `the_fast_path_equals_the_general_path`,
+    /// `nearest_runs_equal_the_general_path_for_many_matrices` and
+    /// `the_hand_of_the_voxel_game_equals_the_general_path`), and so are the
+    /// work and the budget check. Returns false, having done nothing, for a
+    /// draw of another form.
+    fn sample_map(
+        &mut self,
+        image: &ImageSource<'_>,
+        plan: &Plan,
+        filter: Filter,
+        mask: u8,
+    ) -> bool {
+        let Shape::Map(map) = &plan.shape else {
+            return false;
+        };
+        if self.state.clip.as_ref().is_some_and(|c| !c.0.is_whole()) {
+            return false;
+        }
+        let (sx0, sy0, sx1, sy1) = map.bounds();
+        let (cx0, cy0, cx1, cy1) = self.clip_bounds();
+        let (x0, y0, x1, y1) = (sx0.max(cx0), sy0.max(cy0), sx1.min(cx1), sy1.min(cy1));
+        let cost = self.draw_cost(&plan.shape, Composite::SourceOver, filter.weight());
+        if cost == 0 || !self.budget.spend_work(cost) {
+            return true;
+        }
+        let width = self.width as usize;
+        let reader = Reader::new(image);
+        let mapping = plan.mapping;
+        let Some(data) = self.pixels_mut() else {
+            return true;
+        };
+        let (dest, _) = data.as_chunks_mut::<4>();
+        for y in y0..y1 {
+            let Some(mut line) = map_line(map, dest, (y, x0..x1), width, mask) else {
+                continue;
+            };
+            if filter == Filter::Nearest {
+                nearest_line(&mut line, &mapping, &reader);
+            } else {
+                low_line(&mut line, &mapping, &reader);
+            }
         }
         self.note_change();
         true
@@ -592,8 +651,9 @@ thread_local! {
     pub(crate) static GENERAL_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// True when a test asks for the general path.
-fn general_only() -> bool {
+/// True when a test asks for the general path (of `drawImage` and of a
+/// gradient fill).
+pub(crate) fn general_only() -> bool {
     #[cfg(test)]
     {
         GENERAL_ONLY.with(std::cell::Cell::get)
@@ -601,6 +661,214 @@ fn general_only() -> bool {
     #[cfg(not(test))]
     {
         false
+    }
+}
+
+/// One line of [`Canvas::sample_map`]: the destination pixels, their
+/// coverage, the device position of the first, and the global alpha's mask.
+struct Line<'a> {
+    out: &'a mut [[u8; 4]],
+    covers: &'a [u8],
+    x: u32,
+    y: u32,
+    mask: u8,
+}
+
+/// The part of row `y` of the destination `dest` (`width` pixels wide) that
+/// the coverage `map` touches inside the columns `xs` (the clip): from its
+/// first to its last covered pixel. `None` if the row has none.
+fn map_line<'a>(
+    map: &'a Coverage,
+    dest: &'a mut [[u8; 4]],
+    (y, xs): (u32, std::ops::Range<u32>),
+    width: usize,
+    mask: u8,
+) -> Option<Line<'a>> {
+    let covers = map.row(y);
+    // The columns of the line inside the clip, in the map's own columns.
+    let left = map.left();
+    let (lo, hi) = (
+        xs.start.saturating_sub(left) as usize,
+        xs.end.saturating_sub(left) as usize,
+    );
+    let covers = covers.get(lo..hi.min(covers.len()))?;
+    let first = covers.iter().position(|&c| c != 0)?;
+    let last = covers.iter().rposition(|&c| c != 0)?;
+    let base = y as usize * width + xs.start as usize;
+    Some(Line {
+        out: dest.get_mut(base + first..=base + last)?,
+        covers: covers.get(first..=last)?,
+        x: xs.start + first as u32,
+        y,
+        mask,
+    })
+}
+
+/// Blends the source pixel `p` into `d` at the coverage `cover` (before the
+/// mask), as the general path does for `source-over`.
+#[inline]
+fn blend_pixel(d: &mut [u8; 4], p: [u8; 4], cover: u8, mask: u8) {
+    let c = scaled(cover, mask);
+    if c == 0 || p == [0; 4] {
+        return;
+    }
+    *d = if c == 255 && p[3] == 255 {
+        p
+    } else {
+        composite::source_over(p, *d, c)
+    };
+}
+
+/// A line of [`Canvas::sample_map`] with the `low` filter: each pixel samples.
+fn low_line(line: &mut Line<'_>, mapping: &Mapping, reader: &Reader<'_>) {
+    let fy = f64::from(line.y) + 0.5;
+    for ((d, &cover), x) in line.out.iter_mut().zip(line.covers).zip(line.x..) {
+        if cover == 0 {
+            continue;
+        }
+        let (sx, sy) = mapping.source_at(f64::from(x) + 0.5, fy);
+        blend_pixel(d, reader.bilinear(sx, sy), cover, line.mask);
+    }
+}
+
+/// A line of [`Canvas::sample_map`] with the nearest filter, in runs of
+/// pixels that show the same source pixel. Along a line, each source
+/// coordinate of [`Mapping::source_at`] is a monotone function of the device
+/// column (each step of its arithmetic, a product or a sum with a number that
+/// does not change along the line, rounds monotonically), and so is the
+/// clamped index of the nearest pixel: the pixels between two columns that
+/// show the same source pixel show it too. A run's end is predicted from the
+/// slope, checked there and one pixel past it, and searched when the
+/// prediction misses, so each pixel gets the source pixel that its own sample
+/// gives. A line whose coordinates are not finite at both ends (no monotone
+/// order through a NaN) samples each pixel.
+fn nearest_line(line: &mut Line<'_>, mapping: &Mapping, reader: &Reader<'_>) {
+    let n = line.out.len();
+    let fy = f64::from(line.y) + 0.5;
+    let source = |i: usize| mapping.source_at(f64::from(line.x) + i as f64 + 0.5, fy);
+    let finite = |(sx, sy): (f64, f64)| sx.is_finite() && sy.is_finite();
+    if n == 0 || !finite(source(0)) || !finite(source(n - 1)) {
+        for (i, (d, &cover)) in line.out.iter_mut().zip(line.covers).enumerate() {
+            if cover != 0 {
+                let (sx, sy) = source(i);
+                let p = reader.pixel(floor_i64(sx - NUDGE), floor_i64(sy - NUDGE));
+                blend_pixel(d, p, cover, line.mask);
+            }
+        }
+        return;
+    }
+    let probe = |i: usize| Probe::new(source(i), reader);
+    // The device pixels that one source pixel spans along the line, for
+    // each source axis (signed; infinite if the axis does not change).
+    let span = (
+        1.0 / (mapping.inverse.a * mapping.kx),
+        1.0 / (mapping.inverse.b * mapping.ky),
+    );
+    let mut start = 0;
+    let mut first = probe(0);
+    while start < n {
+        let k = first.key;
+        let (hi, next) = run_end(start, n, &first, span, probe);
+        let p = reader.at(k);
+        if p != [0; 4]
+            && let (Some(out), Some(covers)) =
+                (line.out.get_mut(start..hi), line.covers.get(start..hi))
+        {
+            if p[3] == 255 && line.mask == 255 && covers.iter().all(|&c| c == 255) {
+                // Inside the shape, an opaque pixel replaces the destination.
+                out.fill(p);
+            } else {
+                for (d, &cover) in out.iter_mut().zip(covers) {
+                    blend_pixel(d, p, cover, line.mask);
+                }
+            }
+        }
+        start = hi;
+        if let Some(found) = next {
+            first = found;
+        }
+    }
+}
+
+/// The end of the run of pixels that show the source pixel `first.key`,
+/// from `start` on in a line of `n` pixels: `hi` is the first pixel that
+/// shows another one (or `n`), and `next` is its probe. The end is guessed
+/// from `span`, then searched by doubling steps and bisection.
+fn run_end(
+    start: usize,
+    n: usize,
+    first: &Probe,
+    span: (f64, f64),
+    probe: impl Fn(usize) -> Probe,
+) -> (usize, Option<Probe>) {
+    // `lo` shows the key; `hi` does not, or is the end of the line.
+    let (mut lo, mut hi, mut next) = (start, n, None);
+    let mut at = start.saturating_add(first.run(span).saturating_sub(1));
+    let (mut step, mut bisect) = (1usize, false);
+    while hi - lo > 1 {
+        let i = at.clamp(lo + 1, hi - 1);
+        let found = probe(i);
+        if found.key == first.key {
+            lo = i;
+        } else {
+            (hi, next, bisect) = (i, Some(found), true);
+        }
+        at = if bisect {
+            lo + (hi - lo) / 2
+        } else {
+            let p = lo.saturating_add(step);
+            step = step.saturating_mul(2);
+            p
+        };
+    }
+    (hi, next)
+}
+
+/// The nearest sample of one device pixel of [`nearest_line`]: the source
+/// point moved by the nudge, its whole part, and the clamped pixel.
+#[derive(Clone, Copy)]
+struct Probe {
+    point: (f64, f64),
+    whole: (i64, i64),
+    key: (usize, usize),
+}
+
+impl Probe {
+    /// The sample at the source point `(sx, sy)` (as [`Reader::sample`]
+    /// takes it for the nearest filter).
+    #[inline]
+    fn new((sx, sy): (f64, f64), reader: &Reader<'_>) -> Probe {
+        let point = (sx - NUDGE, sy - NUDGE);
+        let whole = (floor_i64(point.0), floor_i64(point.1));
+        Probe {
+            point,
+            whole,
+            key: reader.clamped(whole.0, whole.1),
+        }
+    }
+
+    /// The pixels of the run that starts here, with `span` device pixels for
+    /// one source pixel along each source axis: until either coordinate
+    /// reaches the next source pixel. Only a guess (the runs are checked).
+    fn run(&self, span: (f64, f64)) -> usize {
+        let along = |t: f64, whole: i64, span: f64| {
+            let fraction = t - whole as f64;
+            if span > 0.0 {
+                (1.0 - fraction) * span
+            } else {
+                fraction * -span
+            }
+        };
+        let pixels = along(self.point.0, self.whole.0, span.0).min(along(
+            self.point.1,
+            self.whole.1,
+            span.1,
+        ));
+        if pixels.is_finite() {
+            (pixels.min(1e9) as usize).saturating_add(1)
+        } else {
+            usize::MAX
+        }
     }
 }
 
@@ -695,14 +963,14 @@ impl Tap {
     fn new(filter: Filter, s: f64, size: i64) -> Tap {
         let clamp = |i: i64| i.clamp(0, (size - 1).max(0)) as usize;
         if filter == Filter::Nearest {
-            let i = clamp((s - NUDGE).floor() as i64);
+            let i = clamp(floor_i64(s - NUDGE));
             return Tap { lo: i, hi: i, w: 0 };
         }
         let (i, f) = split(s - 0.5);
         Tap {
             lo: clamp(i),
             hi: clamp(i.saturating_add(1)),
-            w: (f * 16.0).floor() as u32,
+            w: sixteenths(f),
         }
     }
 }
@@ -727,9 +995,23 @@ impl<'a> Reader<'a> {
     /// nearest edge pixel.
     #[inline]
     fn pixel(&self, x: i64, y: i64) -> [u8; 4] {
-        let x = x.clamp(0, self.width - 1);
-        let y = y.clamp(0, self.height - 1);
-        let i = (y as usize * self.width as usize + x as usize) * 4;
+        self.at(self.clamped(x, y))
+    }
+
+    /// The pixel coordinates clamped to the image (the edge pixel for a
+    /// point outside).
+    #[inline]
+    fn clamped(&self, x: i64, y: i64) -> (usize, usize) {
+        (
+            x.clamp(0, self.width - 1) as usize,
+            y.clamp(0, self.height - 1) as usize,
+        )
+    }
+
+    /// The pixel at the clamped coordinates `(x, y)`.
+    #[inline]
+    fn at(&self, (x, y): (usize, usize)) -> [u8; 4] {
+        let i = (y * self.width as usize + x) * 4;
         match self.data.get(i..i + 4) {
             Some(p) => [p[0], p[1], p[2], p[3]],
             None => [0; 4],
@@ -739,7 +1021,7 @@ impl<'a> Reader<'a> {
     /// The sample at the source point `(sx, sy)`.
     fn sample(&self, filter: Filter, sx: f64, sy: f64) -> [u8; 4] {
         match filter {
-            Filter::Nearest => self.pixel((sx - NUDGE).floor() as i64, (sy - NUDGE).floor() as i64),
+            Filter::Nearest => self.pixel(floor_i64(sx - NUDGE), floor_i64(sy - NUDGE)),
             Filter::Low => self.bilinear(sx, sy),
             Filter::Medium => self.bilinear_exact(sx, sy),
             Filter::High => self.bicubic(sx, sy),
@@ -749,8 +1031,7 @@ impl<'a> Reader<'a> {
     /// `low`: 4-bit weights, the sum shifted (see the module comment).
     fn bilinear(&self, sx: f64, sy: f64) -> [u8; 4] {
         let ((ix, fx), (iy, fy)) = (split(sx - 0.5), split(sy - 0.5));
-        let wx = (fx * 16.0).floor() as u32;
-        let wy = (fy * 16.0).floor() as u32;
+        let (wx, wy) = (sixteenths(fx), sixteenths(fy));
         let taps = [
             self.pixel(ix, iy),
             self.pixel(ix + 1, iy),
@@ -807,13 +1088,39 @@ impl<'a> Reader<'a> {
 /// The whole part and the fraction of a tap coordinate; a fraction within
 /// [`WHOLE`] of 1 is the next whole number (floating-point error).
 fn split(x: f64) -> (i64, f64) {
-    let whole = x.floor();
+    // Below 2^52 the whole part is exact as an `i64` and back.
+    let whole = if x.abs() < 4_503_599_627_370_496.0 {
+        floor_i64(x) as f64
+    } else {
+        x.floor()
+    };
     let fraction = x - whole;
     if fraction > 1.0 - WHOLE {
         (whole as i64 + 1, 0.0)
     } else {
         (whole as i64, fraction)
     }
+}
+
+/// `x.floor() as i64`, the same value for every `f64` (NaN gives 0, the
+/// infinities and the numbers past the range of `i64` its ends), without the
+/// call of the library's `floor` that the baseline x86-64 target makes (it has
+/// no instruction for it; the samples of a draw take two floors a pixel).
+#[inline]
+fn floor_i64(x: f64) -> i64 {
+    let t = x as i64;
+    if (t as f64) > x {
+        t.saturating_sub(1)
+    } else {
+        t
+    }
+}
+
+/// `floor(f * 16)` for a fraction `f` in `0..1` (the cast truncates, which
+/// is the floor of a number that is not negative).
+#[inline]
+fn sixteenths(f: f64) -> u32 {
+    (f * 16.0) as u32
 }
 
 /// The weights of the four taps at `-1, 0, 1, 2` around the sample for the

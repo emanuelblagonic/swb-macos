@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 6, Canvas 2D speed for the voxel game's HUD
+
+- The owner allowed timing runs for this step (CPU only, no GPU).
+- The voxel game's held tool (`drawHand`: a whole-canvas `clearRect` and
+  25 rotated `drawImage` calls) went from 34 to 39 ms a frame to 8.6 to
+  10.4 ms (walk and idle; Chromium 0.05 ms). The hand alone is 8.8 ms;
+  the idle mean is above 10 ms because of the hit flash (a radial
+  gradient over the whole canvas), 85 -> 27 ms. Results: roadmap, "M23
+  step 6: results".
+- The rotated draws now run each line only over the covered columns, and
+  the nearest filter draws runs of one source pixel: along a line the
+  rounded source position only moves one way, so the runs can be found
+  with exact samples. Floors and roundings no longer call the library;
+  a whole-canvas clear makes a new bitmap instead of copying the one the
+  frame holds; gradient fills with `source-over` have a fast path.
+- No pixel changed: each fast path is tested against the general path.
+- Note for timing runs: the machine has performance and efficiency
+  cores; the same code runs 1.8 times slower on an efficiency core
+  (docs/testing.md).
+- Next: step 7, pointer lock and key events for a modifier key alone.
+
 ## 2026-12-22: M23 step 5b3, WebGL renderbuffers, blits, queries, syncs
 
 - The last part of step 5b: renderbuffers with multisample,

@@ -125,3 +125,30 @@ fn names_round_trip_and_case_matters() {
         assert_eq!(Composite::from_name(bad), None);
     }
 }
+
+/// M23 step 6: `store` rounds as `round_ties_even` does, at the levels, the points halfway
+/// between two levels and their neighbours, outside 0..=1, and for the special values.
+#[test]
+fn store_rounds_ties_to_even() {
+    let reference = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round_ties_even() as u8;
+    let mut values = vec![
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        2.0,
+        1e-45,
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for k in 0..=1024u16 {
+        let x = f32::from(k) / 1020.0;
+        values.extend([x, x.next_up(), x.next_down()]);
+        let half = (f32::from(k) + 0.5) / 255.0;
+        values.extend([half, half.next_up(), half.next_down()]);
+    }
+    for x in values {
+        assert_eq!(super::store(x), reference(x), "{x:e}");
+    }
+}

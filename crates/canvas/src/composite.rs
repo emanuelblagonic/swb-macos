@@ -422,10 +422,16 @@ fn integer_blend(op: Composite, s: [u8; 4], d: [u8; 4]) -> [u8; 4] {
 }
 
 /// A float channel stored as 8 bits: clamped, times 255, rounded to even.
+/// The rounding adds and subtracts 2^23: for a value in 0..=255 the sum's
+/// unit is 1, so the addition rounds to the nearest whole number, ties to
+/// even (the default rounding of IEEE 754), exactly as `round_ties_even`
+/// does, without the library call that the baseline x86-64 target makes
+/// for it (NaN stays NaN and gives 0).
 #[inline]
 fn store(x: f32) -> u8 {
+    const SHIFT: f32 = 8_388_608.0;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let v = (x.clamp(0.0, 1.0) * 255.0).round_ties_even() as u8;
+    let v = ((x.clamp(0.0, 1.0) * 255.0 + SHIFT) - SHIFT) as u8;
     v
 }
 
@@ -520,6 +526,9 @@ fn soft_light(s: f32, d: f32, sa: f32, da: f32) -> f32 {
 /// dithered color of the source is not rounded before the blend; the result
 /// is stored with one rounding.
 fn graded_blend(op: Composite, src: &Source, dst: [u8; 4], coverage: u8) -> [u8; 4] {
+    if op == Composite::SourceOver {
+        return graded_source_over(src.float, dst, coverage);
+    }
     let s = src.float;
     let d = dst.map(|v| f32::from(v) * INV255);
     let (sa, da) = (s[3], d[3]);
@@ -541,6 +550,28 @@ fn graded_blend(op: Composite, src: &Source, dst: [u8; 4], coverage: u8) -> [u8;
             full[i] * c + d[i] * (1.0 - c)
         })
     })
+}
+
+/// `source-over` of a gradient's source (`float` of a graded [`Source`]):
+/// the arm of [`graded_blend`] for it, also the fast path of a gradient fill
+/// (`Canvas::paint_graded`).
+#[inline]
+pub(crate) fn graded_source_over(s: [f32; 4], dst: [u8; 4], coverage: u8) -> [u8; 4] {
+    let sa = s[3];
+    let c = f32::from(coverage) * INV255;
+    let mut out = [0u8; 4];
+    // A plain loop over the channels (not `map`): the compiler makes it
+    // vector code.
+    for i in 0..4 {
+        let d = f32::from(dst[i]) * INV255;
+        let full = s[i] + d * (1.0 - sa);
+        out[i] = store(if coverage == 255 {
+            full
+        } else {
+            full * c + d * (1.0 - c)
+        });
+    }
+    out
 }
 
 /// The float family: dodge, burn, soft-light and the non-separable modes.

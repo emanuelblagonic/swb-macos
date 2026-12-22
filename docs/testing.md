@@ -2899,6 +2899,16 @@ measurement (window, compositor) was made.
   canvas (step 6 of the M23 plan, added after this survey). A frame that goes over 42 ms makes the page lower its resolution
   (to 0.56: 717 x 403), which helps the GPU's work, not the script.
 
+**After M23 step 6** (the same three-run method, 2026-12-22): `drawHand` takes 8.6 ms a frame (walk) and 10.4 ms
+(idle; the hand alone 8.8 ms a call, the hit-flash frames 27 ms at p95); the frame interval mean is 16.8 ms (walk) and
+19.3 ms (idle). The reduced cases are ignored tests of `swb-canvas` (`cargo test --release -p swb-canvas --lib
+hand_timing -- --ignored --nocapture`, and `hit_flash_timing`): 6.6 and 17.4 ms on a performance core.
+
+**Hybrid processor**: the development machine (i5-13500) has 6 performance cores and 8 efficiency cores. The same
+test binary takes 6.55 ms on a performance core and 11.7 ms on an efficiency core (`taskset -c 2` against `taskset
+-c 15`). Page timings mix both, so compare builds only within one series of runs, and pin unit-test timings with
+`taskset`.
+
 **Load.** The timing series ran on a machine with 98 to 99 % idle CPU before each run (the whole machine used 0.03 to
 0.19 cores). The 1-minute load average is no gate: each software-renderer run (llvmpipe with 20 threads, SwiftShader)
 raises it above 3 for the next 3 to 5 minutes, so the driver gated on the cores in use (a sample of 1 s from `/proc/stat`

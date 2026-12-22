@@ -472,6 +472,12 @@ impl Canvas {
             let pixels = area(sx0.max(cx0), sy0.max(cy0), sx1.min(cx1), sy1.min(cy1));
             let sources = paint.sources(ga, op.uses_float(), pixels);
             let mask = u8::try_from((alpha_scale * 255) >> 8).unwrap_or(u8::MAX);
+            if op == Composite::SourceOver
+                && !image::general_only()
+                && self.paint_graded(shape, &sources, paint.weight(), mask)
+            {
+                return;
+            }
             self.draw(shape, op, paint.weight(), mask, |x, y| sources.at(x, y));
             return;
         }
@@ -506,6 +512,58 @@ impl Canvas {
         self.draw(shape, op, 1, 255, |_, _| src);
     }
 
+    /// The fast path of a gradient fill with `source-over` (the hit flash of
+    /// the voxel game, M23 step 6), with no clip or a clip of whole pixels:
+    /// the pixels of [`Canvas::draw`], with the float form of each source
+    /// ([`gradient::Sources::graded_at`]) blended by
+    /// [`composite::graded_source_over`], as `draw` blends it through
+    /// [`composite::blend`], without the bytes of the source that this
+    /// operation does not read. The bytes, the work and the budget check are
+    /// `draw`'s (the test `the_gradient_fast_path_equals_the_general_path`).
+    /// Returns false, having done nothing, for a draw under another clip.
+    fn paint_graded(
+        &mut self,
+        shape: &Shape,
+        sources: &gradient::Sources<'_, '_>,
+        weight: u64,
+        mask: u8,
+    ) -> bool {
+        if self.state.clip.as_ref().is_some_and(|c| !c.0.is_whole()) {
+            return false;
+        }
+        let (sx0, sy0, sx1, sy1) = shape.bounds();
+        let (cx0, cy0, cx1, cy1) = self.clip_bounds();
+        let (x0, y0, x1, y1) = (sx0.max(cx0), sy0.max(cy0), sx1.min(cx1), sy1.min(cy1));
+        let cost = self.draw_cost(shape, Composite::SourceOver, weight);
+        if cost == 0 || !self.budget.spend_work(cost) {
+            return true;
+        }
+        let width = self.width as usize;
+        let Some(data) = self.pixels_mut() else {
+            return true;
+        };
+        let (dest, _) = data.as_chunks_mut::<4>();
+        let mut offsets = vec![None; x1.saturating_sub(x0) as usize];
+        for y in y0..y1 {
+            let base = y as usize * width;
+            let Some(row) = dest.get_mut(base + x0 as usize..base + x1 as usize) else {
+                continue;
+            };
+            sources.offsets(x0, y, &mut offsets);
+            for ((d, x), t) in row.iter_mut().zip(x0..).zip(&offsets) {
+                let c = scaled(shape.at(x, y), mask);
+                if c == 0 {
+                    continue;
+                }
+                if let Some(t) = *t {
+                    *d = composite::graded_source_over(sources.graded_at(t, x, y), *d, c);
+                }
+            }
+        }
+        self.note_change();
+        true
+    }
+
     /// `clearRect()`: the pixels of the rectangle with its edges rounded to
     /// whole pixels (half up) become transparent black (opaque black for an
     /// opaque canvas), whatever the global alpha and the composite
@@ -523,7 +581,17 @@ impl Canvas {
         let clip = self.state.clip.clone();
         match &shape {
             Shape::Empty => {}
-            Shape::Rect { x, y } if clip.is_none() => self.fill_whole(x, y, clear),
+            Shape::Rect { x, y } if clip.is_none() => {
+                let all = x.first == 0
+                    && y.first == 0
+                    && x.last + 1 == self.width
+                    && y.last + 1 == self.height;
+                if all && clear == [0; 4] && !image::general_only() {
+                    self.clear_all();
+                } else {
+                    self.fill_whole(x, y, clear);
+                }
+            }
             _ => {
                 // Under a clip, or a rotated rectangle: the pixels the shape
                 // covers and the clip admits; a clip's partial coverage
@@ -567,6 +635,31 @@ impl Canvas {
             .clip
             .as_ref()
             .map_or((0, 0, self.width, self.height), |c| c.0.bounds())
+    }
+
+    /// Makes the whole bitmap transparent black (a `clearRect` of all of
+    /// it, the first call of a game's frame): a fill of zeros, or, while a
+    /// frame's snapshot holds the pixels, a new zeroed bitmap instead of a
+    /// copy that the fill would overwrite. The work is that of
+    /// [`Canvas::fill_whole`], spent before anything is allocated: past the
+    /// budget nothing happens and nothing is allocated. If no new bitmap can
+    /// be made, the pixels are copied and zeroed as `fill_whole` does.
+    fn clear_all(&mut self) {
+        let (width, height) = (self.width, self.height);
+        if !self.budget.spend_work(area(0, 0, width, height)) {
+            return;
+        }
+        let Some(bitmap) = self.bitmap.as_mut() else {
+            return;
+        };
+        match Arc::get_mut(bitmap) {
+            Some(pixmap) => pixmap.data_mut().fill(0),
+            None => match Pixmap::new(width, height) {
+                Some(pixmap) => *bitmap = Arc::new(pixmap),
+                None => Arc::make_mut(bitmap).data_mut().fill(0),
+            },
+        }
+        self.note_change();
     }
 
     /// Sets the pixels of the spans `x` by `y` to the premultiplied `px`.
