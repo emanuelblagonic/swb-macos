@@ -153,6 +153,7 @@ function_table!(GlFunctions {
     bind_texture: c"glBindTexture" => fn(u32, u32);
     active_texture: c"glActiveTexture" => fn(u32);
     tex_parameteri: c"glTexParameteri" => fn(u32, u32, i32);
+    tex_parameterf: c"glTexParameterf" => fn(u32, u32, f32);
     tex_storage_2d: c"glTexStorage2D" => fn(u32, i32, u32, i32, i32);
     tex_storage_3d: c"glTexStorage3D" => fn(u32, i32, u32, i32, i32, i32);
     tex_sub_image_3d: c"glTexSubImage3D" => fn(u32, i32, i32, i32, i32, i32, i32, i32, u32, u32, *const c_void);
@@ -182,6 +183,7 @@ function_table!(GlFunctions {
     create_program: c"glCreateProgram" => fn() -> u32;
     delete_program: c"glDeleteProgram" => fn(u32);
     attach_shader: c"glAttachShader" => fn(u32, u32);
+    detach_shader: c"glDetachShader" => fn(u32, u32);
     link_program: c"glLinkProgram" => fn(u32);
     get_programiv: c"glGetProgramiv" => fn(u32, u32, *mut i32);
     get_program_info_log: c"glGetProgramInfoLog" => fn(u32, i32, *mut i32, *mut c_char);
@@ -195,6 +197,19 @@ function_table!(GlFunctions {
     uniform2iv: c"glUniform2iv" => fn(i32, i32, *const i32);
     uniform3iv: c"glUniform3iv" => fn(i32, i32, *const i32);
     uniform4iv: c"glUniform4iv" => fn(i32, i32, *const i32);
+    uniform1uiv: c"glUniform1uiv" => fn(i32, i32, *const u32);
+    uniform2uiv: c"glUniform2uiv" => fn(i32, i32, *const u32);
+    uniform3uiv: c"glUniform3uiv" => fn(i32, i32, *const u32);
+    uniform4uiv: c"glUniform4uiv" => fn(i32, i32, *const u32);
+    uniform_matrix2fv: c"glUniformMatrix2fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix3fv: c"glUniformMatrix3fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix4fv: c"glUniformMatrix4fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix2x3fv: c"glUniformMatrix2x3fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix3x2fv: c"glUniformMatrix3x2fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix2x4fv: c"glUniformMatrix2x4fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix4x2fv: c"glUniformMatrix4x2fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix3x4fv: c"glUniformMatrix3x4fv" => fn(i32, i32, u8, *const f32);
+    uniform_matrix4x3fv: c"glUniformMatrix4x3fv" => fn(i32, i32, u8, *const f32);
     // Fences.
     fence_sync: c"glFenceSync" => fn(u32, u32) -> GlSync;
     client_wait_sync: c"glClientWaitSync" => fn(GlSync, u32, u64) -> u32;

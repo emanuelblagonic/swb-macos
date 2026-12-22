@@ -140,24 +140,13 @@ fn contexts_and_their_attributes() {
     );
 }
 
-/// Probe case `errors`: the error flags; the shaders and programs are
-/// members that are not done in step 5a3a.
+/// Probe case `errors`: the error flags and the queries of a new shader
+/// and program.
 #[test]
 fn errors_through_scripts() {
     check_case(
         "errors",
-        &[
-            ("1", "1282", "lineWidth is not done (5b): INVALID_OPERATION"),
-            ("4", "null", "getShaderInfoLog is not done (5a3b)"),
-            ("5", "null", "getShaderSource is not done (5a3b)"),
-            (
-                "6",
-                "1282",
-                "createShader and the shader queries are not done (5a3b)",
-            ),
-            ("11", "null", "getProgramInfoLog is not done (5a3b)"),
-            ("12", "1282", "getProgramInfoLog is not done (5a3b)"),
-        ],
+        &[("1", "1282", "lineWidth is not done (5b): INVALID_OPERATION")],
     );
 }
 
@@ -259,11 +248,10 @@ fn members_that_are_not_done() {
     let js = "(() => { const gl = document.getElementById('c').getContext('webgl2'); const e = () => gl.getError(); \
         const out = {}; \
         out.none = [gl.clearColor(1, 0, 0, 1), e(), e()]; \
-        out.result = [gl.checkFramebufferStatus(gl.FRAMEBUFFER), e()]; \
+        out.result = [gl.getUniformBlockIndex(gl.createProgram(), 'x'), e(), e()]; \
         const q = gl.createQuery(); out.create = [Object.prototype.toString.call(q), e(), gl.isQuery(q), e()]; \
-        out.nullable = [gl.getTransformFeedbackVarying(gl.createProgram(), 0), e(), e()]; \
-        out.location = [gl.getAttribLocation(gl.createProgram(), 'a'), e(), e()]; \
-        out.any = [gl.getShaderParameter(gl.createShader(gl.VERTEX_SHADER), gl.COMPILE_STATUS), e(), e()]; \
+        out.nullable = [gl.getQuery(gl.ANY_SAMPLES_PASSED, gl.CURRENT_QUERY), e(), e()]; \
+        out.any = [gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH), e(), e()]; \
         out.xr = Object.prototype.toString.call(gl.makeXRCompatible()); \
         return out; })()";
     let before = recorder.borrow().commands.len();
@@ -271,15 +259,15 @@ fn members_that_are_not_done() {
         answer(&mut rt, js),
         serde_json::json!({
             "none": [null, 1282, 0],
-            "result": [36061, 1282],
+            "result": [u32::MAX, 1282, 0],
             "create": ["[object WebGLQuery]", 1282, false, 1282],
             "nullable": [null, 1282, 0],
-            "location": [-1, 1282, 0],
             "any": [null, 1282, 0],
             "xr": "[object Promise]",
         })
     );
-    assert_eq!(recorder.borrow().commands.len(), before);
+    // The only record is the program's.
+    assert_eq!(recorder.borrow().commands.len(), before + 1);
 }
 
 /// Setting `width` or `height` resizes the drawing buffer; a canvas with a
@@ -346,4 +334,95 @@ fn a_worker_has_no_webgl_names() {
         ),
         serde_json::json!(["undefined", "undefined"])
     );
+}
+
+/// Probe case `program-calls` (step 5a3b): shaders and programs, attach
+/// and detach, delete while attached or in use, the parameters, the
+/// location queries and their name rules.
+#[test]
+fn program_calls_through_scripts() {
+    check_case("program-calls", &[]);
+}
+
+/// Probe cases `link` and `reflection`: the checker's link status, logs
+/// and reflection through the context.
+#[test]
+fn links_and_reflection_through_scripts() {
+    check_case(
+        "link",
+        &[
+            (
+                "failed-compile.flog",
+                r#""ERROR: 0:4: 'x' : undeclared identifier\n\u0000""#,
+                "the first error only (ADR 0061 section 6)",
+            ),
+            (
+                "version-mix.fs",
+                "false",
+                "no GLSL ES 1.00 (ADR 0061 section 1)",
+            ),
+            (
+                "version-mix.flog",
+                r#""ERROR: 0:1: '' : swb supports only GLSL ES 3.00 shaders (#version 300 es)\n\u0000""#,
+                "no GLSL ES 1.00",
+            ),
+            (
+                "version-mix.log",
+                r#""Fragment shader is not compiled.\n\u0000""#,
+                "no GLSL ES 1.00",
+            ),
+        ],
+    );
+    check_case(
+        "reflection",
+        &[(
+            "reflect.uniforms",
+            r#"[["mvp", 1, 35676], ["arr[0]", 3, 35665], ["partial[0]", 4, 5126], ["st.f", 1, 5126], ["st.g[0]", 2, 35664], ["tex", 1, 35678], ["mode", 1, 5124], ["flag", 1, 35670]]"#,
+            "the order of declaration (ADR 0061 section 4)",
+        )],
+    );
+}
+
+/// Probe case `uniform-calls`: the type rules of every form, arrays, the
+/// locations of another program and of an older link, `getUniform`.
+#[test]
+fn uniform_calls_through_scripts() {
+    check_case("uniform-calls", &[]);
+}
+
+/// Probe case `texture-calls`: units, bindings, immutable storage,
+/// `texSubImage3D` from views and from a 2D canvas, parameters,
+/// `generateMipmap`, `pixelStorei`.
+#[test]
+fn texture_calls_through_scripts() {
+    check_case("texture-calls", &[]);
+}
+
+/// Probe case `framebuffer-calls`: attachments, completeness, draw and read
+/// buffers, attachment queries.
+#[test]
+fn framebuffer_calls_through_scripts() {
+    check_case(
+        "framebuffer-calls",
+        &[(
+            "readBuffers.5.1",
+            "36065",
+            "Chromium's READ_BUFFER keeps the name of a readBuffer call that failed with INVALID_ENUM",
+        )],
+    );
+}
+
+/// Probe cases `draw-calls` and `buffers-and-ranges`: the checks of the
+/// draws.
+#[test]
+fn draw_calls_through_scripts() {
+    check_case(
+        "draw-calls",
+        &[(
+            "elementsBigIndex.1",
+            r#"["undefined", 1282]"#,
+            "an index above MAX_ELEMENT_INDEX is INVALID_OPERATION (WebGL 2 §6.6, ADR 0060 section 7); Chromium draws",
+        )],
+    );
+    check_case("buffers-and-ranges", &[]);
 }

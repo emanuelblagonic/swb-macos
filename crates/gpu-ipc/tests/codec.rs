@@ -94,6 +94,10 @@ fn all_commands() -> Vec<Command<'static>> {
                 len: 100,
             },
         },
+        Command::DetachShader {
+            program: 5,
+            shader: 4,
+        },
         Command::UseProgram { program: Some(5) },
         Command::UseProgram { program: None },
         Command::Uniform {
@@ -108,6 +112,31 @@ fn all_commands() -> Vec<Command<'static>> {
             values: UniformValues::Int {
                 components: 1,
                 values: vec![7],
+            },
+        },
+        Command::Uniform {
+            location: 1,
+            values: UniformValues::Uint {
+                components: 2,
+                values: vec![7, u32::MAX],
+            },
+        },
+        Command::Uniform {
+            location: 0,
+            values: UniformValues::Matrix {
+                columns: 3,
+                rows: 2,
+                values: vec![
+                    1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0,
+                ],
+            },
+        },
+        Command::Uniform {
+            location: 0,
+            values: UniformValues::Matrix {
+                columns: 4,
+                rows: 4,
+                values: vec![0.5; 16],
             },
         },
         Command::BindBuffer {
@@ -172,6 +201,11 @@ fn all_commands() -> Vec<Command<'static>> {
             target: TextureTarget::Texture2d,
             parameter: TextureParameter::CompareMode,
             value: 0x884E,
+        },
+        Command::TexParameterFloat {
+            target: TextureTarget::Texture2dArray,
+            parameter: TextureParameter::MinLod,
+            value: -0.25,
         },
         Command::TexStorage2d {
             target: TextureTarget::Texture2d,
@@ -253,6 +287,39 @@ fn every_command_round_trips() {
         decoded.push(command);
     }
     assert_eq!(decoded, commands);
+}
+
+#[test]
+fn the_encoder_refuses_bad_uniform_shapes() {
+    let float = |components: u8, count: usize| UniformValues::Float {
+        components,
+        values: vec![0.0; count],
+    };
+    let matrix = |columns: u8, rows: u8, count: usize| UniformValues::Matrix {
+        columns,
+        rows,
+        values: vec![0.0; count],
+    };
+    let bad = [
+        float(0, 1),
+        float(5, 5),
+        float(2, 3),
+        float(2, 0),
+        matrix(1, 2, 2),
+        matrix(2, 5, 10),
+        matrix(16, 2, 32),
+        matrix(255, 255, 255),
+        matrix(2, 2, 5),
+        matrix(2, 3, 0),
+    ];
+    for values in bad {
+        let mut encoder = Encoder::new(1 << 16);
+        let command = Command::Uniform {
+            location: 0,
+            values,
+        };
+        assert!(encoder.push(&command).is_err(), "{command:?}");
+    }
 }
 
 #[test]
@@ -659,8 +726,33 @@ fn hostile_records_give_their_errors() {
             uniform(0, 1, 16384, 2),
             |e| matches!(e, E::Truncated { .. }),
         ),
-        ("a uniform type", uniform(2, 1, 1, 1), |e| {
+        ("a uniform type", uniform(4, 1, 1, 1), |e| {
             matches!(e, E::BadEnum { .. })
+        }),
+        ("a matrix of 5 columns", uniform(3, 0x52, 10, 10), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a matrix of 1 row", uniform(3, 0x21, 2, 2), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a matrix cut short", uniform(3, 0x33, 6, 6), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a vector of 5 unsigned", uniform(2, 5, 5, 5), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "a float parameter that is not a level of detail",
+            rec(42, &[0x0DE1, 0x2800, 1.0f32.to_bits()]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a level of detail that is not finite",
+            rec(42, &[0x0DE1, 0x813A, f32::NAN.to_bits()]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a detach of an unknown shader", rec(41, &[0, 9]), |e| {
+            matches!(e, E::UnknownId { .. })
         }),
     ];
     for (name, bytes, expected) in cases {

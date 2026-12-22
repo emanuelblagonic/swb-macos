@@ -22,14 +22,20 @@ use swb_gpu_ipc::{
 
 use super::drawing::{Attributes, SAMPLES};
 use super::errors::ErrorFlags;
-use super::limits::{LimitValue, Limits, MAX_DRAW_BUFFERS, MAX_SAMPLES, MAX_VERTEX_ATTRIBS};
+use super::limits::{
+    LimitValue, Limits, MAX_COMBINED_TEXTURE_IMAGE_UNITS, MAX_DRAW_BUFFERS, MAX_SAMPLES,
+    MAX_VERTEX_ATTRIBS,
+};
 use super::page::{ContextShared, PageGl};
 
-/// The kinds of WebGL objects that a context makes (`create*`; step 5a3b
-/// adds shaders, programs, textures and framebuffers).
+/// The kinds of WebGL objects that a context makes (`create*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ObjectKind {
     Buffer,
+    Shader,
+    Program,
+    Texture,
+    Framebuffer,
 }
 
 /// A WebGL object as a call gets it: the key of the context that made it
@@ -79,7 +85,7 @@ const CONSTANT_ALPHAS: [u32; 2] = [0x8003, 0x8004];
 /// binding; an element array buffer never binds to another target that the
 /// GPU writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BufferKind {
+pub(super) enum BufferKind {
     Undefined,
     ElementArray,
     Other,
@@ -87,10 +93,13 @@ enum BufferKind {
 
 /// The shadow of a buffer.
 #[derive(Debug)]
-struct BufferState {
-    kind: BufferKind,
-    size: u64,
+pub(super) struct BufferState {
+    pub(super) kind: BufferKind,
+    pub(super) size: u64,
     usage: u32,
+    /// The block maxima of the indices, for the index checks of ADR 0060
+    /// section 7; a write clears them.
+    pub(super) index_blocks: super::draws::IndexBlocks,
     // The copy of an element array buffer's data (ADR 0060 section 7, for
     // the index checks of the draws in step 5a3b) is in
     // `ContextShared::copies`.
@@ -98,14 +107,14 @@ struct BufferState {
 
 /// The shadow of a vertex attribute of the default vertex array.
 #[derive(Clone, Copy, Debug)]
-struct Attrib {
-    enabled: bool,
+pub(super) struct Attrib {
+    pub(super) enabled: bool,
     size: u8,
     kind: u32,
     normalized: bool,
     stride: u32,
     offset: u64,
-    buffer: Option<u32>,
+    pub(super) buffer: Option<u32>,
 }
 
 impl Default for Attrib {
@@ -124,7 +133,7 @@ impl Default for Attrib {
 
 /// The state of the context that its rules and queries need.
 #[derive(Debug)]
-struct Shadow {
+pub(super) struct Shadow {
     /// The enabled capabilities, a bit per [`Capability::ALL`] index.
     caps: u16,
     /// `BLEND_SRC_RGB`, `BLEND_DST_RGB`, `BLEND_SRC_ALPHA`, `BLEND_DST_ALPHA`.
@@ -133,13 +142,19 @@ struct Shadow {
     viewport: [i32; 4],
     array_buffer: Option<u32>,
     /// The element array buffer of the default vertex array.
-    element_buffer: Option<u32>,
-    attribs: Vec<Attrib>,
-    buffers: HashMap<u32, BufferState>,
+    pub(super) element_buffer: Option<u32>,
+    pub(super) attribs: Vec<Attrib>,
+    pub(super) buffers: HashMap<u32, BufferState>,
+    /// Shaders and programs (`programs.rs`).
+    pub(super) programs: super::programs::ShaderPrograms,
+    /// Textures, texture units and the pixel store (`textures.rs`).
+    pub(super) textures: super::textures::TextureUnits,
+    /// Framebuffers and their bindings (`framebuffers.rs`).
+    pub(super) framebuffers: super::framebuffers::FramebufferBindings,
 }
 
 impl Shadow {
-    fn new(size: (u32, u32), attribs: u32) -> Shadow {
+    fn new(size: (u32, u32), attribs: u32, units: u32) -> Shadow {
         let side = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
         Shadow {
             caps: cap_bit(Capability::Dither),
@@ -150,6 +165,9 @@ impl Shadow {
             element_buffer: None,
             attribs: vec![Attrib::default(); attribs as usize],
             buffers: HashMap::new(),
+            programs: super::programs::ShaderPrograms::default(),
+            textures: super::textures::TextureUnits::new(units),
+            framebuffers: super::framebuffers::FramebufferBindings::default(),
         }
     }
 }
@@ -205,10 +223,10 @@ pub(crate) struct Context {
     errors: ErrorFlags,
     /// The context saw its loss and dropped its shadow.
     seen_loss: bool,
-    shadow: Shadow,
+    pub(super) shadow: Shadow,
     next_id: HashMap<ObjectKind, u32>,
     /// The members that logged their warning (not done).
-    warned: HashSet<&'static str>,
+    pub(super) warned: HashSet<&'static str>,
 }
 
 impl std::fmt::Debug for Context {
@@ -239,8 +257,11 @@ impl Context {
         let attribs = limits
             .count(MAX_VERTEX_ATTRIBS)
             .min(swb_gpu_ipc::MAX_VERTEX_ATTRIBS);
+        let units = limits
+            .count(MAX_COMBINED_TEXTURE_IMAGE_UNITS)
+            .min(swb_gpu_ipc::MAX_TEXTURE_UNITS);
         Context {
-            shadow: Shadow::new(size, attribs),
+            shadow: Shadow::new(size, attribs, units),
             shared,
             page,
             attributes,
@@ -275,7 +296,8 @@ impl Context {
             self.seen_loss = true;
             self.errors.lost();
             let attribs = self.shadow.attribs.len() as u32;
-            self.shadow = Shadow::new(self.size, attribs);
+            let units = self.shadow.textures.units.len() as u32;
+            self.shadow = Shadow::new(self.size, attribs, units);
         }
         false
     }
@@ -286,7 +308,7 @@ impl Context {
     }
 
     /// Records `command`; a sink that fails loses the context.
-    fn record(&mut self, command: &Command<'_>) {
+    pub(super) fn record(&mut self, command: &Command<'_>) {
         let result = match self.page.sink.try_borrow_mut() {
             Ok(mut sink) => sink.record(self.shared.id, command),
             Err(_) => Err(swb_gpu_ipc::HostError::ProcessEnded),
@@ -303,7 +325,7 @@ impl Context {
 
     /// The data of a record: inline up to 64 KiB, else through the
     /// transfer area. `None` (the context is lost) if the sink fails.
-    fn data(&mut self, bytes: &[u8]) -> Option<Data<'static>> {
+    pub(super) fn data(&mut self, bytes: &[u8]) -> Option<Data<'static>> {
         let result = match self.page.sink.try_borrow_mut() {
             Ok(mut sink) => sink.transfer(bytes),
             Err(_) => Err(swb_gpu_ipc::HostError::ProcessEnded),
@@ -347,7 +369,7 @@ impl Context {
     /// The id of an object argument of this context, or `INVALID_OPERATION`
     /// for an object of another context or an invalidated one (WebGL 1
     /// §5.14, "object validation").
-    fn own(&mut self, object: ObjectRef) -> Option<u32> {
+    pub(super) fn own(&mut self, object: ObjectRef) -> Option<u32> {
         if object.context != self.shared.key || object.id == 0 {
             self.error(ErrorCode::InvalidOperation);
             return None;
@@ -357,7 +379,7 @@ impl Context {
 
     /// A new id of `kind`, counted up and never reused; `None` past the
     /// cap of the kind (then `OUT_OF_MEMORY` and an invalidated object).
-    fn new_id(&mut self, kind: ObjectKind, live: usize, cap: usize) -> Option<u32> {
+    pub(super) fn new_id(&mut self, kind: ObjectKind, live: usize, cap: usize) -> Option<u32> {
         let next = self.next_id.entry(kind).or_insert(1);
         if live >= cap || *next == u32::MAX {
             if self.warned.insert("object cap") {
@@ -467,13 +489,19 @@ impl Context {
         [w.unsigned_abs().min(max[0]), h.unsigned_abs().min(max[1])]
     }
 
-    /// `clear`: bits other than the three buffers are `INVALID_VALUE`.
+    /// `clear`: bits other than the three buffers are `INVALID_VALUE`; an
+    /// incomplete draw framebuffer is `INVALID_FRAMEBUFFER_OPERATION`
+    /// (OpenGL ES 3.0.6 §4.4.4.4).
     pub(crate) fn clear(&mut self, mask: u32) {
         if !self.live() {
             return;
         }
         if mask & !CLEAR_BITS != 0 {
             self.error(ErrorCode::InvalidValue);
+            return;
+        }
+        if !self.draw_framebuffer_complete() {
+            self.error(ErrorCode::InvalidFramebufferOperation);
             return;
         }
         if mask != 0 {
@@ -496,6 +524,7 @@ impl Context {
                 kind: BufferKind::Undefined,
                 size: 0,
                 usage: STATIC_DRAW,
+                index_blocks: super::draws::IndexBlocks::default(),
             },
         );
         self.record(&Command::CreateBuffer { buffer: id });
@@ -731,6 +760,7 @@ impl Context {
         if let Some(state) = self.shadow.buffers.get_mut(&id) {
             state.size = size;
             state.usage = usage;
+            state.index_blocks.clear();
             if element {
                 self.shared.copies.borrow_mut().insert(
                     id,
@@ -1036,6 +1066,12 @@ impl Context {
         let buffer =
             |id: Option<u32>| id.map_or(Param::Null, |id| Param::Object(ObjectKind::Buffer, id));
         let draw_buffers = self.limits.count(MAX_DRAW_BUFFERS);
+        if let Some(param) = self
+            .texture_parameter(pname)
+            .or_else(|| self.framebuffer_parameter(pname, draw_buffers))
+        {
+            return param;
+        }
         match pname {
             // The strings (ADR 0060 section 10).
             0x1F00 => Param::Text("WebKit"),
@@ -1079,13 +1115,13 @@ impl Context {
                     side(self.initial_size.1),
                 ])
             }
-            // DRAW_BUFFER0 to DRAW_BUFFER15: `BACK` for each draw buffer of
-            // the drawing buffer (Chromium gives `BACK` for DRAW_BUFFER1
-            // too, measured), `INVALID_ENUM` past `MAX_DRAW_BUFFERS`.
-            0x8825..=0x8834 if pname - 0x8825 < draw_buffers => int(0x0405),
-            0x0C02 | 0x0B45 => int(0x0405), // READ_BUFFER, CULL_FACE_MODE: BACK
+            0x8B8D => self
+                .shadow
+                .programs
+                .current
+                .map_or(Param::Null, |id| Param::Object(ObjectKind::Program, id)), // CURRENT_PROGRAM
+            0x0B45 => int(0x0405), // CULL_FACE_MODE: BACK
             // The defaults of the state of members that are not done.
-            0x84E0 => int(0x84C0), // ACTIVE_TEXTURE: TEXTURE0
             0x8005 | 0x0C22 => Param::Float32Array(vec![0.0; 4]), // BLEND_COLOR, COLOR_CLEAR_VALUE
             0x8009 | 0x883D => int(0x8006), // BLEND_EQUATION_RGB, _ALPHA: FUNC_ADD
             0x0C23 => Param::Bools(vec![true; 4]), // COLOR_WRITEMASK
@@ -1097,30 +1133,21 @@ impl Context {
             0x8192 | 0x8B8B => int(0x1100),                // the hints: DONT_CARE
             0x8B9B => int(0x1908),                         // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
             0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
-            0x0D05 | 0x0CF5 => Param::Int(4), // PACK_ALIGNMENT, UNPACK_ALIGNMENT
             0x8038 | 0x2A00 => Param::Float(0.0), // POLYGON_OFFSET_FACTOR, _UNITS
-            0x80AB | 0x9240 | 0x9241 | 0x8E24 | 0x8E23 => Param::Bool(false), // SAMPLE_COVERAGE_INVERT, UNPACK_FLIP_Y_WEBGL, UNPACK_PREMULTIPLY_ALPHA_WEBGL, TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
+            0x80AB | 0x8E24 | 0x8E23 => Param::Bool(false), // SAMPLE_COVERAGE_INVERT, TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
             0x0B94 | 0x0B95 | 0x0B96 | 0x8801 | 0x8802 | 0x8803 => int(0x1E00), // the stencil operations: KEEP
             0x0B92 | 0x8800 => int(0x0207), // STENCIL_FUNC, STENCIL_BACK_FUNC: ALWAYS
             0x0B93 | 0x0B98 | 0x8CA4 | 0x8CA5 => int(u32::MAX), // the stencil masks
-            0x9243 => int(0x9244), // UNPACK_COLORSPACE_CONVERSION_WEBGL: BROWSER_DEFAULT_WEBGL
-            // STENCIL_REF, STENCIL_BACK_REF, STENCIL_CLEAR_VALUE,
-            // PACK_ROW_LENGTH, PACK_SKIP_ROWS, PACK_SKIP_PIXELS,
-            // UNPACK_ROW_LENGTH, UNPACK_SKIP_ROWS, UNPACK_SKIP_PIXELS,
-            // UNPACK_SKIP_IMAGES, UNPACK_IMAGE_HEIGHT.
-            0x0B97 | 0x8CA3 | 0x0B91 | 0x0D02..=0x0D04 | 0x0CF2..=0x0CF4 | 0x806D | 0x806E => {
-                Param::Int(0)
-            }
-            // The bindings of objects that this step does not make:
-            // CURRENT_PROGRAM, FRAMEBUFFER_BINDING, RENDERBUFFER_BINDING,
-            // TEXTURE_BINDING_2D, _CUBE_MAP, _3D, _2D_ARRAY,
-            // COPY_READ_BUFFER_BINDING, COPY_WRITE_BUFFER_BINDING,
-            // PIXEL_PACK_BUFFER_BINDING, PIXEL_UNPACK_BUFFER_BINDING,
-            // READ_FRAMEBUFFER_BINDING, SAMPLER_BINDING,
+            // STENCIL_REF, STENCIL_BACK_REF, STENCIL_CLEAR_VALUE.
+            0x0B97 | 0x8CA3 | 0x0B91 => Param::Int(0),
+            // The bindings of objects that step 5a does not make:
+            // RENDERBUFFER_BINDING, COPY_READ_BUFFER_BINDING,
+            // COPY_WRITE_BUFFER_BINDING, PIXEL_PACK_BUFFER_BINDING,
+            // PIXEL_UNPACK_BUFFER_BINDING, SAMPLER_BINDING,
             // TRANSFORM_FEEDBACK_BINDING, TRANSFORM_FEEDBACK_BUFFER_BINDING,
             // UNIFORM_BUFFER_BINDING, VERTEX_ARRAY_BINDING.
-            0x8B8D | 0x8CA6 | 0x8CA7 | 0x8069 | 0x8514 | 0x806A | 0x8C1D | 0x8F36 | 0x8F37
-            | 0x88ED | 0x88EF | 0x8CAA | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28 | 0x85B5 => Param::Null,
+            0x8CA7 | 0x8F36 | 0x8F37 | 0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28
+            | 0x85B5 => Param::Null,
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null

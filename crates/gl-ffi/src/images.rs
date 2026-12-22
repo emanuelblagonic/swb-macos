@@ -128,6 +128,15 @@ impl GlContext {
         Ok(())
     }
 
+    /// `glTexParameterf`.
+    pub fn tex_parameterf(&self, target: u32, pname: u32, value: f32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only (the float form takes one value for every
+        // parameter).
+        unsafe { (gl.tex_parameterf)(target, pname, value) };
+        Ok(())
+    }
+
     /// `glTexStorage2D`.
     pub fn tex_storage_2d(
         &self,

@@ -129,6 +129,15 @@ impl GlContext {
         Ok(())
     }
 
+    /// `glDetachShader`.
+    pub fn detach_shader(&self, program: &Program, shader: &Shader) -> Result<(), Error> {
+        let (program, shader) = (program.name_in(self.id)?, shader.name_in(self.id)?);
+        let gl = self.gl()?;
+        // SAFETY: two names.
+        unsafe { (gl.detach_shader)(program, shader) };
+        Ok(())
+    }
+
     /// `glLinkProgram`.
     pub fn link_program(&self, program: &Program) -> Result<(), Error> {
         let name = program.name_in(self.id)?;
@@ -228,6 +237,67 @@ impl GlContext {
         };
         // SAFETY: as in `uniform_float`.
         unsafe { function(location, count, values.as_ptr()) };
+        Ok(())
+    }
+}
+
+impl GlContext {
+    /// `glUniform{n}uiv`, as [`GlContext::uniform_float`].
+    pub fn uniform_uint(
+        &self,
+        location: &UniformLocation,
+        n: usize,
+        values: &[u32],
+    ) -> Result<(), Error> {
+        let location = location.location_in(self.id)?;
+        let count = elements(n, values.len())?;
+        let gl = self.gl()?;
+        let function = match n {
+            1 => gl.uniform1uiv,
+            2 => gl.uniform2uiv,
+            3 => gl.uniform3uiv,
+            _ => gl.uniform4uiv,
+        };
+        // SAFETY: as in `uniform_float`.
+        unsafe { function(location, count, values.as_ptr()) };
+        Ok(())
+    }
+
+    /// `glUniformMatrix{columns}x{rows}fv` without transposition, with
+    /// `values.len() / (columns * rows)` matrices; `columns` and `rows` 2 to
+    /// 4 and `values` a non-empty multiple of their product.
+    pub fn uniform_matrix(
+        &self,
+        location: &UniformLocation,
+        columns: usize,
+        rows: usize,
+        values: &[f32],
+    ) -> Result<(), Error> {
+        let location = location.location_in(self.id)?;
+        if !(2..=4).contains(&columns) || !(2..=4).contains(&rows) {
+            return Err(Error::Refused("uniform matrix shape"));
+        }
+        let size = columns * rows;
+        if values.is_empty() || !values.len().is_multiple_of(size) {
+            return Err(Error::Refused("uniform values"));
+        }
+        let count =
+            i32::try_from(values.len() / size).map_err(|_| Error::Refused("uniform values"))?;
+        let gl = self.gl()?;
+        let function = match (columns, rows) {
+            (2, 2) => gl.uniform_matrix2fv,
+            (3, 3) => gl.uniform_matrix3fv,
+            (4, 4) => gl.uniform_matrix4fv,
+            (2, 3) => gl.uniform_matrix2x3fv,
+            (3, 2) => gl.uniform_matrix3x2fv,
+            (2, 4) => gl.uniform_matrix2x4fv,
+            (4, 2) => gl.uniform_matrix4x2fv,
+            (3, 4) => gl.uniform_matrix3x4fv,
+            _ => gl.uniform_matrix4x3fv,
+        };
+        // SAFETY: the driver reads `count * columns * rows` floats, the
+        // slice's length.
+        unsafe { function(location, count, 0, values.as_ptr()) };
         Ok(())
     }
 }

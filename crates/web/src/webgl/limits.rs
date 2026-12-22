@@ -57,6 +57,20 @@ pub(crate) const MAX_VERTEX_ATTRIBS: u32 = 0x8869;
 pub(crate) const MAX_SAMPLES: u32 = 0x8D57;
 /// `MAX_DRAW_BUFFERS`.
 pub(crate) const MAX_DRAW_BUFFERS: u32 = 0x8824;
+/// `MAX_COLOR_ATTACHMENTS`.
+pub(crate) const MAX_COLOR_ATTACHMENTS: u32 = 0x8CDF;
+/// `MAX_COMBINED_TEXTURE_IMAGE_UNITS`.
+pub(crate) const MAX_COMBINED_TEXTURE_IMAGE_UNITS: u32 = 0x8B4D;
+/// `MAX_TEXTURE_SIZE`.
+pub(crate) const MAX_TEXTURE_SIZE: u32 = 0x0D33;
+/// `MAX_3D_TEXTURE_SIZE`.
+pub(crate) const MAX_3D_TEXTURE_SIZE: u32 = 0x8073;
+/// `MAX_ARRAY_TEXTURE_LAYERS`.
+pub(crate) const MAX_ARRAY_TEXTURE_LAYERS: u32 = 0x88FF;
+/// `MAX_CUBE_MAP_TEXTURE_SIZE`.
+pub(crate) const MAX_CUBE_MAP_TEXTURE_SIZE: u32 = 0x851C;
+/// `MAX_ELEMENT_INDEX`.
+pub(crate) const MAX_ELEMENT_INDEX: u32 = 0x8D6B;
 const MAX_UNIFORM_BLOCK_SIZE: u32 = 0x8A30;
 const MAX_VERTEX_UNIFORM_BLOCKS: u32 = 0x8A2B;
 const MAX_FRAGMENT_UNIFORM_BLOCKS: u32 = 0x8A2D;
@@ -72,11 +86,11 @@ const MAX_CLIENT_WAIT_TIMEOUT_WEBGL: u32 = 0x9247;
 /// swb's caps, by name. The comments give Chromium's values on `SwiftShader`
 /// and llvmpipe where the cap is the lower one.
 const CAPS: &[Cap] = &[
-    int(0x0D50, 4),     // SUBPIXEL_BITS
-    int(0x0D33, 16384), // MAX_TEXTURE_SIZE (8192, 16384)
-    int(0x8073, 2048),  // MAX_3D_TEXTURE_SIZE
-    int(0x88FF, 2048),  // MAX_ARRAY_TEXTURE_LAYERS
-    int(0x851C, 16384), // MAX_CUBE_MAP_TEXTURE_SIZE
+    int(0x0D50, 4),               // SUBPIXEL_BITS
+    int(MAX_TEXTURE_SIZE, 16384), // (8192, 16384)
+    int(MAX_3D_TEXTURE_SIZE, 2048),
+    int(MAX_ARRAY_TEXTURE_LAYERS, 2048),
+    int(MAX_CUBE_MAP_TEXTURE_SIZE, 16384),
     int(0x84E8, 16384), // MAX_RENDERBUFFER_SIZE (8192, 16384)
     Cap {
         pname: MAX_VIEWPORT_DIMS,
@@ -84,24 +98,24 @@ const CAPS: &[Cap] = &[
         rule: Rule::Min,
     },
     int(MAX_SAMPLES, 4),
-    int(0x8D6B, (1 << 30) - 1), // MAX_ELEMENT_INDEX (2^30-1, 2^32-1)
-    int(0x80E8, 3000),          // MAX_ELEMENTS_VERTICES (2^31-1, 3000)
-    int(0x80E9, 3000),          // MAX_ELEMENTS_INDICES (2^31-1, 3000)
+    int(MAX_ELEMENT_INDEX, (1 << 30) - 1), // (2^30-1, 2^32-1)
+    int(0x80E8, 3000),                     // MAX_ELEMENTS_VERTICES (2^31-1, 3000)
+    int(0x80E9, 3000),                     // MAX_ELEMENTS_INDICES (2^31-1, 3000)
     int(MAX_VERTEX_ATTRIBS, 16),
     int(0x8DFB, 1024), // MAX_VERTEX_UNIFORM_VECTORS (4096, 1024)
     int(0x8DFD, 1024), // MAX_FRAGMENT_UNIFORM_VECTORS (4096, 1024)
     int(0x8DFC, 31),   // MAX_VARYING_VECTORS (31, 32)
     int(MAX_VERTEX_UNIFORM_COMPONENTS, 4096),
     int(MAX_FRAGMENT_UNIFORM_COMPONENTS, 4096),
-    int(0x9122, 128),         // MAX_VERTEX_OUTPUT_COMPONENTS
-    int(0x9125, 128),         // MAX_FRAGMENT_INPUT_COMPONENTS
-    int(0x8B4B, 124),         // MAX_VARYING_COMPONENTS (124, 128)
-    int(0x8872, 32),          // MAX_TEXTURE_IMAGE_UNITS
-    int(0x8B4C, 32),          // MAX_VERTEX_TEXTURE_IMAGE_UNITS
-    int(0x8B4D, 64),          // MAX_COMBINED_TEXTURE_IMAGE_UNITS
-    int(MAX_DRAW_BUFFERS, 6), // (6, 8)
-    int(0x8CDF, 6),           // MAX_COLOR_ATTACHMENTS (6, 8)
-    int(0x8A2F, 72),          // MAX_UNIFORM_BUFFER_BINDINGS
+    int(0x9122, 128), // MAX_VERTEX_OUTPUT_COMPONENTS
+    int(0x9125, 128), // MAX_FRAGMENT_INPUT_COMPONENTS
+    int(0x8B4B, 124), // MAX_VARYING_COMPONENTS (124, 128)
+    int(0x8872, 32),  // MAX_TEXTURE_IMAGE_UNITS
+    int(0x8B4C, 32),  // MAX_VERTEX_TEXTURE_IMAGE_UNITS
+    int(MAX_COMBINED_TEXTURE_IMAGE_UNITS, 64),
+    int(MAX_DRAW_BUFFERS, 6),      // (6, 8)
+    int(MAX_COLOR_ATTACHMENTS, 6), // (6, 8)
+    int(0x8A2F, 72),               // MAX_UNIFORM_BUFFER_BINDINGS
     int(MAX_UNIFORM_BLOCK_SIZE, 65536),
     int(MAX_VERTEX_UNIFORM_BLOCKS, 14),   // (14, 15)
     int(MAX_FRAGMENT_UNIFORM_BLOCKS, 14), // (14, 15)

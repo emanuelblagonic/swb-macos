@@ -142,6 +142,64 @@ pub enum UniformValues {
         /// A non-empty multiple of `components`.
         values: Vec<i32>,
     },
+    /// `uniform{components}ui[v]`.
+    Uint {
+        /// 1 to 4.
+        components: u8,
+        /// A non-empty multiple of `components`.
+        values: Vec<u32>,
+    },
+    /// `uniformMatrix{columns}x{rows}fv` with `transpose` false: the browser
+    /// transposes the page's data first (WebGL 2 allows `transpose`).
+    Matrix {
+        /// 2 to 4.
+        columns: u8,
+        /// 2 to 4.
+        rows: u8,
+        /// A non-empty multiple of `columns * rows`, column after column.
+        values: Vec<f32>,
+    },
+}
+
+impl UniformValues {
+    /// The number of values.
+    pub fn len(&self) -> usize {
+        match self {
+            UniformValues::Float { values, .. } | UniformValues::Matrix { values, .. } => {
+                values.len()
+            }
+            UniformValues::Int { values, .. } => values.len(),
+            UniformValues::Uint { values, .. } => values.len(),
+        }
+    }
+
+    /// True for no values.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// True if the components (1 to 4) or the matrix shape (2 to 4 columns
+    /// and rows) are valid and the values are a non-empty multiple of one
+    /// value: what the decoder accepts.
+    pub(crate) fn shape_ok(&self) -> bool {
+        let per_value = match self {
+            UniformValues::Float { components, .. }
+            | UniformValues::Int { components, .. }
+            | UniformValues::Uint { components, .. } => {
+                if !(1..=4).contains(components) {
+                    return false;
+                }
+                usize::from(*components)
+            }
+            UniformValues::Matrix { columns, rows, .. } => {
+                if !(2..=4).contains(columns) || !(2..=4).contains(rows) {
+                    return false;
+                }
+                usize::from(*columns) * usize::from(*rows)
+            }
+        };
+        !self.is_empty() && self.len().is_multiple_of(per_value)
+    }
 }
 
 /// The unpack parameters of a pixel upload (OpenGL ES 3.0.6 Table 3.1).
@@ -239,6 +297,8 @@ pub enum Command<'a> {
     CompileShader { shader: u32, source: Data<'a> },
     /// `attachShader`.
     AttachShader { program: u32, shader: u32 },
+    /// `detachShader`.
+    DetachShader { program: u32, shader: u32 },
     /// `linkProgram`; `uniforms` is the list of the active uniforms of the
     /// checker's reflection ([`encode_uniform_names`]), whose locations
     /// the GPU process resolves after the link.
@@ -320,6 +380,14 @@ pub enum Command<'a> {
         target: TextureTarget,
         parameter: TextureParameter,
         value: i32,
+    },
+    /// `texParameterf` of a level of detail (`TEXTURE_MIN_LOD`,
+    /// `TEXTURE_MAX_LOD`) with a finite value; the browser records the
+    /// other parameters as [`Command::TexParameter`].
+    TexParameterFloat {
+        target: TextureTarget,
+        parameter: TextureParameter,
+        value: f32,
     },
     /// `texStorage2D` (`TEXTURE_2D` or `TEXTURE_CUBE_MAP`).
     TexStorage2d {
@@ -410,6 +478,8 @@ mod op {
     pub(super) const FRAMEBUFFER_TEXTURE_2D: u32 = 38;
     pub(super) const DRAW_BUFFERS: u32 = 39;
     pub(super) const READ_BUFFER: u32 = 40;
+    pub(super) const DETACH_SHADER: u32 = 41;
+    pub(super) const TEX_PARAMETER_FLOAT: u32 = 42;
 }
 
 /// The largest `GLsizei` and `GLint` count.
@@ -540,14 +610,49 @@ fn write_uniform(w: &mut Writer, values: &UniformValues) {
                 w.i32(*v);
             }
         }
+        UniformValues::Uint { components, values } => {
+            w.u8(2);
+            w.u8(*components);
+            w.u32(values.len() as u32);
+            for v in values {
+                w.u32(*v);
+            }
+        }
+        UniformValues::Matrix {
+            columns,
+            rows,
+            values,
+        } => {
+            w.u8(3);
+            // Shapes outside 2 to 4 never get here: `check_sizes` refuses them.
+            w.u8(columns.wrapping_mul(16).wrapping_add(*rows));
+            w.u32(values.len() as u32);
+            for v in values {
+                w.u32(v.to_bits());
+            }
+        }
     }
 }
 
 fn read_uniform(r: &mut Reader<'_>) -> Result<UniformValues, Error> {
     let kind = r.u8()?;
-    let components = r.u8()?;
+    let shape = r.u8()?;
     let count = r.u32_max("uniform values", MAX_UNIFORM_VALUES)?;
-    if !(1..=4).contains(&components) || count == 0 || count % u32::from(components) != 0 {
+    // A matrix's shape is `columns * 16 + rows`, each 2 to 4; the other
+    // kinds give their components (1 to 4).
+    let (columns, rows) = (shape >> 4, shape & 15);
+    let components = if kind == 3 {
+        if (2..=4).contains(&columns) && (2..=4).contains(&rows) {
+            columns * rows
+        } else {
+            0
+        }
+    } else if (1..=4).contains(&shape) {
+        shape
+    } else {
+        0
+    };
+    if components == 0 || count == 0 || count % u32::from(components) != 0 {
         return Err(Error::OutOfRange {
             what: "uniform components",
             value: u64::from(count),
@@ -568,6 +673,15 @@ fn read_uniform(r: &mut Reader<'_>) -> Result<UniformValues, Error> {
         1 => Ok(UniformValues::Int {
             components,
             values: (0..count).map(|_| r.i32()).collect::<Result<_, _>>()?,
+        }),
+        2 => Ok(UniformValues::Uint {
+            components,
+            values: (0..count).map(|_| r.u32()).collect::<Result<_, _>>()?,
+        }),
+        3 => Ok(UniformValues::Matrix {
+            columns,
+            rows,
+            values: (0..count).map(|_| r.f32()).collect::<Result<_, _>>()?,
         }),
         other => Err(Error::BadEnum {
             what: "uniform type",
@@ -605,6 +719,7 @@ impl Command<'_> {
             Command::DeleteProgram { .. } => op::DELETE_PROGRAM,
             Command::CompileShader { .. } => op::COMPILE_SHADER,
             Command::AttachShader { .. } => op::ATTACH_SHADER,
+            Command::DetachShader { .. } => op::DETACH_SHADER,
             Command::LinkProgram { .. } => op::LINK_PROGRAM,
             Command::UseProgram { .. } => op::USE_PROGRAM,
             Command::Uniform { .. } => op::UNIFORM,
@@ -624,6 +739,7 @@ impl Command<'_> {
             Command::ActiveTexture { .. } => op::ACTIVE_TEXTURE,
             Command::BindTexture { .. } => op::BIND_TEXTURE,
             Command::TexParameter { .. } => op::TEX_PARAMETER,
+            Command::TexParameterFloat { .. } => op::TEX_PARAMETER_FLOAT,
             Command::TexStorage2d { .. } => op::TEX_STORAGE_2D,
             Command::TexStorage3d { .. } => op::TEX_STORAGE_3D,
             Command::TexSubImage3d { .. } => op::TEX_SUB_IMAGE_3D,
@@ -668,7 +784,8 @@ impl Command<'_> {
                 w.u32(*id);
                 write_data(w, data);
             }
-            Command::AttachShader { program, shader } => {
+            Command::AttachShader { program, shader }
+            | Command::DetachShader { program, shader } => {
                 w.u32(*program);
                 w.u32(*shader);
             }
@@ -764,6 +881,15 @@ impl Command<'_> {
                 w.u32(target.gl());
                 w.u32(parameter.gl());
                 w.i32(*value);
+            }
+            Command::TexParameterFloat {
+                target,
+                parameter,
+                value,
+            } => {
+                w.u32(target.gl());
+                w.u32(parameter.gl());
+                w.u32(value.to_bits());
             }
             Command::TexStorage2d {
                 target,
@@ -866,21 +992,17 @@ impl Command<'_> {
                     max: MAX_DRAW_BUFFERS as u64,
                 })
             }
-            Command::Uniform {
-                values: UniformValues::Float { values, .. },
-                ..
-            } if values.len() > MAX_UNIFORM_VALUES as usize => Err(Error::TooLong {
-                what: "uniform values",
-                len: values.len() as u64,
-                max: u64::from(MAX_UNIFORM_VALUES),
-            }),
-            Command::Uniform {
-                values: UniformValues::Int { values, .. },
-                ..
-            } if values.len() > MAX_UNIFORM_VALUES as usize => Err(Error::TooLong {
-                what: "uniform values",
-                len: values.len() as u64,
-                max: u64::from(MAX_UNIFORM_VALUES),
+            Command::Uniform { values, .. } if values.len() > MAX_UNIFORM_VALUES as usize => {
+                Err(Error::TooLong {
+                    what: "uniform values",
+                    len: values.len() as u64,
+                    max: u64::from(MAX_UNIFORM_VALUES),
+                })
+            }
+            // The shape that the decoder checks.
+            Command::Uniform { values, .. } if !values.shape_ok() => Err(Error::OutOfRange {
+                what: "uniform components",
+                value: values.len() as u64,
             }),
             _ => Ok(()),
         }
@@ -936,6 +1058,10 @@ fn decode_payload<'a>(
             source: read_capped_data(r, transfer_len, "shader source", MAX_SHADER_SOURCE)?,
         },
         op::ATTACH_SHADER => Command::AttachShader {
+            program: read_id(r, ids, Program)?,
+            shader: read_id(r, ids, Shader)?,
+        },
+        op::DETACH_SHADER => Command::DetachShader {
             program: read_id(r, ids, Program)?,
             shader: read_id(r, ids, Shader)?,
         },
@@ -1067,6 +1193,26 @@ fn decode_payload<'a>(
                 });
             }
             Command::TexParameter {
+                target,
+                parameter,
+                value,
+            }
+        }
+        op::TEX_PARAMETER_FLOAT => {
+            let target = read_enum(r, "texture target", TextureTarget::from_gl)?;
+            let parameter = read_enum(r, "texture parameter", TextureParameter::from_gl)?;
+            let value = r.f32()?;
+            if !matches!(
+                parameter,
+                TextureParameter::MinLod | TextureParameter::MaxLod
+            ) || !value.is_finite()
+            {
+                return Err(Error::BadEnum {
+                    what: "texture parameter value",
+                    value: value.to_bits(),
+                });
+            }
+            Command::TexParameterFloat {
                 target,
                 parameter,
                 value,

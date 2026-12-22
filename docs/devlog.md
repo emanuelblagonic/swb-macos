@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5a3b, shaders, textures, framebuffers and draws
+
+- The rest of the voxel page's WebGL calls work behind the feature:
+  shaders and programs through swb's shader checker, uniforms, textures,
+  framebuffers and draws with the index checks. Results: roadmap, "M23
+  step 5a3b: results".
+- The checker runs in the browser at `compileShader` and `linkProgram`;
+  the GPU process gets only the checker's emitted text, and only for a
+  link that passed.
+- The page's load and first frame record the same calls as in Chromium,
+  and a page draws through the real GPU process on llvmpipe.
+- 5a3b ran while the full checks of 5a3a ran in main. Its base had two
+  problems that main had fixed meanwhile (rustfmt, and an overload rule
+  stricter than Chromium's); the agent took the fixes as a patch.
+- Next: step 5a4, the engine: present, canvas reads, context loss; then
+  the voxel page's views against Chromium.
+
 ## 2026-12-22: M23 step 5a3a, the WebGL 2 context in the browser
 
 - `WebGL2RenderingContext` exists behind the Cargo feature `webgl`: the

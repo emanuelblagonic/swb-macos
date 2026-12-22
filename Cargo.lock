@@ -3224,6 +3224,7 @@ dependencies = [
  "swb-canvas",
  "swb-css",
  "swb-dom",
+ "swb-glsl",
  "swb-gpu-ipc",
  "swb-js",
  "swb-js-text",

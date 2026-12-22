@@ -1,5 +1,6 @@
-//! The members of `WebGL2RenderingContext` that work in step 5a3a, and the
-//! helpers of the members that are not done: the conversions between the
+//! The members of `WebGL2RenderingContext` of step 5a3a (the state, the
+//! buffers, the vertex attributes; `object_bindings.rs` has those of step
+//! 5a3b), and the helpers of the members that are not done: the conversions between the
 //! script's values and [`Context`]. `members.rs` calls them from the trait
 //! of the generated glue.
 //!
@@ -8,7 +9,7 @@
 //! object that `createBuffer` made (`getParameter(ARRAY_BUFFER_BINDING) ===
 //! buffer`, measured).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use swb_dom::NodeId;
 use swb_js::{ClassId, Gc, GenericData, Object, Runtime, Slots, Tracer, Value};
@@ -26,8 +27,12 @@ pub(crate) struct ContextData {
     pub(crate) ctx: Context,
     /// The canvas element.
     pub(crate) element: NodeId,
-    /// The script objects of the context's buffers, by id.
-    objects: HashMap<(ObjectKind, u32), Gc<Object>>,
+    /// The script objects of the context's WebGL objects, by kind and id.
+    pub(super) objects: HashMap<(ObjectKind, u32), Gc<Object>>,
+    /// The objects that the script deleted and whose state stays (still
+    /// attached or in use): the only script objects whose state can end
+    /// later.
+    pub(super) pending: HashSet<(ObjectKind, u32)>,
     /// `drawingBufferColorSpace` and `unpackColorSpace`: kept, not used
     /// (the drawing buffer is sRGB).
     color_spaces: [PredefinedColorSpace; 2],
@@ -40,6 +45,7 @@ impl ContextData {
             ctx,
             element,
             objects: HashMap::new(),
+            pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
         }
     }
@@ -80,17 +86,21 @@ pub(crate) fn data<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut 
 }
 
 /// The context of `this`.
-fn ctx<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut Context> {
+pub(super) fn ctx<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut Context> {
     Ok(&mut data(cx, this)?.ctx)
 }
 
 /// The object of a WebGL object argument.
-fn object_ref(rt: &Runtime, object: Platform) -> b::Result<ObjectRef> {
+pub(super) fn object_ref(rt: &Runtime, object: Platform) -> b::Result<ObjectRef> {
     Ok(b::glue::generic_data::<GlObject>(rt, object)?.object)
 }
 
 /// A new WebGL object of `class`.
-fn new_object(cx: &mut Cx<'_>, class: ClassId, object: ObjectRef) -> b::Result<Gc<Object>> {
+pub(super) fn new_object(
+    cx: &mut Cx<'_>,
+    class: ClassId,
+    object: ObjectRef,
+) -> b::Result<Gc<Object>> {
     let realm = cx.realm();
     let data = cx.rt.alloc_host_data(GlObject { object })?;
     Ok(cx.rt.new_host_object(realm, class, data)?)
@@ -109,7 +119,7 @@ pub(crate) fn not_done(cx: &mut Cx<'_>, this: Platform, member: &'static str) ->
 }
 
 /// The script value of a query's answer.
-fn param_value(cx: &mut Cx<'_>, this: Platform, param: Param) -> b::Result<Value> {
+pub(super) fn param_value(cx: &mut Cx<'_>, this: Platform, param: Param) -> b::Result<Value> {
     let realm = cx.realm();
     let typed = |rt: &mut Runtime, kind: &'static str, bytes: Vec<u8>| -> b::Result<Value> {
         let length = bytes.len();
@@ -482,7 +492,7 @@ fn view_range(
 }
 
 /// The bytes of an element of a view (1 for a `DataView`).
-fn element_size(element: Option<&str>) -> usize {
+pub(super) fn element_size(element: Option<&str>) -> usize {
     match element {
         Some("Int16" | "Uint16" | "Float16") => 2,
         Some("Int32" | "Uint32" | "Float32") => 4,
@@ -556,4 +566,115 @@ pub(crate) fn get_vertex_attrib_offset(
     pname: u32,
 ) -> b::Result<i64> {
     Ok(ctx(cx, this)?.vertex_attrib_offset(index, pname))
+}
+
+// ----- Textures, framebuffers and draws (step 5a3b) -----
+
+pub(crate) fn active_texture(cx: &mut Cx<'_>, this: Platform, texture: u32) -> b::Result<()> {
+    ctx(cx, this)?.active_texture(texture);
+    Ok(())
+}
+
+pub(crate) fn tex_storage_2d(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    levels: i32,
+    format: u32,
+    width: i32,
+    height: i32,
+) -> b::Result<()> {
+    ctx(cx, this)?.tex_storage_2d(target, levels, format, width, height);
+    Ok(())
+}
+
+pub(crate) fn tex_storage_3d(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    levels: i32,
+    format: u32,
+    size: [i32; 3],
+) -> b::Result<()> {
+    ctx(cx, this)?.tex_storage_3d(target, levels, format, size);
+    Ok(())
+}
+
+/// `texParameteri` and `texParameterf`.
+pub(crate) fn tex_parameter(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    pname: u32,
+    value: f64,
+    float: bool,
+) -> b::Result<()> {
+    ctx(cx, this)?.tex_parameter(target, pname, value, float);
+    Ok(())
+}
+
+pub(crate) fn get_tex_parameter(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    pname: u32,
+) -> b::Result<Value> {
+    let param = ctx(cx, this)?.tex_parameter_value(target, pname);
+    param_value(cx, this, param)
+}
+
+pub(crate) fn generate_mipmap(cx: &mut Cx<'_>, this: Platform, target: u32) -> b::Result<()> {
+    ctx(cx, this)?.generate_mipmap(target);
+    Ok(())
+}
+
+pub(crate) fn pixel_storei(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    pname: u32,
+    param: i32,
+) -> b::Result<()> {
+    ctx(cx, this)?.pixel_store(pname, param);
+    Ok(())
+}
+
+pub(crate) fn check_framebuffer_status(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+) -> b::Result<u32> {
+    Ok(ctx(cx, this)?.check_framebuffer_status(target))
+}
+
+pub(crate) fn draw_buffers(cx: &mut Cx<'_>, this: Platform, buffers: &[u32]) -> b::Result<()> {
+    ctx(cx, this)?.draw_buffers(buffers);
+    Ok(())
+}
+
+pub(crate) fn read_buffer(cx: &mut Cx<'_>, this: Platform, source: u32) -> b::Result<()> {
+    ctx(cx, this)?.read_buffer(source);
+    Ok(())
+}
+
+pub(crate) fn draw_arrays(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    mode: u32,
+    first: i32,
+    count: i32,
+) -> b::Result<()> {
+    ctx(cx, this)?.draw_arrays(mode, first, count);
+    Ok(())
+}
+
+pub(crate) fn draw_elements(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    mode: u32,
+    count: i32,
+    kind: u32,
+    offset: i64,
+) -> b::Result<()> {
+    ctx(cx, this)?.draw_elements(mode, count, kind, offset);
+    Ok(())
 }

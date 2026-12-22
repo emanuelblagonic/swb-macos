@@ -25,6 +25,9 @@ pub(crate) const HOST_LIMIT: u64 = 2 << 30;
 pub(crate) const PAGE_CONTEXTS: usize = 16;
 /// The live contexts of a `GpuHost`.
 pub(crate) const HOST_CONTEXTS: u32 = 32;
+/// The bytes of shader sources, the checker's emitted text and reflection
+/// that the contexts of a page keep (ADR 0060 section 6).
+pub(crate) const RETAINED_LIMIT: u64 = 64 << 20;
 
 /// What a context and its page both see: the context's place, its loss,
 /// and the bytes that it holds.
@@ -48,6 +51,9 @@ pub(crate) struct ContextShared {
     /// They live here, not in the context, so that the end of the context
     /// frees them without script calling the lost context.
     pub(crate) copies: RefCell<HashMap<u32, Vec<u8>>>,
+    /// The bytes of shader sources and link results that the context keeps
+    /// (counted against [`RETAINED_LIMIT`]).
+    pub(crate) retained: Cell<u64>,
 }
 
 /// The WebGL state of a page (a script runtime).
@@ -55,6 +61,8 @@ pub(crate) struct PageGl {
     pub(crate) sink: Rc<RefCell<dyn GpuSink>>,
     pub(crate) host: Arc<HostBudget>,
     bytes: Cell<u64>,
+    /// The bytes of shader sources and link results of all contexts.
+    retained: Cell<u64>,
     next_key: Cell<u64>,
     /// The live contexts, oldest first.
     contexts: RefCell<Vec<Rc<ContextShared>>>,
@@ -84,6 +92,7 @@ impl PageGl {
             sink,
             host,
             bytes: Cell::new(0),
+            retained: Cell::new(0),
             next_key: Cell::new(1),
             contexts: RefCell::new(Vec::new()),
             destroyed: RefCell::new(Vec::new()),
@@ -143,6 +152,31 @@ impl PageGl {
         self.host.refund(host);
     }
 
+    /// Counts `bytes` more of shader sources or link results of `context`;
+    /// false (nothing counted, a warning once per page) past
+    /// [`RETAINED_LIMIT`].
+    pub(crate) fn retain(&self, context: &ContextShared, bytes: u64) -> bool {
+        let total = self.retained.get().saturating_add(bytes);
+        if total > RETAINED_LIMIT {
+            if !self.memory_warned.replace(true) {
+                log::warn!(
+                    "WebGL: the page's shaders would hold more than {RETAINED_LIMIT} bytes: OUT_OF_MEMORY"
+                );
+            }
+            return false;
+        }
+        self.retained.set(total);
+        context.retained.set(context.retained.get() + bytes);
+        true
+    }
+
+    /// Gives back `bytes` of shader sources or link results of `context`.
+    pub(crate) fn release_retained(&self, context: &ContextShared, bytes: u64) {
+        let bytes = bytes.min(context.retained.get());
+        context.retained.set(context.retained.get() - bytes);
+        self.retained.set(self.retained.get().saturating_sub(bytes));
+    }
+
     /// Makes room for a new context (ADR 0060 section 6, "Contexts"): the
     /// page's oldest context is lost when the page has 16, or when the host
     /// has 32 and the page has one. False if the host is full and the page
@@ -199,6 +233,7 @@ impl PageGl {
     fn end(&self, context: &ContextShared) {
         *context.copies.borrow_mut() = HashMap::new();
         self.refund(context, context.page_bytes.get(), context.host_bytes.get());
+        self.release_retained(context, context.retained.get());
         self.contexts.borrow_mut().retain(|c| c.key != context.key);
         self.host.context_ended();
         self.destroyed.borrow_mut().push(context.id);

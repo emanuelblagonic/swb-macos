@@ -3142,7 +3142,7 @@ step 5a3a)").
 need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 need a
 page whose runtime has a sink (step 5a4).
 
-### The WebGL validation (M23 step 5a3a)
+### The WebGL validation (M23 steps 5a3a and 5a3b)
 
 The browser's side of WebGL 2 (`crates/web/src/webgl/`, ADR 0060 section 3) is tested without a GPU process: a
 `Recorder` (`swb_web::Recorder`, a `GpuSink` that keeps the records as `Debug` texts, the transfers, the contexts and
@@ -3155,7 +3155,11 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   Chromium's order of checks, `deleteBuffer`, `vertexAttribPointer` with its alignment and stride rules,
   `getVertexAttrib`, `getParameter`), the records of a short sequence, the transfer of data over 64 KiB, the memory
   limits of the page and the host, the 16 contexts of a page and the 32 of a host, a lost context's answers, the
-  limits lowered by a `Ready`, the sizes of the drawing buffer.
+  limits lowered by a `Ready`, the sizes of the drawing buffer. Step 5a3b (`tests_objects.rs` and the tests of
+  `uniforms.rs`, `textures.rs`, `draws.rs`, `object_bindings.rs`): the records of a link (the emitted text, not the
+  page's), deletes that wait for their users, the element places of `Uniform` records, a program that the driver
+  rejected, texture memory, tightly packed image uploads, the index checks after a new `bufferData`, a depth-only
+  framebuffer, the byte cap of shader sources, a lost context's answers.
 - **Through scripts** (`crates/web/tests/webgl.rs`, `#![cfg(feature = "webgl")]`): the probe cases `prototype`,
   `contexts`, `errors`, `state-calls`, `buffer-calls` and `parameters` of `tools/probes/webgl-design.json` run in swb
   (the case's page, a recorder as the sink) and are compared key by key with Chromium's answers on SwiftShader
@@ -3164,7 +3168,20 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `WebGL2RenderingContext` (227 functions with their `length`, the attributes, 559 constants) and the WebGL
   interfaces. Also: a member of each kind that is not done, the sizes and the other context types of a canvas, one
   flush per task, no WebGL names in a worker. `crates/web/tests/webgl_off.rs` (`#![cfg(not(feature = "webgl"))]`, in
-  `just check`): a default build has no WebGL names and `getContext('webgl2')` is `null`.
+  `just check`): a default build has no WebGL names and `getContext('webgl2')` is `null`. Step 5a3b adds the cases
+  `program-calls`, `link`, `reflection`, `uniform-calls`, `texture-calls`, `framebuffer-calls`, `draw-calls` and
+  `buffers-and-ranges` (departures: the reflection's order, the first compile error only, GLSL ES 1.00, an index
+  above `MAX_ELEMENT_INDEX`, `READ_BUFFER` after a failed `readBuffer`).
+- **The voxel page** (`crates/web/tests/webgl_voxel.rs`, feature `webgl`): the fixture `fixtures/js/sunvale` loaded
+  with a recorder records Chromium's counts of its load (154 buffers, two programs through the checker, 23 layers
+  of the texture array from 16 x 16 canvases, the 2048 x 2048 depth texture and its framebuffer) without an error,
+  and its first animation frame the 98 draws of the shadow pass and the main pass without an error (the main pass
+  culls by the canvas size, which the test document without layout makes 0 x 0).
+- **Through a GPU process** (`crates/web/tests/webgl_gpu.rs`, feature `webgl`, needs EGL and llvmpipe; `just
+  test-webgl` runs it after it builds `swb` with `webgl`): a page's program with float, unsigned and matrix
+  uniforms, a texture array from a 2D canvas with `UNPACK_FLIP_Y_WEBGL`, a depth texture in a framebuffer and an
+  indexed draw run in `swb --gpu-process` (`GpuHost::for_tests`, the page's `Channel` as the sink); the presented
+  pixels are compared with the expected colors.
 - **The IDL gating** (`crates/webidl/src/lib.rs`, in `just check`): the output of `[SwbFeature]` on an interface and
   on members, its errors, and the buffer types in overloads and unions.
 
@@ -3172,7 +3189,11 @@ The answers of the probe cases `prototype`, `state-calls`, `buffer-calls`, `para
 step 5a3a) come from one run on SwiftShader (`uv run --project tools swbtools probe --json --webgl swiftshader
 tools/probes/webgl-design.json --case prototype --case state-calls --case buffer-calls --case parameters --case
 not-done-calls`); `not-done-calls` records what Chromium does for members that swb does not do yet (for steps 5a3b
-and 5b).
+and 5b). Step 5a3b added `program-calls`, `uniform-calls`, `texture-calls`, `framebuffer-calls`, `draw-calls` and
+`canvas-upload` (the texel values of a 2D canvas upload: straight by default, premultiplied and flipped by the unpack
+parameters; it needs `framebufferTextureLayer` and `readPixels`, which step 5a3b does not do, so no swb test reads
+it) and ran them with `buffers-and-ranges`, `errors`, `link` and `reflection`, each case in its own run (`--case
+NAME`; with all ten in one run Chromium's page load timed out at the sixth).
 
 ### Media: test files, real files and probes (M14)
 

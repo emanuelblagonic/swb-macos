@@ -669,6 +669,52 @@ pub(crate) fn to_data_url(cx: &mut Cx<'_>, node: NodeId) -> b::Result<String> {
     ))
 }
 
+/// The pixels of the canvas element `node` as a texture source (WebGL 2
+/// §5.14.8): its size and its RGBA pixels, top row first, premultiplied or
+/// straight; a canvas without a 2D context is transparent black. A canvas
+/// that is not origin-clean is a `SecurityError` (WebGL 1 §5.14.8). A
+/// canvas of more than 2^24 pixels (64 MiB) gives no pixels (size 0 x 0).
+#[cfg(feature = "webgl")]
+pub(crate) fn canvas_pixels(
+    rt: &mut Runtime,
+    node: NodeId,
+    premultiplied: bool,
+) -> b::Result<(u32, u32, Vec<u8>)> {
+    let (w, h) = dom(rt)?
+        .element(node)
+        .map_or((300, 150), swb_dom::canvas_size);
+    if u64::from(w) * u64::from(h) > 1 << 24 {
+        return Ok((0, 0, Vec::new()));
+    }
+    let bytes = w as usize * h as usize * 4;
+    let canvas = side_object(rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(rt, c));
+    let Some(canvas) = canvas else {
+        return Ok((w, h, vec![0; bytes]));
+    };
+    let canvas = canvas
+        .try_borrow()
+        .map_err(|_| Exception::type_error("the canvas is in use"))?;
+    if !canvas.origin_clean() {
+        return Err(Exception::security(
+            "The canvas has been tainted by cross-origin data.",
+        ));
+    }
+    let (w, h) = (canvas.width(), canvas.height());
+    if u64::from(w) * u64::from(h) > 1 << 24 {
+        return Ok((0, 0, Vec::new()));
+    }
+    let bytes = w as usize * h as usize * 4;
+    if premultiplied {
+        let pixels = canvas
+            .snapshot()
+            .map_or_else(|| vec![0; bytes], |pixmap| pixmap.data().to_vec());
+        return Ok((w, h, pixels));
+    }
+    let mut out = vec![0; bytes];
+    canvas.read_pixels(0, 0, w, h, &mut out);
+    Ok((w, h, out))
+}
+
 // ----- ImageData -----
 
 /// The bytes of an image of `w` by `h` pixels, or the `RangeError` of

@@ -45,7 +45,7 @@ const DITHER: u32 = 0x0BD0;
 const BLEND: u32 = 0x0BE2;
 
 /// A page on a recorder, with its own host budget.
-fn page() -> (Rc<PageGl>, Rc<RefCell<Recorder>>) {
+pub(super) fn page() -> (Rc<PageGl>, Rc<RefCell<Recorder>>) {
     page_on(Arc::new(HostBudget::default()))
 }
 
@@ -55,22 +55,22 @@ fn page_on(host: Arc<HostBudget>) -> (Rc<PageGl>, Rc<RefCell<Recorder>>) {
     (Rc::new(PageGl::new(sink, host)), recorder)
 }
 
-fn context_on(page: &Rc<PageGl>, canvas: (u32, u32), attributes: Attributes) -> Context {
+pub(super) fn context_on(page: &Rc<PageGl>, canvas: (u32, u32), attributes: Attributes) -> Context {
     super::create(page, NodeId::DOCUMENT, 0, canvas, attributes).unwrap()
 }
 
-fn context() -> (Context, Rc<RefCell<Recorder>>) {
+pub(super) fn context() -> (Context, Rc<RefCell<Recorder>>) {
     let (page, recorder) = page();
     (context_on(&page, (64, 64), Attributes::default()), recorder)
 }
 
 /// The errors that `getError` gives until `NO_ERROR`.
-fn errors(gl: &mut Context) -> Vec<u32> {
+pub(super) fn errors(gl: &mut Context) -> Vec<u32> {
     std::iter::from_fn(|| Some(gl.get_error()).filter(|&e| e != 0)).collect()
 }
 
 /// The one error of the last calls (0 for none).
-fn error(gl: &mut Context) -> u32 {
+pub(super) fn error(gl: &mut Context) -> u32 {
     let all = errors(gl);
     assert!(all.len() <= 1, "{all:?}");
     all.first().copied().unwrap_or(0)
@@ -80,7 +80,7 @@ fn error(gl: &mut Context) -> u32 {
     clippy::unnecessary_wraps,
     reason = "the calls take the nullable argument of the IDL"
 )]
-fn own(gl: &Context, id: u32) -> Option<ObjectRef> {
+pub(super) fn own(gl: &Context, id: u32) -> Option<ObjectRef> {
     Some(ObjectRef {
         context: gl.key(),
         id,

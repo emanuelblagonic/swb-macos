@@ -53,6 +53,7 @@ glDeleteShader	void	GLuint
 glDeleteSync	void	GLsync
 glDeleteTextures	void	GLsizei	const GLuint *
 glDepthMask	void	GLboolean
+glDetachShader	void	GLuint	GLuint
 glDisable	void	GLenum
 glDisableVertexAttribArray	void	GLuint
 glDrawArrays	void	GLenum	GLint	GLsizei
@@ -93,18 +94,32 @@ glRenderbufferStorageMultisample	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
 glScissor	void	GLint	GLint	GLsizei	GLsizei
 glShaderSource	void	GLuint	GLsizei	const GLchar * const *	const GLint *
 glStencilMask	void	GLuint
+glTexParameterf	void	GLenum	GLenum	GLfloat
 glTexParameteri	void	GLenum	GLenum	GLint
 glTexStorage2D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
 glTexStorage3D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei	GLsizei
 glTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLsizei	GLsizei	GLsizei	GLenum	GLenum	const void *
 glUniform1fv	void	GLint	GLsizei	const GLfloat *
 glUniform1iv	void	GLint	GLsizei	const GLint *
+glUniform1uiv	void	GLint	GLsizei	const GLuint *
 glUniform2fv	void	GLint	GLsizei	const GLfloat *
 glUniform2iv	void	GLint	GLsizei	const GLint *
+glUniform2uiv	void	GLint	GLsizei	const GLuint *
 glUniform3fv	void	GLint	GLsizei	const GLfloat *
 glUniform3iv	void	GLint	GLsizei	const GLint *
+glUniform3uiv	void	GLint	GLsizei	const GLuint *
 glUniform4fv	void	GLint	GLsizei	const GLfloat *
 glUniform4iv	void	GLint	GLsizei	const GLint *
+glUniform4uiv	void	GLint	GLsizei	const GLuint *
+glUniformMatrix2fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix2x3fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix2x4fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix3fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix3x2fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix3x4fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix4fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix4x2fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUniformMatrix4x3fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUseProgram	void	GLuint
 glVertexAttribPointer	void	GLuint	GLint	GLenum	GLboolean	GLsizei	const void *
 glViewport	void	GLint	GLint	GLsizei	GLsizei

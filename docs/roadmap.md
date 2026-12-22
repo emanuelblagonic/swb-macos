@@ -1084,6 +1084,26 @@ SwiftShader and llvmpipe for them.
   gives each page its channel.
 - ADR 0060 amendment (section 14).
 
+### M23 step 5a3b: results (2026-12-22)
+
+- The rest of the voxel page's calls, with the checks of WebGL 2 and
+  OpenGL ES 3.0.6: shaders and programs through the shader checker in the
+  browser (the driver gets only the emitted text, at the link), all
+  uniform forms with a value shadow, textures with immutable storage and
+  uploads from views, `ImageData` and 2D canvases, framebuffers with the
+  completeness rules, `drawArrays` and `drawElements` with the index range
+  check against the element array copy. The voxel page's script makes no
+  call that is not done.
+- New records `DetachShader`, `TexParameterFloat`, uniform `Uint` and
+  `Matrix` (codec, GPU process, `swb-gl-ffi`: 110 functions).
+- Six new probe cases; eight cases run in swb and agree with Chromium's
+  answers except six listed departures (ADR 0060 section 15).
+- The voxel page's load records Chromium's counts with no error (154
+  buffers, 2 programs, 23 texture layers, the 2048 x 2048 depth texture
+  and its framebuffer) and its first frame's 98 shadow draws; a page draws
+  through a real GPU process on llvmpipe with the expected pixels.
+- ADR 0060 amendment (section 15).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -4127,6 +4147,20 @@ findings to the area where they belong.
   Chromium: the status message of `webglcontextcreationerror` for causes
   other than the size, and the event of `getContext('webgl')` on a canvas
   with a WebGL 2 context. (M23 step 5a3a)
+- Not checked yet: fragment output types against the color buffer
+  formats (WebGL 2 §5; the checker's reflection has no output types) and
+  shadow samplers against `TEXTURE_COMPARE_MODE`. (M23 step 5a3b)
+- `ProgramFailed` has no link number: when a page relinks a program before
+  the message of its older link arrives, the new link counts as rejected
+  too. (M23 step 5a3b)
+- `MAX_ELEMENT_INDEX`: swb gives `INVALID_OPERATION` for an index over
+  2^30-1 (WebGL 2); Chromium draws with 2^31-1. (M23 step 5a3b)
+- The probe tool's page load times out when the 10 WebGL design cases run
+  in one Chromium run (each alone passes). (M23 step 5a3b)
+- A program with more than 4,096 uniform names (or 8,192 uniform elements)
+  fails to link in swb ("too many uniforms": the caps of the protocol's
+  uniform list); Chromium links it when the driver's limits allow.
+  (M23 step 5a3b)
 
 ### Media
 
@@ -5955,7 +5989,10 @@ findings to the area where they belong.
     order; once also one sample pixel on a marker; the first failed in 2 of
     2 runs while the `swb-engine` tests ran in parallel, 0 of 4 on an idle
     machine, once in 13 runs in the first review; M13 feature 6 review, M14
-    feature 8, M16 step 3b1). Find what orders them by timing.
+    feature 8, M16 step 3b1). Find what orders them by timing. M23 step
+    5a3b (the second, with an agent's build and tests in parallel): another
+    symptom, 1 of 24 tiles loaded and the map's content off place (845
+    problems); 3 of 3 alone.
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).

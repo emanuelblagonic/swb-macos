@@ -388,6 +388,21 @@ impl Live {
                 gl.attach_shader(&object.program, handle)?;
                 object.attached.push(*shader);
             }
+            Command::DetachShader { program, shader } => {
+                let object = objects
+                    .programs
+                    .get_mut(program)
+                    .ok_or_else(|| refuse("program"))?;
+                let (handle, _) = objects
+                    .shaders
+                    .get(shader)
+                    .ok_or_else(|| refuse("shader"))?;
+                let Some(at) = object.attached.iter().position(|s| s == shader) else {
+                    return Err(refuse("a shader that is not attached"));
+                };
+                gl.detach_shader(&object.program, handle)?;
+                object.attached.remove(at);
+            }
             Command::LinkProgram { program, .. } => {
                 link(
                     gl,
@@ -412,6 +427,21 @@ impl Live {
                     }
                     UniformValues::Int { components, values } => {
                         gl.uniform_int(location, usize::from(*components), values)?;
+                    }
+                    UniformValues::Uint { components, values } => {
+                        gl.uniform_uint(location, usize::from(*components), values)?;
+                    }
+                    UniformValues::Matrix {
+                        columns,
+                        rows,
+                        values,
+                    } => {
+                        gl.uniform_matrix(
+                            location,
+                            usize::from(*columns),
+                            usize::from(*rows),
+                            values,
+                        )?;
                     }
                 }
             }
@@ -519,6 +549,11 @@ impl Live {
                 parameter,
                 value,
             } => gl.tex_parameteri(target.gl(), parameter.gl(), *value)?,
+            Command::TexParameterFloat {
+                target,
+                parameter,
+                value,
+            } => gl.tex_parameterf(target.gl(), parameter.gl(), *value)?,
             Command::TexStorage2d {
                 target,
                 levels,

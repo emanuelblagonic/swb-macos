@@ -3,10 +3,15 @@
 //! of each call on a shadow of the context's state; the calls that pass
 //! become records for the GPU process (`swb_gpu_ipc::Command`).
 //!
-//! - `context.rs`: [`context::Context`], the ids, the shadow, the rules
-//!   of the calls that work, `getParameter`.
-//! - `bindings.rs` and `members.rs`: the members of the generated trait;
-//!   the members that are not done follow the rule of ADR 0060 section 10.
+//! - `context.rs`: [`context::Context`], the ids, the shadow, the state
+//!   calls, the buffers and vertex attributes, `getParameter`.
+//! - `programs.rs`, `uniforms.rs`, `textures.rs`, `framebuffers.rs`,
+//!   `draws.rs`: the shaders and programs with the checker (`swb_glsl`),
+//!   the uniforms, the textures, the framebuffers and the draws (step
+//!   5a3b), each with its shadow and its rules.
+//! - `bindings.rs`, `object_bindings.rs` and `members.rs`: the members of
+//!   the generated trait; the members that are not done follow the rule of
+//!   ADR 0060 section 10.
 //! - `page.rs`: what a page's contexts share (the sink, the memory budgets,
 //!   the context count, the end of a task).
 //! - `sink.rs`: [`GpuSink`] (a page's `swb_gpu_ipc::Channel`, or the
@@ -23,13 +28,21 @@
 mod bindings;
 mod context;
 mod drawing;
+mod draws;
 mod errors;
+mod framebuffers;
 mod limits;
 mod members;
+mod object_bindings;
 mod page;
+mod programs;
 mod sink;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_objects;
+mod textures;
+mod uniforms;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -192,6 +205,7 @@ pub(crate) fn create(
         page_bytes: Cell::new(0),
         host_bytes: Cell::new(0),
         copies: RefCell::default(),
+        retained: Cell::new(0),
     });
     page.add(Rc::clone(&shared));
     let bytes = u64::from(size.0) * u64::from(size.1) * per_pixel;
@@ -304,10 +318,8 @@ impl g::web_gl_shader_precision_format::WebGLShaderPrecisionFormatImpl for WebSt
     }
 }
 
-/// The data of a `WebGLActiveInfo` (`getActiveUniform`, `getActiveAttrib`;
-/// step 5a3b makes them).
+/// The data of a `WebGLActiveInfo` (`getActiveUniform`, `getActiveAttrib`).
 #[derive(Debug)]
-#[allow(dead_code, reason = "step 5a3b makes them")]
 pub(crate) struct ActiveInfo {
     pub(crate) size: i32,
     pub(crate) kind: u32,

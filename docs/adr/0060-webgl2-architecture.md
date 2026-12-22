@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2 and 5a3a
-  (sections 12 to 14).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2, 5a3a and
+  5a3b (sections 12 to 15).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -1124,6 +1124,58 @@ and `not-done-calls`):
 - **Events** (section 5): `webglcontextlost` fires only at a canvas of the
   current document; a context of another document is lost without an
   event.
+
+### 15. Amendment of M23 step 5a3b: shaders, programs, textures, framebuffers, draws
+
+Step 5a3b added the rest of the voxel page's calls to the context. These
+facts change or add to sections 2, 3, 6, 7 and 10 (Chromium 148, measured
+on SwiftShader with this step's probe cases):
+
+- **The checker in the calls** (section 3, ADR 0061): `compileShader` and
+  `linkProgram` run `swb-glsl` in the browser; status, logs, locations and
+  reflection come from it. The emitted texts go to the GPU process in
+  `CompileShader` records at `linkProgram`, not at `compileShader`, and
+  only when the link passes; a failed link records nothing.
+- **Deleted shaders and programs** (section 3): a shader that
+  `deleteShader` marked and that is still attached, and a program that
+  `deleteProgram` marked and that is still in use, still answer the calls
+  (`isShader`, `isProgram` give true; `compileShader` passes). After they
+  are gone, a call gives `INVALID_VALUE` (`null` for queries).
+  `getActiveUniform` of a program that did not link gives `INVALID_VALUE`,
+  as Chromium (WebGL 2 §5 says `INVALID_OPERATION`). A program in use
+  whose relink fails fails its draws (`INVALID_OPERATION`), as Chromium.
+- **Draws** (section 7): the program in use is checked before the
+  arguments; any enabled attribute without a buffer fails the draw, used
+  or not; a draw of count 0 is checked as any other. The index range check
+  reads the element array copy, with a cache per buffer.
+  `MAX_ELEMENT_INDEX`: Chromium draws with an index of 2^31-1 while it
+  reports 2^30-1; swb keeps the WebGL 2 rule (`INVALID_OPERATION`).
+- **Texture uploads** (section 10): `texSubImage3D` with `null`, with a
+  `srcOffset` past the view or at a level past the storage gives
+  `INVALID_OPERATION`; a 2D canvas uploads straight (not premultiplied)
+  pixels unless `UNPACK_PREMULTIPLY_ALPHA_WEBGL` is set; the region of an
+  image source must lie in the image. Uploads of other formats than RGBA,
+  RGB, RG and RED with `UNSIGNED_BYTE`, and from `HTMLImageElement` or a
+  WebGL canvas, follow the not-done rule until step 5b.
+- **Framebuffers** (section 3): attachments of different sizes give
+  `FRAMEBUFFER_INCOMPLETE_DIMENSIONS`; depth and stencil of different
+  images give `FRAMEBUFFER_UNSUPPORTED` (checked first); a color
+  attachment past `MAX_COLOR_ATTACHMENTS` gives `INVALID_ENUM` in
+  `framebufferTexture2D` (OpenGL ES 3.0.6 says `INVALID_OPERATION`) and
+  `INVALID_OPERATION` in `readBuffer`. Not checked yet: fragment output
+  types against the color buffer formats (the reflection has no output
+  types) and shadow samplers against `TEXTURE_COMPARE_MODE`.
+- **The protocol** (sections 2 and 12): records `DetachShader`,
+  `TexParameterFloat` (levels of detail only), and the uniform values
+  `Uint` and `Matrix` (without a transpose flag: the browser transposes).
+  110 declared functions (11 EGL, 99 OpenGL ES). A link whose uniform
+  list would exceed the record's caps (4,096 names, 8,192 elements) fails
+  with the log "ERROR: too many uniforms"; Chromium links such a program
+  when the driver's vector limits allow it.
+- **Memory** (section 6): retained shader sources and link results count
+  against 64 MiB per page; texture storage counts against the page's and
+  the host's limits; the uniform value shadows count against the page's
+  limit only.
 
 ## Consequences
 
