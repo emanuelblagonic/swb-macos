@@ -12,7 +12,8 @@
 //! and starts when the first such request arrives: a server that never
 //! answers can hold the threads of the second pool for the length of the
 //! request timeout, and the page's loads must not wait for them (M8 feature
-//! 10a).
+//! 10a). A third pool with one thread runs the navigations of a page whose
+//! document goes on meanwhile ([`Loader::start_navigation`]).
 //!
 //! [`Loader::cancel_all`] cancels the requests that are queued: each job
 //! carries the loader's generation number at the time it was queued, and
@@ -192,6 +193,7 @@ struct HandleState {
 enum PoolKind {
     Page,
     Api,
+    Navigation,
 }
 
 struct Job {
@@ -236,6 +238,9 @@ struct Shared {
     fetcher: Arc<dyn Fetcher>,
     page: Pool,
     api: Pool,
+    /// See [`Loader::start_navigation`].
+    navigations: Pool,
+    navigation_start: Once,
     /// Starts the threads of `api` with its first request. A `Once`, so that a
     /// second thread waits until they run.
     api_start: Once,
@@ -286,6 +291,7 @@ impl Shared {
         match kind {
             PoolKind::Page => &self.page,
             PoolKind::Api => &self.api,
+            PoolKind::Navigation => &self.navigations,
         }
     }
 
@@ -297,6 +303,14 @@ impl Shared {
             }
         });
         &self.api
+    }
+
+    /// The thread for navigations, once one starts.
+    fn navigation_pool(self: &Arc<Self>) -> &Pool {
+        self.navigation_start.call_once(|| {
+            self.navigations.spawn_worker(self, 0);
+        });
+        &self.navigations
     }
 
     /// Queues `request` of `owner` in `pool`, with a new id.
@@ -566,6 +580,7 @@ impl Pool {
         let name = match self.kind {
             PoolKind::Page => format!("swb-net-{index}"),
             PoolKind::Api => format!("swb-net-api-{index}"),
+            PoolKind::Navigation => format!("swb-net-nav-{index}"),
         };
         match thread::Builder::new()
             .name(name)
@@ -615,6 +630,8 @@ impl Loader {
             fetcher,
             page: Pool::new(PoolKind::Page),
             api: Pool::new(PoolKind::Api),
+            navigations: Pool::new(PoolKind::Navigation),
+            navigation_start: Once::new(),
             api_start: Once::new(),
             next_id: AtomicU64::new(1),
             next_handle_id: AtomicU64::new(FIRST_HANDLE_ID),
@@ -697,6 +714,19 @@ impl Loader {
     pub fn start_api_for(&self, client: ClientId, request: Request) -> RequestId {
         self.shared
             .enqueue(self.shared.api_pool(), client, Owner::Loader, request)
+    }
+
+    /// Like [`Loader::start`], for a navigation of a page whose document stays until
+    /// the response arrives: neither its images nor its API calls, which may fill the
+    /// other pools with servers that never answer, delay it. The pool has one thread:
+    /// cancel the last navigation first ([`Loader::cancel`] frees the place).
+    pub fn start_navigation(&self, request: Request) -> RequestId {
+        self.shared.enqueue(
+            self.shared.navigation_pool(),
+            NO_CLIENT,
+            Owner::Loader,
+            request,
+        )
     }
 
     /// Cancels the requests of `client` that no worker has started: they
@@ -789,6 +819,12 @@ impl Loader {
             self.shared.wake_pending.store(false, Ordering::Release);
         }
         completion
+    }
+
+    /// The fetcher of the workers, for a thread that reads a body on its own
+    /// (a download).
+    pub fn fetcher(&self) -> &Arc<dyn Fetcher> {
+        &self.shared.fetcher
     }
 
     /// Returns the cookie jar of the fetcher, if it has one.

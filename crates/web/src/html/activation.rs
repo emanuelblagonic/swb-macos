@@ -394,6 +394,13 @@ pub(crate) fn after_dispatch(
                 }
                 return Ok(());
             }
+            // The blob is read now: scripts revoke its URL right after `click()`.
+            if let Some(url) = engine_mut(rt)?.blob_download(a.node)
+                && let Some(content) = state(rt)?.blob_urls.content(&url)
+            {
+                engine_mut(rt)?.save_blob(a.node, content);
+                return Ok(());
+            }
             engine_mut(rt)?.request_hyperlink(a.node);
             Ok(())
         }

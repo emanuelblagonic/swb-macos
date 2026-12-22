@@ -96,13 +96,25 @@ impl Page {
         let Some(frame) = self.frames.get_mut(id) else {
             return;
         };
-        let url = match frame.pending.take() {
-            Some(PendingNavigation::Request { url, .. }) => url,
+        let (url, slot) = match frame.pending.take() {
+            Some(PendingNavigation::Request { url, download, .. }) => (url, download),
             other => {
                 frame.pending = other;
                 return;
             }
         };
+        if let Ok(response) = &result
+            && self.downloads.takes(response)
+        {
+            // The frame keeps its document.
+            let sandbox = self.frames.get(id).map(|f| f.pending_sandbox);
+            if !sandbox.is_some_and(Sandbox::downloads_allowed) {
+                log::info!("{id}: not saving a file from the sandbox");
+            } else if let Ok(response) = result {
+                self.keep_response(slot, response);
+            }
+            return;
+        }
         let sandbox = self.take_pending_sandbox(id);
         let opaque = |o: Origin| {
             if sandbox.opaque_origin() {

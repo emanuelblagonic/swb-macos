@@ -32,6 +32,7 @@ mod cookies;
 mod cors;
 mod cors_fetch;
 mod data_url;
+mod download;
 mod error;
 mod escape;
 mod fetch;
@@ -60,9 +61,12 @@ pub use cors::{
     CorsFailure, ResponseKind, console_message, filter_response, is_cors_safelisted_header,
 };
 pub use data_url::{decode as decode_data_url, percent_decode};
+pub use download::{DownloadSlot, file_name, is_attachment};
 pub use error::{CorsError, NetError};
 pub use escape::escape_html;
-pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};
+pub use fetch::{
+    Fetcher, StreamResponse, fetch_following_redirects, fetch_stream_following_redirects,
+};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
 pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};

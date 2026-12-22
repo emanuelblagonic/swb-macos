@@ -6158,10 +6158,17 @@ findings to the area where they belong.
     `media_element.rs`; `rts_game.rs`.
   - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
     ms run after a lazy image; a wait for an idle page would remove the
-    race).
+    race; also on macOS, 2 of 4 runs beside other tests or a build).
+  - `slow_replay.rs` `aborted_stalled_requests_release_their_responses` and
+    `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
+    beside four other test programs; the second passed 2 of 2 alone);
+    `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,
+    macOS, beside other test programs and a build; 3 of 3 alone);
+    `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does` and the
+    `swb-net` test `a_failed_resource_still_serves_its_cache` (once each, macOS).
   - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
     or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; a test that waits for the
+    and 7a, M22 steps 5.1 and 5.3, M23 step 4d, and on macOS; a test that waits for the
     abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a

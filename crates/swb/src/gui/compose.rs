@@ -35,7 +35,7 @@ use swb_layout::{Point, Rect};
 use swb_paint::{DecodedImage, ImageRef, ImageSource, RasterParams, VectorCache};
 
 use super::chrome::Look;
-use super::find::FindBar;
+use super::overlay::Overlay;
 use super::toolbar::{TOOLBAR_HEIGHT, Toolbar, ToolbarState};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
@@ -133,10 +133,10 @@ pub(super) struct Composer {
     /// The fullscreen notice ("Press Esc to exit full screen") shows
     /// ([`Composer::set_notice`]).
     notice_on: bool,
-    /// The pixels of the notice or of the find bar in `chrome`, and the find bar
+    /// The pixels of the notice or of the overlay in `chrome`, and the overlay
     /// that they show.
     notice: Option<PixelRect>,
-    find: Option<FindBar>,
+    overlay: Option<Overlay>,
     pub(super) rasters: Rasters,
     /// What the page raster of the last composition drew (`None`: the page
     /// was not drawn), for the frame log.
@@ -194,7 +194,7 @@ impl Composer {
             bubble: None,
             notice_on: false,
             notice: None,
-            find: None,
+            overlay: None,
             rasters: Rasters::default(),
             damage: None,
             changed: None,
@@ -395,28 +395,28 @@ impl Composer {
         self.rasters.bubble += 1;
     }
 
-    /// Draws the fullscreen notice or the find bar if it shows and is new or if
+    /// Draws the fullscreen notice or the overlay if it shows and is new or if
     /// the layers under it were drawn again (`under_changed`). When it ends, the
     /// page's pixels show again at once.
     fn draw_notice(&mut self, page: &mut Page, toolbar: &Toolbar, under_changed: bool) {
-        let find = toolbar.find.as_ref().filter(|_| self.toolbar_visible);
-        if !self.notice_on && find.is_none() {
+        let overlay = toolbar.overlay().filter(|_| self.toolbar_visible);
+        if !self.notice_on && overlay.is_none() {
             self.notice = None;
-            self.find = None;
+            self.overlay = None;
             return;
         }
-        if !under_changed && self.notice.is_some() && self.find.as_ref() == find {
+        if !under_changed && self.notice.is_some() && self.overlay == overlay {
             return;
         }
-        self.find = find.cloned();
         let (css_w, _) = self.css_size();
-        let (list, rect) = match find {
-            Some(find) => find.display_list(page.fonts(), &toolbar.look, css_w),
+        let (list, rect) = match &overlay {
+            Some(overlay) => overlay.display_list(page.fonts(), &toolbar.look, css_w),
             None => Toolbar::notice_list(page.fonts(), css_w),
         };
         let pixels = self.pixel_rect(rect, false);
         self.copy_page_under(pixels);
         self.rasterize(&list, page);
+        self.overlay = overlay;
         self.notice = Some(pixels);
         self.rasters.notice += 1;
     }
@@ -601,8 +601,12 @@ pub(super) fn compose_window(
         let status = url.as_str().to_owned();
         lists.push(Toolbar::status_list(page.fonts(), &status, css_width, css_height).0);
     }
-    if let Some(find) = &toolbar.find {
-        lists.push(find.display_list(page.fonts(), &toolbar.look, css_width).0);
+    if let Some(overlay) = toolbar.overlay() {
+        lists.push(
+            overlay
+                .display_list(page.fonts(), &toolbar.look, css_width)
+                .0,
+        );
     }
     for list in &lists {
         swb_paint::rasterize(

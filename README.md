@@ -87,6 +87,8 @@ there:
 | Command+T, Command+W, Command+Shift+T | New tab, close the tab, open the closed tab again |
 | Command+1 to 8, Command+9            | The tab with this number, the last tab |
 | Ctrl+Tab, Ctrl+Shift+Tab             | The next tab, the one before |
+| Command+D                            | Add or remove the bookmark of the page |
+| Command+Option+L                     | The list of the downloads |
 | Command+F, Command+G, Command+Shift+G | Find in the page, the next match, the one before |
 | Command++, Command+-, Command+0      | Larger, smaller, 100 % |
 

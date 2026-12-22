@@ -9,6 +9,7 @@ use swb_layout::{FragmentRef, Point};
 use swb_style::{PseudoKind, is_actually_disabled};
 
 use super::{Page, mac_keys};
+use crate::document::LinkDownload;
 use crate::edit::TextEdit;
 use crate::forms::{
     ButtonType, ControlType, FormContext, Forms, InputType, Submitter, blocking_fields,
@@ -531,6 +532,21 @@ impl Page {
             return false;
         };
         let target = navigation_target(doc.dom(), element);
+        if let Some(name) = crate::hit_test::download_name(doc.dom(), element) {
+            let content = (link.scheme() == "blob")
+                .then(|| self.script.as_ref()?.blob_urls().content(link.as_str()))
+                .flatten();
+            let download = LinkDownload {
+                url: link.clone(),
+                name,
+                target: target.clone(),
+                content,
+                earlier: None,
+            };
+            if self.save_link(self.active_frame, download).is_none() {
+                return true;
+            }
+        }
         self.navigate_from_input(link, None, target)
     }
 

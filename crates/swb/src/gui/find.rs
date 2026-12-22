@@ -169,12 +169,6 @@ impl FindBar {
 }
 
 impl App {
-    /// The part of the open find bar at (x, y), in CSS px of the window.
-    pub(super) fn find_hit(&self, x: f32, y: f32) -> Option<FindHit> {
-        self.toolbar.find.as_ref()?;
-        hit(x, y, self.window_size().width)
-    }
-
     /// Opens the find bar, or goes to its field; a short selection of the page is
     /// the text.
     pub(super) fn open_find(&mut self) {

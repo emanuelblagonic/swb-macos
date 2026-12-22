@@ -7,6 +7,7 @@ use std::sync::Arc;
 use url::{Origin, Url};
 
 use crate::budget::Reservation;
+use crate::download::DownloadSlot;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
 
@@ -349,6 +350,10 @@ pub struct Request {
     /// [`Incoming`]): the loader delivers the response at its head and
     /// writes the body there. `None` reads the whole body first.
     pub incoming: Option<Arc<Incoming>>,
+    /// Takes the open response of a navigation if it is a file to save
+    /// ([`DownloadSlot`]); the response that the loader delivers then has an
+    /// empty body. Only the network fetcher does this.
+    pub download: Option<Arc<DownloadSlot>>,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -380,6 +385,7 @@ impl Request {
             reservation: None,
             use_cors_preflight: false,
             incoming: None,
+            download: None,
         }
     }
 

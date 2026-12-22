@@ -41,9 +41,10 @@ pub use hit_test::HitResult;
 pub use input::{Key, Modifiers, MouseButton};
 pub use media::{MediaCounters, MediaSync};
 pub use page::{
-    AgentLimits, ElementScroll, FindStep, FlushCounters, Found, LoadState, MAX_AGENTS, MAX_SCALE,
-    MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, NewWindow, Page, PageConfig, Pump, RestylePaths,
-    ScreenshotError, StageTimings, ViewportError, check_scale, check_viewport_size, device_size,
+    AgentLimits, Download, ElementScroll, FindStep, FlushCounters, Found, LoadState, MAX_AGENTS,
+    MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, NewWindow, OpenDownload, Page, PageConfig,
+    Pump, RestylePaths, ScreenshotError, StageTimings, ViewportError, check_scale,
+    check_viewport_size, device_size,
 };
 pub use selection::{Selection, TextPosition};
 pub use swb_dom::NodeId;
@@ -56,8 +57,8 @@ pub use swb_style::Cursor;
 pub use swb_text::FontContext;
 pub use swb_web::{
     ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation, EvaluationId,
-    EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime, SharedStorage, TimeZone,
-    TrustedEvent,
+    EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime, SharedStorage, StorageKey,
+    StorageKind, StorageStore, TimeZone, TrustedEvent,
 };
 #[cfg(feature = "webgl")]
 pub use webgl::WebGlHost;

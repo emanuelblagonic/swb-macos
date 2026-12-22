@@ -164,6 +164,8 @@ pub(super) struct Store {
     groups: HashMap<String, Vec<StoredCookie>>,
     /// The logical clock for creation and access order.
     clock: u64,
+    /// Grows with every change of the cookies.
+    revision: u64,
 }
 
 impl Store {
@@ -262,6 +264,19 @@ impl Store {
     /// Removes all cookies.
     pub(super) fn clear(&mut self) {
         self.groups.clear();
+        self.revision += 1;
+    }
+
+    pub(super) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Stores a cookie that was stored in an earlier session. The limits of
+    /// §5.7 apply; the checks against the response that set it were made then.
+    pub(super) fn restore(&mut self, mut cookie: Cookie, now: i64) {
+        let latest = now.saturating_add(parse::MAX_LIFETIME);
+        cookie.expires = cookie.expires.map(|expires| expires.min(latest));
+        self.insert(cookie, now);
     }
 
     fn tick(&mut self) -> u64 {
@@ -306,6 +321,7 @@ impl Store {
     fn insert(&mut self, cookie: Cookie, now: i64) {
         let key = site::site_host(&cookie.domain).to_owned();
         let tick = self.tick();
+        self.revision += 1;
         let group = self.groups.entry(key.clone()).or_default();
         group.retain(|c| !c.cookie.is_expired(now));
         // Deviation from §5.7 step 22.2, measured in Chromium: the cookie

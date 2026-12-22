@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS, the profile and downloads
+
+- The window on macOS keeps cookies, `localStorage`, history, bookmarks, zoom and
+  the last tabs in a folder (ADR 0064). The address field suggests pages from
+  the history and the bookmarks.
+- Responses that swb cannot show and links with `download` are saved to
+  `~/Downloads`; the body goes from the network to the disk.
+- On macOS, HTTP 204 and 205 leave the page as it is, and the page goes on loading
+  while a navigation waits for its response.
+- The address bar does not show a user name or a password, and shows the end of a
+  long host, so that `https://bank.test@evil.test` looks like what it is.
+- Learned: pages make a blob URL, click a link to it and revoke it in the same
+  task, so its content must be read at the click.
+
 ## 2026-12-22: scrolling moves pixels
 
 - A scroll of the viewport moves the pixels of the last frame and draws the

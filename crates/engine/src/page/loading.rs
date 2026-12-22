@@ -263,13 +263,34 @@ impl Page {
                 return;
             }
         };
+        // "No Content" and "Reset Content": the page keeps its document (HTML
+        // "navigate", the steps for a null document).
+        if self.downloads.is_enabled() && matches!(response.status, 204 | 205) {
+            self.end_without_document();
+            return;
+        }
         if !response.is_success() {
             log::warn!("{}: HTTP {}", response.url, response.status);
         }
         if response.redirected {
             self.set_redirected();
         }
+        if self.downloads.takes(&response) {
+            let pending = self.pending.as_mut();
+            let (slot, no_file) = pending.map_or((None, false), |p| (p.download.take(), p.no_file));
+            if no_file {
+                log::info!("not saving a file from a sandbox");
+            } else {
+                self.keep_response(slot, response);
+            }
+            self.end_without_document();
+            return;
+        }
         self.set_response(response.status, response.body.len() as u64);
+        if let Some(parsed) = self.media_document(&response) {
+            self.set_document(parsed, response.url, Images::default());
+            return;
+        }
         match self.parse_response(&response, self.javascript, swb_dom::MAX_NODES) {
             Ok((parsed, images)) => self.set_document(parsed, response.url, images),
             Err(essence) => self.show_error(&format!("Cannot display content of type {essence}")),
@@ -297,7 +318,7 @@ impl Page {
             let mut parsed = self.parse_document(&response.body, charset, steps, max_nodes);
             essence.clone_into(&mut parsed.content_type);
             parsed
-        } else if essence.starts_with("text/") || essence == "application/json" {
+        } else if self.downloads.shows_as_text(essence) {
             let text = String::from_utf8_lossy(&response.body);
             Parsed::complete(
                 swb_dom::parse_html_with(

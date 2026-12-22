@@ -70,3 +70,4 @@ whole file before you rely on a section.
 | 0061 | [The GLSL ES 3.00 shader checker](0061-glsl-shader-checker.md) | 2026-12-21 | accepted, amended |
 | 0062 | [The window on macOS](0062-macos-window.md) | 2026-12-22 | accepted |
 | 0063 | [Tabs and the browser UI on macOS](0063-browser-ui-macos.md) | 2026-12-22 | accepted |
+| 0064 | [The profile on macOS: history, bookmarks, cookies, downloads](0064-profile.md) | 2026-12-22 | accepted |

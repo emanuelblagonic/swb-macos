@@ -43,6 +43,8 @@ pub struct NewWindow {
     url: Url,
     post: Option<PostData>,
     initiator: Option<Origin>,
+    /// The opener is in a sandbox without `allow-downloads`.
+    no_file: bool,
     /// The new window goes in front of the page; else it opens behind it.
     pub foreground: bool,
 }
@@ -94,6 +96,9 @@ impl Page {
             None,
             window.initiator,
         );
+        if window.no_file {
+            self.forbid_file();
+        }
     }
 
     /// Runs `input`, a call with the user's click, and lets the links that it
@@ -115,6 +120,11 @@ impl Page {
             Click::Follow
         };
         self.new_windows.click = self.new_windows.enabled.then_some(click);
+        self.downloads.user_clicked();
+        // What the click does counts from here on.
+        if let Some(pending) = &mut self.pending {
+            pending.by_user = false;
+        }
         let result = input(self);
         self.new_windows.click = None;
         result
@@ -219,6 +229,7 @@ impl Page {
             url: url.clone(),
             post: post.cloned(),
             initiator: self.initiator_of(source).map(|i| i.origin),
+            no_file: !sandbox.downloads_allowed(),
             foreground,
         })
     }

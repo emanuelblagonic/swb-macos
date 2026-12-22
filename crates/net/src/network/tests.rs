@@ -1010,3 +1010,64 @@ fn a_reservation_stops_a_response_that_does_not_fit() {
     assert_eq!(response.body.len(), 200_000);
     assert_eq!(budget.used(), 200_010);
 }
+
+/// A slot that takes the responses of the type `application/zip`.
+fn slot_request(url: Url) -> (Request, std::sync::Arc<crate::DownloadSlot>) {
+    let is_zip = |head: &Response| head.headers.get("content-type") == Some("application/zip");
+    let slot = std::sync::Arc::new(crate::DownloadSlot::new(is_zip));
+    let mut request = Request::get(url, Destination::Document);
+    request.download = Some(std::sync::Arc::clone(&slot));
+    (request, slot)
+}
+
+#[test]
+fn a_navigation_gets_the_same_document_with_a_slot() {
+    let server = server();
+    let fetcher = NetworkFetcher::without_proxy();
+    for path in ["/plain", "/gzip", "/latin1", "/truncated", "/missing"] {
+        let plain = fetcher.fetch(&Request::get(server.url(path), Destination::Document));
+        let (request, slot) = slot_request(server.url(path));
+        let with_slot = fetcher.fetch(&request);
+        assert_eq!(with_slot.unwrap(), plain.unwrap(), "{path}");
+        assert!(slot.take().is_none(), "{path}");
+    }
+    let (request, _) = slot_request(server.url("/many-codings"));
+    let result = fetcher.fetch(&request);
+    assert!(
+        matches!(result, Err(NetError::ContentDecoding { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_file_stays_in_the_slot() {
+    let zip = [("Content-Type", "application/zip")];
+    let server = TestServer::start(vec![("/a.zip", raw_response("200 OK", &zip, b"content"))]);
+    let (request, slot) = slot_request(server.url("/a.zip"));
+    let head = NetworkFetcher::without_proxy().fetch(&request).unwrap();
+    assert_eq!((head.status, head.body.len()), (200, 0));
+    let mut open = slot.take().expect("the open response");
+    assert!(slot.take().is_none());
+    let mut content = String::new();
+    open.body.read_to_string(&mut content).unwrap();
+    assert_eq!(content, "content");
+}
+
+#[test]
+fn a_document_whose_body_stalls_ends_with_the_time_limit() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let (done, wait) = mpsc::channel::<()>();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        read_request(&stream);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npart")
+            .unwrap();
+        let _ = wait.recv();
+    });
+    let client = http::HttpClient::without_proxy_with_timeout(Duration::from_millis(300));
+    let response = client.fetch(&slot_request(url).0).unwrap();
+    assert_eq!(response.body, b"part", "as far as it came");
+    drop(done);
+}

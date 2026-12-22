@@ -257,6 +257,17 @@ struct Args {
 }
 
 impl Args {
+    /// Whether the window uses the profile (ADR 0064). Tests and tools start with
+    /// nothing and leave nothing, unless they name a profile.
+    fn keeps_profile(&self) -> bool {
+        let plain = self.replay.is_none()
+            && self.record.is_none()
+            && self.record_missing.is_none()
+            && self.now.is_none()
+            && self.remote_port.is_none();
+        plain || std::env::var_os("SWB_PROFILE").is_some()
+    }
+
     /// Whether the window turns the audio output (PipeWire) on: only the
     /// window without `--no-audio-output`, and not while it serves the
     /// automation protocol (a script-driven browser stays silent and
@@ -520,7 +531,7 @@ fn main() -> Result<()> {
         args.remote_port,
         (javascript, animations),
         args.now,
-        args.audio_output(),
+        (args.audio_output(), args.keeps_profile()),
     )
 }
 

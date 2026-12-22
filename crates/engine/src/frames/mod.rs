@@ -18,10 +18,11 @@ mod sandbox;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_layout::Size;
-use swb_net::{ClientId, Origin, RequestId, Url, same_site};
+use swb_net::{ClientId, DownloadSlot, Origin, RequestId, Url, same_site};
 use swb_web::DocumentKey;
 
 use crate::document::DocumentState;
@@ -170,8 +171,13 @@ pub(crate) enum FrameTarget {
 /// The navigation of a frame whose document has not arrived.
 #[derive(Clone, Debug)]
 pub(crate) enum PendingNavigation {
-    /// The request of the document is running.
-    Request { url: Url, request: RequestId },
+    /// The request of the document is running. `download` takes the response if
+    /// it is a file.
+    Request {
+        url: Url,
+        request: RequestId,
+        download: Option<Arc<DownloadSlot>>,
+    },
     /// A document without a request (`about:blank`, `about:srcdoc`); it
     /// commits in the next turn of the event loop (HTML queues it as a
     /// navigation task).

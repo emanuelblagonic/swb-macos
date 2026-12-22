@@ -135,6 +135,18 @@ impl StorageKey {
         }
     }
 
+    /// The key as text, for a file that keeps the storage.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The key that [`StorageKey::text`] gave.
+    pub fn from_text(text: &str) -> StorageKey {
+        StorageKey {
+            text: Rc::from(text),
+        }
+    }
+
     /// The bytes of the key.
     fn len(&self) -> usize {
         self.text.len()
@@ -149,6 +161,8 @@ pub struct StorageStore {
     session: HashMap<StorageKey, Area>,
     /// The cost of all areas in bytes ([`TOTAL_LIMIT_BYTES`]).
     total: usize,
+    /// Grows with every change of an area of `localStorage`.
+    revision: u64,
 }
 
 /// The handle of a [`StorageStore`] that the page and its documents share.
@@ -251,6 +265,41 @@ impl StorageStore {
         }
     }
 
+    /// A number that grows with every change of `localStorage`, for a browser that
+    /// saves it.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn changed(&mut self, kind: StorageKind) {
+        if kind == StorageKind::Local {
+            self.revision += 1;
+        }
+    }
+
+    /// The areas of `kind` with their entries in order.
+    pub fn areas(
+        &self,
+        kind: StorageKind,
+    ) -> impl Iterator<Item = (&StorageKey, impl Iterator<Item = (&str, &str)>)> {
+        let areas = match kind {
+            StorageKind::Local => &self.local,
+            StorageKind::Session => &self.session,
+        };
+        areas.iter().map(|(key, area)| {
+            let entries = area.entries.iter().map(|(k, v)| (&**k, v.as_str()));
+            (key, entries)
+        })
+    }
+
+    /// Removes all areas of `kind`.
+    pub fn clear_kind(&mut self, kind: StorageKind) {
+        let keys: Vec<StorageKey> = self.areas_mut(kind).keys().cloned().collect();
+        for key in &keys {
+            self.clear(kind, key);
+        }
+    }
+
     /// The number of keys of the area.
     pub fn len(&self, kind: StorageKind, area: &StorageKey) -> usize {
         self.area(kind, area).map_or(0, |a| a.entries.len())
@@ -320,6 +369,7 @@ impl StorageStore {
             return Err(QuotaExceeded);
         }
         self.total = self.total - self.total.min(shrink_bytes) + grow_bytes;
+        self.changed(kind);
         let area = self.areas_mut(kind).entry(area_key.clone()).or_default();
         area.units = area.units - area.units.min(shrink) + grow;
         if let Some(index) = area.index.get(key).copied() {
@@ -361,6 +411,7 @@ impl StorageStore {
             freed_bytes += area_bytes(area_key);
         }
         self.total = self.total.saturating_sub(freed_bytes);
+        self.changed(kind);
         true
     }
 
@@ -375,6 +426,7 @@ impl StorageStore {
             .map(|(key, value)| entry_bytes(key, value))
             .sum();
         self.total = self.total.saturating_sub(cost + area_bytes(area_key));
+        self.changed(kind);
         !area.entries.is_empty()
     }
 }

@@ -141,6 +141,27 @@ pub fn fetch_following_redirects(
         .map(|fetched| fetched.response)
 }
 
+/// [`fetch_following_redirects`] with a body that the caller reads
+/// ([`Fetcher::fetch_stream`]).
+pub fn fetch_stream_following_redirects(
+    fetcher: &dyn Fetcher,
+    request: Request,
+) -> Result<StreamResponse, NetError> {
+    if let Some(response) = crate::builtin::fetch(&request) {
+        return response.map(StreamResponse::buffered);
+    }
+    let cache = crate::cors::PreflightCache::new();
+    let (fetched, body) =
+        crate::cors_fetch::fetch_request_with(fetcher, request, &cache, &|request| {
+            let streamed = fetcher.fetch_stream(request)?;
+            Ok((streamed.head, streamed.body))
+        })?;
+    Ok(StreamResponse {
+        head: fetched.response,
+        body,
+    })
+}
+
 /// Returns the redirect target of `response`, or `None` if it is not a
 /// redirect.
 ///

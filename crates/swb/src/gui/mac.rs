@@ -1,18 +1,24 @@
 //! The menu bar, the context menu and the URLs of other applications on macOS
 //! (`swb-macos`, ADR 0062).
 
+use std::rc::Rc;
+
 use swb_engine::{NewWindow, Url};
-use swb_macos::{Application, Item, Menu, Standard};
+use swb_macos::{Application, Item, Menu, Question, Standard};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::WindowAttributes;
 
 use super::command::{Command, TABLE};
+use super::profile::{MenuLists, Profile};
 use super::{App, UserEvent};
 use crate::url_input::{parse_address, search_url};
 
-/// The first number of the menu items of tabs.
+/// The first numbers of the menu items of tabs, of the last pages and of
+/// bookmarks.
 const TAB_IDS: u32 = 1000;
+const RECENT_IDS: u32 = 2000;
+const BOOKMARK_IDS: u32 = 3000;
 
 /// The window with the page's area under a transparent title bar.
 pub(super) fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
@@ -93,6 +99,14 @@ impl App {
                 .map(|t| t.title.clone())
                 .collect(),
             active: self.toolbar.look.active,
+            starred: self.toolbar.look.starred,
+            keeps: self.profile.is_some(),
+            can_restore: self.profile.as_ref().is_some_and(Profile::has_last_session),
+            lists: self
+                .profile
+                .as_ref()
+                .map(Profile::menu_lists)
+                .unwrap_or_default(),
         };
         let Some(native) = &mut self.native else {
             return;
@@ -111,8 +125,40 @@ impl App {
         let context = CONTEXT_ITEMS.iter().find(|item| item.0 == id);
         if let Some(&(_, item)) = context {
             self.run_context_item(item);
+        } else if let Some(url) = self.listed_page(id) {
+            self.toolbar.focused = false;
+            self.page.navigate(url);
+            self.sync_address();
         } else if let Some(command) = from_id(id) {
             self.run_command(event_loop, command);
+        }
+    }
+
+    /// The page of an item in the History or Bookmarks menu.
+    fn listed_page(&self, id: u32) -> Option<Url> {
+        let lists = &self.native.as_ref()?.shown.as_ref()?.lists;
+        let (url, _) = if id >= BOOKMARK_IDS {
+            lists.bookmarks.get((id - BOOKMARK_IDS) as usize)?
+        } else {
+            lists.recent.get(id.checked_sub(RECENT_IDS)? as usize)?
+        };
+        Url::parse(url).ok()
+    }
+
+    /// Clears the data of the browser if the user confirms it.
+    pub(super) fn ask_to_clear_data(&mut self) {
+        let Some(native) = &self.native else {
+            return;
+        };
+        let answer = native.app.ask(&Question {
+            text: "Clear the history and the data of all sites?",
+            detail: "swb forgets the pages that you visited, and all sites sign you out. \
+                     Bookmarks and downloaded files stay. This cannot be undone.",
+            buttons: &["Cancel", "Clear"],
+            field: None,
+        });
+        if answer.button == 1 {
+            self.clear_data();
         }
     }
 
@@ -253,7 +299,7 @@ fn id_of(command: Command) -> u32 {
 
 /// The command of a menu item.
 fn from_id(id: u32) -> Option<Command> {
-    if id >= TAB_IDS {
+    if (TAB_IDS..RECENT_IDS).contains(&id) {
         return Some(Command::SelectTab(id - TAB_IDS));
     }
     let index = id.checked_sub(1)? as usize;
@@ -270,6 +316,28 @@ pub(super) struct MenuState {
     /// The titles of the tabs and the active one.
     pub(super) tabs: Vec<String>,
     pub(super) active: usize,
+    /// The page is a bookmark.
+    pub(super) starred: bool,
+    /// The browser has a profile.
+    pub(super) keeps: bool,
+    pub(super) can_restore: bool,
+    pub(super) lists: Rc<MenuLists>,
+}
+
+/// Items for pages, with the numbers from `first`.
+fn pages(pages: &[(String, String)], first: u32) -> impl Iterator<Item = Item> {
+    pages
+        .iter()
+        .zip(first..)
+        .map(|((url, title), id)| Item::Command {
+            title: shortened(if title.is_empty() { url } else { title }, 60),
+            id,
+            key: "",
+            shift: false,
+            option: false,
+            enabled: true,
+            checked: false,
+        })
 }
 
 fn command(command: Command) -> Item {
@@ -305,6 +373,8 @@ pub(super) fn menus(state: &MenuState) -> Vec<Menu> {
         command(Command::NextTab),
         command(Command::PreviousTab),
         Item::Separator,
+        command(Command::ShowDownloads),
+        Item::Separator,
     ];
     window.extend(
         state
@@ -321,6 +391,23 @@ pub(super) fn menus(state: &MenuState) -> Vec<Menu> {
                 checked: k == state.active,
             }),
     );
+    let mut history = vec![
+        checked(Command::Back, state.can_go_back, false),
+        checked(Command::Forward, state.can_go_forward, false),
+        Item::Separator,
+        checked(Command::ReopenSession, state.can_restore, false),
+        Item::Separator,
+    ];
+    history.extend(pages(&state.lists.recent, RECENT_IDS));
+    if !state.lists.recent.is_empty() {
+        history.push(Item::Separator);
+    }
+    history.push(command(Command::ClearData));
+    let mut bookmarks = vec![
+        checked(Command::Bookmark, state.keeps, state.starred),
+        Item::Separator,
+    ];
+    bookmarks.extend(pages(&state.lists.bookmarks, BOOKMARK_IDS));
     vec![
         menu(
             "swb",
@@ -369,13 +456,8 @@ pub(super) fn menus(state: &MenuState) -> Vec<Menu> {
                 Item::Standard(Standard::FullScreen),
             ],
         ),
-        menu(
-            "History",
-            vec![
-                checked(Command::Back, state.can_go_back, false),
-                checked(Command::Forward, state.can_go_forward, false),
-            ],
-        ),
+        menu("History", history),
+        menu("Bookmarks", bookmarks),
         menu("Window", window),
     ]
 }

@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use swb_engine::Url;
 use swb_layout::svg::{PathSegment, StrokeStyle, SvgPath};
 use swb_layout::{Matrix, Point, Rect};
 use swb_paint::{DisplayItem, DisplayList};
@@ -51,6 +52,8 @@ pub(crate) struct Look {
     pub(crate) no_window_buttons: bool,
     /// The page is a bookmark.
     pub(crate) starred: bool,
+    /// The browser keeps bookmarks: the star shows.
+    pub(crate) bookmarks: bool,
 }
 
 /// The colors of the UI.
@@ -320,7 +323,7 @@ fn reload_icon(items: &mut Vec<DisplayItem>, r: Rect, color: Rgba) {
 }
 
 /// The five-pointed star of a bookmark, filled or as a line.
-fn star_icon(items: &mut Vec<DisplayItem>, r: Rect, filled: bool, color: Rgba) {
+pub(super) fn star_icon(items: &mut Vec<DisplayItem>, r: Rect, filled: bool, color: Rgba) {
     let points: Vec<(f32, f32)> = (0..10)
         .map(|k| {
             let angle = (k as f32).mul_add(36.0, -90.0).to_radians();
@@ -477,16 +480,54 @@ fn push_tab(
     }
 }
 
-/// The address without what every address has: `https://` and a lone `/`.
-fn short_address(address: &str) -> &str {
+/// The address without what every address has (`https://` and a lone `/`) and
+/// without a user name: `http://bank.example@other.example/` is a page of
+/// `other.example`.
+pub(super) fn short_address(address: &str) -> String {
+    let mut url = Url::parse(address).ok();
+    if let Some(url) = &mut url {
+        // They fail for URLs that cannot have a user name.
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+    }
+    let address = url.as_ref().map_or(address, Url::as_str);
     let short = address
         .strip_prefix("https://")
         .or_else(|| address.strip_prefix("http://"))
         .unwrap_or(address);
     match short.strip_suffix('/') {
-        Some(host) if !host.contains('/') => host,
-        _ => short,
+        Some(host) if !host.contains('/') => host.to_owned(),
+        _ => short.to_owned(),
     }
+}
+
+/// `short` ([`short_address`]) without the first labels of a host that does not
+/// fit in `room`: the end of a host says whose page it is.
+pub(super) fn with_visible_host(fonts: &mut FontContext, short: String, room: f32) -> String {
+    let host = short.split(['/', '?', '#']).next().unwrap_or("");
+    // A page may make a host of megabytes. DNS allows 253 characters.
+    let last = host.floor_char_boundary(host.len().saturating_sub(253));
+    let label = host.get(last..).and_then(|rest| rest.find('.'));
+    let mut cut = if last == 0 {
+        0
+    } else {
+        label.map_or(last, |dot| last + dot + 1)
+    };
+    while cut < host.len() {
+        let start = if cut == 0 { "" } else { "\u{2026}." };
+        let shown = format!("{start}{}", host.get(cut..).unwrap_or(""));
+        if shape_line(fonts, &shown, TEXT_SIZE).width <= room {
+            break;
+        }
+        match host.get(cut..).and_then(|rest| rest.find('.')) {
+            Some(dot) => cut += dot + 1,
+            None => break,
+        }
+    }
+    if cut == 0 {
+        return short;
+    }
+    format!("\u{2026}.{}", short.get(cut..).unwrap_or(""))
 }
 
 fn push_field(
@@ -571,23 +612,23 @@ fn push_field(
         }
         let room = field.x + FIELD_PADDING + room - x;
         let shown = if address.is_empty() {
-            "Search or type an address"
+            "Search or type an address".to_owned()
         } else {
-            short_address(address)
+            with_visible_host(fonts, short_address(address), room)
         };
         let color = if address.is_empty() {
             colors.faint
         } else {
             colors.text
         };
-        fitted_line(fonts, shown, TEXT_SIZE, room).push_items(
+        fitted_line(fonts, &shown, TEXT_SIZE, room).push_items(
             items,
             Point::new(x, baseline),
             color,
         );
     }
     items.push(DisplayItem::PopClip);
-    if !address.is_empty() {
+    if !address.is_empty() && look.bookmarks {
         push_star(items, look, width);
     }
 }
@@ -611,10 +652,10 @@ fn push_star(items: &mut Vec<DisplayItem>, look: &Look, width: f32) {
 /// True for a page that came over a connection without encryption from another
 /// machine.
 fn is_insecure(address: &str) -> bool {
-    address.strip_prefix("http://").is_some_and(|rest| {
-        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let host = host.rsplit_once(':').map_or(host, |(h, _)| h);
-        !(matches!(host, "localhost" | "127.0.0.1" | "[::1]") || host.ends_with(".localhost"))
+    Url::parse(address).is_ok_and(|url| {
+        let host = url.host_str().unwrap_or("");
+        let own = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
+        url.scheme() == "http" && !own && !host.ends_with(".localhost")
     })
 }
 
@@ -672,6 +713,36 @@ mod tests {
         assert!(is_insecure("http://example.com:80/"));
         assert!(!is_insecure("http://localhost:3000/"));
         assert!(!is_insecure("https://example.com/"));
+        assert!(!is_insecure("http://[::1]:3000/") && !is_insecure("http://a.localhost/"));
+    }
+
+    #[test]
+    fn a_user_name_does_not_look_like_the_host() {
+        for trick in [
+            "http://localhost:80@evil.test/",
+            "http://localhost@evil.test/",
+        ] {
+            assert!(is_insecure(trick), "{trick}");
+            assert_eq!(short_address(trick), "evil.test");
+        }
+        assert_eq!(
+            short_address("https://bank.test:x@evil.test/a"),
+            "evil.test/a"
+        );
+    }
+
+    #[test]
+    fn the_end_of_a_long_host_stays_visible() {
+        let mut fonts = FontContext::for_tests();
+        let long = format!("www.bank.test.{}evil.test/login", "a.".repeat(80));
+        let shown = with_visible_host(&mut fonts, long, 200.0);
+        assert!(shown.starts_with("\u{2026}.") && shown.ends_with("evil.test/login"));
+        assert!(shown.len() < 80, "{shown}");
+        let endless = format!("{}evil.test/", "a.".repeat(1_000_000));
+        let shown = with_visible_host(&mut fonts, endless, 200.0);
+        assert!(shown.ends_with("evil.test/") && shown.len() < 80, "{shown}");
+        let short = with_visible_host(&mut fonts, "a.test/b".to_owned(), 200.0);
+        assert_eq!(short, "a.test/b");
     }
 
     #[test]

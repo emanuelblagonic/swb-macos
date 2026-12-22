@@ -37,6 +37,7 @@
 
 mod agents;
 mod completions;
+mod downloads;
 mod events;
 mod find;
 mod forms;
@@ -68,7 +69,9 @@ use std::time::Duration;
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
-use swb_net::{CookieJar, Destination, Fetcher, Loader, Method, Origin, Request, RequestId, Url};
+use swb_net::{
+    CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Origin, Request, RequestId, Url,
+};
 use swb_style::StyleMap;
 use swb_text::FontContext;
 
@@ -78,6 +81,7 @@ use crate::history::{Commit, Entry, History, PostData};
 
 pub use crate::document::ElementScroll;
 pub use agents::{AgentLimits, MAX_AGENTS};
+pub use downloads::{Download, OpenDownload};
 pub use find::{FindStep, Found};
 pub(crate) use frames::clamp_viewport;
 pub use new_window::NewWindow;
@@ -369,6 +373,14 @@ struct PendingNavigation {
     /// The HTTP status and the body size of the response, once it arrived
     /// (the navigation entry of the performance timeline).
     response: Option<(u16, u64)>,
+    /// Takes the response if it is a file.
+    download: Option<Arc<DownloadSlot>>,
+    /// The document that started the navigation is in a sandbox without
+    /// `allow-downloads`: a file is not saved.
+    no_file: bool,
+    /// The user typed the URL or chose it in the browser: a script of the document,
+    /// which goes on meanwhile, does not replace it.
+    by_user: bool,
 }
 
 /// A page.
@@ -491,6 +503,7 @@ pub struct Page {
     found: Option<(crate::selection::Selection, usize)>,
     /// The windows that the page asked for (`new_window.rs`).
     new_windows: new_window::NewWindows,
+    downloads: downloads::Downloads,
     /// A listener canceled the `contextmenu` event of the last press of the
     /// secondary button, in any document.
     menu_canceled: bool,
@@ -607,6 +620,7 @@ impl Page {
             deferred_navigations: Vec::new(),
             found: None,
             new_windows: new_window::NewWindows::default(),
+            downloads: downloads::Downloads::default(),
             menu_canceled: false,
             exchange: None,
             frame_bodies,
@@ -793,10 +807,14 @@ impl Page {
     /// "navigate to a fragment", as for links), unless a load is in
     /// progress or the page shows an error.
     pub fn navigate(&mut self, url: Url) {
+        self.downloads.user_clicked();
         if self.navigate_to_fragment(&url) {
             return;
         }
         self.start_navigation(url, None, HistoryHandling::Push, None, None);
+        if let Some(pending) = &mut self.pending {
+            pending.by_user = self.downloads.is_enabled();
+        }
     }
 
     /// Navigates with a request: a `GET`, or a `POST` with a body (form
@@ -887,6 +905,9 @@ impl Page {
                 pending.restore_scroll,
                 pending.initiator,
             );
+            if pending.no_file {
+                self.forbid_file();
+            }
             return;
         }
         if let Some(entry) = self.history.current().cloned() {
@@ -912,18 +933,24 @@ impl Page {
             self.run_task(swb_web::ScriptRuntime::abort_document);
             self.abort_frame_documents();
         }
+        if let Some(id) = self.document_request.take() {
+            // Frees the thread of navigations.
+            self.loader.cancel(id);
+        }
         self.loader.cancel_all();
-        self.document_request = None;
         self.pending = None;
         self.url = self.doc.as_ref().map(|d| d.url().clone());
         if let Some((doc, fonts)) = self.parts() {
             doc.stop_loading(fonts);
         }
         self.stop_frames();
-        self.state = if self.doc.is_some() {
-            LoadState::Complete
-        } else {
-            LoadState::Idle
+        self.state = match self.downloads.take_document() {
+            Some((LoadState::Failed, error)) if self.doc.is_some() => {
+                self.error = error;
+                LoadState::Failed
+            }
+            _ if self.doc.is_some() => LoadState::Complete,
+            _ => LoadState::Idle,
         };
     }
 
@@ -977,6 +1004,9 @@ impl Page {
             initiator: commit.initiator,
             redirected: false,
             response: None,
+            download: None,
+            no_file: false,
+            by_user: false,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1057,12 +1087,25 @@ impl Page {
         restore_scroll: Option<Point>,
         initiator: Option<Origin>,
     ) {
-        self.loader.cancel_all();
-        if let Some(doc) = self.doc.as_deref_mut() {
-            doc.requests = crate::resources::Requests::default();
+        // The response may be a file, and then the document stays: it goes on until
+        // another one takes its place.
+        let keeps_document = self.downloads.is_enabled() && self.doc.is_some();
+        if keeps_document {
+            if let Some(id) = self.document_request.take() {
+                self.loader.cancel(id);
+            }
+            if self.state != LoadState::LoadingDocument {
+                self.downloads.note_document(self.state, self.error.take());
+            }
+        } else {
+            self.loader.cancel_all();
+            if let Some(doc) = self.doc.as_deref_mut() {
+                doc.requests = crate::resources::Requests::default();
+            }
+            // The requests of the frames were cancelled too.
+            self.abandon_frame_loads();
         }
-        // The requests of the frames were cancelled too.
-        self.abandon_frame_loads();
+        let slot = self.downloads.slot();
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
@@ -1071,12 +1114,20 @@ impl Page {
             initiator: initiator.clone(),
             redirected: false,
             response: None,
+            download: slot.clone(),
+            no_file: false,
+            by_user: false,
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
-        let id = self
-            .loader
-            .start(document_request(url.clone(), post).with_initiator(initiator));
+        let mut request = document_request(url.clone(), post).with_initiator(initiator);
+        request.download = slot;
+        // The images and the API calls of the old document may fill their pools.
+        let id = if keeps_document {
+            self.loader.start_navigation(request)
+        } else {
+            self.loader.start(request)
+        };
         self.document_request = Some(id);
         log::info!("navigating to {url}");
         // Keep showing the old page until the new document arrives, but

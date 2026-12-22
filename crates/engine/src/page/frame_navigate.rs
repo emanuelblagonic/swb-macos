@@ -133,7 +133,11 @@ impl Page {
         };
         let initiator = self.initiator_of(source);
         if chosen == FrameId::TOP {
-            return self.navigate_top_as(&url, post, initiator.map(|i| i.origin));
+            let started = self.navigate_top_as(&url, post, initiator.map(|i| i.origin));
+            if started {
+                self.check_file_source(source);
+            }
+            return started;
         }
         self.navigate_frame_as(chosen, url, post, initiator)
     }
@@ -325,6 +329,18 @@ impl Page {
         } else {
             log::info!("{source}: the sandbox has no `allow-popups`: not navigating");
             Chosen::Refused
+        }
+    }
+
+    /// The document of `source` started the pending navigation of the page: it saves
+    /// no file if the sandbox of `source` forbids it, or if the frame is gone.
+    pub(super) fn check_file_source(&mut self, source: FrameId) {
+        let allowed = source == FrameId::TOP
+            || self
+                .frame_sandbox(source)
+                .is_some_and(Sandbox::downloads_allowed);
+        if !allowed {
+            self.forbid_file();
         }
     }
 

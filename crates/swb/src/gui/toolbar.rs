@@ -12,7 +12,9 @@ use swb_text::{
     FamilyName, FontContext, FontId, FontQuery, FontStyle, GenericFamily, ShapeOptions,
 };
 
+use super::downloads::DownloadList;
 use super::find::FindBar;
+use super::suggest::Suggestions;
 use super::{BROWSER_UI, chrome};
 
 /// Height of the toolbar in CSS px; with the browser UI of macOS, with the tabs.
@@ -72,6 +74,10 @@ pub(crate) struct Toolbar {
     pub(crate) focused: bool,
     /// The open find bar (macOS).
     pub(super) find: Option<FindBar>,
+    /// The list under the address field, while the field has the focus.
+    pub(super) suggestions: Option<Suggestions>,
+    /// The list of the downloads if it is open.
+    pub(super) downloads: Option<DownloadList>,
     /// The rest of the browser UI of macOS.
     pub(crate) look: chrome::Look,
 }

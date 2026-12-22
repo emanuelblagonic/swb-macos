@@ -1487,6 +1487,19 @@ pub trait EngineHost: Any {
         false
     }
 
+    /// The Blob URL that a click on the `a` or `area` element `node` saves as a file
+    /// (HTML "download the hyperlink"): it has a `download` attribute.
+    fn blob_download(&self, node: NodeId) -> Option<String> {
+        let _ = node;
+        None
+    }
+
+    /// Asks the page to save `content`, the blob of [`Host::blob_download`] with its
+    /// MIME type, when the task ends.
+    fn save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
+        let _ = (node, content);
+    }
+
     /// The controls of `form` that fail constraint validation, in tree
     /// order.
     fn invalid_controls(&mut self, form: NodeId) -> Vec<NodeId> {

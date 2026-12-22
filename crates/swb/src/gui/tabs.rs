@@ -9,11 +9,12 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use swb_engine::{FontContext, NewWindow, Page, PageClock, PageConfig, TextEdit, Url};
+use swb_engine::{Download, FontContext, NewWindow, Page, PageClock, PageConfig, TextEdit, Url};
 use swb_net::Fetcher;
 use winit::event_loop::EventLoopProxy;
 
 use super::chrome::TabLabel;
+use super::profile::Session;
 use super::{App, ShownCursor, UserEvent, earliest};
 
 /// How often the timers of a page behind another run.
@@ -65,6 +66,7 @@ impl PageMaker {
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
         page.set_opens_windows(super::BROWSER_UI);
+        page.set_takes_downloads(super::BROWSER_UI);
         match &self.local_storage {
             Some(store) => page.set_local_storage(store),
             None => self.local_storage = Some(std::rc::Rc::clone(page.local_storage())),
@@ -78,6 +80,8 @@ pub(super) struct Parked {
     page: Page,
     address: TextEdit,
     focused: bool,
+    /// See `App::visited`.
+    visited: Option<String>,
     /// When its event loop runs next.
     turn: Option<Instant>,
 }
@@ -235,6 +239,52 @@ impl Tabs {
             .filter_map(|slot| slot.parked.as_mut().map(|parked| (slot.id, parked)))
     }
 
+    /// The addresses of the tabs in order; `page` is the active one.
+    pub(super) fn session(&self, page: &Page) -> Session {
+        let mut session = Session::default();
+        for (index, slot) in self.slots.list.iter().enumerate() {
+            let page = slot.parked.as_ref().map_or(page, |parked| &parked.page);
+            if let Some(url) = page.url().filter(|url| url.as_str() != "about:blank") {
+                if index == self.slots.active {
+                    session.active = session.urls.len();
+                }
+                session.urls.push(super::profile::kept_url(url));
+            }
+        }
+        session
+    }
+
+    /// True if a page opened the active tab.
+    pub(super) fn active_has_opener(&self) -> bool {
+        let slot = self.slots.list.get(self.slots.active);
+        slot.is_some_and(|slot| slot.opener.is_some())
+    }
+
+    pub(super) fn forget_closed(&mut self) {
+        self.closed.clear();
+    }
+
+    /// The files that the pages behind the active one want to save. The tabs whose
+    /// page is `empty` were opened only for a file: they close.
+    pub(super) fn take_parked_downloads(&mut self, empty: impl Fn(&Page) -> bool) -> Vec<Download> {
+        let mut found = Vec::new();
+        for index in (0..self.slots.list.len()).rev() {
+            let Some(slot) = self.slots.list.get_mut(index) else {
+                continue;
+            };
+            let opened = slot.opener.is_some();
+            let Some(parked) = slot.parked.as_mut() else {
+                continue;
+            };
+            let files = parked.page.take_downloads();
+            if !files.is_empty() && opened && empty(&parked.page) {
+                self.slots.remove(index);
+            }
+            found.extend(files);
+        }
+        found
+    }
+
     /// The network of the tab `id` has news.
     pub(super) fn network_event(&mut self, id: u32) {
         for (parked, page) in self.parked_mut() {
@@ -316,6 +366,7 @@ impl App {
             page,
             address: TextEdit::new(),
             focused: false,
+            visited: None,
             turn: Some(Instant::now()),
         };
         let index = self.tabs.slots.add(id, parked, by_page);
@@ -390,6 +441,7 @@ impl App {
             std::mem::swap(&mut parked.page, &mut self.page);
             std::mem::swap(&mut parked.address, &mut self.toolbar.address);
             std::mem::swap(&mut parked.focused, &mut self.toolbar.focused);
+            std::mem::swap(&mut parked.visited, &mut self.visited);
             parked.turn = Some(Instant::now());
         });
 

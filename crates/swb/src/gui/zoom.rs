@@ -1,4 +1,4 @@
-//! The zoom of pages: each host keeps its own while the browser runs.
+//! The zoom of pages: each host keeps its own.
 
 use std::collections::HashMap;
 
@@ -16,6 +16,14 @@ const LEVELS: [f32; 16] = [
 pub(super) struct Zooms(HashMap<String, f32>);
 
 impl Zooms {
+    pub(super) fn from_saved(zooms: HashMap<String, f32>) -> Zooms {
+        Zooms(zooms)
+    }
+
+    pub(super) fn saved(&self) -> &HashMap<String, f32> {
+        &self.0
+    }
+
     fn key(url: &Url) -> String {
         url.host_str().unwrap_or(url.scheme()).to_owned()
     }

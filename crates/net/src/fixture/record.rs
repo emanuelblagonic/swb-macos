@@ -110,6 +110,10 @@ impl<F: Fetcher> Fetcher for RecordingFetcher<F> {
     /// Fetches through the inner fetcher and records the response. A failure
     /// to write the fixture is returned as an error.
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        // A file to save would go past the recorder.
+        let mut request = request.clone();
+        request.download = None;
+        let request = &request;
         let response = self.inner.fetch(request)?;
         if !builtin::handles(&request.url) {
             self.record(request, &response)?;

@@ -111,6 +111,14 @@ pub(crate) fn link_target(doc: &Document, node: NodeId, base: &Url) -> Option<Ur
     base.join(e.attr("href")?.trim()).ok()
 }
 
+/// The value of the `download` attribute of the `a` or `area` element `node`.
+pub(crate) fn download_name(doc: &Document, node: NodeId) -> Option<String> {
+    let e = doc.element(node)?;
+    let link = e.is_html_named(&local_name!("a")) || e.is_html_named(&local_name!("area"));
+    let name = e.attr("download").filter(|_| link)?;
+    Some(name.to_owned())
+}
+
 /// The browsing context name that a link or form asks for (HTML "get an
 /// element's target",
 /// <https://html.spec.whatwg.org/multipage/document-sequences.html#get-an-element's-target>):

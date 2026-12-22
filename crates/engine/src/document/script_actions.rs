@@ -21,7 +21,7 @@ use super::DocumentState;
 use crate::focus;
 use crate::forms::encode::{Entry, EntryValue};
 use crate::forms::{FormContext, FormRequest, Submitter, form_entries, form_submission_with};
-use crate::hit_test::link_target;
+use crate::hit_test::{download_name, link_target};
 use swb_web::{FormDataEntry, FormDataValue};
 
 /// A navigation that a script asked for.
@@ -62,11 +62,31 @@ pub(crate) struct ScriptRequests {
     pub(crate) state_changes: Vec<super::history_api::StateChange>,
     /// The URLs of the windows that `window.open()` opens.
     pub(crate) windows: Vec<Url>,
+    /// The links with `download` that scripts clicked.
+    pub(crate) downloads: Vec<LinkDownload>,
     /// The `history.go()`, `back()` and `forward()` calls of the task, in
     /// order (0 reloads; it is in the list at most once). At most
     /// [`MAX_PENDING_TRAVERSALS`]: later calls are dropped.
     pub(crate) traversals: Vec<i32>,
 }
+
+/// A link with a `download` attribute to follow.
+#[derive(Clone, Debug)]
+pub(crate) struct LinkDownload {
+    pub(crate) url: Url,
+    /// The value of the attribute: the name of the file, or empty.
+    pub(crate) name: String,
+    /// The browsing context for a link that navigates after all.
+    pub(crate) target: Option<String>,
+    /// The bytes and the MIME type of a blob.
+    pub(crate) content: Option<(Vec<u8>, String)>,
+    /// The navigation that the task asked for before this click: it counts unless
+    /// this link navigates.
+    pub(crate) earlier: Option<ScriptNavigation>,
+}
+
+/// The most downloads of one task, and of one page without a new click.
+pub(crate) const MAX_DOWNLOADS: usize = 10;
 
 /// The most traversals of the session history that are waiting (in a task's
 /// requests, and in the page's queue): a script that calls `back()`,
@@ -268,8 +288,51 @@ impl DocumentState {
             return false;
         };
         let target = crate::hit_test::navigation_target(&self.dom, node);
+        if let Some(name) = download_name(&self.dom, node) {
+            self.note_download(LinkDownload {
+                url,
+                name,
+                target,
+                content: None,
+                earlier: None,
+            });
+            return true;
+        }
         self.script_requests.navigation = Some(ScriptNavigation::Link(url, target));
         true
+    }
+
+    /// See `swb_web::Host::blob_download`.
+    pub(crate) fn script_blob_download(&self, node: NodeId) -> Option<String> {
+        download_name(&self.dom, node)?;
+        let url = link_target(&self.dom, node, self.base_url.value())?;
+        (url.scheme() == "blob").then(|| url.into())
+    }
+
+    /// See `swb_web::Host::save_blob`.
+    pub(crate) fn script_save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
+        let Some(url) = link_target(&self.dom, node, self.base_url.value()) else {
+            return;
+        };
+        self.note_download(LinkDownload {
+            url,
+            name: download_name(&self.dom, node).unwrap_or_default(),
+            target: crate::hit_test::navigation_target(&self.dom, node),
+            content: Some(content),
+            earlier: None,
+        });
+    }
+
+    fn note_download(&mut self, mut download: LinkDownload) {
+        if self.script_requests.downloads.len() < MAX_DOWNLOADS {
+            download.earlier = self.script_requests.navigation.take();
+            self.script_requests.downloads.push(download);
+        } else {
+            log::warn!(
+                "too many downloads in one task: not saving {}",
+                download.url
+            );
+        }
     }
 
     /// The invalid controls of `form`.

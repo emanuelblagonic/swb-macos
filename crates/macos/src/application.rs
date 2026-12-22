@@ -7,8 +7,13 @@
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem, NSView};
-use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSPoint, NSString};
+use objc2_app_kit::{
+    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem,
+    NSTextField, NSView,
+};
+use objc2_foundation::{
+    NSAppleEventDescriptor, NSAppleEventManager, NSPoint, NSRect, NSSize, NSString,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 /// `kInternetEventClass` and `kAEGetURL` of Apple Events: "open this URL".
@@ -92,6 +97,28 @@ impl Standard {
             ),
         }
     }
+}
+
+/// A question for the user ([`Application::ask`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Question<'a> {
+    /// The question in one line.
+    pub text: &'a str,
+    /// What the answers do.
+    pub detail: &'a str,
+    /// The titles of the buttons, from the right; the first one is the default.
+    pub buttons: &'a [&'a str],
+    /// The text of a field that the user can edit, if there is one.
+    pub field: Option<&'a str>,
+}
+
+/// The answer to a [`Question`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    /// The index of the button.
+    pub button: usize,
+    /// The text of the field.
+    pub text: Option<String>,
 }
 
 struct Callbacks {
@@ -195,6 +222,38 @@ impl Application {
             bar.addItem(&self.submenu(menu));
         }
         NSApplication::sharedApplication(self.main_thread).setMainMenu(Some(&bar));
+    }
+
+    /// Asks the user in a panel over all windows and waits for the answer.
+    pub fn ask(&self, question: &Question<'_>) -> Answer {
+        let alert = NSAlert::new(self.main_thread);
+        alert.setMessageText(&NSString::from_str(question.text));
+        alert.setInformativeText(&NSString::from_str(question.detail));
+        for (index, title) in question.buttons.iter().enumerate() {
+            let button = alert.addButtonWithTitle(&NSString::from_str(title));
+            if index == 0 && question.buttons.len() > 1 && question.field.is_none() {
+                // Return and Escape choose the first button, the one that changes
+                // nothing.
+                button.setKeyEquivalent(&NSString::from_str("\r"));
+            }
+        }
+        let field = question.field.map(|text| {
+            let field =
+                NSTextField::textFieldWithString(&NSString::from_str(text), self.main_thread);
+            field.setFrame(NSRect::new(
+                NSPoint::new(0.0, 0.0),
+                NSSize::new(300.0, 24.0),
+            ));
+            alert.setAccessoryView(Some(&field));
+            alert.window().setInitialFirstResponder(Some(&field));
+            field
+        });
+        let response = alert.runModal();
+        let button = usize::try_from(response - NSAlertFirstButtonReturn).unwrap_or(0);
+        Answer {
+            button,
+            text: field.map(|field| field.stringValue().to_string()),
+        }
     }
 
     /// Shows a context menu at (x, y), in points from the top left of the window's

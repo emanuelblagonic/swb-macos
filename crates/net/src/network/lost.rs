@@ -9,8 +9,9 @@
 //! fire `ended` where Chromium waits (works item 4 of M16).
 //!
 //! [`LostConnectionConnector`] ends the connector chain of the agents of
-//! streams ([`super::http`] `fetch_stream`; the agents of pages do not have
-//! it, so a page keeps what `ureq` does). Its
+//! streams ([`super::http`] `fetch_stream`). The agents of pages have it too, but it
+//! acts there only for the reader of a file to save ([`ReportsLost`]): a page keeps
+//! what `ureq` does. Its
 //! transport passes everything through, except one error: a read that
 //! fails with one of those three kinds *after the first byte of the
 //! response arrived* (the head or the body) gets a new kind, [`io::ErrorKind::Other`],
@@ -25,15 +26,16 @@
 //! - An orderly close (`read` returns 0; for TLS a `close_notify`) is not
 //!   an error, so it is the end of the body, as before.
 //! - A page or other load that reads a body to the end ([`super::http`]
-//!   `fetch`) uses agents without this transport: nothing changes for it. A
+//!   `fetch`) does not use that reader: nothing changes for it. A
 //!   body without a length, and a chunked body that a reset ended after its
 //!   last chunk, are complete, as `ureq` takes them (also when empty). A
 //!   body with a length that the connection cut short is an error.
 //! - The proxy and TLS connectors come first in the chain, so the TLS error
 //!   of a stream cut without `close_notify` reaches this transport.
 
+use std::cell::Cell;
 use std::fmt;
-use std::io;
+use std::io::{self, Read};
 
 use ureq::unversioned::transport::{Buffers, ConnectionDetails, Connector, NextTimeout, Transport};
 
@@ -71,9 +73,31 @@ fn ends_body(kind: io::ErrorKind) -> bool {
     )
 }
 
+thread_local! {
+    /// The thread reads a body through [`ReportsLost`].
+    static REPORTS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The body of a file from the agents of pages. Their transport reports a lost
+/// connection only to this reader, so that a cut file is not taken for a whole one,
+/// and a document is read as before.
+pub(crate) struct ReportsLost(pub(crate) Box<dyn Read + Send>);
+
+impl Read for ReportsLost {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let before = REPORTS.replace(true);
+        let result = self.0.read(buf);
+        REPORTS.set(before);
+        result
+    }
+}
+
 /// Wraps the transport that the rest of the chain made.
 #[derive(Debug)]
-pub(crate) struct LostConnectionConnector;
+pub(crate) struct LostConnectionConnector {
+    /// Reports to every reader (the agents of streams), not only to [`ReportsLost`].
+    pub(crate) always: bool,
+}
 
 impl Connector<Box<dyn Transport>> for LostConnectionConnector {
     type Out = Marking;
@@ -86,6 +110,7 @@ impl Connector<Box<dyn Transport>> for LostConnectionConnector {
         Ok(chained.map(|inner| Marking {
             inner,
             got_input: false,
+            always: self.always,
         }))
     }
 }
@@ -96,6 +121,8 @@ pub(crate) struct Marking {
     inner: Box<dyn Transport>,
     /// Input arrived since the last request was sent on this connection.
     got_input: bool,
+    /// See [`LostConnectionConnector::always`].
+    always: bool,
 }
 
 impl Transport for Marking {
@@ -115,7 +142,9 @@ impl Transport for Marking {
                 self.got_input |= progress;
                 Ok(progress)
             }
-            Err(ureq::Error::Io(error)) if self.got_input && ends_body(error.kind()) => {
+            Err(ureq::Error::Io(error))
+                if self.got_input && ends_body(error.kind()) && (self.always || REPORTS.get()) =>
+            {
                 Err(ureq::Error::Io(io::Error::other(LostConnection {
                     kind: error.kind(),
                 })))
@@ -184,6 +213,7 @@ mod tests {
                 script: script.into(),
             }),
             got_input: false,
+            always: true,
         }
     }
 
@@ -208,6 +238,15 @@ mod tests {
             let mut t = marking(vec![Ok(true), Err(kind)]);
             assert!(t.await_input(timeout()).is_ok());
             assert!(lost(t.await_input(timeout())), "{kind:?}");
+            // The agents of pages: only to a reader of a file.
+            for (reports, expected) in [(false, false), (true, true)] {
+                let mut t = marking(vec![Ok(true), Err(kind)]);
+                t.always = false;
+                assert!(t.await_input(timeout()).is_ok());
+                REPORTS.set(reports);
+                assert_eq!(lost(t.await_input(timeout())), expected, "{kind:?}");
+                REPORTS.set(false);
+            }
         }
         // An orderly close (no progress, no error) and other errors pass.
         let mut t = marking(vec![Ok(true), Ok(false), Err(TimedOut)]);
@@ -229,7 +268,7 @@ mod tests {
     }
 
     /// Reads a streamed body until it ends or fails.
-    fn read_stream(body: &mut dyn io::Read) -> (Vec<u8>, Option<io::Error>) {
+    fn read_stream(body: &mut dyn Read) -> (Vec<u8>, Option<io::Error>) {
         let mut data = Vec::new();
         let mut buf = vec![0; 8192];
         loop {

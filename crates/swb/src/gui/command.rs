@@ -26,6 +26,10 @@ pub(super) enum Command {
     ZoomOut,
     ZoomReset,
     ToggleJavaScript,
+    Bookmark,
+    ReopenSession,
+    ClearData,
+    ShowDownloads,
     NextTab,
     PreviousTab,
     /// The tab with this index; [`LAST_TAB`] is the last one.
@@ -63,6 +67,22 @@ pub(super) const TABLE: &[(Command, &str, &str, bool, bool)] = &[
         true,
         false,
     ),
+    (Command::Bookmark, "Bookmark This Page", "d", false, false),
+    (
+        Command::ReopenSession,
+        "Reopen Last Session",
+        "",
+        false,
+        false,
+    ),
+    (
+        Command::ClearData,
+        "Clear History and Site Data…",
+        "",
+        false,
+        false,
+    ),
+    (Command::ShowDownloads, "Downloads", "l", false, true),
     (Command::NextTab, "Show Next Tab", "}", false, false),
     (Command::PreviousTab, "Show Previous Tab", "{", false, false),
 ];
@@ -138,7 +158,8 @@ fn of_text(text: &str, shift: bool, option: bool) -> Option<Command> {
     TABLE
         .iter()
         .find(|row| {
-            row.2 == lower
+            !row.2.is_empty()
+                && row.2 == lower
                 && row.4 == option
                 && (row.3 == shift || !lower.starts_with(char::is_alphabetic))
         })

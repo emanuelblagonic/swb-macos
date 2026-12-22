@@ -100,7 +100,9 @@ pub(crate) use paint_stamp::PaintStamp;
 pub(crate) use pipeline::Rendering;
 pub use queries::ElementScroll;
 pub(crate) use queries::{indicated, rendered_test};
-pub(crate) use script_actions::{MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+pub(crate) use script_actions::{
+    LinkDownload, MAX_DOWNLOADS, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests,
+};
 pub(crate) use scripts::{decode_script, script_type_is_refused};
 
 /// What the document knows of its viewport: the page sets it.
@@ -1063,6 +1065,14 @@ impl swb_web::EngineHost for DocumentState {
 
     fn request_hyperlink(&mut self, node: NodeId) -> bool {
         self.script_request_hyperlink(node)
+    }
+
+    fn blob_download(&self, node: NodeId) -> Option<String> {
+        self.script_blob_download(node)
+    }
+
+    fn save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
+        self.script_save_blob(node, content);
     }
 
     fn invalid_controls(&mut self, form: NodeId) -> Vec<NodeId> {

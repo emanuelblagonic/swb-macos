@@ -16,6 +16,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Emoji | in color, with the sizes of Chrome |
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0063) |
+| History, bookmarks, downloads, cookies and logins that stay | work (ADR 0064) |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
 
@@ -112,6 +113,8 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   Linux behaves as before (ADR 0063). What follows a web specification
   (`window.open`, `document.hidden`) is in the engine for all systems, but
   opens windows only where the shell takes them.
+- **Profile**: JSON files in `~/Library/Application Support/swb`, cookies not
+  encrypted (ADR 0064).
 - **Search**: DuckDuckGo (ADR 0063).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
@@ -205,5 +208,5 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. History, bookmarks, downloads, and cookies that stay after the end.
+1. What pages miss: the first items of "Open problems".
 2. Later: WebGL.

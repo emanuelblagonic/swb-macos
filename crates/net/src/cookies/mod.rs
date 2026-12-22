@@ -39,8 +39,9 @@
 //!
 //! Not supported: partitioning (a `Partitioned` cookie is stored
 //! unpartitioned), cookie priorities, Chromium's "Lax+POST"
-//! exception for new cookies without `SameSite`, and persistence: the jar
-//! lives in memory and is empty when swb starts.
+//! exception for new cookies without `SameSite`. The jar lives in memory;
+//! the browser window on macOS saves its cookies ([`CookieJar::revision`]) and
+//! gives them back at the next start ([`CookieJar::restore`], ADR 0064).
 
 mod date;
 mod parse;
@@ -276,6 +277,21 @@ impl CookieJar {
     /// Removes all cookies.
     pub fn clear(&self) {
         self.lock().clear();
+    }
+
+    /// A number that grows with every change of the cookies.
+    pub fn revision(&self) -> u64 {
+        self.lock().revision()
+    }
+
+    /// Puts cookies of an earlier session back, oldest first
+    /// ([`CookieJar::cookies`]). Expired ones are left out.
+    pub fn restore(&self, cookies: impl IntoIterator<Item = Cookie>) {
+        let now = self.now();
+        let mut store = self.lock();
+        for cookie in cookies {
+            store.restore(cookie, now);
+        }
     }
 
     pub(crate) fn cookie_header_at(&self, request: &Request, now: i64) -> Option<String> {

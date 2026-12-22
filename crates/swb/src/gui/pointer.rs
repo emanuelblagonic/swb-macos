@@ -7,6 +7,7 @@ use winit::window::CursorIcon;
 
 use super::find::FindHit;
 use super::input_batch::Input;
+use super::overlay::OverlayHit;
 use super::toolbar::{Toolbar, ToolbarHit};
 use super::{App, MAC, ShownCursor, cursor_icon};
 
@@ -33,10 +34,15 @@ impl App {
         } else {
             button
         };
+        // A press outside closes the list of the downloads.
+        if state == ElementState::Pressed && self.overlay_hit(x, y).is_none() {
+            self.downloads.open = false;
+        }
         match (button, state) {
-            (_, ElementState::Pressed) if self.find_hit(x, y).is_some() => {
-                if let Some(hit) = self.find_hit(x, y).filter(|_| button == MouseButton::Left) {
-                    self.press_find(hit);
+            (_, ElementState::Pressed) if self.overlay_hit(x, y).is_some() => {
+                let hit = self.overlay_hit(x, y);
+                if let Some(hit) = hit.filter(|_| button == MouseButton::Left) {
+                    self.press_overlay(hit);
                 }
             }
             (MouseButton::Left, ElementState::Pressed) => {
@@ -157,7 +163,8 @@ impl App {
                     self.toolbar.address.select_all();
                 }
             }
-            Some(ToolbarHit::Star) | None => {}
+            Some(ToolbarHit::Star) => self.toggle_bookmark(),
+            None => {}
         }
     }
 
@@ -234,7 +241,7 @@ impl App {
     /// page area. While a button is held after a press in the page, the
     /// page gets the movement also above the page area (drag selection).
     fn pointer_in_page(&self, x: f32, y: f32) -> bool {
-        y >= self.toolbar_height() && self.find_hit(x, y).is_none()
+        y >= self.toolbar_height() && self.overlay_hit(x, y).is_none()
             || self.page_pressed
             || self.page_aux_pressed.iter().any(|&p| p)
     }
@@ -269,7 +276,14 @@ impl App {
         } else {
             self.page.mouse_leave();
         }
-        let hit = if in_page {
+        let over = self.overlay_hit(x, y).filter(|_| !in_page);
+        if let Some(list) = &mut self.toolbar.suggestions {
+            list.hover = match over {
+                Some(OverlayHit::Suggestion(index)) => Some(index),
+                _ => None,
+            };
+        }
+        let hit = if in_page || over.is_some() {
             None
         } else {
             self.toolbar.hit(x, y, width)
@@ -279,9 +293,9 @@ impl App {
         }
         let icon = if in_page {
             cursor_icon(self.page.cursor())
-        } else if let Some(hit) = self.find_hit(x, y) {
+        } else if let Some(hit) = over {
             Some(match hit {
-                FindHit::Text(_) => CursorIcon::Text,
+                OverlayHit::Find(FindHit::Text(_)) => CursorIcon::Text,
                 _ => CursorIcon::Default,
             })
         } else {

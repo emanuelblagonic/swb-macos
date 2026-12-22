@@ -610,6 +610,12 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
   `gui/command.rs` has the commands and their keys, `gui/mac.rs` the menus,
   `gui/zoom.rs` the zoom of each host. A page asks for a new window through
   `Page::take_new_windows` (`page/new_window.rs`).
+- On macOS the window keeps a profile on the disk (ADR 0064): `gui/profile.rs` has
+  the files, `gui/remember.rs` moves data between them and the window. A page
+  hands over files through `Page::take_downloads` (`page/downloads.rs`);
+  `Download::open` streams the body (`swb-net`: `download.rs`), and
+  `gui/downloads.rs` writes it on a thread. `gui/overlay.rs` picks the one thing
+  that shows over the page: `gui/suggest.rs`, the find bar or the downloads.
 - The automation server accepts connections on its own thread and runs one
   thread per connection. Each request goes to the page thread through a
   channel and wakes it (the GUI through its event loop proxy, the headless

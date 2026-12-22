@@ -5,13 +5,18 @@ mod automation;
 mod chrome;
 mod command;
 mod compose;
+mod downloads;
 mod find;
 mod framelog;
 mod input_batch;
 #[cfg(target_os = "macos")]
 mod mac;
+mod overlay;
 mod pointer;
+mod profile;
+mod remember;
 mod screen;
+mod suggest;
 mod tabs;
 mod toolbar;
 mod zoom;
@@ -127,6 +132,8 @@ enum UserEvent {
     /// Another application opens this URL.
     #[cfg(target_os = "macos")]
     OpenUrl(String),
+    /// The thread of the download with this number says something.
+    Download(u32, downloads::News),
 }
 
 /// A press or a release of a key.
@@ -151,7 +158,8 @@ impl KeyPress {
 }
 
 /// Runs the GUI until the window is closed. With `remote_port`, also runs
-/// the automation server.
+/// the automation server. With `keep`, the browser on macOS uses the profile
+/// (ADR 0064).
 pub(crate) fn run(
     fetcher: Arc<dyn Fetcher>,
     fonts: Box<dyn Fn() -> FontContext>,
@@ -159,7 +167,7 @@ pub(crate) fn run(
     remote_port: Option<u16>,
     (javascript, animations): (bool, bool),
     now: Option<f64>,
-    audio_output: bool,
+    (audio_output, keep): (bool, bool),
 ) -> Result<()> {
     let mut builder = EventLoop::<UserEvent>::with_user_event();
     #[cfg(target_os = "macos")]
@@ -227,6 +235,12 @@ pub(crate) fn run(
         app.native = native;
     }
     app.automation = automation;
+    if BROWSER_UI
+        && keep
+        && let Some(profile) = profile::default_dir().and_then(|dir| profile::Profile::open(&dir))
+    {
+        app.use_profile(profile);
+    }
     event_loop.run_app(&mut app).context("event loop failed")?;
     Ok(())
 }
@@ -246,6 +260,14 @@ struct App {
     /// The zoom of the page (1: 100 %), and the zoom of each host.
     zoom: f32,
     zooms: zoom::Zooms,
+    /// What the browser keeps after it ends; `None` for a browser that keeps
+    /// nothing.
+    profile: Option<profile::Profile>,
+    /// The URL of the page that the history has.
+    visited: Option<String>,
+    /// When the profile got the list of the tabs.
+    session_at: Instant,
+    downloads: downloads::Downloads,
     /// The press of the left button in the tab strip.
     strip_press: Option<StripPress>,
     /// The user closed the last tab.
@@ -331,7 +353,7 @@ struct FrameKey {
     status: Option<String>,
     /// The fullscreen notice shows.
     notice: bool,
-    find: Option<find::FindBar>,
+    overlay: Option<overlay::Overlay>,
 }
 
 /// The mouse cursor that the window shows.
@@ -365,6 +387,10 @@ impl App {
             maker,
             zoom: 1.0,
             zooms: zoom::Zooms::default(),
+            profile: None,
+            visited: None,
+            session_at: Instant::now(),
+            downloads: downloads::Downloads::default(),
             strip_press: None,
             quit: false,
             #[cfg(target_os = "macos")]
@@ -471,7 +497,7 @@ impl App {
             toolbar: ToolbarKey::of(&self.page, &self.toolbar),
             status: self.page.hovered_link().map(|u| u.as_str().to_owned()),
             notice: self.notice_active(),
-            find: self.toolbar.find.clone(),
+            overlay: self.toolbar.overlay(),
         })
     }
 
@@ -866,6 +892,10 @@ impl App {
             Command::ZoomOut => self.zoom_step(-1),
             Command::ZoomReset => self.zoom_step(0),
             Command::ToggleJavaScript => self.toggle_javascript(),
+            Command::Bookmark => self.toggle_bookmark(),
+            Command::ReopenSession => self.reopen_session(),
+            Command::ClearData => self.ask_to_clear_data(),
+            Command::ShowDownloads => self.downloads.open = !self.downloads.open,
             Command::NextTab => self.step_tab(1),
             Command::PreviousTab => self.step_tab(-1),
             Command::SelectTab(index) => {
@@ -899,6 +929,8 @@ impl App {
         if !BROWSER_UI {
             return;
         }
+        self.sync_suggestions();
+        self.toolbar.downloads = self.downloads.list();
         self.toolbar.look.tabs = self.tab_labels();
         self.toolbar.look.active = self.tabs.slots.active();
         self.toolbar.look.no_window_buttons = self
@@ -1059,9 +1091,13 @@ impl App {
                 self.navigate_to_input();
             }
             Key::Named(NamedKey::Escape) => {
-                self.toolbar.focused = false;
-                self.sync_address();
+                if !self.close_suggestions() {
+                    self.toolbar.focused = false;
+                    self.sync_address();
+                }
             }
+            Key::Named(NamedKey::ArrowDown) if self.step_suggestion(1) => {}
+            Key::Named(NamedKey::ArrowUp) if self.step_suggestion(-1) => {}
             _ => self.handle_field_key(event),
         }
     }
@@ -1431,6 +1467,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             UserEvent::Network(id) => self.tabs.network_event(id),
             UserEvent::Automation => {}
+            UserEvent::Download(id, news) => self.downloads.note(id, news),
             #[cfg(target_os = "macos")]
             UserEvent::Menu(id) => self.run_menu(event_loop, id),
             #[cfg(target_os = "macos")]
@@ -1438,6 +1475,11 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.process_automation(event_loop);
         // The frame decision comes at the end of the batch (`about_to_wait`).
+    }
+
+    /// The browser ends: by the user's command, or with the session of macOS.
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.close_profile();
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
@@ -1464,6 +1506,7 @@ impl ApplicationHandler<UserEvent> for App {
         }
         self.open_new_windows();
         let parked = self.pump_parked();
+        self.save_downloads();
         // A script may have changed the cursor under a still pointer
         // (the game sets `canvas.style.cursor` in its frames).
         self.refresh_cursor();
@@ -1474,6 +1517,7 @@ impl ApplicationHandler<UserEvent> for App {
         // (ADR 0040 section 2).
         self.sync_address();
         self.sync_window_hidden();
+        let save = self.sync_profile();
         self.sync_look();
         if self.quit {
             event_loop.exit();
@@ -1489,6 +1533,7 @@ impl ApplicationHandler<UserEvent> for App {
         let deadline = self.automation.as_ref().and_then(Automation::next_deadline);
         let deadline = earliest(deadline, self.page.next_task_instant());
         let deadline = earliest(deadline, parked);
+        let deadline = earliest(deadline, save);
         // The fullscreen notice goes away on time: the loop wakes up then
         // (no timer thread, no busy loop).
         let deadline = earliest(deadline, self.notice_until.filter(|_| self.notice_active()));

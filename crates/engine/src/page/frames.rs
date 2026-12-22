@@ -503,10 +503,16 @@ impl Page {
                 // A reservation of 0 bytes always fits; the worker grows it
                 // by the body, and a body past the budget fails the request.
                 request.reservation = swb_net::Reservation::new(&self.frame_bodies, 0);
+                request.download = self.downloads.slot();
+                let download = request.download.clone();
                 let request = self.loader.start(request);
                 self.frames.add_request(request, id);
                 log::debug!("{id}: navigating to {url}");
-                PendingNavigation::Request { url, request }
+                PendingNavigation::Request {
+                    url,
+                    request,
+                    download,
+                }
             }
             local => {
                 self.frame_navigations.push(id);

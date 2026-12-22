@@ -24,6 +24,8 @@ pub struct Sandbox {
     pub allow_scripts: bool,
     /// The `allow-forms` token.
     pub allow_forms: bool,
+    /// The `allow-downloads` token.
+    pub allow_downloads: bool,
     /// The `allow-popups` token.
     pub allow_popups: bool,
     /// The `allow-popups-to-escape-sandbox` token.
@@ -52,6 +54,7 @@ impl Sandbox {
             allow_same_origin: has("allow-same-origin"),
             allow_scripts: has("allow-scripts"),
             allow_forms: has("allow-forms"),
+            allow_downloads: has("allow-downloads"),
             allow_popups: has("allow-popups"),
             allow_popups_to_escape_sandbox: has("allow-popups-to-escape-sandbox"),
             allow_top_navigation: has("allow-top-navigation"),
@@ -77,6 +80,7 @@ impl Sandbox {
             allow_same_origin: token(|s| s.allow_same_origin),
             allow_scripts: token(|s| s.allow_scripts),
             allow_forms: token(|s| s.allow_forms),
+            allow_downloads: token(|s| s.allow_downloads),
             allow_popups: token(|s| s.allow_popups),
             allow_popups_to_escape_sandbox: token(|s| s.allow_popups_to_escape_sandbox),
             allow_top_navigation: token(|s| s.allow_top_navigation),
@@ -102,6 +106,12 @@ impl Sandbox {
     /// flag" not set).
     pub fn forms_allowed(self) -> bool {
         !self.sandboxed || self.allow_forms
+    }
+
+    /// True if the frame may save files (HTML "sandboxed downloads browsing context
+    /// flag" not set).
+    pub fn downloads_allowed(self) -> bool {
+        !self.sandboxed || self.allow_downloads
     }
 
     /// True if a link or form may open a new browsing context (HTML

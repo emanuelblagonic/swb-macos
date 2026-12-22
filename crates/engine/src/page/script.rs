@@ -48,7 +48,9 @@ use swb_web::{
 use super::Page;
 use super::frames::Initiator;
 use super::late::LateWait;
-use crate::document::{DocumentState, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+use crate::document::{
+    DocumentState, LinkDownload, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests,
+};
 use crate::frames::registry::RetiredElsewhere;
 use crate::frames::{AgentId, FrameId, FrameScript, FrameTarget};
 use crate::resources::ScriptTarget;
@@ -658,7 +660,9 @@ impl Page {
         for (id, navigation) in after_task.navigations {
             log::info!("a script navigates {id}: {}", navigation.url);
             if id == FrameId::TOP {
-                self.location_navigate(navigation.url, navigation.replace);
+                if self.location_navigate(navigation.url, navigation.replace) {
+                    self.check_file_source(navigation.source);
+                }
             } else {
                 // The origin is that of the asking document when it asked; the URL is
                 // that of its document now.
@@ -707,6 +711,24 @@ impl Page {
         });
     }
 
+    /// Saves the files of the links with `download` that scripts of the document of
+    /// `source` clicked. Returns the navigation that the task asked for up to the last
+    /// one: a link that navigates instead, or an earlier request.
+    fn save_links(
+        &mut self,
+        source: FrameId,
+        links: Vec<LinkDownload>,
+    ) -> Option<ScriptNavigation> {
+        let mut navigation = None;
+        for mut link in links {
+            navigation = link.earlier.take().or(navigation);
+            if let Some(link) = self.save_link(source, link) {
+                navigation = Some(ScriptNavigation::Link(link.url, link.target));
+            }
+        }
+        navigation
+    }
+
     /// Does what the scripts of a frame document asked for in the task (see
     /// [`Page::act_on_script_requests`]). A frame has no session history of its
     /// own (ADR 0031 section 2): a change of its URL is in the document, and
@@ -725,6 +747,7 @@ impl Page {
             scroll_into_view,
             state_changes,
             windows,
+            downloads,
             traversals,
         } = doc.take_script_requests();
         if let Some(node) = scroll_into_view {
@@ -745,7 +768,7 @@ impl Page {
         for url in &windows {
             self.script_opens_window(id, url);
         }
-        match navigation {
+        match navigation.or(self.save_links(id, downloads)) {
             Some(ScriptNavigation::Link(url, target)) => {
                 self.navigate_as_asked(super::frame_navigate::FrameNavigation {
                     source: id,
@@ -862,7 +885,9 @@ impl Page {
         for url in &requests.windows {
             self.script_opens_window(FrameId::TOP, url);
         }
-        match requests.navigation {
+        let link = self.save_links(FrameId::TOP, requests.downloads);
+        let navigation = requests.navigation.or(link);
+        match navigation.filter(|_| !self.user_navigates()) {
             Some(ScriptNavigation::Link(url, target)) => {
                 self.navigate_from_input(url, None, target);
             }
@@ -870,8 +895,14 @@ impl Page {
                 log::info!("a script submits a form: {}", request.url);
                 self.navigate_from_input(request.url, request.post, request.target);
             }
-            Some(ScriptNavigation::Location { url, replace, .. }) => {
-                self.location_navigate(url, replace);
+            Some(ScriptNavigation::Location {
+                url,
+                replace,
+                caller,
+            }) => {
+                if self.location_navigate(url, replace) {
+                    self.check_file_source(FrameId::from_number(caller));
+                }
             }
             Some(ScriptNavigation::Reload) => self.reload(),
             None => {}
