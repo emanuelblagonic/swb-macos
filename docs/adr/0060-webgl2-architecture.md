@@ -1,6 +1,6 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3)
+- Status: accepted (M23 step 3). Amended by M23 step 5a1 (section 12).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -920,6 +920,49 @@ exist in swb; a worker has no WebGL names. All three are backlog items.
   tests fail with a message that names the missing library (no silent
   skip). A commit that changes WebGL code passes `just check-webgl` as well
   as `just check`, as `check-media` for media code.
+
+### 12. Amendment of M23 step 5a1: `swb-gl-ffi` and the protocol
+
+Step 5a1 built `swb-gl-ffi` and the protocol of `swb-gpu-ipc`. These facts
+change or add to sections 2, 3, 6 and 8:
+
+- **Extension functions** (section 8, "Declarations"): `eglGetProcAddress`
+  can give an address for a function that the driver does not support
+  (EGL 1.5 §3.10), so the crate calls an extension function only when the
+  extension string names it (`eglQueryDevicesEXT`: `EGL_EXT_device_enumeration`
+  or `EGL_EXT_device_base`; `glGetGraphicsResetStatus`: OpenGL ES 3.2,
+  `GL_KHR_robustness` or `GL_EXT_robustness`).
+- **Display lifetime** (section 8): a candidate display that fails the
+  test is not terminated either. The test context of a candidate is made
+  current on the calling thread and released; the crate then forgets which
+  context is current on that thread, so the next call of a context makes
+  its own context current again (the review found calls that ran with no
+  context after a second `Display::open`).
+- **The safe layer** (section 8): objects are typed handles with the id of
+  their context; the layer refuses a handle of another context, and a
+  delete consumes the handle. The vertex shadow follows the driver because
+  the layer checks the arguments of `vertexAttribPointer` by the error list
+  of OpenGL ES 3.0.6 §2.9.6 and binds only live names. Queries are limited
+  to fixed tables, because some write a list of driver-defined length.
+  `GlContext`, `Display`, `Fence` and `SharedMemory` are neither `Send` nor
+  `Sync`; doc tests that must fail to compile keep it so.
+- **The declaration test** (section 8): `swbtools khronos-registry` writes
+  the extract from `egl.xml` (EGL-Registry aa39a347) and `gl.xml`
+  (OpenGL-Registry 6af574a1); 94 functions (11 EGL, 83 OpenGL ES). The
+  test cannot tell `GLint` from `GLsizei` (the same type in Rust).
+- **Messages** (section 2): the GPU process answers `Hello` with its own
+  `Hello`; the kinds of the GPU process's messages start at 101, so a
+  message in the wrong direction is an unknown kind.
+- **`ProgramFailed`** (section 6): it carries two logs (the failing
+  shader's and the program's), each cut at 30 KiB, so the message stays
+  under 64 KiB.
+- **`bufferData(size)`** (section 3): a record `BufferData::Zeroed(size)`;
+  the GPU process fills the zeros (`glBufferData` with no data gives
+  undefined contents). The GPU process must not allocate a zero buffer of
+  the full size at once (the decoder allows up to 2 GiB).
+- **Tests** (section 11): the tests that open EGL are behind the crate
+  feature `driver-tests` (`required-features`), on llvmpipe through Mesa's
+  vendor file; `just check-webgl` (step 5a2) runs them.
 
 ## Consequences
 

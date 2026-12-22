@@ -1,0 +1,1123 @@
+//! The command and message codecs (ADR 0060 section 11): every command and
+//! message round-trips, and hostile input (lengths past the end, offsets
+//! past the area, unknown kinds, ids that do not exist, enums outside the
+//! set, ...) gives its error, never a panic. Table-driven, not fuzzing.
+
+use std::collections::HashSet;
+
+use swb_gpu_ipc::{
+    Area, Attachment, AttribType, BlendFactor, BufferSource, BufferTarget, BufferUsage, Capability,
+    ColorBuffer, Command, ContextAttributes, Data, Decoder, DrawMode, Encoder, Error, ErrorCode,
+    FramebufferTarget, IdKind, Ids, IndexType, Limit, LimitValues, LossReason, Message,
+    PixelFormat, PixelStore, PixelType, Precision, ReadRequest, Ready, ShaderKind, SizedFormat,
+    TextureImageTarget, TextureParameter, TextureTarget, ToBrowser, ToGpu, UniformName,
+    UniformValues, decode_uniform_names, encode_uniform_names,
+};
+
+/// The ids of a test: a set that the commands change as the GPU process
+/// would (creates add, deletes remove).
+#[derive(Default)]
+struct Table(HashSet<(IdKind, u32)>);
+
+impl Ids for Table {
+    fn contains(&self, kind: IdKind, id: u32) -> bool {
+        self.0.contains(&(kind, id))
+    }
+}
+
+impl Table {
+    fn with(entries: &[(IdKind, u32)]) -> Table {
+        Table(entries.iter().copied().collect())
+    }
+
+    fn apply(&mut self, command: &Command<'_>) {
+        let created = match command {
+            Command::CreateBuffer { buffer } => Some((IdKind::Buffer, *buffer)),
+            Command::CreateTexture { texture } => Some((IdKind::Texture, *texture)),
+            Command::CreateFramebuffer { framebuffer } => Some((IdKind::Framebuffer, *framebuffer)),
+            Command::CreateShader { shader, .. } => Some((IdKind::Shader, *shader)),
+            Command::CreateProgram { program } => Some((IdKind::Program, *program)),
+            _ => None,
+        };
+        if let Some(entry) = created {
+            self.0.insert(entry);
+        }
+        let deleted = match command {
+            Command::DeleteBuffer { buffer } => Some((IdKind::Buffer, *buffer)),
+            Command::DeleteShader { shader } => Some((IdKind::Shader, *shader)),
+            _ => None,
+        };
+        if let Some(entry) = deleted {
+            self.0.remove(&entry);
+        }
+    }
+}
+
+const PIXELS: [u8; 16] = [7; 16];
+
+/// The check of a hostile case's error.
+type Matcher = fn(&Error) -> bool;
+
+/// One of each command, in an order whose ids exist when used.
+#[allow(clippy::too_many_lines, reason = "one entry per command")]
+fn all_commands() -> Vec<Command<'static>> {
+    let store = PixelStore {
+        alignment: 4,
+        row_length: 6,
+        image_height: 7,
+        skip_pixels: 1,
+        skip_rows: 2,
+        skip_images: 1,
+    };
+    vec![
+        Command::UseContext { context: 1 },
+        Command::CreateBuffer { buffer: 1 },
+        Command::CreateTexture { texture: 2 },
+        Command::CreateFramebuffer { framebuffer: 3 },
+        Command::CreateShader {
+            shader: 4,
+            kind: ShaderKind::Vertex,
+        },
+        Command::CreateProgram { program: 5 },
+        Command::CompileShader {
+            shader: 4,
+            source: Data::Inline(b"#version 300 es\n"),
+        },
+        Command::AttachShader {
+            program: 5,
+            shader: 4,
+        },
+        Command::LinkProgram {
+            program: 5,
+            uniforms: Data::Transfer {
+                offset: 8,
+                len: 100,
+            },
+        },
+        Command::UseProgram { program: Some(5) },
+        Command::UseProgram { program: None },
+        Command::Uniform {
+            location: 0,
+            values: UniformValues::Float {
+                components: 3,
+                values: vec![1.0, -2.5, 3.0],
+            },
+        },
+        Command::Uniform {
+            location: 1,
+            values: UniformValues::Int {
+                components: 1,
+                values: vec![7],
+            },
+        },
+        Command::BindBuffer {
+            target: BufferTarget::Array,
+            buffer: Some(1),
+        },
+        Command::BufferData {
+            target: BufferTarget::Array,
+            source: BufferSource::Data(Data::Inline(&PIXELS)),
+            usage: BufferUsage::DynamicDraw,
+        },
+        Command::BufferData {
+            target: BufferTarget::ElementArray,
+            source: BufferSource::Zeroed(1024),
+            usage: BufferUsage::StaticDraw,
+        },
+        Command::EnableVertexAttribArray { index: 15 },
+        Command::DisableVertexAttribArray { index: 0 },
+        Command::VertexAttribPointer {
+            index: 2,
+            size: 4,
+            kind: AttribType::Int2101010Rev,
+            normalized: true,
+            stride: 255,
+            offset: 36,
+        },
+        Command::DrawArrays {
+            mode: DrawMode::Lines,
+            first: 0,
+            count: 2,
+        },
+        Command::DrawElements {
+            mode: DrawMode::Triangles,
+            count: 36,
+            kind: IndexType::UnsignedInt,
+            offset: 12,
+        },
+        Command::Enable {
+            capability: Capability::DepthTest,
+        },
+        Command::Disable {
+            capability: Capability::Blend,
+        },
+        Command::BlendFunc {
+            source: BlendFactor::SrcAlpha,
+            destination: BlendFactor::OneMinusSrcAlpha,
+        },
+        Command::DepthMask { write: false },
+        Command::Viewport {
+            x: -5,
+            y: 3,
+            width: 1280,
+            height: 720,
+        },
+        Command::Clear { mask: 0x4100 },
+        Command::ActiveTexture { unit: 63 },
+        Command::BindTexture {
+            target: TextureTarget::Texture2dArray,
+            texture: Some(2),
+        },
+        Command::TexParameter {
+            target: TextureTarget::Texture2d,
+            parameter: TextureParameter::CompareMode,
+            value: 0x884E,
+        },
+        Command::TexStorage2d {
+            target: TextureTarget::Texture2d,
+            levels: 1,
+            format: SizedFormat::DepthComponent24,
+            width: 2048,
+            height: 2048,
+        },
+        Command::TexStorage3d {
+            target: TextureTarget::Texture2dArray,
+            levels: 5,
+            format: SizedFormat::Rgba8,
+            size: [16, 16, 23],
+        },
+        Command::TexSubImage3d {
+            target: TextureTarget::Texture2dArray,
+            level: 0,
+            offset: [0, 0, 3],
+            size: [16, 16, 1],
+            format: PixelFormat::Rgba,
+            kind: PixelType::UnsignedByte,
+            store,
+            pixels: Data::Inline(&PIXELS),
+        },
+        Command::GenerateMipmap {
+            target: TextureTarget::Texture2dArray,
+        },
+        Command::BindFramebuffer {
+            target: FramebufferTarget::Framebuffer,
+            framebuffer: Some(3),
+        },
+        Command::FramebufferTexture2d {
+            target: FramebufferTarget::Framebuffer,
+            attachment: Attachment::Depth,
+            texture_target: TextureImageTarget::Texture2d,
+            texture: Some(2),
+            level: 0,
+        },
+        Command::DrawBuffers {
+            buffers: vec![ColorBuffer::None],
+        },
+        Command::ReadBuffer {
+            source: ColorBuffer::None,
+        },
+        Command::BindFramebuffer {
+            target: FramebufferTarget::DrawFramebuffer,
+            framebuffer: None,
+        },
+        Command::DeleteShader { shader: 4 },
+        Command::DeleteBuffer { buffer: 1 },
+        Command::DeleteTexture { texture: 2 },
+        Command::DeleteFramebuffer { framebuffer: 3 },
+        Command::DeleteProgram { program: 5 },
+    ]
+}
+
+/// The ids that exist before `all_commands` runs.
+fn initial_ids() -> Table {
+    Table::with(&[
+        (IdKind::Context, 1),
+        (IdKind::Uniform, 0),
+        (IdKind::Uniform, 1),
+    ])
+}
+
+#[test]
+fn every_command_round_trips() {
+    let commands = all_commands();
+    let mut encoder = Encoder::new(1 << 20);
+    for command in &commands {
+        encoder.push(command).expect("fits");
+    }
+    let mut ids = initial_ids();
+    let mut decoder = Decoder::new(encoder.bytes(), 4096);
+    let mut decoded = Vec::new();
+    while let Some(result) = decoder.next(&ids) {
+        let command = result.unwrap_or_else(|e| panic!("record {}: {e:?}", decoded.len()));
+        ids.apply(&command);
+        decoded.push(command);
+    }
+    assert_eq!(decoded, commands);
+}
+
+#[test]
+fn a_full_buffer_keeps_its_records() {
+    let mut encoder = Encoder::new(30);
+    encoder
+        .push(&Command::UseContext { context: 1 })
+        .expect("12 bytes");
+    encoder
+        .push(&Command::CreateBuffer { buffer: 1 })
+        .expect("24 bytes");
+    assert!(matches!(
+        encoder.push(&Command::CreateBuffer { buffer: 2 }),
+        Err(Error::Full)
+    ));
+    assert_eq!(encoder.bytes().len(), 24);
+    encoder.clear();
+    assert!(encoder.is_empty());
+    let big = vec![0u8; 64 << 10 | 1];
+    let mut encoder = Encoder::new(1 << 20);
+    assert!(matches!(
+        encoder.push(&Command::CompileShader {
+            shader: 1,
+            source: Data::Inline(&big)
+        }),
+        Err(Error::TooLong { .. })
+    ));
+    assert!(
+        encoder
+            .push(&Command::DrawBuffers {
+                buffers: vec![ColorBuffer::None; 7]
+            })
+            .is_err()
+    );
+}
+
+/// A record of `op` with `payload`, its header's length being `announced`.
+fn record(op: u32, announced: u32, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = op.to_le_bytes().to_vec();
+    bytes.extend_from_slice(&announced.to_le_bytes());
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+/// The payload of `words`, each a little-endian `u32`.
+fn words(words: &[u32]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+/// A well-formed record of `words`.
+fn rec(op: u32, payload: &[u32]) -> Vec<u8> {
+    let payload = words(payload);
+    record(op, payload.len() as u32, &payload)
+}
+
+fn rec_bytes(op: u32, payload: &[u8]) -> Vec<u8> {
+    record(op, payload.len() as u32, payload)
+}
+
+/// The error of the first record of `bytes`, with the ids of
+/// `initial_ids` plus buffer 1, shader 4, program 5, and a transfer area of
+/// 4096 bytes.
+fn first_error(bytes: &[u8]) -> Option<Error> {
+    let ids = Table::with(&[
+        (IdKind::Context, 1),
+        (IdKind::Buffer, 1),
+        (IdKind::Shader, 4),
+        (IdKind::Program, 5),
+        (IdKind::Uniform, 0),
+    ]);
+    let mut decoder = Decoder::new(bytes, 4096);
+    let result = decoder.next(&ids)?;
+    let error = result.err()?;
+    assert!(decoder.next(&ids).is_none(), "nothing after an error");
+    Some(error)
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "one line per hostile case")]
+fn hostile_records_give_their_errors() {
+    use Error as E;
+    let inline_too_large = {
+        let mut payload = words(&[4]);
+        payload.push(0);
+        payload.extend_from_slice(&(64u32 << 10 | 1).to_le_bytes());
+        payload.extend(vec![0u8; 64 << 10 | 1]);
+        rec_bytes(12, &payload)
+    };
+    let transfer = |offset: u64, len: u64| {
+        let mut payload = words(&[4]);
+        payload.push(1);
+        payload.extend_from_slice(&offset.to_le_bytes());
+        payload.extend_from_slice(&len.to_le_bytes());
+        rec_bytes(12, &payload)
+    };
+    let uniform = |kind: u8, components: u8, count: u32, values: usize| {
+        let mut payload = words(&[0]);
+        payload.extend([kind, components]);
+        payload.extend_from_slice(&count.to_le_bytes());
+        payload.extend(vec![0u8; values * 4]);
+        rec_bytes(16, &payload)
+    };
+    let pointer = |index: u32, size: u8, kind: u32, normalized: u8, stride: u32| {
+        let mut payload = words(&[index]);
+        payload.push(size);
+        payload.extend(words(&[kind]));
+        payload.push(normalized);
+        payload.extend(words(&[stride, 0]));
+        rec_bytes(21, &payload)
+    };
+    let cases: Vec<(&str, Vec<u8>, Matcher)> = vec![
+        ("a header cut short", vec![1, 0, 0, 0, 4], |e| {
+            matches!(e, E::Truncated { .. })
+        }),
+        ("a length past the end", record(1, 100, &words(&[1])), |e| {
+            matches!(
+                e,
+                E::Truncated {
+                    needed: 100,
+                    available: 4
+                }
+            )
+        }),
+        (
+            "a length of u32::MAX",
+            record(1, u32::MAX, &words(&[1])),
+            |e| matches!(e, E::Truncated { .. }),
+        ),
+        ("bytes after the fields", rec(1, &[1, 0]), |e| {
+            matches!(e, E::TrailingBytes(4))
+        }),
+        (
+            "fields past the record",
+            record(17, 4, &words(&[0x8892, 1])),
+            |e| matches!(e, E::Truncated { .. }),
+        ),
+        ("an unknown command", rec(999, &[]), |e| {
+            matches!(e, E::UnknownCommand(999))
+        }),
+        ("command 0", rec(0, &[]), |e| {
+            matches!(e, E::UnknownCommand(0))
+        }),
+        ("an unknown context", rec(1, &[2]), |e| {
+            matches!(
+                e,
+                E::UnknownId {
+                    kind: IdKind::Context,
+                    id: 2
+                }
+            )
+        }),
+        ("an unknown buffer", rec(17, &[0x8892, 9]), |e| {
+            matches!(
+                e,
+                E::UnknownId {
+                    kind: IdKind::Buffer,
+                    id: 9
+                }
+            )
+        }),
+        ("an unknown program", rec(15, &[6]), |e| {
+            matches!(
+                e,
+                E::UnknownId {
+                    kind: IdKind::Program,
+                    ..
+                }
+            )
+        }),
+        (
+            "an unknown uniform",
+            rec_bytes(16, &[words(&[3]), vec![0, 1], words(&[1, 0])].concat()),
+            |e| {
+                matches!(
+                    e,
+                    E::UnknownId {
+                        kind: IdKind::Uniform,
+                        id: 3
+                    }
+                )
+            },
+        ),
+        ("a new id 0", rec(2, &[0]), |e| {
+            matches!(
+                e,
+                E::IdInUse {
+                    kind: IdKind::Buffer,
+                    id: 0
+                }
+            )
+        }),
+        ("a new id in use", rec(2, &[1]), |e| {
+            matches!(e, E::IdInUse { id: 1, .. })
+        }),
+        ("a pixel buffer target", rec(17, &[0x88EB, 1]), |e| {
+            matches!(e, E::BadEnum { value: 0x88EB, .. })
+        }),
+        (
+            "a buffer usage",
+            rec_bytes(
+                18,
+                &[words(&[0x8892, 0x1234]), vec![1], words(&[4])].concat(),
+            ),
+            |e| matches!(e, E::BadEnum { value: 0x1234, .. }),
+        ),
+        (
+            "a buffer source tag",
+            rec_bytes(18, &[words(&[0x8892, 0x88E4]), vec![2]].concat()),
+            |e| {
+                matches!(
+                    e,
+                    E::BadEnum {
+                        what: "buffer source",
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "inline data past the record",
+            rec_bytes(
+                12,
+                &[words(&[4]), vec![0], words(&[10]), vec![1, 2]].concat(),
+            ),
+            |e| matches!(e, E::Truncated { .. }),
+        ),
+        ("inline data over 64 KiB", inline_too_large, |e| {
+            matches!(e, E::TooLong { .. })
+        }),
+        ("a transfer range past the area", transfer(4000, 97), |e| {
+            matches!(
+                e,
+                E::OutsideArea {
+                    offset: 4000,
+                    len: 97,
+                    area: 4096
+                }
+            )
+        }),
+        ("a transfer range that wraps", transfer(u64::MAX, 2), |e| {
+            matches!(e, E::OutsideArea { .. })
+        }),
+        (
+            "a data tag",
+            rec_bytes(12, &[words(&[4]), vec![9]].concat()),
+            |e| {
+                matches!(
+                    e,
+                    E::BadEnum {
+                        what: "data tag",
+                        ..
+                    }
+                )
+            },
+        ),
+        ("a capability", rec(24, &[0x0B72]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a blend factor", rec(26, &[0x0302, 0x0309]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a draw mode", rec(22, &[7, 0, 3]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a negative count", rec(22, &[4, 0, 0x8000_0000]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("an index type", rec(23, &[4, 3, 0x1406, 0]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a clear bit", rec(29, &[0x4001]), |e| {
+            matches!(
+                e,
+                E::BadEnum {
+                    what: "clear mask",
+                    ..
+                }
+            )
+        }),
+        ("a shader type", rec(8, &[6, 0x8DD9]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a boolean of 2", rec_bytes(27, &[2]), |e| {
+            matches!(
+                e,
+                E::OutOfRange {
+                    what: "boolean",
+                    ..
+                }
+            )
+        }),
+        ("attribute 16", rec(19, &[16]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("attribute size 5", pointer(0, 5, 0x1406, 0, 0), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "a packed attribute of size 3",
+            pointer(0, 3, 0x8D9F, 0, 0),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("a FIXED attribute", pointer(0, 2, 0x140C, 0, 0), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a stride of 256", pointer(0, 2, 0x1406, 0, 256), |e| {
+            matches!(e, E::OutOfRange { what: "stride", .. })
+        }),
+        ("texture unit 64", rec(30, &[64]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "a texture parameter value",
+            rec(32, &[0x0DE1, 0x2800, 0x2700]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a compressed format",
+            rec(33, &[0x0DE1, 1, 0x9274, 4, 4]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a 3D target for texStorage2D",
+            rec(33, &[0x806F, 1, 0x8058, 4, 4]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a texture of width 0",
+            rec(33, &[0x0DE1, 1, 0x8058, 0, 4]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a texture over 16384",
+            rec(33, &[0x0DE1, 1, 0x8058, 16385, 4]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("16 levels", rec(34, &[0x8C1A, 16, 0x8058, 4, 4, 4]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "an upload with alignment 3",
+            rec_bytes(
+                35,
+                &[
+                    words(&[
+                        0x8C1A, 0, 0, 0, 0, 1, 1, 1, 0x1908, 0x1401, 3, 0, 0, 0, 0, 0,
+                    ]),
+                    vec![0],
+                    words(&[4]),
+                    vec![0; 4],
+                ]
+                .concat(),
+            ),
+            |e| {
+                matches!(
+                    e,
+                    E::OutOfRange {
+                        what: "pixel alignment",
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "an upload with a pixel type",
+            rec_bytes(
+                35,
+                &[
+                    words(&[
+                        0x8C1A, 0, 0, 0, 0, 1, 1, 1, 0x1908, 0x140C, 1, 0, 0, 0, 0, 0,
+                    ]),
+                    vec![0],
+                    words(&[4]),
+                    vec![0; 4],
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "an attachment of color 6",
+            rec(38, &[0x8D40, 0x8CE6, 0x0DE1, 0, 0]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("7 draw buffers", rec(39, &[7, 0, 0, 0, 0, 0, 0, 0]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a draw buffer", rec(39, &[1, 0x0404]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("uniform components 0", uniform(0, 0, 1, 1), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("uniform values not a multiple", uniform(0, 3, 4, 4), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "2^30 uniform values in 8 bytes",
+            uniform(0, 1, 1 << 30, 2),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "16384 uniform values in 8 bytes",
+            uniform(0, 1, 16384, 2),
+            |e| matches!(e, E::Truncated { .. }),
+        ),
+        ("a uniform type", uniform(2, 1, 1, 1), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+    ];
+    for (name, bytes, expected) in cases {
+        let error = first_error(&bytes).unwrap_or_else(|| panic!("{name}: no error"));
+        assert!(expected(&error), "{name}: {error:?}");
+    }
+}
+
+#[test]
+fn a_record_after_good_ones_stops_the_decoder() {
+    let mut bytes = rec(1, &[1]);
+    bytes.extend(rec(2, &[7]));
+    bytes.extend(rec(999, &[]));
+    bytes.extend(rec(2, &[8]));
+    let mut ids = initial_ids();
+    let mut decoder = Decoder::new(&bytes, 0);
+    let mut results = Vec::new();
+    while let Some(result) = decoder.next(&ids) {
+        if let Ok(command) = &result {
+            ids.apply(command);
+        }
+        results.push(result.is_ok());
+    }
+    assert_eq!(results, [true, true, false]);
+    // Without a transfer area every transfer reference is outside.
+    let reference = {
+        let mut payload = words(&[4]);
+        payload.push(1);
+        payload.extend_from_slice(&0u64.to_le_bytes());
+        payload.extend_from_slice(&1u64.to_le_bytes());
+        rec_bytes(12, &payload)
+    };
+    let ids = Table::with(&[(IdKind::Shader, 4)]);
+    assert!(matches!(
+        Decoder::new(&reference, 0).next(&ids),
+        Some(Err(Error::OutsideArea { area: 0, .. }))
+    ));
+}
+
+#[test]
+fn uniform_names_round_trip_and_hostile_lists_fail() {
+    let names = vec![
+        UniformName {
+            name: "u_mode".to_owned(),
+            size: 1,
+        },
+        UniformName {
+            name: "s.lights[0]".to_owned(),
+            size: 8,
+        },
+    ];
+    assert_eq!(
+        decode_uniform_names(&encode_uniform_names(&names)).ok(),
+        Some(names)
+    );
+    let list = |entries: &[(&[u8], u32)], count: u32| {
+        let mut bytes = count.to_le_bytes().to_vec();
+        for (name, size) in entries {
+            bytes.extend_from_slice(&(name.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(name);
+            bytes.extend_from_slice(&size.to_le_bytes());
+        }
+        bytes
+    };
+    let hostile: [(&str, Vec<u8>); 8] = [
+        ("count past the end", list(&[(b"a", 1)], 2)),
+        ("count over the maximum", list(&[], 4097)),
+        ("an empty name", list(&[(b"", 1)], 1)),
+        ("a NUL", list(&[(b"a\0b", 1)], 1)),
+        ("not UTF-8", list(&[(b"\xff", 1)], 1)),
+        ("size 0", list(&[(b"a", 0)], 1)),
+        ("too many elements", list(&[(b"a", 8000), (b"b", 193)], 2)),
+        (
+            "bytes after the list",
+            [list(&[(b"a", 1)], 1), vec![0]].concat(),
+        ),
+    ];
+    for (name, bytes) in hostile {
+        assert!(decode_uniform_names(&bytes).is_err(), "{name}");
+    }
+    let long = vec![b'a'; 2049];
+    assert!(decode_uniform_names(&list(&[(&long, 1)], 1)).is_err());
+}
+
+fn ready() -> Ready {
+    Ready {
+        vendor: "Mesa".to_owned(),
+        renderer: "llvmpipe".to_owned(),
+        version: "OpenGL ES 3.2".to_owned(),
+        glsl: "OpenGL ES GLSL ES 3.20".to_owned(),
+        robust_access: true,
+        limits: vec![
+            Limit {
+                pname: 0x0D3A,
+                values: LimitValues::Integer([16384, 16384]),
+            },
+            Limit {
+                pname: 0x8D6B,
+                values: LimitValues::Integer([i64::from(u32::MAX), 0]),
+            },
+            Limit {
+                pname: 0x846E,
+                values: LimitValues::Float([1.0, 255.0]),
+            },
+        ],
+        precisions: vec![Precision {
+            shader: ShaderKind::Fragment,
+            precision: 0x8DF2,
+            range: [127, 127],
+            bits: 23,
+        }],
+    }
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "one entry per message")]
+fn every_message_round_trips() {
+    let to_gpu = [
+        ToGpu::Hello {
+            version: 1,
+            build_id: u64::MAX,
+        },
+        ToGpu::Open { channel: 3 },
+        ToGpu::CreateContext {
+            context: 1,
+            attributes: ContextAttributes {
+                alpha: false,
+                depth: true,
+                stencil: false,
+                antialias: true,
+                preserve_drawing_buffer: true,
+            },
+            width: 1280,
+            height: 720,
+        },
+        ToGpu::Resize {
+            context: 1,
+            width: 1,
+            height: 16384,
+        },
+        ToGpu::DestroyContext { context: 1 },
+        ToGpu::Flush {
+            buffer: 1,
+            len: 1 << 20,
+            sequence: 9,
+        },
+        ToGpu::Present {
+            context: 1,
+            sequence: 10,
+        },
+        ToGpu::Read {
+            context: 1,
+            sequence: 11,
+            request: ReadRequest::Pixels {
+                x: -1,
+                y: 2,
+                width: 3,
+                height: 4,
+                format: PixelFormat::Rgba,
+                kind: PixelType::UnsignedByte,
+                pack: PixelStore {
+                    alignment: 8,
+                    row_length: 9,
+                    ..PixelStore::TIGHT
+                },
+                offset: 64,
+            },
+        },
+        ToGpu::Read {
+            context: 1,
+            sequence: 12,
+            request: ReadRequest::DrawingBuffer { offset: 0 },
+        },
+        ToGpu::NewArea {
+            area: Area::CommandBuffer(0),
+            len: 1 << 20,
+        },
+        ToGpu::NewArea {
+            area: Area::Transfer,
+            len: 64 << 20,
+        },
+        ToGpu::NewArea {
+            area: Area::Read,
+            len: 1 << 20,
+        },
+    ];
+    for message in to_gpu {
+        let payload = message.encode().expect("encodes");
+        assert!(payload.len() <= 64 << 10);
+        assert_eq!(ToGpu::decode(message.kind(), &payload).ok(), Some(message));
+    }
+    let to_browser = [
+        ToBrowser::Hello {
+            version: 1,
+            build_id: 7,
+        },
+        ToBrowser::Ready(Box::new(ready())),
+        ToBrowser::ContextCreated {
+            context: 1,
+            result: Ok(()),
+        },
+        ToBrowser::ContextCreated {
+            context: 2,
+            result: Err("no memory".to_owned()),
+        },
+        ToBrowser::Consumed {
+            buffer: 0,
+            sequence: 3,
+        },
+        ToBrowser::Completed { sequence: 3 },
+        ToBrowser::Presented {
+            context: 1,
+            sequence: 4,
+        },
+        ToBrowser::ReadDone {
+            context: 1,
+            sequence: 5,
+            ok: false,
+        },
+        ToBrowser::Errors {
+            context: 1,
+            codes: vec![ErrorCode::OutOfMemory, ErrorCode::InvalidValue],
+        },
+        ToBrowser::ProgramFailed {
+            context: 1,
+            program: 2,
+            shader_log: "é".repeat(15 << 10),
+            link_log: "x".repeat(30 << 10),
+        },
+        ToBrowser::ContextLost {
+            context: None,
+            reason: LossReason::Guilty,
+        },
+        ToBrowser::ContextLost {
+            context: Some(4),
+            reason: LossReason::BadCommand,
+        },
+    ];
+    for message in to_browser {
+        let payload = message.encode().expect("encodes");
+        assert!(payload.len() <= 64 << 10, "{}", payload.len());
+        assert_eq!(
+            ToBrowser::decode(message.kind(), &payload).ok(),
+            Some(message)
+        );
+    }
+    assert_eq!(swb_gpu_ipc::cut_log(&"é".repeat(20 << 10)).len(), 30 << 10);
+    assert_eq!(
+        swb_gpu_ipc::cut_log(&format!("a{}", "é".repeat(20 << 10))).len(),
+        (30 << 10) - 1
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "one line per hostile case")]
+fn hostile_messages_give_their_errors() {
+    use Error as E;
+    let gpu = |kind: u32, payload: Vec<u8>| ToGpu::decode(kind, &payload).err();
+    let browser = |kind: u32, payload: Vec<u8>| ToBrowser::decode(kind, &payload).err();
+    let ready_bytes = ToBrowser::Ready(Box::new(ready()))
+        .encode()
+        .expect("encodes");
+    // The offset of the limit count: four texts and the boolean.
+    let limits_at = [4 + 4, 4 + 8, 4 + 13, 4 + 22].iter().sum::<usize>() + 1;
+    let with_limits = |entries: &[(u32, [u64; 2])]| {
+        let mut bytes = ready_bytes[..limits_at].to_vec();
+        bytes.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for (pname, values) in entries {
+            bytes.extend_from_slice(&pname.to_le_bytes());
+            bytes.extend_from_slice(&values[0].to_le_bytes());
+            bytes.extend_from_slice(&values[1].to_le_bytes());
+        }
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes
+    };
+    let cases: Vec<(&str, Option<Error>, Matcher)> = vec![
+        ("an unknown kind", gpu(77, vec![]), |e| {
+            matches!(e, E::UnknownMessage(77))
+        }),
+        (
+            "a kind of the other direction",
+            gpu(101, words(&[1, 0, 0])),
+            |e| matches!(e, E::UnknownMessage(101)),
+        ),
+        (
+            "a kind of the other direction back",
+            browser(1, words(&[1, 0, 0])),
+            |e| matches!(e, E::UnknownMessage(1)),
+        ),
+        ("a truncated hello", gpu(1, words(&[1, 0])), |e| {
+            matches!(e, E::Truncated { .. })
+        }),
+        ("bytes after a hello", gpu(1, words(&[1, 0, 0, 0])), |e| {
+            matches!(e, E::TrailingBytes(4))
+        }),
+        ("a context of width 0", gpu(3, words(&[1, 0, 0, 1])), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "a context over 16384",
+            gpu(3, words(&[1, 0, 16385, 1])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "unknown attribute bits",
+            gpu(3, words(&[1, 1 << 5, 1, 1])),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a resize of height 0", gpu(4, words(&[1, 1, 0])), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "command buffer 2",
+            gpu(6, [vec![2], words(&[0, 0, 0])].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a flush over 1 MiB",
+            gpu(6, [vec![0], words(&[(1 << 20) + 1, 0, 0])].concat()),
+            |e| {
+                matches!(
+                    e,
+                    E::OutOfRange {
+                        what: "flush length",
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "an area tag",
+            gpu(9, [vec![4], 1u64.to_le_bytes().to_vec()].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a command buffer of 2 MiB",
+            gpu(9, [vec![0], (2u64 << 20).to_le_bytes().to_vec()].concat()),
+            |e| {
+                matches!(
+                    e,
+                    E::OutOfRange {
+                        what: "area size",
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "a transfer area of 3 MiB",
+            gpu(9, [vec![2], (3u64 << 20).to_le_bytes().to_vec()].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a transfer area of 128 MiB",
+            gpu(9, [vec![2], (128u64 << 20).to_le_bytes().to_vec()].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a read with an image height",
+            gpu(
+                8,
+                [
+                    words(&[1, 0, 0]),
+                    vec![0],
+                    words(&[0, 0, 1, 1, 0x1908, 0x1401, 4, 0, 2, 0, 0, 0]),
+                    0u64.to_le_bytes().to_vec(),
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a read request tag",
+            gpu(8, [words(&[1, 0, 0]), vec![5]].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "an unknown limit",
+            browser(102, with_limits(&[(0x86A3, [0, 0])])),
+            |e| matches!(e, E::BadEnum { what: "limit", .. }),
+        ),
+        (
+            "a limit twice",
+            browser(102, with_limits(&[(0x0D33, [1, 0]), (0x0D33, [1, 0])])),
+            |e| matches!(e, E::Duplicate("limit")),
+        ),
+        (
+            "too many limits",
+            browser(
+                102,
+                [ready_bytes[..limits_at].to_vec(), words(&[1000])].concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a renderer that is not UTF-8",
+            browser(102, [words(&[1]), vec![0xff]].concat()),
+            |e| matches!(e, E::BadText(_)),
+        ),
+        ("a renderer over 4 KiB", browser(102, words(&[4097])), |e| {
+            matches!(e, E::TooLong { .. })
+        }),
+        (
+            "a context result tag",
+            browser(103, [words(&[1]), vec![2]].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("an error code", browser(108, words(&[1, 1, 0x0503])), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "six error codes",
+            browser(
+                108,
+                words(&[1, 6, 0x500, 0x500, 0x500, 0x500, 0x500, 0x500]),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a log over 30 KiB",
+            browser(
+                109,
+                [
+                    words(&[1, 2, (30 << 10) + 1]),
+                    vec![b'a'; (30 << 10) + 1],
+                    words(&[0]),
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::TooLong { .. }),
+        ),
+        (
+            "a loss reason",
+            browser(110, [words(&[0]), vec![5]].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "consumed buffer 2",
+            browser(104, [vec![2], 0u64.to_le_bytes().to_vec()].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+    ];
+    for (name, error, expected) in cases {
+        let error = error.unwrap_or_else(|| panic!("{name}: no error"));
+        assert!(expected(&error), "{name}: {error:?}");
+    }
+    // The encoders refuse what the decoders would.
+    let long = ToBrowser::ContextCreated {
+        context: 1,
+        result: Err("x".repeat(4097)),
+    };
+    assert!(long.encode().is_err());
+    let log = ToBrowser::ProgramFailed {
+        context: 1,
+        program: 1,
+        shader_log: "x".repeat(30 << 10 | 1),
+        link_log: String::new(),
+    };
+    assert!(log.encode().is_err());
+}

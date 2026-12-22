@@ -186,6 +186,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just tools linebreak-tables` | `linebreak-tables`                    | Writes `crates/text/src/linebreak/tables.rs` from the UCD and `latin1.txt`. |
 | `just tools js-intl-data` | `js-intl-data` | Writes `crates/js/src/intl/data.rs` (the locale data of `Intl` for en-US and en-GB: the Gregorian calendar patterns and names, the short zone names, the symbols, currencies, currency fraction digits and units of numbers, the relative-time patterns, 280 zone aliases) from CLDR 48 (`common/main/en.xml`, `en_001.xml`, `en_GB.xml`, `root.xml`, `metaZones.xml`, `supplementalData.xml` (the fraction digits of currencies), `bcp47/timezone.xml`, downloaded like the zone names). The module is `#[rustfmt::skip]`. |
 | `just tools js-time-zone-names` | `js-time-zone-names`             | Writes `crates/js/src/date/zone_names_data.rs` (the long English time zone names: the standard and daylight names of 191 metazones, three zone names, the metazone of each of 573 zone names with the aliases) from CLDR 48 (`common/main/en.xml`, `common/supplemental/metaZones.xml`, `common/bcp47/timezone.xml`, from `https://unicode.org/Public/cldr/48/cldr-common-48.zip`, downloaded into `out/cldr/48/`). `just fmt` formats the file. |
+| `just tools khronos-registry` | `khronos-registry`                  | Writes `crates/gl-ffi/tests/data/khronos-commands.txt`, the extract of the Khronos API registry that the declaration test of `swb-gl-ffi` reads (see "The EGL and OpenGL ES boundary (M23 step 5a1)"). Downloads `egl.xml` and `gl.xml` at the pinned commits into `out/khronos/COMMIT/` once. |
 | `just tools js-unicode-tables` | `js-unicode-tables`                  | Writes `crates/js-text/src/unicode/tables.rs` (ID_Start, ID_Continue, Zs), `case_tables.rs` (case mapping, case folding, Cased, Case_Ignorable), `norm_tables.rs` (combining classes, decompositions, compositions, quick check), `property_names.rs` (the names and aliases of the properties of `\p{...}`) and `property_data.rs` (their code point sets and the emoji strings, `js_property_sets.py`) from the UCD 17.0.0; downloads `UnicodeData.txt`, `SpecialCasing.txt`, `CaseFolding.txt`, `DerivedCoreProperties.txt`, `DerivedNormalizationProps.txt`, `PropertyAliases.txt`, `PropertyValueAliases.txt`, `DerivedGeneralCategory.txt`, `Scripts.txt`, `ScriptExtensions.txt`, `PropList.txt`, `DerivedBinaryProperties.txt`, `emoji-data.txt`, `emoji-sequences.txt` and `emoji-zwj-sequences.txt` (the last two from the `emoji/` directory of 17.0.0) into `out/ucd/17.0.0/`. The generator checks its case runs against the source mappings. The generated files are formatted by `just fmt` (the committed `case_tables.rs`, `norm_tables.rs` and `property_names.rs` differ from the raw output only in formatting; `property_data.rs` is stable under `rustfmt`). |
 | `just tools-check`           |                                        | ruff lint, ruff format check and pytest of `tools/`. |
 | `just tools-fmt`             |                                        | Formats `tools/` and applies safe lint fixes. |
@@ -3039,6 +3040,42 @@ The ignored test writes the probe file (`SWB_GLSL_EMIT_PROBE` changes the path):
 page compiling its shaders and linking its programs and returning the counts and the logs of the failures (`bad`).
 Every emitted shader must compile and every emitted program must link. Result at M23 step 4d: 1,487 of 1,487 shaders
 compile and 467 of 467 programs link, on llvmpipe and on SwiftShader.
+
+### The EGL and OpenGL ES boundary (M23 step 5a1)
+
+`swb-gl-ffi` (ADR 0060 section 8) has three kinds of tests.
+
+- **Without a driver** (in `just check`): the lint tables (`lint_tables.rs`), the declaration test
+  (`declarations.rs`), the pixel transfer sizes (`pixels.rs`), the shadow of the vertex state (`vertex.rs`), the
+  uniform counts, the handles, and `SharedMemory` on sealed and unsealed memfd files (`shm.rs`).
+- **The declaration test** compares every declared EGL and OpenGL ES function (the macro of `loader.rs` that
+  declares a table also lists its signatures as Rust type names) with `crates/gl-ffi/tests/data/khronos-commands.txt`:
+  each C type of the registry is mapped to its Rust type (`GLenum` to `u32`, `GLsizeiptr` to `isize`, `const T *` to
+  `*const T`, ...), and the test fails on any difference, on a declared function that the extract lacks and on a
+  function of the extract that is no longer declared. After a change of the declarations, rewrite the extract with
+  `uv run --project tools swbtools khronos-registry` (it reads the names from `loader.rs`; the registry commits are
+  pinned in `tools/swbtools/khronos_registry.py`; tests never use the network). The constants of `consts.rs` and the
+  enums of `swb-gpu-ipc` were checked against the same `gl.xml` and `egl.xml` once, by hand (all equal).
+- **With the driver** (`tests/driver.rs`, Cargo feature `driver-tests`; not in `just check`, step 5a2 puts them into
+  `just check-webgl`): contexts on llvmpipe, draws read back into memory and into shared memory, a multisample
+  resolve and a flipped blit, texture uploads with an unpack layout, the refusals of the safe layer, a failed compile,
+  two contexts on one thread. They run on Mesa's software renderer only:
+
+```
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LP_NUM_THREADS=2 \
+  cargo test -p swb-gl-ffi --features driver-tests
+```
+
+Each test first checks that `__EGL_VENDOR_LIBRARY_FILENAMES` names a file of Mesa's library (else it panics before it
+opens EGL) and that the renderer is llvmpipe. Do not set `LIBGL_ALWAYS_SOFTWARE` with it: Mesa then crashes in
+`eglInitialize` of a hardware device (M23 step 2). Result at step 5a1: 7 of 7 pass (0.3 s).
+
+`swb-gpu-ipc` (in `just check`): every command and message round-trips; the hostile tables of `tests/codec.rs`
+(records: lengths past the end, unknown operations, ids that do not exist or are in use, enums outside the sets,
+inline data over 64 KiB, transfer ranges past the area, uniform counts without their bytes; messages: unknown and
+wrong-direction kinds, sizes, area sizes, limits and logs) and of `tests/framing.rs` (over a socket pair in the test
+process: a header over 64 KiB, a message or header cut short, too few, too many and extra descriptors, a payload that
+does not decode, received files without seals or of another size) each give their error.
 
 ### Media: test files, real files and probes (M14)
 

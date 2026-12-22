@@ -3019,10 +3019,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "swb-gl-ffi"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "log",
+ "rustix 1.1.5",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "swb-glsl"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "swb-gpu-ipc"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "rustix 1.1.5",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

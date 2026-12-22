@@ -744,7 +744,26 @@ Steps:
    which report an error and log a warning); resources, limits and
    context loss. Two parts (owner, 2026-12-21): 5a, the GPU process and
    the voxel page's calls; 5b, the other calls that ADR 0060 section 10
-   lists. 5b can move to the backlog after 5a.
+   lists. 5b can move to the backlog after 5a. 5a has four parts, one
+   after the other, each with its own commit (ADR 0060). Everything runs
+   on llvmpipe; timing runs and runs on the GPU only with the owner's
+   agreement (2026-12-21):
+   - 5a1: the crate `swb-gl-ffi` (from the experiment, with the rules of
+     ADR 0060 section 8 and the declaration test against the Khronos
+     registry) and the protocol of `swb-gpu-ipc` (messages, commands,
+     shared files; the codec's hostile tests). No process yet.
+   - 5a2: the GPU process (`swb-gpu`, `swb --gpu-process`), `GpuHost`
+     (start, handshake, deadline, kill, restart, blame), `just
+     check-webgl`, the GPU process tests, and the test that llvmpipe
+     compiles and links every shader that the checker emits.
+   - 5a3: the IDL gating (`[SwbFeature=webgl]`), `WebGL2RenderingContext`
+     in `swb-web` with the validation and shadow state for the voxel
+     page's calls, the checker in `compileShader` and `linkProgram`, the
+     rule for members that are not done.
+   - 5a4: the engine: the present into the canvas bitmap, context loss
+     and its events, a `GpuHost` per page; the probe cases of
+     `webgl-design.json` and the voxel page's views against Chromium on
+     llvmpipe; the WebGL hostile cases.
 6. Canvas 2D speed for the page's HUD (added after step 1): the hand
    that the page draws in every frame (`drawHand`: a `clearRect` of the
    whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
@@ -980,6 +999,27 @@ SwiftShader and llvmpipe for them.
   the counting is at link; `layout(location)` wins over
   `bindAttribLocation`; arrays of structs are listed per element.
 - Step 4 (the shader checker) is done.
+
+### M23 step 5a1: results (2026-12-21)
+
+- `swb-gl-ffi`: own declarations of 94 functions (11 EGL, 83 OpenGL ES),
+  loaded at run time; a display only with robust buffer access and
+  `LOSE_CONTEXT_ON_RESET`; typed handles; a private vertex array object
+  and a shadow so that no call reads client memory; pixel transfer sizes
+  by OpenGL ES 3.0.6 §3.7.2; `SharedMemory` maps only sealed files of the
+  checked size. 103 `unsafe` blocks, each with one operation and a SAFETY
+  argument; the review found every argument true (a guard-byte probe on
+  llvmpipe: no pixel write past the computed size).
+- The declaration test compares the declarations with an extract of the
+  Khronos registry (`swbtools khronos-registry`, pinned commits).
+- `swb-gpu-ipc`: the messages, 40 command kinds with a decoder that checks
+  every length, offset, id and enum, the shared files, descriptors over a
+  Unix socket; 90 hostile inputs, each with its error.
+- Driver tests (feature `driver-tests`, llvmpipe only, not in `just
+  check`): 8 of 8. The review found one robustness bug: opening a second
+  display left the record of the current context stale, so a context's
+  calls ran with no context; fixed, with a test.
+- ADR 0060 amendment (section 12).
 
 ## Backlog
 

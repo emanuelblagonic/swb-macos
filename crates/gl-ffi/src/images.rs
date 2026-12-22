@@ -1,0 +1,386 @@
+//! Textures, framebuffers, renderbuffers and pixel transfers (ADR 0060
+//! section 8).
+//!
+//! A pixel transfer reads or writes client memory whose size follows from
+//! its size, format and type and from the pack or unpack parameters
+//! (`pixels.rs`). The layer sets those parameters itself before each
+//! transfer, to values that it checked, and gives the driver a pointer
+//! only when the memory has at least the bytes that the transfer needs.
+//! The pixel buffer targets are never bound (`vertex.rs` refuses them), so
+//! the pointer is always an address of that memory, never an offset.
+
+use crate::Error;
+use crate::consts::{
+    GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH, GL_PACK_SKIP_PIXELS, GL_PACK_SKIP_ROWS, GL_RENDERBUFFER,
+    GL_TEXTURE0, GL_UNPACK_ALIGNMENT, GL_UNPACK_IMAGE_HEIGHT, GL_UNPACK_ROW_LENGTH,
+    GL_UNPACK_SKIP_IMAGES, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS,
+};
+use crate::context::GlContext;
+use crate::data::{Bytes, BytesMut};
+use crate::handles::{Framebuffer, Renderbuffer, Texture};
+use crate::loader::GlFunctions;
+use crate::pixels::{PixelLayout, transfer_size};
+
+/// A size of a pixel transfer as the `GLsizei` of the call; refused above
+/// `i32::MAX`.
+fn sizei(value: u32) -> Result<i32, Error> {
+    i32::try_from(value).map_err(|_| Error::Refused("size"))
+}
+
+/// Gives `gl.pixel_storei(pname, value)` for each parameter whose value
+/// differs from `current`, and stores the new values in `current`. The
+/// values were checked (`PixelLayout::check`), so the driver takes them.
+fn apply_layout(
+    gl: &GlFunctions,
+    current: &mut PixelLayout,
+    wanted: &PixelLayout,
+    pnames: &[(u32, LayoutField)],
+) {
+    for (pname, field) in pnames {
+        let value = field(wanted);
+        if field(current) != value {
+            // SAFETY: a pixel storage parameter of Table 3.1 or 4.4 and a
+            // value in its range (checked); no memory.
+            unsafe { (gl.pixel_storei)(*pname, value as i32) };
+        }
+    }
+    *current = *wanted;
+}
+
+/// A pixel storage parameter: its name and its field of the layout.
+type LayoutField = fn(&PixelLayout) -> u32;
+
+const UNPACK: &[(u32, LayoutField)] = &[
+    (GL_UNPACK_ALIGNMENT, |l| l.alignment),
+    (GL_UNPACK_ROW_LENGTH, |l| l.row_length),
+    (GL_UNPACK_IMAGE_HEIGHT, |l| l.image_height),
+    (GL_UNPACK_SKIP_PIXELS, |l| l.skip_pixels),
+    (GL_UNPACK_SKIP_ROWS, |l| l.skip_rows),
+    (GL_UNPACK_SKIP_IMAGES, |l| l.skip_images),
+];
+
+const PACK: &[(u32, LayoutField)] = &[
+    (GL_PACK_ALIGNMENT, |l| l.alignment),
+    (GL_PACK_ROW_LENGTH, |l| l.row_length),
+    (GL_PACK_SKIP_PIXELS, |l| l.skip_pixels),
+    (GL_PACK_SKIP_ROWS, |l| l.skip_rows),
+];
+
+/// One `glGen*` name; refused for 0 (the driver failed).
+fn generate(gl_gen: unsafe extern "C" fn(i32, *mut u32)) -> Result<u32, Error> {
+    let mut name = 0;
+    // SAFETY: room for one name.
+    unsafe { gl_gen(1, &raw mut name) };
+    if name == 0 {
+        return Err(Error::Refused("the driver gave no name"));
+    }
+    Ok(name)
+}
+
+/// One `glDelete*` name.
+fn delete(gl_delete: unsafe extern "C" fn(i32, *const u32), name: u32) {
+    // SAFETY: one name.
+    unsafe { gl_delete(1, &raw const name) };
+}
+
+impl GlContext {
+    // ----- Textures -----
+
+    /// `glGenTextures` of one name.
+    pub fn create_texture(&self) -> Result<Texture, Error> {
+        let gl = self.gl()?;
+        Ok(Texture::new(generate(gl.gen_textures)?, self.id))
+    }
+
+    /// `glDeleteTextures` of one texture.
+    pub fn delete_texture(&self, texture: Texture) -> Result<(), Error> {
+        let name = texture.into_name_in(self.id)?;
+        delete(self.gl()?.delete_textures, name);
+        Ok(())
+    }
+
+    /// `glActiveTexture(TEXTURE0 + unit)`.
+    pub fn active_texture(&self, unit: u32) -> Result<(), Error> {
+        let unit = GL_TEXTURE0
+            .checked_add(unit)
+            .ok_or(Error::Refused("texture unit"))?;
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        unsafe { (gl.active_texture)(unit) };
+        Ok(())
+    }
+
+    /// `glBindTexture`.
+    pub fn bind_texture(&self, target: u32, texture: Option<&Texture>) -> Result<(), Error> {
+        let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: a target and a name.
+        unsafe { (gl.bind_texture)(target, name) };
+        Ok(())
+    }
+
+    /// `glTexParameteri`.
+    pub fn tex_parameteri(&self, target: u32, pname: u32, value: i32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only (the integer form takes one value for every
+        // parameter).
+        unsafe { (gl.tex_parameteri)(target, pname, value) };
+        Ok(())
+    }
+
+    /// `glTexStorage2D`.
+    pub fn tex_storage_2d(
+        &self,
+        target: u32,
+        levels: i32,
+        format: u32,
+        width: i32,
+        height: i32,
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.tex_storage_2d)(target, levels, format, width, height) };
+        Ok(())
+    }
+
+    /// `glTexStorage3D`.
+    pub fn tex_storage_3d(
+        &self,
+        target: u32,
+        levels: i32,
+        format: u32,
+        size: [i32; 3],
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        let [width, height, depth] = size;
+        // SAFETY: values only.
+        unsafe { (gl.tex_storage_3d)(target, levels, format, width, height, depth) };
+        Ok(())
+    }
+
+    /// `glTexSubImage3D` from `pixels`, which must hold at least the bytes
+    /// that `size`, `format`, `kind` and `layout` need (`pixels.rs`).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the arguments of glTexSubImage3D"
+    )]
+    pub fn tex_sub_image_3d(
+        &mut self,
+        target: u32,
+        level: i32,
+        offset: [i32; 3],
+        size: [u32; 3],
+        format: u32,
+        kind: u32,
+        layout: &PixelLayout,
+        pixels: Bytes<'_>,
+    ) -> Result<(), Error> {
+        let needed = transfer_size(format, kind, size, layout)?;
+        if (pixels.len() as u64) < needed {
+            return Err(Error::Refused("fewer pixel bytes than the transfer needs"));
+        }
+        let [width, height, depth] = [sizei(size[0])?, sizei(size[1])?, sizei(size[2])?];
+        let gl = self.gl()?;
+        apply_layout(gl, &mut self.unpack, layout, UNPACK);
+        // SAFETY: no pixel unpack buffer is ever bound, so the driver reads
+        // client memory from `pixels`: with the unpack parameters just set,
+        // at most `needed` bytes (OpenGL ES 3.0.6 §3.7.2), which `pixels`
+        // has.
+        unsafe {
+            (gl.tex_sub_image_3d)(
+                target,
+                level,
+                offset[0],
+                offset[1],
+                offset[2],
+                width,
+                height,
+                depth,
+                format,
+                kind,
+                pixels.pointer(),
+            );
+        };
+        Ok(())
+    }
+
+    /// `glGenerateMipmap`.
+    pub fn generate_mipmap(&self, target: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        unsafe { (gl.generate_mipmap)(target) };
+        Ok(())
+    }
+
+    // ----- Framebuffers and renderbuffers -----
+
+    /// `glGenFramebuffers` of one name.
+    pub fn create_framebuffer(&self) -> Result<Framebuffer, Error> {
+        let gl = self.gl()?;
+        Ok(Framebuffer::new(generate(gl.gen_framebuffers)?, self.id))
+    }
+
+    /// `glDeleteFramebuffers` of one framebuffer.
+    pub fn delete_framebuffer(&self, framebuffer: Framebuffer) -> Result<(), Error> {
+        let name = framebuffer.into_name_in(self.id)?;
+        delete(self.gl()?.delete_framebuffers, name);
+        Ok(())
+    }
+
+    /// `glBindFramebuffer`; `None` binds 0, which has no buffers in a
+    /// context without a surface.
+    pub fn bind_framebuffer(
+        &self,
+        target: u32,
+        framebuffer: Option<&Framebuffer>,
+    ) -> Result<(), Error> {
+        let name = framebuffer.map_or(Ok(0), |f| f.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: a target and a name.
+        unsafe { (gl.bind_framebuffer)(target, name) };
+        Ok(())
+    }
+
+    /// `glFramebufferTexture2D`.
+    pub fn framebuffer_texture_2d(
+        &self,
+        target: u32,
+        attachment: u32,
+        texture_target: u32,
+        texture: Option<&Texture>,
+        level: i32,
+    ) -> Result<(), Error> {
+        let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.framebuffer_texture_2d)(target, attachment, texture_target, name, level) };
+        Ok(())
+    }
+
+    /// `glFramebufferRenderbuffer` with `RENDERBUFFER`.
+    pub fn framebuffer_renderbuffer(
+        &self,
+        target: u32,
+        attachment: u32,
+        renderbuffer: Option<&Renderbuffer>,
+    ) -> Result<(), Error> {
+        let name = renderbuffer.map_or(Ok(0), |r| r.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.framebuffer_renderbuffer)(target, attachment, GL_RENDERBUFFER, name) };
+        Ok(())
+    }
+
+    /// `glCheckFramebufferStatus`.
+    pub fn check_framebuffer_status(&self, target: u32) -> Result<u32, Error> {
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        Ok(unsafe { (gl.check_framebuffer_status)(target) })
+    }
+
+    /// `glDrawBuffers` of the list.
+    pub fn draw_buffers(&self, buffers: &[u32]) -> Result<(), Error> {
+        let count = i32::try_from(buffers.len()).map_err(|_| Error::Refused("count"))?;
+        let gl = self.gl()?;
+        // SAFETY: the driver reads `count` enums, the slice's length.
+        unsafe { (gl.draw_buffers)(count, buffers.as_ptr()) };
+        Ok(())
+    }
+
+    /// `glReadBuffer`.
+    pub fn read_buffer(&self, source: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        unsafe { (gl.read_buffer)(source) };
+        Ok(())
+    }
+
+    /// `glBlitFramebuffer` from the source to the destination rectangle
+    /// (each x0, y0, x1, y1).
+    pub fn blit_framebuffer(
+        &self,
+        source: [i32; 4],
+        destination: [i32; 4],
+        mask: u32,
+        filter: u32,
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        let [sx0, sy0, sx1, sy1] = source;
+        let [dx0, dy0, dx1, dy1] = destination;
+        // SAFETY: values only.
+        unsafe { (gl.blit_framebuffer)(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, filter) };
+        Ok(())
+    }
+
+    /// `glGenRenderbuffers` of one name.
+    pub fn create_renderbuffer(&self) -> Result<Renderbuffer, Error> {
+        let gl = self.gl()?;
+        Ok(Renderbuffer::new(generate(gl.gen_renderbuffers)?, self.id))
+    }
+
+    /// `glDeleteRenderbuffers` of one renderbuffer.
+    pub fn delete_renderbuffer(&self, renderbuffer: Renderbuffer) -> Result<(), Error> {
+        let name = renderbuffer.into_name_in(self.id)?;
+        delete(self.gl()?.delete_renderbuffers, name);
+        Ok(())
+    }
+
+    /// `glBindRenderbuffer(RENDERBUFFER, ...)`.
+    pub fn bind_renderbuffer(&self, renderbuffer: Option<&Renderbuffer>) -> Result<(), Error> {
+        let name = renderbuffer.map_or(Ok(0), |r| r.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: a target and a name.
+        unsafe { (gl.bind_renderbuffer)(GL_RENDERBUFFER, name) };
+        Ok(())
+    }
+
+    /// `glRenderbufferStorageMultisample(RENDERBUFFER, ...)`; 0 samples is
+    /// `glRenderbufferStorage`.
+    pub fn renderbuffer_storage(
+        &self,
+        samples: i32,
+        format: u32,
+        width: i32,
+        height: i32,
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe {
+            (gl.renderbuffer_storage_multisample)(GL_RENDERBUFFER, samples, format, width, height);
+        };
+        Ok(())
+    }
+
+    /// `glReadPixels` of the read framebuffer into `out`, which must hold
+    /// at least the bytes that the size, `format`, `kind` and `layout` need.
+    /// The layout of a pack has no image height or image skips.
+    #[allow(clippy::too_many_arguments, reason = "the arguments of glReadPixels")]
+    pub fn read_pixels(
+        &mut self,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+        format: u32,
+        kind: u32,
+        layout: &PixelLayout,
+        mut out: BytesMut<'_>,
+    ) -> Result<(), Error> {
+        if layout.image_height != 0 || layout.skip_images != 0 {
+            return Err(Error::Refused("image height or skips in a pack"));
+        }
+        let needed = transfer_size(format, kind, [width, height, 1], layout)?;
+        if (out.len() as u64) < needed {
+            return Err(Error::Refused("fewer bytes than the read writes"));
+        }
+        let (width, height) = (sizei(width)?, sizei(height)?);
+        let pointer = out.pointer()?;
+        let gl = self.gl()?;
+        apply_layout(gl, &mut self.pack, layout, PACK);
+        // SAFETY: no pixel pack buffer is ever bound, so the driver writes
+        // client memory at `pointer`: with the pack parameters just set, at
+        // most `needed` bytes (OpenGL ES 3.0.6 §4.3.2), which `out` has.
+        unsafe { (gl.read_pixels)(x, y, width, height, format, kind, pointer) };
+        Ok(())
+    }
+}

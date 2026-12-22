@@ -702,6 +702,16 @@ headless Chromium gave them. They are test data for the tests of the shader chec
 part of swb binaries. The license is the MIT license; its text is in
 `crates/glsl/tests/data/KHRONOS-WEBGL-LICENSE.txt`. The tool `swbtools webgl-cts record` makes the file.
 
+## Khronos API registry extract (Apache-2.0)
+
+`crates/gl-ffi/tests/data/khronos-commands.txt` holds the return and parameter types of the EGL and OpenGL ES
+functions that `swb-gl-ffi` declares, extracted from `egl.xml` of the EGL API Registry
+(https://github.com/KhronosGroup/EGL-Registry, commit aa39a34729e6d20b0b982e279c351976a5c91075) and `gl.xml` of the
+OpenGL API Registry (https://github.com/KhronosGroup/OpenGL-Registry, commit 6af574a14089ccfee87efe230ebcdd8742859813).
+Copyright 2013-2026 The Khronos Group Inc. SPDX-License-Identifier: Apache-2.0
+(https://www.apache.org/licenses/LICENSE-2.0). It is test data of the declaration test, not part of swb binaries; the
+file keeps the notice at its top. The tool `swbtools khronos-registry` makes it.
+
 ## Test fixtures
 
 `fixtures/pages/` holds copies of the target pages and their resources

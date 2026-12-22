@@ -1,0 +1,1280 @@
+//! The command records of a command buffer (ADR 0060 section 3): one
+//! record per OpenGL ES operation that the GPU process runs for step 5a,
+//! the browser's encoder and the GPU process's checking decoder.
+//!
+//! A record is a header of 8 bytes (the operation `u32` and the length of
+//! the payload `u32`, little endian) and the payload. Object ids are the
+//! browser's `u32` ids per context (0 is "none"); the first record of a
+//! buffer, and each switch, is [`Command::UseContext`]. Data up to 64 KiB
+//! is inline; larger data is a range of the transfer area.
+//!
+//! The decoder reads a private copy of the flushed bytes (the GPU process
+//! copies them out of shared memory once, before any check) and checks
+//! every length against the record and the buffer, every range against the
+//! size of the transfer area that the caller gives, every id against the
+//! caller's table ([`Ids`]), and every enum against the protocol's sets
+//! (`enums.rs`). A bad record gives an [`Error`], never a panic; the GPU
+//! process then ends the context.
+
+use crate::Error;
+use crate::enums::{
+    Attachment, AttribType, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS, Capability,
+    ColorBuffer, DrawMode, FramebufferTarget, IndexType, PixelFormat, PixelType, ShaderKind,
+    SizedFormat, TextureImageTarget, TextureParameter, TextureTarget,
+};
+use crate::wire::{Reader, Writer};
+
+/// The largest data that a record holds inline (ADR 0060 section 2).
+pub const INLINE_DATA_MAX: usize = 64 << 10;
+/// The protocol's cap of vertex attributes (ADR 0060 section 6).
+pub const MAX_VERTEX_ATTRIBS: u32 = 16;
+/// The protocol's cap of texture units (`MAX_COMBINED_TEXTURE_IMAGE_UNITS`).
+pub const MAX_TEXTURE_UNITS: u32 = 64;
+/// The protocol's cap of draw buffers.
+pub const MAX_DRAW_BUFFERS: usize = 6;
+/// The largest side of a 2D texture or a cube map face (`MAX_TEXTURE_SIZE`).
+pub const MAX_TEXTURE_SIZE: u32 = 16384;
+/// The largest side and layer count of 3D and array textures.
+pub const MAX_3D_TEXTURE_SIZE: u32 = 2048;
+/// The most mipmap levels (`log2(16384) + 1`).
+pub const MAX_LEVELS: u32 = 15;
+/// The largest stride of `vertexAttribPointer` (WebGL 1 §6.9).
+pub const MAX_STRIDE: u32 = 255;
+/// The most values of one `uniform*` record.
+pub const MAX_UNIFORM_VALUES: u32 = 16384;
+/// The most uniform names of one program.
+pub const MAX_UNIFORMS: u32 = 4096;
+/// The longest uniform name (GLSL ES 3.00 §3.7: 1024 characters, plus the
+/// members and indices of the emitted name).
+pub const MAX_UNIFORM_NAME: usize = 2048;
+/// The most uniform elements of one program, all names together (the
+/// GPU process resolves each with `glGetUniformLocation`; the uniform
+/// vector limits of both stages are 1024 each, ADR 0060 section 6).
+pub const MAX_UNIFORM_ELEMENTS: u64 = 8192;
+
+/// The kinds of ids that the decoder checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IdKind {
+    /// A context of the channel.
+    Context,
+    /// A buffer of the current context.
+    Buffer,
+    /// A texture of the current context.
+    Texture,
+    /// A framebuffer of the current context.
+    Framebuffer,
+    /// A shader of the current context.
+    Shader,
+    /// A program of the current context.
+    Program,
+    /// The index of a uniform element of the current program (the order
+    /// of the names of its `LinkProgram`).
+    Uniform,
+}
+
+/// The ids that exist, as the GPU process knows them when it decodes a
+/// record (it applies each record before it decodes the next).
+pub trait Ids {
+    /// True if `id` of `kind` exists.
+    fn contains(&self, kind: IdKind, id: u32) -> bool;
+}
+
+/// Bytes of a command: inline in the record, or a range of the transfer
+/// area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Data<'a> {
+    /// At most [`INLINE_DATA_MAX`] bytes.
+    Inline(&'a [u8]),
+    /// A range of the transfer area.
+    Transfer {
+        /// The offset in the area.
+        offset: u64,
+        /// The length.
+        len: u64,
+    },
+}
+
+impl Data<'_> {
+    /// The length in bytes.
+    pub fn len(&self) -> u64 {
+        match self {
+            Data::Inline(bytes) => bytes.len() as u64,
+            Data::Transfer { len, .. } => *len,
+        }
+    }
+
+    /// True for no bytes.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// The contents of `bufferData`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BufferSource<'a> {
+    /// The bytes.
+    Data(Data<'a>),
+    /// A size: the GPU process fills the buffer with zeros (WebGL 1 §5.14.5).
+    Zeroed(u64),
+}
+
+/// The values of a `uniform*` record.
+#[derive(Clone, Debug, PartialEq)]
+pub enum UniformValues {
+    /// `uniform{components}f[v]`.
+    Float {
+        /// 1 to 4.
+        components: u8,
+        /// A non-empty multiple of `components`.
+        values: Vec<f32>,
+    },
+    /// `uniform{components}i[v]`, also for samplers.
+    Int {
+        /// 1 to 4.
+        components: u8,
+        /// A non-empty multiple of `components`.
+        values: Vec<i32>,
+    },
+}
+
+/// The unpack parameters of a pixel upload (OpenGL ES 3.0.6 Table 3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PixelStore {
+    /// 1, 2, 4 or 8.
+    pub alignment: u32,
+    /// Groups per row; 0 for the width.
+    pub row_length: u32,
+    /// Rows per image; 0 for the height.
+    pub image_height: u32,
+    /// Groups skipped in each row.
+    pub skip_pixels: u32,
+    /// Rows skipped.
+    pub skip_rows: u32,
+    /// Images skipped.
+    pub skip_images: u32,
+}
+
+impl PixelStore {
+    /// Tight rows (alignment 1) and no skips.
+    pub const TIGHT: PixelStore = PixelStore {
+        alignment: 1,
+        row_length: 0,
+        image_height: 0,
+        skip_pixels: 0,
+        skip_rows: 0,
+        skip_images: 0,
+    };
+
+    pub(crate) fn encode(&self, w: &mut Writer) {
+        for value in [
+            self.alignment,
+            self.row_length,
+            self.image_height,
+            self.skip_pixels,
+            self.skip_rows,
+            self.skip_images,
+        ] {
+            w.u32(value);
+        }
+    }
+
+    pub(crate) fn decode(r: &mut Reader<'_>) -> Result<PixelStore, Error> {
+        let alignment = r.u32()?;
+        if !matches!(alignment, 1 | 2 | 4 | 8) {
+            return Err(Error::OutOfRange {
+                what: "pixel alignment",
+                value: u64::from(alignment),
+            });
+        }
+        let max = i32::MAX as u32;
+        Ok(PixelStore {
+            alignment,
+            row_length: r.u32_max("row length", max)?,
+            image_height: r.u32_max("image height", max)?,
+            skip_pixels: r.u32_max("skip pixels", max)?,
+            skip_rows: r.u32_max("skip rows", max)?,
+            skip_images: r.u32_max("skip images", max)?,
+        })
+    }
+}
+
+/// One OpenGL ES operation of a context (step 5a: the voxel page's calls
+/// after the browser's validation).
+///
+/// The fields are the arguments of the named call, with the browser's ids
+/// in the place of objects.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command<'a> {
+    /// The following records are for this context.
+    UseContext { context: u32 },
+    /// `createBuffer` with the browser's id.
+    CreateBuffer { buffer: u32 },
+    /// `deleteBuffer`.
+    DeleteBuffer { buffer: u32 },
+    /// `createTexture`.
+    CreateTexture { texture: u32 },
+    /// `deleteTexture`.
+    DeleteTexture { texture: u32 },
+    /// `createFramebuffer`.
+    CreateFramebuffer { framebuffer: u32 },
+    /// `deleteFramebuffer`.
+    DeleteFramebuffer { framebuffer: u32 },
+    /// `createShader`.
+    CreateShader { shader: u32, kind: ShaderKind },
+    /// `deleteShader`.
+    DeleteShader { shader: u32 },
+    /// `createProgram`.
+    CreateProgram { program: u32 },
+    /// `deleteProgram`.
+    DeleteProgram { program: u32 },
+    /// `shaderSource` and `compileShader` with the checker's output (ADR
+    /// 0061).
+    CompileShader { shader: u32, source: Data<'a> },
+    /// `attachShader`.
+    AttachShader { program: u32, shader: u32 },
+    /// `linkProgram`; `uniforms` is the list of the active uniforms of the
+    /// checker's reflection ([`encode_uniform_names`]), whose locations
+    /// the GPU process resolves after the link.
+    LinkProgram { program: u32, uniforms: Data<'a> },
+    /// `useProgram`.
+    UseProgram { program: Option<u32> },
+    /// `uniform*` of the current program; `location` is the index of a
+    /// uniform element of its list.
+    Uniform {
+        location: u32,
+        values: UniformValues,
+    },
+    /// `bindBuffer`.
+    BindBuffer {
+        target: BufferTarget,
+        buffer: Option<u32>,
+    },
+    /// `bufferData`.
+    BufferData {
+        target: BufferTarget,
+        source: BufferSource<'a>,
+        usage: BufferUsage,
+    },
+    /// `enableVertexAttribArray`.
+    EnableVertexAttribArray { index: u32 },
+    /// `disableVertexAttribArray`.
+    DisableVertexAttribArray { index: u32 },
+    /// `vertexAttribPointer`.
+    VertexAttribPointer {
+        index: u32,
+        size: u8,
+        kind: AttribType,
+        normalized: bool,
+        stride: u32,
+        offset: u32,
+    },
+    /// `drawArrays`.
+    DrawArrays {
+        mode: DrawMode,
+        first: u32,
+        count: u32,
+    },
+    /// `drawElements`.
+    DrawElements {
+        mode: DrawMode,
+        count: u32,
+        kind: IndexType,
+        offset: u32,
+    },
+    /// `enable`.
+    Enable { capability: Capability },
+    /// `disable`.
+    Disable { capability: Capability },
+    /// `blendFunc`.
+    BlendFunc {
+        source: BlendFactor,
+        destination: BlendFactor,
+    },
+    /// `depthMask`.
+    DepthMask { write: bool },
+    /// `viewport`.
+    Viewport {
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    },
+    /// `clear` (only the color, depth and stencil bits).
+    Clear { mask: u32 },
+    /// `activeTexture(TEXTURE0 + unit)`.
+    ActiveTexture { unit: u32 },
+    /// `bindTexture`.
+    BindTexture {
+        target: TextureTarget,
+        texture: Option<u32>,
+    },
+    /// `texParameteri`.
+    TexParameter {
+        target: TextureTarget,
+        parameter: TextureParameter,
+        value: i32,
+    },
+    /// `texStorage2D` (`TEXTURE_2D` or `TEXTURE_CUBE_MAP`).
+    TexStorage2d {
+        target: TextureTarget,
+        levels: u32,
+        format: SizedFormat,
+        width: u32,
+        height: u32,
+    },
+    /// `texStorage3D` (`TEXTURE_3D` or `TEXTURE_2D_ARRAY`).
+    TexStorage3d {
+        target: TextureTarget,
+        levels: u32,
+        format: SizedFormat,
+        size: [u32; 3],
+    },
+    /// `texSubImage3D` (`TEXTURE_3D` or `TEXTURE_2D_ARRAY`).
+    TexSubImage3d {
+        target: TextureTarget,
+        level: u32,
+        offset: [u32; 3],
+        size: [u32; 3],
+        format: PixelFormat,
+        kind: PixelType,
+        store: PixelStore,
+        pixels: Data<'a>,
+    },
+    /// `generateMipmap`.
+    GenerateMipmap { target: TextureTarget },
+    /// `bindFramebuffer`; `None` is the drawing buffer.
+    BindFramebuffer {
+        target: FramebufferTarget,
+        framebuffer: Option<u32>,
+    },
+    /// `framebufferTexture2D`.
+    FramebufferTexture2d {
+        target: FramebufferTarget,
+        attachment: Attachment,
+        texture_target: TextureImageTarget,
+        texture: Option<u32>,
+        level: u32,
+    },
+    /// `drawBuffers` (at most [`MAX_DRAW_BUFFERS`]).
+    DrawBuffers { buffers: Vec<ColorBuffer> },
+    /// `readBuffer`.
+    ReadBuffer { source: ColorBuffer },
+}
+
+/// The operation numbers of the records.
+mod op {
+    pub(super) const USE_CONTEXT: u32 = 1;
+    pub(super) const CREATE_BUFFER: u32 = 2;
+    pub(super) const DELETE_BUFFER: u32 = 3;
+    pub(super) const CREATE_TEXTURE: u32 = 4;
+    pub(super) const DELETE_TEXTURE: u32 = 5;
+    pub(super) const CREATE_FRAMEBUFFER: u32 = 6;
+    pub(super) const DELETE_FRAMEBUFFER: u32 = 7;
+    pub(super) const CREATE_SHADER: u32 = 8;
+    pub(super) const DELETE_SHADER: u32 = 9;
+    pub(super) const CREATE_PROGRAM: u32 = 10;
+    pub(super) const DELETE_PROGRAM: u32 = 11;
+    pub(super) const COMPILE_SHADER: u32 = 12;
+    pub(super) const ATTACH_SHADER: u32 = 13;
+    pub(super) const LINK_PROGRAM: u32 = 14;
+    pub(super) const USE_PROGRAM: u32 = 15;
+    pub(super) const UNIFORM: u32 = 16;
+    pub(super) const BIND_BUFFER: u32 = 17;
+    pub(super) const BUFFER_DATA: u32 = 18;
+    pub(super) const ENABLE_VERTEX_ATTRIB_ARRAY: u32 = 19;
+    pub(super) const DISABLE_VERTEX_ATTRIB_ARRAY: u32 = 20;
+    pub(super) const VERTEX_ATTRIB_POINTER: u32 = 21;
+    pub(super) const DRAW_ARRAYS: u32 = 22;
+    pub(super) const DRAW_ELEMENTS: u32 = 23;
+    pub(super) const ENABLE: u32 = 24;
+    pub(super) const DISABLE: u32 = 25;
+    pub(super) const BLEND_FUNC: u32 = 26;
+    pub(super) const DEPTH_MASK: u32 = 27;
+    pub(super) const VIEWPORT: u32 = 28;
+    pub(super) const CLEAR: u32 = 29;
+    pub(super) const ACTIVE_TEXTURE: u32 = 30;
+    pub(super) const BIND_TEXTURE: u32 = 31;
+    pub(super) const TEX_PARAMETER: u32 = 32;
+    pub(super) const TEX_STORAGE_2D: u32 = 33;
+    pub(super) const TEX_STORAGE_3D: u32 = 34;
+    pub(super) const TEX_SUB_IMAGE_3D: u32 = 35;
+    pub(super) const GENERATE_MIPMAP: u32 = 36;
+    pub(super) const BIND_FRAMEBUFFER: u32 = 37;
+    pub(super) const FRAMEBUFFER_TEXTURE_2D: u32 = 38;
+    pub(super) const DRAW_BUFFERS: u32 = 39;
+    pub(super) const READ_BUFFER: u32 = 40;
+}
+
+/// The largest `GLsizei` and `GLint` count.
+const MAX_COUNT: u32 = i32::MAX as u32;
+
+fn write_data(w: &mut Writer, data: &Data<'_>) {
+    match data {
+        Data::Inline(bytes) => {
+            w.u8(0);
+            w.bytes(bytes);
+        }
+        Data::Transfer { offset, len } => {
+            w.u8(1);
+            w.u64(*offset);
+            w.u64(*len);
+        }
+    }
+}
+
+fn read_data<'a>(r: &mut Reader<'a>, transfer_len: u64) -> Result<Data<'a>, Error> {
+    match r.u8()? {
+        0 => Ok(Data::Inline(r.bytes("inline data", INLINE_DATA_MAX)?)),
+        1 => {
+            let (offset, len) = (r.u64()?, r.u64()?);
+            match offset.checked_add(len) {
+                Some(end) if end <= transfer_len => Ok(Data::Transfer { offset, len }),
+                _ => Err(Error::OutsideArea {
+                    offset,
+                    len,
+                    area: transfer_len,
+                }),
+            }
+        }
+        tag => Err(Error::BadEnum {
+            what: "data tag",
+            value: u32::from(tag),
+        }),
+    }
+}
+
+fn read_enum<T>(
+    r: &mut Reader<'_>,
+    what: &'static str,
+    from: fn(u32) -> Option<T>,
+) -> Result<T, Error> {
+    let value = r.u32()?;
+    from(value).ok_or(Error::BadEnum { what, value })
+}
+
+/// An id of an existing object.
+fn read_id(r: &mut Reader<'_>, ids: &dyn Ids, kind: IdKind) -> Result<u32, Error> {
+    let id = r.u32()?;
+    if !ids.contains(kind, id) {
+        return Err(Error::UnknownId { kind, id });
+    }
+    Ok(id)
+}
+
+/// An id of an existing object or 0 for none.
+fn read_optional_id(r: &mut Reader<'_>, ids: &dyn Ids, kind: IdKind) -> Result<Option<u32>, Error> {
+    let id = r.u32()?;
+    if id == 0 {
+        return Ok(None);
+    }
+    if !ids.contains(kind, id) {
+        return Err(Error::UnknownId { kind, id });
+    }
+    Ok(Some(id))
+}
+
+/// The id of a new object: not 0 and not in use.
+fn read_new_id(r: &mut Reader<'_>, ids: &dyn Ids, kind: IdKind) -> Result<u32, Error> {
+    let id = r.u32()?;
+    if id == 0 || ids.contains(kind, id) {
+        return Err(Error::IdInUse { kind, id });
+    }
+    Ok(id)
+}
+
+fn read_texture_target(
+    r: &mut Reader<'_>,
+    allowed: &[TextureTarget],
+) -> Result<TextureTarget, Error> {
+    let target = read_enum(r, "texture target", TextureTarget::from_gl)?;
+    if !allowed.contains(&target) {
+        return Err(Error::BadEnum {
+            what: "texture target",
+            value: target.gl(),
+        });
+    }
+    Ok(target)
+}
+
+fn write_uniform(w: &mut Writer, values: &UniformValues) {
+    match values {
+        UniformValues::Float { components, values } => {
+            w.u8(0);
+            w.u8(*components);
+            w.u32(values.len() as u32);
+            for v in values {
+                w.u32(v.to_bits());
+            }
+        }
+        UniformValues::Int { components, values } => {
+            w.u8(1);
+            w.u8(*components);
+            w.u32(values.len() as u32);
+            for v in values {
+                w.i32(*v);
+            }
+        }
+    }
+}
+
+fn read_uniform(r: &mut Reader<'_>) -> Result<UniformValues, Error> {
+    let kind = r.u8()?;
+    let components = r.u8()?;
+    let count = r.u32_max("uniform values", MAX_UNIFORM_VALUES)?;
+    if !(1..=4).contains(&components) || count == 0 || count % u32::from(components) != 0 {
+        return Err(Error::OutOfRange {
+            what: "uniform components",
+            value: u64::from(count),
+        });
+    }
+    // The count is checked against the bytes before anything is allocated.
+    if (count as usize) * 4 > r.remaining() {
+        return Err(Error::Truncated {
+            needed: u64::from(count) * 4,
+            available: r.remaining() as u64,
+        });
+    }
+    match kind {
+        0 => Ok(UniformValues::Float {
+            components,
+            values: (0..count).map(|_| r.f32()).collect::<Result<_, _>>()?,
+        }),
+        1 => Ok(UniformValues::Int {
+            components,
+            values: (0..count).map(|_| r.i32()).collect::<Result<_, _>>()?,
+        }),
+        other => Err(Error::BadEnum {
+            what: "uniform type",
+            value: u32::from(other),
+        }),
+    }
+}
+
+/// A side of a texture: 1 to `max`.
+fn read_side(r: &mut Reader<'_>, max: u32) -> Result<u32, Error> {
+    let value = r.u32_max("texture size", max)?;
+    if value == 0 {
+        return Err(Error::OutOfRange {
+            what: "texture size",
+            value: 0,
+        });
+    }
+    Ok(value)
+}
+
+impl Command<'_> {
+    /// The operation number.
+    fn op(&self) -> u32 {
+        match self {
+            Command::UseContext { .. } => op::USE_CONTEXT,
+            Command::CreateBuffer { .. } => op::CREATE_BUFFER,
+            Command::DeleteBuffer { .. } => op::DELETE_BUFFER,
+            Command::CreateTexture { .. } => op::CREATE_TEXTURE,
+            Command::DeleteTexture { .. } => op::DELETE_TEXTURE,
+            Command::CreateFramebuffer { .. } => op::CREATE_FRAMEBUFFER,
+            Command::DeleteFramebuffer { .. } => op::DELETE_FRAMEBUFFER,
+            Command::CreateShader { .. } => op::CREATE_SHADER,
+            Command::DeleteShader { .. } => op::DELETE_SHADER,
+            Command::CreateProgram { .. } => op::CREATE_PROGRAM,
+            Command::DeleteProgram { .. } => op::DELETE_PROGRAM,
+            Command::CompileShader { .. } => op::COMPILE_SHADER,
+            Command::AttachShader { .. } => op::ATTACH_SHADER,
+            Command::LinkProgram { .. } => op::LINK_PROGRAM,
+            Command::UseProgram { .. } => op::USE_PROGRAM,
+            Command::Uniform { .. } => op::UNIFORM,
+            Command::BindBuffer { .. } => op::BIND_BUFFER,
+            Command::BufferData { .. } => op::BUFFER_DATA,
+            Command::EnableVertexAttribArray { .. } => op::ENABLE_VERTEX_ATTRIB_ARRAY,
+            Command::DisableVertexAttribArray { .. } => op::DISABLE_VERTEX_ATTRIB_ARRAY,
+            Command::VertexAttribPointer { .. } => op::VERTEX_ATTRIB_POINTER,
+            Command::DrawArrays { .. } => op::DRAW_ARRAYS,
+            Command::DrawElements { .. } => op::DRAW_ELEMENTS,
+            Command::Enable { .. } => op::ENABLE,
+            Command::Disable { .. } => op::DISABLE,
+            Command::BlendFunc { .. } => op::BLEND_FUNC,
+            Command::DepthMask { .. } => op::DEPTH_MASK,
+            Command::Viewport { .. } => op::VIEWPORT,
+            Command::Clear { .. } => op::CLEAR,
+            Command::ActiveTexture { .. } => op::ACTIVE_TEXTURE,
+            Command::BindTexture { .. } => op::BIND_TEXTURE,
+            Command::TexParameter { .. } => op::TEX_PARAMETER,
+            Command::TexStorage2d { .. } => op::TEX_STORAGE_2D,
+            Command::TexStorage3d { .. } => op::TEX_STORAGE_3D,
+            Command::TexSubImage3d { .. } => op::TEX_SUB_IMAGE_3D,
+            Command::GenerateMipmap { .. } => op::GENERATE_MIPMAP,
+            Command::BindFramebuffer { .. } => op::BIND_FRAMEBUFFER,
+            Command::FramebufferTexture2d { .. } => op::FRAMEBUFFER_TEXTURE_2D,
+            Command::DrawBuffers { .. } => op::DRAW_BUFFERS,
+            Command::ReadBuffer { .. } => op::READ_BUFFER,
+        }
+    }
+
+    /// The payload of the record.
+    #[allow(clippy::too_many_lines, reason = "one arm per command")]
+    fn encode_payload(&self, w: &mut Writer) {
+        match self {
+            Command::UseContext { context: id }
+            | Command::CreateBuffer { buffer: id }
+            | Command::DeleteBuffer { buffer: id }
+            | Command::CreateTexture { texture: id }
+            | Command::DeleteTexture { texture: id }
+            | Command::CreateFramebuffer { framebuffer: id }
+            | Command::DeleteFramebuffer { framebuffer: id }
+            | Command::DeleteShader { shader: id }
+            | Command::CreateProgram { program: id }
+            | Command::DeleteProgram { program: id }
+            | Command::EnableVertexAttribArray { index: id }
+            | Command::DisableVertexAttribArray { index: id }
+            | Command::ActiveTexture { unit: id }
+            | Command::Clear { mask: id } => w.u32(*id),
+            Command::CreateShader { shader, kind } => {
+                w.u32(*shader);
+                w.u32(kind.gl());
+            }
+            Command::CompileShader {
+                shader: id,
+                source: data,
+            }
+            | Command::LinkProgram {
+                program: id,
+                uniforms: data,
+            } => {
+                w.u32(*id);
+                write_data(w, data);
+            }
+            Command::AttachShader { program, shader } => {
+                w.u32(*program);
+                w.u32(*shader);
+            }
+            Command::UseProgram { program } => w.u32(program.unwrap_or(0)),
+            Command::Uniform { location, values } => {
+                w.u32(*location);
+                write_uniform(w, values);
+            }
+            Command::BindBuffer { target, buffer } => {
+                w.u32(target.gl());
+                w.u32(buffer.unwrap_or(0));
+            }
+            Command::BufferData {
+                target,
+                source,
+                usage,
+            } => {
+                w.u32(target.gl());
+                w.u32(usage.gl());
+                match source {
+                    BufferSource::Data(data) => {
+                        w.u8(0);
+                        write_data(w, data);
+                    }
+                    BufferSource::Zeroed(size) => {
+                        w.u8(1);
+                        w.u64(*size);
+                    }
+                }
+            }
+            Command::VertexAttribPointer {
+                index,
+                size,
+                kind,
+                normalized,
+                stride,
+                offset,
+            } => {
+                w.u32(*index);
+                w.u8(*size);
+                w.u32(kind.gl());
+                w.bool(*normalized);
+                w.u32(*stride);
+                w.u32(*offset);
+            }
+            Command::DrawArrays { mode, first, count } => {
+                w.u32(mode.gl());
+                w.u32(*first);
+                w.u32(*count);
+            }
+            Command::DrawElements {
+                mode,
+                count,
+                kind,
+                offset,
+            } => {
+                w.u32(mode.gl());
+                w.u32(*count);
+                w.u32(kind.gl());
+                w.u32(*offset);
+            }
+            Command::Enable { capability } | Command::Disable { capability } => {
+                w.u32(capability.gl());
+            }
+            Command::BlendFunc {
+                source,
+                destination,
+            } => {
+                w.u32(source.gl());
+                w.u32(destination.gl());
+            }
+            Command::DepthMask { write } => w.bool(*write),
+            Command::Viewport {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                w.i32(*x);
+                w.i32(*y);
+                w.u32(*width);
+                w.u32(*height);
+            }
+            Command::BindTexture { target, texture } => {
+                w.u32(target.gl());
+                w.u32(texture.unwrap_or(0));
+            }
+            Command::TexParameter {
+                target,
+                parameter,
+                value,
+            } => {
+                w.u32(target.gl());
+                w.u32(parameter.gl());
+                w.i32(*value);
+            }
+            Command::TexStorage2d {
+                target,
+                levels,
+                format,
+                width,
+                height,
+            } => {
+                w.u32(target.gl());
+                w.u32(*levels);
+                w.u32(format.gl());
+                w.u32(*width);
+                w.u32(*height);
+            }
+            Command::TexStorage3d {
+                target,
+                levels,
+                format,
+                size,
+            } => {
+                w.u32(target.gl());
+                w.u32(*levels);
+                w.u32(format.gl());
+                for &v in size {
+                    w.u32(v);
+                }
+            }
+            Command::TexSubImage3d {
+                target,
+                level,
+                offset,
+                size,
+                format,
+                kind,
+                store,
+                pixels,
+            } => {
+                w.u32(target.gl());
+                w.u32(*level);
+                offset.iter().chain(size).for_each(|&v| w.u32(v));
+                w.u32(format.gl());
+                w.u32(kind.gl());
+                store.encode(w);
+                write_data(w, pixels);
+            }
+            Command::GenerateMipmap { target } => w.u32(target.gl()),
+            Command::BindFramebuffer {
+                target,
+                framebuffer,
+            } => {
+                w.u32(target.gl());
+                w.u32(framebuffer.unwrap_or(0));
+            }
+            Command::FramebufferTexture2d {
+                target,
+                attachment,
+                texture_target,
+                texture,
+                level,
+            } => {
+                w.u32(target.gl());
+                w.u32(attachment.gl());
+                w.u32(texture_target.gl());
+                w.u32(texture.unwrap_or(0));
+                w.u32(*level);
+            }
+            Command::DrawBuffers { buffers } => {
+                w.u32(buffers.len() as u32);
+                for buffer in buffers {
+                    w.u32(buffer.gl());
+                }
+            }
+            Command::ReadBuffer { source } => w.u32(source.gl()),
+        }
+    }
+
+    /// The size limits that the encoder checks (the decoder checks them
+    /// again): inline data and lists.
+    fn check_sizes(&self) -> Result<(), Error> {
+        let inline = |data: &Data<'_>| match data {
+            Data::Inline(bytes) if bytes.len() > INLINE_DATA_MAX => Err(Error::TooLong {
+                what: "inline data",
+                len: bytes.len() as u64,
+                max: INLINE_DATA_MAX as u64,
+            }),
+            _ => Ok(()),
+        };
+        match self {
+            Command::CompileShader { source: data, .. }
+            | Command::LinkProgram { uniforms: data, .. }
+            | Command::TexSubImage3d { pixels: data, .. }
+            | Command::BufferData {
+                source: BufferSource::Data(data),
+                ..
+            } => inline(data),
+            Command::DrawBuffers { buffers } if buffers.len() > MAX_DRAW_BUFFERS => {
+                Err(Error::TooLong {
+                    what: "draw buffers",
+                    len: buffers.len() as u64,
+                    max: MAX_DRAW_BUFFERS as u64,
+                })
+            }
+            Command::Uniform {
+                values: UniformValues::Float { values, .. },
+                ..
+            } if values.len() > MAX_UNIFORM_VALUES as usize => Err(Error::TooLong {
+                what: "uniform values",
+                len: values.len() as u64,
+                max: u64::from(MAX_UNIFORM_VALUES),
+            }),
+            Command::Uniform {
+                values: UniformValues::Int { values, .. },
+                ..
+            } if values.len() > MAX_UNIFORM_VALUES as usize => Err(Error::TooLong {
+                what: "uniform values",
+                len: values.len() as u64,
+                max: u64::from(MAX_UNIFORM_VALUES),
+            }),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Decodes the payload of a record of operation `op`.
+#[allow(clippy::too_many_lines, reason = "one arm per command")]
+fn decode_payload<'a>(
+    op: u32,
+    r: &mut Reader<'a>,
+    ids: &dyn Ids,
+    transfer_len: u64,
+) -> Result<Command<'a>, Error> {
+    use IdKind::{Buffer, Context, Framebuffer, Program, Shader, Texture, Uniform};
+    Ok(match op {
+        op::USE_CONTEXT => Command::UseContext {
+            context: read_id(r, ids, Context)?,
+        },
+        op::CREATE_BUFFER => Command::CreateBuffer {
+            buffer: read_new_id(r, ids, Buffer)?,
+        },
+        op::DELETE_BUFFER => Command::DeleteBuffer {
+            buffer: read_id(r, ids, Buffer)?,
+        },
+        op::CREATE_TEXTURE => Command::CreateTexture {
+            texture: read_new_id(r, ids, Texture)?,
+        },
+        op::DELETE_TEXTURE => Command::DeleteTexture {
+            texture: read_id(r, ids, Texture)?,
+        },
+        op::CREATE_FRAMEBUFFER => Command::CreateFramebuffer {
+            framebuffer: read_new_id(r, ids, Framebuffer)?,
+        },
+        op::DELETE_FRAMEBUFFER => Command::DeleteFramebuffer {
+            framebuffer: read_id(r, ids, Framebuffer)?,
+        },
+        op::CREATE_SHADER => Command::CreateShader {
+            shader: read_new_id(r, ids, Shader)?,
+            kind: read_enum(r, "shader type", ShaderKind::from_gl)?,
+        },
+        op::DELETE_SHADER => Command::DeleteShader {
+            shader: read_id(r, ids, Shader)?,
+        },
+        op::CREATE_PROGRAM => Command::CreateProgram {
+            program: read_new_id(r, ids, Program)?,
+        },
+        op::DELETE_PROGRAM => Command::DeleteProgram {
+            program: read_id(r, ids, Program)?,
+        },
+        op::COMPILE_SHADER => Command::CompileShader {
+            shader: read_id(r, ids, Shader)?,
+            source: read_data(r, transfer_len)?,
+        },
+        op::ATTACH_SHADER => Command::AttachShader {
+            program: read_id(r, ids, Program)?,
+            shader: read_id(r, ids, Shader)?,
+        },
+        op::LINK_PROGRAM => Command::LinkProgram {
+            program: read_id(r, ids, Program)?,
+            uniforms: read_data(r, transfer_len)?,
+        },
+        op::USE_PROGRAM => Command::UseProgram {
+            program: read_optional_id(r, ids, Program)?,
+        },
+        op::UNIFORM => Command::Uniform {
+            location: read_id(r, ids, Uniform)?,
+            values: read_uniform(r)?,
+        },
+        op::BIND_BUFFER => Command::BindBuffer {
+            target: read_enum(r, "buffer target", BufferTarget::from_gl)?,
+            buffer: read_optional_id(r, ids, Buffer)?,
+        },
+        op::BUFFER_DATA => {
+            let target = read_enum(r, "buffer target", BufferTarget::from_gl)?;
+            let usage = read_enum(r, "buffer usage", BufferUsage::from_gl)?;
+            let source = match r.u8()? {
+                0 => BufferSource::Data(read_data(r, transfer_len)?),
+                1 => {
+                    let size = r.u64()?;
+                    if size > u64::from(MAX_COUNT) {
+                        return Err(Error::OutOfRange {
+                            what: "buffer size",
+                            value: size,
+                        });
+                    }
+                    BufferSource::Zeroed(size)
+                }
+                tag => {
+                    return Err(Error::BadEnum {
+                        what: "buffer source",
+                        value: u32::from(tag),
+                    });
+                }
+            };
+            Command::BufferData {
+                target,
+                source,
+                usage,
+            }
+        }
+        op::ENABLE_VERTEX_ATTRIB_ARRAY => Command::EnableVertexAttribArray {
+            index: r.u32_max("attribute index", MAX_VERTEX_ATTRIBS - 1)?,
+        },
+        op::DISABLE_VERTEX_ATTRIB_ARRAY => Command::DisableVertexAttribArray {
+            index: r.u32_max("attribute index", MAX_VERTEX_ATTRIBS - 1)?,
+        },
+        op::VERTEX_ATTRIB_POINTER => {
+            let index = r.u32_max("attribute index", MAX_VERTEX_ATTRIBS - 1)?;
+            let size = r.u8()?;
+            let kind = read_enum(r, "attribute type", AttribType::from_gl)?;
+            let packed = matches!(
+                kind,
+                AttribType::Int2101010Rev | AttribType::UnsignedInt2101010Rev
+            );
+            if !(1..=4).contains(&size) || (packed && size != 4) {
+                return Err(Error::OutOfRange {
+                    what: "attribute size",
+                    value: u64::from(size),
+                });
+            }
+            Command::VertexAttribPointer {
+                index,
+                size,
+                kind,
+                normalized: r.bool()?,
+                stride: r.u32_max("stride", MAX_STRIDE)?,
+                offset: r.u32_max("offset", MAX_COUNT)?,
+            }
+        }
+        op::DRAW_ARRAYS => Command::DrawArrays {
+            mode: read_enum(r, "draw mode", DrawMode::from_gl)?,
+            first: r.u32_max("first", MAX_COUNT)?,
+            count: r.u32_max("count", MAX_COUNT)?,
+        },
+        op::DRAW_ELEMENTS => Command::DrawElements {
+            mode: read_enum(r, "draw mode", DrawMode::from_gl)?,
+            count: r.u32_max("count", MAX_COUNT)?,
+            kind: read_enum(r, "index type", IndexType::from_gl)?,
+            offset: r.u32_max("offset", MAX_COUNT)?,
+        },
+        op::ENABLE => Command::Enable {
+            capability: read_enum(r, "capability", Capability::from_gl)?,
+        },
+        op::DISABLE => Command::Disable {
+            capability: read_enum(r, "capability", Capability::from_gl)?,
+        },
+        op::BLEND_FUNC => Command::BlendFunc {
+            source: read_enum(r, "blend factor", BlendFactor::from_gl)?,
+            destination: read_enum(r, "blend factor", BlendFactor::from_gl)?,
+        },
+        op::DEPTH_MASK => Command::DepthMask { write: r.bool()? },
+        op::VIEWPORT => Command::Viewport {
+            x: r.i32()?,
+            y: r.i32()?,
+            width: r.u32_max("viewport width", MAX_COUNT)?,
+            height: r.u32_max("viewport height", MAX_COUNT)?,
+        },
+        op::CLEAR => {
+            let mask = r.u32()?;
+            if mask & !CLEAR_BITS != 0 {
+                return Err(Error::BadEnum {
+                    what: "clear mask",
+                    value: mask,
+                });
+            }
+            Command::Clear { mask }
+        }
+        op::ACTIVE_TEXTURE => Command::ActiveTexture {
+            unit: r.u32_max("texture unit", MAX_TEXTURE_UNITS - 1)?,
+        },
+        op::BIND_TEXTURE => Command::BindTexture {
+            target: read_enum(r, "texture target", TextureTarget::from_gl)?,
+            texture: read_optional_id(r, ids, Texture)?,
+        },
+        op::TEX_PARAMETER => {
+            let target = read_enum(r, "texture target", TextureTarget::from_gl)?;
+            let parameter = read_enum(r, "texture parameter", TextureParameter::from_gl)?;
+            let value = r.i32()?;
+            if !parameter.allows(value) {
+                return Err(Error::BadEnum {
+                    what: "texture parameter value",
+                    value: value as u32,
+                });
+            }
+            Command::TexParameter {
+                target,
+                parameter,
+                value,
+            }
+        }
+        op::TEX_STORAGE_2D => Command::TexStorage2d {
+            target: read_texture_target(r, &[TextureTarget::Texture2d, TextureTarget::CubeMap])?,
+            levels: read_side(r, MAX_LEVELS)?,
+            format: read_enum(r, "internal format", SizedFormat::from_gl)?,
+            width: read_side(r, MAX_TEXTURE_SIZE)?,
+            height: read_side(r, MAX_TEXTURE_SIZE)?,
+        },
+        op::TEX_STORAGE_3D => {
+            let target = read_texture_target(
+                r,
+                &[TextureTarget::Texture3d, TextureTarget::Texture2dArray],
+            )?;
+            let levels = read_side(r, MAX_LEVELS)?;
+            let format = read_enum(r, "internal format", SizedFormat::from_gl)?;
+            let side = if target == TextureTarget::Texture3d {
+                MAX_3D_TEXTURE_SIZE
+            } else {
+                MAX_TEXTURE_SIZE
+            };
+            let size = [
+                read_side(r, side)?,
+                read_side(r, side)?,
+                read_side(r, MAX_3D_TEXTURE_SIZE)?,
+            ];
+            Command::TexStorage3d {
+                target,
+                levels,
+                format,
+                size,
+            }
+        }
+        op::TEX_SUB_IMAGE_3D => {
+            let target = read_texture_target(
+                r,
+                &[TextureTarget::Texture3d, TextureTarget::Texture2dArray],
+            )?;
+            let level = r.u32_max("level", MAX_LEVELS - 1)?;
+            let mut numbers = [0u32; 6];
+            for (i, number) in numbers.iter_mut().enumerate() {
+                let max = if i % 3 == 2 {
+                    MAX_3D_TEXTURE_SIZE
+                } else {
+                    MAX_TEXTURE_SIZE
+                };
+                *number = r.u32_max("texture region", max)?;
+            }
+            Command::TexSubImage3d {
+                target,
+                level,
+                offset: [numbers[0], numbers[1], numbers[2]],
+                size: [numbers[3], numbers[4], numbers[5]],
+                format: read_enum(r, "pixel format", PixelFormat::from_gl)?,
+                kind: read_enum(r, "pixel type", PixelType::from_gl)?,
+                store: PixelStore::decode(r)?,
+                pixels: read_data(r, transfer_len)?,
+            }
+        }
+        op::GENERATE_MIPMAP => Command::GenerateMipmap {
+            target: read_enum(r, "texture target", TextureTarget::from_gl)?,
+        },
+        op::BIND_FRAMEBUFFER => Command::BindFramebuffer {
+            target: read_enum(r, "framebuffer target", FramebufferTarget::from_gl)?,
+            framebuffer: read_optional_id(r, ids, Framebuffer)?,
+        },
+        op::FRAMEBUFFER_TEXTURE_2D => Command::FramebufferTexture2d {
+            target: read_enum(r, "framebuffer target", FramebufferTarget::from_gl)?,
+            attachment: read_enum(r, "attachment", Attachment::from_gl)?,
+            texture_target: read_enum(r, "texture image target", TextureImageTarget::from_gl)?,
+            texture: read_optional_id(r, ids, Texture)?,
+            level: r.u32_max("level", MAX_LEVELS - 1)?,
+        },
+        op::DRAW_BUFFERS => {
+            let count = r.u32_max("draw buffers", MAX_DRAW_BUFFERS as u32)?;
+            let buffers = (0..count)
+                .map(|_| read_enum(r, "draw buffer", ColorBuffer::from_gl))
+                .collect::<Result<_, _>>()?;
+            Command::DrawBuffers { buffers }
+        }
+        op::READ_BUFFER => Command::ReadBuffer {
+            source: read_enum(r, "read buffer", ColorBuffer::from_gl)?,
+        },
+        other => return Err(Error::UnknownCommand(other)),
+    })
+}
+
+/// The browser's side: appends records to a command buffer of a fixed
+/// capacity.
+#[derive(Debug)]
+pub struct Encoder {
+    writer: Writer,
+    capacity: usize,
+}
+
+impl Encoder {
+    /// An empty buffer that holds at most `capacity` bytes.
+    pub fn new(capacity: usize) -> Encoder {
+        Encoder {
+            writer: Writer::default(),
+            capacity,
+        }
+    }
+
+    /// Appends the record of `command`. [`Error::Full`] if it does not fit
+    /// (the buffer is unchanged: the browser flushes and pushes again); an
+    /// error for inline data or lists over the protocol's sizes.
+    pub fn push(&mut self, command: &Command<'_>) -> Result<(), Error> {
+        command.check_sizes()?;
+        let start = self.writer.bytes.len();
+        self.writer.u32(command.op());
+        self.writer.u32(0);
+        command.encode_payload(&mut self.writer);
+        let end = self.writer.bytes.len();
+        if end > self.capacity {
+            self.writer.bytes.truncate(start);
+            return Err(Error::Full);
+        }
+        let len = (end - start - 8) as u32;
+        self.writer.bytes[start + 4..start + 8].copy_from_slice(&len.to_le_bytes());
+        Ok(())
+    }
+
+    /// The records so far.
+    pub fn bytes(&self) -> &[u8] {
+        &self.writer.bytes
+    }
+
+    /// True if no record was pushed since the last clear.
+    pub fn is_empty(&self) -> bool {
+        self.writer.bytes.is_empty()
+    }
+
+    /// Removes all records (after a flush).
+    pub fn clear(&mut self) {
+        self.writer.bytes.clear();
+    }
+}
+
+/// The GPU process's side: reads the records of a flushed buffer, one at a
+/// time, with the checks of the module docs. After an error it gives
+/// nothing more.
+#[derive(Debug)]
+pub struct Decoder<'a> {
+    reader: Reader<'a>,
+    transfer_len: u64,
+    failed: bool,
+}
+
+impl<'a> Decoder<'a> {
+    /// A decoder of `bytes` (a private copy of the flushed range); data in
+    /// the transfer area must lie within its first `transfer_len` bytes (0
+    /// without an area).
+    pub fn new(bytes: &'a [u8], transfer_len: u64) -> Decoder<'a> {
+        Decoder {
+            reader: Reader::new(bytes),
+            transfer_len,
+            failed: false,
+        }
+    }
+
+    /// The next record, checked against `ids` as they are now; `None` at
+    /// the end and after an error.
+    pub fn next(&mut self, ids: &dyn Ids) -> Option<Result<Command<'a>, Error>> {
+        if self.failed || self.reader.remaining() == 0 {
+            return None;
+        }
+        let result = self.decode_record(ids);
+        self.failed = result.is_err();
+        Some(result)
+    }
+
+    fn decode_record(&mut self, ids: &dyn Ids) -> Result<Command<'a>, Error> {
+        let op = self.reader.u32()?;
+        let len = self.reader.u32()? as usize;
+        let mut payload = Reader::new(self.reader.take(len)?);
+        let command = decode_payload(op, &mut payload, ids, self.transfer_len)?;
+        payload.finish()?;
+        Ok(command)
+    }
+}
+
+/// A uniform of a program's list: its emitted name and its array size (1
+/// for a uniform that is not an array). The GPU process resolves `name`
+/// for size 1, else `name[i]` for each element, with the `[0]` of the
+/// reflected name removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UniformName {
+    /// The name as the driver knows it (the checker's emitted name).
+    pub name: String,
+    /// The number of elements, 1 to [`MAX_UNIFORM_VALUES`].
+    pub size: u32,
+}
+
+/// The bytes of a uniform list for [`Command::LinkProgram`].
+pub fn encode_uniform_names(names: &[UniformName]) -> Vec<u8> {
+    let mut w = Writer::default();
+    w.u32(names.len() as u32);
+    for uniform in names {
+        w.str(&uniform.name);
+        w.u32(uniform.size);
+    }
+    w.bytes
+}
+
+/// Reads a uniform list (from the record or the transfer area) with
+/// checks: the count, each name's length, UTF-8 without NUL, the sizes and
+/// their sum ([`MAX_UNIFORM_ELEMENTS`]).
+pub fn decode_uniform_names(bytes: &[u8]) -> Result<Vec<UniformName>, Error> {
+    let mut r = Reader::new(bytes);
+    let count = r.u32_max("uniform count", MAX_UNIFORMS)?;
+    let mut names = Vec::new();
+    let mut elements: u64 = 0;
+    for _ in 0..count {
+        let name = r.str("uniform name", MAX_UNIFORM_NAME)?;
+        if name.is_empty() || name.contains('\0') {
+            return Err(Error::BadText("uniform name"));
+        }
+        let size = r.u32_max("uniform size", MAX_UNIFORM_VALUES)?;
+        elements += u64::from(size);
+        if size == 0 || elements > MAX_UNIFORM_ELEMENTS {
+            return Err(Error::OutOfRange {
+                what: "uniform size",
+                value: u64::from(size),
+            });
+        }
+        names.push(UniformName {
+            name: name.to_owned(),
+            size,
+        });
+    }
+    r.finish()?;
+    Ok(names)
+}

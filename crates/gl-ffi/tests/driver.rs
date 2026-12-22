@@ -1,0 +1,573 @@
+//! Tests that open EGL and make contexts (feature `driver-tests`; not in
+//! `just check`). They run on Mesa's software renderer only:
+//!
+//! ```text
+//! __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
+//!     LP_NUM_THREADS=2 cargo test -p swb-gl-ffi --features driver-tests
+//! ```
+//!
+//! Each test first checks that glvnd is limited to Mesa's vendor file and
+//! that the renderer is llvmpipe, and panics otherwise, so that no test
+//! runs on a GPU (docs/testing.md, "The EGL and OpenGL ES boundary").
+
+use std::os::fd::OwnedFd;
+use std::rc::Rc;
+
+use rustix::fs::{MemfdFlags, SealFlags};
+use swb_gl_ffi::{
+    Access, BufferData, Bytes, BytesMut, Display, FLOAT_LIMITS, GL_ALREADY_SIGNALED,
+    GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_CONDITION_SATISFIED,
+    GL_DRAW_FRAMEBUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT, GL_FRAGMENT_SHADER, GL_FRAMEBUFFER,
+    GL_FRAMEBUFFER_COMPLETE, GL_HIGH_FLOAT, GL_MAX_TEXTURE_SIZE, GL_MAX_VIEWPORT_DIMS, GL_NEAREST,
+    GL_NO_ERROR, GL_READ_FRAMEBUFFER, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_TEXTURE_2D_ARRAY,
+    GL_TRIANGLES, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT, GL_VERTEX_SHADER, GlContext, INTEGER_LIMITS,
+    PixelLayout, Program, SharedMemory, transfer_size,
+};
+
+/// A context on llvmpipe; panics unless glvnd is limited to Mesa's vendor
+/// file and the renderer is llvmpipe.
+fn context() -> GlContext {
+    let vendor_file = std::env::var("__EGL_VENDOR_LIBRARY_FILENAMES").unwrap_or_default();
+    let names_mesa =
+        std::fs::read_to_string(&vendor_file).is_ok_and(|text| text.contains("libEGL_mesa"));
+    assert!(
+        names_mesa,
+        "set __EGL_VENDOR_LIBRARY_FILENAMES to Mesa's vendor file (llvmpipe only; got {vendor_file:?})"
+    );
+    let display = Display::open().expect("an EGL display with OpenGL ES 3.0 and robust access");
+    let context = GlContext::new(&display).expect("a context");
+    let info = context.info().expect("the context's strings");
+    assert!(
+        info.renderer.contains("llvmpipe"),
+        "the driver tests run on llvmpipe only, not on {:?}",
+        info.renderer
+    );
+    context
+}
+
+const VERTEX: &str = "#version 300 es
+layout(location = 0) in vec2 a_position;
+void main() { gl_Position = vec4(a_position, 0.0, 1.0); }
+";
+
+const FRAGMENT: &str = "#version 300 es
+precision mediump float;
+uniform vec4 u_color;
+out vec4 color;
+void main() { color = u_color; }
+";
+
+const TEXTURE_FRAGMENT: &str = "#version 300 es
+precision mediump float;
+precision mediump sampler2DArray;
+uniform sampler2DArray u_texture;
+uniform int u_layer;
+out vec4 color;
+void main() { color = texelFetch(u_texture, ivec3(ivec2(gl_FragCoord.xy), u_layer), 0); }
+";
+
+/// A linked program of the two sources.
+fn program(gl: &GlContext, vertex: &str, fragment: &str) -> Program {
+    let program = gl.create_program().expect("program");
+    for (kind, source) in [(GL_VERTEX_SHADER, vertex), (GL_FRAGMENT_SHADER, fragment)] {
+        let shader = gl.create_shader(kind).expect("shader");
+        gl.shader_source(&shader, source.as_bytes())
+            .expect("source");
+        gl.compile_shader(&shader).expect("compile");
+        assert!(
+            gl.compile_status(&shader).expect("status"),
+            "{}",
+            gl.shader_info_log(&shader).unwrap_or_default()
+        );
+        gl.attach_shader(&program, &shader).expect("attach");
+        gl.delete_shader(shader).expect("delete");
+    }
+    gl.link_program(&program).expect("link");
+    assert!(gl.link_status(&program).expect("status"));
+    program
+}
+
+/// A framebuffer with an RGBA8 renderbuffer of `size` (`samples` 0: single
+/// sample), bound for drawing and reading.
+fn target(
+    gl: &GlContext,
+    size: i32,
+    samples: i32,
+) -> (swb_gl_ffi::Framebuffer, swb_gl_ffi::Renderbuffer) {
+    let framebuffer = gl.create_framebuffer().expect("framebuffer");
+    let color = gl.create_renderbuffer().expect("renderbuffer");
+    gl.bind_renderbuffer(Some(&color)).expect("bind");
+    gl.renderbuffer_storage(samples, GL_RGBA8, size, size)
+        .expect("storage");
+    gl.bind_framebuffer(GL_FRAMEBUFFER, Some(&framebuffer))
+        .expect("bind");
+    gl.framebuffer_renderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Some(&color))
+        .expect("attach");
+    assert_eq!(
+        gl.check_framebuffer_status(GL_FRAMEBUFFER).expect("status"),
+        GL_FRAMEBUFFER_COMPLETE
+    );
+    gl.viewport(0, 0, size, size).expect("viewport");
+    (framebuffer, color)
+}
+
+/// A sealed memfd of `len` bytes, as the browser makes it.
+fn sealed_file(len: u64) -> OwnedFd {
+    let fd = rustix::fs::memfd_create("swb-test", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
+        .expect("memfd");
+    rustix::fs::ftruncate(&fd, len).expect("size");
+    rustix::fs::fcntl_add_seals(&fd, SealFlags::SHRINK | SealFlags::GROW).expect("seals");
+    fd
+}
+
+fn floats(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+/// A buffer of 2D positions for attribute 0, bound and enabled.
+fn positions(gl: &mut GlContext, stride: i32, values: &[f32]) -> swb_gl_ffi::Buffer {
+    let buffer = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ARRAY_BUFFER, Some(&buffer))
+        .expect("bind");
+    let bytes = floats(values);
+    gl.buffer_data(
+        GL_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&bytes)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    gl.vertex_attrib_pointer(0, 2, GL_FLOAT, false, stride, 0)
+        .expect("pointer");
+    gl.enable_vertex_attrib_array(0).expect("enable");
+    buffer
+}
+
+/// The RGBA bytes of the read framebuffer's `size` x `size` pixels.
+fn read_rgba(gl: &mut GlContext, size: u32) -> Vec<u8> {
+    let mut pixels = vec![0u8; (size * size * 4) as usize];
+    gl.read_pixels(
+        0,
+        0,
+        size,
+        size,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &PixelLayout::TIGHT,
+        BytesMut::Slice(&mut pixels),
+    )
+    .expect("read");
+    pixels
+}
+
+#[test]
+fn the_context_has_robust_access_and_the_limits() {
+    let gl = context();
+    let info = gl.info().expect("info");
+    assert!(info.robust_access);
+    assert!(info.lose_context_on_reset);
+    assert!(info.version.starts_with("OpenGL ES 3."), "{}", info.version);
+    assert_eq!(gl.reset_status().expect("status"), Some(GL_NO_ERROR));
+    for &(pname, count) in INTEGER_LIMITS {
+        assert_eq!(gl.integer_limit(pname).expect("limit").len(), count);
+    }
+    for &(pname, count) in FLOAT_LIMITS {
+        assert_eq!(gl.float_limit(pname).expect("limit").len(), count);
+    }
+    assert!(gl.integer_limit(GL_MAX_TEXTURE_SIZE).expect("limit")[0] >= 2048);
+    let dims = gl.integer_limit(GL_MAX_VIEWPORT_DIMS).expect("limit");
+    assert!(dims[0] >= 2048 && dims[1] >= 2048);
+    let [min, max, bits] = gl
+        .shader_precision(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT)
+        .expect("precision");
+    assert!(min > 0 && max > 0 && bits >= 16, "{min} {max} {bits}");
+    assert!(
+        gl.integer_limit(0x86A3).is_err(),
+        "COMPRESSED_TEXTURE_FORMATS"
+    );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+    log::info!("display: {:?}", gl.display().info().kind);
+}
+
+#[test]
+fn draws_are_read_back_into_memory_and_shared_memory() {
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 8, 0);
+    let program = program(&gl, VERTEX, FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let color = gl
+        .uniform_location(&program, "u_color")
+        .expect("query")
+        .expect("an active uniform");
+    assert!(
+        gl.uniform_location(&program, "nope")
+            .expect("query")
+            .is_none()
+    );
+    gl.uniform_float(&color, 4, &[1.0, 0.0, 0.0, 1.0])
+        .expect("uniform");
+    // A triangle that covers the lower left half, and one for the upper
+    // right through indices.
+    let buffer = positions(&mut gl, 8, &[-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0]);
+    gl.clear_color([0.0, 0.0, 1.0, 1.0]).expect("clear color");
+    gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    let pixels = read_rgba(&mut gl, 8);
+    let pixel = |p: &[u8], x: usize, y: usize| {
+        [
+            p[(y * 8 + x) * 4],
+            p[(y * 8 + x) * 4 + 1],
+            p[(y * 8 + x) * 4 + 2],
+        ]
+    };
+    assert_eq!(pixel(&pixels, 0, 0), [255, 0, 0]);
+    assert_eq!(pixel(&pixels, 7, 7), [0, 0, 255]);
+
+    let indices: Vec<u8> = [1u16, 3, 2].iter().flat_map(|i| i.to_le_bytes()).collect();
+    let elements = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&elements))
+        .expect("bind");
+    gl.buffer_data(
+        GL_ELEMENT_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&indices)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    gl.uniform_float(&color, 4, &[0.0, 1.0, 0.0, 1.0])
+        .expect("uniform");
+    gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+        .expect("draw");
+    // Into shared memory, with a pack layout of rows of 9 pixels.
+    let layout = PixelLayout {
+        row_length: 9,
+        alignment: 8,
+        ..PixelLayout::TIGHT
+    };
+    let needed = transfer_size(GL_RGBA, GL_UNSIGNED_BYTE, [8, 8, 1], &layout).expect("size");
+    let shared = SharedMemory::map(sealed_file(needed), needed, Access::ReadWrite).expect("map");
+    let range = shared.range(0, needed).expect("range");
+    gl.read_pixels(
+        0,
+        0,
+        8,
+        8,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &layout,
+        BytesMut::Shared(range),
+    )
+    .expect("read");
+    let fence = gl.fence().expect("fence");
+    let status = gl.client_wait(&fence, true, 5_000_000_000).expect("wait");
+    assert!(status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED);
+    gl.delete_fence(fence).expect("delete");
+    let mut copy = vec![0u8; needed as usize];
+    shared.read(0, &mut copy).expect("copy out");
+    let at = |x: usize, y: usize| {
+        let i = y * 9 * 4 + x * 4;
+        [copy[i], copy[i + 1], copy[i + 2]]
+    };
+    assert_eq!(at(0, 0), [255, 0, 0]);
+    assert_eq!(at(7, 7), [0, 255, 0]);
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+    gl.delete_buffer(buffer).expect("delete");
+    // The attribute lost its buffer with the delete.
+    assert!(gl.draw_arrays(GL_TRIANGLES, 0, 3).is_err());
+    gl.delete_buffer(elements).expect("delete");
+    assert!(
+        gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+            .is_err()
+    );
+    gl.delete_program(program).expect("delete");
+}
+
+#[test]
+fn a_multisample_resolve_and_a_flipped_blit() {
+    let mut gl = context();
+    let (multisample, _ms_color) = target(&gl, 4, 4);
+    let program = program(&gl, VERTEX, FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let color = gl
+        .uniform_location(&program, "u_color")
+        .expect("query")
+        .expect("active");
+    gl.uniform_float(&color, 4, &[1.0, 1.0, 1.0, 1.0])
+        .expect("uniform");
+    // A triangle over the bottom row only: (-1,-1), (1,-1), (-1,-0.5)
+    // covers the pixels of row 0.
+    let _buffer = positions(&mut gl, 0, &[-1.0, -1.0, 3.0, -1.0, -1.0, -0.4]);
+    gl.clear_color([0.0, 0.0, 0.0, 1.0]).expect("clear color");
+    gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    // Resolve into a single-sample target, then flip into another.
+    let (resolve, _r) = target(&gl, 4, 0);
+    let (flipped, _f) = target(&gl, 4, 0);
+    gl.bind_framebuffer(GL_READ_FRAMEBUFFER, Some(&multisample))
+        .expect("bind");
+    gl.bind_framebuffer(GL_DRAW_FRAMEBUFFER, Some(&resolve))
+        .expect("bind");
+    gl.blit_framebuffer([0, 0, 4, 4], [0, 0, 4, 4], GL_COLOR_BUFFER_BIT, GL_NEAREST)
+        .expect("resolve");
+    gl.bind_framebuffer(GL_READ_FRAMEBUFFER, Some(&resolve))
+        .expect("bind");
+    gl.bind_framebuffer(GL_DRAW_FRAMEBUFFER, Some(&flipped))
+        .expect("bind");
+    gl.blit_framebuffer([0, 0, 4, 4], [0, 4, 4, 0], GL_COLOR_BUFFER_BIT, GL_NEAREST)
+        .expect("flip");
+    gl.bind_framebuffer(GL_READ_FRAMEBUFFER, Some(&flipped))
+        .expect("bind");
+    let pixels = read_rgba(&mut gl, 4);
+    // Row 0 of the drawing is row 3 of the flipped image.
+    assert_eq!(&pixels[3 * 16..3 * 16 + 4], &[255, 255, 255, 255]);
+    assert_eq!(&pixels[0..4], &[0, 0, 0, 255]);
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+#[test]
+fn texture_uploads_follow_the_unpack_layout() {
+    let mut gl = context();
+    let texture = gl.create_texture().expect("texture");
+    gl.active_texture(0).expect("unit");
+    gl.bind_texture(GL_TEXTURE_2D_ARRAY, Some(&texture))
+        .expect("bind");
+    gl.tex_storage_3d(GL_TEXTURE_2D_ARRAY, 1, GL_RGBA8, [4, 4, 2])
+        .expect("storage");
+    let layout = PixelLayout {
+        alignment: 8,
+        row_length: 6,
+        image_height: 7,
+        skip_pixels: 1,
+        skip_rows: 2,
+        skip_images: 1,
+    };
+    let needed =
+        transfer_size(GL_RGBA, GL_UNSIGNED_BYTE, [4, 4, 2], &layout).expect("size") as usize;
+    let (stride, image) = (6 * 4, 6 * 4 * 7);
+    let mut source = vec![7u8; needed];
+    for z in 0..2 {
+        for y in 0..4 {
+            for x in 0..4 {
+                let i = 4 + (2 + y) * stride + (1 + z) * image + x * 4;
+                source[i..i + 4].copy_from_slice(&[
+                    (x * 40) as u8,
+                    (y * 40) as u8,
+                    (z * 100 + 10) as u8,
+                    255,
+                ]);
+            }
+        }
+    }
+    assert!(
+        gl.tex_sub_image_3d(
+            GL_TEXTURE_2D_ARRAY,
+            0,
+            [0, 0, 0],
+            [4, 4, 2],
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            &layout,
+            Bytes::Slice(&source[..needed - 1])
+        )
+        .is_err(),
+        "one byte short"
+    );
+    gl.tex_sub_image_3d(
+        GL_TEXTURE_2D_ARRAY,
+        0,
+        [0, 0, 0],
+        [4, 4, 2],
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &layout,
+        Bytes::Slice(&source),
+    )
+    .expect("upload");
+    gl.tex_parameteri(GL_TEXTURE_2D_ARRAY, 0x2801, GL_NEAREST as i32)
+        .expect("min filter");
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, TEXTURE_FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let sampler = gl
+        .uniform_location(&program, "u_texture")
+        .expect("query")
+        .expect("active");
+    gl.uniform_int(&sampler, 1, &[0]).expect("uniform");
+    let layer = gl
+        .uniform_location(&program, "u_layer")
+        .expect("query")
+        .expect("active");
+    gl.uniform_int(&layer, 1, &[1]).expect("uniform");
+    let _buffer = positions(&mut gl, 0, &[-1.0, -1.0, 3.0, -1.0, -1.0, 3.0]);
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    let pixels = read_rgba(&mut gl, 4);
+    for y in 0..4 {
+        for x in 0..4 {
+            let i = (y * 4 + x) * 4;
+            assert_eq!(
+                &pixels[i..i + 4],
+                &[(x * 40) as u8, (y * 40) as u8, 110, 255],
+                "{x} {y}"
+            );
+        }
+    }
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+#[test]
+fn the_layer_refuses_what_would_read_or_write_other_memory() {
+    let mut gl = context();
+    let mut other = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    // An enabled attribute without a buffer, an indexed draw without an
+    // element array buffer.
+    gl.enable_vertex_attrib_array(1).expect("enable");
+    assert!(gl.draw_arrays(GL_TRIANGLES, 0, 3).is_err());
+    gl.disable_vertex_attrib_array(1).expect("disable");
+    assert!(gl.draw_arrays(GL_TRIANGLES, 0, 3).is_ok());
+    assert!(
+        gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+            .is_err()
+    );
+    // A pointer without an array buffer, and a pixel buffer target.
+    assert!(
+        gl.vertex_attrib_pointer(0, 2, GL_FLOAT, false, 0, 64)
+            .is_err()
+    );
+    let buffer = gl.create_buffer().expect("buffer");
+    assert!(
+        gl.bind_buffer(0x88EB, Some(&buffer)).is_err(),
+        "PIXEL_PACK_BUFFER"
+    );
+    assert!(
+        gl.bind_buffer(0x88EC, Some(&buffer)).is_err(),
+        "PIXEL_UNPACK_BUFFER"
+    );
+    assert!(
+        gl.buffer_data(GL_ARRAY_BUFFER, BufferData::Size(16), GL_STATIC_DRAW)
+            .is_err(),
+        "no buffer bound"
+    );
+    // A handle of another context.
+    assert!(other.bind_buffer(GL_ARRAY_BUFFER, Some(&buffer)).is_err());
+    assert!(other.delete_buffer(buffer).is_err());
+    // Too few bytes for a read; a pack layout with image parameters.
+    let mut small = vec![0u8; 63];
+    assert!(
+        gl.read_pixels(
+            0,
+            0,
+            4,
+            4,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            &PixelLayout::TIGHT,
+            BytesMut::Slice(&mut small)
+        )
+        .is_err()
+    );
+    let mut enough = vec![0u8; 64];
+    let image = PixelLayout {
+        skip_images: 1,
+        ..PixelLayout::TIGHT
+    };
+    assert!(
+        gl.read_pixels(
+            0,
+            0,
+            4,
+            4,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            &image,
+            BytesMut::Slice(&mut enough)
+        )
+        .is_err()
+    );
+    // A read into read-only shared memory.
+    let shared = SharedMemory::map(sealed_file(64), 64, Access::ReadOnly).expect("map");
+    let range = shared.range(0, 64).expect("range");
+    assert!(
+        gl.read_pixels(
+            0,
+            0,
+            4,
+            4,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            &PixelLayout::TIGHT,
+            BytesMut::Shared(range)
+        )
+        .is_err()
+    );
+    // Uniform values that are not a multiple of the vector size.
+    let program = program(&gl, VERTEX, FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let color = gl
+        .uniform_location(&program, "u_color")
+        .expect("query")
+        .expect("active");
+    assert!(gl.uniform_float(&color, 4, &[1.0, 0.0, 0.0]).is_err());
+    assert!(
+        other
+            .uniform_float(&color, 4, &[1.0, 0.0, 0.0, 1.0])
+            .is_err()
+    );
+    // Nothing that was refused reached the driver.
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+    assert_eq!(other.get_error().expect("error"), GL_NO_ERROR);
+}
+
+#[test]
+fn a_failed_compile_has_a_log() {
+    let gl = context();
+    let shader = gl.create_shader(GL_FRAGMENT_SHADER).expect("shader");
+    gl.shader_source(&shader, b"#version 300 es\nvoid main() { undefined(); }\n")
+        .expect("source");
+    gl.compile_shader(&shader).expect("compile");
+    assert!(!gl.compile_status(&shader).expect("status"));
+    assert_ne!(gl.shader_info_log(&shader).expect("log"), "");
+    let program = gl.create_program().expect("program");
+    gl.attach_shader(&program, &shader).expect("attach");
+    gl.link_program(&program).expect("link");
+    assert!(!gl.link_status(&program).expect("status"));
+    assert_ne!(gl.program_info_log(&program).expect("log"), "");
+}
+
+#[test]
+fn contexts_on_one_thread_keep_their_own_state() {
+    let mut first = context();
+    let mut second = context();
+    assert!(Rc::ptr_eq(first.display(), first.display()));
+    let (_framebuffer, _color) = target(&first, 4, 0);
+    let buffer = first.create_buffer().expect("buffer");
+    first
+        .bind_buffer(GL_ARRAY_BUFFER, Some(&buffer))
+        .expect("bind");
+    // The second context has no array buffer bound.
+    assert!(
+        second
+            .vertex_attrib_pointer(0, 2, GL_FLOAT, false, 0, 0)
+            .is_err()
+    );
+    first
+        .vertex_attrib_pointer(0, 2, GL_FLOAT, false, 0, 0)
+        .expect("pointer");
+    first.enable_vertex_attrib_array(0).expect("enable");
+    second.enable_vertex_attrib_array(0).expect("enable");
+    assert!(first.draw_arrays(GL_TRIANGLES, 0, 0).is_ok());
+    assert!(second.draw_arrays(GL_TRIANGLES, 0, 0).is_err());
+    drop(second);
+    assert!(first.draw_arrays(GL_TRIANGLES, 0, 0).is_ok());
+    assert_eq!(first.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// Opening a display makes a test context current on this thread and
+/// releases it; a context made before must make itself current again
+/// (5a1 review: its calls ran with no context and gave zeros).
+#[test]
+fn a_display_opened_later_does_not_take_the_current_context() {
+    let gl = context();
+    let _again = Display::open().expect("a second display open");
+    assert!(gl.integer_limit(GL_MAX_TEXTURE_SIZE).expect("limit")[0] >= 2048);
+    gl.create_buffer().expect("a buffer after the display open");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}

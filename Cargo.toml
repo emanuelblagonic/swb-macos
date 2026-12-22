@@ -17,7 +17,9 @@ swb-canvas = { path = "crates/canvas" }
 swb-css = { path = "crates/css" }
 swb-dom = { path = "crates/dom" }
 swb-engine = { path = "crates/engine" }
+swb-gl-ffi = { path = "crates/gl-ffi" }
 swb-glsl = { path = "crates/glsl" }
+swb-gpu-ipc = { path = "crates/gpu-ipc" }
 swb-js = { path = "crates/js" }
 swb-js-regexp = { path = "crates/js-regexp" }
 swb-js-syntax = { path = "crates/js-syntax" }
@@ -62,6 +64,11 @@ cc = "1"
 # media-ffi (build script, with the `pipewire` feature only): finds
 # libpipewire (ADR 0047 section 3). Already in the tree.
 pkg-config = "0.3"
+
+# gl-ffi: opens the system's libEGL at run time (ADR 0060 section 8), so
+# that swb builds and starts without EGL and OpenGL ES. ISC. Already in the
+# tree (through wayland-sys and x11-dl).
+libloading = "0.8"
 
 # automation
 data-encoding = "2"

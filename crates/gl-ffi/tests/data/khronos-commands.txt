@@ -1,0 +1,109 @@
+# Extract of the Khronos API registry: the return type and the parameter
+# types of each EGL and OpenGL ES function that crates/gl-ffi/src/loader.rs
+# declares. Test data of swb-gl-ffi (the test `declarations`); written by
+# `uv run --project tools swbtools khronos-registry`. Do not edit.
+#
+# Sources:
+#   egl.xml: https://github.com/KhronosGroup/EGL-Registry at commit aa39a34729e6d20b0b982e279c351976a5c91075
+#   gl.xml: https://github.com/KhronosGroup/OpenGL-Registry at commit 6af574a14089ccfee87efe230ebcdd8742859813
+#
+# Copyright 2013-2026 The Khronos Group Inc.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Format: one function a line, tab-separated: the name, the return type,
+# then the type of each parameter; a type is its C tokens separated by
+# single spaces.
+eglBindAPI	EGLBoolean	EGLenum
+eglChooseConfig	EGLBoolean	EGLDisplay	const EGLint *	EGLConfig *	EGLint	EGLint *
+eglCreateContext	EGLContext	EGLDisplay	EGLConfig	EGLContext	const EGLint *
+eglDestroyContext	EGLBoolean	EGLDisplay	EGLContext
+eglGetError	EGLint
+eglGetPlatformDisplay	EGLDisplay	EGLenum	void *	const EGLAttrib *
+eglGetProcAddress	__eglMustCastToProperFunctionPointerType	const char *
+eglInitialize	EGLBoolean	EGLDisplay	EGLint *	EGLint *
+eglMakeCurrent	EGLBoolean	EGLDisplay	EGLSurface	EGLSurface	EGLContext
+eglQueryDevicesEXT	EGLBoolean	EGLint	EGLDeviceEXT *	EGLint *
+eglQueryString	const char *	EGLDisplay	EGLint
+glActiveTexture	void	GLenum
+glAttachShader	void	GLuint	GLuint
+glBindBuffer	void	GLenum	GLuint
+glBindFramebuffer	void	GLenum	GLuint
+glBindRenderbuffer	void	GLenum	GLuint
+glBindTexture	void	GLenum	GLuint
+glBindVertexArray	void	GLuint
+glBlendFunc	void	GLenum	GLenum
+glBlitFramebuffer	void	GLint	GLint	GLint	GLint	GLint	GLint	GLint	GLint	GLbitfield	GLenum
+glBufferData	void	GLenum	GLsizeiptr	const void *	GLenum
+glCheckFramebufferStatus	GLenum	GLenum
+glClear	void	GLbitfield
+glClearColor	void	GLfloat	GLfloat	GLfloat	GLfloat
+glClearDepthf	void	GLfloat
+glClearStencil	void	GLint
+glClientWaitSync	GLenum	GLsync	GLbitfield	GLuint64
+glColorMask	void	GLboolean	GLboolean	GLboolean	GLboolean
+glCompileShader	void	GLuint
+glCreateProgram	GLuint
+glCreateShader	GLuint	GLenum
+glDeleteBuffers	void	GLsizei	const GLuint *
+glDeleteFramebuffers	void	GLsizei	const GLuint *
+glDeleteProgram	void	GLuint
+glDeleteRenderbuffers	void	GLsizei	const GLuint *
+glDeleteShader	void	GLuint
+glDeleteSync	void	GLsync
+glDeleteTextures	void	GLsizei	const GLuint *
+glDepthMask	void	GLboolean
+glDisable	void	GLenum
+glDisableVertexAttribArray	void	GLuint
+glDrawArrays	void	GLenum	GLint	GLsizei
+glDrawBuffers	void	GLsizei	const GLenum *
+glDrawElements	void	GLenum	GLsizei	GLenum	const void *
+glEnable	void	GLenum
+glEnableVertexAttribArray	void	GLuint
+glFenceSync	GLsync	GLenum	GLbitfield
+glFlush	void
+glFramebufferRenderbuffer	void	GLenum	GLenum	GLenum	GLuint
+glFramebufferTexture2D	void	GLenum	GLenum	GLenum	GLuint	GLint
+glGenBuffers	void	GLsizei	GLuint *
+glGenFramebuffers	void	GLsizei	GLuint *
+glGenRenderbuffers	void	GLsizei	GLuint *
+glGenTextures	void	GLsizei	GLuint *
+glGenVertexArrays	void	GLsizei	GLuint *
+glGenerateMipmap	void	GLenum
+glGetError	GLenum
+glGetFloatv	void	GLenum	GLfloat *
+glGetGraphicsResetStatus	GLenum
+glGetGraphicsResetStatusEXT	GLenum
+glGetGraphicsResetStatusKHR	GLenum
+glGetInteger64v	void	GLenum	GLint64 *
+glGetIntegerv	void	GLenum	GLint *
+glGetProgramInfoLog	void	GLuint	GLsizei	GLsizei *	GLchar *
+glGetProgramiv	void	GLuint	GLenum	GLint *
+glGetShaderInfoLog	void	GLuint	GLsizei	GLsizei *	GLchar *
+glGetShaderPrecisionFormat	void	GLenum	GLenum	GLint *	GLint *
+glGetShaderiv	void	GLuint	GLenum	GLint *
+glGetString	const GLubyte *	GLenum
+glGetStringi	const GLubyte *	GLenum	GLuint
+glGetUniformLocation	GLint	GLuint	const GLchar *
+glLinkProgram	void	GLuint
+glPixelStorei	void	GLenum	GLint
+glReadBuffer	void	GLenum
+glReadPixels	void	GLint	GLint	GLsizei	GLsizei	GLenum	GLenum	void *
+glRenderbufferStorageMultisample	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
+glScissor	void	GLint	GLint	GLsizei	GLsizei
+glShaderSource	void	GLuint	GLsizei	const GLchar * const *	const GLint *
+glStencilMask	void	GLuint
+glTexParameteri	void	GLenum	GLenum	GLint
+glTexStorage2D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
+glTexStorage3D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei	GLsizei
+glTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLsizei	GLsizei	GLsizei	GLenum	GLenum	const void *
+glUniform1fv	void	GLint	GLsizei	const GLfloat *
+glUniform1iv	void	GLint	GLsizei	const GLint *
+glUniform2fv	void	GLint	GLsizei	const GLfloat *
+glUniform2iv	void	GLint	GLsizei	const GLint *
+glUniform3fv	void	GLint	GLsizei	const GLfloat *
+glUniform3iv	void	GLint	GLsizei	const GLint *
+glUniform4fv	void	GLint	GLsizei	const GLfloat *
+glUniform4iv	void	GLint	GLsizei	const GLint *
+glUseProgram	void	GLuint
+glVertexAttribPointer	void	GLuint	GLint	GLenum	GLboolean	GLsizei	const void *
+glViewport	void	GLint	GLint	GLsizei	GLsizei

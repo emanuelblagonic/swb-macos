@@ -503,8 +503,17 @@ Format: source, license (for code), what it influenced.
 - Architecture decision records 0060 (WebGL2 architecture) and 0061 (GLSL
   ES 3.00 shader checker): written for M23 from the documents above and
   from black-box measurements of Chromium; no code from Chromium, ANGLE or
-  any other project. The Khronos API registry (`gl.xml`, `egl.xml`) and the
-  WebGL conformance suite come with steps 4 and 5 and get their lines then.
+  any other project. The WebGL conformance suite came with step 4 and has
+  its own line below.
+- The Khronos API registry: `egl.xml` (https://github.com/KhronosGroup/EGL-Registry,
+  commit aa39a347) and `gl.xml` (https://github.com/KhronosGroup/OpenGL-Registry,
+  commit 6af574a1), Apache-2.0 — the C signatures of the EGL and OpenGL ES
+  functions that `swb-gl-ffi` declares (M23 step 5a1): an extract is test
+  data of its declaration test (`THIRD_PARTY_NOTICES.md`); the declarations
+  themselves are swb's own, written from the EGL 1.5 and OpenGL ES 3.0.6
+  specifications and checked against the extract. The values of the
+  constants of `swb-gl-ffi` and the protocol enums of `swb-gpu-ipc` were
+  checked against the same files.
 
 ## Books and articles
 

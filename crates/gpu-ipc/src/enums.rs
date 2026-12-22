@@ -1,0 +1,400 @@
+//! The OpenGL ES enums that the protocol allows (ADR 0060 section 3): each
+//! set is what the browser's validation lets through for step 5a (the
+//! voxel page's calls, WebGL 2 and OpenGL ES 3.0.6). The decoder refuses
+//! every other value, so the GPU process never passes an enum to the
+//! driver that the browser did not check. The values are those of the
+//! Khronos registry (`gl.xml`).
+
+/// Declares an enum of OpenGL ES values with `gl` and `from_gl`.
+macro_rules! protocol_enum {
+    ($(#[$doc:meta])* $name:ident { $( $variant:ident = $value:literal ($gl:literal) ),* $(,)? }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $( #[doc = concat!("`", $gl, "`")] $variant, )*
+        }
+
+        impl $name {
+            /// Every value of the set.
+            pub const ALL: &[$name] = &[ $( $name::$variant ),* ];
+
+            /// The OpenGL ES value.
+            pub const fn gl(self) -> u32 {
+                match self {
+                    $( $name::$variant => $value, )*
+                }
+            }
+
+            /// The member of the set with this OpenGL ES value.
+            pub fn from_gl(value: u32) -> Option<$name> {
+                match value {
+                    $( $value => Some($name::$variant), )*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+protocol_enum!(
+    /// `bindBuffer` and `bufferData` targets of step 5a (the pixel buffer
+    /// targets are never bound, ADR 0060 section 8).
+    BufferTarget {
+        Array = 0x8892 ("ARRAY_BUFFER"),
+        ElementArray = 0x8893 ("ELEMENT_ARRAY_BUFFER"),
+    }
+);
+
+protocol_enum!(
+    /// The `usage` of `bufferData` (OpenGL ES 3.0.6 §2.10.2).
+    BufferUsage {
+        StreamDraw = 0x88E0 ("STREAM_DRAW"),
+        StreamRead = 0x88E1 ("STREAM_READ"),
+        StreamCopy = 0x88E2 ("STREAM_COPY"),
+        StaticDraw = 0x88E4 ("STATIC_DRAW"),
+        StaticRead = 0x88E5 ("STATIC_READ"),
+        StaticCopy = 0x88E6 ("STATIC_COPY"),
+        DynamicDraw = 0x88E8 ("DYNAMIC_DRAW"),
+        DynamicRead = 0x88E9 ("DYNAMIC_READ"),
+        DynamicCopy = 0x88EA ("DYNAMIC_COPY"),
+    }
+);
+
+protocol_enum!(
+    /// The capabilities of `enable` and `disable` (OpenGL ES 3.0.6 Table
+    /// 6.13 and the others that WebGL 2 allows).
+    Capability {
+        CullFace = 0x0B44 ("CULL_FACE"),
+        DepthTest = 0x0B71 ("DEPTH_TEST"),
+        StencilTest = 0x0B90 ("STENCIL_TEST"),
+        Dither = 0x0BD0 ("DITHER"),
+        Blend = 0x0BE2 ("BLEND"),
+        ScissorTest = 0x0C11 ("SCISSOR_TEST"),
+        PolygonOffsetFill = 0x8037 ("POLYGON_OFFSET_FILL"),
+        SampleAlphaToCoverage = 0x809E ("SAMPLE_ALPHA_TO_COVERAGE"),
+        SampleCoverage = 0x80A0 ("SAMPLE_COVERAGE"),
+        RasterizerDiscard = 0x8C89 ("RASTERIZER_DISCARD"),
+    }
+);
+
+protocol_enum!(
+    /// The factors of `blendFunc` (OpenGL ES 3.0.6 Table 4.2).
+    BlendFactor {
+        Zero = 0 ("ZERO"),
+        One = 1 ("ONE"),
+        SrcColor = 0x0300 ("SRC_COLOR"),
+        OneMinusSrcColor = 0x0301 ("ONE_MINUS_SRC_COLOR"),
+        SrcAlpha = 0x0302 ("SRC_ALPHA"),
+        OneMinusSrcAlpha = 0x0303 ("ONE_MINUS_SRC_ALPHA"),
+        DstAlpha = 0x0304 ("DST_ALPHA"),
+        OneMinusDstAlpha = 0x0305 ("ONE_MINUS_DST_ALPHA"),
+        DstColor = 0x0306 ("DST_COLOR"),
+        OneMinusDstColor = 0x0307 ("ONE_MINUS_DST_COLOR"),
+        SrcAlphaSaturate = 0x0308 ("SRC_ALPHA_SATURATE"),
+        ConstantColor = 0x8001 ("CONSTANT_COLOR"),
+        OneMinusConstantColor = 0x8002 ("ONE_MINUS_CONSTANT_COLOR"),
+        ConstantAlpha = 0x8003 ("CONSTANT_ALPHA"),
+        OneMinusConstantAlpha = 0x8004 ("ONE_MINUS_CONSTANT_ALPHA"),
+    }
+);
+
+protocol_enum!(
+    /// The primitive modes of the draws.
+    DrawMode {
+        Points = 0 ("POINTS"),
+        Lines = 1 ("LINES"),
+        LineLoop = 2 ("LINE_LOOP"),
+        LineStrip = 3 ("LINE_STRIP"),
+        Triangles = 4 ("TRIANGLES"),
+        TriangleStrip = 5 ("TRIANGLE_STRIP"),
+        TriangleFan = 6 ("TRIANGLE_FAN"),
+    }
+);
+
+protocol_enum!(
+    /// The index types of `drawElements`.
+    IndexType {
+        UnsignedByte = 0x1401 ("UNSIGNED_BYTE"),
+        UnsignedShort = 0x1403 ("UNSIGNED_SHORT"),
+        UnsignedInt = 0x1405 ("UNSIGNED_INT"),
+    }
+);
+
+protocol_enum!(
+    /// The types of `vertexAttribPointer` that WebGL 2 allows (no `FIXED`).
+    AttribType {
+        Byte = 0x1400 ("BYTE"),
+        UnsignedByte = 0x1401 ("UNSIGNED_BYTE"),
+        Short = 0x1402 ("SHORT"),
+        UnsignedShort = 0x1403 ("UNSIGNED_SHORT"),
+        Int = 0x1404 ("INT"),
+        UnsignedInt = 0x1405 ("UNSIGNED_INT"),
+        Float = 0x1406 ("FLOAT"),
+        HalfFloat = 0x140B ("HALF_FLOAT"),
+        UnsignedInt2101010Rev = 0x8368 ("UNSIGNED_INT_2_10_10_10_REV"),
+        Int2101010Rev = 0x8D9F ("INT_2_10_10_10_REV"),
+    }
+);
+
+protocol_enum!(
+    /// The kinds of `createShader`.
+    ShaderKind {
+        Fragment = 0x8B30 ("FRAGMENT_SHADER"),
+        Vertex = 0x8B31 ("VERTEX_SHADER"),
+    }
+);
+
+protocol_enum!(
+    /// The targets of `bindTexture`, `texParameteri`, `generateMipmap` and
+    /// `texStorage*`.
+    TextureTarget {
+        Texture2d = 0x0DE1 ("TEXTURE_2D"),
+        Texture3d = 0x806F ("TEXTURE_3D"),
+        CubeMap = 0x8513 ("TEXTURE_CUBE_MAP"),
+        Texture2dArray = 0x8C1A ("TEXTURE_2D_ARRAY"),
+    }
+);
+
+protocol_enum!(
+    /// The `textarget` of `framebufferTexture2D`.
+    TextureImageTarget {
+        Texture2d = 0x0DE1 ("TEXTURE_2D"),
+        CubeMapPositiveX = 0x8515 ("TEXTURE_CUBE_MAP_POSITIVE_X"),
+        CubeMapNegativeX = 0x8516 ("TEXTURE_CUBE_MAP_NEGATIVE_X"),
+        CubeMapPositiveY = 0x8517 ("TEXTURE_CUBE_MAP_POSITIVE_Y"),
+        CubeMapNegativeY = 0x8518 ("TEXTURE_CUBE_MAP_NEGATIVE_Y"),
+        CubeMapPositiveZ = 0x8519 ("TEXTURE_CUBE_MAP_POSITIVE_Z"),
+        CubeMapNegativeZ = 0x851A ("TEXTURE_CUBE_MAP_NEGATIVE_Z"),
+    }
+);
+
+protocol_enum!(
+    /// The parameters of `texParameteri` (OpenGL ES 3.0.6 Table 3.17;
+    /// the swizzles and the immutable ones are not in step 5a).
+    TextureParameter {
+        MagFilter = 0x2800 ("TEXTURE_MAG_FILTER"),
+        MinFilter = 0x2801 ("TEXTURE_MIN_FILTER"),
+        WrapS = 0x2802 ("TEXTURE_WRAP_S"),
+        WrapT = 0x2803 ("TEXTURE_WRAP_T"),
+        WrapR = 0x8072 ("TEXTURE_WRAP_R"),
+        MinLod = 0x813A ("TEXTURE_MIN_LOD"),
+        MaxLod = 0x813B ("TEXTURE_MAX_LOD"),
+        BaseLevel = 0x813C ("TEXTURE_BASE_LEVEL"),
+        MaxLevel = 0x813D ("TEXTURE_MAX_LEVEL"),
+        CompareMode = 0x884C ("TEXTURE_COMPARE_MODE"),
+        CompareFunc = 0x884D ("TEXTURE_COMPARE_FUNC"),
+    }
+);
+
+impl TextureParameter {
+    /// True if `value` is a value of the parameter (OpenGL ES 3.0.6
+    /// Table 3.17): an enum of its set, a level of at least 0, or any
+    /// level of detail.
+    pub fn allows(self, value: i32) -> bool {
+        let value_u32 = value as u32;
+        match self {
+            TextureParameter::MagFilter => matches!(value_u32, 0x2600 | 0x2601),
+            TextureParameter::MinFilter => matches!(value_u32, 0x2600 | 0x2601 | 0x2700..=0x2703),
+            TextureParameter::WrapS | TextureParameter::WrapT | TextureParameter::WrapR => {
+                matches!(value_u32, 0x2901 | 0x812F | 0x8370)
+            }
+            TextureParameter::MinLod | TextureParameter::MaxLod => true,
+            TextureParameter::BaseLevel | TextureParameter::MaxLevel => value >= 0,
+            TextureParameter::CompareMode => matches!(value_u32, 0 | 0x884E),
+            TextureParameter::CompareFunc => (0x0200..=0x0207).contains(&value_u32),
+        }
+    }
+}
+
+protocol_enum!(
+    /// The sized internal formats of `texStorage*` (OpenGL ES 3.0.6 Tables
+    /// 3.13 and 3.14; compressed formats need extensions, which swb does
+    /// not offer).
+    SizedFormat {
+        R8 = 0x8229 ("R8"),
+        R8Snorm = 0x8F94 ("R8_SNORM"),
+        R16f = 0x822D ("R16F"),
+        R32f = 0x822E ("R32F"),
+        R8ui = 0x8232 ("R8UI"),
+        R8i = 0x8231 ("R8I"),
+        R16ui = 0x8234 ("R16UI"),
+        R16i = 0x8233 ("R16I"),
+        R32ui = 0x8236 ("R32UI"),
+        R32i = 0x8235 ("R32I"),
+        Rg8 = 0x822B ("RG8"),
+        Rg8Snorm = 0x8F95 ("RG8_SNORM"),
+        Rg16f = 0x822F ("RG16F"),
+        Rg32f = 0x8230 ("RG32F"),
+        Rg8ui = 0x8238 ("RG8UI"),
+        Rg8i = 0x8237 ("RG8I"),
+        Rg16ui = 0x823A ("RG16UI"),
+        Rg16i = 0x8239 ("RG16I"),
+        Rg32ui = 0x823C ("RG32UI"),
+        Rg32i = 0x823B ("RG32I"),
+        Rgb8 = 0x8051 ("RGB8"),
+        Srgb8 = 0x8C41 ("SRGB8"),
+        Rgb565 = 0x8D62 ("RGB565"),
+        Rgb8Snorm = 0x8F96 ("RGB8_SNORM"),
+        R11fG11fB10f = 0x8C3A ("R11F_G11F_B10F"),
+        Rgb9E5 = 0x8C3D ("RGB9_E5"),
+        Rgb16f = 0x881B ("RGB16F"),
+        Rgb32f = 0x8815 ("RGB32F"),
+        Rgb8ui = 0x8D7D ("RGB8UI"),
+        Rgb8i = 0x8D8F ("RGB8I"),
+        Rgb16ui = 0x8D77 ("RGB16UI"),
+        Rgb16i = 0x8D89 ("RGB16I"),
+        Rgb32ui = 0x8D71 ("RGB32UI"),
+        Rgb32i = 0x8D83 ("RGB32I"),
+        Rgba8 = 0x8058 ("RGBA8"),
+        Srgb8Alpha8 = 0x8C43 ("SRGB8_ALPHA8"),
+        Rgba8Snorm = 0x8F97 ("RGBA8_SNORM"),
+        Rgb5A1 = 0x8057 ("RGB5_A1"),
+        Rgba4 = 0x8056 ("RGBA4"),
+        Rgb10A2 = 0x8059 ("RGB10_A2"),
+        Rgba16f = 0x881A ("RGBA16F"),
+        Rgba32f = 0x8814 ("RGBA32F"),
+        Rgba8ui = 0x8D7C ("RGBA8UI"),
+        Rgba8i = 0x8D8E ("RGBA8I"),
+        Rgb10A2ui = 0x906F ("RGB10_A2UI"),
+        Rgba16ui = 0x8D76 ("RGBA16UI"),
+        Rgba16i = 0x8D88 ("RGBA16I"),
+        Rgba32i = 0x8D82 ("RGBA32I"),
+        Rgba32ui = 0x8D70 ("RGBA32UI"),
+        DepthComponent16 = 0x81A5 ("DEPTH_COMPONENT16"),
+        DepthComponent24 = 0x81A6 ("DEPTH_COMPONENT24"),
+        DepthComponent32f = 0x8CAC ("DEPTH_COMPONENT32F"),
+        Depth24Stencil8 = 0x88F0 ("DEPTH24_STENCIL8"),
+        Depth32fStencil8 = 0x8CAD ("DEPTH32F_STENCIL8"),
+    }
+);
+
+protocol_enum!(
+    /// The `format` of pixel transfers (OpenGL ES 3.0.6 Table 3.5).
+    PixelFormat {
+        DepthComponent = 0x1902 ("DEPTH_COMPONENT"),
+        Red = 0x1903 ("RED"),
+        Alpha = 0x1906 ("ALPHA"),
+        Rgb = 0x1907 ("RGB"),
+        Rgba = 0x1908 ("RGBA"),
+        Luminance = 0x1909 ("LUMINANCE"),
+        LuminanceAlpha = 0x190A ("LUMINANCE_ALPHA"),
+        Rg = 0x8227 ("RG"),
+        RgInteger = 0x8228 ("RG_INTEGER"),
+        DepthStencil = 0x84F9 ("DEPTH_STENCIL"),
+        RedInteger = 0x8D94 ("RED_INTEGER"),
+        RgbInteger = 0x8D98 ("RGB_INTEGER"),
+        RgbaInteger = 0x8D99 ("RGBA_INTEGER"),
+    }
+);
+
+protocol_enum!(
+    /// The `type` of pixel transfers (OpenGL ES 3.0.6 Table 3.4).
+    PixelType {
+        Byte = 0x1400 ("BYTE"),
+        UnsignedByte = 0x1401 ("UNSIGNED_BYTE"),
+        Short = 0x1402 ("SHORT"),
+        UnsignedShort = 0x1403 ("UNSIGNED_SHORT"),
+        Int = 0x1404 ("INT"),
+        UnsignedInt = 0x1405 ("UNSIGNED_INT"),
+        Float = 0x1406 ("FLOAT"),
+        HalfFloat = 0x140B ("HALF_FLOAT"),
+        UnsignedShort4444 = 0x8033 ("UNSIGNED_SHORT_4_4_4_4"),
+        UnsignedShort5551 = 0x8034 ("UNSIGNED_SHORT_5_5_5_1"),
+        UnsignedShort565 = 0x8363 ("UNSIGNED_SHORT_5_6_5"),
+        UnsignedInt2101010Rev = 0x8368 ("UNSIGNED_INT_2_10_10_10_REV"),
+        UnsignedInt248 = 0x84FA ("UNSIGNED_INT_24_8"),
+        UnsignedInt10f11f11fRev = 0x8C3B ("UNSIGNED_INT_10F_11F_11F_REV"),
+        UnsignedInt5999Rev = 0x8C3E ("UNSIGNED_INT_5_9_9_9_REV"),
+        Float32UnsignedInt248Rev = 0x8DAD ("FLOAT_32_UNSIGNED_INT_24_8_REV"),
+    }
+);
+
+protocol_enum!(
+    /// The targets of `bindFramebuffer` and `framebufferTexture2D`.
+    FramebufferTarget {
+        ReadFramebuffer = 0x8CA8 ("READ_FRAMEBUFFER"),
+        DrawFramebuffer = 0x8CA9 ("DRAW_FRAMEBUFFER"),
+        Framebuffer = 0x8D40 ("FRAMEBUFFER"),
+    }
+);
+
+protocol_enum!(
+    /// The attachments of `framebufferTexture2D`: the color attachments up
+    /// to swb's `MAX_COLOR_ATTACHMENTS` (6, ADR 0060 section 6), depth,
+    /// stencil and both.
+    Attachment {
+        Color0 = 0x8CE0 ("COLOR_ATTACHMENT0"),
+        Color1 = 0x8CE1 ("COLOR_ATTACHMENT1"),
+        Color2 = 0x8CE2 ("COLOR_ATTACHMENT2"),
+        Color3 = 0x8CE3 ("COLOR_ATTACHMENT3"),
+        Color4 = 0x8CE4 ("COLOR_ATTACHMENT4"),
+        Color5 = 0x8CE5 ("COLOR_ATTACHMENT5"),
+        Depth = 0x8D00 ("DEPTH_ATTACHMENT"),
+        Stencil = 0x8D20 ("STENCIL_ATTACHMENT"),
+        DepthStencil = 0x821A ("DEPTH_STENCIL_ATTACHMENT"),
+    }
+);
+
+protocol_enum!(
+    /// The buffers of `drawBuffers` and `readBuffer`: `NONE`, `BACK` (the
+    /// drawing buffer) and the color attachments up to 6.
+    ColorBuffer {
+        None = 0 ("NONE"),
+        Back = 0x0405 ("BACK"),
+        Color0 = 0x8CE0 ("COLOR_ATTACHMENT0"),
+        Color1 = 0x8CE1 ("COLOR_ATTACHMENT1"),
+        Color2 = 0x8CE2 ("COLOR_ATTACHMENT2"),
+        Color3 = 0x8CE3 ("COLOR_ATTACHMENT3"),
+        Color4 = 0x8CE4 ("COLOR_ATTACHMENT4"),
+        Color5 = 0x8CE5 ("COLOR_ATTACHMENT5"),
+    }
+);
+
+protocol_enum!(
+    /// The error codes that the GPU process reports (`Errors`; OpenGL ES
+    /// 3.0.6 §2.5).
+    ErrorCode {
+        InvalidEnum = 0x0500 ("INVALID_ENUM"),
+        InvalidValue = 0x0501 ("INVALID_VALUE"),
+        InvalidOperation = 0x0502 ("INVALID_OPERATION"),
+        OutOfMemory = 0x0505 ("OUT_OF_MEMORY"),
+        InvalidFramebufferOperation = 0x0506 ("INVALID_FRAMEBUFFER_OPERATION"),
+    }
+);
+
+/// The bits of `clear` (OpenGL ES 3.0.6 §4.2.3).
+pub const CLEAR_BITS: u32 = 0x0100 | 0x0400 | 0x4000;
+
+#[cfg(test)]
+mod tests {
+    use super::{Attachment, BufferTarget, PixelType, SizedFormat, TextureParameter};
+
+    #[test]
+    fn values_round_trip() {
+        for format in SizedFormat::ALL {
+            assert_eq!(SizedFormat::from_gl(format.gl()), Some(*format));
+        }
+        for kind in PixelType::ALL {
+            assert_eq!(PixelType::from_gl(kind.gl()), Some(*kind));
+        }
+        assert_eq!(SizedFormat::ALL.len(), 54);
+        assert_eq!(BufferTarget::from_gl(0x88EB), None, "PIXEL_PACK_BUFFER");
+        assert_eq!(Attachment::from_gl(0x8CE6), None, "COLOR_ATTACHMENT6");
+    }
+
+    #[test]
+    fn texture_parameter_values() {
+        assert!(TextureParameter::MinFilter.allows(0x2703));
+        assert!(!TextureParameter::MagFilter.allows(0x2703));
+        assert!(TextureParameter::WrapR.allows(0x812F));
+        assert!(
+            !TextureParameter::WrapS.allows(0x2900),
+            "CLAMP of desktop GL"
+        );
+        assert!(!TextureParameter::BaseLevel.allows(-1));
+        assert!(TextureParameter::MinLod.allows(-1000));
+        assert!(TextureParameter::CompareFunc.allows(0x0203));
+        assert!(!TextureParameter::CompareFunc.allows(0x0208));
+        assert!(!TextureParameter::CompareMode.allows(1));
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "swb-gpu-ipc"
+description = "The protocol between the browser and its GPU process: messages, command records with a checking decoder, shared files, descriptor framing over Unix sockets (ADR 0060 sections 2 and 3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+log.workspace = true
+# memfd, seals and `fstat` of the shared files; `sendmsg` and `recvmsg`
+# with `SCM_RIGHTS` (ADR 0060 section 9). Safe API, no `unsafe`.
+rustix = { workspace = true, features = ["fs", "net"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

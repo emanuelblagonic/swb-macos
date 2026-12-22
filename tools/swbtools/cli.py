@@ -23,6 +23,7 @@ from swbtools.js_time_zone_names import write_data as write_js_time_zone_names
 from swbtools.js_unicode_tables import write_tables as write_js_unicode_tables
 from swbtools.jsbench import jsbench
 from swbtools.jsdiff import jsdiff
+from swbtools.khronos_registry import write_khronos_registry
 from swbtools.layout_refs import layout_refs
 from swbtools.lazy_cases import write_lazy_cases
 from swbtools.linebreak_tables import write_tables
@@ -267,6 +268,10 @@ def cmd_js_time_zone_names(args: argparse.Namespace) -> int:
     return write_js_time_zone_names()
 
 
+def cmd_khronos_registry(args: argparse.Namespace) -> int:
+    return write_khronos_registry()
+
+
 def cmd_js_intl_data(args: argparse.Namespace) -> int:
     return write_js_intl_data()
 
@@ -501,6 +506,7 @@ def _add_commands(commands: Commands) -> None:
     _add_linebreak_tables(commands)
     _add_js_unicode_tables(commands)
     _add_js_time_zone_names(commands)
+    _add_khronos_registry(commands)
     _add_js_intl_data(commands)
     _add_substitute(commands)
     _add_js_survey(commands)
@@ -988,6 +994,14 @@ def _add_js_unicode_tables(commands: Commands) -> None:
         "js-unicode-tables", help="write crates/js-text/src/unicode/tables.rs (UCD)"
     )
     p.set_defaults(func=cmd_js_unicode_tables)
+
+
+def _add_khronos_registry(commands: Commands) -> None:
+    p = commands.add_parser(
+        "khronos-registry",
+        help="write crates/gl-ffi/tests/data/khronos-commands.txt (Khronos API registry)",
+    )
+    p.set_defaults(func=cmd_khronos_registry)
 
 
 def _add_js_time_zone_names(commands: Commands) -> None:

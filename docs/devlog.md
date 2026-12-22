@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-21: M23 step 5a1, the GL binding and the GPU protocol
+
+- Step 5a has four parts (roadmap, M23 plan); the owner asked that agents
+  run nothing on the GPU and no timing runs without asking, because the
+  machine is busy with other work. Everything runs on llvmpipe.
+- `swb-gl-ffi` (from the experiment, now with the rules of ADR 0060
+  section 8) and the protocol of `swb-gpu-ipc`. Results: roadmap, "M23
+  step 5a1: results".
+- The review audited all 103 `unsafe` blocks and found every SAFETY
+  argument true. It found one stale thread-local: after a second display
+  open, a context believed it was still current. The calls then ran with
+  no context and returned zeros, with no error. A test now covers it.
+- The declaration test compares each hand-written signature with the
+  Khronos registry; it caught a deliberately wrong declaration.
+- Next: step 5a2, the GPU process.
+
 ## 2026-12-21: M23 step 4d, link, reflection and the shaders for the driver
 
 - `swb-glsl` links programs, gives the reflection that the WebGL calls

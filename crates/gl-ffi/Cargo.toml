@@ -1,0 +1,58 @@
+[package]
+name = "swb-gl-ffi"
+description = "The boundary to the system's EGL and OpenGL ES 3.0 driver, loaded at run time, with a safe layer and shared memory for the GPU process (ADR 0060 section 8). Has unsafe code, as media-ffi."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# The tests that open EGL and make contexts (`tests/driver.rs`). Off in
+# `just check`, which runs on machines without EGL; run them on llvmpipe
+# only (docs/testing.md, "The EGL and OpenGL ES boundary").
+driver-tests = []
+
+[dependencies]
+libloading.workspace = true
+log.workspace = true
+# memfd seals, `fstat` and `mmap` of the shared memory (`shm.rs`; MIT or
+# Apache-2.0, already in the tree; ADR 0060 section 9).
+rustix = { workspace = true, features = ["fs", "mm"] }
+thiserror.workspace = true
+
+[[test]]
+name = "driver"
+required-features = ["driver-tests"]
+
+# A copy of the workspace tables (root Cargo.toml) with `unsafe_code`
+# allowed and four stricter lints (ADR 0047 section 4, ADR 0060 section 8).
+# The test `lint_tables_follow_the_workspace` fails on any other difference.
+[lints.rust]
+unsafe_code = "allow"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+similar_names = "allow"
+float_cmp = "allow"
+struct_excessive_bools = "allow"
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+missing_safety_doc = "deny"
