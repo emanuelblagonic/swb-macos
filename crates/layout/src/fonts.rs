@@ -59,6 +59,7 @@ pub(crate) fn query<'a>(style: &'a ComputedStyle, families: &'a [FamilyName<'a>]
         style.font_style,
         style.font_stretch,
         &style.font_variation_settings,
+        Some(style.font_size),
     )
 }
 
@@ -68,6 +69,7 @@ fn query_for<'a>(
     style: swb_style::FontStyle,
     stretch: f32,
     variations: &'a [([u8; 4], f32)],
+    size: Option<f32>,
 ) -> FontQuery<'a> {
     FontQuery {
         families,
@@ -79,6 +81,7 @@ fn query_for<'a>(
         },
         stretch,
         variations,
+        size,
         language: None,
     }
 }
@@ -89,7 +92,7 @@ fn query_for<'a>(
 /// loaded is not available.
 pub fn font_unit_ratios(fonts: &mut FontContext, key: &FontUnitKey) -> FontUnitRatios {
     let families = family_names(&key.families);
-    let query = query_for(&families, key.weight, key.style, key.stretch, &[]);
+    let query = query_for(&families, key.weight, key.style, key.stretch, &[], None);
     let ratios = fonts.unit_ratios(&query);
     FontUnitRatios {
         ex: ratios.ex,

@@ -822,6 +822,7 @@ fn web_instance(
         wdth: wdth.map(f32::to_bits),
         slnt: slnt.map(f32::to_bits),
         ital: ital.map(f32::to_bits),
+        opsz: None,
         custom: 0,
     };
     (variations, synthesis)

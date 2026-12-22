@@ -1898,8 +1898,8 @@ findings to the area where they belong.
   for `size-adjust: 50%` on a 100 px font with x-height 0.5em, swb gives 500
   px). (M4)
 - `font-optical-sizing: auto`: Chromium sets the `opsz` axis from the font
-  size; swb does not set `opsz` (neither target page has a font with that
-  axis). (M4)
+  size, also for web fonts; swb sets it only for the system font of macOS
+  (ADR 0006; neither target page has a web font with that axis). (M4)
 - `letter-spacing` other than 0 turns off optional ligatures in Chromium
   (`liga` and the like; `'liga' 1` in `font-feature-settings` turns them on
   again): `tools/probes/web-fonts-2.json` case `ffs-shaping` measured 602.02

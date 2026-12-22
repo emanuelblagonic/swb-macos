@@ -118,6 +118,7 @@ impl FontSpec {
             },
             stretch: self.stretch,
             variations: &[],
+            size: Some(self.size),
             language: None,
         };
         f(&query)

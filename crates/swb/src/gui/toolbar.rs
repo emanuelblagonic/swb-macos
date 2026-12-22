@@ -360,6 +360,7 @@ fn shape_line(fonts: &mut FontContext, text: &str, size: f32) -> UiLine {
         style: FontStyle::Normal,
         stretch: 100.0,
         variations: &[],
+        size: Some(size),
         language: None,
     };
     let options = ShapeOptions::default();

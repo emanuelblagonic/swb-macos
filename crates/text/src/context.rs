@@ -17,6 +17,7 @@ use crate::query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamil
 use crate::raster::{self, GlyphMask, OutlineSegment};
 use crate::source::directory::DirectorySource;
 use crate::source::{EmptySource, FontSource};
+use crate::system_ui::{self, SizeAdaptation};
 use crate::web::WebFonts;
 use crate::{FontId, GlyphId};
 
@@ -70,6 +71,9 @@ pub(crate) struct Face {
 
 struct Family {
     faces: Vec<usize>,
+    /// A face of the family changes with the font size, so the selection
+    /// depends on it. Known when the face is loaded.
+    sized: bool,
 }
 
 /// The variation axis values of a font, as `f32` bits (user units), for
@@ -80,6 +84,8 @@ pub(crate) struct Variations {
     pub(crate) wdth: Option<u32>,
     pub(crate) slnt: Option<u32>,
     pub(crate) ital: Option<u32>,
+    /// The optical size, for a system font that has it (`system_ui`).
+    pub(crate) opsz: Option<u32>,
     /// The `font-variation-settings` of the query, applied after the
     /// axes above: an id from [`FontContext::intern_variation_set`], 0 for
     /// none.
@@ -94,6 +100,7 @@ impl Variations {
             (b"wdth", self.wdth),
             (b"slnt", self.slnt),
             (b"ital", self.ital),
+            (b"opsz", self.opsz),
         ]
         .into_iter()
         .filter_map(|(tag, value)| value.map(|v| (Tag::new(tag), f32::from_bits(v))))
@@ -157,6 +164,8 @@ struct SelectionKey {
     style: FontStyle,
     stretch: u32,
     custom: u32,
+    /// The optical size of the query, if the family changes with it.
+    optical_size: Option<u32>,
 }
 
 /// The font database and all font caches: family resolution, selected
@@ -556,11 +565,13 @@ impl FontContext {
             oblique: matching::synthesize_oblique(query.style, face_style),
         };
         let custom = self.intern_variation_set(query.variations);
+        let opsz = self.optical_size(face, query);
         Some(self.intern(InstanceKey {
             face: Some(face),
             synthesis,
             variations: Variations {
                 wght,
+                opsz,
                 custom,
                 ..Variations::default()
             },
@@ -616,7 +627,10 @@ impl FontContext {
             return family;
         }
         let faces = desc.faces.into_iter().map(|f| self.add_face(f)).collect();
-        self.families.push(Family { faces });
+        self.families.push(Family {
+            faces,
+            sized: false,
+        });
         let family = self.families.len() - 1;
         self.family_ids.insert(key, family);
         family
@@ -653,7 +667,10 @@ impl FontContext {
         // The parsed face keeps its own reference to the data.
         entry.desc.data = None;
         match result {
-            Ok(loaded) => {
+            Ok(mut loaded) => {
+                loaded.adaptation = loaded
+                    .font()
+                    .and_then(|font| SizeAdaptation::of_installed_font(&font));
                 let loaded = Arc::new(loaded);
                 entry.state = FaceState::Loaded(loaded.clone());
                 Some(loaded)
@@ -696,12 +713,17 @@ impl FontContext {
             style: query.style,
         };
         let custom = self.intern_variation_set(query.variations);
-        let key = SelectionKey {
+        let optical_size = query
+            .size
+            .and_then(system_ui::optical_size)
+            .map(f32::to_bits);
+        let mut key = SelectionKey {
             family,
             weight: desired.weight.to_bits(),
             style: desired.style,
             stretch: desired.stretch.to_bits(),
             custom,
+            optical_size: optical_size.filter(|_| self.families[family].sized),
         };
         if let Some(font) = self.selections.get(&key) {
             return Some(*font);
@@ -726,17 +748,23 @@ impl FontContext {
             let Some(loaded) = self.load(face) else {
                 continue;
             };
+            if loaded.adaptation.is_some() {
+                self.families[family].sized = true;
+                key.optical_size = optical_size;
+            }
             let static_weight = self.faces[face].desc.weight.map_or(loaded.weight, |w| w.0);
             let (weight, wght) = self.instance_weight(face, desired.weight, static_weight);
             let synthesis = Synthesis {
                 bold: matching::synthesize_bold(desired.weight, weight),
                 oblique: matching::synthesize_oblique(desired.style, self.faces[face].desc.style),
             };
+            let opsz = self.optical_size(face, query);
             let font = self.intern(InstanceKey {
                 face: Some(face),
                 synthesis,
                 variations: Variations {
                     wght,
+                    opsz,
                     custom,
                     ..Variations::default()
                 },
@@ -744,6 +772,17 @@ impl FontContext {
             self.selections.insert(key, font);
             return Some(font);
         }
+    }
+
+    /// The `opsz` variation value of a loaded face for the size of `query`,
+    /// if the face changes with the size.
+    fn optical_size(&self, face: usize, query: &FontQuery<'_>) -> Option<u32> {
+        let FaceState::Loaded(loaded) = &self.faces[face].state else {
+            return None;
+        };
+        let size = query.size.and_then(system_ui::optical_size)?;
+        let opsz = loaded.adaptation.as_ref()?.opsz(size)?;
+        Some(opsz.to_bits())
     }
 
     /// The effective weight of a face for a desired weight, and the `wght`

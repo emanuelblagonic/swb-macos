@@ -45,6 +45,8 @@ tests pass in a copy of the repository without these dev-dependencies
   Courier, rare scripts) come from the system's font files (ADR 0006).
 - **Line height**: Times, Helvetica and Courier get Chrome's taller ascent
   (15 % of ascent plus descent), on macOS only (ADR 0006).
+- **System font**: its optical size and tracking follow the font size, as in
+  Chrome, on macOS only (`text/src/system_ui.rs`, ADR 0006).
 - **PingFang**: left out, because its outlines are in the undocumented
   `hvgl` table. Hiragino Sans GB and Heiti TC take its place.
 - **`fontconfig_bundled` tests**: not compiled on macOS, because system mode
@@ -86,9 +88,14 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
-- **System font.** San Francisco has an optical size axis (`opsz`) and a
-  tracking table (`trak`). swb applies neither: `system-ui` text is
-  narrower than in Chrome (12 % at 12 px, 5 % at 20 px, 2 % at 40 px).
+- **Line height at 2 device pixels per CSS pixel** (Retina). Chrome rounds
+  ascent and descent to device pixels, so to half CSS pixels (Times 14 px: 14 +
+  4, 9 px: 8.5 + 2.5); swb rounds to CSS pixels at every scale, on all
+  systems. Lines are up to 1 px higher or lower than in Chrome.
+- **System font.** `font-stretch` does not reach its width axis (Chrome:
+  75 % makes text 10 to 14 % narrower). `ch` does not follow the font size
+  (Chrome: 0.630em at 12 px, 0.606em at 28 px; swb uses 0.606em).
+- **`font-kerning: none`** has no effect, in any font.
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
 - **List bullets.** swb draws a disc as the character `•` of the font, on all
@@ -114,7 +121,7 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. `font-optical-sizing: auto` and `trak` for the system font.
+1. Line metrics rounded to device pixels, for Retina screens.
 2. The keyboard shortcuts of macOS (Cmd instead of Ctrl).
 3. Make the tests of `swb` build on macOS: put the GPU dev-dependencies
    behind a Linux `cfg`.

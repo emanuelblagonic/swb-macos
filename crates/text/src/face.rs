@@ -14,6 +14,7 @@ use crate::error::TextError;
 use crate::matching::FaceStyle;
 use crate::metrics::{self, FontMetrics};
 use crate::shape::Feature;
+use crate::system_ui::SizeAdaptation;
 
 /// A face as a font source describes it, before its file is parsed.
 #[derive(Clone, Debug)]
@@ -61,7 +62,7 @@ impl AxisRange {
 }
 
 /// The range of the axis `tag` of a variable font.
-fn axis_range(font: &FontRef<'_>, tag: [u8; 4]) -> Option<AxisRange> {
+pub(crate) fn axis_range(font: &FontRef<'_>, tag: [u8; 4]) -> Option<AxisRange> {
     font.axes()
         .get_by_tag(Tag::new(&tag))
         .map(|axis| AxisRange::new(axis.min_value(), axis.default_value(), axis.max_value()))
@@ -122,6 +123,8 @@ pub(crate) struct LoadedFace {
     /// For a web font face: the code points of its `unicode-range`, as
     /// sorted, disjoint inclusive ranges. The face covers only these.
     range: Option<Arc<[(u32, u32)]>>,
+    /// For a system font that changes with the font size (macOS).
+    pub(crate) adaptation: Option<SizeAdaptation>,
     /// For a web font face: `size-adjust` as a ratio. It scales the font
     /// size for shaping, metrics and rasterization.
     pub(crate) size_adjust: f32,
@@ -210,6 +213,7 @@ impl LoadedFace {
             has_color,
             taller_ascent: metrics::has_taller_ascent(&font),
             range: None,
+            adaptation: None,
             size_adjust: 1.0,
             metric_overrides: MetricOverrides::default(),
             variation_settings: Arc::from([]),

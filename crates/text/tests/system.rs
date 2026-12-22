@@ -96,3 +96,35 @@ fn line_metrics_are_those_of_chrome() {
         );
     }
 }
+
+/// The width of 100 times `n` in Chrome on macOS 26, by font size. Another
+/// version of the system font can differ a little.
+#[cfg(target_os = "macos")]
+#[test]
+fn system_font_changes_with_the_size_as_in_chrome() {
+    use swb_text::FontStyle;
+    let mut ctx = FontContext::system();
+    let families = [Generic(GenericFamily::SystemUi)];
+    for (weight, style, size, expected) in [
+        (400.0, FontStyle::Normal, 6.0, 374.125),
+        (400.0, FontStyle::Normal, 12.0, 700.203),
+        (400.0, FontStyle::Normal, 17.0, 948.781),
+        (400.0, FontStyle::Normal, 20.0, 1095.703),
+        (400.0, FontStyle::Normal, 40.0, 2144.531),
+        (700.0, FontStyle::Normal, 12.0, 752.938),
+        (400.0, FontStyle::Italic, 12.0, 701.953),
+        (400.0, FontStyle::Italic, 40.0, 2173.828),
+    ] {
+        let mut query = FontQuery::new(&families);
+        query.weight = weight;
+        query.style = style;
+        query.size = Some(size);
+        let font = ctx.select(&query);
+        let run = ctx.shape(font, size, &"n".repeat(100), &ShapeOptions::default());
+        assert!(
+            (run.advance / expected - 1.0).abs() < 0.005,
+            "{weight} {style:?} {size}: {} instead of {expected}",
+            run.advance
+        );
+    }
+}

@@ -460,10 +460,9 @@ TC (traditional) take its place in the cascade list.
 italic are equal to Chrome's (to 0.01 px) for `serif`, `sans-serif`,
 `monospace`, `cursive`, `fantasy`, `math`, Menlo (by its PostScript name),
 Helvetica Neue, Arial, Georgia, Verdana, Avenir Next, Avenir Next
-Condensed, Futura and Lucida Grande. They differ for the system font (its
-optical size and tracking), for Skia (its weight axis), for PingFang (not
-drawn) and for italic text in `Helvetica-Bold` (Chrome takes the italic of
-the whole family). See `docs/macos-port.md`.
+Condensed, Futura and Lucida Grande. They differ
+for Skia (its weight axis), for PingFang (not drawn) and for italic text in
+`Helvetica-Bold` (Chrome takes the italic of the whole family). See `docs/macos-port.md`.
 
 **Line height.** Chrome on macOS makes the lines of Times, Helvetica and
 Courier higher: it adds 15 % of ascent plus descent to the ascent. It takes
@@ -475,3 +474,16 @@ then equal to Chrome's for 21 family names (system fonts and `local()` web
 fonts) at 20 sizes from 9 to 1000 px. The `textBaseline` positions of canvas
 text do not use the taller ascent, as in Chrome. On other systems the rule is
 off.
+
+**Size of the system font.** San Francisco changes with the font size
+(`text/src/system_ui.rs`): the `opsz` axis gets the font size, and each glyph
+advance gets the tracking of the font's `trak` table for that size. So
+`FontQuery` has the font size, and for such a font the size is part of the
+`FontId`, in steps of 1/64 px, so that an animated size cannot make fonts
+without end. Only hidden system fonts (PostScript name with `.`) are treated
+so: Chrome gives no tracking to other fonts with a `trak` table or to web
+fonts. `font-optical-sizing` and the feature `trak` have no effect on it, as
+in Chrome. The widths of a 46-character text and of 100 times `n` are then
+within 0.05 px of Chrome's at 25 sizes from 6 to 200 px in six styles (before:
+12 % narrower at 12 px). Chromium also sets `opsz` for web fonts, on all
+systems; swb does not (roadmap backlog). `ch` is still measured at one size.

@@ -4,6 +4,13 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: macOS port, size of the system font
+
+- `system-ui` text has the width of Chrome: the optical size axis and the
+  tracking of San Francisco follow the font size (`text/src/system_ui.rs`,
+  ADR 0006 "Update (2026-12-22)"). `FontQuery` has a new field `size`.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
 ## 2026-12-22: macOS port, line height
 
 - Times, Helvetica and Courier have the line height of Chrome on macOS: 15 %
