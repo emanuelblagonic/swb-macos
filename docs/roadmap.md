@@ -768,6 +768,23 @@ Steps:
      and its events, a `GpuHost` per page; the probe cases of
      `webgl-design.json` and the voxel page's views against Chromium on
      llvmpipe; the WebGL hostile cases.
+   - 5b (owner, 2026-12-22: do it now, after a test of 5a on the NVIDIA
+     GPU): the other calls of ADR 0060 section 10, in three parts, one
+     after the other, each with its own commit:
+     - 5b1: the state calls (clear values, masks, depth, stencil, cull,
+       blend, scissor, `lineWidth`, `polygonOffset`, `sampleCoverage`,
+       `hint`) with their restore at the present, `clearBuffer*`,
+       `bufferSubData`, `copyBufferSubData`, `getBufferSubData`, uploads
+       over 64 MiB in parts, the current vertex attribute values,
+       `vertexAttribIPointer`, `vertexAttribDivisor`, the instanced and
+       range draws, vertex array objects.
+     - 5b2: textures: the WebGL 2 format and type table, `texImage2D/3D`,
+       `texSubImage2D`, `copyTex(Sub)Image*`, the sources
+       `HTMLImageElement` and WebGL canvases, the `compressedTex*` rule,
+       samplers, `getShaderPrecisionFormat`, the shadow sampler check.
+     - 5b3: renderbuffers (with multisample), `framebufferTextureLayer`,
+       `blitFramebuffer`, `invalidate(Sub)Framebuffer`, queries, sync
+       objects, the fragment output types against the color buffers.
 6. Canvas 2D speed for the page's HUD (added after step 1): the hand
    that the page draws in every frame (`drawHand`: a `clearRect` of the
    whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
@@ -1155,6 +1172,31 @@ SwiftShader and llvmpipe for them.
   the GPU process's data far under its limit. Not run on the GPU: the
   endless shader and the draw of 2^31-1 vertices (they can freeze the
   desktop).
+
+### M23 step 5b1: results (2026-12-22)
+
+- The state calls that the voxel page does not use, with Chromium's order
+  of checks and query values (8 new probe cases): clear values, masks,
+  depth, cull, the blend equations, separate factors and color, the
+  two-sided stencil calls, scissor, line width, polygon offset, sample
+  coverage, hints. The GPU process restores the page's clear values and
+  masks after the present's clear.
+- `clearBuffer*` with the type rules of integer color buffers.
+- Buffers: `bufferSubData`, `copyBufferSubData`, `getBufferSubData` (a
+  sync read; the GPU process maps the buffer), the copy targets, and
+  uploads over 64 MiB in parts.
+- Vertex attributes: the current values of the three types,
+  `vertexAttribIPointer`, divisors, the attribute type check of the
+  draws, `drawArraysInstanced`, `drawElementsInstanced`,
+  `drawRangeElements`.
+- Vertex array objects, with a shadow each in the browser and in
+  `swb-gl-ffi`, which still never binds vertex array object 0; a deleted
+  buffer stays in the vertex arrays that are not bound, as in OpenGL ES
+  and Chromium.
+- 29 new driver functions (139 declared), 30 new records. Tests: unit
+  tests, script tests against Chromium's answers, 39 hostile records, 2
+  driver tests and 7 GPU process tests of the pixels on llvmpipe.
+- ADR 0060 amendment (section 18).
 
 ## Backlog
 
@@ -4177,10 +4219,11 @@ findings to the area where they belong.
   `gl_PointSize` no default value; a page that draws points without
   writing it gets the driver's undefined size (GLSL ES 3.00 §7.1). (M23
   step 4d)
-- GPU process, transfers: reads are at most 64 MiB (a canvas read of a
-  drawing buffer over 4096 x 4096 needs parts); uploads over 64 MiB need
-  a sub-data record to go in parts; an idle transfer or read area is not
-  released (no message for it). (M23 step 5a2)
+- GPU process, transfers: a canvas read of a drawing buffer over 4096 x
+  4096 (more than the 64 MiB read area) gives transparent pixels; texture
+  uploads over 64 MiB do not go in parts yet (buffer uploads do since
+  step 5b1); an idle transfer or read area is not released (no message
+  for it). (M23 step 5a2)
 - GPU process, memory: no accounting of its own; texture storage is
   checked against the driver's size limits only (the browser's limits of
   ADR 0060 section 6 come in step 5a3). (M23 step 5a2)
@@ -4190,10 +4233,24 @@ findings to the area where they belong.
   reset is not tested (llvmpipe has no reset). (M23 step 5a2)
 - `clientWaitSync` has no record in step 5a: `MAX_CLIENT_WAIT_TIMEOUT_WEBGL`
   is 0. (M23 step 5a2)
-- `bufferData` with more than 64 MiB of data gives `OUT_OF_MEMORY` (no
-  sub-data record yet); Chromium accepts it. (M23 step 5a3a)
 - The memory rule of the drawing buffer makes a 5000 x 5000 canvas about
   4940 x 4940; Chromium gives 5000 x 5000. (M23 step 5a3a)
+- `getBufferSubData` of a deleted buffer that only a vertex array keeps
+  fails (the GPU process reads by id; a read through the bound target
+  would work). `COLOR_CLEAR_VALUE` with NaN components: swb keeps NaN,
+  Chromium reads 1 for alpha (the others not measured). `STENCIL_REF`
+  clamps to 255 also without a stencil buffer (Chromium measured only
+  with one). Not measured: the order of `INVALID_VALUE` against
+  `INVALID_FRAMEBUFFER_OPERATION` in `clearBuffer*`, and of the stencil
+  rule against the attribute checks in the draws. (M23 step 5b1)
+- The GPU process has no cap of its own on the object ids of a context
+  (buffers, vertex arrays and the others); the browser's caps bound them.
+  (M23 step 5b1 review)
+- The safe layer asks the driver for the buffer bindings of the enabled
+  attributes before each draw (one query each, ADR 0060 section 18). A
+  driver with a worker thread can make each query wait for it; step 8
+  measures the cost on the NVIDIA GPU with the voxel page (about 50 to
+  150 draws a frame). (M23 step 5b1)
 - `webglcontextlost` fires only at a canvas of the current document; a
   context of another document is lost without an event. Not measured in
   Chromium: the status message of `webglcontextcreationerror` for causes

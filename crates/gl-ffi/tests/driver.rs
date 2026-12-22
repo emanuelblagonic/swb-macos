@@ -565,9 +565,171 @@ fn contexts_on_one_thread_keep_their_own_state() {
 /// (5a1 review: its calls ran with no context and gave zeros).
 #[test]
 fn a_display_opened_later_does_not_take_the_current_context() {
-    let gl = context();
+    let mut gl = context();
     let _again = Display::open().expect("a second display open");
     assert!(gl.integer_limit(GL_MAX_TEXTURE_SIZE).expect("limit")[0] >= 2048);
     gl.create_buffer().expect("a buffer after the display open");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// Vertex array objects of the page (M23 step 5b1): each has its own
+/// attributes and element array buffer; the context's own one comes back
+/// for `None` and after the bound one is deleted; a draw never reads
+/// through an attribute or an element array without a buffer. The draws
+/// run into a complete framebuffer, so that a vertex fetch would happen,
+/// and the test asks the driver for its bindings.
+#[test]
+fn vertex_arrays_never_read_client_memory() {
+    let mut gl = context();
+    let _target = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let array = gl.create_vertex_array().expect("a vertex array");
+    gl.bind_vertex_array(Some(&array)).expect("bind");
+    gl.enable_vertex_attrib_array(0).expect("enable");
+    assert!(
+        gl.draw_arrays(GL_TRIANGLES, 0, 3).is_err(),
+        "an enabled attribute without a buffer"
+    );
+    let buffer = positions(&mut gl, 0, &[0.0; 6]);
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("a draw");
+    assert!(
+        gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+            .is_err(),
+        "no element array buffer"
+    );
+    let indices = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&indices))
+        .expect("bind");
+    gl.buffer_data(
+        GL_ELEMENT_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&[0, 0, 1, 0, 2, 0])),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    gl.draw_elements_instanced(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0, Some(2))
+        .expect("an instanced indexed draw");
+    let (attribute, element) = gl.driver_bindings(0).expect("bindings");
+    assert_ne!((attribute, element), (0, 0), "the driver has both buffers");
+    // The context's own vertex array has neither.
+    gl.bind_vertex_array(None).expect("bind the default");
+    assert!(
+        gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+            .is_err()
+    );
+    assert_eq!(gl.driver_bindings(0).expect("bindings"), (0, 0));
+    // Deleted while not bound: the driver keeps both in the array (OpenGL
+    // ES 3.0.6 Appendix D.1.2), and the draw runs.
+    gl.delete_buffer(buffer).expect("delete");
+    gl.delete_buffer(indices).expect("delete");
+    gl.bind_vertex_array(Some(&array)).expect("bind");
+    assert_eq!(
+        gl.driver_bindings(0).expect("bindings"),
+        (attribute, element),
+        "the driver keeps the deleted buffers in the array"
+    );
+    gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+        .expect("the buffers live on in the array");
+    gl.delete_vertex_array(array)
+        .expect("delete the bound array");
+    assert_eq!(gl.driver_bindings(0).expect("bindings"), (0, 0));
+    gl.draw_arrays(GL_TRIANGLES, 0, 3)
+        .expect("the context's own array is bound again");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// The layer asks the driver before each draw: a buffer that the driver
+/// has unbound from an enabled attribute or from the element array, which
+/// the shadow does not know, refuses the draw and nothing reaches the
+/// driver's draw.
+#[test]
+fn a_draw_is_refused_when_the_driver_has_no_buffer() {
+    let mut gl = context();
+    let _target = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let array = gl.create_vertex_array().expect("a vertex array");
+    gl.bind_vertex_array(Some(&array)).expect("bind");
+    let buffer = positions(&mut gl, 0, &[0.0; 6]);
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("a draw");
+    gl.delete_buffer_behind_the_shadow(&buffer)
+        .expect("delete in the driver only");
+    assert_eq!(gl.driver_bindings(0).expect("bindings").0, 0);
+    assert!(
+        gl.draw_arrays(GL_TRIANGLES, 0, 3).is_err(),
+        "the driver has no buffer for attribute 0"
+    );
+    assert!(
+        gl.draw_arrays_instanced(GL_TRIANGLES, 0, 3, Some(2))
+            .is_err()
+    );
+    // A disabled attribute is not asked about.
+    gl.disable_vertex_attrib_array(0).expect("disable");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("no attribute");
+    // The element array buffer, in the same way.
+    let indices = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&indices))
+        .expect("bind");
+    gl.buffer_data(
+        GL_ELEMENT_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&[0, 0, 1, 0, 2, 0])),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+        .expect("an indexed draw");
+    gl.delete_buffer_behind_the_shadow(&indices)
+        .expect("delete in the driver only");
+    assert_eq!(gl.driver_bindings(0).expect("bindings").1, 0);
+    assert!(
+        gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
+            .is_err(),
+        "the driver has no element array buffer"
+    );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// `getBufferSubData` through a mapping of `COPY_READ_BUFFER`; a range
+/// outside the buffer is refused by the driver and copies nothing.
+#[test]
+fn buffer_ranges_are_read_through_a_mapping() {
+    let mut gl = context();
+    let buffer = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ARRAY_BUFFER, Some(&buffer))
+        .expect("bind");
+    let bytes: Vec<u8> = (0..64).collect();
+    gl.buffer_data(
+        GL_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&bytes)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    let mut out = vec![0u8; 8];
+    assert!(
+        gl.read_buffer_range(&buffer, 10, BytesMut::Slice(&mut out))
+            .expect("read")
+    );
+    assert_eq!(out, bytes[10..18]);
+    let mut far = vec![7u8; 8];
+    assert!(
+        !gl.read_buffer_range(&buffer, 60, BytesMut::Slice(&mut far))
+            .expect("refused range")
+    );
+    assert_eq!(far, [7; 8], "nothing copied");
+    assert_ne!(gl.get_error().expect("error"), GL_NO_ERROR);
+    // The copy targets: copyBufferSubData within the buffer.
+    gl.bind_buffer(0x8F36, Some(&buffer))
+        .expect("COPY_READ_BUFFER");
+    gl.bind_buffer(0x8F37, Some(&buffer))
+        .expect("COPY_WRITE_BUFFER");
+    gl.copy_buffer_sub_data([0x8F36, 0x8F37], 0, 32, 8)
+        .expect("copy");
+    gl.read_buffer_range(&buffer, 32, BytesMut::Slice(&mut out))
+        .expect("read");
+    assert_eq!(out, bytes[0..8]);
+    assert!(
+        gl.bind_buffer(0x88EB, Some(&buffer)).is_err(),
+        "PIXEL_PACK_BUFFER"
+    );
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }

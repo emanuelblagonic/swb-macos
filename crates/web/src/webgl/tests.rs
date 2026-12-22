@@ -221,8 +221,7 @@ fn bind_buffer_rules() {
     assert!(gl.is_buffer(own(&gl, b)));
     assert_eq!(gl.parameter(0x8894), Param::Object(ObjectKind::Buffer, b));
     // The types: an element array buffer binds nowhere else (except the
-    // copy targets, not recorded in step 5a), an other-data buffer never
-    // to ELEMENT_ARRAY_BUFFER.
+    // copy targets), an other-data buffer never to ELEMENT_ARRAY_BUFFER.
     let e = gl.create_buffer().unwrap();
     gl.bind_buffer(ELEMENT_ARRAY_BUFFER, own(&gl, e));
     assert_eq!(error(&mut gl), 0);
@@ -231,8 +230,14 @@ fn bind_buffer_rules() {
     gl.bind_buffer(ELEMENT_ARRAY_BUFFER, own(&gl, b));
     assert_eq!(error(&mut gl), INVALID_OPERATION);
     assert_eq!(gl.parameter(0x8895), Param::Object(ObjectKind::Buffer, e));
-    // Not done in step 5a: a buffer at a copy, uniform or pixel target.
-    for target in [COPY_READ_BUFFER, UNIFORM_BUFFER, PIXEL_PACK_BUFFER] {
+    gl.bind_buffer(COPY_READ_BUFFER, own(&gl, e));
+    assert_eq!(
+        error(&mut gl),
+        0,
+        "an element array buffer at a copy target"
+    );
+    // Not in M23: a buffer at a uniform or pixel target.
+    for target in [UNIFORM_BUFFER, PIXEL_PACK_BUFFER] {
         gl.bind_buffer(target, own(&gl, b));
         assert_eq!(error(&mut gl), INVALID_OPERATION);
     }
@@ -257,7 +262,7 @@ fn delete_buffer_unbinds_and_a_deleted_buffer_does_not_bind() {
     let d = gl.create_buffer().unwrap();
     gl.bind_buffer(ARRAY_BUFFER, own(&gl, d));
     gl.buffer_data(ARRAY_BUFFER, BufferInput::Size(8), STATIC_DRAW);
-    gl.vertex_attrib_pointer(1, 4, FLOAT, false, 0, 0);
+    gl.vertex_attrib_pointer(1, 4, FLOAT, false, 0, 0, false);
     gl.delete_buffer(own(&gl, d));
     assert_eq!(error(&mut gl), 0);
     assert!(!gl.is_buffer(own(&gl, d)));
@@ -384,9 +389,9 @@ fn element_array_buffers_keep_a_copy() {
 #[test]
 fn vertex_attrib_pointer_rules() {
     let (mut gl, recorder) = context();
-    gl.vertex_attrib_pointer(0, 4, FLOAT, false, 0, 0);
+    gl.vertex_attrib_pointer(0, 4, FLOAT, false, 0, 0, false);
     assert_eq!(error(&mut gl), 0);
-    gl.vertex_attrib_pointer(0, 4, FLOAT, false, 0, 4);
+    gl.vertex_attrib_pointer(0, 4, FLOAT, false, 0, 4, false);
     assert_eq!(error(&mut gl), INVALID_OPERATION);
     // Without a buffer nothing is recorded.
     assert!(
@@ -424,7 +429,7 @@ fn vertex_attrib_pointer_rules() {
         (0, 4, FLOAT, 0, 2_147_483_648, INVALID_OPERATION),
     ];
     for (index, size, kind, stride, offset, expected) in cases {
-        gl.vertex_attrib_pointer(index, size, kind, true, stride, offset);
+        gl.vertex_attrib_pointer(index, size, kind, true, stride, offset, false);
         assert_eq!(
             error(&mut gl),
             expected,
@@ -446,7 +451,7 @@ fn vertex_attrib_queries() {
     let (mut gl, _) = context();
     let v = gl.create_buffer().unwrap();
     gl.bind_buffer(ARRAY_BUFFER, own(&gl, v));
-    gl.vertex_attrib_pointer(1, 3, FLOAT, true, 12, 4);
+    gl.vertex_attrib_pointer(1, 3, FLOAT, true, 12, 4, false);
     gl.set_attrib_array(15, true);
     let names = [0x8622, 0x8623, 0x8624, 0x8625, 0x886A, 0x88FD, 0x88FE];
     let one: Vec<Param> = names.iter().map(|&p| gl.vertex_attrib(1, p)).collect();
@@ -509,8 +514,8 @@ fn records_of_a_short_sequence() {
     let b = gl.create_buffer().unwrap();
     gl.bind_buffer(ARRAY_BUFFER, own(&gl, b));
     gl.buffer_data(ARRAY_BUFFER, BufferInput::Bytes(&[1, 2, 3, 4]), STATIC_DRAW);
-    gl.vertex_attrib_pointer(0, 1, FLOAT, false, 4, 0);
-    gl.vertex_attrib_pointer(0, 5, FLOAT, false, 4, 0);
+    gl.vertex_attrib_pointer(0, 1, FLOAT, false, 4, 0, false);
+    gl.vertex_attrib_pointer(0, 5, FLOAT, false, 4, 0, false);
     gl.set_attrib_array(0, true);
     gl.set_capability(DEPTH_TEST, true);
     gl.set_capability(BLEND, false);
@@ -546,8 +551,8 @@ fn records_of_a_short_sequence() {
     assert_eq!(error(&mut gl), INVALID_VALUE);
 }
 
-/// Data over 64 KiB goes through the transfer area; over 64 MiB it is
-/// more than swb uploads at once: `OUT_OF_MEMORY`.
+/// Data over 64 KiB goes through the transfer area; a size over 2^31-1
+/// is `OUT_OF_MEMORY`.
 #[test]
 fn large_data_goes_through_the_transfer_area() {
     let (mut gl, recorder) = context();
@@ -566,8 +571,9 @@ fn large_data_goes_through_the_transfer_area() {
             .1
             .contains("Transfer { offset: 0, len: 100000 }")
     );
-    let huge = vec![0u8; (64 << 20) + 1];
-    gl.buffer_data(ARRAY_BUFFER, BufferInput::Bytes(&huge), STATIC_DRAW);
+    // Over 2^31-1 bytes: OUT_OF_MEMORY (more than 64 MiB goes in parts,
+    // `buffers.rs`).
+    gl.buffer_data(ARRAY_BUFFER, BufferInput::Size(1 << 31), STATIC_DRAW);
     assert_eq!(error(&mut gl), OUT_OF_MEMORY);
     assert_eq!(
         int(&gl.buffer_parameter(ARRAY_BUFFER, BUFFER_SIZE)),

@@ -1,5 +1,7 @@
-//! The members of `WebGL2RenderingContext` of step 5a3b: shaders and
-//! programs, uniforms, textures, framebuffers and draws. The conversions
+//! The members of `WebGL2RenderingContext` of step 5a3b (shaders and
+//! programs, uniforms, textures, framebuffers and draws) and of step 5b1
+//! (the list forms of the vertex attributes and of `clearBuffer*`, the
+//! buffer ranges, the vertex array objects). The conversions
 //! between the script's values and [`Context`]; `members.rs` calls them
 //! from the trait of the generated glue.
 //!
@@ -12,11 +14,14 @@ use swb_js::{ClassId, Gc, GenericData, Object, Runtime, Slots, Tracer, Value};
 
 use super::ActiveInfo;
 use super::bindings::{ContextData, ctx, data, invalidated, new_object, object_ref, param_value};
+use super::buffers::{ReadInto, SubData};
 use super::context::{Context, ObjectKind, ObjectRef};
 use super::programs::{ActiveEntry, Location};
 use super::reads::ReadDestination;
+use super::state::ClearInput;
 use super::textures::{PixelSource, Region};
 use super::uniforms::{Form, UniformData};
+use super::vertex::AttribInput;
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types as t;
@@ -43,6 +48,7 @@ fn class(kind: ObjectKind) -> ClassId {
         ObjectKind::Program => g::WEB_GL_PROGRAM,
         ObjectKind::Texture => g::WEB_GL_TEXTURE,
         ObjectKind::Framebuffer => g::WEB_GL_FRAMEBUFFER,
+        ObjectKind::VertexArray => g::WEB_GL_VERTEX_ARRAY_OBJECT,
     }
 }
 
@@ -67,7 +73,8 @@ fn made(
 fn ended(data: &ContextData, (kind, id): (ObjectKind, u32)) -> bool {
     let shadow = &data.ctx.shadow;
     match kind {
-        ObjectKind::Buffer => false,
+        ObjectKind::Buffer => !shadow.buffers.contains_key(&id),
+        ObjectKind::VertexArray => !shadow.vertex.arrays.contains_key(&id),
         ObjectKind::Shader => !shadow.programs.shaders.contains_key(&id),
         ObjectKind::Program => !shadow.programs.programs.contains_key(&id),
         ObjectKind::Texture => !shadow.textures.textures.contains_key(&id),
@@ -79,7 +86,7 @@ fn ended(data: &ContextData, (kind, id): (ObjectKind, u32)) -> bool {
 /// object that the script deleted can end, so this looks at the pending
 /// ones and at `deleted`, the object of a delete that just ran: the cost
 /// does not grow with the number of live objects.
-fn forget_ended(data: &mut ContextData, deleted: Option<(ObjectKind, u32)>) {
+pub(super) fn forget_ended(data: &mut ContextData, deleted: Option<(ObjectKind, u32)>) {
     if let Some(key) = deleted {
         data.pending.insert(key);
     }
@@ -182,16 +189,14 @@ pub(crate) fn delete(
     let object = optional(cx.rt, object)?;
     let data = data(cx, this)?;
     let key = data.ctx.key();
-    // A buffer's script object stays (`ended` is false for it).
-    let deleted = object
-        .filter(|o| o.context == key && kind != ObjectKind::Buffer)
-        .map(|o| (kind, o.id));
+    let deleted = object.filter(|o| o.context == key).map(|o| (kind, o.id));
     match kind {
         ObjectKind::Shader => data.ctx.delete_shader(object),
         ObjectKind::Program => data.ctx.delete_program(object),
         ObjectKind::Texture => data.ctx.delete_texture(object),
         ObjectKind::Framebuffer => data.ctx.delete_framebuffer(object),
         ObjectKind::Buffer => data.ctx.delete_buffer(object),
+        ObjectKind::VertexArray => data.ctx.delete_vertex_array(object),
     }
     forget_ended(data, deleted);
     Ok(())
@@ -212,6 +217,7 @@ pub(crate) fn is(
         ObjectKind::Texture => gl.is_texture(object),
         ObjectKind::Framebuffer => gl.is_framebuffer(object),
         ObjectKind::Buffer => gl.is_buffer(object),
+        ObjectKind::VertexArray => gl.is_vertex_array(object),
     })
 }
 
@@ -651,6 +657,169 @@ pub(crate) fn uniform_uiv(
 ) -> b::Result<()> {
     let read = |rt: &mut Runtime, cap| uint_list(rt, list, range, cap);
     uniform_list(cx, this, location, Form::Vector(n), read, UniformData::Uint)
+}
+
+// ----- Vertex attributes, clearBuffer, buffer ranges (step 5b1) -----
+
+/// `vertexAttrib{n}fv`.
+pub(crate) fn vertex_attrib_fv(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    n: usize,
+    values: t::ObjectOrUnrestrictedFloatSequence,
+) -> b::Result<()> {
+    let listed = float_list(cx.rt, values, (0, 0), 4)?;
+    let values = listed.map(|(v, _)| v).unwrap_or_default();
+    ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Float(values, n));
+    Ok(())
+}
+
+/// `vertexAttribI4iv`.
+pub(crate) fn vertex_attrib_iv(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    values: t::ObjectOrLongSequence,
+) -> b::Result<()> {
+    let listed = int_list(cx.rt, values, (0, 0), 4)?;
+    let values = listed.map(|(v, _)| v).unwrap_or_default();
+    ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Int(values));
+    Ok(())
+}
+
+/// `vertexAttribI4uiv`.
+pub(crate) fn vertex_attrib_uiv(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    values: t::ObjectOrUnsignedLongSequence,
+) -> b::Result<()> {
+    let listed = uint_list(cx.rt, values, (0, 0), 4)?;
+    let values = listed.map(|(v, _)| v).unwrap_or_default();
+    ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Uint(values));
+    Ok(())
+}
+
+/// `clearBufferfv`: the values from `srcOffset`.
+pub(crate) fn clear_buffer_fv(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (buffer, drawbuffer): (u32, i32),
+    values: t::ObjectOrUnrestrictedFloatSequence,
+    src_offset: u64,
+) -> b::Result<()> {
+    let listed = float_list(cx.rt, values, (src_offset, 0), 4)?;
+    let input = ClearInput::Float(listed.map(|(v, _)| v));
+    ctx(cx, this)?.clear_buffer(buffer, drawbuffer, input);
+    Ok(())
+}
+
+/// `clearBufferiv`.
+pub(crate) fn clear_buffer_iv(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (buffer, drawbuffer): (u32, i32),
+    values: t::ObjectOrLongSequence,
+    src_offset: u64,
+) -> b::Result<()> {
+    let listed = int_list(cx.rt, values, (src_offset, 0), 4)?;
+    let input = ClearInput::Int(listed.map(|(v, _)| v));
+    ctx(cx, this)?.clear_buffer(buffer, drawbuffer, input);
+    Ok(())
+}
+
+/// `clearBufferuiv`.
+pub(crate) fn clear_buffer_uiv(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (buffer, drawbuffer): (u32, i32),
+    values: t::ObjectOrUnsignedLongSequence,
+    src_offset: u64,
+) -> b::Result<()> {
+    let listed = uint_list(cx.rt, values, (src_offset, 0), 4)?;
+    let input = ClearInput::Uint(listed.map(|(v, _)| v));
+    ctx(cx, this)?.clear_buffer(buffer, drawbuffer, input);
+    Ok(())
+}
+
+/// `bufferSubData(target, dstByteOffset, srcData)`: an `ArrayBuffer` or a
+/// view.
+pub(crate) fn buffer_sub_data(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    offset: i64,
+    source: Gc<Object>,
+) -> b::Result<()> {
+    let (buffer, start, len) = crate::text_codec::byte_range(cx.rt, source)?;
+    let bytes = cx.rt.buffer_range(buffer, start, len)?;
+    ctx(cx, this)?.buffer_sub_data(target, offset, SubData::Bytes(&bytes));
+    Ok(())
+}
+
+/// `bufferSubData(target, dstByteOffset, srcData, srcOffset, length)`: a
+/// view; `srcOffset` and `length` count its elements.
+pub(crate) fn buffer_sub_data_range(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (target, offset): (u32, i64),
+    source: Gc<Object>,
+    (src_offset, length): (u64, u32),
+) -> b::Result<()> {
+    let range = super::bindings::view_range(cx.rt, source, src_offset, length)?;
+    let bytes = match range {
+        Some((buffer, start, len)) => Some(cx.rt.buffer_range(buffer, start, len)?),
+        None => None,
+    };
+    let input = bytes.as_deref().map_or(SubData::OutOfRange, SubData::Bytes);
+    ctx(cx, this)?.buffer_sub_data(target, offset, input);
+    Ok(())
+}
+
+/// `getBufferSubData(target, srcByteOffset, dstBuffer, dstOffset,
+/// length)`: a view; `dstOffset` and `length` (0: the rest) count its
+/// elements. The bytes go into the view's buffer.
+pub(crate) fn get_buffer_sub_data(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (target, src_offset): (u32, i64),
+    view: Gc<Object>,
+    (dst_offset, length): (u64, u32),
+) -> b::Result<()> {
+    let Slots::View { element, .. } = cx.rt.slots_of(view)? else {
+        return Err(Exception::NotOfType("ArrayBufferView".into()));
+    };
+    let size = super::bindings::element_size(element);
+    let (buffer, start, bytes) = crate::text_codec::byte_range(cx.rt, view)?;
+    let place = list_bounds(bytes / size, dst_offset, length);
+    let into = match place {
+        Some((_, count)) => ReadInto::Bytes(count * size),
+        None => ReadInto::OutOfRange,
+    };
+    let read = ctx(cx, this)?.get_buffer_sub_data(target, src_offset, into);
+    if let (Some(read), Some((first, _))) = (read, place) {
+        cx.rt
+            .write_buffer_bytes(buffer, start + first * size, &read)?;
+    }
+    Ok(())
+}
+
+// ----- Vertex array objects -----
+
+pub(crate) fn create_vertex_array(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+    let id = ctx(cx, this)?.create_vertex_array();
+    made(cx, this, ObjectKind::VertexArray, id)
+}
+
+pub(crate) fn bind_vertex_array(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    array: Option<Platform>,
+) -> b::Result<()> {
+    let object = optional(cx.rt, array)?;
+    ctx(cx, this)?.bind_vertex_array(object);
+    Ok(())
 }
 
 // ----- Textures -----

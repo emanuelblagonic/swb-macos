@@ -1059,6 +1059,17 @@ fn read_into(live: &mut Live, area: &SharedMemory, request: ReadRequest) -> Resu
             live.copy_drawing_buffer(BytesMut::Shared(range))?;
             Ok(true)
         }
+        ReadRequest::Buffer {
+            buffer,
+            source_offset,
+            len,
+            offset,
+        } => {
+            let Ok(range) = area.range(offset, len) else {
+                return Ok(false);
+            };
+            live.read_buffer(buffer, source_offset, BytesMut::Shared(range))
+        }
     }
 }
 

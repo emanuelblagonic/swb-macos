@@ -1,12 +1,17 @@
-//! The draws (`drawArrays`, `drawElements`) with the checks of WebGL 1
-//! §6.6 to §6.8, WebGL 2 §5.14.11 and §6, and OpenGL ES 3.0.6 §2.9.3: the
-//! program in use (linked, and not rejected by the driver, ADR 0060 section
-//! 3; checked first, as Chromium does), the arguments, the draw
-//! framebuffer's completeness, the enabled
-//! attributes and their buffers, the attribute types, the samplers (a
-//! feedback loop with the draw framebuffer, a texture of another value
-//! class, two sampler types on one unit), and the index range of ADR 0060
-//! section 7 against the copy of the element array buffer.
+//! The draws (`drawArrays`, `drawElements`, and of M23 step 5b1
+//! `drawArraysInstanced`, `drawElementsInstanced`, `drawRangeElements`)
+//! with the checks of WebGL 1 §6.6 to §6.8 and §6.11, WebGL 2 §5.14.11 and
+//! §6, and OpenGL ES 3.0.6 §2.9.3: the program in use (linked, and not
+//! rejected by the driver, ADR 0060 section 3; checked first, as Chromium
+//! does), the arguments, the draw framebuffer's completeness, the stencil
+//! state of the two faces, the enabled attributes and their buffers, the
+//! attribute types, the samplers (a feedback loop with the draw
+//! framebuffer, a texture of another value class, two sampler types on one
+//! unit), and the index range of ADR 0060 section 7 against the copy of the
+//! element array buffer. A draw of no instances checks no index range
+//! (Chromium, measured: probe case `instanced-calls`); `drawRangeElements`
+//! checks the indices against the buffer, not against its range, which
+//! Chromium does not check either.
 //!
 //! The vertex ranges are not checked: the GPU process's contexts have
 //! robust buffer access, and Chromium gives no error for them (ADR 0060
@@ -20,12 +25,6 @@ use swb_gpu_ipc::{Command, DrawMode, ErrorCode, IndexType};
 use super::context::Context;
 use super::limits::MAX_ELEMENT_INDEX;
 use super::textures::{format_info, target_index};
-
-/// True for the integer attribute types (`INT`, `UNSIGNED_INT` and their
-/// vectors).
-fn integer_attribute(kind: u32) -> bool {
-    matches!(kind, 0x1404 | 0x1405 | 0x8B53..=0x8B55 | 0x8DC6..=0x8DC8)
-}
 
 /// The bytes of an index type.
 fn index_size(kind: IndexType) -> u64 {
@@ -146,58 +145,116 @@ fn largest_index(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PastTheEnd;
 
+/// The arguments of an indexed draw: `drawElements`, and for
+/// `drawElementsInstanced` and `drawRangeElements` the checks that come
+/// first (Chromium, measured: their counts and range are checked before the
+/// mode).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Elements {
+    pub(crate) mode: u32,
+    pub(crate) count: i32,
+    pub(crate) kind: u32,
+    pub(crate) offset: i64,
+    /// `drawElementsInstanced`.
+    pub(crate) instances: Option<i32>,
+    /// `drawRangeElements`: `start` and `end`.
+    pub(crate) range: Option<(u32, u32)>,
+}
+
 impl Context {
     /// `drawArrays`.
     pub(crate) fn draw_arrays(&mut self, mode: u32, first: i32, count: i32) {
+        self.draw_arrays_instanced(mode, first, count, None);
+    }
+
+    /// `drawArraysInstanced` (`instances`; `drawArrays` without): a
+    /// negative value before the mode for the instanced form (Chromium,
+    /// measured).
+    pub(crate) fn draw_arrays_instanced(
+        &mut self,
+        mode: u32,
+        first: i32,
+        count: i32,
+        instances: Option<i32>,
+    ) {
         if !self.live() {
             return;
         }
         let Some(program) = self.draw_program() else {
             return;
         };
+        let negative = first < 0 || count < 0 || instances.is_some_and(|n| n < 0);
+        if instances.is_some() && negative {
+            self.error(ErrorCode::InvalidValue);
+            return;
+        }
         let Some(mode) = DrawMode::from_gl(mode) else {
             self.error(ErrorCode::InvalidEnum);
             return;
         };
-        if first < 0 || count < 0 {
+        if negative {
             self.error(ErrorCode::InvalidValue);
             return;
         }
         if !self.draw_state(program) {
             return;
         }
-        if count == 0 {
+        if count == 0 || instances == Some(0) {
             return;
         }
-        self.record(&Command::DrawArrays {
-            mode,
-            first: first.cast_unsigned(),
-            count: count.cast_unsigned(),
+        let (first, count) = (first.cast_unsigned(), count.cast_unsigned());
+        self.record(&match instances {
+            None => Command::DrawArrays { mode, first, count },
+            Some(n) => Command::DrawArraysInstanced {
+                mode,
+                first,
+                count,
+                instances: n.cast_unsigned(),
+            },
         });
     }
 
     /// `drawElements`: the index range against the copy of the element
     /// array buffer (ADR 0060 section 7).
     pub(crate) fn draw_elements(&mut self, mode: u32, count: i32, kind: u32, offset: i64) {
+        self.draw_indexed(Elements {
+            mode,
+            count,
+            kind,
+            offset,
+            instances: None,
+            range: None,
+        });
+    }
+
+    /// `drawElements`, `drawElementsInstanced` and `drawRangeElements`.
+    pub(crate) fn draw_indexed(&mut self, draw: Elements) {
         if !self.live() {
             return;
         }
         let Some(program) = self.draw_program() else {
             return;
         };
-        let Some(mode) = DrawMode::from_gl(mode) else {
-            self.error(ErrorCode::InvalidEnum);
-            return;
-        };
-        if count < 0 {
+        let early = draw.range.is_some_and(|(start, end)| start > end)
+            || ((draw.instances.is_some() || draw.range.is_some())
+                && (draw.count < 0 || draw.instances.is_some_and(|n| n < 0)));
+        if early {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        let Some(kind) = IndexType::from_gl(kind) else {
+        let Some(mode) = DrawMode::from_gl(draw.mode) else {
             self.error(ErrorCode::InvalidEnum);
             return;
         };
-        let Ok(offset) = u64::try_from(offset) else {
+        if draw.count < 0 {
+            self.error(ErrorCode::InvalidValue);
+            return;
+        }
+        let Some(kind) = IndexType::from_gl(draw.kind) else {
+            self.error(ErrorCode::InvalidEnum);
+            return;
+        };
+        let Ok(offset) = u64::try_from(draw.offset) else {
             self.error(ErrorCode::InvalidValue);
             return;
         };
@@ -205,15 +262,15 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
-        let Some(buffer) = self.shadow.element_buffer else {
+        let Some(buffer) = self.shadow.vertex.current().element_buffer else {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
         if !self.draw_state(program) {
             return;
         }
-        let count = u64::from(count.cast_unsigned());
-        if count == 0 {
+        let count = u64::from(draw.count.cast_unsigned());
+        if count == 0 || draw.instances == Some(0) {
             return;
         }
         if !self.indices_in_range(buffer, kind, offset, count) {
@@ -224,11 +281,20 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
-        self.record(&Command::DrawElements {
-            mode,
-            count,
-            kind,
-            offset,
+        self.record(&match draw.instances {
+            None => Command::DrawElements {
+                mode,
+                count,
+                kind,
+                offset,
+            },
+            Some(n) => Command::DrawElementsInstanced {
+                mode,
+                count,
+                kind,
+                offset,
+                instances: n.cast_unsigned(),
+            },
         });
     }
 
@@ -273,19 +339,17 @@ impl Context {
             return false;
         }
         // An enabled attribute without a buffer (WebGL 1 §6.6, WebGL 2
-        // §5.14.10); an integer attribute, which no `vertexAttribI*` of step
-        // 5a feeds (WebGL 2 §5 "VertexAttrib function must match shader
-        // attribute type").
+        // §5.14.10); the attribute types (WebGL 2 §5 "VertexAttrib function
+        // must match shader attribute type").
         let attributes_ok = self
             .shadow
+            .vertex
+            .current()
             .attribs
             .iter()
             .all(|a| !a.enabled || a.buffer.is_some())
-            && !link
-                .attributes
-                .iter()
-                .any(|a| a.location.is_some() && integer_attribute(a.ty));
-        if !attributes_ok || !self.samplers_ok(id) {
+            && self.attribute_types_match(&link);
+        if !self.stencil_consistent() || !attributes_ok || !self.samplers_ok(id) {
             self.error(ErrorCode::InvalidOperation);
             return false;
         }

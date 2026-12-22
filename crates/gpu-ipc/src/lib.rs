@@ -35,16 +35,17 @@ mod socket;
 mod wire;
 
 pub use command::{
-    BufferSource, Command, Data, Decoder, Encoder, INLINE_DATA_MAX, IdKind, Ids,
+    BufferSource, ClearValue, Command, Data, Decoder, Encoder, INLINE_DATA_MAX, IdKind, Ids,
     MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SHADER_SOURCE, MAX_STRIDE,
     MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST, MAX_UNIFORM_NAME,
     MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore, UniformName, UniformValues,
-    decode_uniform_names, encode_uniform_names,
+    Vec4Value, decode_uniform_names, encode_uniform_names,
 };
 pub use enums::{
-    Attachment, AttribType, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS, Capability,
-    ColorBuffer, DrawMode, ErrorCode, FramebufferTarget, IndexType, PixelFormat, PixelType,
-    ShaderKind, SizedFormat, TextureImageTarget, TextureParameter, TextureTarget,
+    Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
+    Capability, ColorBuffer, CompareFunc, DrawMode, ErrorCode, Face, FramebufferTarget, FrontFace,
+    HintMode, HintTarget, IndexType, PixelFormat, PixelType, ShaderKind, SizedFormat,
+    StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
 };
 pub use host::{
     Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss,

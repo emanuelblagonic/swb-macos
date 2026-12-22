@@ -16,8 +16,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use swb_gpu_ipc::{
-    AttribType, BlendFactor, BufferSource, BufferTarget, BufferUsage, CLEAR_BITS, Capability,
-    Command, Data, ErrorCode, INLINE_DATA_MAX,
+    BlendFactor, BufferSource, BufferTarget, BufferUsage, CLEAR_BITS, Capability, Command, Data,
+    ErrorCode, INLINE_DATA_MAX,
 };
 
 use super::drawing::{Attributes, SAMPLES};
@@ -36,6 +36,7 @@ pub(crate) enum ObjectKind {
     Program,
     Texture,
     Framebuffer,
+    VertexArray,
 }
 
 /// A WebGL object as a call gets it: the key of the context that made it
@@ -49,9 +50,8 @@ pub(crate) struct ObjectRef {
 /// The most buffers of a context (ADR 0060 section 6).
 pub(crate) const MAX_BUFFERS: usize = 65_536;
 
-/// The largest data of one `bufferData` call: the transfer area of the
-/// protocol (64 MiB). Larger data needs uploads in parts, which the
-/// protocol of step 5a has no record for.
+/// The largest data of one record: the transfer area of the protocol (64
+/// MiB). Larger data goes in parts (`buffers.rs`).
 pub(crate) const MAX_BUFFER_DATA: u64 = swb_gpu_ipc::AREA_MAX;
 
 // The names of `getParameter`, `getBufferParameter` and `getVertexAttrib`
@@ -66,20 +66,9 @@ const PIXEL_PACK_BUFFER: u32 = 0x88EB;
 const PIXEL_UNPACK_BUFFER: u32 = 0x88EC;
 const BUFFER_SIZE: u32 = 0x8764;
 const BUFFER_USAGE: u32 = 0x8765;
-const VERTEX_ATTRIB_ARRAY_ENABLED: u32 = 0x8622;
-const VERTEX_ATTRIB_ARRAY_SIZE: u32 = 0x8623;
-const VERTEX_ATTRIB_ARRAY_STRIDE: u32 = 0x8624;
-const VERTEX_ATTRIB_ARRAY_TYPE: u32 = 0x8625;
-const CURRENT_VERTEX_ATTRIB: u32 = 0x8626;
-const VERTEX_ATTRIB_ARRAY_POINTER: u32 = 0x8645;
-const VERTEX_ATTRIB_ARRAY_NORMALIZED: u32 = 0x886A;
-const VERTEX_ATTRIB_ARRAY_BUFFER_BINDING: u32 = 0x889F;
-const VERTEX_ATTRIB_ARRAY_INTEGER: u32 = 0x88FD;
-const VERTEX_ATTRIB_ARRAY_DIVISOR: u32 = 0x88FE;
-const FLOAT: u32 = 0x1406;
 const STATIC_DRAW: u32 = 0x88E4;
-const CONSTANT_COLORS: [u32; 2] = [0x8001, 0x8002];
-const CONSTANT_ALPHAS: [u32; 2] = [0x8003, 0x8004];
+pub(super) const CONSTANT_COLORS: [u32; 2] = [0x8001, 0x8002];
+pub(super) const CONSTANT_ALPHAS: [u32; 2] = [0x8003, 0x8004];
 
 /// The WebGL buffer type of a buffer (WebGL 2 §6.1): set by its first
 /// binding; an element array buffer never binds to another target that the
@@ -103,32 +92,13 @@ pub(super) struct BufferState {
     // The copy of an element array buffer's data (ADR 0060 section 7, for
     // the index checks of the draws in step 5a3b) is in
     // `ContextShared::copies`.
-}
-
-/// The shadow of a vertex attribute of the default vertex array.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Attrib {
-    pub(super) enabled: bool,
-    size: u8,
-    kind: u32,
-    normalized: bool,
-    stride: u32,
-    offset: u64,
-    pub(super) buffer: Option<u32>,
-}
-
-impl Default for Attrib {
-    fn default() -> Attrib {
-        Attrib {
-            enabled: false,
-            size: 4,
-            kind: FLOAT,
-            normalized: false,
-            stride: 0,
-            offset: 0,
-            buffer: None,
-        }
-    }
+    /// The uses by vertex arrays (as element array buffer and by
+    /// attributes).
+    uses: u32,
+    /// `deleteBuffer` ran: the buffer lives on (and keeps its memory)
+    /// while a vertex array that is not bound uses it (OpenGL ES 3.0.6
+    /// Appendix D.1.2; Chromium, measured).
+    pub(super) deleted: bool,
 }
 
 /// The state of the context that its rules and queries need.
@@ -137,13 +107,16 @@ pub(super) struct Shadow {
     /// The enabled capabilities, a bit per [`Capability::ALL`] index.
     caps: u16,
     /// `BLEND_SRC_RGB`, `BLEND_DST_RGB`, `BLEND_SRC_ALPHA`, `BLEND_DST_ALPHA`.
-    blend: [u32; 4],
+    pub(super) blend: [u32; 4],
     depth_mask: bool,
     viewport: [i32; 4],
-    array_buffer: Option<u32>,
-    /// The element array buffer of the default vertex array.
-    pub(super) element_buffer: Option<u32>,
-    pub(super) attribs: Vec<Attrib>,
+    /// The other fixed-function state (`state.rs`).
+    pub(super) fixed: super::state::FixedState,
+    pub(super) array_buffer: Option<u32>,
+    copy_read: Option<u32>,
+    copy_write: Option<u32>,
+    /// The vertex arrays and the current attribute values (`vertex.rs`).
+    pub(super) vertex: super::vertex::VertexArrays,
     pub(super) buffers: HashMap<u32, BufferState>,
     /// Shaders and programs (`programs.rs`).
     pub(super) programs: super::programs::ShaderPrograms,
@@ -161,9 +134,11 @@ impl Shadow {
             blend: [1, 0, 1, 0],
             depth_mask: true,
             viewport: [0, 0, side(size.0), side(size.1)],
+            fixed: super::state::FixedState::new(size),
             array_buffer: None,
-            element_buffer: None,
-            attribs: vec![Attrib::default(); attribs as usize],
+            copy_read: None,
+            copy_write: None,
+            vertex: super::vertex::VertexArrays::new(attribs as usize),
             buffers: HashMap::new(),
             programs: super::programs::ShaderPrograms::default(),
             textures: super::textures::TextureUnits::new(units),
@@ -217,9 +192,8 @@ pub(crate) struct Context {
     pub(crate) page: Rc<PageGl>,
     pub(crate) attributes: Attributes,
     pub(crate) limits: Limits,
-    /// The drawing buffer's size and its size at creation (`SCISSOR_BOX`).
+    /// The drawing buffer's size.
     size: (u32, u32),
-    initial_size: (u32, u32),
     errors: ErrorFlags,
     /// The context saw its loss and dropped its shadow.
     seen_loss: bool,
@@ -267,7 +241,6 @@ impl Context {
             attributes,
             limits,
             size,
-            initial_size: size,
             errors: ErrorFlags::default(),
             seen_loss: false,
             next_id: HashMap::new(),
@@ -295,7 +268,7 @@ impl Context {
         if !self.seen_loss {
             self.seen_loss = true;
             self.errors.lost();
-            let attribs = self.shadow.attribs.len() as u32;
+            let attribs = self.shadow.vertex.count() as u32;
             let units = self.shadow.textures.units.len() as u32;
             self.shadow = Shadow::new(self.size, attribs, units);
         }
@@ -350,8 +323,11 @@ impl Context {
                 let draws = matches!(
                     command,
                     Command::Clear { .. }
+                        | Command::ClearBuffer { .. }
                         | Command::DrawArrays { .. }
                         | Command::DrawElements { .. }
+                        | Command::DrawArraysInstanced { .. }
+                        | Command::DrawElementsInstanced { .. }
                 );
                 if draws && self.shadow.framebuffers.draw.is_none() {
                     self.shared.mark_drawn();
@@ -457,6 +433,11 @@ impl Context {
         }
     }
 
+    /// True if `capability` is enabled.
+    pub(super) fn capability_on(&self, capability: Capability) -> bool {
+        self.shadow.caps & cap_bit(capability) != 0
+    }
+
     /// `isEnabled`.
     pub(crate) fn is_enabled(&mut self, cap: u32) -> bool {
         if !self.live() {
@@ -533,7 +514,8 @@ impl Context {
 
     /// `clear`: bits other than the three buffers are `INVALID_VALUE`; an
     /// incomplete draw framebuffer is `INVALID_FRAMEBUFFER_OPERATION`
-    /// (OpenGL ES 3.0.6 §4.4.4.4).
+    /// (OpenGL ES 3.0.6 §4.4.4.4); the color of an integer color buffer is
+    /// `INVALID_OPERATION` (WebGL 2 §5.14.11).
     pub(crate) fn clear(&mut self, mask: u32) {
         if !self.live() {
             return;
@@ -544,6 +526,10 @@ impl Context {
         }
         if !self.draw_framebuffer_complete() {
             self.error(ErrorCode::InvalidFramebufferOperation);
+            return;
+        }
+        if self.clears_integer_buffer(mask) {
+            self.error(ErrorCode::InvalidOperation);
             return;
         }
         if mask != 0 {
@@ -567,6 +553,8 @@ impl Context {
                 size: 0,
                 usage: STATIC_DRAW,
                 index_blocks: super::draws::IndexBlocks::default(),
+                uses: 0,
+                deleted: false,
             },
         );
         self.record(&Command::CreateBuffer { buffer: id });
@@ -585,19 +573,81 @@ impl Context {
                     .shadow
                     .buffers
                     .get(&b.id)
-                    .is_some_and(|s| s.kind != BufferKind::Undefined)
+                    .is_some_and(|s| s.kind != BufferKind::Undefined && !s.deleted)
         })
     }
 
     /// `deleteBuffer`: unbinds the buffer from the bindings of the context
-    /// and of the default vertex array (OpenGL ES 3.0.6 §2.10.1 and D.1.2);
-    /// a deleted buffer is no error.
+    /// and of the bound vertex array (OpenGL ES 3.0.6 §2.10.1 and D.1.2); a
+    /// deleted buffer is no error. A vertex array that is not bound keeps
+    /// it: its state lives on until no vertex array uses it.
     pub(crate) fn delete_buffer(&mut self, buffer: Option<ObjectRef>) {
         if !self.live() {
             return;
         }
         let Some(buffer) = buffer else { return };
         let Some(id) = self.own(buffer) else { return };
+        let Some(state) = self.shadow.buffers.get_mut(&id).filter(|s| !s.deleted) else {
+            return;
+        };
+        state.deleted = true;
+        let shadow = &mut self.shadow;
+        for binding in [
+            &mut shadow.array_buffer,
+            &mut shadow.copy_read,
+            &mut shadow.copy_write,
+        ] {
+            if *binding == Some(id) {
+                *binding = None;
+            }
+        }
+        let array = shadow.vertex.current_mut();
+        let mut dropped = 0;
+        if array.element_buffer == Some(id) {
+            array.element_buffer = None;
+            dropped += 1;
+        }
+        for attrib in &mut array.attribs {
+            if attrib.buffer == Some(id) {
+                attrib.buffer = None;
+                dropped += 1;
+            }
+        }
+        for _ in 0..dropped {
+            self.buffer_uses_changed(Some(id), None);
+        }
+        self.collect_buffer(id);
+        self.record(&Command::DeleteBuffer { buffer: id });
+    }
+
+    /// A vertex array use of a buffer moved from `old` to `new`; a deleted
+    /// buffer that no vertex array uses any more ends.
+    pub(super) fn buffer_uses_changed(&mut self, old: Option<u32>, new: Option<u32>) {
+        if old == new {
+            return;
+        }
+        if let Some(state) = new.and_then(|id| self.shadow.buffers.get_mut(&id)) {
+            state.uses += 1;
+        }
+        if let Some(id) = old {
+            if let Some(state) = self.shadow.buffers.get_mut(&id) {
+                state.uses = state.uses.saturating_sub(1);
+            }
+            self.collect_buffer(id);
+        }
+    }
+
+    /// Ends the state of a deleted buffer that no vertex array uses: its
+    /// memory and its element array copy go back to the page.
+    fn collect_buffer(&mut self, id: u32) {
+        let ended = self
+            .shadow
+            .buffers
+            .get(&id)
+            .is_some_and(|s| s.deleted && s.uses == 0);
+        if !ended {
+            return;
+        }
         let Some(state) = self.shadow.buffers.remove(&id) else {
             return;
         };
@@ -609,30 +659,18 @@ impl Context {
             .map_or(0, |d| d.len() as u64);
         self.page
             .refund(&self.shared, state.size + copy, state.size);
-        let shadow = &mut self.shadow;
-        for binding in [&mut shadow.array_buffer, &mut shadow.element_buffer] {
-            if *binding == Some(id) {
-                *binding = None;
-            }
-        }
-        for attrib in &mut shadow.attribs {
-            if attrib.buffer == Some(id) {
-                attrib.buffer = None;
-            }
-        }
-        self.record(&Command::DeleteBuffer { buffer: id });
     }
 
     /// The protocol's target of a WebGL 2 buffer target: `Err(true)` for
-    /// another valid target (no step 5a record), `Err(false)` for an
-    /// invalid one.
-    fn buffer_target(target: u32) -> Result<BufferTarget, bool> {
+    /// another valid target (not in M23: uniform, transform feedback and
+    /// pixel buffers), `Err(false)` for an invalid one.
+    pub(super) fn buffer_target(target: u32) -> Result<BufferTarget, bool> {
         match target {
             ARRAY_BUFFER => Ok(BufferTarget::Array),
             ELEMENT_ARRAY_BUFFER => Ok(BufferTarget::ElementArray),
-            COPY_READ_BUFFER
-            | COPY_WRITE_BUFFER
-            | TRANSFORM_FEEDBACK_BUFFER
+            COPY_READ_BUFFER => Ok(BufferTarget::CopyRead),
+            COPY_WRITE_BUFFER => Ok(BufferTarget::CopyWrite),
+            TRANSFORM_FEEDBACK_BUFFER
             | UNIFORM_BUFFER
             | PIXEL_PACK_BUFFER
             | PIXEL_UNPACK_BUFFER => Err(true),
@@ -640,20 +678,24 @@ impl Context {
         }
     }
 
-    /// The buffer bound to a valid target (the other targets have none in
-    /// step 5a).
-    fn bound(&self, target: Result<BufferTarget, bool>) -> Option<u32> {
+    /// The buffer bound to a valid target (the targets that are not in M23
+    /// have none).
+    pub(super) fn bound(&self, target: Result<BufferTarget, bool>) -> Option<u32> {
         match target {
             Ok(BufferTarget::Array) => self.shadow.array_buffer,
-            Ok(BufferTarget::ElementArray) => self.shadow.element_buffer,
+            Ok(BufferTarget::ElementArray) => self.shadow.vertex.current().element_buffer,
+            Ok(BufferTarget::CopyRead) => self.shadow.copy_read,
+            Ok(BufferTarget::CopyWrite) => self.shadow.copy_write,
             Err(_) => None,
         }
     }
 
-    /// `bindBuffer` (WebGL 2 §5.14.5 and §6.1). The other targets of WebGL
-    /// 2 (copy, uniform, transform feedback and pixel buffers) have no
-    /// record in step 5a: binding `null` there changes nothing, binding a
-    /// buffer is a member that is not done.
+    /// `bindBuffer` (WebGL 2 §5.14.5 and §6.1). The targets that are not in
+    /// M23 (uniform, transform feedback and pixel buffers): binding `null`
+    /// there changes nothing, binding a buffer is a member that is not
+    /// done. An element array buffer binds to the copy targets too; a
+    /// buffer of undefined type that is bound to a copy target becomes an
+    /// "other" buffer (Chromium, measured).
     pub(crate) fn bind_buffer(&mut self, target: u32, buffer: Option<ObjectRef>) {
         if !self.live() {
             return;
@@ -674,16 +716,17 @@ impl Context {
             None => None,
             Some(object) => {
                 let Some(id) = self.own(object) else { return };
-                let Some(state) = self.shadow.buffers.get_mut(&id) else {
+                let Some(state) = self.shadow.buffers.get_mut(&id).filter(|s| !s.deleted) else {
                     // A deleted buffer (WebGL 2 §6.1).
                     self.error(ErrorCode::InvalidOperation);
                     return;
                 };
-                let wanted = match kind {
-                    BufferTarget::ElementArray => BufferKind::ElementArray,
-                    BufferTarget::Array => BufferKind::Other,
+                let (wanted, copy) = match kind {
+                    BufferTarget::ElementArray => (BufferKind::ElementArray, false),
+                    BufferTarget::Array => (BufferKind::Other, false),
+                    BufferTarget::CopyRead | BufferTarget::CopyWrite => (BufferKind::Other, true),
                 };
-                if state.kind != BufferKind::Undefined && state.kind != wanted {
+                if state.kind != BufferKind::Undefined && state.kind != wanted && !copy {
                     self.error(ErrorCode::InvalidOperation);
                     return;
                 }
@@ -698,7 +741,13 @@ impl Context {
         };
         match kind {
             BufferTarget::Array => self.shadow.array_buffer = id,
-            BufferTarget::ElementArray => self.shadow.element_buffer = id,
+            BufferTarget::CopyRead => self.shadow.copy_read = id,
+            BufferTarget::CopyWrite => self.shadow.copy_write = id,
+            BufferTarget::ElementArray => {
+                let old =
+                    std::mem::replace(&mut self.shadow.vertex.current_mut().element_buffer, id);
+                self.buffer_uses_changed(old, id);
+            }
         }
         self.record(&Command::BindBuffer {
             target: kind,
@@ -758,9 +807,9 @@ impl Context {
         let old_page = state.size + old_copy;
         let old_host = state.size;
         let new_page = if element { size * 2 } else { size };
-        // The protocol's limits: a zero-filled buffer up to 2^31-1 bytes,
-        // data up to the transfer area.
-        let too_big = size > i32::MAX as u64 || (bytes.is_some() && size > MAX_BUFFER_DATA);
+        // The protocol's limit: up to 2^31-1 bytes (data over the transfer
+        // area goes in parts, `upload`).
+        let too_big = size > i32::MAX as u64;
         // Charge the growth first and refund the shrinkage after: a failed
         // charge leaves the accounting as it was.
         let grow = (
@@ -769,34 +818,19 @@ impl Context {
         );
         if too_big || !self.page.charge(&self.shared, grow.0, grow.1) {
             if too_big && self.warned.insert("bufferData size") {
-                log::warn!(
-                    "WebGL: bufferData of {size} bytes is over what swb uploads at once: OUT_OF_MEMORY"
-                );
+                log::warn!("WebGL: bufferData of {size} bytes is over 2^31-1: OUT_OF_MEMORY");
             }
             self.error(ErrorCode::OutOfMemory);
             return;
         }
-        let source = match bytes {
-            None => BufferSource::Zeroed(size),
-            Some(bytes) if bytes.len() <= INLINE_DATA_MAX => {
-                BufferSource::Data(Data::Inline(bytes))
-            }
-            Some(bytes) => match self.data(bytes) {
-                Some(data) => BufferSource::Data(data),
-                None => return,
-            },
-        };
         self.page.refund(
             &self.shared,
             old_page.saturating_sub(new_page),
             old_host.saturating_sub(size),
         );
-        self.record(&Command::BufferData {
-            target: kind,
-            source,
-            usage: usage_kind,
-        });
-        if self.shared.lost.get() {
+        if !self.record_buffer_data(kind, usage_kind, size, bytes) {
+            // The context is lost: its state and accounting are dropped, and
+            // the size and the copy of this buffer do not change.
             return;
         }
         if let Some(state) = self.shadow.buffers.get_mut(&id) {
@@ -813,6 +847,43 @@ impl Context {
                 );
             }
         }
+    }
+
+    /// The records of a `bufferData` that passed: the data inline, through
+    /// the transfer area, or (over the transfer area) a zero-filled buffer
+    /// and then the data in parts (ADR 0060 section 2). False if a record
+    /// or a part could not be sent (the context is lost).
+    fn record_buffer_data(
+        &mut self,
+        target: BufferTarget,
+        usage: BufferUsage,
+        size: u64,
+        bytes: Option<&[u8]>,
+    ) -> bool {
+        let source = match bytes {
+            Some(bytes) if bytes.len() as u64 > MAX_BUFFER_DATA => {
+                self.record(&Command::BufferData {
+                    target,
+                    source: BufferSource::Zeroed(size),
+                    usage,
+                });
+                return !self.shared.lost.get() && self.upload(target, 0, bytes);
+            }
+            Some(bytes) if bytes.len() <= INLINE_DATA_MAX => {
+                BufferSource::Data(Data::Inline(bytes))
+            }
+            Some(bytes) => match self.data(bytes) {
+                Some(data) => BufferSource::Data(data),
+                None => return false,
+            },
+            None => BufferSource::Zeroed(size),
+        };
+        self.record(&Command::BufferData {
+            target,
+            source,
+            usage,
+        });
+        !self.shared.lost.get()
     }
 
     /// `getBufferParameter`: `null` with `INVALID_ENUM` for a bad target or
@@ -846,174 +917,6 @@ impl Context {
     #[cfg(test)]
     pub(crate) fn element_data(&self, id: u32) -> Option<Vec<u8>> {
         self.shared.copies.borrow().get(&id).cloned()
-    }
-
-    // ----- Vertex attributes -----
-
-    fn attrib_index(&mut self, index: u32) -> Option<usize> {
-        let index = usize::try_from(index)
-            .ok()
-            .filter(|&i| i < self.shadow.attribs.len());
-        if index.is_none() {
-            self.error(ErrorCode::InvalidValue);
-        }
-        index
-    }
-
-    /// `enableVertexAttribArray` and `disableVertexAttribArray`.
-    pub(crate) fn set_attrib_array(&mut self, index: u32, on: bool) {
-        if !self.live() {
-            return;
-        }
-        let Some(i) = self.attrib_index(index) else {
-            return;
-        };
-        if let Some(attrib) = self.shadow.attribs.get_mut(i) {
-            attrib.enabled = on;
-        }
-        self.record(&if on {
-            Command::EnableVertexAttribArray { index }
-        } else {
-            Command::DisableVertexAttribArray { index }
-        });
-    }
-
-    /// `vertexAttribPointer` (WebGL 2 §5.14.10, WebGL 1 §6.3, §6.6, §6.9,
-    /// OpenGL ES 3.0.6 §2.9.6), the checks in Chromium's order: the index,
-    /// the type, the size, the stride (at most 255) and the offset, a
-    /// packed type with a size other than 4, the alignment of the offset
-    /// and the stride to the type's size, a non-zero offset without an
-    /// `ARRAY_BUFFER`, an offset over 2^31-1.
-    ///
-    /// Without an `ARRAY_BUFFER` (offset 0) the attribute gets no buffer:
-    /// the shadow changes and nothing is recorded (the GPU process's safe
-    /// layer takes no pointer without a buffer); a draw with the attribute
-    /// enabled is `INVALID_OPERATION` in the browser (step 5a3b).
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the arguments of vertexAttribPointer"
-    )]
-    pub(crate) fn vertex_attrib_pointer(
-        &mut self,
-        index: u32,
-        size: i32,
-        kind: u32,
-        normalized: bool,
-        stride: i32,
-        offset: i64,
-    ) {
-        if !self.live() {
-            return;
-        }
-        let Some(i) = self.attrib_index(index) else {
-            return;
-        };
-        let Some(attrib_type) = AttribType::from_gl(kind) else {
-            self.error(ErrorCode::InvalidEnum);
-            return;
-        };
-        let (Ok(size), Ok(stride), Ok(offset)) = (
-            u8::try_from(size),
-            u32::try_from(stride),
-            u64::try_from(offset),
-        ) else {
-            self.error(ErrorCode::InvalidValue);
-            return;
-        };
-        if !(1..=4).contains(&size) || stride > swb_gpu_ipc::MAX_STRIDE {
-            self.error(ErrorCode::InvalidValue);
-            return;
-        }
-        let packed = matches!(
-            attrib_type,
-            AttribType::Int2101010Rev | AttribType::UnsignedInt2101010Rev
-        );
-        if packed && size != 4 {
-            self.error(ErrorCode::InvalidOperation);
-            return;
-        }
-        let unit = type_size(attrib_type);
-        if offset % unit != 0 || u64::from(stride) % unit != 0 {
-            self.error(ErrorCode::InvalidOperation);
-            return;
-        }
-        let buffer = self.shadow.array_buffer;
-        if (buffer.is_none() && offset != 0) || offset > i32::MAX as u64 {
-            self.error(ErrorCode::InvalidOperation);
-            return;
-        }
-        if let Some(attrib) = self.shadow.attribs.get_mut(i) {
-            *attrib = Attrib {
-                enabled: attrib.enabled,
-                size,
-                kind,
-                normalized,
-                stride,
-                offset,
-                buffer,
-            };
-        }
-        if buffer.is_some() {
-            self.record(&Command::VertexAttribPointer {
-                index,
-                size,
-                kind: attrib_type,
-                normalized,
-                stride,
-                offset: u32::try_from(offset).unwrap_or(0),
-            });
-        }
-    }
-
-    /// `getVertexAttrib` for what step 5a3a keeps: `null` with
-    /// `INVALID_VALUE` for a bad index, with `INVALID_ENUM` for another name
-    /// (also `VERTEX_ATTRIB_ARRAY_POINTER`).
-    pub(crate) fn vertex_attrib(&mut self, index: u32, pname: u32) -> Param {
-        if !self.live() {
-            return Param::Null;
-        }
-        let Some(i) = self.attrib_index(index) else {
-            return Param::Null;
-        };
-        let Some(&a) = self.shadow.attribs.get(i) else {
-            return Param::Null;
-        };
-        match pname {
-            VERTEX_ATTRIB_ARRAY_ENABLED => Param::Bool(a.enabled),
-            VERTEX_ATTRIB_ARRAY_SIZE => Param::Int(i64::from(a.size)),
-            VERTEX_ATTRIB_ARRAY_STRIDE => Param::Int(i64::from(a.stride)),
-            VERTEX_ATTRIB_ARRAY_TYPE => Param::Int(i64::from(a.kind)),
-            VERTEX_ATTRIB_ARRAY_NORMALIZED => Param::Bool(a.normalized),
-            VERTEX_ATTRIB_ARRAY_INTEGER => Param::Bool(false),
-            VERTEX_ATTRIB_ARRAY_DIVISOR => Param::Int(0),
-            VERTEX_ATTRIB_ARRAY_BUFFER_BINDING => a
-                .buffer
-                .map_or(Param::Null, |id| Param::Object(ObjectKind::Buffer, id)),
-            // `vertexAttrib*` is not done in step 5a3a: the default.
-            CURRENT_VERTEX_ATTRIB => Param::Float32Array(vec![0.0, 0.0, 0.0, 1.0]),
-            _ => {
-                self.error(ErrorCode::InvalidEnum);
-                Param::Null
-            }
-        }
-    }
-
-    /// `getVertexAttribOffset`: 0 with the error of a bad index or name.
-    pub(crate) fn vertex_attrib_offset(&mut self, index: u32, pname: u32) -> i64 {
-        if !self.live() {
-            return 0;
-        }
-        let Some(i) = self.attrib_index(index) else {
-            return 0;
-        };
-        if pname != VERTEX_ATTRIB_ARRAY_POINTER {
-            self.error(ErrorCode::InvalidEnum);
-            return 0;
-        }
-        self.shadow
-            .attribs
-            .get(i)
-            .map_or(0, |a| i64::try_from(a.offset).unwrap_or(0))
     }
 
     // ----- Size -----
@@ -1100,6 +1003,9 @@ impl Context {
         if let Some(capability) = Capability::from_gl(pname) {
             return Param::Bool(self.shadow.caps & cap_bit(capability) != 0);
         }
+        if let Some(param) = self.fixed_parameter(pname) {
+            return param;
+        }
         let attrs = self.attributes;
         let samples = if attrs.antialias {
             i64::from(SAMPLES).min(self.limits.int(MAX_SAMPLES))
@@ -1142,7 +1048,10 @@ impl Context {
                 Param::Int32Array(vec![left, bottom, side(width), side(height)])
             }
             0x8894 => buffer(self.shadow.array_buffer), // ARRAY_BUFFER_BINDING
-            0x8895 => buffer(self.shadow.element_buffer), // ELEMENT_ARRAY_BUFFER_BINDING
+            0x8895 => buffer(self.shadow.vertex.current().element_buffer), // ELEMENT_ARRAY_BUFFER_BINDING
+            0x8F36 => buffer(self.shadow.copy_read), // COPY_READ_BUFFER_BINDING
+            0x8F37 => buffer(self.shadow.copy_write), // COPY_WRITE_BUFFER_BINDING
+            0x85B5 => self.vertex_array_binding(),   // VERTEX_ARRAY_BINDING
             // The drawing buffer (WebGL 1 §2.2, the attributes).
             0x0D52..=0x0D54 => Param::Int(8), // RED_BITS, GREEN_BITS, BLUE_BITS
             0x0D55 => bits(attrs.alpha, 8),   // ALPHA_BITS
@@ -1150,49 +1059,22 @@ impl Context {
             0x0D57 => bits(attrs.stencil, 8), // STENCIL_BITS
             0x80A8 => bits(attrs.antialias, 1), // SAMPLE_BUFFERS
             0x80A9 => Param::Int(samples),    // SAMPLES
-            0x0C10 => {
-                // SCISSOR_BOX: the drawing buffer at creation.
-                let side = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
-                Param::Int32Array(vec![
-                    0,
-                    0,
-                    side(self.initial_size.0),
-                    side(self.initial_size.1),
-                ])
-            }
             0x8B8D => self
                 .shadow
                 .programs
                 .current
                 .map_or(Param::Null, |id| Param::Object(ObjectKind::Program, id)), // CURRENT_PROGRAM
-            0x0B45 => int(0x0405), // CULL_FACE_MODE: BACK
             // The defaults of the state of members that are not done.
-            0x8005 | 0x0C22 => Param::Float32Array(vec![0.0; 4]), // BLEND_COLOR, COLOR_CLEAR_VALUE
-            0x8009 | 0x883D => int(0x8006), // BLEND_EQUATION_RGB, _ALPHA: FUNC_ADD
-            0x0C23 => Param::Bools(vec![true; 4]), // COLOR_WRITEMASK
             0x86A3 => Param::Uint32Array(Vec::new()), // COMPRESSED_TEXTURE_FORMATS
-            0x0B73 | 0x0B21 | 0x80AA => Param::Float(1.0), // DEPTH_CLEAR_VALUE, LINE_WIDTH, SAMPLE_COVERAGE_VALUE
-            0x0B74 => int(0x0201),                         // DEPTH_FUNC: LESS
-            0x0B70 => Param::Float32Array(vec![0.0, 1.0]), // DEPTH_RANGE
-            0x0B46 => int(0x0901),                         // FRONT_FACE: CCW
-            0x8192 | 0x8B8B => int(0x1100),                // the hints: DONT_CARE
-            0x8B9B => int(0x1908),                         // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
+            0x8B9B => int(0x1908),                    // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
             0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
-            0x8038 | 0x2A00 => Param::Float(0.0), // POLYGON_OFFSET_FACTOR, _UNITS
-            0x80AB | 0x8E24 | 0x8E23 => Param::Bool(false), // SAMPLE_COVERAGE_INVERT, TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
-            0x0B94 | 0x0B95 | 0x0B96 | 0x8801 | 0x8802 | 0x8803 => int(0x1E00), // the stencil operations: KEEP
-            0x0B92 | 0x8800 => int(0x0207), // STENCIL_FUNC, STENCIL_BACK_FUNC: ALWAYS
-            0x0B93 | 0x0B98 | 0x8CA4 | 0x8CA5 => int(u32::MAX), // the stencil masks
-            // STENCIL_REF, STENCIL_BACK_REF, STENCIL_CLEAR_VALUE.
-            0x0B97 | 0x8CA3 | 0x0B91 => Param::Int(0),
-            // The bindings of objects that step 5a does not make:
-            // RENDERBUFFER_BINDING, COPY_READ_BUFFER_BINDING,
-            // COPY_WRITE_BUFFER_BINDING, PIXEL_PACK_BUFFER_BINDING,
+            0x8E24 | 0x8E23 => Param::Bool(false), // TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
+            // The bindings of objects that M23 does not make yet:
+            // RENDERBUFFER_BINDING, PIXEL_PACK_BUFFER_BINDING,
             // PIXEL_UNPACK_BUFFER_BINDING, SAMPLER_BINDING,
             // TRANSFORM_FEEDBACK_BINDING, TRANSFORM_FEEDBACK_BUFFER_BINDING,
-            // UNIFORM_BUFFER_BINDING, VERTEX_ARRAY_BINDING.
-            0x8CA7 | 0x8F36 | 0x8F37 | 0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28
-            | 0x85B5 => Param::Null,
+            // UNIFORM_BUFFER_BINDING.
+            0x8CA7 | 0x88ED | 0x88EF | 0x8919 | 0x8E25 | 0x8C8F | 0x8A28 => Param::Null,
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null
@@ -1201,23 +1083,9 @@ impl Context {
     }
 }
 
-/// The bytes of one component of a vertex attribute type.
-fn type_size(kind: AttribType) -> u64 {
-    match kind {
-        AttribType::Byte | AttribType::UnsignedByte => 1,
-        AttribType::Short | AttribType::UnsignedShort | AttribType::HalfFloat => 2,
-        AttribType::Int
-        | AttribType::UnsignedInt
-        | AttribType::Float
-        | AttribType::Int2101010Rev
-        | AttribType::UnsignedInt2101010Rev => 4,
-    }
-}
-
-/// The name of `bindBuffer` with a target that step 5a does not record.
+/// The name of `bindBuffer` with a target that M23 does not record.
 fn not_done_target(target: u32) -> &'static str {
     match target {
-        COPY_READ_BUFFER | COPY_WRITE_BUFFER => "bindBuffer (copy buffer targets)",
         TRANSFORM_FEEDBACK_BUFFER => "bindBuffer (TRANSFORM_FEEDBACK_BUFFER)",
         UNIFORM_BUFFER => "bindBuffer (UNIFORM_BUFFER)",
         _ => "bindBuffer (pixel buffer targets)",

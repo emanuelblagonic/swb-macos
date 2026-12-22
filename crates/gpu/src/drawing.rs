@@ -20,11 +20,11 @@
 //! framebuffer 0.
 
 use swb_gl_ffi::{
-    BytesMut, Framebuffer, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DEPTH_ATTACHMENT,
+    BytesMut, Framebuffer, GL_BACK, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_DEPTH_ATTACHMENT,
     GL_DEPTH_BUFFER_BIT, GL_DEPTH_STENCIL_ATTACHMENT, GL_DEPTH24_STENCIL8, GL_DRAW_FRAMEBUFFER,
-    GL_FRAMEBUFFER, GL_FRAMEBUFFER_COMPLETE, GL_NEAREST, GL_READ_FRAMEBUFFER, GL_RGB8, GL_RGBA,
-    GL_RGBA8, GL_SCISSOR_TEST, GL_STENCIL_BUFFER_BIT, GL_UNSIGNED_BYTE, GlContext, PixelLayout,
-    Renderbuffer,
+    GL_FRAMEBUFFER, GL_FRAMEBUFFER_COMPLETE, GL_FRONT, GL_NEAREST, GL_READ_FRAMEBUFFER, GL_RGB8,
+    GL_RGBA, GL_RGBA8, GL_SCISSOR_TEST, GL_STENCIL_BUFFER_BIT, GL_UNSIGNED_BYTE, GlContext,
+    PixelLayout, Renderbuffer,
 };
 use swb_gpu_ipc::{Capability, ContextAttributes, SizedFormat};
 
@@ -58,7 +58,9 @@ pub(crate) struct PageState {
     pub(crate) clear_stencil: i32,
     pub(crate) color_mask: [bool; 4],
     pub(crate) depth_mask: bool,
+    /// The front and back stencil write masks.
     pub(crate) stencil_mask: u32,
+    pub(crate) stencil_back_mask: u32,
 }
 
 impl Default for PageState {
@@ -77,6 +79,7 @@ impl Default for PageState {
             color_mask: [true; 4],
             depth_mask: true,
             stencil_mask: u32::MAX,
+            stencil_back_mask: u32::MAX,
         }
     }
 }
@@ -267,7 +270,8 @@ impl DrawingBuffer {
         gl.draw_buffers(&[state.default_draw_buffer])?;
         gl.color_mask(state.color_mask)?;
         gl.depth_mask(state.depth_mask)?;
-        gl.stencil_mask(state.stencil_mask)?;
+        gl.stencil_mask_separate(GL_FRONT, state.stencil_mask)?;
+        gl.stencil_mask_separate(GL_BACK, state.stencil_back_mask)?;
         gl.clear_color(state.clear_color)?;
         gl.clear_depth(state.clear_depth)?;
         gl.clear_stencil(state.clear_stencil)?;

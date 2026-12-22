@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5b1, WebGL state, buffer ranges, vertex arrays
+
+- The owner had step 5a's six patches committed, agreed to a test on the
+  NVIDIA GPU (the GPU process's memory limit holds with room; ADR 0060
+  section 17), and chose to do step 5b now, in three parts.
+- 5b1: the state calls the voxel page did not need, `clearBuffer*`,
+  buffer sub-data, copies and reads, uploads over 64 MiB in parts, vertex
+  attribute values, instancing, range draws and vertex array objects.
+  Results: roadmap, "M23 step 5b1: results".
+- Vertex arrays touched the `unsafe` layer: it keeps a shadow per vertex
+  array and still never binds vertex array object 0, so no page call
+  can make the driver read client memory.
+- Next: step 5b2, textures and samplers.
+
 ## 2026-12-22: M23 step 5a4b, the voxel page against Chromium
 
 - The voxel page runs in a `webgl` build with a GPU process on llvmpipe:

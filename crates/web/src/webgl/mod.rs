@@ -4,7 +4,10 @@
 //! become records for the GPU process (`swb_gpu_ipc::Command`).
 //!
 //! - `context.rs`: [`context::Context`], the ids, the shadow, the state
-//!   calls, the buffers and vertex attributes, `getParameter`.
+//!   calls of step 5a, the buffers, `getParameter`.
+//! - `state.rs`, `vertex.rs`, `buffers.rs` (step 5b1): the other
+//!   fixed-function state and `clearBuffer*`; the vertex attributes and
+//!   the vertex array objects; the buffer ranges and the uploads in parts.
 //! - `programs.rs`, `uniforms.rs`, `textures.rs`, `framebuffers.rs`,
 //!   `draws.rs`: the shaders and programs with the checker (`swb_glsl`),
 //!   the uniforms, the textures, the framebuffers and the draws (step
@@ -35,6 +38,7 @@
 //! the loss came from the context limit or the sink allows no restore.
 
 mod bindings;
+mod buffers;
 mod context;
 mod drawing;
 mod draws;
@@ -48,6 +52,7 @@ mod present;
 mod programs;
 mod reads;
 mod sink;
+mod state;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -56,6 +61,7 @@ mod tests_objects;
 mod tests_present;
 mod textures;
 mod uniforms;
+mod vertex;
 
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -18,14 +18,14 @@
 use std::collections::HashMap;
 
 use swb_gl_ffi::{
-    Buffer, BufferData, Bytes, BytesMut, Framebuffer, GL_COLOR_ATTACHMENT0, GL_CONTEXT_LOST,
-    GL_NO_ERROR, GL_NONE, GL_OUT_OF_MEMORY, GlContext, PixelLayout, Program, Shader, SharedMemory,
-    Texture, UniformLocation,
+    AttribValue, Buffer, BufferData, Bytes, BytesMut, Framebuffer, GL_COLOR, GL_COLOR_ATTACHMENT0,
+    GL_CONTEXT_LOST, GL_DEPTH, GL_NO_ERROR, GL_NONE, GL_OUT_OF_MEMORY, GL_STENCIL, GlContext,
+    PixelLayout, Program, Shader, SharedMemory, Texture, UniformLocation, VertexArray,
 };
 use swb_gpu_ipc::{
-    Attachment, BufferSource, Capability, ColorBuffer, Command, Data, ErrorCode, FramebufferTarget,
-    LossReason, PixelStore, ShaderKind, TextureTarget, ToBrowser, UniformName, UniformValues,
-    cut_log,
+    Attachment, BufferSource, Capability, ClearValue, ColorBuffer, Command, Data, ErrorCode, Face,
+    FramebufferTarget, LossReason, PixelStore, ShaderKind, TextureTarget, ToBrowser, UniformName,
+    UniformValues, Vec4Value, cut_log,
 };
 
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
@@ -124,6 +124,7 @@ struct Objects {
     framebuffers: HashMap<u32, Framebuffer>,
     shaders: HashMap<u32, (Shader, ShaderKind)>,
     programs: HashMap<u32, ProgramObject>,
+    vertex_arrays: HashMap<u32, VertexArray>,
     in_use: Option<InUse>,
     /// The id of the program in use.
     current: Option<u32>,
@@ -231,6 +232,30 @@ impl Live {
             GL_CONTEXT_LOST => Err(Lost::Reset),
             code => {
                 log::warn!("the driver gave the error {code:#x} after readPixels");
+                Ok(false)
+            }
+        }
+    }
+
+    /// `getBufferSubData`: `out.len()` bytes from `offset` of the buffer
+    /// `buffer` into `out`; false if the buffer does not exist or the
+    /// driver refused the range (a gap in the browser's validation).
+    pub(crate) fn read_buffer(
+        &mut self,
+        buffer: u32,
+        offset: u64,
+        out: BytesMut<'_>,
+    ) -> Result<bool, Lost> {
+        let Some(handle) = self.objects.buffers.get(&buffer) else {
+            return Ok(false);
+        };
+        let read = self.gl.read_buffer_range(handle, offset, out)?;
+        match self.gl.get_error()? {
+            GL_NO_ERROR => Ok(read),
+            GL_OUT_OF_MEMORY => Err(Lost::Reason(LossReason::OutOfMemory)),
+            GL_CONTEXT_LOST => Err(Lost::Reset),
+            code => {
+                log::warn!("the driver gave the error {code:#x} after getBufferSubData");
                 Ok(false)
             }
         }
@@ -697,6 +722,198 @@ impl Live {
                 };
                 gl.read_buffer(mapped)?;
             }
+            _ => self.execute_5b(command, env)?,
+        }
+        Ok(())
+    }
+
+    /// The records of step 5b1: the fixed-function state (the values that
+    /// the drawing buffer's own work restores go to [`PageState`]),
+    /// `clearBuffer*`, buffer ranges, vertex attributes and arrays, the
+    /// instanced draws.
+    #[allow(clippy::too_many_lines, reason = "one arm per command")]
+    fn execute_5b(&mut self, command: &Command<'_>, env: &Env<'_>) -> Result<(), Lost> {
+        let gl = &mut self.gl;
+        let objects = &mut self.objects;
+        let state = &mut self.state;
+        let usable = objects.in_use.as_ref().is_some_and(|p| p.usable);
+        match command {
+            Command::ClearColor { color } => {
+                gl.clear_color(*color)?;
+                state.clear_color = *color;
+            }
+            Command::ClearDepth { depth } => {
+                gl.clear_depth(*depth)?;
+                state.clear_depth = *depth;
+            }
+            Command::ClearStencil { value } => {
+                gl.clear_stencil(*value)?;
+                state.clear_stencil = *value;
+            }
+            Command::ColorMask { mask } => {
+                gl.color_mask(*mask)?;
+                state.color_mask = *mask;
+            }
+            Command::StencilMask { face, mask } => {
+                gl.stencil_mask_separate(face.gl(), *mask)?;
+                if *face != Face::Back {
+                    state.stencil_mask = *mask;
+                }
+                if *face != Face::Front {
+                    state.stencil_back_mask = *mask;
+                }
+            }
+            Command::DepthFunc { func } => gl.depth_func(func.gl())?,
+            Command::DepthRange { near, far } => gl.depth_range(*near, *far)?,
+            Command::CullFace { face } => gl.cull_face(face.gl())?,
+            Command::FrontFace { mode } => gl.front_face(mode.gl())?,
+            Command::BlendEquation { rgb, alpha } => gl.blend_equation(rgb.gl(), alpha.gl())?,
+            Command::BlendFuncSeparate {
+                source_rgb,
+                destination_rgb,
+                source_alpha,
+                destination_alpha,
+            } => gl.blend_func_separate(
+                [source_rgb, destination_rgb, source_alpha, destination_alpha].map(|f| f.gl()),
+            )?,
+            Command::BlendColor { color } => gl.blend_color(*color)?,
+            Command::StencilFunc {
+                face,
+                func,
+                reference,
+                mask,
+            } => gl.stencil_func(face.gl(), func.gl(), *reference, *mask)?,
+            Command::StencilOp {
+                face,
+                fail,
+                depth_fail,
+                pass,
+            } => gl.stencil_op(face.gl(), [fail.gl(), depth_fail.gl(), pass.gl()])?,
+            Command::Scissor {
+                x,
+                y,
+                width,
+                height,
+            } => gl.scissor(*x, *y, *width as i32, *height as i32)?,
+            Command::LineWidth { width } => gl.line_width(*width)?,
+            Command::PolygonOffset { factor, units } => gl.polygon_offset(*factor, *units)?,
+            Command::SampleCoverage { value, invert } => gl.sample_coverage(*value, *invert)?,
+            Command::Hint { target, mode } => gl.hint(target.gl(), mode.gl())?,
+            Command::ClearBuffer { drawbuffer, value } => {
+                if *drawbuffer >= env.limits.draw_buffers {
+                    return Err(refuse("a draw buffer past the driver's limit"));
+                }
+                let index = *drawbuffer as i32;
+                match value {
+                    ClearValue::Color(Vec4Value::Float(v)) => {
+                        gl.clear_buffer_float(GL_COLOR, index, v)?;
+                    }
+                    ClearValue::Color(Vec4Value::Int(v)) => {
+                        gl.clear_buffer_int(GL_COLOR, index, v)?;
+                    }
+                    ClearValue::Color(Vec4Value::Uint(v)) => gl.clear_buffer_uint(index, v)?,
+                    ClearValue::Depth(depth) => {
+                        gl.clear_buffer_float(GL_DEPTH, 0, &[*depth, 0.0, 0.0, 0.0])?;
+                    }
+                    ClearValue::Stencil(stencil) => {
+                        gl.clear_buffer_int(GL_STENCIL, 0, &[*stencil, 0, 0, 0])?;
+                    }
+                    ClearValue::DepthStencil { depth, stencil } => {
+                        gl.clear_buffer_depth_stencil(*depth, *stencil)?;
+                    }
+                }
+            }
+            Command::BufferSubData {
+                target,
+                offset,
+                data,
+            } => {
+                let bytes = bytes(data, env.transfer)?;
+                gl.buffer_sub_data(target.gl(), *offset, bytes)?;
+            }
+            Command::CopyBufferSubData {
+                read,
+                write,
+                read_offset,
+                write_offset,
+                size,
+            } => gl.copy_buffer_sub_data(
+                [read.gl(), write.gl()],
+                *read_offset,
+                *write_offset,
+                *size,
+            )?,
+            Command::VertexAttrib { index, value } => {
+                let value = match *value {
+                    Vec4Value::Float(v) => AttribValue::Float(v),
+                    Vec4Value::Int(v) => AttribValue::Int(v),
+                    Vec4Value::Uint(v) => AttribValue::Uint(v),
+                };
+                gl.vertex_attrib(*index, &value)?;
+            }
+            Command::VertexAttribIPointer {
+                index,
+                size,
+                kind,
+                stride,
+                offset,
+            } => gl.vertex_attrib_i_pointer(
+                *index,
+                i32::from(*size),
+                kind.gl(),
+                *stride as i32,
+                u64::from(*offset),
+            )?,
+            Command::VertexAttribDivisor { index, divisor } => {
+                gl.vertex_attrib_divisor(*index, *divisor)?;
+            }
+            Command::DrawArraysInstanced {
+                mode,
+                first,
+                count,
+                instances,
+            } => {
+                if usable {
+                    gl.draw_arrays_instanced(
+                        mode.gl(),
+                        *first as i32,
+                        *count as i32,
+                        Some(*instances as i32),
+                    )?;
+                }
+            }
+            Command::DrawElementsInstanced {
+                mode,
+                count,
+                kind,
+                offset,
+                instances,
+            } => {
+                if usable {
+                    gl.draw_elements_instanced(
+                        mode.gl(),
+                        *count as i32,
+                        kind.gl(),
+                        u64::from(*offset),
+                        Some(*instances as i32),
+                    )?;
+                }
+            }
+            Command::CreateVertexArray { vertex_array } => {
+                objects
+                    .vertex_arrays
+                    .insert(*vertex_array, gl.create_vertex_array()?);
+            }
+            Command::DeleteVertexArray { vertex_array } => {
+                if let Some(handle) = objects.vertex_arrays.remove(vertex_array) {
+                    gl.delete_vertex_array(handle)?;
+                }
+            }
+            Command::BindVertexArray { vertex_array } => {
+                let handle = optional(&objects.vertex_arrays, *vertex_array)?;
+                gl.bind_vertex_array(handle)?;
+            }
+            other => return Err(refuse(&format!("an unknown record {}", describe(other)))),
         }
         Ok(())
     }

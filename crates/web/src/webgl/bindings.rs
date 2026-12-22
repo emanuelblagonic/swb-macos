@@ -376,11 +376,12 @@ pub(crate) fn delete_buffer(
     let object = buffer.map(|b| object_ref(cx.rt, b)).transpose()?;
     let data = data(cx, this)?;
     data.ctx.delete_buffer(object);
-    if let Some(object) = object
-        && object.context == data.ctx.key()
-    {
-        data.objects.remove(&(ObjectKind::Buffer, object.id));
-    }
+    // A vertex array that is not bound keeps a deleted buffer: its object
+    // stays while the context has its state.
+    let deleted = object
+        .filter(|o| o.context == data.ctx.key())
+        .map(|o| (ObjectKind::Buffer, o.id));
+    super::object_bindings::forget_ended(data, deleted);
     Ok(())
 }
 
@@ -400,7 +401,9 @@ pub(crate) fn bind_buffer(
     buffer: Option<Platform>,
 ) -> b::Result<()> {
     let object = buffer.map(|b| object_ref(cx.rt, b)).transpose()?;
-    ctx(cx, this)?.bind_buffer(target, object);
+    let data = data(cx, this)?;
+    data.ctx.bind_buffer(target, object);
+    super::object_bindings::forget_ended(data, None);
     Ok(())
 }
 
@@ -465,7 +468,7 @@ pub(crate) fn buffer_data_3(
 /// The bytes of `length` elements of a view from element `offset` (all
 /// after `offset` for a length of 0): the buffer, the start and the length
 /// in bytes, or `None` past the end of the view.
-fn view_range(
+pub(super) fn view_range(
     rt: &mut Runtime,
     view: Gc<Object>,
     offset: u64,
@@ -548,7 +551,10 @@ pub(crate) fn vertex_attrib_pointer(
     stride: i32,
     offset: i64,
 ) -> b::Result<()> {
-    ctx(cx, this)?.vertex_attrib_pointer(index, size, type_, normalized, stride, offset);
+    let data = data(cx, this)?;
+    data.ctx
+        .vertex_attrib_pointer(index, size, type_, normalized, stride, offset, false);
+    super::object_bindings::forget_ended(data, None);
     Ok(())
 }
 
@@ -679,5 +685,21 @@ pub(crate) fn draw_elements(
     offset: i64,
 ) -> b::Result<()> {
     ctx(cx, this)?.draw_elements(mode, count, kind, offset);
+    Ok(())
+}
+
+/// `vertexAttribIPointer`.
+pub(crate) fn vertex_attrib_i_pointer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    index: u32,
+    (size, type_): (i32, u32),
+    stride: i32,
+    offset: i64,
+) -> b::Result<()> {
+    let data = data(cx, this)?;
+    data.ctx
+        .vertex_attrib_pointer(index, size, type_, false, stride, offset, true);
+    super::object_bindings::forget_ended(data, None);
     Ok(())
 }

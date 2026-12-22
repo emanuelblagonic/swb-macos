@@ -120,7 +120,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Deep nesting test      | `crates/layout/tests/deep_nesting.rs` (documents nested beyond the box depth limit lay out and drop on a 2 MiB stack) | no |
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
-| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
+| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
 | Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
@@ -3149,7 +3149,7 @@ llvmpipe (M23 step 5a4b)").
 need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 are in
 "Hostile-page set", "WebGL builds of the set".
 
-### The WebGL validation (M23 steps 5a3a and 5a3b)
+### The WebGL validation (M23 steps 5a3a, 5a3b and 5b1)
 
 The browser's side of WebGL 2 (`crates/web/src/webgl/`, ADR 0060 section 3) is tested without a GPU process: a
 `Recorder` (`swb_web::Recorder`, a `GpuSink` that keeps the records as `Debug` texts, the transfers, the contexts and
@@ -3166,7 +3166,11 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `uniforms.rs`, `textures.rs`, `draws.rs`, `object_bindings.rs`): the records of a link (the emitted text, not the
   page's), deletes that wait for their users, the element places of `Uniform` records, a program that the driver
   rejected, texture memory, tightly packed image uploads, the index checks after a new `bufferData`, a depth-only
-  framebuffer, the byte cap of shader sources, a lost context's answers.
+  framebuffer, the byte cap of shader sources, a lost context's answers. Step 5b1 (the tests of `state.rs`,
+  `vertex.rs`, `buffers.rs`): the fixed-function state calls with their codes and `getParameter` answers,
+  `clearBuffer*`, the current values, `vertexAttribIPointer`, the divisors, the vertex array objects with their own
+  state, `bufferSubData`, `copyBufferSubData` and `getBufferSubData` in Chromium's order of checks, the element array
+  copy after each write, the upload of data over 64 MiB in parts.
 - **Through scripts** (`crates/web/tests/webgl.rs`, `#![cfg(feature = "webgl")]`): the probe cases `prototype`,
   `contexts`, `errors`, `state-calls`, `buffer-calls` and `parameters` of `tools/probes/webgl-design.json` run in swb
   (the case's page, a recorder as the sink) and are compared key by key with Chromium's answers on SwiftShader
@@ -3178,7 +3182,11 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `just check`): a default build has no WebGL names and `getContext('webgl2')` is `null`. Step 5a3b adds the cases
   `program-calls`, `link`, `reflection`, `uniform-calls`, `texture-calls`, `framebuffer-calls`, `draw-calls` and
   `buffers-and-ranges` (departures: the reflection's order, the first compile error only, GLSL ES 1.00, an index
-  above `MAX_ELEMENT_INDEX`, `READ_BUFFER` after a failed `readBuffer`).
+  above `MAX_ELEMENT_INDEX`, `READ_BUFFER` after a failed `readBuffer`). Step 5b1 adds `state-calls-5b`,
+  `stencil-consistency`, `clear-buffer-calls`, `buffer-sub-calls`, `vertex-attrib-calls`, `attrib-types`,
+  `instanced-calls` and `vertex-array-calls` (departures: a NaN component of the clear color; the pixels and the
+  buffer bytes, which the recorder does not have). The comparison goes into arrays element by element (so -0 and 0
+  are equal).
 - **The voxel page** (`crates/web/tests/webgl_voxel.rs`, feature `webgl`): the fixture `fixtures/js/sunvale` loaded
   with a recorder records Chromium's counts of its load (154 buffers, two programs through the checker, 23 layers
   of the texture array from 16 x 16 canvases, the 2048 x 2048 depth texture and its framebuffer) without an error,

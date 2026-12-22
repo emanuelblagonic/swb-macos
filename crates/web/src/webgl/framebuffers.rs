@@ -518,6 +518,39 @@ impl Context {
         }
     }
 
+    /// The class of the values of the color buffer at draw buffer `i` of
+    /// the draw framebuffer; `None` for `NONE` or no image (the drawing
+    /// buffer is normalized fixed point at draw buffer 0 when it is
+    /// `BACK`).
+    pub(super) fn draw_buffer_class(&self, i: usize) -> Option<ValueClass> {
+        let Some(id) = self.shadow.framebuffers.draw else {
+            let back = i == 0 && self.shadow.framebuffers.default_draw == ColorBuffer::Back;
+            return back.then_some(ValueClass::Float);
+        };
+        let state = self.shadow.framebuffers.framebuffers.get(&id)?;
+        let buffer = *state.draw_buffers.get(i)?;
+        let point = (0..6).find(|&p| color_buffer(p) == buffer)?;
+        let attached = state.points[point]?;
+        self.attached_image(attached).map(|(_, info)| info.class)
+    }
+
+    /// The stencil bits of the draw framebuffer (8 or 0: every stencil
+    /// format of WebGL 2 has 8).
+    pub(super) fn draw_stencil_bits(&self) -> u32 {
+        let has = match self.shadow.framebuffers.draw {
+            None => self.attributes.stencil,
+            Some(id) => self
+                .shadow
+                .framebuffers
+                .framebuffers
+                .get(&id)
+                .and_then(|f| f.points[STENCIL])
+                .and_then(|a| self.attached_image(a))
+                .is_some_and(|(_, info)| info.stencil),
+        };
+        if has { 8 } else { 0 }
+    }
+
     /// The textures (and levels) attached to the draw framebuffer.
     pub(super) fn draw_attachments(&self) -> Vec<Attached> {
         self.shadow

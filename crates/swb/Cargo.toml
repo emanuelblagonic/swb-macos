@@ -68,6 +68,10 @@ required-features = ["webgl"]
 name = "gpu_process_shaders"
 required-features = ["webgl"]
 
+[[test]]
+name = "gpu_process_state"
+required-features = ["webgl"]
+
 # ADR 0029: jemalloc does not build for MSVC; Windows keeps the system allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 tikv-jemallocator.workspace = true

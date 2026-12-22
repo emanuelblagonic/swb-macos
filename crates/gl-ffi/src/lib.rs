@@ -111,10 +111,11 @@ pub use data::{Bytes, BytesMut};
 pub use display::{Display, DisplayInfo, DisplayKind};
 pub use handles::{
     Buffer, Fence, Framebuffer, Program, Renderbuffer, Shader, Texture, UniformLocation,
+    VertexArray,
 };
 pub use pixels::{PixelLayout, group_size, transfer_size};
 pub use shm::{Access, SharedMemory, SharedRange};
-pub use vertex::BufferData;
+pub use vertex::{AttribValue, BufferData};
 
 /// The errors of the crate.
 #[derive(Debug, thiserror::Error)]

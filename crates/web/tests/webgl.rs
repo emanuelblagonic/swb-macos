@@ -69,6 +69,12 @@ fn differences(path: &str, actual: &Value, expected: &Value, out: &mut Vec<Strin
                 out.push(format!("{path}.{key}: not in Chromium's answer"));
             }
         }
+        (Value::Array(a), Value::Array(e)) if a.len() == e.len() => {
+            for (i, (a, e)) in a.iter().zip(e).enumerate() {
+                differences(&format!("{path}.{i}"), a, e, out);
+            }
+        }
+        // By value: -0 and 0 are equal.
         (Value::Number(a), Value::Number(e)) if a.as_f64() == e.as_f64() => {}
         _ if actual == expected => {}
         _ => out.push(format!("{path}: swb {actual}, Chromium {expected}")),
@@ -144,10 +150,7 @@ fn contexts_and_their_attributes() {
 /// and program.
 #[test]
 fn errors_through_scripts() {
-    check_case(
-        "errors",
-        &[("1", "1282", "lineWidth is not done (5b): INVALID_OPERATION")],
-    );
+    check_case("errors", &[]);
 }
 
 #[test]
@@ -171,14 +174,7 @@ fn state_calls_through_scripts() {
 
 #[test]
 fn buffer_calls_through_scripts() {
-    check_case(
-        "buffer-calls",
-        &[(
-            "kind",
-            "[0, 1282, 1282, 1282, 1282, 1282, 1282, 0, 0, true]",
-            "the copy targets are not done in step 5a (5b)",
-        )],
-    );
+    check_case("buffer-calls", &[]);
 }
 
 #[test]
@@ -247,7 +243,7 @@ fn members_that_are_not_done() {
     let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
     let js = "(() => { const gl = document.getElementById('c').getContext('webgl2'); const e = () => gl.getError(); \
         const out = {}; \
-        out.none = [gl.clearColor(1, 0, 0, 1), e(), e()]; \
+        out.none = [gl.beginTransformFeedback(gl.POINTS), e(), e()]; \
         out.result = [gl.getUniformBlockIndex(gl.createProgram(), 'x'), e(), e()]; \
         const q = gl.createQuery(); out.create = [Object.prototype.toString.call(q), e(), gl.isQuery(q), e()]; \
         out.nullable = [gl.getQuery(gl.ANY_SAMPLES_PASSED, gl.CURRENT_QUERY), e(), e()]; \
@@ -547,4 +543,78 @@ fn reads_of_a_webgl_canvas() {
         ),
         serde_json::json!([0, 0, 255, 255])
     );
+}
+
+/// Probe case `state-calls-5b` (step 5b1): the fixed-function state calls,
+/// their checks and their `getParameter` answers.
+#[test]
+fn fixed_function_state_through_scripts() {
+    check_case(
+        "state-calls-5b",
+        &[(
+            "clearColor.1",
+            r#"["Float32Array", [2, -1, 0.25, "NaN"]]"#,
+            "swb keeps a NaN component as given; Chromium reads 1 for a NaN alpha (not measured for the others)",
+        )],
+    );
+    check_case("stencil-consistency", &[]);
+}
+
+/// Probe case `clear-buffer-calls`: `clearBuffer*` on the drawing buffer and
+/// on a framebuffer of integer and float color buffers, `clear` with an
+/// integer color buffer. The recorder gives no pixels (the GPU process
+/// tests check them).
+#[test]
+fn clear_buffer_through_scripts() {
+    check_case(
+        "clear-buffer-calls",
+        &[
+            ("fbo.read2", "[0, 0, 0, 0]", "the recorder's pixels"),
+            ("colors.0", "[0, 0, 0, 0]", "the recorder's pixels"),
+            ("colors.1", "[0, 0, 0, 0]", "the recorder's pixels"),
+        ],
+    );
+}
+
+/// Probe case `buffer-sub-calls`: `bufferSubData`, `copyBufferSubData`,
+/// `getBufferSubData` and the copy targets. The recorder keeps no buffer
+/// contents, so a read gives zeros (the GPU process tests check the bytes).
+#[test]
+fn buffer_ranges_through_scripts() {
+    let zeros = "[[0, 0, 0, 0, 0, 0, 0, 0], 0]";
+    check_case(
+        "buffer-sub-calls",
+        &[
+            ("sub.1", zeros, "the recorder's bytes"),
+            ("subArrayBuffer.1", zeros, "the recorder's bytes"),
+            ("subDataView.1", zeros, "the recorder's bytes"),
+            ("subOffset.1", zeros, "the recorder's bytes"),
+            ("subOffsetLen.1", zeros, "the recorder's bytes"),
+            ("copy.1", zeros, "the recorder's bytes"),
+            ("copySame.3", zeros, "the recorder's bytes"),
+            ("copyKinds.3", "[[0, 0, 0, 0], 0]", "the recorder's bytes"),
+            ("get.0", "[[0, 0, 0, 0], 0]", "the recorder's bytes"),
+            ("getForms.1", "[0, 0, 0, 0, 0, 0]", "the recorder's bytes"),
+            ("getForms.3", "[0, 0, 0, 0, 0, 0]", "the recorder's bytes"),
+            ("getForms.11", "[0, 0, 0, 0]", "the recorder's bytes"),
+            ("getForms.13", "[0, 0, 0, 0]", "the recorder's bytes"),
+            (
+                "elementSub.1",
+                "[[0, 0, 0, 0, 0, 0], 0]",
+                "the recorder's bytes",
+            ),
+        ],
+    );
+}
+
+/// Probe cases `vertex-attrib-calls`, `attrib-types`, `instanced-calls`
+/// and `vertex-array-calls`: the current values, `vertexAttribIPointer`,
+/// the divisors, the attribute types of the draws, the instanced and range
+/// draws, the vertex array objects.
+#[test]
+fn vertex_attributes_and_arrays_through_scripts() {
+    check_case("vertex-attrib-calls", &[]);
+    check_case("attrib-types", &[]);
+    check_case("instanced-calls", &[]);
+    check_case("vertex-array-calls", &[]);
 }

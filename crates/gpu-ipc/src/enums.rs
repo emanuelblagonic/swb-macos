@@ -1,6 +1,6 @@
 //! The OpenGL ES enums that the protocol allows (ADR 0060 section 3): each
-//! set is what the browser's validation lets through for step 5a (the
-//! voxel page's calls, WebGL 2 and OpenGL ES 3.0.6). The decoder refuses
+//! set is what the browser's validation lets through (the calls of M23
+//! steps 5a and 5b, WebGL 2 and OpenGL ES 3.0.6). The decoder refuses
 //! every other value, so the GPU process never passes an enum to the
 //! driver that the browser did not check. The values are those of the
 //! Khronos registry (`gl.xml`).
@@ -37,11 +37,14 @@ macro_rules! protocol_enum {
 }
 
 protocol_enum!(
-    /// `bindBuffer` and `bufferData` targets of step 5a (the pixel buffer
-    /// targets are never bound, ADR 0060 section 8).
+    /// The buffer targets of M23 (the pixel buffer targets are never bound,
+    /// ADR 0060 section 8; the uniform and transform feedback targets are
+    /// not in M23, section 10).
     BufferTarget {
         Array = 0x8892 ("ARRAY_BUFFER"),
         ElementArray = 0x8893 ("ELEMENT_ARRAY_BUFFER"),
+        CopyRead = 0x8F36 ("COPY_READ_BUFFER"),
+        CopyWrite = 0x8F37 ("COPY_WRITE_BUFFER"),
     }
 );
 
@@ -99,6 +102,81 @@ protocol_enum!(
 );
 
 protocol_enum!(
+    /// The equations of `blendEquation` and `blendEquationSeparate`
+    /// (OpenGL ES 3.0.6 §4.1.7).
+    BlendEquation {
+        FuncAdd = 0x8006 ("FUNC_ADD"),
+        Min = 0x8007 ("MIN"),
+        Max = 0x8008 ("MAX"),
+        FuncSubtract = 0x800A ("FUNC_SUBTRACT"),
+        FuncReverseSubtract = 0x800B ("FUNC_REVERSE_SUBTRACT"),
+    }
+);
+
+protocol_enum!(
+    /// The comparisons of `depthFunc` and `stencilFunc` (OpenGL ES 3.0.6
+    /// §4.1.4 and §4.1.5).
+    CompareFunc {
+        Never = 0x0200 ("NEVER"),
+        Less = 0x0201 ("LESS"),
+        Equal = 0x0202 ("EQUAL"),
+        Lequal = 0x0203 ("LEQUAL"),
+        Greater = 0x0204 ("GREATER"),
+        Notequal = 0x0205 ("NOTEQUAL"),
+        Gequal = 0x0206 ("GEQUAL"),
+        Always = 0x0207 ("ALWAYS"),
+    }
+);
+
+protocol_enum!(
+    /// The faces of `cullFace` and of the `*Separate` stencil calls.
+    Face {
+        Front = 0x0404 ("FRONT"),
+        Back = 0x0405 ("BACK"),
+        FrontAndBack = 0x0408 ("FRONT_AND_BACK"),
+    }
+);
+
+protocol_enum!(
+    /// The orientations of `frontFace`.
+    FrontFace {
+        Cw = 0x0900 ("CW"),
+        Ccw = 0x0901 ("CCW"),
+    }
+);
+
+protocol_enum!(
+    /// The actions of `stencilOp` (OpenGL ES 3.0.6 §4.1.5).
+    StencilAction {
+        Zero = 0 ("ZERO"),
+        Invert = 0x150A ("INVERT"),
+        Keep = 0x1E00 ("KEEP"),
+        Replace = 0x1E01 ("REPLACE"),
+        Incr = 0x1E02 ("INCR"),
+        Decr = 0x1E03 ("DECR"),
+        IncrWrap = 0x8507 ("INCR_WRAP"),
+        DecrWrap = 0x8508 ("DECR_WRAP"),
+    }
+);
+
+protocol_enum!(
+    /// The targets of `hint` that OpenGL ES 3.0 has (§5.3).
+    HintTarget {
+        GenerateMipmap = 0x8192 ("GENERATE_MIPMAP_HINT"),
+        FragmentShaderDerivative = 0x8B8B ("FRAGMENT_SHADER_DERIVATIVE_HINT"),
+    }
+);
+
+protocol_enum!(
+    /// The modes of `hint`.
+    HintMode {
+        DontCare = 0x1100 ("DONT_CARE"),
+        Fastest = 0x1101 ("FASTEST"),
+        Nicest = 0x1102 ("NICEST"),
+    }
+);
+
+protocol_enum!(
     /// The primitive modes of the draws.
     DrawMode {
         Points = 0 ("POINTS"),
@@ -135,6 +213,22 @@ protocol_enum!(
         Int2101010Rev = 0x8D9F ("INT_2_10_10_10_REV"),
     }
 );
+
+impl AttribType {
+    /// True for the types of `vertexAttribIPointer` (OpenGL ES 3.0.6
+    /// §2.9.6: the integer types without the packed ones).
+    pub fn is_integer(self) -> bool {
+        matches!(
+            self,
+            AttribType::Byte
+                | AttribType::UnsignedByte
+                | AttribType::Short
+                | AttribType::UnsignedShort
+                | AttribType::Int
+                | AttribType::UnsignedInt
+        )
+    }
+}
 
 protocol_enum!(
     /// The kinds of `createShader`.
@@ -367,7 +461,7 @@ pub const CLEAR_BITS: u32 = 0x0100 | 0x0400 | 0x4000;
 
 #[cfg(test)]
 mod tests {
-    use super::{Attachment, BufferTarget, PixelType, SizedFormat, TextureParameter};
+    use super::{Attachment, AttribType, BufferTarget, PixelType, SizedFormat, TextureParameter};
 
     #[test]
     fn values_round_trip() {
@@ -379,6 +473,9 @@ mod tests {
         }
         assert_eq!(SizedFormat::ALL.len(), 54);
         assert_eq!(BufferTarget::from_gl(0x88EB), None, "PIXEL_PACK_BUFFER");
+        assert_eq!(BufferTarget::from_gl(0x8A11), None, "UNIFORM_BUFFER");
+        assert!(AttribType::Int.is_integer() && !AttribType::Float.is_integer());
+        assert!(!AttribType::Int2101010Rev.is_integer());
         assert_eq!(Attachment::from_gl(0x8CE6), None, "COLOR_ATTACHMENT6");
     }
 

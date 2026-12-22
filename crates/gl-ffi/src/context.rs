@@ -465,6 +465,174 @@ impl GlContext {
         unsafe { (gl.clear_stencil)(value) };
         Ok(())
     }
+
+    /// `glDepthFunc`.
+    pub fn depth_func(&self, func: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        unsafe { (gl.depth_func)(func) };
+        Ok(())
+    }
+
+    /// `glDepthRangef`.
+    pub fn depth_range(&self, near: f32, far: f32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.depth_rangef)(near, far) };
+        Ok(())
+    }
+
+    /// `glCullFace`.
+    pub fn cull_face(&self, face: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        unsafe { (gl.cull_face)(face) };
+        Ok(())
+    }
+
+    /// `glFrontFace`.
+    pub fn front_face(&self, mode: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: one enum.
+        unsafe { (gl.front_face)(mode) };
+        Ok(())
+    }
+
+    /// `glBlendEquationSeparate`.
+    pub fn blend_equation(&self, rgb: u32, alpha: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: two enums.
+        unsafe { (gl.blend_equation_separate)(rgb, alpha) };
+        Ok(())
+    }
+
+    /// `glBlendFuncSeparate` of the source and destination factors of the
+    /// color and of the alpha.
+    pub fn blend_func_separate(&self, factors: [u32; 4]) -> Result<(), Error> {
+        let gl = self.gl()?;
+        let [a, b, c, d] = factors;
+        // SAFETY: four enums.
+        unsafe { (gl.blend_func_separate)(a, b, c, d) };
+        Ok(())
+    }
+
+    /// `glBlendColor`.
+    pub fn blend_color(&self, color: [f32; 4]) -> Result<(), Error> {
+        let gl = self.gl()?;
+        let [r, g, b, a] = color;
+        // SAFETY: values only.
+        unsafe { (gl.blend_color)(r, g, b, a) };
+        Ok(())
+    }
+
+    /// `glStencilFuncSeparate`.
+    pub fn stencil_func(
+        &self,
+        face: u32,
+        func: u32,
+        reference: i32,
+        mask: u32,
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.stencil_func_separate)(face, func, reference, mask) };
+        Ok(())
+    }
+
+    /// `glStencilOpSeparate`: the actions on a stencil fail, a depth fail
+    /// and a pass.
+    pub fn stencil_op(&self, face: u32, actions: [u32; 3]) -> Result<(), Error> {
+        let gl = self.gl()?;
+        let [fail, depth_fail, pass] = actions;
+        // SAFETY: four enums.
+        unsafe { (gl.stencil_op_separate)(face, fail, depth_fail, pass) };
+        Ok(())
+    }
+
+    /// `glStencilMaskSeparate`.
+    pub fn stencil_mask_separate(&self, face: u32, mask: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.stencil_mask_separate)(face, mask) };
+        Ok(())
+    }
+
+    /// `glLineWidth`.
+    pub fn line_width(&self, width: f32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: one value.
+        unsafe { (gl.line_width)(width) };
+        Ok(())
+    }
+
+    /// `glPolygonOffset`.
+    pub fn polygon_offset(&self, factor: f32, units: f32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.polygon_offset)(factor, units) };
+        Ok(())
+    }
+
+    /// `glSampleCoverage`.
+    pub fn sample_coverage(&self, value: f32, invert: bool) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.sample_coverage)(value, u8::from(invert)) };
+        Ok(())
+    }
+
+    /// `glHint`.
+    pub fn hint(&self, target: u32, mode: u32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: two enums.
+        unsafe { (gl.hint)(target, mode) };
+        Ok(())
+    }
+
+    /// `glClearBufferfv` of `buffer` (`COLOR` or `DEPTH`): the driver reads
+    /// 4 values for a color and 1 for depth; `values` has 4.
+    pub fn clear_buffer_float(
+        &self,
+        buffer: u32,
+        drawbuffer: i32,
+        values: &[f32; 4],
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: the driver reads at most 4 values (OpenGL ES 3.0.6
+        // §4.2.3), which `values` has.
+        unsafe { (gl.clear_bufferfv)(buffer, drawbuffer, values.as_ptr()) };
+        Ok(())
+    }
+
+    /// `glClearBufferiv` of `buffer` (`COLOR` or `STENCIL`), as
+    /// [`GlContext::clear_buffer_float`].
+    pub fn clear_buffer_int(
+        &self,
+        buffer: u32,
+        drawbuffer: i32,
+        values: &[i32; 4],
+    ) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: the driver reads at most 4 values, which `values` has.
+        unsafe { (gl.clear_bufferiv)(buffer, drawbuffer, values.as_ptr()) };
+        Ok(())
+    }
+
+    /// `glClearBufferuiv` of `COLOR`.
+    pub fn clear_buffer_uint(&self, drawbuffer: i32, values: &[u32; 4]) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: the driver reads 4 values, which `values` has.
+        unsafe { (gl.clear_bufferuiv)(crate::consts::GL_COLOR, drawbuffer, values.as_ptr()) };
+        Ok(())
+    }
+
+    /// `glClearBufferfi` of `DEPTH_STENCIL` (draw buffer 0).
+    pub fn clear_buffer_depth_stencil(&self, depth: f32, stencil: i32) -> Result<(), Error> {
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.clear_bufferfi)(crate::consts::GL_DEPTH_STENCIL, 0, depth, stencil) };
+        Ok(())
+    }
 }
 
 /// The number of values of `pname` in `table`.

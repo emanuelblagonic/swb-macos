@@ -6,12 +6,13 @@
 use std::collections::HashSet;
 
 use swb_gpu_ipc::{
-    Area, Attachment, AttribType, BlendFactor, BufferSource, BufferTarget, BufferUsage, Capability,
-    ColorBuffer, Command, ContextAttributes, Data, Decoder, DrawMode, Encoder, Error, ErrorCode,
-    FramebufferTarget, IdKind, Ids, IndexType, Limit, LimitValues, LossReason, Message,
+    Area, Attachment, AttribType, BlendEquation, BlendFactor, BufferSource, BufferTarget,
+    BufferUsage, Capability, ClearValue, ColorBuffer, Command, CompareFunc, ContextAttributes,
+    Data, Decoder, DrawMode, Encoder, Error, ErrorCode, Face, FramebufferTarget, FrontFace,
+    HintMode, HintTarget, IdKind, Ids, IndexType, Limit, LimitValues, LossReason, Message,
     PixelFormat, PixelStore, PixelType, Precision, ReadRequest, Ready, ShaderKind, SizedFormat,
-    TextureImageTarget, TextureParameter, TextureTarget, ToBrowser, ToGpu, UniformName,
-    UniformValues, decode_uniform_names, encode_uniform_names,
+    StencilAction, TextureImageTarget, TextureParameter, TextureTarget, ToBrowser, ToGpu,
+    UniformName, UniformValues, Vec4Value, decode_uniform_names, encode_uniform_names,
 };
 
 /// The ids of a test: a set that the commands change as the GPU process
@@ -37,6 +38,9 @@ impl Table {
             Command::CreateFramebuffer { framebuffer } => Some((IdKind::Framebuffer, *framebuffer)),
             Command::CreateShader { shader, .. } => Some((IdKind::Shader, *shader)),
             Command::CreateProgram { program } => Some((IdKind::Program, *program)),
+            Command::CreateVertexArray { vertex_array } => {
+                Some((IdKind::VertexArray, *vertex_array))
+            }
             _ => None,
         };
         if let Some(entry) = created {
@@ -45,6 +49,9 @@ impl Table {
         let deleted = match command {
             Command::DeleteBuffer { buffer } => Some((IdKind::Buffer, *buffer)),
             Command::DeleteShader { shader } => Some((IdKind::Shader, *shader)),
+            Command::DeleteVertexArray { vertex_array } => {
+                Some((IdKind::VertexArray, *vertex_array))
+            }
             _ => None,
         };
         if let Some(entry) = deleted {
@@ -254,6 +261,158 @@ fn all_commands() -> Vec<Command<'static>> {
             target: FramebufferTarget::DrawFramebuffer,
             framebuffer: None,
         },
+        Command::ClearColor {
+            color: [2.0, -1.0, 0.5, f32::INFINITY],
+        },
+        Command::ClearDepth { depth: 0.25 },
+        Command::ClearStencil { value: -3 },
+        Command::ColorMask {
+            mask: [true, false, true, false],
+        },
+        Command::DepthFunc {
+            func: CompareFunc::Gequal,
+        },
+        Command::DepthRange {
+            near: 0.25,
+            far: 1.0,
+        },
+        Command::CullFace {
+            face: Face::FrontAndBack,
+        },
+        Command::FrontFace {
+            mode: FrontFace::Cw,
+        },
+        Command::BlendEquation {
+            rgb: BlendEquation::Min,
+            alpha: BlendEquation::FuncReverseSubtract,
+        },
+        Command::BlendFuncSeparate {
+            source_rgb: BlendFactor::SrcAlpha,
+            destination_rgb: BlendFactor::OneMinusSrcAlpha,
+            source_alpha: BlendFactor::ConstantColor,
+            destination_alpha: BlendFactor::Zero,
+        },
+        Command::BlendColor {
+            color: [0.0, 0.5, 1.0, 2.0],
+        },
+        Command::StencilFunc {
+            face: Face::Back,
+            func: CompareFunc::Greater,
+            reference: -5,
+            mask: 0xF0,
+        },
+        Command::StencilOp {
+            face: Face::Front,
+            fail: StencilAction::Zero,
+            depth_fail: StencilAction::IncrWrap,
+            pass: StencilAction::Invert,
+        },
+        Command::StencilMask {
+            face: Face::Back,
+            mask: u32::MAX,
+        },
+        Command::Scissor {
+            x: -1,
+            y: 2,
+            width: 3,
+            height: 100_000,
+        },
+        Command::LineWidth {
+            width: f32::INFINITY,
+        },
+        Command::PolygonOffset {
+            factor: 1.5,
+            units: -2.0,
+        },
+        Command::SampleCoverage {
+            value: 0.5,
+            invert: true,
+        },
+        Command::Hint {
+            target: HintTarget::FragmentShaderDerivative,
+            mode: HintMode::Nicest,
+        },
+        Command::ClearBuffer {
+            drawbuffer: 5,
+            value: ClearValue::Color(Vec4Value::Uint([1, 2, 3, u32::MAX])),
+        },
+        Command::ClearBuffer {
+            drawbuffer: 0,
+            value: ClearValue::Color(Vec4Value::Int([-1, 2, -3, 4])),
+        },
+        Command::ClearBuffer {
+            drawbuffer: 0,
+            value: ClearValue::Color(Vec4Value::Float([0.5; 4])),
+        },
+        Command::ClearBuffer {
+            drawbuffer: 0,
+            value: ClearValue::Depth(0.5),
+        },
+        Command::ClearBuffer {
+            drawbuffer: 0,
+            value: ClearValue::Stencil(7),
+        },
+        Command::ClearBuffer {
+            drawbuffer: 0,
+            value: ClearValue::DepthStencil {
+                depth: 1.0,
+                stencil: 255,
+            },
+        },
+        Command::BufferSubData {
+            target: BufferTarget::CopyWrite,
+            offset: 16,
+            data: Data::Inline(&PIXELS),
+        },
+        Command::BufferSubData {
+            target: BufferTarget::Array,
+            offset: 0,
+            data: Data::Transfer {
+                offset: 16,
+                len: 4000,
+            },
+        },
+        Command::CopyBufferSubData {
+            read: BufferTarget::CopyRead,
+            write: BufferTarget::ElementArray,
+            read_offset: 1,
+            write_offset: 2,
+            size: 3,
+        },
+        Command::VertexAttrib {
+            index: 15,
+            value: Vec4Value::Float([1.0, 2.0, 3.0, 4.0]),
+        },
+        Command::VertexAttribIPointer {
+            index: 3,
+            size: 2,
+            kind: AttribType::UnsignedShort,
+            stride: 255,
+            offset: 8,
+        },
+        Command::VertexAttribDivisor {
+            index: 3,
+            divisor: u32::MAX,
+        },
+        Command::DrawArraysInstanced {
+            mode: DrawMode::Points,
+            first: 1,
+            count: 2,
+            instances: 3,
+        },
+        Command::DrawElementsInstanced {
+            mode: DrawMode::TriangleFan,
+            count: 6,
+            kind: IndexType::UnsignedInt,
+            offset: 8,
+            instances: 9,
+        },
+        Command::CreateVertexArray { vertex_array: 6 },
+        Command::BindVertexArray {
+            vertex_array: Some(6),
+        },
+        Command::BindVertexArray { vertex_array: None },
+        Command::DeleteVertexArray { vertex_array: 6 },
         Command::DeleteShader { shader: 4 },
         Command::DeleteBuffer { buffer: 1 },
         Command::DeleteTexture { texture: 2 },
@@ -754,6 +913,209 @@ fn hostile_records_give_their_errors() {
         ("a detach of an unknown shader", rec(41, &[0, 9]), |e| {
             matches!(e, E::UnknownId { .. })
         }),
+        // The records of step 5b1.
+        ("a clear depth over 1", rec(44, &[2.0f32.to_bits()]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a clear depth of NaN",
+            rec(44, &[f32::NAN.to_bits()]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a color mask of 2", rec_bytes(46, &[1, 2, 0, 1]), |e| {
+            matches!(e, E::BadEnum { .. } | E::OutOfRange { .. })
+        }),
+        ("a depth function", rec(47, &[0x0208]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a depth range below 0",
+            rec(48, &[(-0.5f32).to_bits(), 1.0f32.to_bits()]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a cull face of LEFT", rec(49, &[0x0406]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a front face", rec(50, &[0x0902]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a blend equation", rec(51, &[0x8006, 0x8009]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a blend factor", rec(52, &[1, 1, 1, 0x0309]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a blend color cut short", rec(53, &[0, 0, 0]), |e| {
+            matches!(e, E::Truncated { .. })
+        }),
+        ("a stencil face", rec(54, &[0x0406, 0x0207, 0, 0]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a stencil action",
+            rec(55, &[0x0408, 0x1E00, 0x1E04, 0x1E00]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a stencil mask face", rec(56, &[0, 1]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a scissor wider than 2^31-1",
+            rec(57, &[0, 0, 1 << 31, 1]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("a line width of 0", rec(58, &[0]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a line width of NaN", rec(58, &[f32::NAN.to_bits()]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a sample coverage over 1",
+            rec_bytes(60, &[words(&[1.5f32.to_bits()]), vec![0]].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a hint target", rec(61, &[0x0C50, 0x1102]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("a hint mode", rec(61, &[0x8192, 0x1103]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a color clear of draw buffer 6",
+            rec_bytes(62, &[words(&[6]), vec![0, 0], words(&[0; 4])].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a depth clear of draw buffer 1",
+            rec_bytes(62, &[words(&[1]), vec![1], words(&[0])].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a clear buffer kind",
+            rec_bytes(62, &[words(&[0]), vec![4], words(&[0])].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a clear value type",
+            rec_bytes(62, &[words(&[0]), vec![0, 3], words(&[0; 4])].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "sub-data at a uniform buffer",
+            rec_bytes(
+                63,
+                &[
+                    words(&[0x8A11]),
+                    0u64.to_le_bytes().to_vec(),
+                    vec![0],
+                    words(&[0]),
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "sub-data at an offset over 2^31-1",
+            rec_bytes(
+                63,
+                &[
+                    words(&[0x8892]),
+                    (1u64 << 31).to_le_bytes().to_vec(),
+                    vec![0],
+                    words(&[0]),
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "sub-data past the transfer area",
+            rec_bytes(
+                63,
+                &[
+                    words(&[0x8892]),
+                    0u64.to_le_bytes().to_vec(),
+                    vec![1],
+                    4000u64.to_le_bytes().to_vec(),
+                    200u64.to_le_bytes().to_vec(),
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::OutsideArea { .. }),
+        ),
+        (
+            "a copy of a pixel pack buffer",
+            rec_bytes(64, &[words(&[0x88EB, 0x8F37]), vec![0; 24]].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a copy of 2^32 bytes",
+            rec_bytes(
+                64,
+                &[
+                    words(&[0x8F36, 0x8F37]),
+                    vec![0; 16],
+                    (1u64 << 32).to_le_bytes().to_vec(),
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a current value of attribute 16",
+            rec_bytes(65, &[words(&[16]), vec![0], words(&[0; 4])].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a current value cut short",
+            rec_bytes(65, &[words(&[0]), vec![2], words(&[0; 3])].concat()),
+            |e| matches!(e, E::Truncated { .. }),
+        ),
+        (
+            "an integer pointer of floats",
+            rec_bytes(66, &[words(&[0]), vec![4], words(&[0x1406, 0, 0])].concat()),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "an integer pointer of size 5",
+            rec_bytes(66, &[words(&[0]), vec![5], words(&[0x1404, 0, 0])].concat()),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "an integer pointer of stride 256",
+            rec_bytes(
+                66,
+                &[words(&[0]), vec![4], words(&[0x1404, 256, 0])].concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("a divisor of attribute 16", rec(67, &[16, 1]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("2^31 instances", rec(68, &[4, 0, 3, 1 << 31]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "an instanced index type",
+            rec(69, &[4, 3, 0x1402, 0, 1]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("a vertex array id 0", rec(70, &[0]), |e| {
+            matches!(e, E::IdInUse { .. })
+        }),
+        ("an unknown vertex array", rec(71, &[3]), |e| {
+            matches!(
+                e,
+                E::UnknownId {
+                    kind: IdKind::VertexArray,
+                    id: 3
+                }
+            )
+        }),
+        ("a bind of an unknown vertex array", rec(72, &[3]), |e| {
+            matches!(e, E::UnknownId { .. })
+        }),
     ];
     for (name, bytes, expected) in cases {
         let error = first_error(&bytes).unwrap_or_else(|| panic!("{name}: no error"));
@@ -925,6 +1287,16 @@ fn every_message_round_trips() {
             context: 1,
             sequence: 12,
             request: ReadRequest::DrawingBuffer { offset: 0 },
+        },
+        ToGpu::Read {
+            context: 1,
+            sequence: 13,
+            request: ReadRequest::Buffer {
+                buffer: 4,
+                source_offset: 2,
+                len: 64 << 20,
+                offset: 0,
+            },
         },
         ToGpu::NewArea {
             area: Area::CommandBuffer(0),
@@ -1128,6 +1500,30 @@ fn hostile_messages_give_their_errors() {
             "a read request tag",
             gpu(8, [words(&[1, 0, 0]), vec![5]].concat()),
             |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a buffer read of 0 bytes",
+            gpu(
+                8,
+                [words(&[1, 0, 0]), vec![2], words(&[1]), vec![0; 24]].concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a buffer read over 64 MiB",
+            gpu(
+                8,
+                [
+                    words(&[1, 0, 0]),
+                    vec![2],
+                    words(&[1]),
+                    vec![0; 8],
+                    ((64u64 << 20) + 1).to_le_bytes().to_vec(),
+                    vec![0; 8],
+                ]
+                .concat(),
+            ),
+            |e| matches!(e, E::OutOfRange { .. }),
         ),
         (
             "an unknown limit",

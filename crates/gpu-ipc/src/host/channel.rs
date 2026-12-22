@@ -460,8 +460,9 @@ impl Channel {
 
     /// Flushes, reads into the read area and waits: `readPixels`
     /// (`len` is the bytes that its size, format, type and pack
-    /// parameters need) or the drawing buffer (`len` is width x height x
-    /// 4). The request's offset is replaced by 0. At most 64 MiB.
+    /// parameters need), the drawing buffer (`len` is width x height x
+    /// 4) or a buffer's bytes (`getBufferSubData`, the request's length). The
+    /// request's offset is replaced by 0. At most 64 MiB.
     pub fn read(
         &mut self,
         context: u32,
@@ -508,6 +509,17 @@ impl Channel {
                 offset: 0,
             },
             ReadRequest::DrawingBuffer { .. } => ReadRequest::DrawingBuffer { offset: 0 },
+            ReadRequest::Buffer {
+                buffer,
+                source_offset,
+                len,
+                ..
+            } => ReadRequest::Buffer {
+                buffer,
+                source_offset,
+                len,
+                offset: 0,
+            },
         };
         let sequence = self.request(Reply::ReadDone(context, 0), |sequence| ToGpu::Read {
             context,

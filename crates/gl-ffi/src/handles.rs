@@ -65,6 +65,11 @@ object_handle!(
     /// A program object (`glCreateProgram`).
     Program
 );
+object_handle!(
+    /// A vertex array object of the page (`glGenVertexArrays`; the
+    /// context's own one has no handle).
+    VertexArray
+);
 
 /// The location of an active uniform of a program
 /// (`glGetUniformLocation`).

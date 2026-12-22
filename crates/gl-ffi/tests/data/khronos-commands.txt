@@ -31,20 +31,29 @@ glBindFramebuffer	void	GLenum	GLuint
 glBindRenderbuffer	void	GLenum	GLuint
 glBindTexture	void	GLenum	GLuint
 glBindVertexArray	void	GLuint
+glBlendColor	void	GLfloat	GLfloat	GLfloat	GLfloat
+glBlendEquationSeparate	void	GLenum	GLenum
 glBlendFunc	void	GLenum	GLenum
+glBlendFuncSeparate	void	GLenum	GLenum	GLenum	GLenum
 glBlitFramebuffer	void	GLint	GLint	GLint	GLint	GLint	GLint	GLint	GLint	GLbitfield	GLenum
 glBufferData	void	GLenum	GLsizeiptr	const void *	GLenum
 glBufferSubData	void	GLenum	GLintptr	GLsizeiptr	const void *
 glCheckFramebufferStatus	GLenum	GLenum
 glClear	void	GLbitfield
+glClearBufferfi	void	GLenum	GLint	GLfloat	GLint
+glClearBufferfv	void	GLenum	GLint	const GLfloat *
+glClearBufferiv	void	GLenum	GLint	const GLint *
+glClearBufferuiv	void	GLenum	GLint	const GLuint *
 glClearColor	void	GLfloat	GLfloat	GLfloat	GLfloat
 glClearDepthf	void	GLfloat
 glClearStencil	void	GLint
 glClientWaitSync	GLenum	GLsync	GLbitfield	GLuint64
 glColorMask	void	GLboolean	GLboolean	GLboolean	GLboolean
 glCompileShader	void	GLuint
+glCopyBufferSubData	void	GLenum	GLenum	GLintptr	GLintptr	GLsizeiptr
 glCreateProgram	GLuint
 glCreateShader	GLuint	GLenum
+glCullFace	void	GLenum
 glDeleteBuffers	void	GLsizei	const GLuint *
 glDeleteFramebuffers	void	GLsizei	const GLuint *
 glDeleteProgram	void	GLuint
@@ -52,19 +61,25 @@ glDeleteRenderbuffers	void	GLsizei	const GLuint *
 glDeleteShader	void	GLuint
 glDeleteSync	void	GLsync
 glDeleteTextures	void	GLsizei	const GLuint *
+glDeleteVertexArrays	void	GLsizei	const GLuint *
+glDepthFunc	void	GLenum
 glDepthMask	void	GLboolean
+glDepthRangef	void	GLfloat	GLfloat
 glDetachShader	void	GLuint	GLuint
 glDisable	void	GLenum
 glDisableVertexAttribArray	void	GLuint
 glDrawArrays	void	GLenum	GLint	GLsizei
+glDrawArraysInstanced	void	GLenum	GLint	GLsizei	GLsizei
 glDrawBuffers	void	GLsizei	const GLenum *
 glDrawElements	void	GLenum	GLsizei	GLenum	const void *
+glDrawElementsInstanced	void	GLenum	GLsizei	GLenum	const void *	GLsizei
 glEnable	void	GLenum
 glEnableVertexAttribArray	void	GLuint
 glFenceSync	GLsync	GLenum	GLbitfield
 glFlush	void
 glFramebufferRenderbuffer	void	GLenum	GLenum	GLenum	GLuint
 glFramebufferTexture2D	void	GLenum	GLenum	GLenum	GLuint	GLint
+glFrontFace	void	GLenum
 glGenBuffers	void	GLsizei	GLuint *
 glGenFramebuffers	void	GLsizei	GLuint *
 glGenRenderbuffers	void	GLsizei	GLuint *
@@ -86,14 +101,23 @@ glGetShaderiv	void	GLuint	GLenum	GLint *
 glGetString	const GLubyte *	GLenum
 glGetStringi	const GLubyte *	GLenum	GLuint
 glGetUniformLocation	GLint	GLuint	const GLchar *
+glGetVertexAttribiv	void	GLuint	GLenum	GLint *
+glHint	void	GLenum	GLenum
+glLineWidth	void	GLfloat
 glLinkProgram	void	GLuint
+glMapBufferRange	void *	GLenum	GLintptr	GLsizeiptr	GLbitfield
 glPixelStorei	void	GLenum	GLint
+glPolygonOffset	void	GLfloat	GLfloat
 glReadBuffer	void	GLenum
 glReadPixels	void	GLint	GLint	GLsizei	GLsizei	GLenum	GLenum	void *
 glRenderbufferStorageMultisample	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
+glSampleCoverage	void	GLfloat	GLboolean
 glScissor	void	GLint	GLint	GLsizei	GLsizei
 glShaderSource	void	GLuint	GLsizei	const GLchar * const *	const GLint *
+glStencilFuncSeparate	void	GLenum	GLenum	GLint	GLuint
 glStencilMask	void	GLuint
+glStencilMaskSeparate	void	GLenum	GLuint
+glStencilOpSeparate	void	GLenum	GLenum	GLenum	GLenum
 glTexParameterf	void	GLenum	GLenum	GLfloat
 glTexParameteri	void	GLenum	GLenum	GLint
 glTexStorage2D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
@@ -120,6 +144,12 @@ glUniformMatrix3x4fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix4fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix4x2fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix4x3fv	void	GLint	GLsizei	GLboolean	const GLfloat *
+glUnmapBuffer	GLboolean	GLenum
 glUseProgram	void	GLuint
+glVertexAttrib4fv	void	GLuint	const GLfloat *
+glVertexAttribDivisor	void	GLuint	GLuint
+glVertexAttribI4iv	void	GLuint	const GLint *
+glVertexAttribI4uiv	void	GLuint	const GLuint *
+glVertexAttribIPointer	void	GLuint	GLint	GLenum	GLsizei	const void *
 glVertexAttribPointer	void	GLuint	GLint	GLenum	GLboolean	GLsizei	const void *
 glViewport	void	GLint	GLint	GLsizei	GLsizei

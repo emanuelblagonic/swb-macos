@@ -1,5 +1,6 @@
 //! The command records of a command buffer (ADR 0060 section 3): one
-//! record per OpenGL ES operation that the GPU process runs for step 5a,
+//! record per OpenGL ES operation that the GPU process runs (M23 steps 5a
+//! and 5b),
 //! the browser's encoder and the GPU process's checking decoder.
 //!
 //! A record is a header of 8 bytes (the operation `u32` and the length of
@@ -18,9 +19,10 @@
 
 use crate::Error;
 use crate::enums::{
-    Attachment, AttribType, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS, Capability,
-    ColorBuffer, DrawMode, FramebufferTarget, IndexType, PixelFormat, PixelType, ShaderKind,
-    SizedFormat, TextureImageTarget, TextureParameter, TextureTarget,
+    Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
+    Capability, ColorBuffer, CompareFunc, DrawMode, Face, FramebufferTarget, FrontFace, HintMode,
+    HintTarget, IndexType, PixelFormat, PixelType, ShaderKind, SizedFormat, StencilAction,
+    TextureImageTarget, TextureParameter, TextureTarget,
 };
 use crate::wire::{Reader, Writer};
 
@@ -77,6 +79,8 @@ pub enum IdKind {
     /// The index of a uniform element of the current program (the order
     /// of the names of its `LinkProgram`).
     Uniform,
+    /// A vertex array object of the current context.
+    VertexArray,
 }
 
 /// The ids that exist, as the GPU process knows them when it decodes a
@@ -123,6 +127,36 @@ pub enum BufferSource<'a> {
     Data(Data<'a>),
     /// A size: the GPU process fills the buffer with zeros (WebGL 1 §5.14.5).
     Zeroed(u64),
+}
+
+/// Four values of one type: a generic vertex attribute's current value
+/// (`vertexAttrib*`) or a color of `clearBuffer*`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Vec4Value {
+    /// `vertexAttrib*f`, `clearBufferfv`.
+    Float([f32; 4]),
+    /// `vertexAttribI4i`, `clearBufferiv`.
+    Int([i32; 4]),
+    /// `vertexAttribI4ui`, `clearBufferuiv`.
+    Uint([u32; 4]),
+}
+
+/// What a `clearBuffer*` record clears.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ClearValue {
+    /// A color buffer (`COLOR`), with the type of its format.
+    Color(Vec4Value),
+    /// `clearBufferfv(DEPTH)`.
+    Depth(f32),
+    /// `clearBufferiv(STENCIL)`.
+    Stencil(i32),
+    /// `clearBufferfi(DEPTH_STENCIL)`.
+    DepthStencil {
+        /// The depth.
+        depth: f32,
+        /// The stencil value.
+        stencil: i32,
+    },
 }
 
 /// The values of a `uniform*` record.
@@ -434,6 +468,119 @@ pub enum Command<'a> {
     DrawBuffers { buffers: Vec<ColorBuffer> },
     /// `readBuffer`.
     ReadBuffer { source: ColorBuffer },
+    /// `clearColor`, as given (WebGL 2 keeps the values; Chromium,
+    /// measured).
+    ClearColor { color: [f32; 4] },
+    /// `clearDepth`, in [0, 1].
+    ClearDepth { depth: f32 },
+    /// `clearStencil`.
+    ClearStencil { value: i32 },
+    /// `colorMask` of red, green, blue and alpha.
+    ColorMask { mask: [bool; 4] },
+    /// `depthFunc`.
+    DepthFunc { func: CompareFunc },
+    /// `depthRange`, both in [0, 1].
+    DepthRange { near: f32, far: f32 },
+    /// `cullFace`.
+    CullFace { face: Face },
+    /// `frontFace`.
+    FrontFace { mode: FrontFace },
+    /// `blendEquationSeparate` (`blendEquation` sets both).
+    BlendEquation {
+        rgb: BlendEquation,
+        alpha: BlendEquation,
+    },
+    /// `blendFuncSeparate`.
+    BlendFuncSeparate {
+        source_rgb: BlendFactor,
+        destination_rgb: BlendFactor,
+        source_alpha: BlendFactor,
+        destination_alpha: BlendFactor,
+    },
+    /// `blendColor`, as given.
+    BlendColor { color: [f32; 4] },
+    /// `stencilFuncSeparate` (`stencilFunc`: `FRONT_AND_BACK`).
+    StencilFunc {
+        face: Face,
+        func: CompareFunc,
+        reference: i32,
+        mask: u32,
+    },
+    /// `stencilOpSeparate` (`stencilOp`: `FRONT_AND_BACK`).
+    StencilOp {
+        face: Face,
+        fail: StencilAction,
+        depth_fail: StencilAction,
+        pass: StencilAction,
+    },
+    /// `stencilMaskSeparate` (`stencilMask`: `FRONT_AND_BACK`).
+    StencilMask { face: Face, mask: u32 },
+    /// `scissor`.
+    Scissor {
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    },
+    /// `lineWidth`: above 0 (not NaN).
+    LineWidth { width: f32 },
+    /// `polygonOffset`.
+    PolygonOffset { factor: f32, units: f32 },
+    /// `sampleCoverage`, the value in [0, 1].
+    SampleCoverage { value: f32, invert: bool },
+    /// `hint`.
+    Hint { target: HintTarget, mode: HintMode },
+    /// `clearBuffer*`; `drawbuffer` is 0 for depth and stencil.
+    ClearBuffer { drawbuffer: u32, value: ClearValue },
+    /// `bufferSubData` of the buffer bound to `target`.
+    BufferSubData {
+        target: BufferTarget,
+        offset: u64,
+        data: Data<'a>,
+    },
+    /// `copyBufferSubData`.
+    CopyBufferSubData {
+        read: BufferTarget,
+        write: BufferTarget,
+        read_offset: u64,
+        write_offset: u64,
+        size: u64,
+    },
+    /// `vertexAttrib*` and `vertexAttribI4*`: the current value of a
+    /// generic attribute.
+    VertexAttrib { index: u32, value: Vec4Value },
+    /// `vertexAttribIPointer` (an integer type).
+    VertexAttribIPointer {
+        index: u32,
+        size: u8,
+        kind: AttribType,
+        stride: u32,
+        offset: u32,
+    },
+    /// `vertexAttribDivisor`.
+    VertexAttribDivisor { index: u32, divisor: u32 },
+    /// `drawArraysInstanced`.
+    DrawArraysInstanced {
+        mode: DrawMode,
+        first: u32,
+        count: u32,
+        instances: u32,
+    },
+    /// `drawElementsInstanced` (and `drawRangeElements`, whose range the
+    /// browser checked, as one instance).
+    DrawElementsInstanced {
+        mode: DrawMode,
+        count: u32,
+        kind: IndexType,
+        offset: u32,
+        instances: u32,
+    },
+    /// `createVertexArray`.
+    CreateVertexArray { vertex_array: u32 },
+    /// `deleteVertexArray`.
+    DeleteVertexArray { vertex_array: u32 },
+    /// `bindVertexArray`; `None` is the default vertex array.
+    BindVertexArray { vertex_array: Option<u32> },
 }
 
 /// The operation numbers of the records.
@@ -480,6 +627,36 @@ mod op {
     pub(super) const READ_BUFFER: u32 = 40;
     pub(super) const DETACH_SHADER: u32 = 41;
     pub(super) const TEX_PARAMETER_FLOAT: u32 = 42;
+    pub(super) const CLEAR_COLOR: u32 = 43;
+    pub(super) const CLEAR_DEPTH: u32 = 44;
+    pub(super) const CLEAR_STENCIL: u32 = 45;
+    pub(super) const COLOR_MASK: u32 = 46;
+    pub(super) const DEPTH_FUNC: u32 = 47;
+    pub(super) const DEPTH_RANGE: u32 = 48;
+    pub(super) const CULL_FACE: u32 = 49;
+    pub(super) const FRONT_FACE: u32 = 50;
+    pub(super) const BLEND_EQUATION: u32 = 51;
+    pub(super) const BLEND_FUNC_SEPARATE: u32 = 52;
+    pub(super) const BLEND_COLOR: u32 = 53;
+    pub(super) const STENCIL_FUNC: u32 = 54;
+    pub(super) const STENCIL_OP: u32 = 55;
+    pub(super) const STENCIL_MASK: u32 = 56;
+    pub(super) const SCISSOR: u32 = 57;
+    pub(super) const LINE_WIDTH: u32 = 58;
+    pub(super) const POLYGON_OFFSET: u32 = 59;
+    pub(super) const SAMPLE_COVERAGE: u32 = 60;
+    pub(super) const HINT: u32 = 61;
+    pub(super) const CLEAR_BUFFER: u32 = 62;
+    pub(super) const BUFFER_SUB_DATA: u32 = 63;
+    pub(super) const COPY_BUFFER_SUB_DATA: u32 = 64;
+    pub(super) const VERTEX_ATTRIB: u32 = 65;
+    pub(super) const VERTEX_ATTRIB_I_POINTER: u32 = 66;
+    pub(super) const VERTEX_ATTRIB_DIVISOR: u32 = 67;
+    pub(super) const DRAW_ARRAYS_INSTANCED: u32 = 68;
+    pub(super) const DRAW_ELEMENTS_INSTANCED: u32 = 69;
+    pub(super) const CREATE_VERTEX_ARRAY: u32 = 70;
+    pub(super) const DELETE_VERTEX_ARRAY: u32 = 71;
+    pub(super) const BIND_VERTEX_ARRAY: u32 = 72;
 }
 
 /// The largest `GLsizei` and `GLint` count.
@@ -690,6 +867,126 @@ fn read_uniform(r: &mut Reader<'_>) -> Result<UniformValues, Error> {
     }
 }
 
+fn write_vec4(w: &mut Writer, value: &Vec4Value) {
+    match value {
+        Vec4Value::Float(v) => {
+            w.u8(0);
+            for x in v {
+                w.u32(x.to_bits());
+            }
+        }
+        Vec4Value::Int(v) => {
+            w.u8(1);
+            for x in v {
+                w.i32(*x);
+            }
+        }
+        Vec4Value::Uint(v) => {
+            w.u8(2);
+            for x in v {
+                w.u32(*x);
+            }
+        }
+    }
+}
+
+fn read_vec4(r: &mut Reader<'_>) -> Result<Vec4Value, Error> {
+    let tag = r.u8()?;
+    let mut words = [0u32; 4];
+    for word in &mut words {
+        *word = r.u32()?;
+    }
+    match tag {
+        0 => Ok(Vec4Value::Float(words.map(f32::from_bits))),
+        1 => Ok(Vec4Value::Int(words.map(u32::cast_signed))),
+        2 => Ok(Vec4Value::Uint(words)),
+        other => Err(Error::BadEnum {
+            what: "value type",
+            value: u32::from(other),
+        }),
+    }
+}
+
+fn write_clear_value(w: &mut Writer, value: &ClearValue) {
+    match value {
+        ClearValue::Color(color) => {
+            w.u8(0);
+            write_vec4(w, color);
+        }
+        ClearValue::Depth(depth) => {
+            w.u8(1);
+            w.u32(depth.to_bits());
+        }
+        ClearValue::Stencil(stencil) => {
+            w.u8(2);
+            w.i32(*stencil);
+        }
+        ClearValue::DepthStencil { depth, stencil } => {
+            w.u8(3);
+            w.u32(depth.to_bits());
+            w.i32(*stencil);
+        }
+    }
+}
+
+/// A `clearBuffer*` record: the buffer's draw buffer index is below
+/// [`MAX_DRAW_BUFFERS`] for a color and 0 for depth and stencil (OpenGL
+/// ES 3.0.6 §4.2.3).
+fn read_clear_buffer<'a>(r: &mut Reader<'_>) -> Result<Command<'a>, Error> {
+    let drawbuffer = r.u32()?;
+    let value = match r.u8()? {
+        0 => ClearValue::Color(read_vec4(r)?),
+        1 => ClearValue::Depth(r.f32()?),
+        2 => ClearValue::Stencil(r.i32()?),
+        3 => ClearValue::DepthStencil {
+            depth: r.f32()?,
+            stencil: r.i32()?,
+        },
+        other => {
+            return Err(Error::BadEnum {
+                what: "clear buffer",
+                value: u32::from(other),
+            });
+        }
+    };
+    let max = match value {
+        ClearValue::Color(_) => MAX_DRAW_BUFFERS as u32 - 1,
+        _ => 0,
+    };
+    if drawbuffer > max {
+        return Err(Error::OutOfRange {
+            what: "draw buffer",
+            value: u64::from(drawbuffer),
+        });
+    }
+    Ok(Command::ClearBuffer { drawbuffer, value })
+}
+
+/// A float in [0, 1] (not NaN).
+fn read_unit(r: &mut Reader<'_>, what: &'static str) -> Result<f32, Error> {
+    let value = r.f32()?;
+    if !(0.0..=1.0).contains(&value) {
+        return Err(Error::BadEnum {
+            what,
+            value: value.to_bits(),
+        });
+    }
+    Ok(value)
+}
+
+fn read_floats<const N: usize>(r: &mut Reader<'_>) -> Result<[f32; N], Error> {
+    let mut values = [0.0; N];
+    for value in &mut values {
+        *value = r.f32()?;
+    }
+    Ok(values)
+}
+
+/// An attribute index below [`MAX_VERTEX_ATTRIBS`].
+fn read_attrib_index(r: &mut Reader<'_>) -> Result<u32, Error> {
+    r.u32_max("attribute index", MAX_VERTEX_ATTRIBS - 1)
+}
+
 /// A side of a texture: 1 to `max`.
 fn read_side(r: &mut Reader<'_>, max: u32) -> Result<u32, Error> {
     let value = r.u32_max("texture size", max)?;
@@ -748,6 +1045,36 @@ impl Command<'_> {
             Command::FramebufferTexture2d { .. } => op::FRAMEBUFFER_TEXTURE_2D,
             Command::DrawBuffers { .. } => op::DRAW_BUFFERS,
             Command::ReadBuffer { .. } => op::READ_BUFFER,
+            Command::ClearColor { .. } => op::CLEAR_COLOR,
+            Command::ClearDepth { .. } => op::CLEAR_DEPTH,
+            Command::ClearStencil { .. } => op::CLEAR_STENCIL,
+            Command::ColorMask { .. } => op::COLOR_MASK,
+            Command::DepthFunc { .. } => op::DEPTH_FUNC,
+            Command::DepthRange { .. } => op::DEPTH_RANGE,
+            Command::CullFace { .. } => op::CULL_FACE,
+            Command::FrontFace { .. } => op::FRONT_FACE,
+            Command::BlendEquation { .. } => op::BLEND_EQUATION,
+            Command::BlendFuncSeparate { .. } => op::BLEND_FUNC_SEPARATE,
+            Command::BlendColor { .. } => op::BLEND_COLOR,
+            Command::StencilFunc { .. } => op::STENCIL_FUNC,
+            Command::StencilOp { .. } => op::STENCIL_OP,
+            Command::StencilMask { .. } => op::STENCIL_MASK,
+            Command::Scissor { .. } => op::SCISSOR,
+            Command::LineWidth { .. } => op::LINE_WIDTH,
+            Command::PolygonOffset { .. } => op::POLYGON_OFFSET,
+            Command::SampleCoverage { .. } => op::SAMPLE_COVERAGE,
+            Command::Hint { .. } => op::HINT,
+            Command::ClearBuffer { .. } => op::CLEAR_BUFFER,
+            Command::BufferSubData { .. } => op::BUFFER_SUB_DATA,
+            Command::CopyBufferSubData { .. } => op::COPY_BUFFER_SUB_DATA,
+            Command::VertexAttrib { .. } => op::VERTEX_ATTRIB,
+            Command::VertexAttribIPointer { .. } => op::VERTEX_ATTRIB_I_POINTER,
+            Command::VertexAttribDivisor { .. } => op::VERTEX_ATTRIB_DIVISOR,
+            Command::DrawArraysInstanced { .. } => op::DRAW_ARRAYS_INSTANCED,
+            Command::DrawElementsInstanced { .. } => op::DRAW_ELEMENTS_INSTANCED,
+            Command::CreateVertexArray { .. } => op::CREATE_VERTEX_ARRAY,
+            Command::DeleteVertexArray { .. } => op::DELETE_VERTEX_ARRAY,
+            Command::BindVertexArray { .. } => op::BIND_VERTEX_ARRAY,
         }
     }
 
@@ -768,7 +1095,9 @@ impl Command<'_> {
             | Command::EnableVertexAttribArray { index: id }
             | Command::DisableVertexAttribArray { index: id }
             | Command::ActiveTexture { unit: id }
-            | Command::Clear { mask: id } => w.u32(*id),
+            | Command::Clear { mask: id }
+            | Command::CreateVertexArray { vertex_array: id }
+            | Command::DeleteVertexArray { vertex_array: id } => w.u32(*id),
             Command::CreateShader { shader, kind } => {
                 w.u32(*shader);
                 w.u32(kind.gl());
@@ -963,6 +1292,159 @@ impl Command<'_> {
                 }
             }
             Command::ReadBuffer { source } => w.u32(source.gl()),
+            _ => self.encode_state(w),
+        }
+    }
+
+    /// The payload of the records of step 5b1.
+    #[allow(clippy::too_many_lines, reason = "one arm per command")]
+    fn encode_state(&self, w: &mut Writer) {
+        let floats =
+            |w: &mut Writer, values: &[f32]| values.iter().for_each(|v| w.u32(v.to_bits()));
+        match self {
+            Command::ClearColor { color } | Command::BlendColor { color } => floats(w, color),
+            Command::ClearDepth { depth: value } | Command::LineWidth { width: value } => {
+                floats(w, &[*value]);
+            }
+            Command::ClearStencil { value } => w.i32(*value),
+            Command::ColorMask { mask } => mask.iter().for_each(|m| w.bool(*m)),
+            Command::DepthFunc { func } => w.u32(func.gl()),
+            Command::DepthRange { near, far } => floats(w, &[*near, *far]),
+            Command::PolygonOffset { factor, units } => floats(w, &[*factor, *units]),
+            Command::CullFace { face } => w.u32(face.gl()),
+            Command::FrontFace { mode } => w.u32(mode.gl()),
+            Command::BlendEquation { rgb, alpha } => {
+                w.u32(rgb.gl());
+                w.u32(alpha.gl());
+            }
+            Command::BlendFuncSeparate {
+                source_rgb,
+                destination_rgb,
+                source_alpha,
+                destination_alpha,
+            } => {
+                for factor in [source_rgb, destination_rgb, source_alpha, destination_alpha] {
+                    w.u32(factor.gl());
+                }
+            }
+            Command::StencilFunc {
+                face,
+                func,
+                reference,
+                mask,
+            } => {
+                w.u32(face.gl());
+                w.u32(func.gl());
+                w.i32(*reference);
+                w.u32(*mask);
+            }
+            Command::StencilOp {
+                face,
+                fail,
+                depth_fail,
+                pass,
+            } => {
+                w.u32(face.gl());
+                for action in [fail, depth_fail, pass] {
+                    w.u32(action.gl());
+                }
+            }
+            Command::StencilMask { face, mask } => {
+                w.u32(face.gl());
+                w.u32(*mask);
+            }
+            Command::Scissor {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                w.i32(*x);
+                w.i32(*y);
+                w.u32(*width);
+                w.u32(*height);
+            }
+            Command::SampleCoverage { value, invert } => {
+                floats(w, &[*value]);
+                w.bool(*invert);
+            }
+            Command::Hint { target, mode } => {
+                w.u32(target.gl());
+                w.u32(mode.gl());
+            }
+            Command::ClearBuffer { drawbuffer, value } => {
+                w.u32(*drawbuffer);
+                write_clear_value(w, value);
+            }
+            Command::BufferSubData {
+                target,
+                offset,
+                data,
+            } => {
+                w.u32(target.gl());
+                w.u64(*offset);
+                write_data(w, data);
+            }
+            Command::CopyBufferSubData {
+                read,
+                write,
+                read_offset,
+                write_offset,
+                size,
+            } => {
+                w.u32(read.gl());
+                w.u32(write.gl());
+                w.u64(*read_offset);
+                w.u64(*write_offset);
+                w.u64(*size);
+            }
+            Command::VertexAttrib { index, value } => {
+                w.u32(*index);
+                write_vec4(w, value);
+            }
+            Command::VertexAttribIPointer {
+                index,
+                size,
+                kind,
+                stride,
+                offset,
+            } => {
+                w.u32(*index);
+                w.u8(*size);
+                w.u32(kind.gl());
+                w.u32(*stride);
+                w.u32(*offset);
+            }
+            Command::VertexAttribDivisor { index, divisor } => {
+                w.u32(*index);
+                w.u32(*divisor);
+            }
+            Command::DrawArraysInstanced {
+                mode,
+                first,
+                count,
+                instances,
+            } => {
+                w.u32(mode.gl());
+                w.u32(*first);
+                w.u32(*count);
+                w.u32(*instances);
+            }
+            Command::DrawElementsInstanced {
+                mode,
+                count,
+                kind,
+                offset,
+                instances,
+            } => {
+                w.u32(mode.gl());
+                w.u32(*count);
+                w.u32(kind.gl());
+                w.u32(*offset);
+                w.u32(*instances);
+            }
+            Command::BindVertexArray { vertex_array } => w.u32(vertex_array.unwrap_or(0)),
+            _ => {}
         }
     }
 
@@ -981,6 +1463,7 @@ impl Command<'_> {
             Command::CompileShader { source: data, .. }
             | Command::LinkProgram { uniforms: data, .. }
             | Command::TexSubImage3d { pixels: data, .. }
+            | Command::BufferSubData { data, .. }
             | Command::BufferData {
                 source: BufferSource::Data(data),
                 ..
@@ -1298,6 +1781,177 @@ fn decode_payload<'a>(
         }
         op::READ_BUFFER => Command::ReadBuffer {
             source: read_enum(r, "read buffer", ColorBuffer::from_gl)?,
+        },
+        other => return decode_state(other, r, ids, transfer_len),
+    })
+}
+
+/// Decodes the records of step 5b1.
+#[allow(clippy::too_many_lines, reason = "one arm per command")]
+fn decode_state<'a>(
+    op: u32,
+    r: &mut Reader<'a>,
+    ids: &dyn Ids,
+    transfer_len: u64,
+) -> Result<Command<'a>, Error> {
+    let face = |r: &mut Reader<'_>| read_enum(r, "face", Face::from_gl);
+    let action = |r: &mut Reader<'_>| read_enum(r, "stencil action", StencilAction::from_gl);
+    let factor = |r: &mut Reader<'_>| read_enum(r, "blend factor", BlendFactor::from_gl);
+    let target = |r: &mut Reader<'_>| read_enum(r, "buffer target", BufferTarget::from_gl);
+    let count = |r: &mut Reader<'_>, what| r.u32_max(what, MAX_COUNT);
+    let offset = |r: &mut Reader<'_>, what| {
+        let value = r.u64()?;
+        if value > u64::from(MAX_COUNT) {
+            return Err(Error::OutOfRange { what, value });
+        }
+        Ok(value)
+    };
+    Ok(match op {
+        op::CLEAR_COLOR => Command::ClearColor {
+            color: read_floats(r)?,
+        },
+        op::CLEAR_DEPTH => Command::ClearDepth {
+            depth: read_unit(r, "clear depth")?,
+        },
+        op::CLEAR_STENCIL => Command::ClearStencil { value: r.i32()? },
+        op::COLOR_MASK => Command::ColorMask {
+            mask: [r.bool()?, r.bool()?, r.bool()?, r.bool()?],
+        },
+        op::DEPTH_FUNC => Command::DepthFunc {
+            func: read_enum(r, "compare function", CompareFunc::from_gl)?,
+        },
+        op::DEPTH_RANGE => Command::DepthRange {
+            near: read_unit(r, "depth range")?,
+            far: read_unit(r, "depth range")?,
+        },
+        op::CULL_FACE => Command::CullFace { face: face(r)? },
+        op::FRONT_FACE => Command::FrontFace {
+            mode: read_enum(r, "front face", FrontFace::from_gl)?,
+        },
+        op::BLEND_EQUATION => Command::BlendEquation {
+            rgb: read_enum(r, "blend equation", BlendEquation::from_gl)?,
+            alpha: read_enum(r, "blend equation", BlendEquation::from_gl)?,
+        },
+        op::BLEND_FUNC_SEPARATE => Command::BlendFuncSeparate {
+            source_rgb: factor(r)?,
+            destination_rgb: factor(r)?,
+            source_alpha: factor(r)?,
+            destination_alpha: factor(r)?,
+        },
+        op::BLEND_COLOR => Command::BlendColor {
+            color: read_floats(r)?,
+        },
+        op::STENCIL_FUNC => Command::StencilFunc {
+            face: face(r)?,
+            func: read_enum(r, "compare function", CompareFunc::from_gl)?,
+            reference: r.i32()?,
+            mask: r.u32()?,
+        },
+        op::STENCIL_OP => Command::StencilOp {
+            face: face(r)?,
+            fail: action(r)?,
+            depth_fail: action(r)?,
+            pass: action(r)?,
+        },
+        op::STENCIL_MASK => Command::StencilMask {
+            face: face(r)?,
+            mask: r.u32()?,
+        },
+        op::SCISSOR => Command::Scissor {
+            x: r.i32()?,
+            y: r.i32()?,
+            width: count(r, "scissor width")?,
+            height: count(r, "scissor height")?,
+        },
+        op::LINE_WIDTH => {
+            let width = r.f32()?;
+            // Not `width > 0.0` alone: NaN fails it too.
+            if width.is_nan() || width <= 0.0 {
+                return Err(Error::BadEnum {
+                    what: "line width",
+                    value: width.to_bits(),
+                });
+            }
+            Command::LineWidth { width }
+        }
+        op::POLYGON_OFFSET => Command::PolygonOffset {
+            factor: r.f32()?,
+            units: r.f32()?,
+        },
+        op::SAMPLE_COVERAGE => Command::SampleCoverage {
+            value: read_unit(r, "sample coverage")?,
+            invert: r.bool()?,
+        },
+        op::HINT => Command::Hint {
+            target: read_enum(r, "hint target", HintTarget::from_gl)?,
+            mode: read_enum(r, "hint mode", HintMode::from_gl)?,
+        },
+        op::CLEAR_BUFFER => read_clear_buffer(r)?,
+        op::BUFFER_SUB_DATA => Command::BufferSubData {
+            target: target(r)?,
+            offset: offset(r, "buffer offset")?,
+            data: read_data(r, transfer_len)?,
+        },
+        op::COPY_BUFFER_SUB_DATA => Command::CopyBufferSubData {
+            read: target(r)?,
+            write: target(r)?,
+            read_offset: offset(r, "read offset")?,
+            write_offset: offset(r, "write offset")?,
+            size: offset(r, "copy size")?,
+        },
+        op::VERTEX_ATTRIB => Command::VertexAttrib {
+            index: read_attrib_index(r)?,
+            value: read_vec4(r)?,
+        },
+        op::VERTEX_ATTRIB_I_POINTER => {
+            let index = read_attrib_index(r)?;
+            let size = r.u8()?;
+            let kind = read_enum(r, "attribute type", AttribType::from_gl)?;
+            if !kind.is_integer() {
+                return Err(Error::BadEnum {
+                    what: "integer attribute type",
+                    value: kind.gl(),
+                });
+            }
+            if !(1..=4).contains(&size) {
+                return Err(Error::OutOfRange {
+                    what: "attribute size",
+                    value: u64::from(size),
+                });
+            }
+            Command::VertexAttribIPointer {
+                index,
+                size,
+                kind,
+                stride: r.u32_max("stride", MAX_STRIDE)?,
+                offset: count(r, "offset")?,
+            }
+        }
+        op::VERTEX_ATTRIB_DIVISOR => Command::VertexAttribDivisor {
+            index: read_attrib_index(r)?,
+            divisor: r.u32()?,
+        },
+        op::DRAW_ARRAYS_INSTANCED => Command::DrawArraysInstanced {
+            mode: read_enum(r, "draw mode", DrawMode::from_gl)?,
+            first: count(r, "first")?,
+            count: count(r, "count")?,
+            instances: count(r, "instances")?,
+        },
+        op::DRAW_ELEMENTS_INSTANCED => Command::DrawElementsInstanced {
+            mode: read_enum(r, "draw mode", DrawMode::from_gl)?,
+            count: count(r, "count")?,
+            kind: read_enum(r, "index type", IndexType::from_gl)?,
+            offset: count(r, "offset")?,
+            instances: count(r, "instances")?,
+        },
+        op::CREATE_VERTEX_ARRAY => Command::CreateVertexArray {
+            vertex_array: read_new_id(r, ids, IdKind::VertexArray)?,
+        },
+        op::DELETE_VERTEX_ARRAY => Command::DeleteVertexArray {
+            vertex_array: read_id(r, ids, IdKind::VertexArray)?,
+        },
+        op::BIND_VERTEX_ARRAY => Command::BindVertexArray {
+            vertex_array: read_optional_id(r, ids, IdKind::VertexArray)?,
         },
         other => return Err(Error::UnknownCommand(other)),
     })

@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2, 5a3a,
-  5a3b, 5a4a and 5a4b (sections 12 to 17).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1 to 5a4b and
+  5b1 (sections 12 to 18).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -605,7 +605,9 @@ format), renderbuffers (x samples) and the drawing buffer with all its
 buffers (section 4, "Memory rule"). Limits: 1 GiB for all contexts of a
 page, 2 GiB for a `GpuHost`. A call that would pass a limit does nothing
 and sets `OUT_OF_MEMORY`; swb logs a `warn!` once per page. Freed objects
-give their bytes back when the delete command is recorded. The shadow
+give their bytes back when the delete command is recorded, or, for a
+buffer that a vertex array that is not bound still uses, when the last
+such use ends (section 18). The shadow
 copies that the browser keeps (the element array buffer copies of section 7,
 the uniform value shadows) count against the same page limit. The voxel
 page needs about 40 MiB (12 MB of meshes, the 16.8 MB depth texture, the
@@ -1274,6 +1276,68 @@ and 11:
   memory. `SWB_GPU_DEADLINE_MS` (100 to 5,000 ms) can only shorten the
   deadline; the hostile cases use it for the endless shader and the long
   draw.
+
+### 18. Amendment of M23 step 5b1: state calls, buffer ranges, vertex arrays
+
+Step 5b1 added the state calls, `clearBuffer*`, the buffer ranges, the
+vertex attribute values, `vertexAttribIPointer`, the divisors, the
+instanced and range draws and the vertex array objects. These facts
+change or add to sections 2, 3, 4, 7, 8 and 10 (Chromium 148, measured on
+SwiftShader with the probe cases `state-calls-5b`, `stencil-consistency`,
+`clear-buffer-calls`, `buffer-sub-calls`, `vertex-attrib-calls`,
+`attrib-types`, `instanced-calls` and `vertex-array-calls`):
+
+- **State values** (section 3): the clear color and the blend color are
+  kept as given (not clamped); the clear depth, the depth range and the
+  sample coverage value are clamped to [0, 1], NaN as 0; `STENCIL_REF`
+  reads clamped to [0, 255]; `depthRange` with near above far gives
+  `INVALID_OPERATION`; `lineWidth` of 0, less or NaN gives `INVALID_VALUE`,
+  other values are kept (the driver clamps them). The draws check the
+  stencil state of the two faces (WebGL 1 §6.11) only while the stencil
+  test is on and the draw framebuffer has stencil bits. `clear` of an
+  integer color buffer gives `INVALID_OPERATION`; `clearBuffer*` of a
+  draw buffer that is `NONE` is no error.
+- **The present** (section 4 step 3, section 13): the GPU process knows the
+  page's clear values, color mask, depth mask and both stencil write
+  masks from the records and restores them after its own clear.
+- **Buffers** (sections 2 and 3): `COPY_READ_BUFFER` and
+  `COPY_WRITE_BUFFER` are bound in the driver (they change no pointer's
+  meaning; the pixel buffer targets stay unbound). An element array
+  buffer binds to them too, and `copyBufferSubData` between an element
+  array buffer and another gives `INVALID_OPERATION`, so the element array
+  copies stay exact. `getBufferSubData` reads through the read area: the
+  GPU process maps the buffer through `COPY_READ_BUFFER`
+  (`glMapBufferRange`; OpenGL ES 3.0 has no `glGetBufferSubData`), copies
+  and unmaps. Data over 64 MiB: `bufferData` records a zero-filled buffer
+  and then `BufferSubData` parts of 64 MiB; the channel flushes and waits
+  when the transfer area is full. Only a size over 2^31-1 still gives
+  `OUT_OF_MEMORY`.
+- **Vertex arrays** (sections 7 and 8): each vertex array (the default and
+  the page's) has its own shadow in the browser and in `swb-gl-ffi`; the
+  current attribute values and `ARRAY_BUFFER` belong to the context. The
+  safe layer never binds vertex array object 0: its own vertex array
+  object stands for the default one, and it is bound again when the page
+  deletes the bound one. A deleted buffer leaves the context's bindings
+  and the bound vertex array; a vertex array that is not bound keeps it
+  (OpenGL ES 3.0.6 Appendix D.1.2, and Chromium): the browser keeps its
+  state, element array copy and memory until no vertex array uses it, and
+  the safe layer names buffers by a serial number, so a name that the
+  driver gives again is another buffer. Before each draw the safe layer also
+  asks the driver for the buffer binding of every attribute that it
+  enabled and, for an indexed draw, of the element array, and refuses the
+  draw when one is 0 (added after the review): the guarantee that no call
+  reads client memory then does not depend on a driver that keeps a
+  deleted buffer in a vertex array. The enabled flags come from the
+  layer's own shadow, because only the layer enables attributes. Cost: one
+  query per enabled attribute, one more for an indexed draw.
+- **Attribute types** (section 10): a draw whose active inputs get values
+  of another class (float, signed, unsigned) from their enabled arrays or
+  current values gives `INVALID_OPERATION` (WebGL 2 §5); inputs that the
+  program does not use are not checked. A draw of 0 instances checks no
+  index range. `drawRangeElements` checks the indices against the buffer,
+  not against [start, end], as Chromium.
+- **The protocol** (section 12): 30 records and a buffer read request; 139
+  declared functions (11 EGL, 128 OpenGL ES).
 
 ## Consequences
 

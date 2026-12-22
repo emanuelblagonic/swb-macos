@@ -16,9 +16,12 @@ use swb_js::{Gc, Object, Value};
 
 use super::bindings::{self as w, not_done};
 use super::context::ObjectKind;
+use super::draws::Elements;
 use super::object_bindings as o;
+use super::state::ClearInput;
 use super::textures::Region;
 use super::uniforms::{Form, UniformData};
+use super::vertex::AttribInput;
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types as t;
@@ -182,33 +185,33 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::bind_texture(cx, this, target, texture)
     }
 
-    /// `undefined blendColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`: not done.
+    /// `undefined blendColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`.
     fn blend_color(
         cx: &mut Cx<'_>,
         this: Platform,
-        _red: f32,
-        _green: f32,
-        _blue: f32,
-        _alpha: f32,
+        red: f32,
+        green: f32,
+        blue: f32,
+        alpha: f32,
     ) -> b::Result<()> {
-        not_done(cx, this, "blendColor")?;
+        w::ctx(cx, this)?.blend_color([red, green, blue, alpha]);
         Ok(())
     }
 
-    /// `undefined blendEquation(GLenum mode)`: not done.
-    fn blend_equation(cx: &mut Cx<'_>, this: Platform, _mode: u32) -> b::Result<()> {
-        not_done(cx, this, "blendEquation")?;
+    /// `undefined blendEquation(GLenum mode)`.
+    fn blend_equation(cx: &mut Cx<'_>, this: Platform, mode: u32) -> b::Result<()> {
+        w::ctx(cx, this)?.blend_equation(mode, mode);
         Ok(())
     }
 
-    /// `undefined blendEquationSeparate(GLenum modeRGB, GLenum modeAlpha)`: not done.
+    /// `undefined blendEquationSeparate(GLenum modeRGB, GLenum modeAlpha)`.
     fn blend_equation_separate(
         cx: &mut Cx<'_>,
         this: Platform,
-        _mode_rgb: u32,
-        _mode_alpha: u32,
+        mode_rgb: u32,
+        mode_alpha: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "blendEquationSeparate")?;
+        w::ctx(cx, this)?.blend_equation(mode_rgb, mode_alpha);
         Ok(())
     }
 
@@ -217,16 +220,16 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::blend_func(cx, this, sfactor, dfactor)
     }
 
-    /// `undefined blendFuncSeparate(GLenum srcRGB, GLenum dstRGB, GLenum srcAlpha, GLenum dstAlpha)`: not done.
+    /// `undefined blendFuncSeparate(GLenum srcRGB, GLenum dstRGB, GLenum srcAlpha, GLenum dstAlpha)`.
     fn blend_func_separate(
         cx: &mut Cx<'_>,
         this: Platform,
-        _src_rgb: u32,
-        _dst_rgb: u32,
-        _src_alpha: u32,
-        _dst_alpha: u32,
+        src_rgb: u32,
+        dst_rgb: u32,
+        src_alpha: u32,
+        dst_alpha: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "blendFuncSeparate")?;
+        w::ctx(cx, this)?.blend_func_separate([src_rgb, dst_rgb, src_alpha, dst_alpha]);
         Ok(())
     }
 
@@ -240,41 +243,41 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::clear(cx, this, mask)
     }
 
-    /// `undefined clearColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`: not done.
+    /// `undefined clearColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)`.
     fn clear_color(
         cx: &mut Cx<'_>,
         this: Platform,
-        _red: f32,
-        _green: f32,
-        _blue: f32,
-        _alpha: f32,
+        red: f32,
+        green: f32,
+        blue: f32,
+        alpha: f32,
     ) -> b::Result<()> {
-        not_done(cx, this, "clearColor")?;
+        w::ctx(cx, this)?.clear_color([red, green, blue, alpha]);
         Ok(())
     }
 
-    /// `undefined clearDepth(GLclampf depth)`: not done.
-    fn clear_depth(cx: &mut Cx<'_>, this: Platform, _depth: f32) -> b::Result<()> {
-        not_done(cx, this, "clearDepth")?;
+    /// `undefined clearDepth(GLclampf depth)`.
+    fn clear_depth(cx: &mut Cx<'_>, this: Platform, depth: f32) -> b::Result<()> {
+        w::ctx(cx, this)?.clear_depth(depth);
         Ok(())
     }
 
-    /// `undefined clearStencil(GLint s)`: not done.
-    fn clear_stencil(cx: &mut Cx<'_>, this: Platform, _s: i32) -> b::Result<()> {
-        not_done(cx, this, "clearStencil")?;
+    /// `undefined clearStencil(GLint s)`.
+    fn clear_stencil(cx: &mut Cx<'_>, this: Platform, s: i32) -> b::Result<()> {
+        w::ctx(cx, this)?.clear_stencil(s);
         Ok(())
     }
 
-    /// `undefined colorMask(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha)`: not done.
+    /// `undefined colorMask(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha)`.
     fn color_mask(
         cx: &mut Cx<'_>,
         this: Platform,
-        _red: bool,
-        _green: bool,
-        _blue: bool,
-        _alpha: bool,
+        red: bool,
+        green: bool,
+        blue: bool,
+        alpha: bool,
     ) -> b::Result<()> {
-        not_done(cx, this, "colorMask")?;
+        w::ctx(cx, this)?.color_mask([red, green, blue, alpha]);
         Ok(())
     }
 
@@ -348,9 +351,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::create_texture(cx, this)
     }
 
-    /// `undefined cullFace(GLenum mode)`: not done.
-    fn cull_face(cx: &mut Cx<'_>, this: Platform, _mode: u32) -> b::Result<()> {
-        not_done(cx, this, "cullFace")?;
+    /// `undefined cullFace(GLenum mode)`.
+    fn cull_face(cx: &mut Cx<'_>, this: Platform, mode: u32) -> b::Result<()> {
+        w::ctx(cx, this)?.cull_face(mode);
         Ok(())
     }
 
@@ -393,9 +396,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::delete(cx, this, texture, ObjectKind::Texture)
     }
 
-    /// `undefined depthFunc(GLenum func)`: not done.
-    fn depth_func(cx: &mut Cx<'_>, this: Platform, _func: u32) -> b::Result<()> {
-        not_done(cx, this, "depthFunc")?;
+    /// `undefined depthFunc(GLenum func)`.
+    fn depth_func(cx: &mut Cx<'_>, this: Platform, func: u32) -> b::Result<()> {
+        w::ctx(cx, this)?.depth_func(func);
         Ok(())
     }
 
@@ -404,9 +407,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::depth_mask(cx, this, flag)
     }
 
-    /// `undefined depthRange(GLclampf zNear, GLclampf zFar)`: not done.
-    fn depth_range(cx: &mut Cx<'_>, this: Platform, _z_near: f32, _z_far: f32) -> b::Result<()> {
-        not_done(cx, this, "depthRange")?;
+    /// `undefined depthRange(GLclampf zNear, GLclampf zFar)`.
+    fn depth_range(cx: &mut Cx<'_>, this: Platform, z_near: f32, z_far: f32) -> b::Result<()> {
+        w::ctx(cx, this)?.depth_range(z_near, z_far);
         Ok(())
     }
 
@@ -499,9 +502,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::framebuffer_texture_2d(cx, this, target, attachment, textarget, texture, level)
     }
 
-    /// `undefined frontFace(GLenum mode)`: not done.
-    fn front_face(cx: &mut Cx<'_>, this: Platform, _mode: u32) -> b::Result<()> {
-        not_done(cx, this, "frontFace")?;
+    /// `undefined frontFace(GLenum mode)`.
+    fn front_face(cx: &mut Cx<'_>, this: Platform, mode: u32) -> b::Result<()> {
+        w::ctx(cx, this)?.front_face(mode);
         Ok(())
     }
 
@@ -699,9 +702,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::get_vertex_attrib_offset(cx, this, index, pname)
     }
 
-    /// `undefined hint(GLenum target, GLenum mode)`: not done.
-    fn hint(cx: &mut Cx<'_>, this: Platform, _target: u32, _mode: u32) -> b::Result<()> {
-        not_done(cx, this, "hint")?;
+    /// `undefined hint(GLenum target, GLenum mode)`.
+    fn hint(cx: &mut Cx<'_>, this: Platform, target: u32, mode: u32) -> b::Result<()> {
+        w::ctx(cx, this)?.hint(target, mode);
         Ok(())
     }
 
@@ -749,9 +752,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::is(cx, this, texture, ObjectKind::Texture)
     }
 
-    /// `undefined lineWidth(GLfloat width)`: not done.
-    fn line_width(cx: &mut Cx<'_>, this: Platform, _width: f32) -> b::Result<()> {
-        not_done(cx, this, "lineWidth")?;
+    /// `undefined lineWidth(GLfloat width)`.
+    fn line_width(cx: &mut Cx<'_>, this: Platform, width: f32) -> b::Result<()> {
+        w::ctx(cx, this)?.line_width(width);
         Ok(())
     }
 
@@ -765,9 +768,9 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::pixel_storei(cx, this, pname, param)
     }
 
-    /// `undefined polygonOffset(GLfloat factor, GLfloat units)`: not done.
-    fn polygon_offset(cx: &mut Cx<'_>, this: Platform, _factor: f32, _units: f32) -> b::Result<()> {
-        not_done(cx, this, "polygonOffset")?;
+    /// `undefined polygonOffset(GLfloat factor, GLfloat units)`.
+    fn polygon_offset(cx: &mut Cx<'_>, this: Platform, factor: f32, units: f32) -> b::Result<()> {
+        w::ctx(cx, this)?.polygon_offset(factor, units);
         Ok(())
     }
 
@@ -784,27 +787,22 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(())
     }
 
-    /// `undefined sampleCoverage(GLclampf value, GLboolean invert)`: not done.
-    fn sample_coverage(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        _value: f32,
-        _invert: bool,
-    ) -> b::Result<()> {
-        not_done(cx, this, "sampleCoverage")?;
+    /// `undefined sampleCoverage(GLclampf value, GLboolean invert)`.
+    fn sample_coverage(cx: &mut Cx<'_>, this: Platform, value: f32, invert: bool) -> b::Result<()> {
+        w::ctx(cx, this)?.sample_coverage(value, invert);
         Ok(())
     }
 
-    /// `undefined scissor(GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    /// `undefined scissor(GLint x, GLint y, GLsizei width, GLsizei height)`.
     fn scissor(
         cx: &mut Cx<'_>,
         this: Platform,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "scissor")?;
+        w::ctx(cx, this)?.scissor(x, y, width, height);
         Ok(())
     }
 
@@ -818,70 +816,70 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::shader_source(cx, this, shader, source)
     }
 
-    /// `undefined stencilFunc(GLenum func, GLint ref, GLuint mask)`: not done.
+    /// `undefined stencilFunc(GLenum func, GLint ref, GLuint mask)`.
     fn stencil_func(
         cx: &mut Cx<'_>,
         this: Platform,
-        _func: u32,
-        _ref_: i32,
-        _mask: u32,
+        func: u32,
+        ref_: i32,
+        mask: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "stencilFunc")?;
+        w::ctx(cx, this)?.stencil_func(None, func, ref_, mask);
         Ok(())
     }
 
-    /// `undefined stencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask)`: not done.
+    /// `undefined stencilFuncSeparate(GLenum face, GLenum func, GLint ref, GLuint mask)`.
     fn stencil_func_separate(
         cx: &mut Cx<'_>,
         this: Platform,
-        _face: u32,
-        _func: u32,
-        _ref_: i32,
-        _mask: u32,
+        face: u32,
+        func: u32,
+        ref_: i32,
+        mask: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "stencilFuncSeparate")?;
+        w::ctx(cx, this)?.stencil_func(Some(face), func, ref_, mask);
         Ok(())
     }
 
-    /// `undefined stencilMask(GLuint mask)`: not done.
-    fn stencil_mask(cx: &mut Cx<'_>, this: Platform, _mask: u32) -> b::Result<()> {
-        not_done(cx, this, "stencilMask")?;
+    /// `undefined stencilMask(GLuint mask)`.
+    fn stencil_mask(cx: &mut Cx<'_>, this: Platform, mask: u32) -> b::Result<()> {
+        w::ctx(cx, this)?.stencil_mask(None, mask);
         Ok(())
     }
 
-    /// `undefined stencilMaskSeparate(GLenum face, GLuint mask)`: not done.
+    /// `undefined stencilMaskSeparate(GLenum face, GLuint mask)`.
     fn stencil_mask_separate(
         cx: &mut Cx<'_>,
         this: Platform,
-        _face: u32,
-        _mask: u32,
+        face: u32,
+        mask: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "stencilMaskSeparate")?;
+        w::ctx(cx, this)?.stencil_mask(Some(face), mask);
         Ok(())
     }
 
-    /// `undefined stencilOp(GLenum fail, GLenum zfail, GLenum zpass)`: not done.
+    /// `undefined stencilOp(GLenum fail, GLenum zfail, GLenum zpass)`.
     fn stencil_op(
         cx: &mut Cx<'_>,
         this: Platform,
-        _fail: u32,
-        _zfail: u32,
-        _zpass: u32,
+        fail: u32,
+        zfail: u32,
+        zpass: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "stencilOp")?;
+        w::ctx(cx, this)?.stencil_op(None, [fail, zfail, zpass]);
         Ok(())
     }
 
-    /// `undefined stencilOpSeparate(GLenum face, GLenum fail, GLenum zfail, GLenum zpass)`: not done.
+    /// `undefined stencilOpSeparate(GLenum face, GLenum fail, GLenum zfail, GLenum zpass)`.
     fn stencil_op_separate(
         cx: &mut Cx<'_>,
         this: Platform,
-        _face: u32,
-        _fail: u32,
-        _zfail: u32,
-        _zpass: u32,
+        face: u32,
+        fail: u32,
+        zfail: u32,
+        zpass: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "stencilOpSeparate")?;
+        w::ctx(cx, this)?.stencil_op(Some(face), [fail, zfail, zpass]);
         Ok(())
     }
 
@@ -1057,93 +1055,89 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::validate_program(cx, this, program)
     }
 
-    /// `undefined vertexAttrib1f(GLuint index, GLfloat x)`: not done.
-    fn vertex_attrib1f(cx: &mut Cx<'_>, this: Platform, _index: u32, _x: f32) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib1f")?;
+    /// `undefined vertexAttrib1f(GLuint index, GLfloat x)`.
+    fn vertex_attrib1f(cx: &mut Cx<'_>, this: Platform, index: u32, x: f32) -> b::Result<()> {
+        w::ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Float(vec![x], 1));
         Ok(())
     }
 
-    /// `undefined vertexAttrib2f(GLuint index, GLfloat x, GLfloat y)`: not done.
+    /// `undefined vertexAttrib2f(GLuint index, GLfloat x, GLfloat y)`.
     fn vertex_attrib2f(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _x: f32,
-        _y: f32,
+        index: u32,
+        x: f32,
+        y: f32,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib2f")?;
+        w::ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Float(vec![x, y], 2));
         Ok(())
     }
 
-    /// `undefined vertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfloat z)`: not done.
+    /// `undefined vertexAttrib3f(GLuint index, GLfloat x, GLfloat y, GLfloat z)`.
     fn vertex_attrib3f(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _x: f32,
-        _y: f32,
-        _z: f32,
+        index: u32,
+        x: f32,
+        y: f32,
+        z: f32,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib3f")?;
+        w::ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Float(vec![x, y, z], 3));
         Ok(())
     }
 
-    /// `undefined vertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w)`: not done.
+    /// `undefined vertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w)`.
     fn vertex_attrib4f(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _x: f32,
-        _y: f32,
-        _z: f32,
-        _w: f32,
+        index: u32,
+        x: f32,
+        y: f32,
+        z: f32,
+        w: f32,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib4f")?;
+        w::ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Float(vec![x, y, z, w], 4));
         Ok(())
     }
 
-    /// `undefined vertexAttrib1fv(GLuint index, Float32List values)`: not done.
+    /// `undefined vertexAttrib1fv(GLuint index, Float32List values)`.
     fn vertex_attrib1fv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _values: t::ObjectOrUnrestrictedFloatSequence,
+        index: u32,
+        values: t::ObjectOrUnrestrictedFloatSequence,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib1fv")?;
-        Ok(())
+        o::vertex_attrib_fv(cx, this, index, 1, values)
     }
 
-    /// `undefined vertexAttrib2fv(GLuint index, Float32List values)`: not done.
+    /// `undefined vertexAttrib2fv(GLuint index, Float32List values)`.
     fn vertex_attrib2fv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _values: t::ObjectOrUnrestrictedFloatSequence,
+        index: u32,
+        values: t::ObjectOrUnrestrictedFloatSequence,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib2fv")?;
-        Ok(())
+        o::vertex_attrib_fv(cx, this, index, 2, values)
     }
 
-    /// `undefined vertexAttrib3fv(GLuint index, Float32List values)`: not done.
+    /// `undefined vertexAttrib3fv(GLuint index, Float32List values)`.
     fn vertex_attrib3fv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _values: t::ObjectOrUnrestrictedFloatSequence,
+        index: u32,
+        values: t::ObjectOrUnrestrictedFloatSequence,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib3fv")?;
-        Ok(())
+        o::vertex_attrib_fv(cx, this, index, 3, values)
     }
 
-    /// `undefined vertexAttrib4fv(GLuint index, Float32List values)`: not done.
+    /// `undefined vertexAttrib4fv(GLuint index, Float32List values)`.
     fn vertex_attrib4fv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _values: t::ObjectOrUnrestrictedFloatSequence,
+        index: u32,
+        values: t::ObjectOrUnrestrictedFloatSequence,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttrib4fv")?;
-        Ok(())
+        o::vertex_attrib_fv(cx, this, index, 4, values)
     }
 
     /// `undefined vertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, GLintptr offset)`.
@@ -1177,32 +1171,42 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::make_xr_compatible(cx, this)
     }
 
-    /// `undefined copyBufferSubData(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)`: not done.
+    /// `undefined copyBufferSubData(GLenum readTarget, GLenum writeTarget, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)`.
     fn copy_buffer_sub_data(
         cx: &mut Cx<'_>,
         this: Platform,
-        _read_target: u32,
-        _write_target: u32,
-        _read_offset: i64,
-        _write_offset: i64,
-        _size: i64,
+        read_target: u32,
+        write_target: u32,
+        read_offset: i64,
+        write_offset: i64,
+        size: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "copyBufferSubData")?;
+        w::ctx(cx, this)?.copy_buffer_sub_data(
+            [read_target, write_target],
+            read_offset,
+            write_offset,
+            size,
+        );
         Ok(())
     }
 
-    /// `undefined getBufferSubData(GLenum target, GLintptr srcByteOffset, object dstBuffer, optional unsigned long long dstOffset, optional GLuint length)`: not done.
+    /// `undefined getBufferSubData(GLenum target, GLintptr srcByteOffset, object dstBuffer, optional unsigned long long dstOffset, optional GLuint length)`.
     fn get_buffer_sub_data(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _src_byte_offset: i64,
-        _dst_buffer: Gc<Object>,
-        _dst_offset: u64,
-        _length: u32,
+        target: u32,
+        src_byte_offset: i64,
+        dst_buffer: Gc<Object>,
+        dst_offset: u64,
+        length: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "getBufferSubData")?;
-        Ok(())
+        o::get_buffer_sub_data(
+            cx,
+            this,
+            (target, src_byte_offset),
+            dst_buffer,
+            (dst_offset, length),
+        )
     }
 
     /// `undefined blitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)`: not done.
@@ -1856,120 +1860,131 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         )
     }
 
-    /// `undefined vertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w)`: not done.
+    /// `undefined vertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w)`.
     fn vertex_attrib_i4i(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _x: i32,
-        _y: i32,
-        _z: i32,
-        _w: i32,
+        index: u32,
+        x: i32,
+        y: i32,
+        z: i32,
+        w: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttribI4i")?;
+        w::ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Int(vec![x, y, z, w]));
         Ok(())
     }
 
-    /// `undefined vertexAttribI4iv(GLuint index, Int32List values)`: not done.
+    /// `undefined vertexAttribI4iv(GLuint index, Int32List values)`.
     fn vertex_attrib_i4iv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _values: t::ObjectOrLongSequence,
+        index: u32,
+        values: t::ObjectOrLongSequence,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttribI4iv")?;
-        Ok(())
+        o::vertex_attrib_iv(cx, this, index, values)
     }
 
-    /// `undefined vertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w)`: not done.
+    /// `undefined vertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w)`.
     fn vertex_attrib_i4ui(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _x: u32,
-        _y: u32,
-        _z: u32,
-        _w: u32,
+        index: u32,
+        x: u32,
+        y: u32,
+        z: u32,
+        w: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttribI4ui")?;
+        w::ctx(cx, this)?.vertex_attrib_value(index, AttribInput::Uint(vec![x, y, z, w]));
         Ok(())
     }
 
-    /// `undefined vertexAttribI4uiv(GLuint index, Uint32List values)`: not done.
+    /// `undefined vertexAttribI4uiv(GLuint index, Uint32List values)`.
     fn vertex_attrib_i4uiv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _values: t::ObjectOrUnsignedLongSequence,
+        index: u32,
+        values: t::ObjectOrUnsignedLongSequence,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttribI4uiv")?;
-        Ok(())
+        o::vertex_attrib_uiv(cx, this, index, values)
     }
 
-    /// `undefined vertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, GLintptr offset)`: not done.
+    /// `undefined vertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, GLintptr offset)`.
     fn vertex_attrib_i_pointer(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _size: i32,
-        _type_: u32,
-        _stride: i32,
-        _offset: i64,
+        index: u32,
+        size: i32,
+        type_: u32,
+        stride: i32,
+        offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttribIPointer")?;
-        Ok(())
+        w::vertex_attrib_i_pointer(cx, this, index, (size, type_), stride, offset)
     }
 
-    /// `undefined vertexAttribDivisor(GLuint index, GLuint divisor)`: not done.
+    /// `undefined vertexAttribDivisor(GLuint index, GLuint divisor)`.
     fn vertex_attrib_divisor(
         cx: &mut Cx<'_>,
         this: Platform,
-        _index: u32,
-        _divisor: u32,
+        index: u32,
+        divisor: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "vertexAttribDivisor")?;
+        w::ctx(cx, this)?.vertex_attrib_divisor(index, divisor);
         Ok(())
     }
 
-    /// `undefined drawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instanceCount)`: not done.
+    /// `undefined drawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instanceCount)`.
     fn draw_arrays_instanced(
         cx: &mut Cx<'_>,
         this: Platform,
-        _mode: u32,
-        _first: i32,
-        _count: i32,
-        _instance_count: i32,
+        mode: u32,
+        first: i32,
+        count: i32,
+        instance_count: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "drawArraysInstanced")?;
+        w::ctx(cx, this)?.draw_arrays_instanced(mode, first, count, Some(instance_count));
         Ok(())
     }
 
-    /// `undefined drawElementsInstanced(GLenum mode, GLsizei count, GLenum type, GLintptr offset, GLsizei instanceCount)`: not done.
+    /// `undefined drawElementsInstanced(GLenum mode, GLsizei count, GLenum type, GLintptr offset, GLsizei instanceCount)`.
     fn draw_elements_instanced(
         cx: &mut Cx<'_>,
         this: Platform,
-        _mode: u32,
-        _count: i32,
-        _type_: u32,
-        _offset: i64,
-        _instance_count: i32,
+        mode: u32,
+        count: i32,
+        type_: u32,
+        offset: i64,
+        instance_count: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "drawElementsInstanced")?;
+        w::ctx(cx, this)?.draw_indexed(Elements {
+            mode,
+            count,
+            kind: type_,
+            offset,
+            instances: Some(instance_count),
+            range: None,
+        });
         Ok(())
     }
 
-    /// `undefined drawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, GLintptr offset)`: not done.
+    /// `undefined drawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, GLintptr offset)`.
     fn draw_range_elements(
         cx: &mut Cx<'_>,
         this: Platform,
-        _mode: u32,
-        _start: u32,
-        _end: u32,
-        _count: i32,
-        _type_: u32,
-        _offset: i64,
+        mode: u32,
+        start: u32,
+        end: u32,
+        count: i32,
+        type_: u32,
+        offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "drawRangeElements")?;
+        w::ctx(cx, this)?.draw_indexed(Elements {
+            mode,
+            count,
+            kind: type_,
+            offset,
+            instances: None,
+            range: Some((start, end)),
+        });
         Ok(())
     }
 
@@ -1978,55 +1993,56 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::draw_buffers(cx, this, &buffers)
     }
 
-    /// `undefined clearBufferfv(GLenum buffer, GLint drawbuffer, Float32List values, optional unsigned long long srcOffset)`: not done.
+    /// `undefined clearBufferfv(GLenum buffer, GLint drawbuffer, Float32List values, optional unsigned long long srcOffset)`.
     fn clear_bufferfv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _buffer: u32,
-        _drawbuffer: i32,
-        _values: t::ObjectOrUnrestrictedFloatSequence,
-        _src_offset: u64,
+        buffer: u32,
+        drawbuffer: i32,
+        values: t::ObjectOrUnrestrictedFloatSequence,
+        src_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "clearBufferfv")?;
-        Ok(())
+        o::clear_buffer_fv(cx, this, (buffer, drawbuffer), values, src_offset)
     }
 
-    /// `undefined clearBufferiv(GLenum buffer, GLint drawbuffer, Int32List values, optional unsigned long long srcOffset)`: not done.
+    /// `undefined clearBufferiv(GLenum buffer, GLint drawbuffer, Int32List values, optional unsigned long long srcOffset)`.
     fn clear_bufferiv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _buffer: u32,
-        _drawbuffer: i32,
-        _values: t::ObjectOrLongSequence,
-        _src_offset: u64,
+        buffer: u32,
+        drawbuffer: i32,
+        values: t::ObjectOrLongSequence,
+        src_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "clearBufferiv")?;
-        Ok(())
+        o::clear_buffer_iv(cx, this, (buffer, drawbuffer), values, src_offset)
     }
 
-    /// `undefined clearBufferuiv(GLenum buffer, GLint drawbuffer, Uint32List values, optional unsigned long long srcOffset)`: not done.
+    /// `undefined clearBufferuiv(GLenum buffer, GLint drawbuffer, Uint32List values, optional unsigned long long srcOffset)`.
     fn clear_bufferuiv(
         cx: &mut Cx<'_>,
         this: Platform,
-        _buffer: u32,
-        _drawbuffer: i32,
-        _values: t::ObjectOrUnsignedLongSequence,
-        _src_offset: u64,
+        buffer: u32,
+        drawbuffer: i32,
+        values: t::ObjectOrUnsignedLongSequence,
+        src_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "clearBufferuiv")?;
-        Ok(())
+        o::clear_buffer_uiv(cx, this, (buffer, drawbuffer), values, src_offset)
     }
 
-    /// `undefined clearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)`: not done.
+    /// `undefined clearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil)`.
     fn clear_bufferfi(
         cx: &mut Cx<'_>,
         this: Platform,
-        _buffer: u32,
-        _drawbuffer: i32,
-        _depth: f32,
-        _stencil: i32,
+        buffer: u32,
+        drawbuffer: i32,
+        depth: f32,
+        stencil: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "clearBufferfi")?;
+        w::ctx(cx, this)?.clear_buffer(
+            buffer,
+            drawbuffer,
+            ClearInput::DepthStencil(depth, stencil),
+        );
         Ok(())
     }
 
@@ -2407,40 +2423,36 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(())
     }
 
-    /// `WebGLVertexArrayObject createVertexArray()`: not done.
+    /// `WebGLVertexArrayObject createVertexArray()`.
     fn create_vertex_array(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        not_done(cx, this, "createVertexArray")?;
-        w::invalidated(cx, g::WEB_GL_VERTEX_ARRAY_OBJECT)
+        o::create_vertex_array(cx, this)
     }
 
-    /// `undefined deleteVertexArray(WebGLVertexArrayObject? vertexArray)`: not done.
+    /// `undefined deleteVertexArray(WebGLVertexArrayObject? vertexArray)`.
     fn delete_vertex_array(
         cx: &mut Cx<'_>,
         this: Platform,
-        _vertex_array: Option<Platform>,
+        vertex_array: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "deleteVertexArray")?;
-        Ok(())
+        o::delete(cx, this, vertex_array, ObjectKind::VertexArray)
     }
 
-    /// `GLboolean isVertexArray(WebGLVertexArrayObject? vertexArray)`: not done.
+    /// `GLboolean isVertexArray(WebGLVertexArrayObject? vertexArray)`.
     fn is_vertex_array(
         cx: &mut Cx<'_>,
         this: Platform,
-        _vertex_array: Option<Platform>,
+        vertex_array: Option<Platform>,
     ) -> b::Result<bool> {
-        not_done(cx, this, "isVertexArray")?;
-        Ok(false)
+        o::is(cx, this, vertex_array, ObjectKind::VertexArray)
     }
 
-    /// `undefined bindVertexArray(WebGLVertexArrayObject? array)`: not done.
+    /// `undefined bindVertexArray(WebGLVertexArrayObject? array)`.
     fn bind_vertex_array(
         cx: &mut Cx<'_>,
         this: Platform,
-        _array: Option<Platform>,
+        array: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "bindVertexArray")?;
-        Ok(())
+        o::bind_vertex_array(cx, this, array)
     }
 
     /// `undefined bufferData(GLenum target, GLsizeiptr size, GLenum usage)`.
@@ -2478,30 +2490,34 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         w::buffer_data_3(cx, this, target, src_data, usage, src_offset, length)
     }
 
-    /// `undefined bufferSubData(GLenum target, GLintptr dstByteOffset, object srcData)`: not done.
+    /// `undefined bufferSubData(GLenum target, GLintptr dstByteOffset, object srcData)`.
     fn buffer_sub_data_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _dst_byte_offset: i64,
-        _src_data: Gc<Object>,
+        target: u32,
+        dst_byte_offset: i64,
+        src_data: Gc<Object>,
     ) -> b::Result<()> {
-        not_done(cx, this, "bufferSubData")?;
-        Ok(())
+        o::buffer_sub_data(cx, this, target, dst_byte_offset, src_data)
     }
 
-    /// `undefined bufferSubData(GLenum target, GLintptr dstByteOffset, object srcData, unsigned long long srcOffset, optional GLuint length)`: not done.
+    /// `undefined bufferSubData(GLenum target, GLintptr dstByteOffset, object srcData, unsigned long long srcOffset, optional GLuint length)`.
     fn buffer_sub_data_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _dst_byte_offset: i64,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
-        _length: u32,
+        target: u32,
+        dst_byte_offset: i64,
+        src_data: Gc<Object>,
+        src_offset: u64,
+        length: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "bufferSubData")?;
-        Ok(())
+        o::buffer_sub_data_range(
+            cx,
+            this,
+            (target, dst_byte_offset),
+            src_data,
+            (src_offset, length),
+        )
     }
 
     /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object? pixels)`: not done.

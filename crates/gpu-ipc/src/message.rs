@@ -160,6 +160,19 @@ pub enum ReadRequest {
         /// Where the pixels go in the read area.
         offset: u64,
     },
+    /// `getBufferSubData`: `len` bytes (1 to [`AREA_MAX`]) from
+    /// `source_offset` of the buffer `buffer` (the browser's id) of the
+    /// context.
+    Buffer {
+        /// The buffer.
+        buffer: u32,
+        /// The first byte in the buffer.
+        source_offset: u64,
+        /// The bytes.
+        len: u64,
+        /// Where the bytes go in the read area.
+        offset: u64,
+    },
 }
 
 /// The messages from the browser to the GPU process.
@@ -389,6 +402,18 @@ fn write_request(w: &mut Writer, request: &ReadRequest) {
             w.u8(1);
             w.u64(*offset);
         }
+        ReadRequest::Buffer {
+            buffer,
+            source_offset,
+            len,
+            offset,
+        } => {
+            w.u8(2);
+            w.u32(*buffer);
+            w.u64(*source_offset);
+            w.u64(*len);
+            w.u64(*offset);
+        }
     }
 }
 
@@ -419,6 +444,23 @@ fn read_request(r: &mut Reader<'_>) -> Result<ReadRequest, Error> {
             })
         }
         1 => Ok(ReadRequest::DrawingBuffer { offset: r.u64()? }),
+        2 => {
+            let buffer = r.u32()?;
+            let source_offset = r.u64()?;
+            let len = r.u64()?;
+            if source_offset > i32::MAX as u64 || len == 0 || len > AREA_MAX {
+                return Err(Error::OutOfRange {
+                    what: "buffer read",
+                    value: len,
+                });
+            }
+            Ok(ReadRequest::Buffer {
+                buffer,
+                source_offset,
+                len,
+                offset: r.u64()?,
+            })
+        }
         tag => Err(Error::BadEnum {
             what: "read request",
             value: u32::from(tag),
