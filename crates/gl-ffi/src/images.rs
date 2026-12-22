@@ -17,7 +17,7 @@ use crate::consts::{
 };
 use crate::context::GlContext;
 use crate::data::{Bytes, BytesMut};
-use crate::handles::{Framebuffer, Renderbuffer, Texture};
+use crate::handles::{Framebuffer, Renderbuffer, Sampler, Texture};
 use crate::loader::GlFunctions;
 use crate::pixels::{PixelLayout, transfer_size};
 
@@ -65,6 +65,26 @@ const PACK: &[(u32, LayoutField)] = &[
     (GL_PACK_SKIP_PIXELS, |l| l.skip_pixels),
     (GL_PACK_SKIP_ROWS, |l| l.skip_rows),
 ];
+
+/// The pointer of an upload's data, checked against the bytes that the
+/// transfer reads: null for `None`, else the data's address when it has
+/// at least `transfer_size` bytes.
+fn unpack_source(
+    format: u32,
+    kind: u32,
+    size: [u32; 3],
+    layout: &PixelLayout,
+    pixels: Option<Bytes<'_>>,
+) -> Result<*const std::ffi::c_void, Error> {
+    let needed = transfer_size(format, kind, size, layout)?;
+    let Some(pixels) = pixels else {
+        return Ok(std::ptr::null());
+    };
+    if (pixels.len() as u64) < needed {
+        return Err(Error::Refused("fewer pixel bytes than the transfer needs"));
+    }
+    Ok(pixels.pointer())
+}
 
 /// One `glGen*` name; refused for 0 (the driver failed).
 fn generate(gl_gen: unsafe extern "C" fn(i32, *mut u32)) -> Result<u32, Error> {
@@ -210,6 +230,206 @@ impl GlContext {
                 pixels.pointer(),
             );
         };
+        Ok(())
+    }
+
+    /// `glTexImage2D` of `width` x `height` from `pixels`, which must hold
+    /// at least the bytes that the size, `format`, `kind` and `layout` need
+    /// (`pixels.rs`); `None` gives the driver no data (an image whose
+    /// contents the caller fills). The layout of a 2D image has no image
+    /// height or image skips.
+    #[allow(clippy::too_many_arguments, reason = "the arguments of glTexImage2D")]
+    pub fn tex_image_2d(
+        &mut self,
+        target: u32,
+        level: i32,
+        internal: u32,
+        size: [u32; 2],
+        format: u32,
+        kind: u32,
+        layout: &PixelLayout,
+        pixels: Option<Bytes<'_>>,
+    ) -> Result<(), Error> {
+        if layout.image_height != 0 || layout.skip_images != 0 {
+            return Err(Error::Refused("image height or skips in a 2D upload"));
+        }
+        let pointer = unpack_source(format, kind, [size[0], size[1], 1], layout, pixels)?;
+        let internal = i32::try_from(internal).map_err(|_| Error::Refused("internal format"))?;
+        let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        let gl = self.gl()?;
+        apply_layout(gl, &mut self.unpack, layout, UNPACK);
+        // SAFETY: no pixel unpack buffer is ever bound, so the driver reads
+        // client memory at `pointer`: nothing for a null pointer, else, with
+        // the unpack parameters just set, at most the bytes that
+        // `unpack_source` checked the data for (OpenGL ES 3.0.6 §3.7.2).
+        unsafe {
+            (gl.tex_image_2d)(
+                target, level, internal, width, height, 0, format, kind, pointer,
+            );
+        };
+        Ok(())
+    }
+
+    /// `glTexImage3D`, as [`GlContext::tex_image_2d`] with a depth and the
+    /// image parameters of the layout.
+    #[allow(clippy::too_many_arguments, reason = "the arguments of glTexImage3D")]
+    pub fn tex_image_3d(
+        &mut self,
+        target: u32,
+        level: i32,
+        internal: u32,
+        size: [u32; 3],
+        format: u32,
+        kind: u32,
+        layout: &PixelLayout,
+        pixels: Option<Bytes<'_>>,
+    ) -> Result<(), Error> {
+        let pointer = unpack_source(format, kind, size, layout, pixels)?;
+        let internal = i32::try_from(internal).map_err(|_| Error::Refused("internal format"))?;
+        let [width, height, depth] = [sizei(size[0])?, sizei(size[1])?, sizei(size[2])?];
+        let gl = self.gl()?;
+        apply_layout(gl, &mut self.unpack, layout, UNPACK);
+        // SAFETY: as in `tex_image_2d`; the size includes the depth and the
+        // image parameters (OpenGL ES 3.0.6 §3.8.3).
+        unsafe {
+            (gl.tex_image_3d)(
+                target, level, internal, width, height, depth, 0, format, kind, pointer,
+            );
+        };
+        Ok(())
+    }
+
+    /// `glTexSubImage2D` from `pixels`, which must hold at least the bytes
+    /// that `size`, `format`, `kind` and `layout` need; the layout has no
+    /// image height or image skips.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the arguments of glTexSubImage2D"
+    )]
+    pub fn tex_sub_image_2d(
+        &mut self,
+        target: u32,
+        level: i32,
+        offset: [i32; 2],
+        size: [u32; 2],
+        format: u32,
+        kind: u32,
+        layout: &PixelLayout,
+        pixels: Bytes<'_>,
+    ) -> Result<(), Error> {
+        if layout.image_height != 0 || layout.skip_images != 0 {
+            return Err(Error::Refused("image height or skips in a 2D upload"));
+        }
+        let pointer = unpack_source(format, kind, [size[0], size[1], 1], layout, Some(pixels))?;
+        let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        let gl = self.gl()?;
+        apply_layout(gl, &mut self.unpack, layout, UNPACK);
+        // SAFETY: as in `tex_image_2d`; `pointer` is the data's, which
+        // `unpack_source` checked.
+        unsafe {
+            (gl.tex_sub_image_2d)(
+                target, level, offset[0], offset[1], width, height, format, kind, pointer,
+            );
+        };
+        Ok(())
+    }
+
+    /// `glCopyTexSubImage2D` (`offset` in the image; the rectangle `x`,
+    /// `y`, `width`, `height` of the read framebuffer). Values only: the
+    /// driver copies between its own images.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the arguments of glCopyTexSubImage2D"
+    )]
+    pub fn copy_tex_sub_image_2d(
+        &self,
+        target: u32,
+        level: i32,
+        offset: [i32; 2],
+        source: [i32; 2],
+        size: [u32; 2],
+    ) -> Result<(), Error> {
+        let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe {
+            (gl.copy_tex_sub_image_2d)(
+                target, level, offset[0], offset[1], source[0], source[1], width, height,
+            );
+        };
+        Ok(())
+    }
+
+    /// `glCopyTexSubImage3D` into layer or slice `offset[2]`.
+    pub fn copy_tex_sub_image_3d(
+        &self,
+        target: u32,
+        level: i32,
+        offset: [i32; 3],
+        source: [i32; 2],
+        size: [u32; 2],
+    ) -> Result<(), Error> {
+        let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe {
+            (gl.copy_tex_sub_image_3d)(
+                target, level, offset[0], offset[1], offset[2], source[0], source[1], width, height,
+            );
+        };
+        Ok(())
+    }
+
+    // ----- Samplers -----
+
+    /// `glGenSamplers` of one name.
+    pub fn create_sampler(&self) -> Result<Sampler, Error> {
+        let gl = self.gl()?;
+        Ok(Sampler::new(generate(gl.gen_samplers)?, self.id))
+    }
+
+    /// `glDeleteSamplers` of one sampler (the driver unbinds it from every
+    /// unit, OpenGL ES 3.0.6 §3.8.2).
+    pub fn delete_sampler(&self, sampler: Sampler) -> Result<(), Error> {
+        let name = sampler.into_name_in(self.id)?;
+        delete(self.gl()?.delete_samplers, name);
+        Ok(())
+    }
+
+    /// `glBindSampler` of a texture unit.
+    pub fn bind_sampler(&self, unit: u32, sampler: Option<&Sampler>) -> Result<(), Error> {
+        let name = sampler.map_or(Ok(0), |s| s.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: a unit and a name.
+        unsafe { (gl.bind_sampler)(unit, name) };
+        Ok(())
+    }
+
+    /// `glSamplerParameteri`.
+    pub fn sampler_parameteri(
+        &self,
+        sampler: &Sampler,
+        pname: u32,
+        value: i32,
+    ) -> Result<(), Error> {
+        let name = sampler.name_in(self.id)?;
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.sampler_parameteri)(name, pname, value) };
+        Ok(())
+    }
+
+    /// `glSamplerParameterf`.
+    pub fn sampler_parameterf(
+        &self,
+        sampler: &Sampler,
+        pname: u32,
+        value: f32,
+    ) -> Result<(), Error> {
+        let name = sampler.name_in(self.id)?;
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.sampler_parameterf)(name, pname, value) };
         Ok(())
     }
 

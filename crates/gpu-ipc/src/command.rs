@@ -21,8 +21,8 @@ use crate::Error;
 use crate::enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
     Capability, ColorBuffer, CompareFunc, DrawMode, Face, FramebufferTarget, FrontFace, HintMode,
-    HintTarget, IndexType, PixelFormat, PixelType, ShaderKind, SizedFormat, StencilAction,
-    TextureImageTarget, TextureParameter, TextureTarget,
+    HintTarget, ImageTarget, IndexType, InternalFormat, PixelFormat, PixelType, ShaderKind,
+    SizedFormat, StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
 };
 use crate::wire::{Reader, Writer};
 
@@ -81,6 +81,8 @@ pub enum IdKind {
     Uniform,
     /// A vertex array object of the current context.
     VertexArray,
+    /// A sampler object of the current context.
+    Sampler,
 }
 
 /// The ids that exist, as the GPU process knows them when it decodes a
@@ -581,6 +583,65 @@ pub enum Command<'a> {
     DeleteVertexArray { vertex_array: u32 },
     /// `bindVertexArray`; `None` is the default vertex array.
     BindVertexArray { vertex_array: Option<u32> },
+    /// `texImage2D` and `texImage3D` (and the first half of
+    /// `copyTexImage2D`): a new image of `size` (depth 1 for the 2D
+    /// targets, whose `store` has no image height or image skips).
+    /// `pixels: None` is an image of zeros, which the GPU process fills
+    /// (WebGL 1 §5.14.8).
+    TexImage {
+        target: ImageTarget,
+        level: u32,
+        internal: InternalFormat,
+        size: [u32; 3],
+        format: PixelFormat,
+        kind: PixelType,
+        store: PixelStore,
+        pixels: Option<Data<'a>>,
+    },
+    /// `texSubImage2D` (`TEXTURE_2D` or a cube map face; the `store` has no
+    /// image height or image skips).
+    TexSubImage2d {
+        target: ImageTarget,
+        level: u32,
+        offset: [u32; 2],
+        size: [u32; 2],
+        format: PixelFormat,
+        kind: PixelType,
+        store: PixelStore,
+        pixels: Data<'a>,
+    },
+    /// `copyTexSubImage2D` and `copyTexSubImage3D` of a rectangle that lies
+    /// in the read framebuffer (the browser cuts it; WebGL 1 §5.14.6:
+    /// pixels outside stay untouched).
+    CopyTexSubImage {
+        target: ImageTarget,
+        level: u32,
+        offset: [u32; 3],
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    },
+    /// `createSampler`.
+    CreateSampler { sampler: u32 },
+    /// `deleteSampler`.
+    DeleteSampler { sampler: u32 },
+    /// `bindSampler`.
+    BindSampler { unit: u32, sampler: Option<u32> },
+    /// `samplerParameteri` (and `samplerParameterf` of a parameter that is
+    /// not a level of detail).
+    SamplerParameter {
+        sampler: u32,
+        parameter: TextureParameter,
+        value: i32,
+    },
+    /// `samplerParameterf` of `TEXTURE_MIN_LOD` or `TEXTURE_MAX_LOD` with a
+    /// finite value.
+    SamplerParameterFloat {
+        sampler: u32,
+        parameter: TextureParameter,
+        value: f32,
+    },
 }
 
 /// The operation numbers of the records.
@@ -657,6 +718,14 @@ mod op {
     pub(super) const CREATE_VERTEX_ARRAY: u32 = 70;
     pub(super) const DELETE_VERTEX_ARRAY: u32 = 71;
     pub(super) const BIND_VERTEX_ARRAY: u32 = 72;
+    pub(super) const TEX_IMAGE: u32 = 73;
+    pub(super) const TEX_SUB_IMAGE_2D: u32 = 74;
+    pub(super) const COPY_TEX_SUB_IMAGE: u32 = 75;
+    pub(super) const CREATE_SAMPLER: u32 = 76;
+    pub(super) const DELETE_SAMPLER: u32 = 77;
+    pub(super) const BIND_SAMPLER: u32 = 78;
+    pub(super) const SAMPLER_PARAMETER: u32 = 79;
+    pub(super) const SAMPLER_PARAMETER_FLOAT: u32 = 80;
 }
 
 /// The largest `GLsizei` and `GLint` count.
@@ -1075,6 +1144,14 @@ impl Command<'_> {
             Command::CreateVertexArray { .. } => op::CREATE_VERTEX_ARRAY,
             Command::DeleteVertexArray { .. } => op::DELETE_VERTEX_ARRAY,
             Command::BindVertexArray { .. } => op::BIND_VERTEX_ARRAY,
+            Command::TexImage { .. } => op::TEX_IMAGE,
+            Command::TexSubImage2d { .. } => op::TEX_SUB_IMAGE_2D,
+            Command::CopyTexSubImage { .. } => op::COPY_TEX_SUB_IMAGE,
+            Command::CreateSampler { .. } => op::CREATE_SAMPLER,
+            Command::DeleteSampler { .. } => op::DELETE_SAMPLER,
+            Command::BindSampler { .. } => op::BIND_SAMPLER,
+            Command::SamplerParameter { .. } => op::SAMPLER_PARAMETER,
+            Command::SamplerParameterFloat { .. } => op::SAMPLER_PARAMETER_FLOAT,
         }
     }
 
@@ -1444,6 +1521,99 @@ impl Command<'_> {
                 w.u32(*instances);
             }
             Command::BindVertexArray { vertex_array } => w.u32(vertex_array.unwrap_or(0)),
+            _ => self.encode_textures(w),
+        }
+    }
+
+    /// The payload of the records of step 5b2 (textures and samplers).
+    fn encode_textures(&self, w: &mut Writer) {
+        match self {
+            Command::TexImage {
+                target,
+                level,
+                internal,
+                size,
+                format,
+                kind,
+                store,
+                pixels,
+            } => {
+                w.u32(target.gl());
+                w.u32(*level);
+                w.u32(internal.gl());
+                for &v in size {
+                    w.u32(v);
+                }
+                w.u32(format.gl());
+                w.u32(kind.gl());
+                store.encode(w);
+                match pixels {
+                    None => w.u8(0),
+                    Some(data) => {
+                        w.u8(1);
+                        write_data(w, data);
+                    }
+                }
+            }
+            Command::TexSubImage2d {
+                target,
+                level,
+                offset,
+                size,
+                format,
+                kind,
+                store,
+                pixels,
+            } => {
+                w.u32(target.gl());
+                w.u32(*level);
+                offset.iter().chain(size).for_each(|&v| w.u32(v));
+                w.u32(format.gl());
+                w.u32(kind.gl());
+                store.encode(w);
+                write_data(w, pixels);
+            }
+            Command::CopyTexSubImage {
+                target,
+                level,
+                offset,
+                x,
+                y,
+                width,
+                height,
+            } => {
+                w.u32(target.gl());
+                w.u32(*level);
+                offset
+                    .iter()
+                    .chain([x, y, width, height])
+                    .for_each(|&v| w.u32(v));
+            }
+            Command::CreateSampler { sampler } | Command::DeleteSampler { sampler } => {
+                w.u32(*sampler);
+            }
+            Command::BindSampler { unit, sampler } => {
+                w.u32(*unit);
+                w.u32(sampler.unwrap_or(0));
+            }
+            Command::SamplerParameter {
+                sampler,
+                parameter,
+                value,
+            } => {
+                w.u32(*sampler);
+                w.u32(parameter.gl());
+                w.i32(*value);
+            }
+            Command::SamplerParameterFloat {
+                sampler,
+                parameter,
+                value,
+            } => {
+                w.u32(*sampler);
+                w.u32(parameter.gl());
+                w.u32(value.to_bits());
+            }
             _ => {}
         }
     }
@@ -1463,6 +1633,10 @@ impl Command<'_> {
             Command::CompileShader { source: data, .. }
             | Command::LinkProgram { uniforms: data, .. }
             | Command::TexSubImage3d { pixels: data, .. }
+            | Command::TexSubImage2d { pixels: data, .. }
+            | Command::TexImage {
+                pixels: Some(data), ..
+            }
             | Command::BufferSubData { data, .. }
             | Command::BufferData {
                 source: BufferSource::Data(data),
@@ -1953,6 +2127,189 @@ fn decode_state<'a>(
         op::BIND_VERTEX_ARRAY => Command::BindVertexArray {
             vertex_array: read_optional_id(r, ids, IdKind::VertexArray)?,
         },
+        other => return decode_textures(other, r, ids, transfer_len),
+    })
+}
+
+/// The largest sides of an image of `target`: width and height, depth.
+fn image_limits(target: ImageTarget) -> ([u32; 2], u32) {
+    match target {
+        ImageTarget::Texture3d => ([MAX_3D_TEXTURE_SIZE; 2], MAX_3D_TEXTURE_SIZE),
+        ImageTarget::Texture2dArray => ([MAX_TEXTURE_SIZE; 2], MAX_3D_TEXTURE_SIZE),
+        _ => ([MAX_TEXTURE_SIZE; 2], 1),
+    }
+}
+
+/// The unpack parameters of a record of a 2D target: no image height and
+/// no image skips (OpenGL ES 3.0.6 §3.7.4 applies them to 3D images only).
+fn read_store(r: &mut Reader<'_>, target: ImageTarget) -> Result<PixelStore, Error> {
+    let store = PixelStore::decode(r)?;
+    if !target.is_3d() && (store.image_height != 0 || store.skip_images != 0) {
+        return Err(Error::OutOfRange {
+            what: "image parameters of a 2D upload",
+            value: u64::from(store.image_height.max(store.skip_images)),
+        });
+    }
+    Ok(store)
+}
+
+/// A sampler parameter: the parameters of `texParameteri` without the
+/// levels (OpenGL ES 3.0.6 Table 6.10).
+fn read_sampler_parameter(r: &mut Reader<'_>) -> Result<TextureParameter, Error> {
+    let parameter = read_enum(r, "sampler parameter", TextureParameter::from_gl)?;
+    if matches!(
+        parameter,
+        TextureParameter::BaseLevel | TextureParameter::MaxLevel
+    ) {
+        return Err(Error::BadEnum {
+            what: "sampler parameter",
+            value: parameter.gl(),
+        });
+    }
+    Ok(parameter)
+}
+
+/// Decodes the records of step 5b2 (textures and samplers).
+#[allow(clippy::too_many_lines, reason = "one arm per command")]
+fn decode_textures<'a>(
+    op: u32,
+    r: &mut Reader<'a>,
+    ids: &dyn Ids,
+    transfer_len: u64,
+) -> Result<Command<'a>, Error> {
+    let sampler = |r: &mut Reader<'_>| read_id(r, ids, IdKind::Sampler);
+    let image_target = |r: &mut Reader<'_>| read_enum(r, "image target", ImageTarget::from_gl);
+    let level = |r: &mut Reader<'_>| r.u32_max("level", MAX_LEVELS - 1);
+    Ok(match op {
+        op::TEX_IMAGE => {
+            let target = image_target(r)?;
+            let level = level(r)?;
+            let internal = read_enum(r, "internal format", InternalFormat::from_gl)?;
+            let (side, max_depth) = image_limits(target);
+            let size = [
+                r.u32_max("texture size", side[0])?,
+                r.u32_max("texture size", side[1])?,
+                r.u32_max("texture depth", max_depth)?,
+            ];
+            if !target.is_3d() && size[2] != 1 {
+                return Err(Error::OutOfRange {
+                    what: "depth of a 2D image",
+                    value: u64::from(size[2]),
+                });
+            }
+            let format = read_enum(r, "pixel format", PixelFormat::from_gl)?;
+            let kind = read_enum(r, "pixel type", PixelType::from_gl)?;
+            let store = read_store(r, target)?;
+            let pixels = match r.u8()? {
+                0 => None,
+                1 => Some(read_data(r, transfer_len)?),
+                tag => {
+                    return Err(Error::BadEnum {
+                        what: "image source",
+                        value: u32::from(tag),
+                    });
+                }
+            };
+            Command::TexImage {
+                target,
+                level,
+                internal,
+                size,
+                format,
+                kind,
+                store,
+                pixels,
+            }
+        }
+        op::TEX_SUB_IMAGE_2D => {
+            let target = image_target(r)?;
+            if target.is_3d() {
+                return Err(Error::BadEnum {
+                    what: "image target",
+                    value: target.gl(),
+                });
+            }
+            let level = level(r)?;
+            let mut numbers = [0u32; 4];
+            for number in &mut numbers {
+                *number = r.u32_max("texture region", MAX_TEXTURE_SIZE)?;
+            }
+            Command::TexSubImage2d {
+                target,
+                level,
+                offset: [numbers[0], numbers[1]],
+                size: [numbers[2], numbers[3]],
+                format: read_enum(r, "pixel format", PixelFormat::from_gl)?,
+                kind: read_enum(r, "pixel type", PixelType::from_gl)?,
+                store: read_store(r, target)?,
+                pixels: read_data(r, transfer_len)?,
+            }
+        }
+        op::COPY_TEX_SUB_IMAGE => {
+            let target = image_target(r)?;
+            let level = level(r)?;
+            let (side, max_depth) = image_limits(target);
+            let offset = [
+                r.u32_max("texture offset", side[0])?,
+                r.u32_max("texture offset", side[1])?,
+                r.u32_max("texture offset", max_depth.saturating_sub(1))?,
+            ];
+            Command::CopyTexSubImage {
+                target,
+                level,
+                offset,
+                x: r.u32_max("copy x", MAX_COUNT)?,
+                y: r.u32_max("copy y", MAX_COUNT)?,
+                width: r.u32_max("copy width", side[0])?,
+                height: r.u32_max("copy height", side[1])?,
+            }
+        }
+        op::CREATE_SAMPLER => Command::CreateSampler {
+            sampler: read_new_id(r, ids, IdKind::Sampler)?,
+        },
+        op::DELETE_SAMPLER => Command::DeleteSampler {
+            sampler: sampler(r)?,
+        },
+        op::BIND_SAMPLER => Command::BindSampler {
+            unit: r.u32_max("texture unit", MAX_TEXTURE_UNITS - 1)?,
+            sampler: read_optional_id(r, ids, IdKind::Sampler)?,
+        },
+        op::SAMPLER_PARAMETER => {
+            let sampler = sampler(r)?;
+            let parameter = read_sampler_parameter(r)?;
+            let value = r.i32()?;
+            if !parameter.allows(value) {
+                return Err(Error::BadEnum {
+                    what: "sampler parameter value",
+                    value: value.cast_unsigned(),
+                });
+            }
+            Command::SamplerParameter {
+                sampler,
+                parameter,
+                value,
+            }
+        }
+        op::SAMPLER_PARAMETER_FLOAT => {
+            let sampler = sampler(r)?;
+            let parameter = read_sampler_parameter(r)?;
+            let value = r.f32()?;
+            if !matches!(
+                parameter,
+                TextureParameter::MinLod | TextureParameter::MaxLod
+            ) || !value.is_finite()
+            {
+                return Err(Error::BadEnum {
+                    what: "sampler parameter value",
+                    value: value.to_bits(),
+                });
+            }
+            Command::SamplerParameterFloat {
+                sampler,
+                parameter,
+                value,
+            }
+        }
         other => return Err(Error::UnknownCommand(other)),
     })
 }

@@ -7,7 +7,7 @@
 //! on both EGL renderers. So a page never sees more than in Chromium, and
 //! every driver gives the same values unless it has less.
 
-use swb_gpu_ipc::{LimitValues, Ready};
+use swb_gpu_ipc::{LimitValues, PRECISION_TYPES, Ready, ShaderKind};
 
 /// How the driver's value lowers a cap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,7 +156,23 @@ const CAPS: &[Cap] = &[
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Limits {
     values: Vec<(u32, LimitValue)>,
+    /// `getShaderPrecisionFormat` answers: the shader stage, the precision
+    /// type, `[rangeMin, rangeMax]` and `precision`.
+    precisions: Vec<(ShaderKind, u32, [i32; 2], i32)>,
 }
+
+/// The precision formats without a driver (tests with a recorder):
+/// Chromium's answers on `SwiftShader` (probe case `sampler-calls`), the
+/// same for both stages: `LOW_FLOAT`, `MEDIUM_FLOAT`, `HIGH_FLOAT`,
+/// `LOW_INT`, `MEDIUM_INT`, `HIGH_INT`.
+const DEFAULT_PRECISIONS: [([i32; 2], i32); 6] = [
+    ([15, 15], 10),
+    ([15, 15], 10),
+    ([127, 127], 23),
+    ([15, 14], 0),
+    ([15, 14], 0),
+    ([31, 30], 0),
+];
 
 impl Limits {
     /// swb's caps, lowered by the driver's values of `ready`.
@@ -172,7 +188,23 @@ impl Limits {
                 (cap.pname, value)
             })
             .collect();
-        let mut limits = Limits { values };
+        let precisions = match ready.filter(|r| !r.precisions.is_empty()) {
+            Some(ready) => ready
+                .precisions
+                .iter()
+                .map(|p| (p.shader, p.precision, p.range, p.bits))
+                .collect(),
+            None => [ShaderKind::Vertex, ShaderKind::Fragment]
+                .iter()
+                .flat_map(|&shader| {
+                    PRECISION_TYPES
+                        .iter()
+                        .zip(DEFAULT_PRECISIONS)
+                        .map(move |(&kind, (range, bits))| (shader, kind, range, bits))
+                })
+                .collect(),
+        };
+        let mut limits = Limits { values, precisions };
         // OpenGL ES 3.0.6 Table 6.32: the combined uniform components are
         // the blocks' words plus the default block's components; Chromium
         // reports this sum (SwiftShader: 14 x 65536 / 4 + 16384 = 245760).
@@ -223,6 +255,16 @@ impl Limits {
             Some(LimitValue::IntPair([w, h])) => [clamp_u32(w), clamp_u32(h)],
             _ => [1, 1],
         }
+    }
+
+    /// The precision format of `shader` and `precision` (the driver's,
+    /// `Ready`; ADR 0060 section 6), if both are valid names.
+    pub(crate) fn precision(&self, shader: u32, precision: u32) -> Option<([i32; 2], i32)> {
+        let shader = ShaderKind::from_gl(shader)?;
+        self.precisions
+            .iter()
+            .find(|p| p.0 == shader && p.1 == precision)
+            .map(|p| (p.2, p.3))
     }
 
     /// An integer limit as a count (0 for a negative value).

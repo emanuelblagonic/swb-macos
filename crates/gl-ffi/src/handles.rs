@@ -66,6 +66,10 @@ object_handle!(
     Program
 );
 object_handle!(
+    /// A sampler object (`glGenSamplers`).
+    Sampler
+);
+object_handle!(
     /// A vertex array object of the page (`glGenVertexArrays`; the
     /// context's own one has no handle).
     VertexArray

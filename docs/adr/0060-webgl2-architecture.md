@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 steps 5a1 to 5a4b and
-  5b1 (sections 12 to 18).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1 to 5a4b, 5b1
+  and 5b2 (sections 12 to 19).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -1338,6 +1338,66 @@ SwiftShader with the probe cases `state-calls-5b`, `stencil-consistency`,
   not against [start, end], as Chromium.
 - **The protocol** (section 12): 30 records and a buffer read request; 139
   declared functions (11 EGL, 128 OpenGL ES).
+
+### 19. Amendment of M23 step 5b2: textures and samplers
+
+Step 5b2 added `texImage2D/3D`, `texSubImage2D`, the other forms of
+`texSubImage3D`, the copies, the compressed calls, samplers, every
+`texParameter`, `getShaderPrecisionFormat` and the shadow sampler check.
+These facts change or add to sections 2, 3, 6, 8 and 10 (Chromium 148 on
+SwiftShader and llvmpipe, probe cases `tex-image-calls`,
+`tex-image-3d-calls`, `copy-tex-calls`, `compressed-calls`,
+`sampler-calls`, `sampler-draws`, `texture-pixels` and `image-sources`):
+
+- **Images** (sections 3 and 6): the browser keeps each texture's images
+  by cube face and level, with their internal format (sized, or unsized
+  with its type: the effective format of OpenGL ES 3.0.6 Table 3.12) and
+  size. The bytes of each image count against the page's and the host's
+  limits, also the images that `generateMipmap` makes.
+- **Zeros** (sections 2 and 3): `texImage*` with `null` and
+  `copyTexImage2D` record an image without data. The GPU process fills it
+  with zeros in uploads of at most 1 MiB, and so every level and face of
+  `texStorage*` (WebGL 2 §3.7.6; before step 5b2 the contents of the
+  storage were the driver's). `copyTexImage2D` records the copy of only
+  the part of its rectangle that is in the read framebuffer, so the rest
+  stays zero; `copyTexSubImage*` copies the same part and leaves the rest
+  unchanged (WebGL 1 "Reading Pixels Outside the Framebuffer").
+- **Uploads over 64 MiB** (section 2): an image without data, then sub
+  uploads of whole rows, at most 64 MiB each, with the page's unpack
+  parameters (the row and image skips move into the start of the data).
+- **The transfer sizes** (section 8): `swb-gl-ffi` computes the bytes of
+  every upload by OpenGL ES 3.0.6 §3.7.2 and refuses shorter data; a 2D
+  upload has no image height and no image skips. A driver test uploads
+  every format and type of Tables 3.2 and 3.3 with an unusual layout,
+  from memory that ends at an unreadable page: llvmpipe reads no byte
+  past the computed size.
+- **Draws** (section 10): texture completeness does not change the errors
+  of a draw (Chromium checks an incomplete texture like a complete one;
+  the driver samples it as (0, 0, 0, 1)). A shadow sampler needs a depth
+  texture with `TEXTURE_COMPARE_MODE` `COMPARE_REF_TO_TEXTURE`, another
+  sampler a texture without it. The comparison mode and the minifying
+  filter of a bound sampler object replace the texture's.
+- **Image sources** (section 10): `HTMLImageElement` (the engine's
+  decoded image), 2D and WebGL canvases and `ImageData` work. An image
+  that is not complete or is broken gives `INVALID_VALUE`, and so does an
+  internal format outside the image source table. `HTMLVideoElement`
+  stays not done. Conversions from images into `5_6_5` and `5_5_5_1` keep
+  the high bits; `4_4_4_4` and `2_10_10_10_REV` round. An upload copies
+  only the bytes of a view, and the rows and columns of an image source,
+  that the driver reads (added after the review); a region over 256 MiB
+  gives `OUT_OF_MEMORY`. A charge for a new image counts only the
+  difference to the image it replaces, and `generateMipmap` charges the
+  whole chain or nothing.
+- **Errors that Chromium measures and the specifications do not say**:
+  `texSubImage2D` with `null` gives `INVALID_VALUE`, `texSubImage3D` with
+  `null` `INVALID_OPERATION`; `copyTexSubImage3D` into a level that does
+  not exist gives no error and copies nothing (OpenGL ES 3.0.6 says
+  `INVALID_OPERATION`; swb follows Chromium).
+- **Compressed textures** (section 10): `INVALID_ENUM` after the target
+  and texture checks; the pixel buffer forms give `INVALID_OPERATION`
+  (Chromium's order).
+- **The protocol** (section 12): 8 records (ops 73 to 80) and
+  `IdKind::Sampler`; 149 declared functions (11 EGL, 138 OpenGL ES).
 
 ## Consequences
 

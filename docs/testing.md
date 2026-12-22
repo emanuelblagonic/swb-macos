@@ -3067,7 +3067,12 @@ compile and 467 of 467 programs link, on llvmpipe and on SwiftShader.
   enums of `swb-gpu-ipc` were checked against the same `gl.xml` and `egl.xml` once, by hand (all equal).
 - **With the driver** (`tests/driver.rs`, Cargo feature `driver-tests`; not in `just check`; in `just check-webgl`): contexts on llvmpipe, draws read back into memory and into shared memory, a multisample
   resolve and a flipped blit, texture uploads with an unpack layout, the refusals of the safe layer, a failed compile,
-  two contexts on one thread. They run on Mesa's software renderer only:
+  two contexts on one thread. M23 step 5b2: `uploads_read_exactly_the_computed_bytes` uploads every format and type of
+  OpenGL ES 3.0.6 Tables 3.2 and 3.3 with `texImage2D`, `texSubImage2D`, `texImage3D` and `texSubImage3D` and an
+  unusual unpack layout (alignment 8, a longer row and image, every skip) from memory that ends where an unreadable
+  area (`mprotect` without access) starts, so a read past the computed size faults; one byte less is refused before
+  the driver; `samplers_and_copies` (samplers of another context are refused). They run on Mesa's software renderer
+  only:
 
 ```
 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 \
@@ -3149,7 +3154,7 @@ llvmpipe (M23 step 5a4b)").
 need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 are in
 "Hostile-page set", "WebGL builds of the set".
 
-### The WebGL validation (M23 steps 5a3a, 5a3b and 5b1)
+### The WebGL validation (M23 steps 5a3a, 5a3b, 5b1 and 5b2)
 
 The browser's side of WebGL 2 (`crates/web/src/webgl/`, ADR 0060 section 3) is tested without a GPU process: a
 `Recorder` (`swb_web::Recorder`, a `GpuSink` that keeps the records as `Debug` texts, the transfers, the contexts and
@@ -3170,7 +3175,11 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `vertex.rs`, `buffers.rs`): the fixed-function state calls with their codes and `getParameter` answers,
   `clearBuffer*`, the current values, `vertexAttribIPointer`, the divisors, the vertex array objects with their own
   state, `bufferSubData`, `copyBufferSubData` and `getBufferSubData` in Chromium's order of checks, the element array
-  copy after each write, the upload of data over 64 MiB in parts.
+  copy after each write, the upload of data over 64 MiB in parts. Step 5b2 (`tests_textures.rs` and the tests of
+  `formats.rs`, `uploads.rs`, `textures.rs`, `texture_bindings.rs`): the format table against OpenGL ES 3.0.6
+  Tables 3.2 and 3.3 and the image source table (every pair converts, the zero fill pair of each format is an upload
+  pair), the conversions of image pixels, the copy rules, images without data, uploads over 64 MiB in parts, flipped
+  views, copies cut to the read framebuffer, samplers, the memory of images and mipmaps.
 - **Through scripts** (`crates/web/tests/webgl.rs`, `#![cfg(feature = "webgl")]`): the probe cases `prototype`,
   `contexts`, `errors`, `state-calls`, `buffer-calls` and `parameters` of `tools/probes/webgl-design.json` run in swb
   (the case's page, a recorder as the sink) and are compared key by key with Chromium's answers on SwiftShader
@@ -3185,7 +3194,9 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   above `MAX_ELEMENT_INDEX`, `READ_BUFFER` after a failed `readBuffer`). Step 5b1 adds `state-calls-5b`,
   `stencil-consistency`, `clear-buffer-calls`, `buffer-sub-calls`, `vertex-attrib-calls`, `attrib-types`,
   `instanced-calls` and `vertex-array-calls` (departures: a NaN component of the clear color; the pixels and the
-  buffer bytes, which the recorder does not have). The comparison goes into arrays element by element (so -0 and 0
+  buffer bytes, which the recorder does not have). Step 5b2 adds `tex-image-calls`, `tex-image-3d-calls`,
+  `copy-tex-calls`, `compressed-calls`, `sampler-calls` and `sampler-draws` (departures: level 14 of a 2D texture
+  exists with swb's `MAX_TEXTURE_SIZE` of 16384). The comparison goes into arrays element by element (so -0 and 0
   are equal).
 - **The voxel page** (`crates/web/tests/webgl_voxel.rs`, feature `webgl`): the fixture `fixtures/js/sunvale` loaded
   with a recorder records Chromium's counts of its load (154 buffers, two programs through the checker, 23 layers
@@ -3234,6 +3245,14 @@ their labels; the scripts are in `tools/probes/webgl-design.json`):
   that the read buffer does not take, a view of another type, a destination too small, the `PIXEL_PACK_BUFFER`
   form); one listed departure: after `readBuffer(NONE)` Chromium still reads the drawing buffer, swb gives
   `INVALID_OPERATION` (OpenGL ES 3.0.6 §4.3.2);
+- `texture-pixels` (M23 step 5b2): uploads of every kind of format and type from views with an unusual unpack
+  layout and from a 2D canvas, flipped and premultiplied views, a texture array with image parameters, copies from
+  the drawing buffer (zeros and untouched pixels outside it), a sampler that changes the filter, a shadow sampler,
+  uploads over 64 MiB; each read back through a draw into a framebuffer and `readPixels` (departures: the
+  conversions of a 2D canvas into `RGBA8UI`, `R11F_G11F_B10F` and `RGB10_A2`, where Chromium converts on the GPU or
+  from a float); `image-sources` (an asynchronous script, data URLs): image elements without `src`, loading, broken
+  (`INVALID_VALUE`) and loaded, with the unpack parameters, by format, as sub uploads, a WebGL canvas, an
+  `ImageData`, a texture array from an image;
 - `context-loss` with `Page::lose_webgl_contexts` in the place of `WEBGL_lose_context`: the answers of a lost
   context, `webglcontextlost`, `preventDefault`, `webglcontextrestored` (no error, the old buffer is no buffer);
 - the one endless shader of the engine tests (64 x 64, a deadline of 1.5 s): the render that waits for its frame
@@ -5932,7 +5951,7 @@ hold; 1.6 GiB), `media-100-streams` (MP4 and Ogg fail, WebM keeps 16
 streams), `media-stalled-open` (a server that never sends a byte: since M16 step 2b no
 error, one `stalled` at 3.24 s of page time; before it code 3 after 10 s).
 
-**WebGL builds of the set** (M23 step 5a4b, ADR 0060 section 11; `hostile_cases/webgl.py`). The 8 cases with
+**WebGL builds of the set** (M23 steps 5a4b and 5b2, ADR 0060 section 11; `hostile_cases/webgl.py`). The 9 cases with
 `Case.webgl` need a build with the feature `webgl`: a binary whose `--version` does not say `webgl: in this build`
 skips them with a line `skipped (needs a WebGL build: just hostile-webgl)`. `just hostile-webgl [NAME...]` (and `just
 check-webgl`) runs them with the test build (`target/debug/swb`, as `just test-webgl` builds it): `swbtools hostile
@@ -5954,6 +5973,7 @@ build, 2026-12-22:
 | `webgl-lost-and-restored-in-a-loop` | each restore draws the endless shader again: 3 losses, 2 restores, then no WebGL for the page (blamed 3 times) | 12.1 s, 203 MiB (1,024) |
 | `webgl-many-programs` | 1,100 programs (1,024 linked, 76 `OUT_OF_MEMORY`), 4,200 shaders (4,096 live, 106 `OUT_OF_MEMORY`) | 1.1 s, 343 MiB (1,536) |
 | `webgl-resizes-in-a-loop` | 300 resizes in one task (one resize reaches the GPU process), then 20 tasks between 20000 x 20000 (4939 x 4939 by the memory rule) and 64 x 32, each with a draw and a present | 15.5 s, 1,879 MiB (3,072) |
+| `webgl-texture-uploads` | M23 step 5b2: sizes of 2^31-1, a 4 GiB RGBA32F image (`OUT_OF_MEMORY`), unpack parameters near 2^31 with small views and `null`, offsets near 2^31 in sub uploads and copies, image sources in every state, an upload of 64 MiB and 16 KiB in parts that reads back; the context draws | 1.1 s, 478 MiB (3,072) |
 
 `SWB_GPU_DEADLINE_MS` (100 to 5,000; `crates/swb/src/webgl.rs`) shortens the deadline of the GPU process's replies
 of a WebGL build; only the hostile cases use it. The limits of a WebGL case may go up to the runner's cap (4,096 MiB),

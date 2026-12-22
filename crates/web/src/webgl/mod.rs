@@ -43,6 +43,7 @@ mod context;
 mod drawing;
 mod draws;
 mod errors;
+mod formats;
 mod framebuffers;
 mod limits;
 mod members;
@@ -51,6 +52,7 @@ mod page;
 mod present;
 mod programs;
 mod reads;
+mod samplers;
 mod sink;
 mod state;
 #[cfg(test)]
@@ -59,8 +61,12 @@ mod tests;
 mod tests_objects;
 #[cfg(test)]
 mod tests_present;
+#[cfg(test)]
+mod tests_textures;
+mod texture_bindings;
 mod textures;
 mod uniforms;
+mod uploads;
 mod vertex;
 
 use std::cell::RefCell;
@@ -444,7 +450,6 @@ impl swb_js::GenericData for ActiveInfo {
 /// The data of a `WebGLShaderPrecisionFormat` (`getShaderPrecisionFormat`,
 /// step 5b, makes them).
 #[derive(Debug)]
-#[allow(dead_code, reason = "getShaderPrecisionFormat (step 5b) makes them")]
 pub(crate) struct PrecisionFormat {
     pub(crate) range: [i32; 2],
     pub(crate) precision: i32,

@@ -20,12 +20,13 @@ use std::collections::HashMap;
 use swb_gl_ffi::{
     AttribValue, Buffer, BufferData, Bytes, BytesMut, Framebuffer, GL_COLOR, GL_COLOR_ATTACHMENT0,
     GL_CONTEXT_LOST, GL_DEPTH, GL_NO_ERROR, GL_NONE, GL_OUT_OF_MEMORY, GL_STENCIL, GlContext,
-    PixelLayout, Program, Shader, SharedMemory, Texture, UniformLocation, VertexArray,
+    PixelLayout, Program, Sampler, Shader, SharedMemory, Texture, UniformLocation, VertexArray,
+    group_size,
 };
 use swb_gpu_ipc::{
     Attachment, BufferSource, Capability, ClearValue, ColorBuffer, Command, Data, ErrorCode, Face,
-    FramebufferTarget, LossReason, PixelStore, ShaderKind, TextureTarget, ToBrowser, UniformName,
-    UniformValues, Vec4Value, cut_log,
+    FramebufferTarget, ImageTarget, LossReason, PixelFormat, PixelStore, PixelType, ShaderKind,
+    TextureTarget, ToBrowser, UniformName, UniformValues, Vec4Value, cut_log,
 };
 
 use crate::drawing::{DrawingBuffer, PageBindings, PageState};
@@ -125,6 +126,7 @@ struct Objects {
     shaders: HashMap<u32, (Shader, ShaderKind)>,
     programs: HashMap<u32, ProgramObject>,
     vertex_arrays: HashMap<u32, VertexArray>,
+    samplers: HashMap<u32, Sampler>,
     in_use: Option<InUse>,
     /// The id of the program in use.
     current: Option<u32>,
@@ -601,6 +603,22 @@ impl Live {
                     *width as i32,
                     *height as i32,
                 )?;
+                let faces: &[ImageTarget] = if *target == TextureTarget::CubeMap {
+                    &CUBE_FACES
+                } else {
+                    &[ImageTarget::Texture2d]
+                };
+                for level in 0..*levels {
+                    let side = |v: u32| (v >> level).max(1);
+                    for &face in faces {
+                        let image = Image {
+                            target: face,
+                            level,
+                            size: [side(*width), side(*height), 1],
+                        };
+                        fill_zeros(gl, image, format.upload_pair(), env.zeros)?;
+                    }
+                }
             }
             Command::TexStorage3d {
                 target,
@@ -625,6 +643,25 @@ impl Live {
                     format.gl(),
                     size.map(|side| side as i32),
                 )?;
+                let image_target = if *target == TextureTarget::Texture3d {
+                    ImageTarget::Texture3d
+                } else {
+                    ImageTarget::Texture2dArray
+                };
+                for level in 0..*levels {
+                    let side = |v: u32| (v >> level).max(1);
+                    let depth = if *target == TextureTarget::Texture3d {
+                        side(depth)
+                    } else {
+                        depth
+                    };
+                    let image = Image {
+                        target: image_target,
+                        level,
+                        size: [side(width), side(height), depth],
+                    };
+                    fill_zeros(gl, image, format.upload_pair(), env.zeros)?;
+                }
             }
             Command::TexSubImage3d {
                 target,
@@ -913,10 +950,266 @@ impl Live {
                 let handle = optional(&objects.vertex_arrays, *vertex_array)?;
                 gl.bind_vertex_array(handle)?;
             }
+            other => return self.execute_textures(other, env),
+        }
+        Ok(())
+    }
+
+    /// The records of step 5b2: images, copies and samplers.
+    #[allow(clippy::too_many_lines, reason = "one arm per command")]
+    fn execute_textures(&mut self, command: &Command<'_>, env: &Env<'_>) -> Result<(), Lost> {
+        let limits = env.limits;
+        let gl = &mut self.gl;
+        let objects = &mut self.objects;
+        match command {
+            Command::TexImage {
+                target,
+                level,
+                internal,
+                size,
+                format,
+                kind,
+                store,
+                pixels,
+            } => {
+                check_image_size(*target, *size, limits)?;
+                let data = match pixels {
+                    Some(data) => Some(bytes(data, env.transfer)?),
+                    None => None,
+                };
+                let layout = layout(store);
+                let (t, l) = (target.gl(), *level as i32);
+                if target.is_3d() {
+                    gl.tex_image_3d(
+                        t,
+                        l,
+                        internal.gl(),
+                        *size,
+                        format.gl(),
+                        kind.gl(),
+                        &layout,
+                        data,
+                    )?;
+                } else {
+                    let flat = [size[0], size[1]];
+                    gl.tex_image_2d(
+                        t,
+                        l,
+                        internal.gl(),
+                        flat,
+                        format.gl(),
+                        kind.gl(),
+                        &layout,
+                        data,
+                    )?;
+                }
+                if pixels.is_none() {
+                    let image = Image {
+                        target: *target,
+                        level: *level,
+                        size: *size,
+                    };
+                    fill_zeros(gl, image, (*format, *kind), env.zeros)?;
+                }
+            }
+            Command::TexSubImage2d {
+                target,
+                level,
+                offset,
+                size,
+                format,
+                kind,
+                store,
+                pixels,
+            } => {
+                let pixels = bytes(pixels, env.transfer)?;
+                gl.tex_sub_image_2d(
+                    target.gl(),
+                    *level as i32,
+                    offset.map(|v| v as i32),
+                    *size,
+                    format.gl(),
+                    kind.gl(),
+                    &layout(store),
+                    pixels,
+                )?;
+            }
+            Command::CopyTexSubImage {
+                target,
+                level,
+                offset,
+                x,
+                y,
+                width,
+                height,
+            } => {
+                let from_drawing_buffer = self.state.read_framebuffer.is_none();
+                if from_drawing_buffer {
+                    self.drawing.prepare_read(gl, &self.state)?;
+                }
+                let source = [*x as i32, *y as i32];
+                let copied = if target.is_3d() {
+                    gl.copy_tex_sub_image_3d(
+                        target.gl(),
+                        *level as i32,
+                        offset.map(|v| v as i32),
+                        source,
+                        [*width, *height],
+                    )
+                } else {
+                    gl.copy_tex_sub_image_2d(
+                        target.gl(),
+                        *level as i32,
+                        [offset[0] as i32, offset[1] as i32],
+                        source,
+                        [*width, *height],
+                    )
+                };
+                if from_drawing_buffer {
+                    let page = page_bindings(objects, &self.state);
+                    self.drawing.rebind(gl, &self.state, Some(page))?;
+                }
+                copied?;
+            }
+            Command::CreateSampler { sampler } => {
+                objects.samplers.insert(*sampler, gl.create_sampler()?);
+            }
+            Command::DeleteSampler { sampler } => {
+                if let Some(handle) = objects.samplers.remove(sampler) {
+                    gl.delete_sampler(handle)?;
+                }
+            }
+            Command::BindSampler { unit, sampler } => {
+                if *unit >= limits.texture_units {
+                    return Err(refuse("a texture unit past the driver's limit"));
+                }
+                let handle = optional(&objects.samplers, *sampler)?;
+                gl.bind_sampler(*unit, handle)?;
+            }
+            Command::SamplerParameter {
+                sampler,
+                parameter,
+                value,
+            } => {
+                let handle = optional(&objects.samplers, Some(*sampler))?
+                    .ok_or_else(|| refuse("sampler"))?;
+                gl.sampler_parameteri(handle, parameter.gl(), *value)?;
+            }
+            Command::SamplerParameterFloat {
+                sampler,
+                parameter,
+                value,
+            } => {
+                let handle = optional(&objects.samplers, Some(*sampler))?
+                    .ok_or_else(|| refuse("sampler"))?;
+                gl.sampler_parameterf(handle, parameter.gl(), *value)?;
+            }
             other => return Err(refuse(&format!("an unknown record {}", describe(other)))),
         }
         Ok(())
     }
+}
+
+/// The six faces of a cube map, in the order of their values.
+const CUBE_FACES: [ImageTarget; 6] = [
+    ImageTarget::CubeMapPositiveX,
+    ImageTarget::CubeMapNegativeX,
+    ImageTarget::CubeMapPositiveY,
+    ImageTarget::CubeMapNegativeY,
+    ImageTarget::CubeMapPositiveZ,
+    ImageTarget::CubeMapNegativeZ,
+];
+
+/// One image of a texture: its target (a cube map face for a cube map),
+/// level and size (depth 1 for the 2D targets).
+#[derive(Clone, Copy, Debug)]
+struct Image {
+    target: ImageTarget,
+    level: u32,
+    size: [u32; 3],
+}
+
+/// Refuses an image larger than the driver's limits (the decoder checked
+/// the protocol's).
+fn check_image_size(
+    target: ImageTarget,
+    size: [u32; 3],
+    limits: &DriverLimits,
+) -> Result<(), Lost> {
+    let [width, height, depth] = size;
+    let fits = match target {
+        ImageTarget::Texture2d => width <= limits.texture_size && height <= limits.texture_size,
+        ImageTarget::Texture3d => size.iter().all(|&side| side <= limits.texture_3d_size),
+        ImageTarget::Texture2dArray => {
+            width <= limits.texture_size
+                && height <= limits.texture_size
+                && depth <= limits.array_layers
+        }
+        _ => width <= limits.cube_map_size && height <= limits.cube_map_size,
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(refuse("a texture larger than the driver's limit"))
+    }
+}
+
+/// Fills `image` with zeros of `format` and `kind` (WebGL 1 §5.14.8: new
+/// images are zero; `glTexImage*` without data and `glTexStorage*` leave
+/// them undefined), in uploads of at most [`ZERO_PART`] bytes: whole rows
+/// of one slice at a time, from `zeros` (`ZERO_PART` zero bytes).
+fn fill_zeros(
+    gl: &mut GlContext,
+    image: Image,
+    (format, kind): (PixelFormat, PixelType),
+    zeros: &[u8],
+) -> Result<(), Lost> {
+    let [width, height, depth] = image.size;
+    if width == 0 || height == 0 || depth == 0 {
+        return Ok(());
+    }
+    let group = group_size(format.gl(), kind.gl()).ok_or_else(|| refuse("pixel format"))?;
+    let row = u64::from(width) * group;
+    let rows = (zeros.len() as u64 / row).clamp(1, u64::from(height)) as u32;
+    let tight = PixelLayout::TIGHT;
+    let level = image.level as i32;
+    for z in 0..depth {
+        let mut y = 0;
+        while y < height {
+            let count = rows.min(height - y);
+            let len = usize::try_from(row * u64::from(count)).map_err(|_| refuse("size"))?;
+            let data = Bytes::Slice(
+                zeros
+                    .get(..len)
+                    .ok_or_else(|| refuse("a row over the zero part"))?,
+            );
+            if image.target.is_3d() {
+                gl.tex_sub_image_3d(
+                    image.target.gl(),
+                    level,
+                    [0, y as i32, z as i32],
+                    [width, count, 1],
+                    format.gl(),
+                    kind.gl(),
+                    &tight,
+                    data,
+                )?;
+            } else {
+                gl.tex_sub_image_2d(
+                    image.target.gl(),
+                    level,
+                    [0, y as i32],
+                    [width, count],
+                    format.gl(),
+                    kind.gl(),
+                    &tight,
+                    data,
+                )?;
+            }
+            y += count;
+        }
+    }
+    Ok(())
 }
 
 /// The page's bound framebuffers as the driver's objects.

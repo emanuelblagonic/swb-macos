@@ -19,7 +19,6 @@ use super::context::{Context, ObjectKind, ObjectRef};
 use super::programs::{ActiveEntry, Location};
 use super::reads::ReadDestination;
 use super::state::ClearInput;
-use super::textures::{PixelSource, Region};
 use super::uniforms::{Form, UniformData};
 use super::vertex::AttribInput;
 use crate::bindings::{self as b, Cx, Exception, Platform};
@@ -49,12 +48,13 @@ fn class(kind: ObjectKind) -> ClassId {
         ObjectKind::Texture => g::WEB_GL_TEXTURE,
         ObjectKind::Framebuffer => g::WEB_GL_FRAMEBUFFER,
         ObjectKind::VertexArray => g::WEB_GL_VERTEX_ARRAY_OBJECT,
+        ObjectKind::Sampler => g::WEB_GL_SAMPLER,
     }
 }
 
 /// A new object of `kind` for `id` (an invalidated one for `None`), kept
 /// in the context's data.
-fn made(
+pub(super) fn made(
     cx: &mut Cx<'_>,
     this: Platform,
     kind: ObjectKind,
@@ -75,6 +75,7 @@ fn ended(data: &ContextData, (kind, id): (ObjectKind, u32)) -> bool {
     match kind {
         ObjectKind::Buffer => !shadow.buffers.contains_key(&id),
         ObjectKind::VertexArray => !shadow.vertex.arrays.contains_key(&id),
+        ObjectKind::Sampler => !shadow.samplers.objects.contains_key(&id),
         ObjectKind::Shader => !shadow.programs.shaders.contains_key(&id),
         ObjectKind::Program => !shadow.programs.programs.contains_key(&id),
         ObjectKind::Texture => !shadow.textures.textures.contains_key(&id),
@@ -116,7 +117,7 @@ fn with<R>(
     Ok(f(ctx(cx, this)?, &refs))
 }
 
-fn optional(rt: &Runtime, object: Option<Platform>) -> b::Result<Option<ObjectRef>> {
+pub(super) fn optional(rt: &Runtime, object: Option<Platform>) -> b::Result<Option<ObjectRef>> {
     object.map(|o| object_ref(rt, o)).transpose()
 }
 
@@ -197,6 +198,7 @@ pub(crate) fn delete(
         ObjectKind::Framebuffer => data.ctx.delete_framebuffer(object),
         ObjectKind::Buffer => data.ctx.delete_buffer(object),
         ObjectKind::VertexArray => data.ctx.delete_vertex_array(object),
+        ObjectKind::Sampler => data.ctx.delete_sampler(object),
     }
     forget_ended(data, deleted);
     Ok(())
@@ -218,6 +220,7 @@ pub(crate) fn is(
         ObjectKind::Framebuffer => gl.is_framebuffer(object),
         ObjectKind::Buffer => gl.is_buffer(object),
         ObjectKind::VertexArray => gl.is_vertex_array(object),
+        ObjectKind::Sampler => gl.is_sampler(object),
     })
 }
 
@@ -840,137 +843,6 @@ pub(crate) fn bind_texture(
     Ok(())
 }
 
-/// `texSubImage3D` with an `ArrayBufferView` or `null` (`srcOffset` in
-/// elements of the view, WebGL 2 §5.14.8).
-pub(crate) fn tex_sub_image_3d_view(
-    cx: &mut Cx<'_>,
-    this: Platform,
-    target: u32,
-    region: Region,
-    format_type: (u32, u32),
-    src_data: Option<Gc<Object>>,
-    src_offset: u64,
-) -> b::Result<()> {
-    let Some(view) = src_data else {
-        ctx(cx, this)?.tex_sub_image_3d(
-            target,
-            region,
-            format_type.0,
-            format_type.1,
-            PixelSource::Null,
-        );
-        return Ok(());
-    };
-    let Slots::View { element, .. } = cx.rt.slots_of(view)? else {
-        return Err(Exception::NotOfType("ArrayBufferView".into()));
-    };
-    let (buffer, start, length) = crate::text_codec::byte_range(cx.rt, view)?;
-    let size = super::bindings::element_size(element);
-    let skip = usize::try_from(src_offset)
-        .ok()
-        .and_then(|o| o.checked_mul(size))
-        .filter(|&o| o <= length);
-    let bytes = match skip {
-        Some(skip) => Some(cx.rt.buffer_range(buffer, start + skip, length - skip)?),
-        None => None,
-    };
-    let source = match &bytes {
-        Some(bytes) => PixelSource::View { bytes, element },
-        None => PixelSource::OutOfRange,
-    };
-    ctx(cx, this)?.tex_sub_image_3d(target, region, format_type.0, format_type.1, source);
-    Ok(())
-}
-
-/// `texSubImage3D` with a `TexImageSource`: a 2D canvas or an `ImageData`
-/// (with `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL`, WebGL 1
-/// §5.14.8: the pixels are not premultiplied by default). The other
-/// sources follow the not-done rule.
-pub(crate) fn tex_sub_image_3d_source(
-    cx: &mut Cx<'_>,
-    this: Platform,
-    target: u32,
-    region: Region,
-    format_type: (u32, u32),
-    source: &t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
-) -> b::Result<()> {
-    use t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement as Source;
-    let (flip, premultiply) = ctx(cx, this)?.unpack_flags();
-    // The checks that do not need the pixels run before the source is read
-    // and copied (a failing call stays cheap).
-    let stateless = |cx: &mut Cx<'_>| -> b::Result<bool> {
-        Ok(ctx(cx, this)?
-            .tex_sub_image_3d_checks(target, region, format_type, true)
-            .is_some())
-    };
-    let (width, height, mut rgba) = match *source {
-        Source::HTMLCanvasElement(node) => {
-            if super::has_context(cx.rt, node)? {
-                ctx(cx, this)?.not_done("texSubImage3D (a WebGL canvas)");
-                return Ok(());
-            }
-            if !stateless(cx)? {
-                return Ok(());
-            }
-            crate::canvas_2d::canvas_pixels(cx.rt, node, premultiply)?
-        }
-        Source::ImageData(image) => {
-            if !stateless(cx)? {
-                return Ok(());
-            }
-            let Some(pixels) = crate::image_data::pixels_of(cx.rt, image.object)? else {
-                return Err(Exception::NotOfType("ImageData".into()));
-            };
-            let mut bytes = pixels.bytes;
-            if premultiply {
-                premultiply_in_place(&mut bytes);
-            }
-            (pixels.width, pixels.height, bytes)
-        }
-        Source::HTMLImageElement(_) => {
-            ctx(cx, this)?.not_done("texSubImage3D (HTMLImageElement)");
-            return Ok(());
-        }
-        Source::HTMLVideoElement(_) => {
-            ctx(cx, this)?.not_done("texSubImage3D (HTMLVideoElement)");
-            return Ok(());
-        }
-    };
-    if flip {
-        flip_rows(&mut rgba, width);
-    }
-    let source = PixelSource::Image {
-        width,
-        height,
-        rgba,
-    };
-    ctx(cx, this)?.tex_sub_image_3d(target, region, format_type.0, format_type.1, source);
-    Ok(())
-}
-
-/// Premultiplies straight RGBA pixels by their alpha (rounded).
-fn premultiply_in_place(rgba: &mut [u8]) {
-    for p in rgba.as_chunks_mut::<4>().0 {
-        let a = u32::from(p[3]);
-        for c in &mut p[..3] {
-            *c = ((u32::from(*c) * a + 127) / 255) as u8;
-        }
-    }
-}
-
-/// Reverses the order of the rows of an image `width` pixels wide.
-fn flip_rows(rgba: &mut [u8], width: u32) {
-    let row = width as usize * 4;
-    if row == 0 {
-        return;
-    }
-    let rows = rgba.len() / row;
-    for i in 0..rows / 2 {
-        let (top, bottom) = rgba.split_at_mut((rows - 1 - i) * row);
-        top[i * row..(i + 1) * row].swap_with_slice(&mut bottom[..row]);
-    }
-}
-
 // ----- Framebuffers -----
 
 /// `readPixels` into a view (M23 step 5a4b): the view's element type and
@@ -1079,15 +951,5 @@ mod tests {
         let v = [1, 2, 3, 4];
         assert_eq!(sequence_range(&v, (0, 0), 2), Some((vec![1, 2], 4)));
         assert_eq!(sequence_range(&v, (1, 2), 8), Some((vec![2, 3], 2)));
-    }
-
-    #[test]
-    fn flips_and_premultiplies() {
-        let mut rgba = vec![1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3];
-        flip_rows(&mut rgba, 1);
-        assert_eq!(rgba, [3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1]);
-        let mut p = vec![255, 128, 0, 128];
-        premultiply_in_place(&mut p);
-        assert_eq!(p, [128, 64, 0, 128]);
     }
 }

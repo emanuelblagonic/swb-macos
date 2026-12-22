@@ -37,6 +37,7 @@ pub(crate) enum ObjectKind {
     Texture,
     Framebuffer,
     VertexArray,
+    Sampler,
 }
 
 /// A WebGL object as a call gets it: the key of the context that made it
@@ -124,6 +125,8 @@ pub(super) struct Shadow {
     pub(super) textures: super::textures::TextureUnits,
     /// Framebuffers and their bindings (`framebuffers.rs`).
     pub(super) framebuffers: super::framebuffers::FramebufferBindings,
+    /// Sampler objects and the sampler of each unit (`samplers.rs`).
+    pub(super) samplers: super::samplers::Samplers,
 }
 
 impl Shadow {
@@ -143,6 +146,7 @@ impl Shadow {
             programs: super::programs::ShaderPrograms::default(),
             textures: super::textures::TextureUnits::new(units),
             framebuffers: super::framebuffers::FramebufferBindings::default(),
+            samplers: super::samplers::Samplers::new(units),
         }
     }
 }

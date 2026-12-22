@@ -29,6 +29,7 @@ glAttachShader	void	GLuint	GLuint
 glBindBuffer	void	GLenum	GLuint
 glBindFramebuffer	void	GLenum	GLuint
 glBindRenderbuffer	void	GLenum	GLuint
+glBindSampler	void	GLuint	GLuint
 glBindTexture	void	GLenum	GLuint
 glBindVertexArray	void	GLuint
 glBlendColor	void	GLfloat	GLfloat	GLfloat	GLfloat
@@ -51,6 +52,8 @@ glClientWaitSync	GLenum	GLsync	GLbitfield	GLuint64
 glColorMask	void	GLboolean	GLboolean	GLboolean	GLboolean
 glCompileShader	void	GLuint
 glCopyBufferSubData	void	GLenum	GLenum	GLintptr	GLintptr	GLsizeiptr
+glCopyTexSubImage2D	void	GLenum	GLint	GLint	GLint	GLint	GLint	GLsizei	GLsizei
+glCopyTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLint	GLint	GLsizei	GLsizei
 glCreateProgram	GLuint
 glCreateShader	GLuint	GLenum
 glCullFace	void	GLenum
@@ -58,6 +61,7 @@ glDeleteBuffers	void	GLsizei	const GLuint *
 glDeleteFramebuffers	void	GLsizei	const GLuint *
 glDeleteProgram	void	GLuint
 glDeleteRenderbuffers	void	GLsizei	const GLuint *
+glDeleteSamplers	void	GLsizei	const GLuint *
 glDeleteShader	void	GLuint
 glDeleteSync	void	GLsync
 glDeleteTextures	void	GLsizei	const GLuint *
@@ -83,6 +87,7 @@ glFrontFace	void	GLenum
 glGenBuffers	void	GLsizei	GLuint *
 glGenFramebuffers	void	GLsizei	GLuint *
 glGenRenderbuffers	void	GLsizei	GLuint *
+glGenSamplers	void	GLsizei	GLuint *
 glGenTextures	void	GLsizei	GLuint *
 glGenVertexArrays	void	GLsizei	GLuint *
 glGenerateMipmap	void	GLenum
@@ -112,16 +117,21 @@ glReadBuffer	void	GLenum
 glReadPixels	void	GLint	GLint	GLsizei	GLsizei	GLenum	GLenum	void *
 glRenderbufferStorageMultisample	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
 glSampleCoverage	void	GLfloat	GLboolean
+glSamplerParameterf	void	GLuint	GLenum	GLfloat
+glSamplerParameteri	void	GLuint	GLenum	GLint
 glScissor	void	GLint	GLint	GLsizei	GLsizei
 glShaderSource	void	GLuint	GLsizei	const GLchar * const *	const GLint *
 glStencilFuncSeparate	void	GLenum	GLenum	GLint	GLuint
 glStencilMask	void	GLuint
 glStencilMaskSeparate	void	GLenum	GLuint
 glStencilOpSeparate	void	GLenum	GLenum	GLenum	GLenum
+glTexImage2D	void	GLenum	GLint	GLint	GLsizei	GLsizei	GLint	GLenum	GLenum	const void *
+glTexImage3D	void	GLenum	GLint	GLint	GLsizei	GLsizei	GLsizei	GLint	GLenum	GLenum	const void *
 glTexParameterf	void	GLenum	GLenum	GLfloat
 glTexParameteri	void	GLenum	GLenum	GLint
 glTexStorage2D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
 glTexStorage3D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei	GLsizei
+glTexSubImage2D	void	GLenum	GLint	GLint	GLint	GLsizei	GLsizei	GLenum	GLenum	const void *
 glTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLsizei	GLsizei	GLsizei	GLenum	GLenum	const void *
 glUniform1fv	void	GLint	GLsizei	const GLfloat *
 glUniform1iv	void	GLint	GLsizei	const GLint *

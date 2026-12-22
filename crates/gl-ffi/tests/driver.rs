@@ -19,9 +19,9 @@ use swb_gl_ffi::{
     GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_CONDITION_SATISFIED,
     GL_DRAW_FRAMEBUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT, GL_FRAGMENT_SHADER, GL_FRAMEBUFFER,
     GL_FRAMEBUFFER_COMPLETE, GL_HIGH_FLOAT, GL_MAX_TEXTURE_SIZE, GL_MAX_VIEWPORT_DIMS, GL_NEAREST,
-    GL_NO_ERROR, GL_READ_FRAMEBUFFER, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_TEXTURE_2D_ARRAY,
-    GL_TRIANGLES, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT, GL_VERTEX_SHADER, GlContext, INTEGER_LIMITS,
-    PixelLayout, Program, SharedMemory, transfer_size,
+    GL_NO_ERROR, GL_READ_FRAMEBUFFER, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_TEXTURE_2D,
+    GL_TEXTURE_2D_ARRAY, GL_TRIANGLES, GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT, GL_VERTEX_SHADER,
+    GlContext, INTEGER_LIMITS, PixelLayout, Program, SharedMemory, transfer_size,
 };
 
 /// A context on llvmpipe; panics unless glvnd is limited to Mesa's vendor
@@ -732,4 +732,324 @@ fn buffer_ranges_are_read_through_a_mapping() {
         "PIXEL_PACK_BUFFER"
     );
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// `len` readable bytes that end where an unreadable area starts: a read
+/// past them by the driver ends the test with a fault.
+struct Guarded {
+    base: *mut std::ffi::c_void,
+    total: usize,
+    start: usize,
+    len: usize,
+}
+
+/// The size of the guard area and the unit of the readable area: a
+/// multiple of every page size of Linux (4, 16 and 64 KiB).
+const GUARD: usize = 64 << 10;
+
+impl Guarded {
+    fn new(len: usize) -> Guarded {
+        use rustix::mm::{MapFlags, MprotectFlags, ProtFlags};
+        let readable = len.next_multiple_of(GUARD).max(GUARD);
+        let total = readable + GUARD;
+        // SAFETY: a new private anonymous mapping; no existing memory is
+        // touched.
+        let base = unsafe {
+            rustix::mm::mmap_anonymous(
+                std::ptr::null_mut(),
+                total,
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::PRIVATE,
+            )
+        }
+        .expect("mmap");
+        let guard = base.cast::<u8>().wrapping_add(readable).cast();
+        // SAFETY: the last `GUARD` bytes of the mapping just made, page
+        // aligned (`readable` is a multiple of every page size).
+        unsafe { rustix::mm::mprotect(guard, GUARD, MprotectFlags::empty()) }.expect("mprotect");
+        Guarded {
+            base,
+            total,
+            start: readable - len,
+            len,
+        }
+    }
+
+    /// The readable bytes.
+    fn bytes(&mut self) -> &mut [u8] {
+        let start = self.base.cast::<u8>().wrapping_add(self.start);
+        // SAFETY: `start..start + len` lies in the readable part of the
+        // mapping, which lives as long as `self`; `&mut self` makes it the
+        // only reference.
+        unsafe { std::slice::from_raw_parts_mut(start, self.len) }
+    }
+}
+
+impl Drop for Guarded {
+    fn drop(&mut self) {
+        // SAFETY: the mapping of `new`, no longer referenced (the slices of
+        // `bytes` borrow `self`).
+        let _ = unsafe { rustix::mm::munmap(self.base, self.total) };
+    }
+}
+
+/// Every (internal format, format, type) of OpenGL ES 3.0.6 Tables 3.2 and
+/// 3.3.
+const UPLOADS: &[(u32, u32, u32)] = &[
+    (0x8058, 0x1908, 0x1401), // RGBA8 RGBA UNSIGNED_BYTE
+    (0x8057, 0x1908, 0x1401), // RGB5_A1
+    (0x8056, 0x1908, 0x1401), // RGBA4
+    (0x8C43, 0x1908, 0x1401), // SRGB8_ALPHA8
+    (0x8F97, 0x1908, 0x1400), // RGBA8_SNORM BYTE
+    (0x8056, 0x1908, 0x8033), // RGBA4 UNSIGNED_SHORT_4_4_4_4
+    (0x8057, 0x1908, 0x8034), // RGB5_A1 UNSIGNED_SHORT_5_5_5_1
+    (0x8059, 0x1908, 0x8368), // RGB10_A2 UNSIGNED_INT_2_10_10_10_REV
+    (0x8057, 0x1908, 0x8368), // RGB5_A1
+    (0x881A, 0x1908, 0x140B), // RGBA16F HALF_FLOAT
+    (0x8814, 0x1908, 0x1406), // RGBA32F FLOAT
+    (0x881A, 0x1908, 0x1406), // RGBA16F FLOAT
+    (0x8D7C, 0x8D99, 0x1401), // RGBA8UI RGBA_INTEGER
+    (0x8D8E, 0x8D99, 0x1400), // RGBA8I
+    (0x8D76, 0x8D99, 0x1403), // RGBA16UI
+    (0x8D88, 0x8D99, 0x1402), // RGBA16I
+    (0x8D70, 0x8D99, 0x1405), // RGBA32UI
+    (0x8D82, 0x8D99, 0x1404), // RGBA32I
+    (0x906F, 0x8D99, 0x8368), // RGB10_A2UI
+    (0x8051, 0x1907, 0x1401), // RGB8 RGB
+    (0x8D62, 0x1907, 0x1401), // RGB565
+    (0x8C41, 0x1907, 0x1401), // SRGB8
+    (0x8F96, 0x1907, 0x1400), // RGB8_SNORM
+    (0x8D62, 0x1907, 0x8363), // RGB565 UNSIGNED_SHORT_5_6_5
+    (0x8C3A, 0x1907, 0x8C3B), // R11F_G11F_B10F 10F_11F_11F_REV
+    (0x8C3D, 0x1907, 0x8C3E), // RGB9_E5 5_9_9_9_REV
+    (0x881B, 0x1907, 0x140B), // RGB16F
+    (0x8C3A, 0x1907, 0x140B), // R11F_G11F_B10F HALF_FLOAT
+    (0x8C3D, 0x1907, 0x140B), // RGB9_E5 HALF_FLOAT
+    (0x8815, 0x1907, 0x1406), // RGB32F
+    (0x881B, 0x1907, 0x1406), // RGB16F FLOAT
+    (0x8C3A, 0x1907, 0x1406), // R11F_G11F_B10F FLOAT
+    (0x8C3D, 0x1907, 0x1406), // RGB9_E5 FLOAT
+    (0x8D7D, 0x8D98, 0x1401), // RGB8UI RGB_INTEGER
+    (0x8D8F, 0x8D98, 0x1400), // RGB8I
+    (0x8D77, 0x8D98, 0x1403), // RGB16UI
+    (0x8D89, 0x8D98, 0x1402), // RGB16I
+    (0x8D71, 0x8D98, 0x1405), // RGB32UI
+    (0x8D83, 0x8D98, 0x1404), // RGB32I
+    (0x822B, 0x8227, 0x1401), // RG8 RG
+    (0x8F95, 0x8227, 0x1400), // RG8_SNORM
+    (0x822F, 0x8227, 0x140B), // RG16F
+    (0x8230, 0x8227, 0x1406), // RG32F
+    (0x822F, 0x8227, 0x1406), // RG16F FLOAT
+    (0x8238, 0x8228, 0x1401), // RG8UI RG_INTEGER
+    (0x8237, 0x8228, 0x1400), // RG8I
+    (0x823A, 0x8228, 0x1403), // RG16UI
+    (0x8239, 0x8228, 0x1402), // RG16I
+    (0x823C, 0x8228, 0x1405), // RG32UI
+    (0x823B, 0x8228, 0x1404), // RG32I
+    (0x8229, 0x1903, 0x1401), // R8 RED
+    (0x8F94, 0x1903, 0x1400), // R8_SNORM
+    (0x822D, 0x1903, 0x140B), // R16F
+    (0x822E, 0x1903, 0x1406), // R32F
+    (0x822D, 0x1903, 0x1406), // R16F FLOAT
+    (0x8232, 0x8D94, 0x1401), // R8UI RED_INTEGER
+    (0x8231, 0x8D94, 0x1400), // R8I
+    (0x8234, 0x8D94, 0x1403), // R16UI
+    (0x8233, 0x8D94, 0x1402), // R16I
+    (0x8236, 0x8D94, 0x1405), // R32UI
+    (0x8235, 0x8D94, 0x1404), // R32I
+    (0x81A5, 0x1902, 0x1403), // DEPTH_COMPONENT16 UNSIGNED_SHORT
+    (0x81A6, 0x1902, 0x1405), // DEPTH_COMPONENT24 UNSIGNED_INT
+    (0x81A5, 0x1902, 0x1405), // DEPTH_COMPONENT16 UNSIGNED_INT
+    (0x8CAC, 0x1902, 0x1406), // DEPTH_COMPONENT32F FLOAT
+    (0x88F0, 0x84F9, 0x84FA), // DEPTH24_STENCIL8 UNSIGNED_INT_24_8
+    (0x8CAD, 0x84F9, 0x8DAD), // DEPTH32F_STENCIL8 FLOAT_32_UNSIGNED_INT_24_8_REV
+    (0x1908, 0x1908, 0x1401), // RGBA (unsized)
+    (0x1908, 0x1908, 0x8033), // RGBA 4_4_4_4
+    (0x1908, 0x1908, 0x8034), // RGBA 5_5_5_1
+    (0x1907, 0x1907, 0x1401), // RGB
+    (0x1907, 0x1907, 0x8363), // RGB 5_6_5
+    (0x190A, 0x190A, 0x1401), // LUMINANCE_ALPHA
+    (0x1909, 0x1909, 0x1401), // LUMINANCE
+    (0x1906, 0x1906, 0x1401), // ALPHA
+];
+
+/// The transfer sizes are the safety boundary (ADR 0060 section 8, M23
+/// step 5b2): for every format and type of the tables, uploads with an
+/// unusual unpack layout (alignment 8, a longer row, a taller image, every
+/// skip) of `texImage2D`, `texSubImage2D`, `texImage3D` and
+/// `texSubImage3D` read no byte past the computed size: the data ends where
+/// an unreadable area starts. One byte less is refused before the driver.
+#[test]
+#[allow(clippy::too_many_lines, reason = "four uploads and their checks")]
+fn uploads_read_exactly_the_computed_bytes() {
+    let mut gl = context();
+    let layout_3d = PixelLayout {
+        alignment: 8,
+        row_length: 6,
+        image_height: 4,
+        skip_pixels: 2,
+        skip_rows: 1,
+        skip_images: 1,
+    };
+    let layout_2d = PixelLayout {
+        image_height: 0,
+        skip_images: 0,
+        ..layout_3d
+    };
+    let flat = gl.create_texture().expect("texture");
+    let array = gl.create_texture().expect("texture");
+    gl.bind_texture(GL_TEXTURE_2D, Some(&flat)).expect("bind");
+    gl.bind_texture(GL_TEXTURE_2D_ARRAY, Some(&array))
+        .expect("bind");
+    for &(internal, format, kind) in UPLOADS {
+        let name = format!("{internal:#x} {format:#x} {kind:#x}");
+        let needed = transfer_size(format, kind, [3, 2, 2], &layout_3d).expect("size") as usize;
+        let mut memory = Guarded::new(needed);
+        memory.bytes().fill(0x3c);
+        let data = Bytes::Slice(memory.bytes());
+        gl.tex_image_3d(
+            GL_TEXTURE_2D_ARRAY,
+            0,
+            internal,
+            [3, 2, 2],
+            format,
+            kind,
+            &layout_3d,
+            Some(data),
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        gl.tex_sub_image_3d(
+            GL_TEXTURE_2D_ARRAY,
+            0,
+            [0, 0, 0],
+            [3, 2, 2],
+            format,
+            kind,
+            &layout_3d,
+            data,
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let short = Bytes::Slice(&memory.bytes()[1..]);
+        assert!(
+            gl.tex_image_3d(
+                GL_TEXTURE_2D_ARRAY,
+                0,
+                internal,
+                [3, 2, 2],
+                format,
+                kind,
+                &layout_3d,
+                Some(short)
+            )
+            .is_err(),
+            "{name}"
+        );
+        let needed = transfer_size(format, kind, [3, 2, 1], &layout_2d).expect("size") as usize;
+        let mut memory = Guarded::new(needed);
+        let data = Bytes::Slice(memory.bytes());
+        gl.tex_image_2d(
+            GL_TEXTURE_2D,
+            0,
+            internal,
+            [3, 2],
+            format,
+            kind,
+            &layout_2d,
+            Some(data),
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        gl.tex_sub_image_2d(
+            GL_TEXTURE_2D,
+            0,
+            [0, 0],
+            [3, 2],
+            format,
+            kind,
+            &layout_2d,
+            data,
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(
+            gl.tex_sub_image_2d(
+                GL_TEXTURE_2D,
+                0,
+                [0, 0],
+                [3, 2],
+                format,
+                kind,
+                &layout_2d,
+                Bytes::Slice(&memory.bytes()[1..])
+            )
+            .is_err(),
+            "{name}"
+        );
+        assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR, "{name}");
+    }
+    // Image parameters in a 2D upload are refused; no data reads nothing.
+    assert!(
+        gl.tex_image_2d(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGBA8,
+            [3, 2],
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            &layout_3d,
+            None
+        )
+        .is_err()
+    );
+    gl.tex_image_2d(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGBA8,
+        [3, 2],
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &layout_2d,
+        None,
+    )
+    .expect("no data");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// Samplers override the texture's filter; a copy reads the framebuffer.
+#[test]
+fn samplers_and_copies() {
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    gl.clear_color([1.0, 0.0, 0.0, 1.0]).expect("clear color");
+    gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+    let texture = gl.create_texture().expect("texture");
+    gl.bind_texture(GL_TEXTURE_2D, Some(&texture))
+        .expect("bind");
+    gl.tex_image_2d(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGBA8,
+        [4, 4],
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &PixelLayout::TIGHT,
+        None,
+    )
+    .expect("image");
+    gl.copy_tex_sub_image_2d(GL_TEXTURE_2D, 0, [1, 1], [0, 0], [2, 2])
+        .expect("copy");
+    let sampler = gl.create_sampler().expect("sampler");
+    gl.bind_sampler(0, Some(&sampler)).expect("bind");
+    gl.sampler_parameteri(&sampler, 0x2801, GL_NEAREST as i32)
+        .expect("filter");
+    gl.sampler_parameterf(&sampler, 0x813B, 0.0).expect("lod");
+    assert!(other_context_refuses(&sampler));
+    gl.bind_sampler(0, None).expect("unbind");
+    gl.delete_sampler(sampler).expect("delete");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// True if another context refuses the sampler.
+fn other_context_refuses(sampler: &swb_gl_ffi::Sampler) -> bool {
+    let other = context();
+    other.bind_sampler(0, Some(sampler)).is_err()
+        && other.sampler_parameteri(sampler, 0x2801, 0x2600).is_err()
 }

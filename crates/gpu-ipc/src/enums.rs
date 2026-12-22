@@ -250,6 +250,92 @@ protocol_enum!(
 );
 
 protocol_enum!(
+    /// The image targets of the uploads and copies (`texImage2D`,
+    /// `texImage3D`, `texSubImage2D`, `copyTexSubImage*`): a 2D texture,
+    /// a face of a cube map, a 3D texture or a 2D array texture.
+    ImageTarget {
+        Texture2d = 0x0DE1 ("TEXTURE_2D"),
+        Texture3d = 0x806F ("TEXTURE_3D"),
+        CubeMapPositiveX = 0x8515 ("TEXTURE_CUBE_MAP_POSITIVE_X"),
+        CubeMapNegativeX = 0x8516 ("TEXTURE_CUBE_MAP_NEGATIVE_X"),
+        CubeMapPositiveY = 0x8517 ("TEXTURE_CUBE_MAP_POSITIVE_Y"),
+        CubeMapNegativeY = 0x8518 ("TEXTURE_CUBE_MAP_NEGATIVE_Y"),
+        CubeMapPositiveZ = 0x8519 ("TEXTURE_CUBE_MAP_POSITIVE_Z"),
+        CubeMapNegativeZ = 0x851A ("TEXTURE_CUBE_MAP_NEGATIVE_Z"),
+        Texture2dArray = 0x8C1A ("TEXTURE_2D_ARRAY"),
+    }
+);
+
+impl ImageTarget {
+    /// The texture target that holds the image.
+    pub fn texture_target(self) -> TextureTarget {
+        match self {
+            ImageTarget::Texture2d => TextureTarget::Texture2d,
+            ImageTarget::Texture3d => TextureTarget::Texture3d,
+            ImageTarget::Texture2dArray => TextureTarget::Texture2dArray,
+            _ => TextureTarget::CubeMap,
+        }
+    }
+
+    /// True for the targets of the 3D calls (`TEXTURE_3D`,
+    /// `TEXTURE_2D_ARRAY`).
+    pub fn is_3d(self) -> bool {
+        matches!(self, ImageTarget::Texture3d | ImageTarget::Texture2dArray)
+    }
+
+    /// The cube map face (0 to 5), 0 for the other targets.
+    pub fn face(self) -> u32 {
+        match self {
+            ImageTarget::CubeMapPositiveX
+            | ImageTarget::CubeMapNegativeX
+            | ImageTarget::CubeMapPositiveY
+            | ImageTarget::CubeMapNegativeY
+            | ImageTarget::CubeMapPositiveZ
+            | ImageTarget::CubeMapNegativeZ => self.gl() - ImageTarget::CubeMapPositiveX.gl(),
+            _ => 0,
+        }
+    }
+}
+
+protocol_enum!(
+    /// The unsized internal formats of `texImage*` and `copyTexImage2D`
+    /// (OpenGL ES 3.0.6 Table 3.3).
+    UnsizedFormat {
+        Alpha = 0x1906 ("ALPHA"),
+        Rgb = 0x1907 ("RGB"),
+        Rgba = 0x1908 ("RGBA"),
+        Luminance = 0x1909 ("LUMINANCE"),
+        LuminanceAlpha = 0x190A ("LUMINANCE_ALPHA"),
+    }
+);
+
+/// The internal format of a `texImage*` record: sized or unsized.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InternalFormat {
+    /// A sized internal format.
+    Sized(SizedFormat),
+    /// An unsized (base) internal format.
+    Unsized(UnsizedFormat),
+}
+
+impl InternalFormat {
+    /// The OpenGL ES value.
+    pub fn gl(self) -> u32 {
+        match self {
+            InternalFormat::Sized(format) => format.gl(),
+            InternalFormat::Unsized(format) => format.gl(),
+        }
+    }
+
+    /// The format of this OpenGL ES value.
+    pub fn from_gl(value: u32) -> Option<InternalFormat> {
+        SizedFormat::from_gl(value)
+            .map(InternalFormat::Sized)
+            .or_else(|| UnsizedFormat::from_gl(value).map(InternalFormat::Unsized))
+    }
+}
+
+protocol_enum!(
     /// The `textarget` of `framebufferTexture2D`.
     TextureImageTarget {
         Texture2d = 0x0DE1 ("TEXTURE_2D"),
@@ -361,6 +447,62 @@ protocol_enum!(
         Depth32fStencil8 = 0x8CAD ("DEPTH32F_STENCIL8"),
     }
 );
+
+impl SizedFormat {
+    /// The first format and type of OpenGL ES 3.0.6 Table 3.2 for the
+    /// format: the GPU process fills new images with zeros of this pair
+    /// (WebGL 2 §3.7.6: `texStorage*` images are zero).
+    pub fn upload_pair(self) -> (PixelFormat, PixelType) {
+        use PixelFormat as F;
+        use PixelType as T;
+        use SizedFormat as S;
+        match self {
+            S::R8 => (F::Red, T::UnsignedByte),
+            S::R8Snorm => (F::Red, T::Byte),
+            S::R16f | S::R32f => (F::Red, T::Float),
+            S::Rg8 => (F::Rg, T::UnsignedByte),
+            S::Rg8Snorm => (F::Rg, T::Byte),
+            S::Rg16f | S::Rg32f => (F::Rg, T::Float),
+            S::R8ui => (F::RedInteger, T::UnsignedByte),
+            S::R16ui => (F::RedInteger, T::UnsignedShort),
+            S::R32ui => (F::RedInteger, T::UnsignedInt),
+            S::R8i => (F::RedInteger, T::Byte),
+            S::R16i => (F::RedInteger, T::Short),
+            S::R32i => (F::RedInteger, T::Int),
+            S::Rg8ui => (F::RgInteger, T::UnsignedByte),
+            S::Rg16ui => (F::RgInteger, T::UnsignedShort),
+            S::Rg32ui => (F::RgInteger, T::UnsignedInt),
+            S::Rg8i => (F::RgInteger, T::Byte),
+            S::Rg16i => (F::RgInteger, T::Short),
+            S::Rg32i => (F::RgInteger, T::Int),
+            S::Rgb8ui => (F::RgbInteger, T::UnsignedByte),
+            S::Rgb16ui => (F::RgbInteger, T::UnsignedShort),
+            S::Rgb32ui => (F::RgbInteger, T::UnsignedInt),
+            S::Rgb8i => (F::RgbInteger, T::Byte),
+            S::Rgb16i => (F::RgbInteger, T::Short),
+            S::Rgb32i => (F::RgbInteger, T::Int),
+            S::Rgba8ui => (F::RgbaInteger, T::UnsignedByte),
+            S::Rgba16ui => (F::RgbaInteger, T::UnsignedShort),
+            S::Rgba32ui => (F::RgbaInteger, T::UnsignedInt),
+            S::Rgba8i => (F::RgbaInteger, T::Byte),
+            S::Rgba16i => (F::RgbaInteger, T::Short),
+            S::Rgba32i => (F::RgbaInteger, T::Int),
+            S::Rgb10A2ui => (F::RgbaInteger, T::UnsignedInt2101010Rev),
+            S::DepthComponent16 => (F::DepthComponent, T::UnsignedShort),
+            S::DepthComponent24 => (F::DepthComponent, T::UnsignedInt),
+            S::DepthComponent32f => (F::DepthComponent, T::Float),
+            S::Depth24Stencil8 => (F::DepthStencil, T::UnsignedInt248),
+            S::Depth32fStencil8 => (F::DepthStencil, T::Float32UnsignedInt248Rev),
+            S::Rgb8 | S::Srgb8 | S::Rgb565 => (F::Rgb, T::UnsignedByte),
+            S::Rgb8Snorm => (F::Rgb, T::Byte),
+            S::R11fG11fB10f | S::Rgb9E5 | S::Rgb16f | S::Rgb32f => (F::Rgb, T::Float),
+            S::Rgba8 | S::Srgb8Alpha8 | S::Rgb5A1 | S::Rgba4 => (F::Rgba, T::UnsignedByte),
+            S::Rgba8Snorm => (F::Rgba, T::Byte),
+            S::Rgb10A2 => (F::Rgba, T::UnsignedInt2101010Rev),
+            S::Rgba16f | S::Rgba32f => (F::Rgba, T::Float),
+        }
+    }
+}
 
 protocol_enum!(
     /// The `format` of pixel transfers (OpenGL ES 3.0.6 Table 3.5).

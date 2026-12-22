@@ -70,6 +70,24 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "1282",
         "a read of the drawing buffer after readBuffer(NONE): INVALID_OPERATION by OpenGL ES 3.0.6 §4.3.2 (Chromium reads)",
     ),
+    (
+        "texture-pixels",
+        ".canvasFormats.rgba8ui",
+        "[[255,128,0,255,10,199,100,128,77,33,250,255,255,255,255,64],0]",
+        "a 2D canvas into RGBA8UI keeps each byte; Chromium gives one less for most values below 255 (its conversion on the GPU)",
+    ),
+    (
+        "texture-pixels",
+        ".canvasFormats.r11g11b10",
+        "[[255,128,0,255,10,197,100,255,77,33,247,255,255,255,255,255],0]",
+        "a half transparent canvas pixel: swb converts its straight 8-bit value (100), Chromium the unpremultiplied value as a float (99.6)",
+    ),
+    (
+        "texture-pixels",
+        ".canvasFormats.rgb10a2",
+        "[[255,128,0,255,10,199,100,170,77,33,250,255,255,255,255,85],0]",
+        "a half transparent canvas pixel: swb converts its straight 8-bit value (100), Chromium the unpremultiplied value as a float (99.6)",
+    ),
 ];
 
 /// A page host of its own GPU process on llvmpipe.
@@ -79,7 +97,11 @@ fn host(deadline: Duration) -> WebGlHost {
 
 /// Opens `html` with scripts in virtual time on a page of `host`.
 fn open(html: &str, viewport: swb_engine::Size, host: &WebGlHost) -> Page {
-    let site = CaseSite::new(html, HashMap::new());
+    open_site(CaseSite::new(html, HashMap::new()), viewport, host)
+}
+
+/// Opens the case page of `site` as [`open`] does.
+fn open_site(site: CaseSite, viewport: swb_engine::Size, host: &WebGlHost) -> Page {
     let mut page = new_page(Arc::new(site), 2, viewport);
     page.set_webgl_host(Some(host.clone()));
     page.set_javascript(true);
@@ -375,5 +397,53 @@ fn a_shader_that_does_not_end_loses_the_context_and_the_page_goes_on() {
             json!([false, 0])
         );
         assert_eq!(host.gpu().process_ends(), 1);
+    });
+}
+
+/// Probe case `texture-pixels` (M23 step 5b2): uploads of many formats and
+/// types from views with an unusual unpack layout and from a 2D canvas,
+/// flipped and premultiplied views, a texture array with image
+/// parameters, copies from the drawing buffer (zeros and untouched pixels
+/// outside it), a sampler that changes the filter, a shadow sampler, and
+/// uploads over 64 MiB, each read back through a draw.
+#[test]
+fn texture_uploads_and_copies_read_back_through_draws() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let failures = run_js_cases(&["texture-pixels"], &host);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `image-sources` (M23 step 5b2, a script that waits for
+/// image loads): image elements that are not complete, broken or loaded,
+/// with the unpack parameters, by format, as sub uploads, a WebGL canvas,
+/// an `ImageData`, a texture array from an image.
+#[test]
+fn image_sources_upload_their_pixels() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let cases = cases();
+        let (case, chromium) = cases["image-sources"];
+        let site = CaseSite::new(case["html"].as_str().unwrap(), HashMap::new()).with_data_urls();
+        let mut page = open_site(site, viewport_of(chromium), &host);
+        let js = case["measure"][0]["js"].as_str().unwrap();
+        answer(
+            &mut page,
+            &format!(
+                "{js}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        let swb = answer(&mut page, "window.__value");
+        let failures = compare("image-sources", &swb, &chromium["results"][0]["value"]);
+        assert!(failures.is_empty(), "{failures:#?}\nswb {swb}");
     });
 }

@@ -255,21 +255,9 @@ pub(crate) struct Pixels {
 /// The pixels of `object` if it is an `ImageData`; `Ok(None)` for another
 /// object, and an empty `bytes` if the buffer of its data is detached.
 pub(crate) fn pixels_of(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<Pixels>> {
-    if !rt.implements(Value::Object(object), g::IMAGE_DATA) {
-        return Ok(None);
-    }
-    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(object.into()) else {
+    let Some((width, height, display_p3, data)) = object_state(rt, object) else {
         return Ok(None);
     };
-    let Ok(state) = rt.heap().generic::<ImageDataState>(handle) else {
-        return Ok(None);
-    };
-    let (width, height, display_p3, data) = (
-        state.width,
-        state.height,
-        state.color_space == PredefinedColorSpace::DisplayP3,
-        state.data,
-    );
     let bytes = match rt.slots_of(data)? {
         Slots::View {
             buffer,
@@ -287,6 +275,80 @@ pub(crate) fn pixels_of(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Optio
         display_p3,
         bytes,
     }))
+}
+
+/// The size, color space and data view of `object` if it is an `ImageData`.
+fn object_state(rt: &Runtime, object: Gc<Object>) -> Option<(u32, u32, bool, Gc<Object>)> {
+    if !rt.implements(Value::Object(object), g::IMAGE_DATA) {
+        return None;
+    }
+    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(object.into())? else {
+        return None;
+    };
+    let state = rt.heap().generic::<ImageDataState>(handle).ok()?;
+    Some((
+        state.width,
+        state.height,
+        state.color_space == PredefinedColorSpace::DisplayP3,
+        state.data,
+    ))
+}
+
+/// An `ImageData` as a texture source: its size and where its bytes are, so
+/// that an upload copies only its region.
+#[cfg(feature = "webgl")]
+pub(crate) struct DataSource {
+    /// The width in pixels.
+    pub(crate) width: u32,
+    /// The height in pixels.
+    pub(crate) height: u32,
+    /// The buffer and the byte offset of the first pixel.
+    data: Option<(Gc<Object>, usize)>,
+}
+
+/// The texture source of `object` if it is an `ImageData`.
+#[cfg(feature = "webgl")]
+pub(crate) fn data_source(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<DataSource>> {
+    let Some((width, height, _, data)) = object_state(rt, object) else {
+        return Ok(None);
+    };
+    let data = match rt.slots_of(data)? {
+        Slots::View {
+            buffer,
+            byte_offset,
+            ..
+        } => Some((buffer, byte_offset)),
+        _ => None,
+    };
+    Ok(Some(DataSource {
+        width,
+        height,
+        data,
+    }))
+}
+
+#[cfg(feature = "webgl")]
+impl DataSource {
+    /// The RGBA pixels of the window `[x0, y0, x1, y1)` (inside the image).
+    /// Empty if the buffer is detached or too short.
+    pub(crate) fn read(&self, rt: &mut Runtime, window: [u32; 4]) -> b::Result<Vec<u8>> {
+        let [x0, y0, x1, y1] = window;
+        let Some((buffer, offset)) = self.data else {
+            return Ok(Vec::new());
+        };
+        let row = self.width as usize * 4;
+        let rows = y1.saturating_sub(y0) as usize;
+        let start = offset.saturating_add(y0 as usize * row);
+        let span = rt.buffer_range(buffer, start, rows * row)?;
+        if span.len() != rows * row {
+            return Ok(Vec::new());
+        }
+        Ok(crate::canvas_2d::crop_rgba(
+            &span,
+            self.width,
+            [x0, 0, x1, rows as u32],
+        ))
+    }
 }
 
 /// A new `ImageData` of `realm` that owns `bytes` (the result of a

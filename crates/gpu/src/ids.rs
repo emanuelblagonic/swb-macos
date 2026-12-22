@@ -17,6 +17,7 @@ pub(crate) struct ContextIds {
     framebuffers: HashSet<u32>,
     shaders: HashSet<u32>,
     vertex_arrays: HashSet<u32>,
+    samplers: HashSet<u32>,
     /// Each program with the uniform elements of its last link.
     programs: HashMap<u32, u32>,
     /// The uniform elements of the program in use (it keeps them after a
@@ -60,6 +61,12 @@ impl ContextIds {
             Command::DeleteVertexArray { vertex_array } => {
                 self.vertex_arrays.remove(&vertex_array);
             }
+            Command::CreateSampler { sampler } => {
+                self.samplers.insert(sampler);
+            }
+            Command::DeleteSampler { sampler } => {
+                self.samplers.remove(&sampler);
+            }
             Command::CreateProgram { program } => {
                 self.programs.insert(program, 0);
             }
@@ -92,6 +99,7 @@ impl ContextIds {
             IdKind::Program => self.programs.contains_key(&id),
             IdKind::Uniform => id < self.current_uniforms,
             IdKind::VertexArray => self.vertex_arrays.contains(&id),
+            IdKind::Sampler => self.samplers.contains(&id),
         }
     }
 }

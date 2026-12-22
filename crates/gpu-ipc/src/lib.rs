@@ -44,8 +44,9 @@ pub use command::{
 pub use enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
     Capability, ColorBuffer, CompareFunc, DrawMode, ErrorCode, Face, FramebufferTarget, FrontFace,
-    HintMode, HintTarget, IndexType, PixelFormat, PixelType, ShaderKind, SizedFormat,
-    StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
+    HintMode, HintTarget, ImageTarget, IndexType, InternalFormat, PixelFormat, PixelType,
+    ShaderKind, SizedFormat, StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
+    UnsizedFormat,
 };
 pub use host::{
     Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss,

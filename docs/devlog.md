@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5b2, WebGL textures and samplers
+
+- Textures: the format and type table of WebGL 2, uploads from views and
+  from image sources (image elements, 2D and WebGL canvases,
+  `ImageData`), uploads over 64 MiB in parts, copies, samplers, every
+  texture parameter, `getShaderPrecisionFormat` and the shadow sampler
+  rule. Results: roadmap, "M23 step 5b2: results".
+- The safety boundary is the number of bytes that the driver reads for
+  each upload: `swb-gl-ffi` computes it by OpenGL ES 3.0.6 §3.7.2 and
+  refuses shorter data. A driver test places an unreadable page right
+  after the data of every format and type; llvmpipe reads no byte past
+  it.
+- The GPU process now fills `texStorage*` images with zeros, as WebGL 2
+  requires; before, they held the driver's memory.
+- Chromium's measured answers differ from the specifications in two
+  places (`texSubImage3D` with `null`, `copyTexSubImage3D` into a missing
+  level); swb follows Chromium (ADR 0060 section 19).
+- Next: step 5b3, renderbuffers, blits, queries and syncs.
+
 ## 2026-12-22: M23 step 5b1, WebGL state, buffer ranges, vertex arrays
 
 - The owner had step 5a's six patches committed, agreed to a test on the

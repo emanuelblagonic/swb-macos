@@ -19,8 +19,9 @@ use super::context::ObjectKind;
 use super::draws::Elements;
 use super::object_bindings as o;
 use super::state::ClearInput;
-use super::textures::Region;
+use super::texture_bindings as tb;
 use super::uniforms::{Form, UniformData};
+use super::uploads::{ImageSpec, Region};
 use super::vertex::AttribInput;
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
@@ -286,37 +287,48 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::compile_shader(cx, this, shader)
     }
 
-    /// `undefined copyTexImage2D(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border)`: not done.
+    /// `undefined copyTexImage2D(GLenum target, GLint level, GLenum internalformat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border)`
     fn copy_tex_image2_d(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: u32,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
-        _border: i32,
+        target: u32,
+        level: i32,
+        internalformat: u32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        border: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "copyTexImage2D")?;
+        w::ctx(cx, this)?.copy_tex_image_2d(
+            target,
+            level,
+            internalformat,
+            [x, y, width, height],
+            border,
+        );
         Ok(())
     }
 
-    /// `undefined copyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    /// `undefined copyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)`
     fn copy_tex_sub_image2_d(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
+        target: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "copyTexSubImage2D")?;
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [width, height, 1],
+        };
+        w::ctx(cx, this)?.copy_tex_sub_image(target, region, [x, y], false);
         Ok(())
     }
 
@@ -623,15 +635,14 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         o::get_shader_parameter(cx, this, shader, pname)
     }
 
-    /// `WebGLShaderPrecisionFormat? getShaderPrecisionFormat(GLenum shadertype, GLenum precisiontype)`: not done.
+    /// `WebGLShaderPrecisionFormat? getShaderPrecisionFormat(GLenum shadertype, GLenum precisiontype)`
     fn get_shader_precision_format(
         cx: &mut Cx<'_>,
         this: Platform,
-        _shadertype: u32,
-        _precisiontype: u32,
+        shadertype: u32,
+        precisiontype: u32,
     ) -> b::Result<Option<Gc<Object>>> {
-        not_done(cx, this, "getShaderPrecisionFormat")?;
-        Ok(None)
+        tb::get_shader_precision_format(cx, this, shadertype, precisiontype)
     }
 
     /// `DOMString? getShaderInfoLog(WebGLShader shader)`
@@ -1352,62 +1363,86 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(())
     }
 
-    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, TexImageSource source)`: not done.
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, TexImageSource source)`
     fn tex_image3_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _border: i32,
-        _format: u32,
-        _type_: u32,
-        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage3D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [width, height, depth],
+            border,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_source(cx, this, (spec, true), true, &source)
     }
 
-    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, object? srcData)`: not done.
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, object? srcData)`
     fn tex_image3_d_3(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _border: i32,
-        _format: u32,
-        _type_: u32,
-        _src_data: Option<Gc<Object>>,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        src_data: Option<Gc<Object>>,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage3D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [width, height, depth],
+            border,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_view(cx, this, (spec, true), src_data, 0)
     }
 
-    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`: not done.
+    /// `undefined texImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`
     fn tex_image3_d_4(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _width: i32,
-        _height: i32,
-        _depth: i32,
-        _border: i32,
-        _format: u32,
-        _type_: u32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        src_data: Gc<Object>,
+        src_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage3D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [width, height, depth],
+            border,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_view(cx, this, (spec, true), Some(src_data), src_offset)
     }
 
     /// `undefined texSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
@@ -1446,16 +1481,16 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         type_: u32,
         source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
     ) -> b::Result<()> {
-        o::tex_sub_image_3d_source(
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, zoffset],
+            size: [width, height, depth],
+        };
+        tb::tex_sub_image_source(
             cx,
             this,
-            target,
-            Region {
-                level,
-                offset: [xoffset, yoffset, zoffset],
-                size: [width, height, depth],
-            },
-            (format, type_),
+            (target, region, true),
+            ((format, type_), true),
             &source,
         )
     }
@@ -1477,44 +1512,49 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         src_data: Option<Gc<Object>>,
         src_offset: u64,
     ) -> b::Result<()> {
-        o::tex_sub_image_3d_view(
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, zoffset],
+            size: [width, height, depth],
+        };
+        tb::tex_sub_image_view(
             cx,
             this,
-            target,
-            Region {
-                level,
-                offset: [xoffset, yoffset, zoffset],
-                size: [width, height, depth],
-            },
+            (target, region, true),
             (format, type_),
             src_data,
             src_offset,
         )
     }
 
-    /// `undefined copyTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLint x, GLint y, GLsizei width, GLsizei height)`: not done.
+    /// `undefined copyTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLint x, GLint y, GLsizei width, GLsizei height)`
     fn copy_tex_sub_image3_d(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _zoffset: i32,
-        _x: i32,
-        _y: i32,
-        _width: i32,
-        _height: i32,
+        target: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        zoffset: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "copyTexSubImage3D")?;
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, zoffset],
+            size: [width, height, 1],
+        };
+        w::ctx(cx, this)?.copy_tex_sub_image(target, region, [x, y], true);
         Ok(())
     }
 
-    /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLsizei imageSize, GLintptr offset)`: not done.
+    /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLsizei imageSize, GLintptr offset)`
     fn compressed_tex_image3_d_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _internalformat: u32,
         _width: i32,
@@ -1524,15 +1564,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexImage3D")?;
+        w::ctx(cx, this)?.compressed_tex(target, true, true);
         Ok(())
     }
 
-    /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    /// `undefined compressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
     fn compressed_tex_image3_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _internalformat: u32,
         _width: i32,
@@ -1543,15 +1583,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _src_offset: u64,
         _src_length_override: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexImage3D")?;
+        w::ctx(cx, this)?.compressed_tex(target, true, false);
         Ok(())
     }
 
-    /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei imageSize, GLintptr offset)`: not done.
+    /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLsizei imageSize, GLintptr offset)`
     fn compressed_tex_sub_image3_d_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _xoffset: i32,
         _yoffset: i32,
@@ -1563,15 +1603,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexSubImage3D")?;
+        w::ctx(cx, this)?.compressed_tex(target, true, true);
         Ok(())
     }
 
-    /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    /// `undefined compressedTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
     fn compressed_tex_sub_image3_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _xoffset: i32,
         _yoffset: i32,
@@ -1584,7 +1624,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _src_offset: u64,
         _src_length_override: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexSubImage3D")?;
+        w::ctx(cx, this)?.compressed_tex(target, true, false);
         Ok(())
     }
 
@@ -2103,72 +2143,61 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(Value::Null)
     }
 
-    /// `WebGLSampler createSampler()`: not done.
+    /// `WebGLSampler createSampler()`
     fn create_sampler(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        not_done(cx, this, "createSampler")?;
-        w::invalidated(cx, g::WEB_GL_SAMPLER)
+        tb::create_sampler(cx, this)
     }
 
-    /// `undefined deleteSampler(WebGLSampler? sampler)`: not done.
-    fn delete_sampler(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        _sampler: Option<Platform>,
-    ) -> b::Result<()> {
-        not_done(cx, this, "deleteSampler")?;
-        Ok(())
+    /// `undefined deleteSampler(WebGLSampler? sampler)`
+    fn delete_sampler(cx: &mut Cx<'_>, this: Platform, sampler: Option<Platform>) -> b::Result<()> {
+        o::delete(cx, this, sampler, ObjectKind::Sampler)
     }
 
-    /// `GLboolean isSampler(WebGLSampler? sampler)`: not done.
-    fn is_sampler(cx: &mut Cx<'_>, this: Platform, _sampler: Option<Platform>) -> b::Result<bool> {
-        not_done(cx, this, "isSampler")?;
-        Ok(false)
+    /// `GLboolean isSampler(WebGLSampler? sampler)`
+    fn is_sampler(cx: &mut Cx<'_>, this: Platform, sampler: Option<Platform>) -> b::Result<bool> {
+        o::is(cx, this, sampler, ObjectKind::Sampler)
     }
 
-    /// `undefined bindSampler(GLuint unit, WebGLSampler? sampler)`: not done.
+    /// `undefined bindSampler(GLuint unit, WebGLSampler? sampler)`
     fn bind_sampler(
         cx: &mut Cx<'_>,
         this: Platform,
-        _unit: u32,
-        _sampler: Option<Platform>,
+        unit: u32,
+        sampler: Option<Platform>,
     ) -> b::Result<()> {
-        not_done(cx, this, "bindSampler")?;
-        Ok(())
+        tb::bind_sampler(cx, this, unit, sampler)
     }
 
-    /// `undefined samplerParameteri(WebGLSampler sampler, GLenum pname, GLint param)`: not done.
+    /// `undefined samplerParameteri(WebGLSampler sampler, GLenum pname, GLint param)`
     fn sampler_parameteri(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sampler: Platform,
-        _pname: u32,
-        _param: i32,
+        sampler: Platform,
+        pname: u32,
+        param: i32,
     ) -> b::Result<()> {
-        not_done(cx, this, "samplerParameteri")?;
-        Ok(())
+        tb::sampler_parameter(cx, this, sampler, (pname, f64::from(param), false))
     }
 
-    /// `undefined samplerParameterf(WebGLSampler sampler, GLenum pname, GLfloat param)`: not done.
+    /// `undefined samplerParameterf(WebGLSampler sampler, GLenum pname, GLfloat param)`
     fn sampler_parameterf(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sampler: Platform,
-        _pname: u32,
-        _param: f32,
+        sampler: Platform,
+        pname: u32,
+        param: f32,
     ) -> b::Result<()> {
-        not_done(cx, this, "samplerParameterf")?;
-        Ok(())
+        tb::sampler_parameter(cx, this, sampler, (pname, f64::from(param), true))
     }
 
-    /// `any getSamplerParameter(WebGLSampler sampler, GLenum pname)`: not done.
+    /// `any getSamplerParameter(WebGLSampler sampler, GLenum pname)`
     fn get_sampler_parameter(
         cx: &mut Cx<'_>,
         this: Platform,
-        _sampler: Platform,
-        _pname: u32,
+        sampler: Platform,
+        pname: u32,
     ) -> b::Result<Value> {
-        not_done(cx, this, "getSamplerParameter")?;
-        Ok(Value::Null)
+        tb::get_sampler_parameter(cx, this, sampler, pname)
     }
 
     /// `WebGLSync? fenceSync(GLenum condition, GLbitfield flags)`: not done.
@@ -2520,37 +2549,53 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         )
     }
 
-    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object? pixels)`: not done.
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object? pixels)`
     fn tex_image2_d_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _width: i32,
-        _height: i32,
-        _border: i32,
-        _format: u32,
-        _type_: u32,
-        _pixels: Option<Gc<Object>>,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        pixels: Option<Gc<Object>>,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage2D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [width, height, 1],
+            border,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_view(cx, this, (spec, false), pixels, 0)
     }
 
-    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLenum format, GLenum type, TexImageSource source)`: not done.
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLenum format, GLenum type, TexImageSource source)`
     fn tex_image2_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _format: u32,
-        _type_: u32,
-        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        format: u32,
+        type_: u32,
+        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage2D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [0, 0, 1],
+            border: 0,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_source(cx, this, (spec, false), false, &source)
     }
 
     /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
@@ -2571,75 +2616,112 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(())
     }
 
-    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, TexImageSource source)`: not done.
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, TexImageSource source)`
     fn tex_image2_d_4(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _width: i32,
-        _height: i32,
-        _border: i32,
-        _format: u32,
-        _type_: u32,
-        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage2D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [width, height, 1],
+            border,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_source(cx, this, (spec, false), true, &source)
     }
 
-    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`: not done.
+    /// `undefined texImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`
     fn tex_image2_d_5(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _internalformat: i32,
-        _width: i32,
-        _height: i32,
-        _border: i32,
-        _format: u32,
-        _type_: u32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        src_data: Gc<Object>,
+        src_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "texImage2D")?;
-        Ok(())
+        let spec = ImageSpec {
+            target,
+            level,
+            internal: internalformat,
+            size: [width, height, 1],
+            border,
+            format,
+            kind: type_,
+        };
+        tb::tex_image_view(cx, this, (spec, false), Some(src_data), src_offset)
     }
 
-    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, object? pixels)`: not done.
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, object? pixels)`
     fn tex_sub_image2_d_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _type_: u32,
-        _pixels: Option<Gc<Object>>,
+        target: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        type_: u32,
+        pixels: Option<Gc<Object>>,
     ) -> b::Result<()> {
-        not_done(cx, this, "texSubImage2D")?;
-        Ok(())
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [width, height, 1],
+        };
+        tb::tex_sub_image_view(
+            cx,
+            this,
+            (target, region, false),
+            (format, type_),
+            pixels,
+            0,
+        )
     }
 
-    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLenum format, GLenum type, TexImageSource source)`: not done.
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLenum format, GLenum type, TexImageSource source)`
     fn tex_sub_image2_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _format: u32,
-        _type_: u32,
-        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        target: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        format: u32,
+        type_: u32,
+        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
     ) -> b::Result<()> {
-        not_done(cx, this, "texSubImage2D")?;
-        Ok(())
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [0, 0, 1],
+        };
+        tb::tex_sub_image_source(
+            cx,
+            this,
+            (target, region, false),
+            ((format, type_), false),
+            &source,
+        )
     }
 
     /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, GLintptr pboOffset)`: not done.
@@ -2660,48 +2742,69 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         Ok(())
     }
 
-    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, TexImageSource source)`: not done.
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, TexImageSource source)`
     fn tex_sub_image2_d_4(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _type_: u32,
-        _source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        target: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        type_: u32,
+        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
     ) -> b::Result<()> {
-        not_done(cx, this, "texSubImage2D")?;
-        Ok(())
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [width, height, 1],
+        };
+        tb::tex_sub_image_source(
+            cx,
+            this,
+            (target, region, false),
+            ((format, type_), true),
+            &source,
+        )
     }
 
-    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`: not done.
+    /// `undefined texSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, object srcData, unsigned long long srcOffset)`
     fn tex_sub_image2_d_5(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
-        _level: i32,
-        _xoffset: i32,
-        _yoffset: i32,
-        _width: i32,
-        _height: i32,
-        _format: u32,
-        _type_: u32,
-        _src_data: Gc<Object>,
-        _src_offset: u64,
+        target: u32,
+        level: i32,
+        xoffset: i32,
+        yoffset: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        type_: u32,
+        src_data: Gc<Object>,
+        src_offset: u64,
     ) -> b::Result<()> {
-        not_done(cx, this, "texSubImage2D")?;
-        Ok(())
+        let region = Region {
+            level,
+            offset: [xoffset, yoffset, 0],
+            size: [width, height, 1],
+        };
+        tb::tex_sub_image_view(
+            cx,
+            this,
+            (target, region, false),
+            (format, type_),
+            Some(src_data),
+            src_offset,
+        )
     }
 
-    /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, GLintptr offset)`: not done.
+    /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, GLintptr offset)`
     fn compressed_tex_image2_d_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _internalformat: u32,
         _width: i32,
@@ -2710,15 +2813,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexImage2D")?;
+        w::ctx(cx, this)?.compressed_tex(target, false, true);
         Ok(())
     }
 
-    /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    /// `undefined compressedTexImage2D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
     fn compressed_tex_image2_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _internalformat: u32,
         _width: i32,
@@ -2728,15 +2831,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _src_offset: u64,
         _src_length_override: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexImage2D")?;
+        w::ctx(cx, this)?.compressed_tex(target, false, false);
         Ok(())
     }
 
-    /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, GLintptr offset)`: not done.
+    /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLsizei imageSize, GLintptr offset)`
     fn compressed_tex_sub_image2_d_1(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _xoffset: i32,
         _yoffset: i32,
@@ -2746,15 +2849,15 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _image_size: i32,
         _offset: i64,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexSubImage2D")?;
+        w::ctx(cx, this)?.compressed_tex(target, false, true);
         Ok(())
     }
 
-    /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`: not done.
+    /// `undefined compressedTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, object srcData, optional unsigned long long srcOffset, optional GLuint srcLengthOverride)`
     fn compressed_tex_sub_image2_d_2(
         cx: &mut Cx<'_>,
         this: Platform,
-        _target: u32,
+        target: u32,
         _level: i32,
         _xoffset: i32,
         _yoffset: i32,
@@ -2765,7 +2868,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         _src_offset: u64,
         _src_length_override: u32,
     ) -> b::Result<()> {
-        not_done(cx, this, "compressedTexSubImage2D")?;
+        w::ctx(cx, this)?.compressed_tex(target, false, false);
         Ok(())
     }
 

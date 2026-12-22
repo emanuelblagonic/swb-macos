@@ -618,3 +618,54 @@ fn vertex_attributes_and_arrays_through_scripts() {
     check_case("instanced-calls", &[]);
     check_case("vertex-array-calls", &[]);
 }
+
+/// Probe cases `tex-image-calls` and `tex-image-3d-calls` (step 5b2):
+/// `texImage2D`, `texImage3D` and `texSubImage2D` from views and `null`,
+/// their checks and their order, the pixel store constraints, unsized and
+/// luminance formats, cube faces, immutable textures, `generateMipmap` by
+/// format, `copyTexSubImage3D`.
+#[test]
+fn tex_image_calls_through_scripts() {
+    check_case(
+        "tex-image-calls",
+        &[(
+            "level14",
+            r#"["undefined", 0]"#,
+            "MAX_TEXTURE_SIZE is 16384 (SwiftShader: 8192), so level 14 exists",
+        )],
+    );
+    check_case("tex-image-3d-calls", &[]);
+}
+
+/// Probe case `copy-tex-calls`: `copyTexImage2D` and `copyTexSubImage2D`
+/// from the drawing buffer with and without alpha and from framebuffers:
+/// the formats, the feedback loop, the read buffer.
+#[test]
+fn copy_tex_calls_through_scripts() {
+    check_case(
+        "copy-tex-calls",
+        &[
+            (
+                "alpha.level14",
+                r#"["undefined", 0]"#,
+                "MAX_TEXTURE_SIZE is 16384 (SwiftShader: 8192)",
+            ),
+            (
+                "noAlpha.level14",
+                r#"["undefined", 1282]"#,
+                "MAX_TEXTURE_SIZE is 16384: the level is valid, the RGBA copy from an RGB buffer is not",
+            ),
+        ],
+    );
+}
+
+/// Probe cases `compressed-calls`, `sampler-calls` and `sampler-draws`:
+/// the compressed calls without extensions, sampler objects, the texture
+/// parameters, `getShaderPrecisionFormat`, and the sampler checks of the
+/// draws (types, shadow samplers, sampler objects, feedback loops).
+#[test]
+fn compressed_and_sampler_calls_through_scripts() {
+    check_case("compressed-calls", &[]);
+    check_case("sampler-calls", &[]);
+    check_case("sampler-draws", &[]);
+}

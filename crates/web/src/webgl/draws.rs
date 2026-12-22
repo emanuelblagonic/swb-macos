@@ -24,7 +24,7 @@ use swb_gpu_ipc::{Command, DrawMode, ErrorCode, IndexType};
 
 use super::context::Context;
 use super::limits::MAX_ELEMENT_INDEX;
-use super::textures::{format_info, target_index};
+use super::textures::target_index;
 
 /// The bytes of an index type.
 fn index_size(kind: IndexType) -> u64 {
@@ -359,9 +359,15 @@ impl Context {
     /// The samplers of the program `id` (WebGL 2 §5 "A sampler type must
     /// match the internal texture format", WebGL 1 §6 "Feedback Loops
     /// Between Textures and the Framebuffer", OpenGL ES 3.0.6 §2.12.10 and
-    /// §4.4.3):
-    /// no two types on one unit, no texture of another value class, no
-    /// texture level that the draw framebuffer has attached.
+    /// §4.4.3; Chromium's answers of probe case `sampler-draws`): no two
+    /// types on one unit; the texture's base image of the sampler's class
+    /// (depth reads as float); a shadow sampler needs a depth texture that
+    /// compares (`TEXTURE_COMPARE_MODE` of the unit's sampler object if one
+    /// is bound, else of the texture), and another sampler a texture that
+    /// does not; no sampled level attached to the draw framebuffer.
+    /// Texture completeness does not matter (measured: an incomplete
+    /// texture is checked as a complete one); a unit without a texture or a
+    /// texture without a base image passes.
     fn samplers_ok(&self, id: u32) -> bool {
         if !self.samplers_agree(id) {
             return false;
@@ -380,16 +386,19 @@ impl Context {
             let Some(state) = self.shadow.textures.textures.get(&texture) else {
                 continue;
             };
-            let Some(storage) = state.storage else {
+            let Some(base) = state.base() else {
                 continue;
             };
-            if format_info(storage.format).class != sampler.class {
+            let info = base.format.info();
+            let params = self.sampling(unit, &state.params);
+            let compares = info.depth && params.compares();
+            if info.class != sampler.class || compares != sampler.shadow {
                 return false;
             }
-            let (base, last) = state.params.sampled_levels(storage.levels);
+            let (first, last) = state.sampled_levels(params.min_filter());
             if attached
                 .iter()
-                .any(|a| a.texture == texture && (base..=last).contains(&a.level))
+                .any(|a| a.texture == texture && (first..=last).contains(&a.level))
             {
                 return false;
             }

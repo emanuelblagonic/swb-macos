@@ -11,8 +11,8 @@ use super::context::{BufferInput, Context, ObjectKind, Param};
 use super::page::PAGE_LIMIT;
 use super::programs::REJECTED_LOG;
 use super::tests::{context, error, errors, own};
-use super::textures::{PixelSource, Region};
 use super::uniforms::{Form, UniformData};
+use super::uploads::{PixelSource, Region};
 
 const INVALID_OPERATION: u32 = 0x0502;
 const OUT_OF_MEMORY: u32 = 0x0505;
@@ -234,9 +234,10 @@ fn an_image_upload_is_packed_tightly() {
     let image = PixelSource::Image {
         width: 2,
         height: 2,
+        window: [0, 0, 2, 2],
         rgba: (0..16).collect(),
     };
-    gl.tex_sub_image_3d(TEXTURE_2D_ARRAY, region, RGBA, UNSIGNED_BYTE, image);
+    gl.tex_sub_image(TEXTURE_2D_ARRAY, region, (RGBA, UNSIGNED_BYTE), true, image);
     assert_eq!(error(&mut gl), 0);
     let record = records(&recorder, before).pop().unwrap();
     assert!(record.contains("alignment: 1"), "{record}");
@@ -255,7 +256,7 @@ fn an_image_upload_is_packed_tightly() {
         offset: [0, 0, 0],
         size: [2, 2, 1],
     };
-    gl.tex_sub_image_3d(TEXTURE_2D_ARRAY, rows, RGBA, UNSIGNED_BYTE, view);
+    gl.tex_sub_image(TEXTURE_2D_ARRAY, rows, (RGBA, UNSIGNED_BYTE), true, view);
     assert_eq!(error(&mut gl), INVALID_OPERATION);
 }
 
@@ -390,18 +391,20 @@ fn a_feedback_loop_follows_the_min_filter() {
     }
 }
 
-/// `texParameterf` with a NaN LOD keeps what it records (the conversion
-/// to an integer: 0).
+/// `texParameterf` with a NaN LOD answers NaN (Chromium, measured: probe
+/// case `sampler-calls`) and records 0, a finite value.
 #[test]
-fn a_nan_lod_is_the_recorded_value() {
+fn a_nan_lod_is_kept_and_recorded_as_zero() {
     const MIN_LOD: u32 = 0x813A;
-    let (mut gl, _) = context();
+    let (mut gl, recorder) = context();
     let t = gl.create_texture().unwrap();
     gl.bind_texture(TEXTURE_2D, own(&gl, t));
     gl.tex_parameter(TEXTURE_2D, MIN_LOD, f64::NAN, true);
-    assert_eq!(
-        gl.tex_parameter_value(TEXTURE_2D, MIN_LOD),
-        Param::Float(0.0)
+    assert!(matches!(gl.tex_parameter_value(TEXTURE_2D, MIN_LOD), Param::Float(v) if v.is_nan()));
+    let last = recorder.borrow().commands.last().cloned().unwrap().1;
+    assert!(
+        last.contains("TexParameterFloat") && last.contains("value: 0.0"),
+        "{last}"
     );
     gl.tex_parameter(TEXTURE_2D, MIN_LOD, 2.5, true);
     assert_eq!(

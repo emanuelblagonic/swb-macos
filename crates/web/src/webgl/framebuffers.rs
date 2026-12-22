@@ -404,17 +404,16 @@ impl Context {
     }
 
     /// The size and format facts of an attached image, `None` if it has
-    /// no image (no storage, a level past the storage, a deleted texture's
-    /// state gone).
+    /// no image (no image at the level or face, a deleted texture's state
+    /// gone).
     fn attached_image(&self, a: Attached) -> Option<([u32; 2], super::textures::FormatInfo)> {
         let texture = self.shadow.textures.textures.get(&a.texture)?;
-        let storage = texture.storage?;
-        if a.level >= storage.levels {
-            return None;
-        }
-        let target = texture.target?;
-        let [w, h, _] = storage.level_size(target, a.level);
-        Some(([w, h], format_info(storage.format)))
+        let face = match a.target {
+            TextureImageTarget::Texture2d => 0,
+            other => other.gl() - TextureImageTarget::CubeMapPositiveX.gl(),
+        };
+        let image = texture.image(face, a.level)?;
+        Some(([image.size[0], image.size[1]], image.format.info()))
     }
 
     /// The completeness of framebuffer `id` (OpenGL ES 3.0.6 §4.4.4.2, WebGL
@@ -486,34 +485,36 @@ impl Context {
     /// framebuffer (`INVALID_FRAMEBUFFER_OPERATION`), a read buffer `NONE`
     /// or one without an image (`INVALID_OPERATION`).
     pub(super) fn read_source(&self) -> Result<([u32; 2], ValueClass), ErrorCode> {
+        self.read_image().map(|(size, info, _)| (size, info.class))
+    }
+
+    /// The image of the read buffer (the copies, OpenGL ES 3.0.6 §3.8.5):
+    /// its size, its format facts (the drawing buffer is `RGBA8`, or `RGB8`
+    /// with `alpha: false`) and the attached texture image; the errors of
+    /// [`Context::read_source`].
+    pub(super) fn read_image(
+        &self,
+    ) -> Result<([u32; 2], super::textures::FormatInfo, Option<Attached>), ErrorCode> {
         let Some(id) = self.shadow.framebuffers.read else {
             if self.shadow.framebuffers.default_read == ColorBuffer::None {
                 return Err(ErrorCode::InvalidOperation);
             }
             let (width, height) = self.size();
-            return Ok(([width, height], ValueClass::Float));
+            let format = if self.attributes.alpha {
+                swb_gpu_ipc::SizedFormat::Rgba8
+            } else {
+                swb_gpu_ipc::SizedFormat::Rgb8
+            };
+            return Ok(([width, height], format_info(format), None));
         };
         if self.framebuffer_status(id) != FRAMEBUFFER_COMPLETE {
             return Err(ErrorCode::InvalidFramebufferOperation);
         }
         let state = self.shadow.framebuffers.framebuffers.get(&id);
-        let point = state.and_then(|s| {
-            [
-                ColorBuffer::Color0,
-                ColorBuffer::Color1,
-                ColorBuffer::Color2,
-                ColorBuffer::Color3,
-                ColorBuffer::Color4,
-                ColorBuffer::Color5,
-            ]
-            .iter()
-            .position(|&b| b == s.read_buffer)
-        });
-        let image = point
-            .and_then(|i| state.and_then(|s| s.points[i]))
-            .and_then(|a| self.attached_image(a));
-        match image {
-            Some((size, info)) => Ok((size, info.class)),
+        let point = state.and_then(|s| (0..6).find(|&p| color_buffer(p) == s.read_buffer));
+        let attached = point.and_then(|i| state.and_then(|s| s.points[i]));
+        match attached.and_then(|a| self.attached_image(a).map(|(size, info)| (size, info, a))) {
+            Some((size, info, a)) => Ok((size, info, Some(a))),
             None => Err(ErrorCode::InvalidOperation),
         }
     }

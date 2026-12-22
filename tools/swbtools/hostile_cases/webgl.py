@@ -162,6 +162,91 @@ W('mse-ok webgl-textures ' + JSON.stringify({made, oom, e1, e2, px}));
 
 
 @case(
+    "Texture uploads with hostile arguments (M23 step 5b2, ADR 0060 sections 2 and 8): sizes of "
+    "2^31-1 and past the limits, a 16384 x 16384 RGBA32F image (4 GiB: OUT_OF_MEMORY), unpack "
+    "parameters near 2^31 with small views and with `null`, offsets near 2^31 in sub uploads and "
+    "copies, image sources in every state (no `src`, loading, broken, loaded, a canvas of 0 x 0, "
+    "a WebGL canvas, an `ImageData`, a video), an upload of 64 MiB and 16 KiB in parts; no "
+    "crash, the errors of the rules, the uploaded corner reads back and the context still draws",
+    time_limit_s=30,
+    rss_limit_mib=3072,
+    swb_args=real_run(1000),
+    expect_log=("mse-ok webgl-texture-uploads",),
+    forbid_log=FORBID,
+    webgl=True,
+)
+def webgl_texture_uploads() -> Page:
+    return gl_page(r"""
+const gl = canvas(16, 16).getContext('webgl2');
+check(gl, 'no context');
+const T = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, R = gl.RGBA, U = gl.UNSIGNED_BYTE;
+const BIG = 2147483647;
+const errors = [];
+const e = (f) => {
+  try { f(); } catch (x) { errors.push('throw ' + x.name); return; }
+  errors.push(gl.getError());
+};
+const t = gl.createTexture(); gl.bindTexture(T, t);
+const a = gl.createTexture(); gl.bindTexture(A, a);
+e(() => gl.texImage2D(T, 0, R, BIG, BIG, 0, R, U, null));
+e(() => gl.texImage2D(T, 0, gl.RGBA32F, 16384, 16384, 0, R, gl.FLOAT, null));
+e(() => gl.texImage3D(A, 0, R, BIG, 1, BIG, 0, R, U, null));
+const params = [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_ROWS, gl.UNPACK_SKIP_PIXELS,
+  gl.UNPACK_IMAGE_HEIGHT, gl.UNPACK_SKIP_IMAGES];
+for (const name of params) {
+  const value = BIG;
+  gl.pixelStorei(name, value);
+  e(() => gl.texImage2D(T, 0, R, 2, 2, 0, R, U, new Uint8Array(64)));
+  e(() => gl.texImage2D(T, 0, R, 2, 2, 0, R, U, null));
+  e(() => gl.texImage3D(A, 0, R, 2, 2, 2, 0, R, U, new Uint8Array(64)));
+  e(() => gl.texImage3D(A, 0, R, 2, 2, 2, 0, R, U, null));
+  e(() => gl.texSubImage3D(A, 0, 0, 0, 0, 1, 1, 1, R, U, new Uint8Array(64)));
+  gl.pixelStorei(name, 0);
+}
+gl.texImage2D(T, 0, R, 4, 4, 0, R, U, null);
+e(() => gl.texSubImage2D(T, 0, BIG, BIG, 1, 1, R, U, new Uint8Array(4)));
+e(() => gl.texSubImage2D(T, 0, 3, 3, BIG, BIG, R, U, new Uint8Array(4)));
+e(() => gl.copyTexImage2D(T, 0, R, BIG, BIG, 4, 4, 0));
+e(() => gl.copyTexImage2D(T, 0, R, -BIG, -BIG, 4, 4, 0));
+e(() => gl.copyTexSubImage2D(T, 0, 0, 0, -BIG, BIG, 4, 4));
+e(() => gl.copyTexSubImage3D(A, 0, 0, 0, BIG, 0, 0, 1, 1));
+const add = (i) => document.body.appendChild(i);
+const sources = [add(new Image()), add(new Image()), add(new Image()), canvas(0, 0),
+  canvas(3, 3), new ImageData(1, 1), add(document.createElement('video'))];
+sources[1].src = 'data:image/png;base64,' + 'A'.repeat(100);
+sources[2].src = 'data:image/png;base64,AAAA';
+const webgl = canvas(2, 2).getContext('webgl2', {preserveDrawingBuffer: true});
+webgl.clearColor(0, 0, 1, 1); webgl.clear(webgl.COLOR_BUFFER_BIT);
+sources.push(webgl.canvas);
+setTimeout(() => {
+  for (const source of sources) {
+    e(() => gl.texImage2D(T, 0, R, R, U, source));
+    e(() => gl.texImage2D(T, 0, R, 2, 2, 0, R, U, source));
+    e(() => gl.texSubImage2D(T, 0, 0, 0, R, U, source));
+    e(() => gl.texImage3D(A, 0, R, 1, 1, 2, 0, R, U, source));
+  }
+  const w = 4096, h = 4097;
+  const data = new Uint8Array(w * h * 4);
+  data.fill(200, (h - 1) * w * 4);
+  const big = gl.createTexture(); gl.bindTexture(T, big);
+  gl.texImage2D(T, 0, gl.RGBA8, w, h, 0, R, U, data);
+  const e3 = gl.getError();
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, big, 0);
+  const px = new Uint8Array(4); gl.readPixels(w - 1, h - 1, 1, 1, R, U, px);
+  check(e3 === 0 && px[0] === 200, 'large upload ' + e3 + ' ' + Array.from(px));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteTexture(big);
+  gl.bindTexture(T, null);
+  fill(gl, [0, 1, 0, 1]);
+  const drawn = pixel(gl);
+  check(drawn[1] === 255 && gl.getError() === 0, 'draw ' + drawn);
+  check(errors.every((x) => typeof x === 'number'), 'errors ' + errors);
+  W('mse-ok webgl-texture-uploads ' + JSON.stringify({errors, drawn}));
+}, 300);
+""")
+
+
+@case(
     "1,000 contexts on 1,000 canvases in one task (ADR 0060 section 6: 16 live contexts per "
     "page; the 17th loses the oldest, which is not restored): every `getContext` gives a "
     "context, 984 are lost, the last 16 live and draw; the `webglcontextlost` events come in "

@@ -9,10 +9,11 @@ use swb_gpu_ipc::{
     Area, Attachment, AttribType, BlendEquation, BlendFactor, BufferSource, BufferTarget,
     BufferUsage, Capability, ClearValue, ColorBuffer, Command, CompareFunc, ContextAttributes,
     Data, Decoder, DrawMode, Encoder, Error, ErrorCode, Face, FramebufferTarget, FrontFace,
-    HintMode, HintTarget, IdKind, Ids, IndexType, Limit, LimitValues, LossReason, Message,
-    PixelFormat, PixelStore, PixelType, Precision, ReadRequest, Ready, ShaderKind, SizedFormat,
-    StencilAction, TextureImageTarget, TextureParameter, TextureTarget, ToBrowser, ToGpu,
-    UniformName, UniformValues, Vec4Value, decode_uniform_names, encode_uniform_names,
+    HintMode, HintTarget, IdKind, Ids, ImageTarget, IndexType, InternalFormat, Limit, LimitValues,
+    LossReason, Message, PixelFormat, PixelStore, PixelType, Precision, ReadRequest, Ready,
+    ShaderKind, SizedFormat, StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
+    ToBrowser, ToGpu, UniformName, UniformValues, UnsizedFormat, Vec4Value, decode_uniform_names,
+    encode_uniform_names,
 };
 
 /// The ids of a test: a set that the commands change as the GPU process
@@ -41,6 +42,7 @@ impl Table {
             Command::CreateVertexArray { vertex_array } => {
                 Some((IdKind::VertexArray, *vertex_array))
             }
+            Command::CreateSampler { sampler } => Some((IdKind::Sampler, *sampler)),
             _ => None,
         };
         if let Some(entry) = created {
@@ -52,6 +54,7 @@ impl Table {
             Command::DeleteVertexArray { vertex_array } => {
                 Some((IdKind::VertexArray, *vertex_array))
             }
+            Command::DeleteSampler { sampler } => Some((IdKind::Sampler, *sampler)),
             _ => None,
         };
         if let Some(entry) = deleted {
@@ -413,6 +416,88 @@ fn all_commands() -> Vec<Command<'static>> {
         },
         Command::BindVertexArray { vertex_array: None },
         Command::DeleteVertexArray { vertex_array: 6 },
+        Command::TexImage {
+            target: ImageTarget::CubeMapNegativeZ,
+            level: 3,
+            internal: InternalFormat::Unsized(UnsizedFormat::LuminanceAlpha),
+            size: [4, 4, 1],
+            format: PixelFormat::LuminanceAlpha,
+            kind: PixelType::UnsignedByte,
+            store: PixelStore {
+                alignment: 2,
+                row_length: 5,
+                skip_pixels: 1,
+                skip_rows: 2,
+                ..PixelStore::TIGHT
+            },
+            pixels: Some(Data::Inline(&PIXELS)),
+        },
+        Command::TexImage {
+            target: ImageTarget::Texture3d,
+            level: 0,
+            internal: InternalFormat::Sized(SizedFormat::Rgba32f),
+            size: [2048, 1, 2048],
+            format: PixelFormat::Rgba,
+            kind: PixelType::Float,
+            store: PixelStore {
+                image_height: 3,
+                skip_images: 1,
+                ..PixelStore::TIGHT
+            },
+            pixels: None,
+        },
+        Command::TexImage {
+            target: ImageTarget::Texture2dArray,
+            level: 14,
+            internal: InternalFormat::Sized(SizedFormat::Rgba8ui),
+            size: [0, 0, 0],
+            format: PixelFormat::RgbaInteger,
+            kind: PixelType::UnsignedByte,
+            store: PixelStore::TIGHT,
+            pixels: Some(Data::Transfer {
+                offset: 16,
+                len: 100,
+            }),
+        },
+        Command::TexSubImage2d {
+            target: ImageTarget::Texture2d,
+            level: 14,
+            offset: [16383, 0],
+            size: [1, 16384],
+            format: PixelFormat::Rgba,
+            kind: PixelType::UnsignedByte,
+            store: PixelStore::TIGHT,
+            pixels: Data::Inline(&PIXELS),
+        },
+        Command::CopyTexSubImage {
+            target: ImageTarget::Texture2dArray,
+            level: 2,
+            offset: [1, 2, 2047],
+            x: 5,
+            y: (1 << 31) - 1,
+            width: 16384,
+            height: 3,
+        },
+        Command::CreateSampler { sampler: 7 },
+        Command::BindSampler {
+            unit: 63,
+            sampler: Some(7),
+        },
+        Command::SamplerParameter {
+            sampler: 7,
+            parameter: TextureParameter::CompareFunc,
+            value: 0x0207,
+        },
+        Command::SamplerParameterFloat {
+            sampler: 7,
+            parameter: TextureParameter::MaxLod,
+            value: -2.5,
+        },
+        Command::BindSampler {
+            unit: 0,
+            sampler: None,
+        },
+        Command::DeleteSampler { sampler: 7 },
         Command::DeleteShader { shader: 4 },
         Command::DeleteBuffer { buffer: 1 },
         Command::DeleteTexture { texture: 2 },
@@ -548,6 +633,7 @@ fn first_error(bytes: &[u8]) -> Option<Error> {
         (IdKind::Shader, 4),
         (IdKind::Program, 5),
         (IdKind::Uniform, 0),
+        (IdKind::Sampler, 2),
     ]);
     let mut decoder = Decoder::new(bytes, 4096);
     let result = decoder.next(&ids)?;
@@ -1117,10 +1203,196 @@ fn hostile_records_give_their_errors() {
             matches!(e, E::UnknownId { .. })
         }),
     ];
+    let cases = cases.into_iter().chain(hostile_texture_records());
     for (name, bytes, expected) in cases {
         let error = first_error(&bytes).unwrap_or_else(|| panic!("{name}: no error"));
         assert!(expected(&error), "{name}: {error:?}");
     }
+}
+
+/// A `TexImage` record (op 73): `numbers` are the target, level, internal
+/// format, width, height, depth, format, type and the six unpack
+/// parameters; then the source tag and the data.
+fn tex_image(numbers: [u32; 15], tail: &[u8]) -> Vec<u8> {
+    let mut payload = words(&numbers);
+    payload.extend_from_slice(tail);
+    rec_bytes(73, &payload)
+}
+
+/// The hostile records of step 5b2 (textures and samplers).
+#[allow(clippy::too_many_lines, reason = "one line per hostile case")]
+fn hostile_texture_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
+    use Error as E;
+    const T2D: u32 = 0x0DE1;
+    const T3D: u32 = 0x806F;
+    const RGBA8: u32 = 0x8058;
+    const RGBA: u32 = 0x1908;
+    const UB: u32 = 0x1401;
+    let image = |target, size: [u32; 3], store: [u32; 6]| {
+        let mut numbers = [target, 0, RGBA8, 0, 0, 0, RGBA, UB, 0, 0, 0, 0, 0, 0];
+        numbers[3..6].copy_from_slice(&size);
+        numbers[8..].copy_from_slice(&store);
+        numbers
+    };
+    let full = |n: [u32; 14], extra: u32| {
+        let mut all = [0u32; 15];
+        all[..14].copy_from_slice(&n);
+        all[14] = extra;
+        all
+    };
+    let tight = [1, 0, 0, 0, 0, 0];
+    let null = |n: [u32; 14]| {
+        let mut payload = words(&n);
+        payload.push(0);
+        rec_bytes(73, &payload)
+    };
+    let mut transfer = words(&image(T2D, [4, 4, 1], tight));
+    transfer.push(1);
+    transfer.push(1);
+    transfer.extend_from_slice(&4000u64.to_le_bytes());
+    transfer.extend_from_slice(&200u64.to_le_bytes());
+    vec![
+        (
+            "a 2D image of depth 2",
+            null(image(T2D, [1, 1, 2], tight)),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a 2D image wider than 16384",
+            null(image(T2D, [16385, 1, 1], tight)),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a 3D image deeper than 2048",
+            null(image(T3D, [1, 1, 2049], tight)),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "an image height in a 2D upload",
+            null(image(T2D, [1, 1, 1], [1, 0, 1, 0, 0, 0])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "image skips in a 2D upload",
+            null(image(T2D, [1, 1, 1], [1, 0, 0, 0, 0, 1])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a skip of 2^31 rows",
+            null(image(T3D, [1, 1, 1], [1, 0, 0, 0, 1 << 31, 0])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "an alignment of 3",
+            null(image(T2D, [1, 1, 1], [3, 0, 0, 0, 0, 0])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a compressed internal format",
+            tex_image(
+                full(
+                    {
+                        let mut n = image(T2D, [4, 4, 1], tight);
+                        n[2] = 0x83F0;
+                        n
+                    },
+                    0,
+                ),
+                &[],
+            ),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a level of 15",
+            null({
+                let mut n = image(T2D, [1, 1, 1], tight);
+                n[1] = 15;
+                n
+            }),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "an image source tag of 2",
+            {
+                let mut payload = words(&image(T2D, [1, 1, 1], tight));
+                payload.push(2);
+                rec_bytes(73, &payload)
+            },
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "image data past the transfer area",
+            rec_bytes(73, &transfer),
+            |e| matches!(e, E::OutsideArea { .. }),
+        ),
+        (
+            "a sub upload of a 3D target",
+            rec(74, &[T3D, 0, 0, 0, 1, 1, RGBA, UB, 1, 0, 0, 0, 0, 0]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a sub upload of the cube map target",
+            rec(74, &[0x8513, 0, 0, 0, 1, 1, RGBA, UB, 1, 0, 0, 0, 0, 0]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a copy from x 2^31",
+            rec(75, &[T2D, 0, 0, 0, 0, 1 << 31, 0, 1, 1]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a copy into layer 1 of a 2D texture",
+            rec(75, &[T2D, 0, 0, 0, 1, 0, 0, 1, 1]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a copy wider than 16384",
+            rec(75, &[T2D, 0, 0, 0, 0, 0, 0, 16385, 1]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("a sampler id 0", rec(76, &[0]), |e| {
+            matches!(e, E::IdInUse { .. })
+        }),
+        ("a sampler id in use", rec(76, &[2]), |e| {
+            matches!(e, E::IdInUse { .. })
+        }),
+        ("a delete of an unknown sampler", rec(77, &[3]), |e| {
+            matches!(
+                e,
+                E::UnknownId {
+                    kind: IdKind::Sampler,
+                    id: 3
+                }
+            )
+        }),
+        ("a sampler on unit 64", rec(78, &[64, 2]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("an unknown sampler on a unit", rec(78, &[0, 9]), |e| {
+            matches!(e, E::UnknownId { .. })
+        }),
+        ("a base level of a sampler", rec(79, &[2, 0x813C, 0]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        (
+            "a sampler filter of desktop GL",
+            rec(79, &[2, 0x2800, 0x2900]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a NaN level of detail",
+            rec(80, &[2, 0x813A, f32::NAN.to_bits()]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a float filter of a sampler",
+            rec(80, &[2, 0x2801, 1.0f32.to_bits()]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        ("an unknown op", rec(81, &[]), |e| {
+            matches!(e, E::UnknownCommand(81))
+        }),
+    ]
 }
 
 #[test]

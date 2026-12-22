@@ -188,6 +188,17 @@ function_table!(GlFunctions {
     tex_storage_3d: c"glTexStorage3D" => fn(u32, i32, u32, i32, i32, i32);
     tex_sub_image_3d: c"glTexSubImage3D" => fn(u32, i32, i32, i32, i32, i32, i32, i32, u32, u32, *const c_void);
     generate_mipmap: c"glGenerateMipmap" => fn(u32);
+    tex_image_2d: c"glTexImage2D" => fn(u32, i32, i32, i32, i32, i32, u32, u32, *const c_void);
+    tex_image_3d: c"glTexImage3D" => fn(u32, i32, i32, i32, i32, i32, i32, u32, u32, *const c_void);
+    tex_sub_image_2d: c"glTexSubImage2D" => fn(u32, i32, i32, i32, i32, i32, u32, u32, *const c_void);
+    copy_tex_sub_image_2d: c"glCopyTexSubImage2D" => fn(u32, i32, i32, i32, i32, i32, i32, i32);
+    copy_tex_sub_image_3d: c"glCopyTexSubImage3D" => fn(u32, i32, i32, i32, i32, i32, i32, i32, i32);
+    // Samplers.
+    gen_samplers: c"glGenSamplers" => fn(i32, *mut u32);
+    delete_samplers: c"glDeleteSamplers" => fn(i32, *const u32);
+    bind_sampler: c"glBindSampler" => fn(u32, u32);
+    sampler_parameteri: c"glSamplerParameteri" => fn(u32, u32, i32);
+    sampler_parameterf: c"glSamplerParameterf" => fn(u32, u32, f32);
     // Framebuffers, renderbuffers and pixel reads.
     gen_framebuffers: c"glGenFramebuffers" => fn(i32, *mut u32);
     delete_framebuffers: c"glDeleteFramebuffers" => fn(i32, *const u32);

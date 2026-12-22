@@ -1198,6 +1198,34 @@ SwiftShader and llvmpipe for them.
   driver tests and 7 GPU process tests of the pixels on llvmpipe.
 - ADR 0060 amendment (section 18).
 
+### M23 step 5b2: results (2026-12-22)
+
+- Textures: the browser keeps each texture's images by face and level,
+  with their formats (sized, and unsized with the effective formats of
+  OpenGL ES 3.0.6 Table 3.12), and charges each image against the memory
+  limits. The WebGL 2 format and type table, with the color-renderable,
+  filterable, depth and integer properties.
+- Uploads: `texImage2D/3D` and `texSubImage2D/3D` from views (the pixel
+  store constraints of WebGL 2, every unpack parameter) and from image
+  sources (image elements, 2D and WebGL canvases, `ImageData`, with the
+  conversions of the WebGL 2 image source table); uploads over 64 MiB in
+  parts. The pixel buffer forms and video sources stay not done.
+- `copyTexImage2D`, `copyTexSubImage2D/3D` with the format rules of
+  OpenGL ES 3.0.6 §3.8.5 and zeros outside the read framebuffer; the
+  compressed calls give `INVALID_ENUM`.
+- Sampler objects, every texture parameter, `getShaderPrecisionFormat`
+  from the driver, and the shadow sampler rule of the draws.
+- The GPU process fills images without data and `texStorage*` images
+  with zeros (before, `texStorage*` kept the driver's contents).
+- 10 new driver functions (149 declared), 8 new records. A driver test
+  uploads every format and type with an unusual unpack layout from memory
+  that ends at an unreadable page: llvmpipe reads no byte past the
+  computed size. 8 new probe cases: the 6 validation cases agree with
+  Chromium on SwiftShader except the texture size limit; the 2 pixel
+  cases on llvmpipe agree except 3 canvas conversions. A new hostile case
+  `webgl-texture-uploads`.
+- ADR 0060 amendment (section 19).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -4220,10 +4248,10 @@ findings to the area where they belong.
   writing it gets the driver's undefined size (GLSL ES 3.00 §7.1). (M23
   step 4d)
 - GPU process, transfers: a canvas read of a drawing buffer over 4096 x
-  4096 (more than the 64 MiB read area) gives transparent pixels; texture
-  uploads over 64 MiB do not go in parts yet (buffer uploads do since
-  step 5b1); an idle transfer or read area is not released (no message
-  for it). (M23 step 5a2)
+  4096 (more than the 64 MiB read area) gives transparent pixels; an idle
+  transfer or read area is not released (no message for it). (M23 step
+  5a2; texture uploads over 64 MiB go in parts since step 5b2, buffer
+  uploads since step 5b1)
 - GPU process, memory: no accounting of its own; texture storage is
   checked against the driver's size limits only (the browser's limits of
   ADR 0060 section 6 come in step 5a3). (M23 step 5a2)
@@ -4251,14 +4279,27 @@ findings to the area where they belong.
   driver with a worker thread can make each query wait for it; step 8
   measures the cost on the NVIDIA GPU with the voxel page (about 50 to
   150 draws a frame). (M23 step 5b1)
+- WebGL texture sources not done: `HTMLVideoElement`, `ImageBitmap`,
+  `VideoFrame`, `OffscreenCanvas` (ADR 0060 section 10), and the pixel
+  buffer forms of `texImage*` and `texSubImage*`. (M23 step 5b2)
+- WebGL image uploads: image elements upload from the engine's
+  premultiplied pixels, so straight colors lose precision at low alpha
+  (keep the decoded straight pixels for WebGL);
+  `UNPACK_COLORSPACE_CONVERSION_WEBGL` is kept but changes nothing; the
+  2D canvas conversions into `RGBA8UI`, `R11F_G11F_B10F` and `RGB10_A2`
+  differ from Chromium's by 1 or 2. Not measured: the order of two errors
+  of one texture call outside the probe pairs. (M23 step 5b2)
+- The zero fill of `texStorage*` costs one GPU process upload per MiB
+  (16 for the voxel page's depth texture); step 8 measures it.
+  (M23 step 5b2)
 - `webglcontextlost` fires only at a canvas of the current document; a
   context of another document is lost without an event. Not measured in
   Chromium: the status message of `webglcontextcreationerror` for causes
   other than the size, and the event of `getContext('webgl')` on a canvas
   with a WebGL 2 context. (M23 step 5a3a)
 - Not checked yet: fragment output types against the color buffer
-  formats (WebGL 2 §5; the checker's reflection has no output types) and
-  shadow samplers against `TEXTURE_COMPARE_MODE`. (M23 step 5a3b)
+  formats (WebGL 2 §5; the checker's reflection has no output types).
+  (M23 step 5a3b; shadow samplers are checked since step 5b2)
 - `ProgramFailed` has no link number: when a page relinks a program before
   the message of its older link arrives, the new link counts as rejected
   too. (M23 step 5a3b)

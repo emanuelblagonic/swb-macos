@@ -110,7 +110,7 @@ pub use context::{ContextInfo, FLOAT_LIMITS, GlContext, INTEGER_LIMITS};
 pub use data::{Bytes, BytesMut};
 pub use display::{Display, DisplayInfo, DisplayKind};
 pub use handles::{
-    Buffer, Fence, Framebuffer, Program, Renderbuffer, Shader, Texture, UniformLocation,
+    Buffer, Fence, Framebuffer, Program, Renderbuffer, Sampler, Shader, Texture, UniformLocation,
     VertexArray,
 };
 pub use pixels::{PixelLayout, group_size, transfer_size};
