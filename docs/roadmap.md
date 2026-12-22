@@ -1148,6 +1148,13 @@ SwiftShader and llvmpipe for them.
   the GPU process, and the context-limit warning was logged per context.
 - Step 5a is done: the voxel page's WebGL works in a `webgl` build.
 - ADR 0060 amendment (section 17).
+- On the NVIDIA GPU (owner's agreement, 2026-12-22; RTX 3060, driver
+  620.70.06): the GPU process takes the surfaceless display of the NVIDIA
+  driver; the voxel page renders the world, and the memory hostile pages
+  (buffers, textures, many programs, 1,000 contexts, resizes) pass with
+  the GPU process's data far under its limit. Not run on the GPU: the
+  endless shader and the draw of 2^31-1 vertices (they can freeze the
+  desktop).
 
 ## Backlog
 
@@ -4221,10 +4228,11 @@ findings to the area where they belong.
   next task or turn (the GUI's idle wait does not wake on the GPU
   socket); Chromium fires `webglcontextlost` at once. (M23 step 5a4a)
 - The GPU process's data limit (`RLIMIT_DATA`: its size after the start
-  plus 3 GiB) is not tested on a hardware driver; step 8 measures
-  `VmData` of the GPU process on the GPU after the display opens, after
-  the first context, with the voxel page and near the 2 GiB host limit,
-  with and without the limit. (M23 step 5a4b)
+  plus 3 GiB) was measured on the NVIDIA driver (ADR 0060 section 17):
+  the voxel page and the memory hostile pages run far under it. Not
+  measured: two top-level pages that fill the host's 2 GiB with buffers
+  (the NVIDIA driver keeps buffer data in the process, so about 2.1 GiB
+  of the 3.09 GiB limit; it needs the GUI with two tabs). (M23 step 5a4b)
 - A draw that the driver cannot finish within the deadline loses the
   context and blames the page, also when the page is not hostile but the
   machine is slow (llvmpipe). In virtual time the event loop does not

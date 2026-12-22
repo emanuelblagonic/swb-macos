@@ -1253,8 +1253,14 @@ and 11:
   reservations at start do not count. Past it allocations fail, and the
   deadline or the driver's error ends the context; the GPU process's
   error names the limit. The limit counts virtual size (the heap and
-  private writable mappings, not shared ones). Not tested on a hardware
-  driver yet (step 8).
+  private writable mappings, not shared ones). Measured on the NVIDIA
+  driver (620.70.06, RTX 3060, 2026-12-22): 20 MiB of data at the point
+  where the limit is set (limit 3,092 MiB); the voxel page peaks at
+  102 MiB; the NVIDIA driver keeps a copy of buffer data in the process
+  (960 MiB of buffers: 1,009 MiB), but not of textures or drawing
+  buffers (33 and 126 MiB). At the host's 2 GiB of buffers that makes
+  about 2.1 GiB, 1 GiB under the limit (extrapolated: two top-level pages
+  are needed to reach the host limit, and headless swb has one).
 - **The voxel page** (section 11): all 11 probe cases equal Chromium 148
   on llvmpipe (the game state and WebGL call counts of 67 snapshots, the
   menus, save and load, the resolution drop, the boxes); the WebGL canvas
