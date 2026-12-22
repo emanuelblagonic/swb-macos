@@ -29,7 +29,8 @@ typedef struct SwbAudio SwbAudio;
 typedef void (*swb_audio_fill_fn)(void *opaque, float *buf, uint32_t frames, int64_t delay_frames);
 
 /* Called on PipeWire's loop thread when the state of the stream changes
- * (not real-time). `state` is one of the SWB_AUDIO_ values. */
+ * (not real-time); on macOS on a dispatch queue, and on the thread that calls
+ * swb_audio_set_active. `state` is one of the SWB_AUDIO_ values. */
 typedef void (*swb_audio_state_fn)(void *opaque, int state);
 
 /* Makes the stream (F32 interleaved stereo, 48 kHz, node.latency

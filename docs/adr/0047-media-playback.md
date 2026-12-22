@@ -4819,8 +4819,9 @@ states of section 8 are the same.
   of the device. A timer on a dispatch queue counts the cycles while the unit
   is active: the first one is `STREAMING`, none for 2 s is `ERROR` (the
   elements go on with the silent output). Without an output device the open
-  fails at once. The start of the unit runs within the call: 3 to 8 ms with
-  the built-in device; other devices were not measured.
+  fails at once. The open runs within the call, on the thread of the page:
+  91 to 118 ms in swb with the built-in device, once per connection. Other
+  devices were not measured.
 - **Delay** of a cycle: the time to its host time stamp, plus the latencies of
   the unit and the device, which the timer reads again twice a second.
 - **Measured** on an Apple silicon Mac: 48,128 frames in 1 s, a delay of
@@ -4832,3 +4833,6 @@ states of section 8 are the same.
 - **FFmpeg** is the pinned build of section 1. `tools/ffmpeg/build.sh` runs
   with the tools of macOS and Xcode. `just media-asan` is for Linux: it links
   the sanitizer runtimes by their names there.
+- **Played** in the window with sound: an MP4 (H.264, AAC), a WebM (VP9,
+  Opus), the YouTube watch page, the front page of videojs.org and the MP3
+  stream of 1.fm. The time of the media kept pace with the wall clock.

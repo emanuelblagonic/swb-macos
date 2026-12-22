@@ -512,7 +512,8 @@ impl Output {
     /// or starts a stopped one. After a failure it opens one again only
     /// when `retry` says that the element's `play()` asks (ADR 0047 section
     /// 8: the next `play()` after 30 s), and the failure is 30 s ago. It
-    /// returns at once; `waker` is called when the state changes to running
+    /// does not wait for the sound (the open itself takes about 0.1 s on
+    /// macOS); `waker` is called when the state changes to running
     /// or failed (the page then looks at its elements again).
     pub fn request(&self, waker: Option<&Notify>, retry: bool) {
         let inner = &self.inner;

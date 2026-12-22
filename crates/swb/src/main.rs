@@ -243,8 +243,9 @@ struct Args {
 
     /// Window: play no sound. Media elements use the silent output (their
     /// clocks, events and video work as with sound) and swb never connects
-    /// to PipeWire. The window plays the sound of `<audio>` and `<video>`
-    /// through PipeWire otherwise (builds with `--features media`); headless
+    /// to PipeWire (macOS: Core Audio). The window plays the sound of
+    /// `<audio>` and `<video>` through it otherwise (builds with
+    /// `--features media`); headless
     /// mode and the automation server (`--remote-port`) never play sound.
     #[arg(long)]
     no_audio_output: bool,

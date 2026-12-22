@@ -42,7 +42,8 @@ just run --js https://github.com/senko/swb     # the same, with JavaScript on
 
 Audio and video need a media build: `just run-media --js <url>` builds the
 pinned FFmpeg first (once; it needs `nasm`) and links PipeWire
-(`libpipewire-0.3-dev`). See ADR 0047.
+(`libpipewire-0.3-dev`). On macOS it needs neither: it uses the tools of
+Xcode and Core Audio. See ADR 0047.
 
 Without `just`: `cargo run --release -p swb -- https://senko.net/`. The
 binary is `target/release/swb`.

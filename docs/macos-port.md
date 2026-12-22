@@ -15,8 +15,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
 | Keyboard | the keys of macOS (README "Use") |
-| Sound output | works (Core Audio); used only by a build with `media` |
-| Sound and video in pages | needs the FFmpeg build, which nobody made on macOS yet |
+| Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
 
 ## Build and run
@@ -136,9 +135,16 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 - Linux: the build, clippy and the tests. The changes were only read for
   their effect there. Run `just check` on Linux before a merge.
-- Sound and video of pages: FFmpeg is not built. The sound output alone was
-  run on the built-in device with silence, also under the address, undefined
-  behaviour and thread sanitizers (by hand; `just media-asan` is for Linux).
+- The signature of the FFmpeg download: the machine had no `gpg`
+  in its `PATH`. The pinned SHA-256 was checked.
+- A listener: swb played with sound to the built-in device at 3 % volume, but
+  the check is what Core Audio took, not what was heard. Other output devices
+  were not tried. The sanitizers ran only over the sound output alone, by
+  hand (`just media-asan` is for Linux).
+- A green run of the whole engine suite with media: 1,609 tests passed and 5
+  failed in a loaded run. Three of the 5 passed alone; the other two also
+  depend on the load (roadmap, "Load-sensitive tests"). Without media, all
+  1,467 passed.
 - The hostile-page set, the Python tools and the security advisories of
   cargo-deny (its checks of licenses, bans and sources pass).
 
@@ -146,6 +152,14 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
+- **Video costs much time on Retina screens.** In a window of 1280 x 860 CSS
+  pixels, an MP4 of 720 x 404 CSS pixels at 24 frames a second takes 77 % of
+  a core, and the YouTube watch page shows 12 to 15 frames a second. The time
+  of the media stays right. About 45 % of the main thread's time is the
+  rasterizer, which uses one thread on all platforms and has four times the
+  pixels here. 17 % (YouTube) to 40 % (MP4) is macOS converting the colors of
+  the whole window, because softbuffer hands it over in the device color
+  space.
 - **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
   border widths still snap to whole CSS pixels. The outline of a `circle`
   list symbol is up to half a device pixel off. With an explicit
@@ -186,7 +200,8 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. Build FFmpeg on macOS, then run the tests of `just test-media` for the
-   media crates and play real videos.
+1. Smoother video on Retina screens: present the window without the color
+   conversion of the CPU (needs `unsafe` code or another backend, so an ADR),
+   and rasterize on more than one thread.
 2. Later: the application as a handler of links (`swb.app` opens no URL that
    macOS sends it), a menu with the browser's commands, WebGL.

@@ -8,8 +8,11 @@ in commit messages, ADRs and other docs.
 
 - The audio output of media builds runs on Core Audio on macOS
   (`media-ffi/csrc/coreaudio.c`), behind the C functions that the PipeWire
-  output has (ADR 0047). `tools/ffmpeg/build.sh` runs on macOS, but nobody
-  built FFmpeg there yet, so sound and video of a page are not tested.
+  output has (ADR 0047). `tools/ffmpeg/build.sh` builds FFmpeg 9.0.2 on macOS
+  in 52 s.
+- MP4, WebM, YouTube and the radio of target 10 play on macOS. YouTube shows
+  only 12 to 15 frames a second on a Retina screen (macos-port.md, "Open
+  problems").
 - swb names macOS in its user agent string there (ADR 0030).
 - Twelve public pages (Wikipedia, GitHub, BBC, OpenStreetMap, Apple and
   others) loaded with JavaScript in 1.5 to 6 s with at most 340 MB and

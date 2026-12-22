@@ -90,7 +90,8 @@ pub struct OpenError {
 /// gets the delay between them and the device, in frames at 48 kHz. It runs
 /// on PipeWire's real-time thread: it must not block, allocate or log.
 pub type Fill = Box<dyn FnMut(&mut [f32], i64) + Send>;
-/// The state callback, on the loop thread.
+/// The state callback, on the loop thread. On macOS also on the thread that
+/// calls `set_active`.
 pub type OnState = Box<dyn Fn(StreamState) + Send + Sync>;
 
 struct Callbacks {

@@ -6180,8 +6180,13 @@ findings to the area where they belong.
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature
     7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
-    alone) and M18 steps 2b and 4; M14 feature 4; three times on macOS,
-    before and after the changes of 2026-12-22).
+    alone) and M18 steps 2b and 4; M14 feature 4; often on macOS (four of
+    four times alone in a media build during a backup, 2026-12-22)).
+  - `slow_replay.rs` `aborted_stalled_requests_release_their_responses` (288
+    MiB of responses in 2 s of real time; on macOS during a backup it failed
+    4 of 10 times with media and 6 of 10 without, 2026-12-22).
+  - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`
+    (failed once on macOS in a loaded run, then passed alone 3 of 3 times).
   - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
     failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
     times alone, and 5 of 30 times on the base commit f7546af: the
