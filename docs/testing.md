@@ -2906,7 +2906,7 @@ at most 3 % (the largest frame and the long tasks vary more: a task of the brows
 
 ### WebGL design probe (M23 step 3)
 
-`tools/probes/webgl-design.json` (28 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
+`tools/probes/webgl-design.json` (37 cases, JavaScript on) records what Chromium 148 does for the rules of ADRs 0060
 and 0061: `limits` (the `getParameter` limits and strings), `contexts` (attributes, `getContext` on the same canvas),
 six `drawing-buffer-*` sizes, `context-count`, `context-loss` (`WEBGL_lose_context`), `errors`, `compile`, `link`,
 `reflection`, `sync-and-queries`, `preserve-drawing-buffer`, `buffers-and-ranges`, `version-position`,
@@ -2916,7 +2916,8 @@ programs for the link, its counting and the reflection, M23 step 4d: each with i
 names that it asks `getUniformLocation`, `getAttribLocation` and `getFragDataLocation` for), and from M23 step 5a3a
 `prototype` (the members and their `length`), `state-calls`, `buffer-calls`, `parameters` (every name of the WebGL 2
 `getParameter` table and names that WebGL 2 does not have) and `not-done-calls` ("The WebGL validation (M23 step
-5a3a)"). Run it on the software renderers only (`--case NAME` runs one case):
+5a3a)"), the six cases of step 5a3b, and from M23 step 5a4a `present-reads`, `present-resize` and `present-screenshot`
+("WebGL in the engine (M23 step 5a4a)"). Run it on the software renderers only (`--case NAME` runs one case):
 
 ```
 uv run --project tools swbtools probe --json --webgl swiftshader tools/probes/webgl-design.json
@@ -3136,8 +3137,9 @@ are installed and finds Mesa's vendor file (else it fails with the name of what 
 looks for `SWB_GPU_BINARY`, then `swb` next to the test binary's directory, then `CARGO_BIN_EXE_swb`), then runs the
 driver tests of `swb-gl-ffi`, the tests of `swb-gpu` and `swb-gpu-ipc` with the test-only commands, and the four
 GPU process test files, all with `__EGL_VENDOR_LIBRARY_FILENAMES` set to Mesa's vendor file, `LIBGL_ALWAYS_SOFTWARE=1`
-and `LP_NUM_THREADS=2`, and last the tests of `swb-web` with `--features webgl` (no driver; "The WebGL validation (M23
-step 5a3a)").
+and `LP_NUM_THREADS=2`, then the tests of `swb-web` with `--features webgl` (no driver; "The WebGL validation (M23
+step 5a3a)"), and last the engine's WebGL tests (`crates/engine/tests/webgl.rs`, "WebGL in the engine (M23 step
+5a4a)").
 `just check` stays without EGL: its `cargo test --workspace` builds `swb` without `webgl`, and the test files that
 need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 need a
 page whose runtime has a sink (step 5a4).
@@ -3194,6 +3196,35 @@ and 5b). Step 5a3b added `program-calls`, `uniform-calls`, `texture-calls`, `fra
 parameters; it needs `framebufferTextureLayer` and `readPixels`, which step 5a3b does not do, so no swb test reads
 it) and ran them with `buffers-and-ranges`, `errors`, `link` and `reflection`, each case in its own run (`--case
 NAME`; with all ten in one run Chromium's page load timed out at the sixth).
+
+### WebGL in the engine (M23 step 5a4a)
+
+Pages with a GPU process (ADR 0060 sections 4, 5 and 11): `crates/engine/tests/webgl.rs` (`required-features =
+["webgl"]`; `just test-webgl` runs it with the EGL environment of llvmpipe after it builds `swb` with `webgl`). Each
+test gives its pages a `WebGlHost` of its own (`GpuHost::for_tests`) and compares with Chromium 148's answers on
+llvmpipe in `crates/engine/tests/data/webgl-llvmpipe.json` (the `probe --json` outputs of the cases below without
+their labels; the scripts are in `tools/probes/webgl-design.json`):
+
+- the sizes of the drawing buffer (`drawing-buffer-0x0`, `-8193x100`, `-20000x20`, `-70000x10`, `-5000x5000`; the
+  last departs by the memory rule of ADR 0060 section 4);
+- `present-reads`: a canvas drawn with a shader and read with `drawImage` into a 2D canvas in the same task and after
+  two animation frames: outside the document (kept), in the document (cleared), with `preserveDrawingBuffer` (kept);
+  `premultipliedAlpha: false`, a premultiplied color, `alpha: false`, `antialias: false`; `toDataURL` against a 2D
+  canvas of the same pixels;
+- `present-resize`: a new size clears the buffer and keeps the viewport; the same width again does not clear;
+- `present-screenshot`: the screenshot of five drawn canvases (a viewport draw, `alpha: false`, straight and
+  premultiplied half alpha over white, a canvas scaled by CSS with its top half drawn), each channel within 2;
+- `context-loss` with `Page::lose_webgl_contexts` in the place of `WEBGL_lose_context`: the answers of a lost
+  context, `webglcontextlost`, `preventDefault`, `webglcontextrestored` (no error, the old buffer is no buffer);
+- the one endless shader of the engine tests (64 x 64, a deadline of 1.5 s): the render that waits for its frame
+  kills the GPU process, the context is lost and restored on a new process, and the page draws again.
+
+The probe answers come from one run per case (`__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+uv run --project tools swbtools probe --json --webgl llvmpipe tools/probes/webgl-design.json --case NAME`); the
+`drawing-buffer-*` and `context-loss` answers are those of M23 step 3. Without a GPU process, `crates/web/src/webgl/tests_present.rs`
+(what makes a present, the premultiplied frame, the reports of the GPU process, which losses are restored) and
+`crates/web/tests/webgl.rs` (a loss and its restore through scripts, a canceled restore, reports between tasks,
+`drawImage` of a WebGL canvas) use a `Recorder`.
 
 ### Media: test files, real files and probes (M14)
 

@@ -343,6 +343,101 @@
      "js": "(() => { const gl = __gl(); const c = document.createElement('canvas'); c.width = 2; c.height = 2; const x = c.getContext('2d'); x.fillStyle = 'rgba(255, 0, 0, 0.5)'; x.fillRect(0, 0, 2, 1); x.fillStyle = 'rgb(0, 0, 255)'; x.fillRect(0, 1, 2, 1); const read = (flip, prem) => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prem); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 2, 2, 1); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 2, 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t, 0, 0); const px = new Uint8Array(16); gl.readPixels(0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return [Array.from(px), gl.getError()]; }; return { plain: read(false, false), flip: read(true, false), premultiplied: read(false, true) }; })()"
     }
    ]
+  },
+  {
+   "name": "present-reads",
+   "javascript": true,
+   "html": "<!DOCTYPE html><body style=\"margin: 0; background: #fff\"><script>window.__progs = new Map(); window.__fill = (gl, rgba, viewport) => { let s = __progs.get(gl); if (!s) { const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; }; const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\\nin vec2 a_p;\\nvoid main() { gl_Position = vec4(a_p, 0.0, 1.0); }')); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;\\nuniform vec4 u_color;\\nout vec4 color;\\nvoid main() { color = u_color; }')); gl.bindAttribLocation(p, 0, 'a_p'); gl.linkProgram(p); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); s = {p, u: gl.getUniformLocation(p, 'u_color')}; __progs.set(gl, s); } gl.useProgram(s.p); gl.uniform4fv(s.u, rgba); if (viewport) gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]); gl.drawArrays(gl.TRIANGLES, 0, 6); }; window.__copy = (c, x, y) => { const d = document.createElement('canvas'); d.width = c.width; d.height = c.height; const k = d.getContext('2d'); k.drawImage(c, 0, 0); return Array.from(k.getImageData(x || 0, y || 0, 1, 1).data); }; window.__mk = (attach, attrs, w, h) => { const c = document.createElement('canvas'); c.width = w || 4; c.height = h || 4; if (attach) document.body.appendChild(c); return {c, gl: c.getContext('webgl2', attrs)}; };</script>",
+   "measure": [
+    {
+     "js": "new Promise(resolve => { const out = {}; const det = __mk(false, {}), att = __mk(true, {}), attp = __mk(true, {preserveDrawingBuffer: true}); for (const x of [det, att, attp]) __fill(x.gl, [1, 0, 0, 1]); out.sameTask = [__copy(det.c), __copy(att.c), __copy(attp.c)]; const straight = __mk(true, {premultipliedAlpha: false}), premul = __mk(true, {}), opaque = __mk(true, {alpha: false}), noaa = __mk(true, {antialias: false}); __fill(straight.gl, [1, 0, 0, 0.5]); __fill(premul.gl, [0.5, 0, 0, 0.5]); __fill(opaque.gl, [1, 0, 0, 0.5]); __fill(noaa.gl, [0, 0, 1, 1]); out.formats = [__copy(straight.c), __copy(premul.c), __copy(opaque.c), __copy(noaa.c)]; const red = document.createElement('canvas'); red.width = 4; red.height = 4; const r = red.getContext('2d'); r.fillStyle = '#f00'; r.fillRect(0, 0, 4, 4); const blank = document.createElement('canvas'); blank.width = 4; blank.height = 4; out.dataUrl = [att.c.toDataURL() === red.toDataURL(), det.c.toDataURL() === red.toDataURL()]; out.errors = [det.gl.getError(), att.gl.getError(), straight.gl.getError()]; requestAnimationFrame(() => requestAnimationFrame(() => { out.afterFrames = [__copy(det.c), __copy(att.c), __copy(attp.c), __copy(opaque.c), __copy(straight.c)]; out.dataUrlAfter = [att.c.toDataURL() === blank.toDataURL(), det.c.toDataURL() === red.toDataURL(), attp.c.toDataURL() === red.toDataURL()]; __fill(att.gl, [0, 1, 0, 1]); out.redraw = __copy(att.c); resolve(out); })); })"
+    }
+   ]
+  },
+  {
+   "name": "present-resize",
+   "javascript": true,
+   "html": "<!DOCTYPE html><body style=\"margin: 0; background: #fff\"><script>window.__progs = new Map(); window.__fill = (gl, rgba, viewport) => { let s = __progs.get(gl); if (!s) { const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; }; const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\\nin vec2 a_p;\\nvoid main() { gl_Position = vec4(a_p, 0.0, 1.0); }')); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;\\nuniform vec4 u_color;\\nout vec4 color;\\nvoid main() { color = u_color; }')); gl.bindAttribLocation(p, 0, 'a_p'); gl.linkProgram(p); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); s = {p, u: gl.getUniformLocation(p, 'u_color')}; __progs.set(gl, s); } gl.useProgram(s.p); gl.uniform4fv(s.u, rgba); if (viewport) gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]); gl.drawArrays(gl.TRIANGLES, 0, 6); }; window.__copy = (c, x, y) => { const d = document.createElement('canvas'); d.width = c.width; d.height = c.height; const k = d.getContext('2d'); k.drawImage(c, 0, 0); return Array.from(k.getImageData(x || 0, y || 0, 1, 1).data); }; window.__mk = (attach, attrs, w, h) => { const c = document.createElement('canvas'); c.width = w || 4; c.height = h || 4; if (attach) document.body.appendChild(c); return {c, gl: c.getContext('webgl2', attrs)}; };</script>",
+   "measure": [
+    {
+     "js": "(() => { const out = {}; const x = __mk(true, {}); __fill(x.gl, [1, 0, 0, 1]); out.before = [__copy(x.c), Array.from(x.gl.getParameter(x.gl.VIEWPORT))]; x.c.width = 8; out.after = [x.gl.drawingBufferWidth, x.gl.drawingBufferHeight, __copy(x.c), Array.from(x.gl.getParameter(x.gl.VIEWPORT)), x.gl.getError()]; __fill(x.gl, [0, 0, 1, 1]); out.drawn = [__copy(x.c, 0, 0), __copy(x.c, 7, 3)]; x.c.width = 8; out.sameWidth = __copy(x.c); __fill(x.gl, [0, 0, 1, 1]); x.c.height = 2; out.smaller = [x.gl.drawingBufferWidth, x.gl.drawingBufferHeight, __copy(x.c), x.gl.isContextLost()]; return out; })()"
+    }
+   ]
+  },
+  {
+   "name": "present-screenshot",
+   "javascript": true,
+   "html": "<!DOCTYPE html><body style=\"margin: 0; background: #fff\"><script>window.__progs = new Map(); window.__fill = (gl, rgba, viewport) => { let s = __progs.get(gl); if (!s) { const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; }; const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\\nin vec2 a_p;\\nvoid main() { gl_Position = vec4(a_p, 0.0, 1.0); }')); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;\\nuniform vec4 u_color;\\nout vec4 color;\\nvoid main() { color = u_color; }')); gl.bindAttribLocation(p, 0, 'a_p'); gl.linkProgram(p); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); s = {p, u: gl.getUniformLocation(p, 'u_color')}; __progs.set(gl, s); } gl.useProgram(s.p); gl.uniform4fv(s.u, rgba); if (viewport) gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]); gl.drawArrays(gl.TRIANGLES, 0, 6); }; window.__copy = (c, x, y) => { const d = document.createElement('canvas'); d.width = c.width; d.height = c.height; const k = d.getContext('2d'); k.drawImage(c, 0, 0); return Array.from(k.getImageData(x || 0, y || 0, 1, 1).data); }; window.__mk = (attach, attrs, w, h) => { const c = document.createElement('canvas'); c.width = w || 4; c.height = h || 4; if (attach) document.body.appendChild(c); return {c, gl: c.getContext('webgl2', attrs)}; };</script><canvas id=a width=40 height=20 style=\"position: absolute; left: 10px; top: 10px\"></canvas><canvas id=b width=20 height=20 style=\"position: absolute; left: 60px; top: 10px\"></canvas><canvas id=c width=20 height=20 style=\"position: absolute; left: 90px; top: 10px\"></canvas><canvas id=d width=20 height=20 style=\"position: absolute; left: 120px; top: 10px\"></canvas><canvas id=e width=20 height=20 style=\"position: absolute; left: 150px; top: 10px; width: 40px; height: 40px\"></canvas><script>const a = document.getElementById('a').getContext('webgl2'); __fill(a, [1, 0, 0, 1]); __fill(a, [0, 1, 0, 1], [0, 0, 20, 20]); const b = document.getElementById('b').getContext('webgl2', {alpha: false}); b.clear(b.COLOR_BUFFER_BIT); const c = document.getElementById('c').getContext('webgl2', {premultipliedAlpha: false}); __fill(c, [1, 0, 0, 0.5]); const d = document.getElementById('d').getContext('webgl2'); __fill(d, [0, 0, 0.5, 0.5]); const e = document.getElementById('e').getContext('webgl2'); __fill(e, [0, 0, 1, 1]); __fill(e, [1, 1, 0, 1], [0, 10, 20, 10]); window.__errors = [a, b, c, d, e].map(g => g.getError());</script>",
+   "measure": [
+    {
+     "js": "window.__errors"
+    },
+    {
+     "pixels": "#a",
+     "points": [
+      [
+       5,
+       10
+      ],
+      [
+       35,
+       10
+      ],
+      [
+       19,
+       5
+      ],
+      [
+       21,
+       5
+      ]
+     ]
+    },
+    {
+     "pixels": "#b",
+     "points": [
+      [
+       10,
+       10
+      ]
+     ]
+    },
+    {
+     "pixels": "#c",
+     "points": [
+      [
+       10,
+       10
+      ]
+     ]
+    },
+    {
+     "pixels": "#d",
+     "points": [
+      [
+       10,
+       10
+      ]
+     ]
+    },
+    {
+     "pixels": "#e",
+     "points": [
+      [
+       10,
+       5
+      ],
+      [
+       10,
+       35
+      ],
+      [
+       30,
+       30
+      ]
+     ]
+    }
+   ]
   }
  ]
 }

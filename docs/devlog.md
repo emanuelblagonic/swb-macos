@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: M23 step 5a4a, WebGL in the engine
+
+- Pages now reach the GPU process: the present into the canvas bitmap,
+  reads of WebGL canvases, context loss and restore. Results: roadmap,
+  "M23 step 5a4a: results".
+- The first real pages found a GPU process bug: a context without a
+  surface starts with a 0 x 0 viewport, so a page that never called
+  `viewport` drew nothing.
+- The present request moved into the rendering update: a headless run
+  renders only for screenshots, but Chromium clears the drawing buffer
+  after two animation frames also headless.
+- 5a4a ran beside the 5a3b fix round, fenced off from the files the fix
+  changed; the merge was clean.
+- Next: step 5a4b, the voxel page's views against Chromium on llvmpipe,
+  and the WebGL hostile cases.
+
 ## 2026-12-22: M23 step 5a3b, shaders, textures, framebuffers and draws
 
 - The rest of the voxel page's WebGL calls work behind the feature:

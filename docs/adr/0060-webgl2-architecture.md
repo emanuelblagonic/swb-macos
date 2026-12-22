@@ -1,7 +1,7 @@
 # ADR 0060: WebGL2 architecture
 
-- Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2, 5a3a and
-  5a3b (sections 12 to 15).
+- Status: accepted (M23 step 3). Amended by M23 steps 5a1, 5a2, 5a3a,
+  5a3b and 5a4a (sections 12 to 16).
 - Date: 2026-12-21
 - Records the owner's decisions of 2026-12-16, 2026-12-20 and 2026-12-21
   (`docs/ground-rules.md`): swb's own WebGL layer and shader checker (no
@@ -1176,6 +1176,49 @@ on SwiftShader with this step's probe cases):
   against 64 MiB per page; texture storage counts against the page's and
   the host's limits; the uniform value shadows count against the page's
   limit only.
+
+### 16. Amendment of M23 step 5a4a: the present and context loss in the engine
+
+Step 5a4a connected pages to the GPU process. These facts change or add
+to sections 1, 4 and 5 (Chromium 148 on llvmpipe, probe cases
+`present-reads`, `present-resize`, `present-screenshot`):
+
+- **Host and channels** (section 1): the `swb` binary keeps one GPU host
+  per process (the GUI, headless and automation pages); each new
+  top-level document gets a new channel, so its blame count starts at 0;
+  the script runtimes of a page share its channel. The engine polls the
+  channel once per turn and gives the events to every runtime; each
+  applies those of its own contexts.
+- **When the present happens** (section 4, "Present", "Who waits"): step 1
+  (flush and `Present`) runs at the end of every rendering update and at
+  the start of a render; step 4 (the wait and the read into the bitmap)
+  runs at the start of the render, before the display lists, because the
+  display list takes the natural size of the canvas's image
+  (`object-fit`). Reason for step 1 in the rendering update: a headless run
+  renders only for screenshots, and Chromium clears the drawing buffer
+  after two animation frames also headless.
+- **The canvas bitmap** (section 4): it has the drawing buffer's size; the
+  paint scales it to the box, `drawImage` to the canvas's size. For a
+  clamped buffer with a non-default `object-fit` the image is placed
+  differently from Chromium, which uses the canvas's `width` and `height`.
+- **Reads** (section 4): `drawImage` of a WebGL canvas and `toDataURL` read
+  the drawing buffer; `premultipliedAlpha: false` with (1, 0, 0, 0.5) reads
+  `[255, 0, 0, 128]`. swb has no `toBlob`. A read over 4096 x 4096 gives
+  transparent pixels (the read area is 64 MiB).
+- **Resize** (section 4): setting `width` to its current value does not
+  clear the drawing buffer; another size clears it and keeps the viewport.
+- **The initial viewport** (sections 4 and 13): the GPU process sets the
+  viewport and the scissor box to the drawing buffer's size when it makes
+  the context (EGL 1.5 §3.7.3 starts a context without a surface at
+  0 x 0; WebGL 1 §2.3 asks for the buffer's size). A resize does not
+  change them.
+- **Losses** (section 5): a context is lost by the GPU process (its end,
+  its `ContextLost`), by `GpuSink::is_lost` (checked at each task end and
+  poll) and by a failed record, transfer, flush or resize; these can be
+  restored. The loss by the context limit cannot. The restore runs in the
+  task after `webglcontextlost`. `Errors` and `ProgramFailed` apply at the
+  context's next call. A lost context's canvas keeps its last frame (not
+  measured in Chromium).
 
 ## Consequences
 

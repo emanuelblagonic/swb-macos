@@ -34,8 +34,8 @@ const DEPTH_COMPONENT24: u32 = 0x81A6;
 const FRAMEBUFFER: u32 = 0x8D40;
 const DEPTH_ATTACHMENT: u32 = 0x8D00;
 
-const VS: &str = "#version 300 es\nin vec4 a;\nuniform float list[3];\nuniform vec2 pair;\nvoid main() { gl_Position = a * list[2] + vec4(pair, 0.0, 0.0); }\n";
-const FS: &str =
+pub(super) const VS: &str = "#version 300 es\nin vec4 a;\nuniform float list[3];\nuniform vec2 pair;\nvoid main() { gl_Position = a * list[2] + vec4(pair, 0.0, 0.0); }\n";
+pub(super) const FS: &str =
     "#version 300 es\nprecision mediump float;\nout vec4 o;\nvoid main() { o = vec4(1.0); }\n";
 
 /// A compiled shader of `kind`.
@@ -47,7 +47,7 @@ fn shader(gl: &mut Context, kind: u32, source: &str) -> u32 {
 }
 
 /// A program of `vs` and `fs`, linked.
-fn program(gl: &mut Context, vs: &str, fs: &str) -> u32 {
+pub(super) fn program(gl: &mut Context, vs: &str, fs: &str) -> u32 {
     let v = shader(gl, VERTEX_SHADER, vs);
     let f = shader(gl, FRAGMENT_SHADER, fs);
     let p = gl.create_program().unwrap();

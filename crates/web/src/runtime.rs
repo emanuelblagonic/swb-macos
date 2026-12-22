@@ -528,6 +528,34 @@ impl ScriptRuntime {
         crate::webgl::set_sink(&mut self.rt, sink, host);
     }
 
+    /// Between tasks: applies what the GPU process reported to the
+    /// runtime's WebGL contexts (losses, driver errors, rejected programs;
+    /// ADR 0060 sections 3 and 5) and queues the `webglcontextlost` tasks.
+    /// Only for a runtime with a sink of its own (tests): on a channel that
+    /// several runtimes share, it would take the other runtimes' events;
+    /// the engine uses [`ScriptRuntime::webgl_events`] instead.
+    #[cfg(feature = "webgl")]
+    pub fn poll_webgl(&mut self) {
+        crate::webgl::poll(&mut self.rt);
+    }
+
+    /// Between tasks: applies the events of the page's GPU channel that
+    /// concern the runtime's WebGL contexts, for a channel that several
+    /// runtimes share (the engine polls it once; [`ScriptRuntime::poll_webgl`]
+    /// polls the runtime's own sink).
+    #[cfg(feature = "webgl")]
+    pub fn webgl_events(&mut self, events: &[swb_gpu_ipc::Event]) {
+        crate::webgl::handle_events(&mut self.rt, events);
+    }
+
+    /// Loses every WebGL context of the runtime as a killed GPU process
+    /// would: `webglcontextlost` follows in a task, and a page that cancels
+    /// it gets its contexts back (ADR 0060 section 5; for tests).
+    #[cfg(feature = "webgl")]
+    pub fn lose_webgl_contexts(&mut self) {
+        crate::webgl::lose_all(&mut self.rt);
+    }
+
     /// Sets the heap limit in bytes (tests use a small one).
     pub fn set_heap_limit(&mut self, limit: usize) {
         self.rt.set_heap_limit(limit);
@@ -966,6 +994,10 @@ impl ScriptRuntime {
             #[cfg(feature = "webgl")]
             Task::WebGlContextLost(node) => self.task("the event 'webglcontextlost'", |rt| {
                 crate::webgl::fire_context_lost(rt, node).map_err(task_error)
+            }),
+            #[cfg(feature = "webgl")]
+            Task::WebGlContextRestore(node) => self.task("the restore of a WebGL context", |rt| {
+                crate::webgl::restore_context(rt, node).map_err(task_error)
             }),
             Task::IdleTimeout(handle) => self.task("an idle callback", |rt| {
                 crate::idle_callbacks::run(rt, handle, None)

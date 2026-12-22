@@ -2,14 +2,18 @@
 //! sink, the memory budgets of the page and of the `GpuHost`, the live
 //! contexts in the order of their creation (at most 16 per page), and the
 //! work that waits for the end of the task (the flush, the destruction of
-//! dropped contexts, the `webglcontextlost` events).
+//! dropped contexts, the `webglcontextlost` events), and what the GPU
+//! process reported between tasks (ADR 0060 sections 3 and 5: losses,
+//! driver errors, rejected programs).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
+use swb_canvas::Canvas;
 use swb_dom::NodeId;
+use swb_gpu_ipc::{ErrorCode, Event};
 
 use super::sink::{GpuSink, HostBudget};
 use crate::state::DocKey;
@@ -54,6 +58,80 @@ pub(crate) struct ContextShared {
     /// The bytes of shader sources and link results that the context keeps
     /// (counted against [`RETAINED_LIMIT`]).
     pub(crate) retained: Cell<u64>,
+    /// The size of the drawing buffer (the frames have it).
+    pub(crate) size: Cell<(u32, u32)>,
+    /// The context drew since its last present (WebGL 1 §2.2: its
+    /// creation, a resize, a draw into the drawing buffer).
+    pub(crate) drew: Cell<bool>,
+    /// The present that was asked for and whose frame the canvas has not
+    /// taken yet (`present.rs`).
+    pub(crate) presented: Cell<Option<u64>>,
+    /// The canvas bitmap that shows the frames (the engine's).
+    pub(crate) canvas: RefCell<Weak<RefCell<Canvas>>>,
+    /// The loss may be undone (`webglcontextrestored` after
+    /// `preventDefault`): a loss by the GPU process, not by the context
+    /// limit.
+    pub(crate) restorable: Cell<bool>,
+    /// What the GPU process reported for the context, for its next call.
+    pub(crate) reports: RefCell<Vec<Report>>,
+}
+
+impl ContextShared {
+    /// The shared state of a new context `id` of the sink, with the key
+    /// `key`, for the canvas `element` of `doc`, with a drawing buffer of
+    /// `size` that has not been presented.
+    pub(crate) fn new(
+        key: u64,
+        id: u32,
+        element: NodeId,
+        doc: DocKey,
+        size: (u32, u32),
+    ) -> ContextShared {
+        ContextShared {
+            key,
+            id,
+            element,
+            doc,
+            lost: Cell::new(false),
+            page_bytes: Cell::new(0),
+            host_bytes: Cell::new(0),
+            copies: RefCell::default(),
+            retained: Cell::new(0),
+            size: Cell::new(size),
+            drew: Cell::new(true),
+            presented: Cell::new(None),
+            canvas: RefCell::new(Weak::new()),
+            restorable: Cell::new(false),
+            reports: RefCell::default(),
+        }
+    }
+
+    /// The context drew into its drawing buffer (or was made or resized):
+    /// the next present shows it, and the canvas's frame is outdated.
+    pub(crate) fn mark_drawn(&self) {
+        if self.drew.replace(true) {
+            return;
+        }
+        if let Some(canvas) = self.canvas.borrow().upgrade()
+            && let Ok(mut canvas) = canvas.try_borrow_mut()
+        {
+            canvas.note_frame_change();
+        }
+    }
+}
+
+/// What the GPU process reported for a context between tasks; the context
+/// applies it at its next call (`Context::apply_reports`).
+#[derive(Debug)]
+pub(crate) enum Report {
+    /// Errors that the driver raised (ADR 0060 section 3).
+    Errors(Vec<ErrorCode>),
+    /// The driver rejected a program that the checker linked.
+    ProgramFailed {
+        program: u32,
+        shader_log: String,
+        link_log: String,
+    },
 }
 
 /// The WebGL state of a page (a script runtime).
@@ -212,14 +290,117 @@ impl PageGl {
     /// The context is lost (WebGL 1 §5.15.2: the webgl context lost flag is
     /// set at once; a task fires `webglcontextlost`): it ends in the GPU
     /// process and gives its bytes back. Nothing happens to a lost context.
+    /// A loss by the context limit (ADR 0060 section 6) is not restored.
     pub(crate) fn lose(&self, context: &ContextShared) {
+        self.lose_as(context, false);
+    }
+
+    /// The context is lost by the GPU process (it ended, or it lost the
+    /// context) or by a test ([`PageGl::lose_all`]): as
+    /// [`PageGl::lose`], and a page that cancels `webglcontextlost` gets it
+    /// back (ADR 0060 section 5).
+    pub(crate) fn lose_restorable(&self, context: &ContextShared) {
+        self.lose_as(context, true);
+    }
+
+    fn lose_as(&self, context: &ContextShared, restorable: bool) {
         if context.lost.replace(true) {
             return;
         }
+        context.restorable.set(restorable);
+        context.presented.set(None);
         self.end(context);
         self.lost_events
             .borrow_mut()
             .push((context.doc, context.element));
+    }
+
+    /// Every live context of the page is lost, restorably: what a killed
+    /// GPU process does (`Page::lose_webgl_contexts` of the tests).
+    pub(crate) fn lose_all(&self) {
+        let contexts = self.contexts.borrow().clone();
+        for context in contexts {
+            self.lose_restorable(&context);
+        }
+    }
+
+    /// The live context whose sink id is `id`.
+    fn by_id(&self, id: u32) -> Option<Rc<ContextShared>> {
+        self.contexts.borrow().iter().find(|c| c.id == id).cloned()
+    }
+
+    /// Applies what the GPU process reported (between tasks; ADR 0060
+    /// sections 3 and 5) for the page's contexts (the events of other
+    /// runtimes' contexts on the same channel are not theirs): a lost
+    /// context is lost here, errors and rejected programs wait for the
+    /// context's next call.
+    pub(crate) fn handle_events(&self, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::ContextLost { context, loss } => {
+                    if let Some(shared) = self.by_id(*context) {
+                        log::warn!("WebGL: the GPU process lost a context ({loss:?})");
+                        self.lose_restorable(&shared);
+                    }
+                }
+                Event::Errors { context, codes } => {
+                    if let Some(shared) = self.by_id(*context) {
+                        shared
+                            .reports
+                            .borrow_mut()
+                            .push(Report::Errors(codes.clone()));
+                    }
+                }
+                Event::ProgramFailed {
+                    context,
+                    program,
+                    shader_log,
+                    link_log,
+                } => {
+                    if let Some(shared) = self.by_id(*context) {
+                        shared.reports.borrow_mut().push(Report::ProgramFailed {
+                            program: *program,
+                            shader_log: shader_log.clone(),
+                            link_log: link_log.clone(),
+                        });
+                    }
+                }
+                Event::Completed { .. } => {}
+            }
+        }
+    }
+
+    /// Loses the live contexts that the sink lost (its GPU process ended).
+    pub(crate) fn check_lost(&self) {
+        let lost: Vec<Rc<ContextShared>> = match self.sink.try_borrow() {
+            Ok(sink) => self
+                .contexts
+                .borrow()
+                .iter()
+                .filter(|c| sink.is_lost(c.id))
+                .cloned()
+                .collect(),
+            Err(_) => return,
+        };
+        for context in lost {
+            self.lose_restorable(&context);
+        }
+    }
+
+    /// Takes the reports of the GPU process from the sink and applies them
+    /// (between tasks).
+    pub(crate) fn poll(&self) {
+        let events = match self.sink.try_borrow_mut() {
+            Ok(mut sink) => sink.poll(),
+            Err(_) => return,
+        };
+        self.handle_events(&events);
+        self.check_lost();
+    }
+
+    /// True if the sink lets the page restore a lost context.
+    pub(crate) fn restore_allowed(&self) -> bool {
+        self.sink.try_borrow().is_ok_and(|s| s.restore_allowed())
     }
 
     /// A context that no script can reach any more (its object was
@@ -240,9 +421,11 @@ impl PageGl {
     }
 
     /// The end of a task: the sink ends the contexts that ended and sends
-    /// the records. Gives the canvases whose context was lost.
+    /// the records; a flush that fails, and a GPU process that ended, lose
+    /// the contexts. Gives the canvases whose context was lost.
     pub(crate) fn end_of_task(&self) -> Vec<(DocKey, NodeId)> {
         let pending = !self.destroyed.borrow().is_empty() || self.dirty.get();
+        let mut failed = false;
         if pending && let Ok(mut sink) = self.sink.try_borrow_mut() {
             let destroyed = std::mem::take(&mut *self.destroyed.borrow_mut());
             let dirty = self.dirty.replace(false);
@@ -252,9 +435,14 @@ impl PageGl {
                 }
             }
             if dirty && let Err(error) = sink.flush() {
-                log::warn!("WebGL: a flush failed: {error}");
+                log::warn!("WebGL: a flush failed ({error}): the page's contexts are lost");
+                failed = true;
             }
         }
+        if failed {
+            self.lose_all();
+        }
+        self.check_lost();
         std::mem::take(&mut *self.lost_events.borrow_mut())
     }
 }

@@ -277,6 +277,7 @@ impl App {
             scripts_allowed,
         };
         let mut page = Page::new(config, fonts, SIZE_WITHOUT_WINDOW, 1.0);
+        crate::webgl::give_host(&mut page);
         page.set_javascript(javascript && scripts_allowed);
         // The window paints frames: running animations get a rendering
         // update at each frame (ADR 0044 section 8).

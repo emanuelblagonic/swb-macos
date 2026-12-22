@@ -14,7 +14,7 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
 use crate::color;
-use crate::{Canvas, DocumentCanvasState, MAX_PIXELS, MAX_SIDE, get};
+use crate::{Canvas, DocumentCanvasState, MAX_PIXELS, MAX_SIDE, Pixmap, get};
 
 /// The work of encoding one pixel, in solid pixels (about 6 ns with the
 /// fast compression level).
@@ -59,6 +59,21 @@ impl Canvas {
         charge(budget, width, height)?;
         encode(width, height, |_, _| Some(()))
     }
+}
+
+/// The PNG file of the premultiplied `pixels`, charged to `budget` (see
+/// [`Canvas::to_png`]).
+pub(crate) fn encode_pixmap(pixels: &Pixmap, budget: &DocumentCanvasState) -> Option<Vec<u8>> {
+    let (width, height) = (pixels.width(), pixels.height());
+    charge(budget, width, height)?;
+    let data = pixels.data();
+    encode(width, height, |y, row| {
+        for x in 0..width {
+            let p = get(data, width, x, y)?;
+            row.extend_from_slice(&color::straight(p));
+        }
+        Some(())
+    })
 }
 
 /// Takes the work of encoding `width` by `height` pixels from the task's
@@ -180,7 +195,7 @@ mod tests {
         c.fill_rect(4.0, 2.0, 1.0, 1.0);
         let png = c.to_png().expect("png");
         assert_eq!(&png[..8], &SIGNATURE);
-        let decoded = tiny_skia::Pixmap::decode_png(&png).expect("decodes");
+        let decoded = Pixmap::decode_png(&png).expect("decodes");
         assert_eq!((decoded.width(), decoded.height()), (5, 3));
         let px = |x: u32, y: u32| {
             let p = decoded.pixel(x, y).expect("pixel");
@@ -207,7 +222,7 @@ mod tests {
         let before = memory.work_left();
         let png = Canvas::blank_png(7, 5, &memory).expect("png");
         assert!(memory.work_left() < before);
-        let decoded = tiny_skia::Pixmap::decode_png(&png).expect("decodes");
+        let decoded = Pixmap::decode_png(&png).expect("decodes");
         assert_eq!((decoded.width(), decoded.height()), (7, 5));
         assert!(decoded.data().iter().all(|&b| b == 0));
         // The same bytes as a canvas with a bitmap that was never drawn on.

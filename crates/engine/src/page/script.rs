@@ -140,6 +140,8 @@ impl Page {
         let registry: Rc<RefCell<dyn swb_web::FrameHost>> = self.registry.clone();
         runtime.set_frame_host(registry, Rc::clone(&self.frames.count_cell));
         self.agents.limit_top_runtime(&mut runtime);
+        #[cfg(feature = "webgl")]
+        self.webgl.new_document(&mut runtime);
         log::debug!(
             "script runtime created in {:?} (heap {} bytes)",
             started.elapsed(),
@@ -978,6 +980,14 @@ impl Page {
             // What other threads left since the last turn; they woke the loop.
             self.hand_over_mail();
             self.poll_bodies();
+            // What the GPU process reported (ADR 0060 section 5).
+            #[cfg(feature = "webgl")]
+            {
+                let events = self.webgl.poll();
+                for runtime in self.all_runtimes_mut() {
+                    runtime.webgl_events(&events);
+                }
+            }
         }
         if self.workers.take_turns() {
             return self.run_due_tasks_with_turns();

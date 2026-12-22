@@ -749,8 +749,7 @@ impl Context {
     /// The GPU process reported that the driver rejected a program that
     /// the checker linked (`ProgramFailed`, ADR 0060 section 3): a
     /// warning with both logs; the program counts as not linked from now
-    /// on. Step 5a4 calls this between tasks.
-    #[allow(dead_code, reason = "step 5a4 calls it when ProgramFailed arrives")]
+    /// on. The engine's poll calls this between tasks.
     pub(crate) fn program_failed(&mut self, program: u32, shader_log: &str, link_log: &str) {
         let Some(state) = self.shadow.programs.programs.get_mut(&program) else {
             return;

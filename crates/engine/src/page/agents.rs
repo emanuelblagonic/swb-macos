@@ -353,6 +353,8 @@ impl Page {
         if let Some(limit) = self.agents.limits.task_time {
             runtime.set_time_limit(limit);
         }
+        #[cfg(feature = "webgl")]
+        self.webgl.give(&mut runtime);
         log::debug!("{frame}: a script runtime for its origin");
         let id = self.agents.new_id();
         self.agents.others.push(Agent {

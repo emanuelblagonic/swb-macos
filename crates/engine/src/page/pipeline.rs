@@ -60,6 +60,7 @@ impl Page {
     fn render_frame(&mut self, target: &mut Pixmap, kept: bool) -> FrameDamage {
         self.catch_up_animations();
         self.sync_media_frames();
+        self.request_canvas_frames();
         self.sync_canvas_frames();
         let damage = match self.parts() {
             None => {
@@ -88,6 +89,7 @@ impl Page {
     pub fn render_regions(&mut self, target: &mut Pixmap, rects: &[swb_paint::PixelRect]) {
         self.catch_up_animations();
         self.sync_media_frames();
+        self.request_canvas_frames();
         self.sync_canvas_frames();
         let Some((doc, fonts)) = self.parts() else {
             return;
@@ -180,9 +182,31 @@ impl Page {
                     .any(|id| self.doc_of(id).is_some_and(|d| d.canvases.drawn()))
     }
 
+    /// Step 1 of the present of the WebGL canvases of the page's documents
+    /// (ADR 0060 section 4): the GPU process starts to copy the frames of
+    /// the contexts that drew. At the start of a render and at the end of a
+    /// rendering update. Nothing in a task (the document is lent).
+    pub(super) fn request_canvas_frames(&self) {
+        if self.lent {
+            return;
+        }
+        if let Some(doc) = self.doc.as_deref() {
+            doc.request_canvas_frames();
+        }
+        if self.frames.count() > 0 {
+            for id in self.frames.tree_order().into_iter().skip(1) {
+                if let Some(doc) = self.doc_of(id) {
+                    doc.request_canvas_frames();
+                }
+            }
+        }
+    }
+
     /// Gives the images of the page's documents the bitmaps of their
-    /// canvases that changed (ADR 0051 section 6). Nothing in a task (the
-    /// document is lent).
+    /// canvases that changed (ADR 0051 section 6), with the frames of their
+    /// WebGL canvases. Before the display lists: they take the natural size
+    /// of a canvas's image (`object-fit`). Nothing in a task (the document
+    /// is lent).
     fn sync_canvas_frames(&mut self) {
         if self.lent {
             return;
@@ -246,6 +270,7 @@ impl Page {
     fn render_in_strips(&mut self, target: &mut Pixmap, strip_rows: u32, what: Rendering) {
         self.catch_up_animations();
         self.sync_media_frames();
+        self.request_canvas_frames();
         self.sync_canvas_frames();
         let Some((doc, fonts)) = self.parts() else {
             swb_paint::fill(target, swb_style::Rgba::WHITE);

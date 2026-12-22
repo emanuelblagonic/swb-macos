@@ -1,9 +1,17 @@
 //! The `<canvas>` elements of a document that have a 2D context (ADR 0051
-//! section 6). The bindings make each canvas through
-//! `EngineHost::new_canvas` and draw into it; before a frame, the engine
-//! takes a snapshot of each bitmap that changed into the document's images,
-//! which bumps the image's content generation: the damage of the frame is
-//! the canvas's box, and no style, layout or display list work runs.
+//! section 6) or a WebGL context (ADR 0060 section 4). The bindings make
+//! each canvas through `EngineHost::new_canvas` and draw into it; before a
+//! frame, the engine takes a snapshot of each bitmap that changed into the
+//! document's images, which bumps the image's content generation: the
+//! damage of the frame is the canvas's box, and no style, layout or display
+//! list work runs.
+//!
+//! The bitmap of a WebGL canvas comes from its frame source in two steps
+//! (the present of ADR 0060 section 4): [`DocumentState::request_canvas_frames`]
+//! asks the GPU process for the frames of the connected canvases whose
+//! context drew (at the end of a rendering update and at the start of a
+//! render); [`DocumentState::sync_canvas_images`], when the render needs
+//! the images, waits for them and reads them into the bitmaps.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -69,8 +77,29 @@ impl Canvases {
 }
 
 impl DocumentState {
+    /// Step 1 of the present of the WebGL canvases (ADR 0060 section 4):
+    /// each connected canvas whose context drew since its last present asks
+    /// the GPU process for its frame. A canvas outside the document is not
+    /// presented (its drawing buffer is not cleared).
+    pub(crate) fn request_canvas_frames(&self) {
+        if !self.canvases.drawn() && !self.canvases.detached_changed {
+            return;
+        }
+        for (&node, canvas) in &self.canvases.by_node {
+            if !self.dom.is_connected(node) {
+                continue;
+            }
+            if let Ok(canvas) = canvas.try_borrow()
+                && canvas.changed()
+            {
+                canvas.request_frame();
+            }
+        }
+    }
+
     /// Gives the images of the document the bitmaps of the connected
-    /// canvases that changed since the last call.
+    /// canvases that changed since the last call; a WebGL canvas first gets
+    /// the frame that [`DocumentState::request_canvas_frames`] asked for.
     pub(crate) fn sync_canvas_images(&mut self) {
         // A frame is also a point where the work budget is full again: a
         // document that is not the current one of a task (a script draws
@@ -89,6 +118,7 @@ impl DocumentState {
                 detached_changed |= canvas.changed();
                 continue;
             }
+            canvas.fill_frame();
             if canvas.take_changed() {
                 self.images.set_canvas(node, canvas.snapshot());
             }

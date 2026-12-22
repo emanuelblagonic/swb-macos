@@ -298,6 +298,23 @@ fn resolve_source(rt: &mut Runtime, this: Platform, source: &DrawSource) -> b::R
                 ));
             }
             let natural = (f64::from(w), f64::from(h));
+            #[cfg(feature = "webgl")]
+            if let Some(image) = crate::webgl::canvas_image(rt, *node)? {
+                // A WebGL canvas: its drawing buffer now (ADR 0060 section
+                // 4), which can be smaller than the canvas.
+                let Some(pixels) = image.pixels else {
+                    return Ok(nothing(natural));
+                };
+                let scale = (
+                    f64::from(pixels.width()) / natural.0,
+                    f64::from(pixels.height()) / natural.1,
+                );
+                return Ok(Resolved {
+                    natural,
+                    scale,
+                    pixels: ResolvedPixels::Shared(pixels, true),
+                });
+            }
             let Some(context) = side_object(rt, *node, Slot::Canvas2d)? else {
                 // A canvas that never made a context is transparent.
                 return Ok(nothing(natural));
@@ -640,6 +657,19 @@ pub(crate) fn to_data_url(cx: &mut Cx<'_>, node: NodeId) -> b::Result<String> {
     if w == 0 || h == 0 {
         return Ok("data:,".to_owned());
     }
+    #[cfg(feature = "webgl")]
+    if let Some(image) = crate::webgl::canvas_image(cx.rt, node)? {
+        // A WebGL canvas: the PNG of its drawing buffer now (ADR 0060
+        // section 4), charged to the document's canvas budget.
+        let png = match (image.pixels, image.canvas) {
+            (Some(pixels), Some(canvas)) => canvas
+                .try_borrow()
+                .map_err(|_| Exception::type_error("the canvas is in use"))?
+                .png_of(&pixels),
+            _ => engine_mut(cx.rt)?.blank_canvas_png((w, h)),
+        };
+        return Ok(data_url(png));
+    }
     let canvas =
         side_object(cx.rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(cx.rt, c));
     let png = if let Some(canvas) = canvas {
@@ -658,7 +688,12 @@ pub(crate) fn to_data_url(cx: &mut Cx<'_>, node: NodeId) -> b::Result<String> {
         // document's work budget.
         engine_mut(cx.rt)?.blank_canvas_png((w, h))
     };
-    Ok(png.map_or_else(
+    Ok(data_url(png))
+}
+
+/// The `data:` URL of a PNG file; `data:,` without one.
+fn data_url(png: Option<Vec<u8>>) -> String {
+    png.map_or_else(
         || "data:,".to_owned(),
         |png| {
             format!(
@@ -666,7 +701,7 @@ pub(crate) fn to_data_url(cx: &mut Cx<'_>, node: NodeId) -> b::Result<String> {
                 crate::base64::encode_bytes(&png)
             )
         },
-    ))
+    )
 }
 
 /// The pixels of the canvas element `node` as a texture source (WebGL 2

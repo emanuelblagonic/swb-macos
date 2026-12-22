@@ -53,6 +53,10 @@ pub(crate) enum Task {
     /// (WebGL 1 §5.15.2; `webgl/`).
     #[cfg(feature = "webgl")]
     WebGlContextLost(swb_dom::NodeId),
+    /// The page canceled `webglcontextlost`: restore the context of the
+    /// canvas and fire `webglcontextrestored` (WebGL 1 §5.15.3; `webgl/`).
+    #[cfg(feature = "webgl")]
+    WebGlContextRestore(swb_dom::NodeId),
     /// Run the cleanup of a finalization registry.
     FinalizationCleanup,
     /// The time of an `AbortSignal.timeout()` signal is over (`abort.rs`).

@@ -70,6 +70,7 @@ pub(crate) fn serve(
     // `main` runs this on a page thread (`stack::on_page_thread`).
     let mut browser = HeadlessBrowser::new(fetcher, fonts, viewport, scale, port, true)
         .with_context(|| format!("cannot start the automation server on port {port}"))?;
+    crate::webgl::give_host(browser.page());
     browser.page().set_javascript(javascript);
     browser.page().set_animations(animations);
     browser.page().set_clock(PageClock::new(mode, now));
@@ -91,6 +92,7 @@ pub(crate) fn run(fonts: FontContext, options: &HeadlessOptions<'_>) -> Result<(
         scripts_allowed: true,
     };
     let mut page = Page::new(config, fonts, options.viewport, options.scale);
+    crate::webgl::give_host(&mut page);
     page.set_javascript(options.javascript);
     page.set_animations(options.animations);
     page.set_clock(PageClock::new(options.clock.0, options.clock.1));

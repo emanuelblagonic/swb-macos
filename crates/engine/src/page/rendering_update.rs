@@ -576,6 +576,10 @@ impl Page {
             }
             self.input.observed = self.observed_state();
         }
+        // The end of the update is the present of the WebGL canvases that
+        // drew (ADR 0060 section 4; WebGL 1 §2.2): their drawing buffers
+        // are cleared then, also without a render (headless).
+        self.request_canvas_frames();
         // The completions that waited for this update (`completions.rs`).
         ran |= self.release_held_completions();
         ran

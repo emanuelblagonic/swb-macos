@@ -1,0 +1,339 @@
+//! WebGL 2 in the engine with a real GPU process on llvmpipe (M23 step
+//! 5a4a, ADR 0060 sections 4, 5 and 11): pages with a `WebGlHost` of
+//! their own (`GpuHost::for_tests`), against Chromium's answers on
+//! llvmpipe (`tests/data/webgl-llvmpipe.json`, the probe cases of
+//! `tools/probes/webgl-design.json`):
+//!
+//! - the sizes of the drawing buffer (`drawing-buffer-*`);
+//! - the present and the reads of a canvas (`present-reads`: the same
+//!   task, after two animation frames with and without
+//!   `preserveDrawingBuffer`, a canvas outside the document, the
+//!   attributes `premultipliedAlpha` and `alpha`, `toDataURL`);
+//! - a resize (`present-resize`);
+//! - a screenshot of drawn canvases (`present-screenshot`);
+//! - a context loss and its restore (`context-loss`, here with
+//!   `Page::lose_webgl_contexts` instead of `WEBGL_lose_context`);
+//! - a shader that does not end: the deadline loses the context, the page
+//!   goes on and gets its context back on a new GPU process.
+//!
+//! The GPU process is the `swb` binary next to the test binary's directory
+//! (`target/<profile>/swb`), which `just test-webgl` builds with the feature
+//! `webgl` first. Run with `just check-webgl` (it needs EGL and llvmpipe).
+
+// Test helpers outside `#[test]` functions unwrap too.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use swb_engine::swb_gpu_ipc::{GpuHost, TEST_DEADLINE};
+use swb_engine::{ClockMode, Page, PageClock, Url, WebGlHost};
+
+use common::probe_rows::{CaseSite, load_cases, pixels_row, viewport_of};
+use common::{CASE_PAGE, answer, json_differences, new_page, on_page_thread, until};
+
+/// The probe file of the cases.
+const PROBE: &str = "tools/probes/webgl-design.json";
+
+/// Chromium's answers on llvmpipe.
+const ANSWERS: &str = include_str!("data/webgl-llvmpipe.json");
+
+/// The largest difference of a channel of a `pixels` row.
+const PIXEL_TOLERANCE: i32 = 2;
+
+/// Where swb departs from Chromium: (case, path of the value, swb's value,
+/// reason). A departure that equals Chromium's answer fails the test.
+const DEPARTURES: &[(&str, &str, &str, &str)] = &[
+    (
+        "drawing-buffer-5000x5000",
+        ".first",
+        "[4939,4939,0,false]",
+        "the memory rule of ADR 0060 section 4 (Chromium: 5000 x 5000)",
+    ),
+    (
+        "drawing-buffer-5000x5000",
+        ".resized",
+        "[97,97,0,false]",
+        "the memory rule: the first context, still alive, holds most of the page's 1 GiB",
+    ),
+];
+
+/// A page host of its own GPU process on llvmpipe.
+fn host(deadline: Duration) -> WebGlHost {
+    WebGlHost::new(GpuHost::for_tests(None, deadline))
+}
+
+/// Opens `html` with scripts in virtual time on a page of `host`.
+fn open(html: &str, viewport: swb_engine::Size, host: &WebGlHost) -> Page {
+    let site = CaseSite::new(html, HashMap::new());
+    let mut page = new_page(Arc::new(site), 2, viewport);
+    page.set_webgl_host(Some(host.clone()));
+    page.set_javascript(true);
+    page.set_clock(PageClock::new(ClockMode::Virtual, None));
+    page.navigate(Url::parse(CASE_PAGE).unwrap());
+    assert!(page.wait_until_loaded(Duration::from_secs(30)));
+    page
+}
+
+/// The probe cases with Chromium's answers, by name.
+fn cases() -> HashMap<String, (&'static Value, &'static Value)> {
+    load_cases(PROBE, ANSWERS)
+        .into_iter()
+        .map(|(case, answer)| (case["name"].as_str().unwrap().to_owned(), (case, answer)))
+        .collect()
+}
+
+/// The differences of swb's `js` value of `case` from Chromium's that no
+/// departure lists, and the departures that no longer hold.
+fn compare(case: &str, swb: &Value, chromium: &Value) -> Vec<String> {
+    let mut differences = Vec::new();
+    json_differences("", swb, chromium, &mut differences);
+    // A departure covers its value and the values inside it.
+    let covers = |departure: &str, path: &str| {
+        path == departure
+            || path
+                .strip_prefix(departure)
+                .is_some_and(|rest| rest.starts_with(['[', '.']))
+    };
+    let departures = || DEPARTURES.iter().filter(|d| d.0 == case);
+    let mut failures: Vec<String> = differences
+        .iter()
+        .filter(|(path, _)| !departures().any(|d| covers(d.1, path)))
+        .map(|(path, text)| format!("{case}{path}: {text}"))
+        .collect();
+    for departure in departures() {
+        if !differences
+            .iter()
+            .any(|(path, _)| covers(departure.1, path))
+        {
+            failures.push(format!(
+                "{case}{}: equals Chromium now; remove the departure",
+                departure.1
+            ));
+        } else if path_value(swb, departure.1) != departure.2 {
+            failures.push(format!(
+                "{case}{}: swb gives {}, the departure says {}",
+                departure.1,
+                path_value(swb, departure.1),
+                departure.2
+            ));
+        }
+    }
+    failures
+}
+
+/// The compact JSON text of the value at `path` (`.key` steps) of `value`.
+fn path_value(value: &Value, path: &str) -> String {
+    let mut at = value;
+    for key in path.split('.').filter(|k| !k.is_empty()) {
+        at = &at[key];
+    }
+    at.to_string()
+}
+
+/// Runs the `js` rows of the cases `names` in swb, each case on its own
+/// page of `host`, and compares them with Chromium's answers.
+fn run_js_cases(names: &[&str], host: &WebGlHost) -> Vec<String> {
+    let cases = cases();
+    let mut failures = Vec::new();
+    for name in names {
+        let (case, chromium) = cases[*name];
+        let mut page = open(case["html"].as_str().unwrap(), viewport_of(chromium), host);
+        for (row, (measure, result)) in case["measure"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(chromium["results"].as_array().unwrap())
+            .enumerate()
+        {
+            let Some(js) = measure["js"].as_str() else {
+                continue;
+            };
+            let swb = answer(&mut page, js);
+            let found = compare(name, &swb, &result["value"]);
+            if !found.is_empty() {
+                failures.extend(found);
+                failures.push(format!("{name} #{row}: swb {swb}"));
+            }
+        }
+    }
+    failures
+}
+
+#[test]
+fn the_sizes_of_the_drawing_buffer() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let failures = run_js_cases(
+            &[
+                "drawing-buffer-0x0",
+                "drawing-buffer-8193x100",
+                "drawing-buffer-20000x20",
+                "drawing-buffer-70000x10",
+                "drawing-buffer-5000x5000",
+            ],
+            &host,
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+#[test]
+fn the_present_and_the_reads_of_a_canvas() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let failures = run_js_cases(&["present-reads", "present-resize"], &host);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+#[test]
+fn a_screenshot_shows_the_drawn_canvases() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let cases = cases();
+        let (case, chromium) = cases["present-screenshot"];
+        let mut page = open(case["html"].as_str().unwrap(), viewport_of(chromium), &host);
+        let mut failures = Vec::new();
+        let results = chromium["results"].as_array().unwrap();
+        for (row, (measure, result)) in case["measure"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(results)
+            .enumerate()
+        {
+            if let Some(js) = measure["js"].as_str() {
+                failures.extend(compare(
+                    "present-screenshot",
+                    &answer(&mut page, js),
+                    &result["value"],
+                ));
+                continue;
+            }
+            // Two screenshots: the second shows the same frame (no new
+            // present: nothing drew).
+            for _ in 0..2 {
+                let shot = page.screenshot(false).unwrap();
+                failures.extend(pixels_row(
+                    "present-screenshot",
+                    row,
+                    &shot,
+                    result,
+                    |_, _| Some(PIXEL_TOLERANCE),
+                ));
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// The page's script of the context loss: Chromium's case `context-loss`
+/// with `Page::lose_webgl_contexts` in the place of `loseContext()`.
+const LOSS_SETUP: &str = "(() => { const c = document.createElement('canvas'); window.log = []; \
+    const gl = c.getContext('webgl2'); const buf = gl.createBuffer(); \
+    c.addEventListener('webglcontextlost', e => { log.push(['lost', e.statusMessage, gl.isContextLost()]); e.preventDefault(); }); \
+    c.addEventListener('webglcontextrestored', e => { log.push(['restored', gl.isContextLost(), gl.getError(), gl.isBuffer(buf)]); }); \
+    window.sync = () => log.push(['sync', gl.isContextLost(), gl.getError(), gl.getError(), gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.createBuffer(), gl.getShaderParameter(gl.createShader(gl.VERTEX_SHADER), gl.COMPILE_STATUS), gl.getContextAttributes(), gl.getAttribLocation(gl.createProgram(), 'a'), gl.checkFramebufferStatus(gl.FRAMEBUFFER)]); \
+    window.gl = gl; return gl.isContextLost(); })()";
+
+#[test]
+fn a_lost_context_is_restored_after_prevent_default() {
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let cases = cases();
+        let chromium = &cases["context-loss"].1["results"][0]["value"];
+        let mut page = open(
+            "<!DOCTYPE html><body>",
+            swb_engine::Size::new(400.0, 300.0),
+            &host,
+        );
+        assert_eq!(answer(&mut page, LOSS_SETUP), json!(false));
+        page.lose_webgl_contexts();
+        assert_eq!(answer(&mut page, "sync(), log.length"), json!(1));
+        until(
+            &mut page,
+            "log.length >= 3",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        // Chromium's log has a row of its own before `restoreContext()`.
+        let want: Vec<&Value> = chromium
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row[0] != "before-restore")
+            .collect();
+        assert_eq!(answer(&mut page, "log"), json!(want));
+        // The restored context draws on the same GPU process.
+        assert_eq!(
+            answer(
+                &mut page,
+                "[gl.isContextLost(), gl.drawingBufferWidth, gl.getError()]"
+            ),
+            json!([false, 300, 0])
+        );
+        assert_eq!(host.gpu().process_ends(), 0);
+    });
+}
+
+/// A fragment shader that does not end on llvmpipe (`u_stop` is -1): the
+/// GPU process tests' endless shader, through the page's checker.
+const HANG: &str = "(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; \
+    document.body.appendChild(c); window.log = []; const gl = c.getContext('webgl2'); window.gl = gl; \
+    c.addEventListener('webglcontextlost', e => { log.push(['lost', gl.isContextLost()]); e.preventDefault(); }); \
+    c.addEventListener('webglcontextrestored', () => { log.push(['restored', gl.isContextLost()]); __progs.delete(gl); __fill(gl, [1, 0, 0, 1]); }); \
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; }; \
+    const p = gl.createProgram(); \
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\\nin vec2 a_p;\\nvoid main() { gl_Position = vec4(a_p, 0.0, 1.0); }')); \
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;\\nuniform float u_stop;\\nout vec4 color;\\nvoid main() { float x = 0.0; for (;;) { x += 1.0; if (x < u_stop) { break; } } color = vec4(x); }')); \
+    gl.bindAttribLocation(p, 0, 'a_p'); gl.linkProgram(p); \
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); \
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW); \
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); \
+    gl.useProgram(p); gl.uniform1f(gl.getUniformLocation(p, 'u_stop'), -1); \
+    gl.drawArrays(gl.TRIANGLES, 0, 6); return [gl.getProgramParameter(p, gl.LINK_STATUS), gl.getError()]; })()";
+
+#[test]
+fn a_shader_that_does_not_end_loses_the_context_and_the_page_goes_on() {
+    on_page_thread(|| {
+        // The only endless shader of the engine tests: llvmpipe, 64 x 64,
+        // a deadline of 1.5 s.
+        let host = host(Duration::from_millis(1500));
+        let cases = cases();
+        let helpers = cases["present-reads"].0["html"].as_str().unwrap();
+        let mut page = open(helpers, swb_engine::Size::new(200.0, 100.0), &host);
+        assert_eq!(answer(&mut page, HANG), json!([true, 0]));
+        // The render waits for the frame until the deadline: the GPU
+        // process is killed, the page is blamed, the context is lost.
+        let shot = page.screenshot(false).unwrap();
+        assert_eq!(common::rgb(&shot, 30, 30), (255, 255, 255));
+        assert_eq!(host.gpu().process_ends(), 1);
+        until(
+            &mut page,
+            "log.length >= 2",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        assert_eq!(
+            answer(&mut page, "log"),
+            json!([["lost", true], ["restored", false]])
+        );
+        // The restored context drew red on a new process.
+        let shot = page.screenshot(false).unwrap();
+        assert_eq!(common::rgb(&shot, 30, 30), (255, 0, 0));
+        assert_eq!(
+            answer(&mut page, "[gl.isContextLost(), gl.getError()]"),
+            json!([false, 0])
+        );
+        assert_eq!(host.gpu().process_ends(), 1);
+    });
+}

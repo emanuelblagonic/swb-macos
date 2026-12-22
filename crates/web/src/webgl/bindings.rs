@@ -80,9 +80,12 @@ impl GenericData for GlObject {
     }
 }
 
-/// The data of `this`.
+/// The data of `this`; the context first applies what the GPU process
+/// reported since its last call (`Context::apply_reports`).
 pub(crate) fn data<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut ContextData> {
-    b::glue::generic_data_mut::<ContextData>(cx.rt, this)
+    let data = b::glue::generic_data_mut::<ContextData>(cx.rt, this)?;
+    data.ctx.apply_reports();
+    Ok(data)
 }
 
 /// The context of `this`.

@@ -491,6 +491,10 @@ pub struct Page {
     frame_bodies: Arc<swb_net::ByteBudget>,
     /// The decoded fonts of frame documents (ADR 0031 section 11).
     frame_fonts: Arc<swb_net::ByteBudget>,
+    /// The GPU host of the page and the channel of its document (ADR 0060
+    /// section 1).
+    #[cfg(feature = "webgl")]
+    webgl: crate::webgl::PageWebGl,
 }
 
 impl Page {
@@ -597,6 +601,29 @@ impl Page {
             exchange: None,
             frame_bodies,
             frame_fonts,
+            #[cfg(feature = "webgl")]
+            webgl: crate::webgl::PageWebGl::default(),
+        }
+    }
+
+    // ----- WebGL -----
+
+    /// Gives the page the GPU host of the browser (ADR 0060 section 1):
+    /// from the next document on, `getContext('webgl2')` makes contexts in
+    /// its GPU process, which starts at the first one. Without a host (the
+    /// default) the page has no WebGL.
+    #[cfg(feature = "webgl")]
+    pub fn set_webgl_host(&mut self, host: Option<crate::WebGlHost>) {
+        self.webgl.set_host(host);
+    }
+
+    /// Loses every WebGL context of the page as a killed GPU process would
+    /// (ADR 0060 section 5): `webglcontextlost` fires in a task, and a page
+    /// that cancels it gets its contexts back. For tests.
+    #[cfg(feature = "webgl")]
+    pub fn lose_webgl_contexts(&mut self) {
+        for runtime in self.all_runtimes_mut() {
+            runtime.lose_webgl_contexts();
         }
     }
 

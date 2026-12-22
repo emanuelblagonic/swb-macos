@@ -187,6 +187,12 @@ impl DrawingBuffer {
         }
         gl.bind_framebuffer(GL_FRAMEBUFFER, Some(&buffer.main.framebuffer))?;
         buffer.clear(gl, &PageState::default())?;
+        // A context made current without a surface starts with a viewport
+        // and a scissor box of 0 x 0 (EGL 1.5 §3.7.3); WebGL's start with
+        // the drawing buffer's size (WebGL 1 §2.3, §5.14.4).
+        let (w, h) = (width as i32, height as i32);
+        gl.viewport(0, 0, w, h)?;
+        gl.scissor(0, 0, w, h)?;
         Ok(buffer)
     }
 

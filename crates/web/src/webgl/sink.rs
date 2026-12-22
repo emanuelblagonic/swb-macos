@@ -1,8 +1,9 @@
 //! Where the contexts of a page send their commands (ADR 0060 sections 2
 //! and 3): the trait [`GpuSink`], which a page's `swb_gpu_ipc::Channel`
-//! implements (M23 step 5a4 connects it), and [`Recorder`], which keeps the
-//! commands in memory for the tests. The context validates every call
-//! before it records it; the sink only carries what passed.
+//! implements (M23 step 5a4a: one per page, from the engine's GPU host),
+//! and [`Recorder`], which keeps the commands in memory for the tests. The
+//! context validates every call before it records it; the sink only
+//! carries what passed.
 //!
 //! [`HostBudget`] counts what all pages of one `GpuHost` allocate in the
 //! driver and how many contexts they have (ADR 0060 section 6).
@@ -10,7 +11,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use swb_gpu_ipc::{Channel, Command, ContextAttributes, Data, HostError, Ready};
+use swb_gpu_ipc::{
+    Channel, Command, ContextAttributes, Data, Event, HostError, ReadRequest, Ready,
+};
 
 /// The GPU process as a page's contexts see it: one sink per page, shared
 /// by its contexts. The methods are those of `swb_gpu_ipc::Channel`.
@@ -39,6 +42,42 @@ pub trait GpuSink {
     fn flush(&mut self) -> Result<(), HostError>;
     /// True if `context` is lost (its GPU process ended).
     fn is_lost(&self, context: u32) -> bool;
+    /// Step 1 of a present (ADR 0060 section 4): sends the records and asks
+    /// for the frame of `context`; gives the sequence number for
+    /// [`GpuSink::wait_presented`], or `None` if the sink makes no frames
+    /// (the default).
+    fn present(&mut self, context: u32) -> Result<Option<u64>, HostError> {
+        let _ = context;
+        Ok(None)
+    }
+    /// Waits for the present `sequence` of `context`.
+    fn wait_presented(&mut self, context: u32, sequence: u64) -> Result<(), HostError> {
+        let _ = (context, sequence);
+        Ok(())
+    }
+    /// Copies the frame of the last present of `context` (RGBA, top row
+    /// first, as drawn) into `out`, which has its size.
+    fn read_frame(&self, context: u32, out: &mut [u8]) -> Result<(), HostError> {
+        let _ = out;
+        Err(HostError::NoContext(context))
+    }
+    /// Sends the records and reads the drawing buffer of `context` as it is
+    /// now (`len` = width x height x 4 bytes, RGBA, top row first, as
+    /// drawn): a read of the canvas.
+    fn read_drawing_buffer(&mut self, context: u32, len: u64) -> Result<Vec<u8>, HostError> {
+        let _ = len;
+        Err(HostError::NoContext(context))
+    }
+    /// What the GPU process reported since the last call (losses, errors,
+    /// rejected programs), without waiting.
+    fn poll(&mut self) -> Vec<Event> {
+        Vec::new()
+    }
+    /// False once the page may not restore a lost context (it was blamed
+    /// too often, or WebGL is off for the session).
+    fn restore_allowed(&self) -> bool {
+        true
+    }
 }
 
 impl GpuSink for Channel {
@@ -78,6 +117,30 @@ impl GpuSink for Channel {
     fn is_lost(&self, context: u32) -> bool {
         Channel::is_lost(self, context)
     }
+
+    fn present(&mut self, context: u32) -> Result<Option<u64>, HostError> {
+        Channel::present(self, context).map(Some)
+    }
+
+    fn wait_presented(&mut self, context: u32, sequence: u64) -> Result<(), HostError> {
+        Channel::wait_presented(self, context, sequence)
+    }
+
+    fn read_frame(&self, context: u32, out: &mut [u8]) -> Result<(), HostError> {
+        Channel::read_frame(self, context, out)
+    }
+
+    fn read_drawing_buffer(&mut self, context: u32, len: u64) -> Result<Vec<u8>, HostError> {
+        Channel::read(self, context, ReadRequest::DrawingBuffer { offset: 0 }, len)
+    }
+
+    fn poll(&mut self) -> Vec<Event> {
+        Channel::poll(self)
+    }
+
+    fn restore_allowed(&self) -> bool {
+        self.webgl_allowed()
+    }
 }
 
 /// A sink that keeps everything in memory: the tests' GPU process.
@@ -97,6 +160,14 @@ pub struct Recorder {
     pub refuse_contexts: bool,
     /// The contexts that are lost.
     pub lost: Vec<u32>,
+    /// The contexts whose frame was asked for, in order.
+    pub presents: Vec<u32>,
+    /// The color of every pixel of the recorder's frames and reads (RGBA
+    /// as drawn).
+    pub pixel: [u8; 4],
+    /// What [`GpuSink::poll`] gives next (a test's reports of the GPU
+    /// process).
+    pub events: Vec<Event>,
     next_context: u32,
     pending: bool,
 }
@@ -171,6 +242,43 @@ impl GpuSink for Recorder {
 
     fn is_lost(&self, context: u32) -> bool {
         self.lost.contains(&context)
+    }
+
+    fn present(&mut self, context: u32) -> Result<Option<u64>, HostError> {
+        if self.lost.contains(&context) || !self.contexts.iter().any(|c| c.0 == context) {
+            return Err(HostError::NoContext(context));
+        }
+        self.flush()?;
+        self.presents.push(context);
+        Ok(Some(self.presents.len() as u64))
+    }
+
+    fn read_frame(&self, context: u32, out: &mut [u8]) -> Result<(), HostError> {
+        if self.lost.contains(&context) {
+            return Err(HostError::NoContext(context));
+        }
+        for pixel in out.as_chunks_mut::<4>().0 {
+            *pixel = self.pixel;
+        }
+        Ok(())
+    }
+
+    fn read_drawing_buffer(&mut self, context: u32, len: u64) -> Result<Vec<u8>, HostError> {
+        if self.lost.contains(&context) {
+            return Err(HostError::NoContext(context));
+        }
+        self.flush()?;
+        let mut out = vec![0; usize::try_from(len).unwrap_or(0)];
+        self.read_frame(context, &mut out)?;
+        Ok(out)
+    }
+
+    fn poll(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    fn restore_allowed(&self) -> bool {
+        !self.refuse_contexts
     }
 }
 

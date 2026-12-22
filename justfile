@@ -98,7 +98,7 @@ check-webgl: lint-webgl deny test-webgl
 lint-webgl:
     cargo clippy --workspace --all-targets --locked --features swb/webgl,swb-gl-ffi/driver-tests,swb-gpu/gpu-test-commands -- -D warnings
 
-# Run the WebGL tests on llvmpipe: first the swb binary with webgl (the GPU process that the tests start), then the driver tests of swb-gl-ffi, the tests of swb-gpu and swb-gpu-ipc, the GPU process tests and the driver test of the shader checker, and the tests of swb-web with webgl (the validation against a recorder; no driver). Fails with the name of what is missing without EGL or Mesa.
+# Run the WebGL tests on llvmpipe: first the swb binary with webgl (the GPU process that the tests start), then the driver tests of swb-gl-ffi, the tests of swb-gpu and swb-gpu-ipc, the GPU process tests and the driver test of the shader checker, the tests of swb-web with webgl (the validation against a recorder; no driver), and the engine's WebGL tests (pages with a GPU process). Fails with the name of what is missing without EGL or Mesa.
 test-webgl:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -122,6 +122,7 @@ test-webgl:
     cargo test --locked --no-fail-fast -p swb-gpu -p swb-gpu-ipc --all-features || status=1
     cargo test --locked --no-fail-fast -p swb --features webgl --test gpu_process --test gpu_process_hostile --test gpu_process_shaders --test gpu_process_flag || status=1
     cargo test --locked --no-fail-fast -p swb-web --features webgl || status=1
+    cargo test --locked --no-fail-fast -p swb-engine --features webgl --test webgl || status=1
     exit "$status"
 
 # --- JavaScript engine tools (crates/js, tools/). See docs/testing.md. ---

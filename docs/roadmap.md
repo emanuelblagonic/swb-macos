@@ -1104,6 +1104,27 @@ SwiftShader and llvmpipe for them.
   through a real GPU process on llvmpipe with the expected pixels.
 - ADR 0060 amendment (section 15).
 
+### M23 step 5a4a: results (2026-12-22)
+
+- The engine connects pages to the GPU process: one GPU host per browser
+  process (GUI, headless, automation), a channel per top-level document;
+  the GPU process starts at the first `getContext('webgl2')`.
+- The present of ADR 0060 section 4 into the canvas bitmap (premultiplied;
+  the canvas box is the damage); `drawImage` of a WebGL canvas and
+  `toDataURL` read its drawing buffer.
+- Context loss: the GPU process's reports, a dead channel and failed
+  sends lose the contexts; `webglcontextlost`, restore after
+  `preventDefault` with `webglcontextrestored`; the blame and session
+  limits; `ProgramFailed` and driver errors reach the context.
+- Bug fixed in the GPU process: a new drawing buffer had a 0 x 0 viewport
+  (EGL contexts without a surface start so), so a page that never called
+  `viewport` drew nothing.
+- Engine tests on llvmpipe against Chromium 148 on llvmpipe: three new
+  probe cases (present and reads, resize, screenshot: every pixel within
+  2), the drawing buffer sizes (one listed departure), a loss and restore,
+  and an endless shader that the deadline ends while the page goes on.
+- ADR 0060 amendment (section 16).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -4161,6 +4182,20 @@ findings to the area where they belong.
   fails to link in swb ("too many uniforms": the caps of the protocol's
   uniform list); Chromium links it when the driver's limits allow.
   (M23 step 5a3b)
+- `HTMLCanvasElement.toBlob` does not exist in swb. A texture upload from
+  a WebGL canvas follows the not-done rule (step 5b). (M23 step 5a4a)
+- The natural size of a WebGL canvas's image is the drawing buffer's
+  size; with a clamped buffer and a non-default `object-fit` the image is
+  placed differently from Chromium. A lost context's canvas keeps its
+  last frame (not measured in Chromium). Headless runs present each
+  canvas that drew at every rendering update, also when no screenshot
+  reads it. (M23 step 5a4a)
+- The probe cases `preserve-drawing-buffer` and `detached-canvas` need
+  `clearColor` and `readPixels` (step 5b); `present-reads` measures the
+  same rules with draws. (M23 step 5a4a)
+- A GPU process that dies while a page is idle is noticed at the page's
+  next task or turn (the GUI's idle wait does not wake on the GPU
+  socket); Chromium fires `webglcontextlost` at once. (M23 step 5a4a)
 
 ### Media
 

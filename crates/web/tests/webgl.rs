@@ -426,3 +426,118 @@ fn draw_calls_through_scripts() {
     );
     check_case("buffers-and-ranges", &[]);
 }
+
+/// The page's script of the loss tests: a context, a buffer, and a log of
+/// the context events; `cancel` says whether `webglcontextlost` calls
+/// `preventDefault`.
+fn loss_page(cancel: bool) -> String {
+    format!(
+        "(() => {{ const c = document.getElementById('c'); window.log = []; window.gl = c.getContext('webgl2'); \
+         window.buf = gl.createBuffer(); \
+         c.addEventListener('webglcontextlost', e => {{ log.push(['lost', e.statusMessage, e.cancelable, gl.isContextLost()]); if ({cancel}) e.preventDefault(); }}); \
+         c.addEventListener('webglcontextrestored', e => log.push(['restored', e.cancelable, gl.isContextLost(), gl.getError(), gl.isBuffer(buf), gl.drawingBufferWidth, gl.getParameter(gl.ARRAY_BUFFER_BINDING)])); \
+         gl.bindBuffer(gl.ARRAY_BUFFER, buf); return gl.isContextLost(); }})()"
+    )
+}
+
+/// ADR 0060 section 5 (WebGL 1 §5.15): a loss sets the flag at once,
+/// `webglcontextlost` comes in a task, and a page that cancels it gets a
+/// new context in the next task (`webglcontextrestored`; Chromium's answers
+/// of the probe case `context-loss`: no errors, the old buffer is no
+/// buffer). The recorder ends the lost context and makes a new one.
+#[test]
+fn a_lost_context_comes_back_after_prevent_default() {
+    let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+    assert_eq!(answer(&mut rt, &loss_page(true)), serde_json::json!(false));
+    let first = recorder.borrow().contexts.clone();
+    rt.lose_webgl_contexts();
+    assert_eq!(
+        answer(
+            &mut rt,
+            "[gl.isContextLost(), gl.getError(), gl.getError(), log.length]"
+        ),
+        serde_json::json!([true, 37442, 0, 0])
+    );
+    rt.run_due_tasks(std::time::Duration::from_secs(5));
+    assert_eq!(
+        answer(&mut rt, "log"),
+        serde_json::json!([
+            ["lost", "", true, true],
+            ["restored", false, false, 0, false, 300, null]
+        ])
+    );
+    let now = recorder.borrow().contexts.clone();
+    assert_eq!(first.len(), 1);
+    assert_eq!(now.len(), 1);
+    assert_ne!(now[0].0, first[0].0, "a new context in the sink");
+}
+
+/// Without `preventDefault`, and with a sink that allows no restore, the
+/// context stays lost.
+#[test]
+fn a_lost_context_stays_lost_without_a_restore() {
+    for (cancel, refuse) in [(false, false), (true, true)] {
+        let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+        answer(&mut rt, &loss_page(cancel));
+        recorder.borrow_mut().refuse_contexts = refuse;
+        rt.lose_webgl_contexts();
+        rt.run_due_tasks(std::time::Duration::from_secs(5));
+        assert_eq!(
+            answer(&mut rt, "[log.length, gl.isContextLost()]"),
+            serde_json::json!([1, true]),
+            "cancel {cancel}, refuse {refuse}"
+        );
+    }
+}
+
+/// The reports of the GPU process come between tasks
+/// (`ScriptRuntime::poll_webgl`): a loss fires `webglcontextlost`, a
+/// driver error is the next `getError`.
+#[test]
+fn reports_come_between_tasks() {
+    let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+    answer(&mut rt, &loss_page(false));
+    answer(
+        &mut rt,
+        "window.other = document.createElement('canvas').getContext('webgl2'), 1",
+    );
+    let ids: Vec<u32> = recorder.borrow().contexts.iter().map(|c| c.0).collect();
+    recorder.borrow_mut().events = vec![
+        swb_gpu_ipc::Event::Errors {
+            context: ids[1],
+            codes: vec![swb_gpu_ipc::ErrorCode::OutOfMemory],
+        },
+        swb_gpu_ipc::Event::ContextLost {
+            context: ids[0],
+            loss: swb_gpu_ipc::Loss::Gpu(swb_gpu_ipc::LossReason::Guilty),
+        },
+    ];
+    rt.poll_webgl();
+    rt.run_due_tasks(std::time::Duration::from_secs(5));
+    assert_eq!(
+        answer(
+            &mut rt,
+            "[log.length, gl.isContextLost(), other.isContextLost(), other.getError(), other.getError()]"
+        ),
+        serde_json::json!([1, true, false, 0x0505, 0])
+    );
+}
+
+/// `drawImage` of a WebGL canvas reads its drawing buffer now (here the
+/// recorder's color). (`toDataURL` needs the engine's canvas for its
+/// budget: `crates/engine/tests/webgl.rs` checks it.)
+#[test]
+fn reads_of_a_webgl_canvas() {
+    let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c width=2 height=2></canvas>");
+    recorder.borrow_mut().pixel = [0, 0, 255, 255];
+    assert_eq!(
+        answer(
+            &mut rt,
+            "(() => { const c = document.getElementById('c'); const gl = c.getContext('webgl2'); \
+             const d = document.createElement('canvas'); d.width = 2; d.height = 2; \
+             const x = d.getContext('2d'); x.drawImage(c, 0, 0); \
+             return Array.from(x.getImageData(1, 1, 1, 1).data); })()"
+        ),
+        serde_json::json!([0, 0, 255, 255])
+    );
+}

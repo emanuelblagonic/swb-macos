@@ -23,6 +23,7 @@
 //! - `image`: `drawImage`, `getImageData` and `putImageData`.
 //! - `text`: `fillText` with the page's fonts.
 //! - `png`: the PNG encoder of `toDataURL`.
+//! - `frame`: a bitmap filled by a frame source (a WebGL context, ADR 0060).
 //! - `matrix`: the transform.
 //! - `document`: what the canvases of a document share: the memory and work
 //!   budgets and the changed flag.
@@ -41,6 +42,7 @@ mod color;
 mod composite;
 mod coverage;
 mod document;
+mod frame;
 mod gradient;
 mod hairline;
 mod image;
@@ -58,6 +60,7 @@ use std::sync::Arc;
 
 pub use composite::Composite;
 pub use document::{DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS};
+pub use frame::{FrameSource, pixmap_from_rgba, premultiply_frame};
 pub use gradient::{Gradient, GradientRef, MAX_STOPS};
 pub use image::ImageSource;
 pub use matrix::Matrix;
@@ -211,6 +214,8 @@ pub struct Canvas {
     /// drawn (`getImageData` then throws). A new size sets it again
     /// (Chromium, measured), `reset()` does not.
     origin_clean: bool,
+    /// What fills the bitmap: the frames of a WebGL context (`frame.rs`).
+    frame_source: Option<Rc<dyn FrameSource>>,
 }
 
 impl Drop for Canvas {
@@ -236,6 +241,7 @@ impl Canvas {
             budget: budget.clone(),
             changed: true,
             origin_clean: true,
+            frame_source: None,
         };
         canvas.set_size(width, height);
         canvas

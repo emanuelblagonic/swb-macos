@@ -13,7 +13,9 @@
 //!   the generated trait; the members that are not done follow the rule of
 //!   ADR 0060 section 10.
 //! - `page.rs`: what a page's contexts share (the sink, the memory budgets,
-//!   the context count, the end of a task).
+//!   the context count, the end of a task, the reports of the GPU process).
+//! - `present.rs`: the canvas bitmap of a context, its frames (the present
+//!   of ADR 0060 section 4) and the reads of the canvas.
 //! - `sink.rs`: [`GpuSink`] (a page's `swb_gpu_ipc::Channel`, or the
 //!   [`Recorder`] of the tests) and [`HostBudget`].
 //! - `limits.rs`, `drawing.rs`, `errors.rs`: the limits, the attributes
@@ -22,8 +24,14 @@
 //! The module exists only with the Cargo feature `webgl`; the IDL of its
 //! interfaces has `[SwbFeature=webgl]` (ADR 0060 section 9). A runtime
 //! without a sink ([`crate::ScriptRuntime::set_webgl_sink`]) has no WebGL:
-//! `getContext('webgl2')` returns `null`. Step 5a4 gives each page the
-//! channel of its `GpuHost`.
+//! `getContext('webgl2')` returns `null`. The engine gives each page the
+//! channel of its `GpuHost` (M23 step 5a4a).
+//!
+//! Context loss (WebGL 1 §5.15, ADR 0060 section 5): the GPU process's
+//! reports come between tasks ([`poll`]) and at the end of each task; a
+//! lost context fires `webglcontextlost` in a task, and a page that
+//! cancels it gets the context back in the next task (`restore`), unless
+//! the loss came from the context limit or the sink allows no restore.
 
 mod bindings;
 mod context;
@@ -35,16 +43,19 @@ mod limits;
 mod members;
 mod object_bindings;
 mod page;
+mod present;
 mod programs;
 mod sink;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_objects;
+#[cfg(test)]
+mod tests_present;
 mod textures;
 mod uniforms;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -62,6 +73,7 @@ use drawing::Attributes;
 use limits::Limits;
 pub(crate) use page::PageGl;
 use page::{ContextShared, HOST_CONTEXTS};
+pub(crate) use present::canvas_image;
 pub use sink::{GpuSink, HostBudget, Recorder};
 
 /// The message of `webglcontextcreationerror` (Chromium's).
@@ -114,6 +126,7 @@ pub(crate) fn get_context(
         )?;
         return Ok(None);
     };
+    present::attach_canvas(cx.rt, node, &ctx)?;
     let data = cx.rt.alloc_host_data(ContextData::new(ctx, node))?;
     let object = cx
         .rt
@@ -196,17 +209,7 @@ pub(crate) fn create(
         }
         Err(_) => return None,
     };
-    let shared = Rc::new(ContextShared {
-        key: page.new_key(),
-        id,
-        element: node,
-        doc,
-        lost: Cell::new(false),
-        page_bytes: Cell::new(0),
-        host_bytes: Cell::new(0),
-        copies: RefCell::default(),
-        retained: Cell::new(0),
-    });
+    let shared = Rc::new(ContextShared::new(page.new_key(), id, node, doc, size));
     page.add(Rc::clone(&shared));
     let bytes = u64::from(size.0) * u64::from(size.1) * per_pixel;
     if !page.charge(&shared, bytes, bytes) {
@@ -270,9 +273,105 @@ fn queue_lost_events(rt: &mut Runtime) -> VmResult<()> {
 }
 
 /// The task of a lost context: fires `webglcontextlost` at the canvas
-/// (WebGL 1 §5.15.2: cancelable, `statusMessage` "").
+/// (WebGL 1 §5.15.2: cancelable, `statusMessage` ""). If the page canceled
+/// it and the loss can be undone, the restore follows in a task.
 pub(crate) fn fire_context_lost(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
-    fire_context_event(rt, node, "webglcontextlost", true, "").map(drop)
+    let not_canceled = fire_context_event(rt, node, "webglcontextlost", true, "")?;
+    if !not_canceled && restorable(rt, node)? {
+        crate::event_loop::queue_task(rt, crate::event_loop::Task::WebGlContextRestore(node))?;
+    }
+    Ok(())
+}
+
+/// True if the WebGL context of the canvas `node` is lost and may come
+/// back: a loss by the GPU process (not by the context limit), on a page
+/// whose sink allows it.
+fn restorable(rt: &mut Runtime, node: NodeId) -> VmResult<bool> {
+    let Some(page) = state(rt)?.webgl.clone() else {
+        return Ok(false);
+    };
+    let Some(data) = context_data(rt, node)? else {
+        return Ok(false);
+    };
+    let shared = &data.ctx.shared;
+    Ok(shared.lost.get() && shared.restorable.get() && page.restore_allowed())
+}
+
+/// The data of the WebGL context of the canvas `node`.
+fn context_data(rt: &mut Runtime, node: NodeId) -> VmResult<Option<&mut ContextData>> {
+    let Some(object) = side_object(rt, node, Slot::WebGl)? else {
+        return Ok(None);
+    };
+    let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(object.into()) else {
+        return Ok(None);
+    };
+    Ok(rt.heap_mut().generic_mut::<ContextData>(handle).ok())
+}
+
+/// The task that restores the lost context of the canvas `node` (WebGL 1
+/// §5.15.3): a new drawing buffer of the canvas's size with the same
+/// attributes, new state (the objects of the lost context stay invalid),
+/// no errors; then `webglcontextrestored`. Nothing if the context cannot
+/// be made now (the page stays without it).
+pub(crate) fn restore_context(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
+    if !restorable(rt, node)? {
+        return Ok(());
+    }
+    let Some(page) = state(rt)?.webgl.clone() else {
+        return Ok(());
+    };
+    let attributes = match context_data(rt, node)? {
+        Some(data) => data.ctx.attributes,
+        None => return Ok(()),
+    };
+    let Some(ctx) = make_context(rt, &page, node, attributes)? else {
+        log::warn!("WebGL: a lost context could not be restored");
+        return Ok(());
+    };
+    present::attach_canvas(rt, node, &ctx)?;
+    if let Some(data) = context_data(rt, node)? {
+        *data = ContextData::new(ctx, node);
+    }
+    queue_lost_events(rt)?;
+    fire_context_event(rt, node, "webglcontextrestored", false, "").map(drop)
+}
+
+/// Between tasks: applies what the GPU process reported (ADR 0060 section
+/// 5) and queues the `webglcontextlost` tasks.
+pub(crate) fn poll(rt: &mut Runtime) {
+    let Ok(Some(page)) = state(rt).map(|s| s.webgl.clone()) else {
+        return;
+    };
+    page.poll();
+    if let Err(error) = queue_lost_events(rt) {
+        log::warn!("WebGL: the context lost events: {error:?}");
+    }
+}
+
+/// Between tasks: applies `events` of the page's channel that concern the
+/// runtime's contexts (the engine polls a channel that several runtimes
+/// share once, and gives every runtime the events).
+pub(crate) fn handle_events(rt: &mut Runtime, events: &[swb_gpu_ipc::Event]) {
+    let Ok(Some(page)) = state(rt).map(|s| s.webgl.clone()) else {
+        return;
+    };
+    page.handle_events(events);
+    page.check_lost();
+    if let Err(error) = queue_lost_events(rt) {
+        log::warn!("WebGL: the context lost events: {error:?}");
+    }
+}
+
+/// Loses every context of the runtime as a killed GPU process would (the
+/// tests' context loss, ADR 0060 section 5).
+pub(crate) fn lose_all(rt: &mut Runtime) {
+    let Ok(Some(page)) = state(rt).map(|s| s.webgl.clone()) else {
+        return;
+    };
+    page.lose_all();
+    if let Err(error) = queue_lost_events(rt) {
+        log::warn!("WebGL: the context lost events: {error:?}");
+    }
 }
 
 /// Fires a `WebGLContextEvent` at the canvas `node`.
@@ -334,10 +433,10 @@ impl swb_js::GenericData for ActiveInfo {
     }
 }
 
-/// The data of a `WebGLShaderPrecisionFormat` (`getShaderPrecisionFormat`;
-/// step 5a3b makes them).
+/// The data of a `WebGLShaderPrecisionFormat` (`getShaderPrecisionFormat`,
+/// step 5b, makes them).
 #[derive(Debug)]
-#[allow(dead_code, reason = "step 5a3b makes them")]
+#[allow(dead_code, reason = "getShaderPrecisionFormat (step 5b) makes them")]
 pub(crate) struct PrecisionFormat {
     pub(crate) range: [i32; 2],
     pub(crate) precision: i32,

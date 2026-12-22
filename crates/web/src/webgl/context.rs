@@ -26,7 +26,7 @@ use super::limits::{
     LimitValue, Limits, MAX_COMBINED_TEXTURE_IMAGE_UNITS, MAX_DRAW_BUFFERS, MAX_SAMPLES,
     MAX_VERTEX_ATTRIBS,
 };
-use super::page::{ContextShared, PageGl};
+use super::page::{ContextShared, PageGl, Report};
 
 /// The kinds of WebGL objects that a context makes (`create*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -307,17 +307,55 @@ impl Context {
         self.errors.set(code);
     }
 
-    /// Records `command`; a sink that fails loses the context.
+    /// Applies what the GPU process reported since the context's last call
+    /// (ADR 0060 section 3): the driver's errors join the flags, and a
+    /// program that the driver rejected counts as not linked.
+    pub(crate) fn apply_reports(&mut self) {
+        if self.shared.reports.borrow().is_empty() {
+            return;
+        }
+        let reports = std::mem::take(&mut *self.shared.reports.borrow_mut());
+        for report in reports {
+            match report {
+                Report::Errors(codes) => {
+                    // The GPU process logged them with their commands.
+                    for code in codes {
+                        self.error(code);
+                    }
+                }
+                Report::ProgramFailed {
+                    program,
+                    shader_log,
+                    link_log,
+                } => self.program_failed(program, &shader_log, &link_log),
+            }
+        }
+    }
+
+    /// Records `command`; a sink that fails loses the context. A clear or a
+    /// draw into the drawing buffer makes the next present show it (WebGL 1
+    /// §2.2).
     pub(super) fn record(&mut self, command: &Command<'_>) {
         let result = match self.page.sink.try_borrow_mut() {
             Ok(mut sink) => sink.record(self.shared.id, command),
             Err(_) => Err(swb_gpu_ipc::HostError::ProcessEnded),
         };
         match result {
-            Ok(()) => self.page.dirty.set(true),
+            Ok(()) => {
+                self.page.dirty.set(true);
+                let draws = matches!(
+                    command,
+                    Command::Clear { .. }
+                        | Command::DrawArrays { .. }
+                        | Command::DrawElements { .. }
+                );
+                if draws && self.shadow.framebuffers.draw.is_none() {
+                    self.shared.mark_drawn();
+                }
+            }
             Err(error) => {
                 log::warn!("WebGL: a record failed ({error}): the context is lost");
-                self.page.lose(&self.shared);
+                self.page.lose_restorable(&self.shared);
                 self.live();
             }
         }
@@ -334,7 +372,7 @@ impl Context {
             Ok(data) => Some(data),
             Err(error) => {
                 log::warn!("WebGL: a transfer failed ({error}): the context is lost");
-                self.page.lose(&self.shared);
+                self.page.lose_restorable(&self.shared);
                 self.live();
                 None
             }
@@ -1010,9 +1048,17 @@ impl Context {
         };
         if let Err(error) = result {
             log::warn!("WebGL: a resize failed ({error}): the context is lost");
-            self.page.lose(&self.shared);
+            self.page.lose_restorable(&self.shared);
             self.live();
+            return;
         }
+        // A present of the old size is no longer read; the new, cleared
+        // buffer is shown at the next one.
+        self.shared.size.set(size);
+        self.shared.presented.set(None);
+        super::present::canvas_resized(&self.shared);
+        self.shared.drew.set(false);
+        self.shared.mark_drawn();
     }
 
     /// The bytes of the drawing buffer.

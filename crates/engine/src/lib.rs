@@ -23,6 +23,8 @@ mod resources;
 mod scrollers;
 mod selection;
 mod web_fonts;
+#[cfg(feature = "webgl")]
+mod webgl;
 mod workers;
 
 pub use boxes::{ElementBox, element_boxes};
@@ -45,6 +47,8 @@ pub use page::{
 };
 pub use selection::{Selection, TextPosition};
 pub use swb_dom::NodeId;
+#[cfg(feature = "webgl")]
+pub use swb_gpu_ipc;
 pub use swb_layout::{Point, Rect, Size};
 pub use swb_net::Url;
 pub use swb_paint::{CacheStats, Pixmap};
@@ -54,4 +58,6 @@ pub use swb_web::{
     ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation, EvaluationId,
     EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime, TimeZone, TrustedEvent,
 };
+#[cfg(feature = "webgl")]
+pub use webgl::WebGlHost;
 pub use workers::{WorkerHost, WorkerLimits, WorkerThreads};

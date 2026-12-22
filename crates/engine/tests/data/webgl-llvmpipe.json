@@ -1,0 +1,567 @@
+{
+ "source": "tools/probes/webgl-design.json, Chromium 148 with --webgl llvmpipe (Mesa's EGL vendor file): the drawing-buffer and context-loss cases of M23 step 3, the present cases of M23 step 5a4a; the labels (the scripts) are in the probe file",
+ "cases": [
+  {
+   "name": "drawing-buffer-0x0",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "first": [
+       1,
+       1,
+       0,
+       false
+      ],
+      "resized": [
+       1,
+       1,
+       0,
+       false
+      ],
+      "after": [
+       true,
+       []
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "drawing-buffer-8193x100",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "first": [
+       8193,
+       100,
+       0,
+       false
+      ],
+      "resized": [
+       8193,
+       100,
+       0,
+       false
+      ],
+      "after": [
+       true,
+       []
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "drawing-buffer-20000x20",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "first": [
+       16384,
+       20,
+       0,
+       false
+      ],
+      "resized": [
+       16384,
+       20,
+       0,
+       false
+      ],
+      "after": [
+       true,
+       []
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "drawing-buffer-70000x10",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "first": [
+       16384,
+       10,
+       0,
+       false
+      ],
+      "resized": [
+       16384,
+       10,
+       0,
+       false
+      ],
+      "after": [
+       true,
+       []
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "drawing-buffer-5000x5000",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "first": [
+       5000,
+       5000,
+       0,
+       false
+      ],
+      "resized": [
+       5000,
+       5000,
+       0,
+       false
+      ],
+      "after": [
+       true,
+       []
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "context-loss",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": [
+      [
+       "sync",
+       true,
+       37442,
+       0,
+       null,
+       {},
+       null,
+       null,
+       -1,
+       36061
+      ],
+      [
+       "lost",
+       "",
+       true
+      ],
+      [
+       "before-restore",
+       true
+      ],
+      [
+       "restored",
+       false,
+       0,
+       false
+      ]
+     ]
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "present-reads",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "sameTask": [
+       [
+        255,
+        0,
+        0,
+        255
+       ],
+       [
+        255,
+        0,
+        0,
+        255
+       ],
+       [
+        255,
+        0,
+        0,
+        255
+       ]
+      ],
+      "formats": [
+       [
+        255,
+        0,
+        0,
+        128
+       ],
+       [
+        255,
+        0,
+        0,
+        128
+       ],
+       [
+        255,
+        0,
+        0,
+        255
+       ],
+       [
+        0,
+        0,
+        255,
+        255
+       ]
+      ],
+      "dataUrl": [
+       true,
+       true
+      ],
+      "errors": [
+       0,
+       0,
+       0
+      ],
+      "afterFrames": [
+       [
+        255,
+        0,
+        0,
+        255
+       ],
+       [
+        0,
+        0,
+        0,
+        0
+       ],
+       [
+        255,
+        0,
+        0,
+        255
+       ],
+       [
+        0,
+        0,
+        0,
+        255
+       ],
+       [
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      "dataUrlAfter": [
+       true,
+       true,
+       true
+      ],
+      "redraw": [
+       0,
+       255,
+       0,
+       255
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "present-resize",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "before": [
+       [
+        255,
+        0,
+        0,
+        255
+       ],
+       [
+        0,
+        0,
+        4,
+        4
+       ]
+      ],
+      "after": [
+       8,
+       4,
+       [
+        0,
+        0,
+        0,
+        0
+       ],
+       [
+        0,
+        0,
+        4,
+        4
+       ],
+       0
+      ],
+      "drawn": [
+       [
+        0,
+        0,
+        255,
+        255
+       ],
+       [
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      "sameWidth": [
+       0,
+       0,
+       255,
+       255
+      ],
+      "smaller": [
+       8,
+       2,
+       [
+        0,
+        0,
+        0,
+        0
+       ],
+       false
+      ]
+     }
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  {
+   "name": "present-screenshot",
+   "viewport": [
+    400,
+    300
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "kind": "pixels",
+     "pixels": [
+      [
+       0,
+       255,
+       0
+      ],
+      [
+       255,
+       0,
+       0
+      ],
+      [
+       0,
+       255,
+       0
+      ],
+      [
+       255,
+       0,
+       0
+      ]
+     ],
+     "points": [
+      [
+       5,
+       10
+      ],
+      [
+       35,
+       10
+      ],
+      [
+       19,
+       5
+      ],
+      [
+       21,
+       5
+      ]
+     ],
+     "area": [
+      10.0,
+      10.0,
+      40.0,
+      20.0
+     ]
+    },
+    {
+     "kind": "pixels",
+     "pixels": [
+      [
+       0,
+       0,
+       0
+      ]
+     ],
+     "points": [
+      [
+       10,
+       10
+      ]
+     ],
+     "area": [
+      60.0,
+      10.0,
+      20.0,
+      20.0
+     ]
+    },
+    {
+     "kind": "pixels",
+     "pixels": [
+      [
+       255,
+       127,
+       127
+      ]
+     ],
+     "points": [
+      [
+       10,
+       10
+      ]
+     ],
+     "area": [
+      90.0,
+      10.0,
+      20.0,
+      20.0
+     ]
+    },
+    {
+     "kind": "pixels",
+     "pixels": [
+      [
+       127,
+       127,
+       255
+      ]
+     ],
+     "points": [
+      [
+       10,
+       10
+      ]
+     ],
+     "area": [
+      120.0,
+      10.0,
+      20.0,
+      20.0
+     ]
+    },
+    {
+     "kind": "pixels",
+     "pixels": [
+      [
+       255,
+       255,
+       0
+      ],
+      [
+       0,
+       0,
+       255
+      ],
+      [
+       0,
+       0,
+       255
+      ]
+     ],
+     "points": [
+      [
+       10,
+       5
+      ],
+      [
+       10,
+       35
+      ],
+      [
+       30,
+       30
+      ]
+     ],
+     "area": [
+      150.0,
+      10.0,
+      40.0,
+      40.0
+     ]
+    }
+   ],
+   "renderer": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  }
+ ]
+}

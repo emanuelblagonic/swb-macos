@@ -15,6 +15,7 @@ mod headless;
 mod init_script;
 mod stack;
 mod url_input;
+mod webgl;
 
 use std::io::Write as _;
 use std::path::PathBuf;

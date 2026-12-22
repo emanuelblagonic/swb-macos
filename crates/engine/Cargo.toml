@@ -17,10 +17,10 @@ workspace = true
 # GUI can play the sound (`Page::set_audio_output`). Off: the element exists
 # and every load fails with code 4 without a fetch.
 media = ["swb-media/ffmpeg", "swb-media/net", "swb-media/pipewire"]
-# WebGL 2 (ADR 0060 section 9): the WebGL interfaces of `swb-web`. Step 5a4
-# gives each page the channel of its `GpuHost`; until then
-# `getContext('webgl2')` returns `null` in the browser.
-webgl = ["swb-web/webgl"]
+# WebGL 2 (ADR 0060 section 9): the WebGL interfaces of `swb-web`, the
+# pages' GPU host (`Page::set_webgl_host`) with a channel per page, the
+# present of the canvases and the context losses.
+webgl = ["swb-web/webgl", "dep:swb-gpu-ipc"]
 
 [dependencies]
 encoding_rs.workspace = true
@@ -28,6 +28,7 @@ log.workspace = true
 swb-canvas.workspace = true
 swb-css.workspace = true
 swb-dom.workspace = true
+swb-gpu-ipc = { workspace = true, optional = true }
 swb-js-regexp.workspace = true
 swb-js-text.workspace = true
 swb-layout.workspace = true
@@ -47,3 +48,8 @@ swb-net = { workspace = true, features = ["test-server"] }
 sha2.workspace = true
 similar.workspace = true
 
+# The engine tests with a GPU process on llvmpipe (ADR 0060 section 11):
+# `just test-webgl` builds `swb` with the feature first.
+[[test]]
+name = "webgl"
+required-features = ["webgl"]
