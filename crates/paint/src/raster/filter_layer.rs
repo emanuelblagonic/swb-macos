@@ -19,7 +19,6 @@ use swb_style::{FilterFunction, Rgba};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::cache::RasterCache;
-use super::composite;
 use super::region::Region;
 use super::{Layer, LayerKind, Rasterizer, snap_out};
 use crate::filter::{self, Margins, Op};
@@ -209,22 +208,19 @@ impl Rasterizer<'_> {
             self.clips.clear();
             self.clips.extend(self.viewport_clip);
             self.mask = None;
-            self.composite_filtered(pixmap, layer.origin);
+            self.composite_filtered(&pixmap, layer.origin);
             self.clips = clips;
         } else {
             self.clips = clips;
-            self.composite_filtered(pixmap, layer.origin);
+            self.composite_filtered(&pixmap, layer.origin);
         }
         self.mask = None;
     }
 
     /// Draws the layer `pixmap` at `origin` (target device px) into the
     /// surface, inside the open clip.
-    fn composite_filtered(&mut self, pixmap: Pixmap, origin: (i32, i32)) {
+    fn composite_filtered(&mut self, pixmap: &Pixmap, origin: (i32, i32)) {
         let Some(parent) = self.surface_rect() else {
-            return;
-        };
-        let Some((pixmap, origin)) = self.crop(pixmap, origin) else {
             return;
         };
         let device = Rect::new(
@@ -233,44 +229,43 @@ impl Rasterizer<'_> {
             pixmap.width() as f32,
             pixmap.height() as f32,
         );
-        let x = origin.0 - parent.x as i32;
-        let y = origin.1 - parent.y as i32;
         // The mask of a clip of whole pixels is 255 inside and 0 outside:
         // the blend inside the clip rectangle gives the same pixels.
-        let whole = self
-            .clips
-            .last()
-            .and_then(|&clip| whole_pixel_clip(clip, parent));
-        self.draw(device, |surface, _, mask| match (mask, whole) {
-            (None, _) => composite::blend_over(surface, (x, y), &pixmap, None),
-            (Some(_), Some(rect)) => composite::blend_over(surface, (x, y), &pixmap, Some(rect)),
-            (Some(_), None) => surface.draw_pixmap(
+        let clip = self.clips.last().copied();
+        if clip.is_none_or(|clip| whole_pixels(clip, parent)) {
+            let area = clip.map_or(Some(device), |clip| clip.intersection(&device));
+            if let Some(area) = area {
+                self.blend_layer(pixmap, origin, &[area]);
+            }
+            return;
+        }
+        let x = origin.0 - parent.x as i32;
+        let y = origin.1 - parent.y as i32;
+        self.draw(device, |surface, _, mask| {
+            surface.draw_pixmap(
                 x,
                 y,
                 pixmap.as_ref(),
                 &PixmapPaint::default(),
                 Transform::identity(),
                 mask,
-            ),
+            );
         });
     }
 }
 
-/// The clip rectangle `clip` as whole pixels (left, top, right, bottom)
-/// relative to the surface rectangle `parent`, or `None` if it is not on
-/// whole pixels.
-fn whole_pixel_clip(clip: Rect, parent: Rect) -> Option<(i32, i32, i32, i32)> {
+/// True if the clip rectangle `clip` is on whole pixels of the surface
+/// rectangle `parent`.
+fn whole_pixels(clip: Rect, parent: Rect) -> bool {
     let whole = |v: f32| v.fract() == 0.0 && v.abs() < 1.0e6;
-    let (cx, cy) = (clip.x - parent.x, clip.y - parent.y);
-    [cx, cy, clip.width, clip.height]
-        .into_iter()
-        .all(whole)
-        .then_some((
-            cx as i32,
-            cy as i32,
-            (cx + clip.width) as i32,
-            (cy + clip.height) as i32,
-        ))
+    [
+        clip.x - parent.x,
+        clip.y - parent.y,
+        clip.width,
+        clip.height,
+    ]
+    .into_iter()
+    .all(whole)
 }
 
 /// Applies the steps `ops` to the pixels of `pixmap`: with the result that

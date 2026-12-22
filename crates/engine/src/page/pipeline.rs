@@ -49,9 +49,10 @@ impl Page {
     /// rasterizes only what changed since the last render (ADR 0044 section
     /// 18): `target` must hold the pixels of the last [`Page::render`] or
     /// `render_update` of this page, at the same size. The first frame of a
-    /// document, a frame after a scroll of the viewport or a change of the
-    /// viewport or the scale, and a frame whose damage covers more than half
-    /// of the viewport rasterize everything. Returns what was rasterized.
+    /// document, a frame after a change of the viewport or the scale, and a
+    /// frame whose damage covers more than half of the viewport rasterize
+    /// everything. After a scroll of the viewport the kept pixels move first
+    /// (section 23). Returns what was rasterized.
     pub fn render_update(&mut self, target: &mut Pixmap) -> FrameDamage {
         self.render_frame(target, true)
     }

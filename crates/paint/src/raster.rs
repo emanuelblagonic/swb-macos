@@ -114,13 +114,15 @@ use composited::Composited;
 pub use cull::{CullCounts, cull_counts};
 pub use frame::FrameContent;
 use geometry::{
-    AlphaMask, blit_mask, clip_mask, is_tiled, push_rounded_rect, render_size, rounded_rect_path,
-    scale_radii, shade, skia_rect, snap, snap_by_size, snap_out, solid_paint, subpixel_position,
-    to_skia_color, vector_render_size,
+    AlphaMask, blit_mask, clip_mask, push_rounded_rect, render_size, rounded_rect_path,
+    scale_radii, shade, skia_rect, solid_paint, to_skia_color, vector_render_size,
 };
+pub(crate) use geometry::{is_tiled, snap, snap_by_size, snap_out, subpixel_position};
 use gradient::GradientRef;
+pub(crate) use gradient::has_hard_stop;
+pub(crate) use gradient_layer::MAX_GRADIENT_TILES;
 #[cfg(test)]
-use gradient_layer::{MAX_GRADIENT_TILES, TilePlan};
+use gradient_layer::TilePlan;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 use region::Region;
 pub use strips::{rasterize, rasterize_in_strips, rasterize_region};
@@ -476,13 +478,10 @@ impl Rasterizer<'_> {
                 };
                 // Content fixed to the viewport in the group moves with the
                 // viewport scroll offset.
-                let fixed_visible = fixed_bounds.is_some_and(|f| {
-                    f.translate(self.fixed_origin)
-                        .intersection(&self.visible)
-                        .is_some()
-                });
-                let visible = m.is_finite()
-                    && (m.map_rect(bounds).intersection(&self.visible).is_some() || fixed_visible);
+                let fixed_visible =
+                    fixed_bounds.is_some_and(|f| self.can_show(&f.translate(self.fixed_origin)));
+                let visible =
+                    m.is_finite() && (self.can_show(&m.map_rect(bounds)) || fixed_visible);
                 if visible && self.enter_group() {
                     if m.is_translation() {
                         let saved = self.translation;
@@ -507,16 +506,38 @@ impl Rasterizer<'_> {
                 i = next;
                 continue;
             }
-            let culled = item.bounds().is_some_and(|b| {
-                b.translate(self.translation)
-                    .intersection(&self.visible)
-                    .is_none()
-            });
-            if !culled {
+            let bounds = item.bounds().map(|b| b.translate(self.translation));
+            if bounds.is_none_or(|b| self.can_show(&b)) {
                 self.item(item, fonts, images);
+            } else if self.region.is_some()
+                && matches!(
+                    item,
+                    DisplayItem::FillPath { .. } | DisplayItem::StrokePath { .. }
+                )
+                && bounds.is_some_and(|b| b.intersection(&self.visible).is_some())
+            {
+                // In the box around the parts, but in no part.
+                cull::count_culled();
             }
             i += 1;
         }
+    }
+
+    /// True if a drawing in `area` (CSS px, the coordinates that `params`
+    /// maps to device px) can change a pixel that matters: it is in the
+    /// visible area, and in a raster of parts it touches one of them.
+    fn can_show(&self, area: &Rect) -> bool {
+        area.intersection(&self.visible).is_some()
+            && self.region.as_ref().is_none_or(|region| {
+                let (s, scroll) = (self.params.scale, self.params.scroll);
+                let device = Rect::new(
+                    (area.x - scroll.x) * s,
+                    (area.y - scroll.y) * s - self.offset_y,
+                    area.width * s,
+                    area.height * s,
+                );
+                region.touches(&device.outset(REGION_SLACK + 1.0))
+            })
     }
 
     #[allow(clippy::too_many_lines)] // One arm per item.
@@ -904,6 +925,11 @@ impl Rasterizer<'_> {
         let area = visible
             .zip(device)
             .and_then(|(v, d)| snap_out(d).intersection(&v));
+        // In a raster of parts, the layer matters only if it touches one.
+        let area = area.filter(|a| {
+            let region = self.region.as_ref();
+            region.is_none_or(|r| r.touches(&a.outset(REGION_SLACK)))
+        });
         // A mask group starts only if its work fits into the budget.
         let work = match (&kind, area) {
             (LayerKind::Mask(layers), Some(a)) => self.mask_work(a, layers),
@@ -971,17 +997,15 @@ impl Rasterizer<'_> {
             cull::count_layer_skipped();
             return;
         }
-        let mut origin = layer.origin;
+        let origin = layer.origin;
         let visible = match &layer.kind {
             LayerKind::Opacity | LayerKind::Blend(_) | LayerKind::Filter(_) => true,
             LayerKind::Mask(layers) => {
                 self.apply_mask(&mut pixmap, layer.origin, layers, images, fonts)
             }
             LayerKind::SvgClip(c) => {
-                let (result, clipped, at) =
-                    self.apply_svg_clip(pixmap, layer.origin, &c.clip, &c.transform, images);
-                (pixmap, origin) = (clipped, at);
-                match result {
+                match self.apply_svg_clip(&mut pixmap, layer.origin, &c.clip, &c.transform, images)
+                {
                     ClipResult::Applied => true,
                     ClipResult::Hidden => false,
                     // The content stays inside the layer, which is the
@@ -994,6 +1018,13 @@ impl Rasterizer<'_> {
         let Some(parent) = self.surface_rect().filter(|_| visible) else {
             return;
         };
+        let plain = !matches!(layer.kind, LayerKind::Blend(_))
+            && layer.opacity.to_bits() == 1.0f32.to_bits();
+        if plain {
+            let area = layer_rect(&pixmap, origin);
+            self.blend_layer(&pixmap, origin, &[area]);
+            return;
+        }
         let Some((pixmap, origin)) = self.crop(pixmap, origin) else {
             return;
         };
@@ -1014,15 +1045,35 @@ impl Rasterizer<'_> {
             ..PixmapPaint::default()
         };
         if let Some(mut surface) = self.surface_mut() {
-            let plain = blend_mode == tiny_skia::BlendMode::SourceOver
-                && layer.opacity.to_bits() == 1.0f32.to_bits();
-            if plain {
-                composite::blend_over(&mut surface, (x, y), &pixmap, None);
-                return;
-            }
             surface.draw_pixmap(x, y, pixmap.as_ref(), &paint, Transform::identity(), None);
         }
     }
+
+    /// Draws a layer `pixmap` at `origin` (target device px) over the
+    /// surface with source-over and opacity 1: the pixels inside `areas`
+    /// (whole device px that do not overlap), in a raster of parts only
+    /// those inside the parts.
+    fn blend_layer(&mut self, pixmap: &Pixmap, origin: (i32, i32), areas: &[Rect]) {
+        let Some(surface) = self.surface_rect() else {
+            return;
+        };
+        let pieces: Vec<Rect> = areas.iter().flat_map(|a| self.pieces(*a)).collect();
+        let (left, top) = (surface.x as i32, surface.y as i32);
+        let at = (origin.0 - left, origin.1 - top);
+        let Some(mut surface) = self.surface_mut() else {
+            return;
+        };
+        for r in pieces {
+            let limit = (
+                r.x as i32 - left,
+                r.y as i32 - top,
+                r.right() as i32 - left,
+                r.bottom() as i32 - top,
+            );
+            composite::blend_over(&mut surface, at, pixmap, Some(limit));
+        }
+    }
+
     /// The part of a layer at `origin` (target device px) inside the region
     /// of a raster of parts, with its origin: compositing is the same for
     /// each pixel. `None` if no part is inside.
@@ -1030,12 +1081,7 @@ impl Rasterizer<'_> {
         let Some(region) = &self.region else {
             return Some((pixmap, origin));
         };
-        let rect = Rect::new(
-            origin.0 as f32,
-            origin.1 as f32,
-            pixmap.width() as f32,
-            pixmap.height() as f32,
-        );
+        let rect = layer_rect(&pixmap, origin);
         if !region.touches(&rect) {
             return None;
         }
@@ -1432,6 +1478,16 @@ fn is_whole(r: Rect) -> bool {
     [r.x, r.y, r.right(), r.bottom()]
         .iter()
         .all(|v| v.fract() == 0.0)
+}
+
+/// The rectangle of a layer `pixmap` at `origin`.
+fn layer_rect(pixmap: &Pixmap, origin: (i32, i32)) -> Rect {
+    Rect::new(
+        origin.0 as f32,
+        origin.1 as f32,
+        pixmap.width() as f32,
+        pixmap.height() as f32,
+    )
 }
 
 /// A rendered mask layer.

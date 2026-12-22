@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-22: scrolling moves pixels
+
+- A scroll of the viewport moves the pixels of the last frame and draws the
+  exposed strips, fixed and sticky boxes and what the viewport's edge cuts
+  (ADR 0044 section 23). A wheel step at scale 2 takes 3.2 ms instead of
+  5.1 ms on the Wikipedia article and 7.4 ms instead of 21.8 ms on the GitHub
+  page; the BBC page stays at 1.8 ms.
+- Rounded borders composite only their four bands, and region rasters skip
+  layers outside the parts, so full rasters are faster as well (GitHub 21.8 to
+  10.3 ms).
+- Learned: tiny-skia gives a path that leaves the pixmap other coverage on
+  its curves, so cut curves are damage; and coordinates must be rounded at the
+  old offset and then moved, or lines of text jump by a pixel at scale 1.25.
+
 ## 2026-12-22: macOS, tabs and the browser UI
 
 - The window on macOS has tabs in the title bar, a menu bar, a context menu,

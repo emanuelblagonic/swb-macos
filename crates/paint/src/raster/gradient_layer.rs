@@ -14,7 +14,7 @@ use crate::svg::MAX_RENDER_PIXELS;
 
 /// The most visible tiles of a gradient mask layer that are drawn one by
 /// one; with more, one tile is rendered and repeated as an image.
-pub(super) const MAX_GRADIENT_TILES: i64 = 16;
+pub(crate) const MAX_GRADIENT_TILES: i64 = 16;
 
 /// The most pixels of a radial gradient that are rendered at once, in a
 /// band of rows (4 MB).

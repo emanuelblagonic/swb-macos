@@ -165,9 +165,9 @@ sample shows the keys; the numbers of `animation`, `render` and
   `paint_only_changes` as a column of the interaction table.
 - Damage (since M13 feature 4b, ADR 0044 section 18): the hover and
   animation steps render with `Page::render_update` into the pixmap of the
-  last frame, as the GUI does, so their raster is that of the damage; the
-  scroll steps render in full (each scrolls the viewport). Both stages
-  report `render` for the steps that rendered: `raster_ms` and
+  last frame, as the GUI does, so their raster is that of the damage. The
+  scroll steps do too (ADR 0044 section 23); `scroll_full` holds the same
+  steps with a full raster each. The stages report `render` for the steps that rendered: `raster_ms` and
   `raster_p90_ms` (the raster of the damage), `damage_ms` (the median time
   of the diff of the display lists), `full_frames`, `region_frames` and
   `empty_frames` (frames without damage), and `region_pixels_median` (the

@@ -1619,7 +1619,7 @@ more than half of the target (section 9).
 
 | Input | Rule |
 |---|---|
-| Scroll offset of the viewport, viewport size, scale | in the raster parameters of the last frame; a change gives a full raster |
+| Scroll offset of the viewport, viewport size, scale | in the raster parameters of the last frame; a change gives a full raster (since section 23 a scroll moves the kept pixels) |
 | Scroll offsets of scroll containers | in the list (the builder moves the content inside the clip): the diff sees the moved items, clipped to the container |
 | Caret, selection highlight, focus ring, scroll indicators of scroll containers | in the list (the builder draws them) |
 | Viewport scroll indicators (drawn over the page after the raster) | their items are a second list, compared in viewport coordinates; their damage joins the page's, and they are drawn again in every rectangle of damage (`rasterize_region` with no background) |
@@ -2020,7 +2020,7 @@ damage, the toolbar's rows, the bubble's old and new rows;
 buffers get every pixel, as before. Composition at the marquee: 0.41 ->
 0.04 ms per frame.
 
-**The scroll shift (item 4)** is not done: the budgets are met without it
+**The scroll shift (item 4)** is not done here (see section 23): the budgets are met without it
 (wheel steps at the hero 23 to 28 ms, the frame maximum).
 
 **Measurements** (release, own Xvfb; before is e17203b):
@@ -2077,7 +2077,8 @@ composited group of 20,000 x 20,000 px (drawn as a transform layer) 1.36 /
   the static render draws its rounded clips and images again.
 - A layer that misses in a region raster is drawn whole (up to the cost of
   its content once), until it misses three times in a row.
-- The scroll of the viewport is still a full raster (item 4 not needed).
+- The scroll of the viewport is still a full raster (item 4 not needed; done
+  in section 23).
 
 ### 20. Done in feature 5
 
@@ -2753,6 +2754,78 @@ nested rotations that swing in and that cannot, the spinner in view,
 below the fold and scrolled); the hostile case
 `animation-rotation-visibility-11000-offscreen`. The new tests of the
 nesting and of `display: contents` fail with the first version's code.
+
+### 23. Amendment of 2026-12-22: the scroll shift
+
+A scroll of the viewport was a full raster (section 18). On a Retina screen
+that is four times the pixels of scale 1. Now `render_frame` moves the kept
+pixels by the scroll distance and draws only what a full raster at the new
+offset would draw differently (`paint/src/damage/scroll.rs`).
+
+**When.** The last frame has the same size and scale, was complete, and the
+offsets differ by a whole number of device px on both axes
+(`Shift::between`). Offsets are whole CSS px (`snap_scroll_offset`), so this
+is every scroll at scales 1 and 2, every second px at 1.5 and every fourth px
+at 1.25. Other scrolls stay full rasters: a finer snapping of the offsets
+would change the pixels at these scales.
+
+**The damage.** The diff of section 18 compares the old and the new list,
+both at the new offset, because unchanged content moved with the pixels. To
+its result come:
+
+- the exposed strips;
+- fixed boxes, sticky boxes whose offset changed, and the viewport scroll
+  indicators: at the old place (moved with the pixels) and at the new one;
+- what the edge of the viewport cuts, before or after. tiny-skia gives the
+  curves of a path that leaves the pixmap other coverage. So the corners of
+  cut rounded boxes, borders and clips, and other cut paths as a whole, are
+  damage. Cut groups whose layer depends on the visible part (a transform
+  that is not a translation, a mask, a `backdrop-filter`, tiles of gradients
+  that are rendered once, a frame) are damage as a whole. In a filter group
+  the edge is farther out by what the filter reads;
+- items whose snapped edges, baseline or path position do not move by exactly
+  the shift (coordinates between two pixels, mostly at scales such as 1.25),
+  and gradients with hard stops.
+
+The rectangles become disjoint pieces (at most 48), not bounding boxes: a
+sidebar and the strip below it would else cover the viewport. More than three
+quarters of the viewport gives a full raster.
+
+**Tolerance.** A kept pixel can differ from a full raster at the new offset,
+because the positions of curves, scaled images and gradients are `f32`. The
+oracle of the engine's sessions allows 2 levels in at most 1 % of the pixels of
+a frame; the one of random lists also 16 pixels of a frame by up to 32 levels:
+in 6000 random scrolls of lists 8 frames were not exact, and one had pixels
+beyond 2 levels (6 pixels, 14 levels, on the outline of a polyline). The differences do not add
+up: a kept pixel is a pixel that was drawn once and then only moved. Frames
+before the first scroll are still equal bit for bit.
+
+**The region raster** skips items, transform groups and layers that touch no
+part, and multiplies and composites the layers of clips, filters and rounded
+borders in the parts only. A rounded border composites only the bands along
+its sides, in full rasters too. The pixels are the same (screenshots of 14 page fixtures at
+scales 1, 1.25 and 2, byte for byte).
+
+**The GUI.** `FrameDamage::shift` says that the kept pixels moved, and
+`changes_every_row` that every row of the viewport can have new pixels; `rects`
+holds what was rasterized.
+
+**Tests.** `paint/src/damage/scroll/tests.rs` (random lists),
+`engine/tests/scroll_oracle.rs` (synthetic pages at scales 1, 1.25, 1.5 and
+2, the wheel, keys, scripts, animations, and the page fixtures).
+
+**Measurements** (Apple silicon, release, `--bench 5 --scale 2 --size
+1280x800`, medians of three runs, one wheel step with its render):
+
+| Fixture | Median before | After | p90 before | After |
+|---|---|---|---|---|
+| wikipedia-web-browser | 5.1 ms | 3.2 ms | 8.2 ms | 3.8 ms |
+| bbc | 1.8 ms | 1.8 ms | 2.3 ms | 2.2 ms |
+| github-swb | 21.8 ms | 7.4 ms | 52.1 ms | 23.7 ms |
+
+A flat page (bbc) gains nothing: to move 16 MB costs about as much as to fill
+them. On github-swb the bands of the borders give about half of the gain, also
+in full rasters.
 
 ## Consequences
 

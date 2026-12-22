@@ -52,8 +52,9 @@ mod visible_images;
 
 pub use animation_bounds::{AnimationBounds, Keys, Pivot, animation_bounds, rotation_bound};
 pub use damage::{
-    Damage, ListDamage, MAX_RECTS, MediaKeys, Side, backdrop_boxes, hold_backdrop_boxes,
-    list_damage, media_keys, merge_damage,
+    Damage, ListDamage, MAX_RECTS, MAX_SCROLL_RECTS, MediaKeys, Shift, Side, backdrop_boxes,
+    hold_backdrop_boxes, list_damage, media_keys, merge_damage, merge_scroll_damage,
+    overlay_damage, scroll_damage,
 };
 pub use display_list::{
     DisplayItem, DisplayList, Highlights, Hit, ImageRef, ImageSizes, NoHighlights, Radii,

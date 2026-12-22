@@ -262,7 +262,7 @@ impl Composer {
         self.draw_notice(page, toolbar, page_drawn || toolbar_drawn);
         // The rows that changed.
         if let Some(damage) = self.damage.clone() {
-            if damage.full {
+            if damage.changes_every_row() {
                 self.note_changed(self.toolbar_rows..self.height());
             }
             for r in &damage.rects {

@@ -117,6 +117,18 @@ pub(super) fn spread(given: &[Option<f64>]) -> Vec<f64> {
     out
 }
 
+/// True if a color of `gradient` in the box `rect` changes within a
+/// twentieth of a px (a hard stop; a repeating gradient has one between its
+/// copies): the color of a pixel there depends on the rounding of its
+/// position.
+pub(crate) fn has_hard_stop(gradient: &swb_style::LinearGradient, rect: Rect) -> bool {
+    let (_, _, line_len) = gradient_line(rect, gradient.angle_deg);
+    gradient.repeating
+        || stop_positions(gradient, line_len)
+            .windows(2)
+            .any(|w| (w[1] - w[0]) * line_len < 0.05)
+}
+
 /// The color of a gradient that has no shader ([`gradient_shader`] gives
 /// `None`): the last stop of a repeating gradient whose stops are at one
 /// position (Chromium 148 paints the last color, where CSS Images 3

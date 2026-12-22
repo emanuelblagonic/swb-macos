@@ -5101,10 +5101,13 @@ findings to the area where they belong.
 
 ### GUI and input
 
-- A scroll draws the whole page: in `wheel-burst` on the YouTube page 11 of
-  15 frames are full rasters (render median 29 ms), 6 frames a second. A
-  scroll could move the old pixels and draw the exposed strip. (M20
-  step 7a)
+- A scroll of the viewport moves the kept pixels (ADR 0044 section 23).
+  Still full rasters: a scroll that is no whole number of device px (scales
+  such as 1.25), and one whose damage covers more than three quarters of the
+  viewport (a fixed box that fills the viewport, a large rotated group that
+  its edge cuts). A step takes 1 to 2 ms at least at scale 2, because the
+  kept pixels are copied; the window gets every row after a scroll.
+  `wheel-burst` on the YouTube page is not measured again. (macOS port)
 - GUI frames: any DOM change draws one frame, also one that changes no pixel
   (`Page::frame_outdated` looks at the undrained DOM generation, not at the
   new display list); a timer that only changes a hidden element draws each
@@ -6185,6 +6188,9 @@ findings to the area where they belong.
   - `slow_replay.rs` `aborted_stalled_requests_release_their_responses` (288
     MiB of responses in 2 s of real time; on macOS during a backup it failed
     4 of 10 times with media and 6 of 10 without, 2026-12-22).
+  - `media_frame_loop.rs` `a_video_outside_the_viewport_converts_no_frames`
+    (11 frames in one second of real time instead of at least 12, beside
+    other tests on macOS; 3 of 3 alone, 2026-12-22).
   - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`
     (failed once on macOS in a loaded run, then passed alone 3 of 3 times).
   - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
