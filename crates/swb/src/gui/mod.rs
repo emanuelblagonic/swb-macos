@@ -9,6 +9,7 @@ mod downloads;
 mod find;
 mod framelog;
 mod input_batch;
+mod lock;
 #[cfg(target_os = "macos")]
 mod mac;
 mod overlay;
@@ -36,20 +37,23 @@ use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, Ime, KeyEvent, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, Ime, KeyEvent, MouseScrollDelta, StartCause, WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
-use winit::window::{CursorIcon, Window, WindowId};
+use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey, SmolStr};
+use winit::window::{CursorGrabMode, CursorIcon, Window, WindowId};
 
 use crate::url_input::{parse_address, parse_address_or_search};
 use command::Command;
 use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
+use lock::{EscapeTarget, escape_target};
 use pointer::StripPress;
 use screen::Screen;
 use tabs::{PageMaker, Tabs};
-use toolbar::{TOOLBAR_HEIGHT, Toolbar};
+use toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar};
 
 /// True on macOS, where the shortcuts and the editing keys are others.
 const MAC: bool = cfg!(target_os = "macos");
@@ -71,6 +75,10 @@ const MULTI_CLICK_DISTANCE: f32 = 4.0;
 /// How long the window shows "Press Esc to exit full screen" after a
 /// document enters fullscreen.
 const FULLSCREEN_NOTICE: Duration = Duration::from_secs(4);
+
+/// How long the window shows "Press Esc to show your cursor" after the
+/// pointer lock starts.
+const POINTER_LOCK_NOTICE: Duration = Duration::from_secs(4);
 
 /// The window size (CSS px) that the page uses before the window exists.
 const SIZE_WITHOUT_WINDOW: Size = Size::new(1024.0, 768.0);
@@ -141,6 +149,7 @@ enum UserEvent {
 struct KeyPress {
     logical_key: Key,
     physical_key: PhysicalKey,
+    location: KeyLocation,
     text: Option<SmolStr>,
     pressed: bool,
     repeat: bool,
@@ -151,6 +160,7 @@ impl KeyPress {
         KeyPress {
             logical_key: event.logical_key,
             physical_key: event.physical_key,
+            location: event.location,
             text: event.text,
             pressed: event.state == ElementState::Pressed,
             repeat: event.repeat,
@@ -349,6 +359,15 @@ struct App {
     /// Until when the window shows the notice "Press Esc to exit full
     /// screen" (after each entry into fullscreen, [`FULLSCREEN_NOTICE`]).
     notice_until: Option<Instant>,
+    /// The cursor grab that the window holds for the page's pointer lock
+    /// (M23 step 7b, [`lock`]); `None` without a lock.
+    grab: Option<CursorGrabMode>,
+    /// Until when the window shows "Press Esc to show your cursor" (after the
+    /// grab starts, [`POINTER_LOCK_NOTICE`]).
+    lock_notice_until: Option<Instant>,
+    /// The raw mouse motion is in CSS px already (Wayland), else in device
+    /// pixels ([`lock::motion_css`]).
+    motion_is_logical: bool,
 }
 
 /// What a frame shows besides the page (see [`App::frame_wanted`]).
@@ -361,8 +380,8 @@ struct FrameKey {
     toolbar: ToolbarKey,
     /// The hovered link (the status bubble).
     status: Option<String>,
-    /// The fullscreen notice shows.
-    notice: bool,
+    /// The notice that shows.
+    notice: Option<Notice>,
     overlay: Option<overlay::Overlay>,
 }
 
@@ -434,6 +453,9 @@ impl App {
             window_focused: true,
             page_focus_sent: true,
             notice_until: None,
+            grab: None,
+            lock_notice_until: None,
+            motion_is_logical: false,
         }
     }
 
@@ -486,8 +508,10 @@ impl App {
         let x = self.cursor.x as f32 / scale;
         let y = self.cursor.y as f32 / scale;
         let (dx, dy) = ((whole_x / self.zoom).round(), (whole_y / self.zoom).round());
-        if y >= self.toolbar_height() {
-            let (x, y) = self.page_point(x, y);
+        if y >= self.toolbar_height() || self.pointer_grabbed() {
+            // A locked pointer's wheel goes to the locked element, wherever
+            // a confined cursor is.
+            let (x, y) = self.page_point(x, y.max(self.toolbar_height()));
             self.page.wheel(x, y, dx, dy);
         } else {
             self.page.wheel_page(dx, dy);
@@ -502,6 +526,11 @@ impl App {
         if let Some(position) = self.batch.push(input) {
             self.apply_move(position);
         }
+        // A relative motion before a press, a key or a wheel turn reaches the
+        // page before it (the order of the user's input).
+        if !matches!(input, Input::Move(_)) {
+            self.apply_motion();
+        }
     }
 
     /// Applies the pending pointer move, for work that reads the page's
@@ -510,6 +539,7 @@ impl App {
         if let Some(position) = self.batch.take_move() {
             self.apply_move(position);
         }
+        self.apply_motion();
     }
 
     /// The state of the window that a frame shows, besides the page: the
@@ -522,19 +552,36 @@ impl App {
             scale: self.scale(),
             toolbar: ToolbarKey::of(&self.page, &self.toolbar),
             status: self.page.hovered_link().map(|u| u.as_str().to_owned()),
-            notice: self.notice_active(),
+            notice: self.notice(),
             overlay: self.toolbar.overlay(),
         })
     }
 
-    /// True while the window shows the notice that Escape leaves
-    /// fullscreen: the first [`FULLSCREEN_NOTICE`] after each entry. The
-    /// browser draws it over the page, so a page cannot cover or move it.
-    fn notice_active(&self) -> bool {
-        self.fullscreen_shown
-            && self
-                .notice_until
-                .is_some_and(|until| Instant::now() < until)
+    /// The notice that the window shows: that Escape shows the cursor (the
+    /// first [`POINTER_LOCK_NOTICE`] after each lock), else that Escape
+    /// leaves fullscreen (the first [`FULLSCREEN_NOTICE`] after each entry,
+    /// and when a lock notice overlaps it, the full time after that notice).
+    /// The browser draws it over the page, so a page cannot cover or move it.
+    fn notice(&self) -> Option<Notice> {
+        let lock = self
+            .pointer_grabbed()
+            .then_some(self.lock_notice_until)
+            .flatten();
+        let fullscreen = self.fullscreen_shown.then_some(self.notice_until).flatten();
+        notice_at(Instant::now(), lock, fullscreen)
+    }
+
+    /// When the notice that shows now ends.
+    fn notice_deadline(&self) -> Option<Instant> {
+        let lock = self
+            .pointer_grabbed()
+            .then_some(self.lock_notice_until)
+            .flatten();
+        let fullscreen = self.fullscreen_shown.then_some(self.notice_until).flatten();
+        match notice_at(Instant::now(), lock, fullscreen)? {
+            Notice::PointerLock => lock,
+            Notice::Fullscreen => fullscreen.map(|until| fullscreen_notice_end(until, lock)),
+        }
     }
 
     /// True if a frame would differ from the last one: the page's frame is
@@ -622,6 +669,25 @@ impl App {
         if text.is_some() || html.is_some() {
             self.page.paste(&text.unwrap_or_default(), html.as_deref());
         }
+    }
+
+    /// The modifiers for the event of a key that goes down (`pressed`) or up:
+    /// those of the window, with the flag of the key itself set after its
+    /// press and cleared after its release when it is a modifier key. winit
+    /// can report the change of the modifiers before or after the key, so the
+    /// key's own flag does not rely on the order (Chromium: `shiftKey` is true
+    /// on the `keydown` of Shift and false on its `keyup`).
+    fn key_modifiers(&self, key: &swb_engine::Key, pressed: bool) -> Modifiers {
+        use swb_engine::Key as K;
+        let mut modifiers = self.engine_modifiers();
+        match key {
+            K::Shift(_) => modifiers.shift = pressed,
+            K::Control(_) => modifiers.ctrl = pressed,
+            K::Alt(_) => modifiers.alt = pressed,
+            K::Meta(_) => modifiers.meta = pressed,
+            _ => {}
+        }
+        modifiers
     }
 
     /// Puts text on the clipboard (or, on Linux, the primary selection,
@@ -819,7 +885,7 @@ impl App {
         // new ones (ADR 0040 section 5).
         let size = (w.get(), h.get());
         let toolbar = !self.fullscreen_shown;
-        let notice = self.notice_active();
+        let notice = self.notice();
         if !self
             .composer
             .as_ref()
@@ -1033,9 +1099,9 @@ impl App {
             }
             // The page sees the release of a key (`keyup`).
             if !self.toolbar.has_focus()
-                && let Some(key) = engine_key(&event.logical_key)
+                && let Some(key) = engine_key_of(event)
             {
-                let modifiers = self.engine_modifiers();
+                let modifiers = self.key_modifiers(&key, false);
                 self.page.key_up(&key, modifiers);
             }
             return;
@@ -1062,6 +1128,15 @@ impl App {
         match &event.logical_key {
             // Escape leaves fullscreen and is not given to the page (ADR
             // 0048 section 10; Fullscreen "fully exit fullscreen").
+            Key::Named(NamedKey::Escape)
+                if escape_target(
+                    self.lock_held(),
+                    self.fullscreen_shown || self.page.is_fullscreen(),
+                ) == EscapeTarget::PointerLock =>
+            {
+                self.end_lock_by_escape();
+                self.swallow_escape_release = true;
+            }
             Key::Named(NamedKey::Escape) if self.fullscreen_shown || self.page.is_fullscreen() => {
                 self.page.exit_fullscreen_fully();
                 self.swallow_escape_release = true;
@@ -1075,7 +1150,10 @@ impl App {
             // The address field has no toolbar to show in fullscreen: the
             // key goes to the page like any other.
             Key::Character(c)
-                if command && c.eq_ignore_ascii_case("l") && !self.fullscreen_shown =>
+                if command
+                    && c.eq_ignore_ascii_case("l")
+                    && !self.fullscreen_shown
+                    && !self.pointer_grabbed() =>
             {
                 self.toolbar.focused = true;
                 self.toolbar.address.select_all();
@@ -1146,9 +1224,9 @@ impl App {
     /// repeat of the key does not reload again.
     fn reload_key(&mut self, event: &KeyPress) {
         let handled_by_page = if !self.toolbar.focused
-            && let Some(key) = engine_key(&event.logical_key)
+            && let Some(key) = engine_key_of(event)
         {
-            let modifiers = self.engine_modifiers();
+            let modifiers = self.key_modifiers(&key, true);
             self.page.key_down_repeating(&key, modifiers, event.repeat)
         } else {
             false
@@ -1300,8 +1378,9 @@ impl App {
                 }
                 self.sync_address();
             }
-            key => {
-                if let Some(key) = engine_key(key) {
+            _ => {
+                if let Some(key) = engine_key_of(event) {
+                    let modifiers = self.key_modifiers(&key, true);
                     self.page.key_down_repeating(&key, modifiers, event.repeat);
                     self.sync_address();
                 }
@@ -1373,6 +1452,25 @@ fn mac_field_key(field: &mut TextEdit, key: &Key, command: bool, alt: bool, shif
         _ => return false,
     }
     true
+}
+
+/// The engine's form of the key of a window event: [`engine_key`], and
+/// Shift, Control, Alt and Meta alone with their side (`location`). The
+/// Windows or "Super" key is Meta, as in the DOM.
+fn engine_key_of(event: &KeyPress) -> Option<swb_engine::Key> {
+    use swb_engine::{Key as K, Side};
+    let side = if event.location == KeyLocation::Right {
+        Side::Right
+    } else {
+        Side::Left
+    };
+    match &event.logical_key {
+        Key::Named(NamedKey::Shift) => Some(K::Shift(side)),
+        Key::Named(NamedKey::Control) => Some(K::Control(side)),
+        Key::Named(NamedKey::Alt) => Some(K::Alt(side)),
+        Key::Named(NamedKey::Meta | NamedKey::Super) => Some(K::Meta(side)),
+        key => engine_key(key),
+    }
 }
 
 /// The engine's form of a key, for keys that the page handles.
@@ -1527,6 +1625,7 @@ impl ApplicationHandler<UserEvent> for App {
         if BROWSER_UI {
             self.set_dark(window.theme() == Some(winit::window::Theme::Dark));
         }
+        self.motion_is_logical = motion_is_logical(event_loop);
         self.gfx = Some(Gfx { screen, window });
         self.shown_title = None;
         self.shown_cursor = ShownCursor::Unset;
@@ -1562,6 +1661,7 @@ impl ApplicationHandler<UserEvent> for App {
 
     /// The browser ends: by the user's command, or with the session of macOS.
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.release_grab();
         self.close_profile();
     }
 
@@ -1603,6 +1703,9 @@ impl ApplicationHandler<UserEvent> for App {
         // The window follows the page's fullscreen state (the pump ran the
         // rendering update that applies a request).
         self.sync_fullscreen();
+        // The pointer lock that the page asked for or ended (the pump ran
+        // the rendering update that applies the calls).
+        self.sync_pointer_lock();
         // One frame decision per batch, after the pump and the input
         // (ADR 0040 section 2).
         self.sync_address();
@@ -1626,7 +1729,7 @@ impl ApplicationHandler<UserEvent> for App {
         let deadline = earliest(deadline, save);
         // The fullscreen notice goes away on time: the loop wakes up then
         // (no timer thread, no busy loop).
-        let deadline = earliest(deadline, self.notice_until.filter(|_| self.notice_active()));
+        let deadline = earliest(deadline, self.notice_deadline());
         let deadline = wake_deadline(deadline, Instant::now(), pump.changed || frame);
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         let page = &self.page;
@@ -1662,6 +1765,7 @@ impl ApplicationHandler<UserEvent> for App {
                     self.swallow_escape_release = false;
                     // The end of a gesture may go to another window.
                     self.page.wheel_gesture(false);
+                    self.lock_focus_lost();
                 }
                 self.window_focused = focused;
                 self.read_minimized();
@@ -1747,12 +1851,88 @@ impl ApplicationHandler<UserEvent> for App {
             _ => {}
         }
         self.sync_page_focus();
+        self.sync_pointer_lock();
+    }
+
+    /// The raw motion of the mouse: the relative motion of a locked pointer
+    /// (it has no edge, and a grab that confines the cursor still reports it).
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event
+            && self.pointer_grabbed()
+        {
+            self.batch.add_motion(delta);
+        }
+    }
+}
+
+/// True if the raw mouse motion is in logical units: Wayland and macOS.
+fn motion_is_logical(event_loop: &ActiveEventLoop) -> bool {
+    #[cfg(target_os = "linux")]
+    let logical = winit::platform::wayland::ActiveEventLoopExtWayland::is_wayland(event_loop);
+    #[cfg(not(target_os = "linux"))]
+    let logical = {
+        let _ = event_loop;
+        cfg!(target_os = "macos")
+    };
+    logical
+}
+
+/// The end of the fullscreen notice that ends at `until` without a lock
+/// notice. A lock notice (ends at `lock`) that overlaps it hides it, so the
+/// fullscreen notice then gets its full time after the lock notice.
+fn fullscreen_notice_end(until: Instant, lock: Option<Instant>) -> Instant {
+    match lock {
+        // The lock notice (POINTER_LOCK_NOTICE long) ends after the
+        // fullscreen notice began and began before it ended.
+        Some(lock) if lock + FULLSCREEN_NOTICE > until && lock < until + POINTER_LOCK_NOTICE => {
+            until.max(lock + FULLSCREEN_NOTICE)
+        }
+        _ => until,
+    }
+}
+
+/// The notice at `now`: `lock` and `fullscreen` are the ends of the notices
+/// of a held grab and of a fullscreen page. The lock notice has priority.
+fn notice_at(now: Instant, lock: Option<Instant>, fullscreen: Option<Instant>) -> Option<Notice> {
+    if lock.is_some_and(|until| now < until) {
+        Some(Notice::PointerLock)
+    } else if fullscreen.is_some_and(|until| now < fullscreen_notice_end(until, lock)) {
+        Some(Notice::Fullscreen)
+    } else {
+        None
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fullscreen_notice_gets_its_full_time_after_the_lock_notice() {
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        // Fullscreen entered at t0 (ends t0+4), a lock at t0+1 (ends t0+5).
+        let (fs, lock) = (Some(t0 + s(4)), Some(t0 + s(5)));
+        assert_eq!(notice_at(t0 + s(2), lock, fs), Some(Notice::PointerLock));
+        // The old composer lost it here: the fullscreen notice shows.
+        assert_eq!(notice_at(t0 + s(6), lock, fs), Some(Notice::Fullscreen));
+        assert_eq!(notice_at(t0 + s(8), lock, fs), Some(Notice::Fullscreen));
+        assert_eq!(notice_at(t0 + s(9), lock, fs), None);
+        assert_eq!(
+            fullscreen_notice_end(t0 + s(4), lock),
+            t0 + s(9),
+            "four seconds after the lock notice"
+        );
+        // No lock: the fullscreen notice ends on time.
+        assert_eq!(notice_at(t0 + s(3), None, fs), Some(Notice::Fullscreen));
+        assert_eq!(notice_at(t0 + s(4), None, fs), None);
+        // A lock notice that began after the fullscreen notice ended.
+        assert_eq!(
+            fullscreen_notice_end(t0 + s(4), Some(t0 + s(10))),
+            t0 + s(4)
+        );
+        assert_eq!(notice_at(t0, None, None), None);
+    }
 
     #[test]
     fn a_window_is_hidden_when_it_has_no_pixels_or_the_platform_says_so() {

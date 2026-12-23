@@ -8,7 +8,7 @@ use swb_automation::{RpcError, WindowRequest};
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton};
 use winit::event_loop::ActiveEventLoop;
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
 
 use super::input_batch::Input;
 use super::{App, KeyPress, compose_window, device_size};
@@ -86,6 +86,7 @@ fn key_of(name: &str) -> KeyPress {
         physical_key: digit
             .and_then(|d| digits.get(d).copied())
             .map_or(PhysicalKey::Code(KeyCode::F35), PhysicalKey::Code),
+        location: KeyLocation::Standard,
         text: named.is_none().then(|| name.into()),
         pressed: true,
         repeat: false,

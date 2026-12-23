@@ -18,6 +18,8 @@ pub(crate) struct ContextIds {
     shaders: HashSet<u32>,
     vertex_arrays: HashSet<u32>,
     samplers: HashSet<u32>,
+    renderbuffers: HashSet<u32>,
+    queries: HashSet<u32>,
     /// Each program with the uniform elements of its last link.
     programs: HashMap<u32, u32>,
     /// The uniform elements of the program in use (it keeps them after a
@@ -67,6 +69,18 @@ impl ContextIds {
             Command::DeleteSampler { sampler } => {
                 self.samplers.remove(&sampler);
             }
+            Command::CreateRenderbuffer { renderbuffer } => {
+                self.renderbuffers.insert(renderbuffer);
+            }
+            Command::DeleteRenderbuffer { renderbuffer } => {
+                self.renderbuffers.remove(&renderbuffer);
+            }
+            Command::CreateQuery { query } => {
+                self.queries.insert(query);
+            }
+            Command::DeleteQuery { query } => {
+                self.queries.remove(&query);
+            }
             Command::CreateProgram { program } => {
                 self.programs.insert(program, 0);
             }
@@ -100,6 +114,8 @@ impl ContextIds {
             IdKind::Uniform => id < self.current_uniforms,
             IdKind::VertexArray => self.vertex_arrays.contains(&id),
             IdKind::Sampler => self.samplers.contains(&id),
+            IdKind::Renderbuffer => self.renderbuffers.contains(&id),
+            IdKind::Query => self.queries.contains(&id),
         }
     }
 }

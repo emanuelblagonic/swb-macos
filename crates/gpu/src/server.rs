@@ -34,14 +34,14 @@ use swb_gl_ffi::{
     SharedMemory, transfer_size,
 };
 use swb_gpu_ipc::{
-    Area, BUILD_ID, Command, ContextAttributes, Decoder, ErrorCode, LIMITS, Limit, LimitKind,
-    LimitValues, LossReason, MAX_TEXT, PRECISION_TYPES, PROTOCOL_VERSION, Precision, ReadRequest,
-    Ready, ShaderKind, ToBrowser, ToGpu, UniformName, decode_uniform_names, frame_image_size,
-    receive, send,
+    Area, BUILD_ID, Command, ContextAttributes, Decoder, ErrorCode, FormatSamples, LIMITS, Limit,
+    LimitKind, LimitValues, LossReason, MAX_QUERY_RESULTS, MAX_TEXT, PRECISION_TYPES,
+    PROTOCOL_VERSION, Precision, QueryResult, ReadRequest, Ready, RenderbufferFormat, ShaderKind,
+    ToBrowser, ToGpu, UniformName, decode_uniform_names, frame_image_size, receive, send,
 };
 
 use crate::drawing::DrawingBuffer;
-use crate::execute::{DriverLimits, Env, Live, Lost, ZERO_PART, copy, layout};
+use crate::execute::{DriverLimits, Env, Live, Lost, QueryAnswer, ZERO_PART, copy, layout};
 use crate::ids::{ChannelIds, ContextIds};
 use crate::io::{self, Input};
 
@@ -122,6 +122,28 @@ struct PendingFlush {
     contexts: Vec<u32>,
     /// The fences that have not signaled, by context.
     fences: Vec<(u32, Fence)>,
+    /// The queries that ended in the flush whose result is not read yet:
+    /// (context, query, serial), one entry for each query (the last end),
+    /// in the order of those ends.
+    queries: Vec<(u32, u32, u32)>,
+    /// The results read so far, in the order of `queries`: each query is
+    /// read once, however long another one takes.
+    read: Vec<(u32, QueryResult)>,
+}
+
+/// The last end of each query of a flush, in the order of those ends.
+fn last_query_ends(ends: Vec<(u32, u32, u32)>) -> Vec<(u32, u32, u32)> {
+    let mut out: Vec<(u32, u32, u32)> = Vec::with_capacity(ends.len());
+    let mut position: HashMap<(u32, u32), usize> = HashMap::new();
+    for end in ends {
+        if let Some(&at) = position.get(&(end.0, end.1)) {
+            out[at].2 = end.2;
+        } else {
+            position.insert((end.0, end.1), out.len());
+            out.push(end);
+        }
+    }
+    out
 }
 
 /// The state of the GL thread.
@@ -243,6 +265,13 @@ fn open_display() -> Result<(Rc<Display>, Ready, DriverLimits), String> {
             });
         }
     }
+    let mut samples = Vec::new();
+    for &format in RenderbufferFormat::ALL {
+        let counts = probe
+            .internalformat_samples(format.gl())
+            .map_err(|e| e.to_string())?;
+        samples.push(FormatSamples { format, counts });
+    }
     let text = |s: &str| cut_text(s).to_owned();
     let ready = Ready {
         vendor: text(&info.vendor),
@@ -252,6 +281,7 @@ fn open_display() -> Result<(Rc<Display>, Ready, DriverLimits), String> {
         robust_access: info.robust_access,
         limits,
         precisions,
+        samples,
     };
     let driver = driver_limits(&ready.limits);
     log::debug!(
@@ -683,6 +713,8 @@ impl Server {
             sequence,
             contexts: run.contexts,
             fences,
+            queries: last_query_ends(run.queries),
+            read: Vec::new(),
         });
         Ok(())
     }
@@ -753,21 +785,93 @@ impl Server {
                 Duration::ZERO
             };
             let done = self.poll_fences(index, timeout);
-            if !done {
+            let results = if done {
+                self.query_results(index)
+            } else {
+                None
+            };
+            let Some(results) = results else {
+                if done && !timeout.is_zero() {
+                    // The fences signaled but a result is not there yet:
+                    // look again after a pause, not in a busy loop.
+                    std::thread::sleep(timeout);
+                }
                 blocked.push(channel);
                 index += 1;
                 continue;
-            }
+            };
             let Some(flush) = self.pending.remove(index) else {
                 break;
             };
             self.check_resets(&flush);
             if let Some(state) = self.channels.get(&flush.channel) {
+                for (context, results) in results {
+                    for part in results.chunks(MAX_QUERY_RESULTS) {
+                        state.send(&ToBrowser::QueryResults {
+                            context,
+                            results: part.to_vec(),
+                        });
+                    }
+                }
                 state.send(&ToBrowser::Completed {
                     sequence: flush.sequence,
                 });
             }
         }
+    }
+
+    /// The results of the queries that ended in the pending flush `index`,
+    /// by context, read after its fences signaled; `None` while the driver
+    /// has not got one of them (the flush stays pending; the browser's
+    /// deadline covers a driver that never answers, ADR 0060 section 5).
+    /// Only the last end of a query in the flush counts. Each result is
+    /// read once: the ones read stay in the flush while another is not
+    /// ready.
+    fn query_results(&mut self, index: usize) -> Option<Vec<(u32, Vec<QueryResult>)>> {
+        let Server {
+            channels, pending, ..
+        } = self;
+        let flush = pending.get_mut(index)?;
+        let contexts = channels.get(&flush.channel).map(|c| &c.contexts);
+        let mut taken = 0;
+        let mut ready = true;
+        for &(context, query, serial) in &flush.queries {
+            let Some(live) = contexts
+                .and_then(|c| c.get(&context))
+                .and_then(|c| c.live.as_ref())
+            else {
+                taken += 1;
+                continue;
+            };
+            match live.query_result(query, serial) {
+                QueryAnswer::Skip => {}
+                QueryAnswer::NotReady => {
+                    ready = false;
+                    break;
+                }
+                QueryAnswer::Value(value) => flush.read.push((
+                    context,
+                    QueryResult {
+                        query,
+                        serial,
+                        value,
+                    },
+                )),
+            }
+            taken += 1;
+        }
+        flush.queries.drain(..taken);
+        if !ready {
+            return None;
+        }
+        let mut out: Vec<(u32, Vec<QueryResult>)> = Vec::new();
+        for (context, result) in flush.read.drain(..) {
+            match out.iter_mut().find(|(c, _)| *c == context) {
+                Some((_, list)) => list.push(result),
+                None => out.push((context, vec![result])),
+            }
+        }
+        Some(out)
     }
 
     /// Polls the fences of the pending flush `index` (the first with
@@ -855,6 +959,8 @@ impl Server {
 struct FlushRun {
     /// The contexts that the flush used, in order.
     contexts: Vec<u32>,
+    /// The queries that ended: (context, query, serial).
+    queries: Vec<(u32, u32, u32)>,
     messages: Vec<ToBrowser>,
     errors: Vec<(u32, Vec<ErrorCode>)>,
     lose_all: bool,
@@ -900,6 +1006,7 @@ fn run_record(
         Err(Lost::Reason(LossReason::BadCommand))
     } else {
         let mut errors = Vec::new();
+        let mut ended = Vec::new();
         let mut env = Env {
             transfer: transfer.as_ref(),
             limits,
@@ -907,8 +1014,14 @@ fn run_record(
             messages: &mut run.messages,
             errors: &mut errors,
             zeros,
+            ended_queries: &mut ended,
         };
         let result = live.run(command, names.as_deref(), &mut env);
+        run.queries.extend(
+            ended
+                .into_iter()
+                .map(|(query, serial)| (context, query, serial)),
+        );
         if !errors.is_empty() {
             match run.errors.iter_mut().find(|(c, _)| *c == context) {
                 Some((_, codes)) => {

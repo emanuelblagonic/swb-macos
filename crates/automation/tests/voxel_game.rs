@@ -28,6 +28,13 @@
 //! - `pixels` rows (points of the page's screenshot: the WebGL canvas under the HUD) within
 //!   [`PAGE_LARGEST`].
 //!
+//! A second test runs the 7 cases of `tools/probes/voxel-lock.json` (M23 step 8a) the same way:
+//! the init script keeps the pointer lock (`window.__realLock`), so the lock on a click, the
+//! camera's motion, the end of the lock by the page, by Escape and by a menu key, the lock again
+//! on Resume and a request from the pause menu run against Chromium's answers
+//! (`crates/engine/tests/data/voxel-lock-llvmpipe.json`). Headless swb grants a request at once
+//! (`PointerLockHost::Grant`), as headless Chromium does.
+//!
 //! `SWB_VOXEL_REPORT=1` prints the measure of every view and row and does not fail;
 //! `SWB_VOXEL_CASES=a,b` runs only those cases; `SWB_VOXEL_WORKERS=n` sets the number of cases that
 //! run at once. Run with `just test-webgl` (it needs EGL and llvmpipe).
@@ -52,6 +59,12 @@ const PROBE: &str = "tools/probes/voxel-game.json";
 
 /// Chromium's answers on llvmpipe.
 const ANSWERS: &str = include_str!("../../engine/tests/data/voxel-game-llvmpipe.json");
+
+/// The probe file of the cases with the real pointer lock (M23 step 8a).
+const LOCK_PROBE: &str = "tools/probes/voxel-lock.json";
+
+/// Chromium's answers to [`LOCK_PROBE`] on llvmpipe.
+const LOCK_ANSWERS: &str = include_str!("../../engine/tests/data/voxel-lock-llvmpipe.json");
 
 /// How long the load of a case, one answer and the tasks after one step may take in real time.
 const CASE_TIME: Duration = Duration::from_secs(600);
@@ -475,11 +488,23 @@ fn run_case(probe: &Value, case: &Value, results: &Value, host: &WebGlHost) -> F
 
 #[test]
 fn the_voxel_game_matches_chromium_on_llvmpipe() {
+    compare_file("voxel-game", PROBE, ANSWERS);
+}
+
+/// The cases with the real pointer lock (the init script's `__realLock`): the lock on a click, the
+/// motion of the camera, the end of the lock by the page and by Escape, the lock again.
+#[test]
+fn the_voxel_game_with_the_pointer_lock_matches_chromium_on_llvmpipe() {
+    compare_file("voxel-lock", LOCK_PROBE, LOCK_ANSWERS);
+}
+
+/// Runs the cases of the probe file `file` and compares them with Chromium's `answers`.
+fn compare_file(name: &str, file: &str, answers: &str) {
     let probe: Value =
-        serde_json::from_str(&std::fs::read_to_string(repo_root().join(PROBE)).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(repo_root().join(file)).unwrap()).unwrap();
     // The probe tool writes Python's `NaN` (the daylight before the first frame); the page's JSON
     // has `null` there.
-    let answers = ANSWERS
+    let answers = answers
         .replace(":NaN", ":null")
         .replace(",NaN", ",null")
         .replace("[NaN", "[null");
@@ -551,7 +576,7 @@ fn the_voxel_game_matches_chromium_on_llvmpipe() {
         failures.extend(found.failures.iter().cloned());
     }
     eprintln!(
-        "voxel-game: {} cases, {} differences, wall time {:.0} s on {workers} threads",
+        "{name}: {} cases, {} differences, wall time {:.0} s on {workers} threads",
         outcomes.len(),
         failures.len(),
         started.elapsed().as_secs_f64()

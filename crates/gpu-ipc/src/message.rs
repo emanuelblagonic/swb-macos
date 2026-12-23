@@ -12,7 +12,7 @@
 
 use crate::Error;
 use crate::command::{MAX_TEXTURE_SIZE, PixelStore};
-use crate::enums::{ErrorCode, PixelFormat, PixelType, ShaderKind};
+use crate::enums::{ErrorCode, PixelFormat, PixelType, RenderbufferFormat, ShaderKind};
 use crate::limits::{
     LIMITS, Limit, LimitKind, LimitValues, PRECISION_TYPES, Precision, limit_query,
 };
@@ -26,6 +26,10 @@ pub const MAX_PAYLOAD: usize = 64 << 10;
 pub const MAX_LOG: usize = 30 << 10;
 /// The longest renderer string or failure reason.
 pub const MAX_TEXT: usize = 4096;
+/// The most query results of one `QueryResults` message (12 bytes each).
+pub const MAX_QUERY_RESULTS: usize = 4096;
+/// The most sample counts of a format in `Ready`.
+const MAX_SAMPLE_COUNTS: u32 = 16;
 
 /// A message type of one direction.
 pub trait Message: Sized {
@@ -266,6 +270,29 @@ pub struct Ready {
     pub limits: Vec<Limit>,
     /// The shader precision formats, each pair at most once.
     pub precisions: Vec<Precision>,
+    /// The sample counts of each renderbuffer format
+    /// (`glGetInternalformativ(RENDERBUFFER, format, SAMPLES)`, M23 step
+    /// 5b3), each format at most once.
+    pub samples: Vec<FormatSamples>,
+}
+
+/// The sample counts that the driver supports for a renderbuffer format,
+/// in its order (largest first).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormatSamples {
+    pub format: RenderbufferFormat,
+    pub counts: Vec<i32>,
+}
+
+/// The result of a query that ended in a flush (`QueryResults`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueryResult {
+    /// The query's id.
+    pub query: u32,
+    /// The `serial` of its `EndQuery` record.
+    pub serial: u32,
+    /// `QUERY_RESULT`.
+    pub value: u32,
 }
 
 /// The messages from the GPU process to the browser.
@@ -306,6 +333,13 @@ pub enum ToBrowser {
         context: Option<u32>,
         reason: LossReason,
     },
+    /// The results of queries of the context that ended in a flush, sent
+    /// before the flush's `Completed` (at most [`MAX_QUERY_RESULTS`] in a
+    /// message).
+    QueryResults {
+        context: u32,
+        results: Vec<QueryResult>,
+    },
 }
 
 /// The kinds of the headers.
@@ -331,6 +365,7 @@ mod kind {
     pub(super) const ERRORS: u32 = 108;
     pub(super) const PROGRAM_FAILED: u32 = 109;
     pub(super) const CONTEXT_LOST: u32 = 110;
+    pub(super) const QUERY_RESULTS: u32 = 111;
 }
 
 /// A side of a drawing buffer: 1 to 16384.
@@ -645,6 +680,19 @@ fn encode_ready(w: &mut Writer, ready: &Ready) -> Result<(), Error> {
         w.i32(precision.range[1]);
         w.i32(precision.bits);
     }
+    w.u32(ready.samples.len() as u32);
+    for entry in &ready.samples {
+        if entry.counts.len() > MAX_SAMPLE_COUNTS as usize {
+            return Err(Error::TooLong {
+                what: "sample counts",
+                len: entry.counts.len() as u64,
+                max: u64::from(MAX_SAMPLE_COUNTS),
+            });
+        }
+        w.u32(entry.format.gl());
+        w.u32(entry.counts.len() as u32);
+        entry.counts.iter().for_each(|&c| w.i32(c));
+    }
     Ok(())
 }
 
@@ -697,6 +745,16 @@ fn decode_ready(r: &mut Reader<'_>) -> Result<Ready, Error> {
             bits: r.i32()?,
         });
     }
+    let count = r.u32_max("sample formats", RenderbufferFormat::ALL.len() as u32)?;
+    for _ in 0..count {
+        let format = read_enum(r, "renderbuffer format", RenderbufferFormat::from_gl)?;
+        if ready.samples.iter().any(|s| s.format == format) {
+            return Err(Error::Duplicate("sample format"));
+        }
+        let len = r.u32_max("sample counts", MAX_SAMPLE_COUNTS)?;
+        let counts = (0..len).map(|_| r.i32()).collect::<Result<_, _>>()?;
+        ready.samples.push(FormatSamples { format, counts });
+    }
     Ok(ready)
 }
 
@@ -713,6 +771,7 @@ impl Message for ToBrowser {
             ToBrowser::Errors { .. } => kind::ERRORS,
             ToBrowser::ProgramFailed { .. } => kind::PROGRAM_FAILED,
             ToBrowser::ContextLost { .. } => kind::CONTEXT_LOST,
+            ToBrowser::QueryResults { .. } => kind::QUERY_RESULTS,
         }
     }
 
@@ -787,6 +846,22 @@ impl Message for ToBrowser {
             ToBrowser::ContextLost { context, reason } => {
                 w.u32(context.unwrap_or(0));
                 w.u8(reason.tag());
+            }
+            ToBrowser::QueryResults { context, results } => {
+                if results.len() > MAX_QUERY_RESULTS {
+                    return Err(Error::TooLong {
+                        what: "query results",
+                        len: results.len() as u64,
+                        max: MAX_QUERY_RESULTS as u64,
+                    });
+                }
+                w.u32(*context);
+                w.u32(results.len() as u32);
+                for result in results {
+                    w.u32(result.query);
+                    w.u32(result.serial);
+                    w.u32(result.value);
+                }
             }
         }
         Ok(w.bytes)
@@ -864,6 +939,20 @@ impl Message for ToBrowser {
                     context: (context != 0).then_some(context),
                     reason,
                 }
+            }
+            kind::QUERY_RESULTS => {
+                let context = r.u32()?;
+                let count = r.u32_max("query results", MAX_QUERY_RESULTS as u32)?;
+                let results = (0..count)
+                    .map(|_| {
+                        Ok(QueryResult {
+                            query: r.u32()?,
+                            serial: r.u32()?,
+                            value: r.u32()?,
+                        })
+                    })
+                    .collect::<Result<_, Error>>()?;
+                ToBrowser::QueryResults { context, results }
             }
             other => return Err(Error::UnknownMessage(other)),
         };

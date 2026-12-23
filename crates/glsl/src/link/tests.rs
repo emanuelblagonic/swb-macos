@@ -696,6 +696,50 @@ fn fragment_outputs() {
     );
 }
 
+/// `getUniformIndices` names: an entry's name, and an array's without
+/// `[0]`; no other element and no struct.
+#[test]
+fn uniform_indices() {
+    let p = links(
+        VS_A,
+        &format!(
+            "{FS}uniform float a;\nuniform vec4 b[3];\nstruct S {{ float f; }};\nuniform S s;\nvoid main() {{ o = vec4(a) + b[2] + vec4(s.f); }}\n"
+        ),
+    );
+    let index = |name: &str| p.uniform_index(name).map(|i| p.uniforms[i].name.clone());
+    assert_eq!(index("a").as_deref(), Some("a"));
+    assert_eq!(index("b").as_deref(), Some("b[0]"));
+    assert_eq!(index("b[0]").as_deref(), Some("b[0]"));
+    assert_eq!(index("s.f").as_deref(), Some("s.f"));
+    for name in ["b[1]", "a[0]", "s", "", "nope"] {
+        assert_eq!(index(name), None, "{name}");
+    }
+}
+
+/// The outputs keep their element types (M23 step 5b3: the draws check
+/// them against the color buffers); an output that is never written is
+/// not active.
+#[test]
+fn fragment_output_types() {
+    let p = links(
+        VS_A,
+        "#version 300 es\nprecision mediump float;\nlayout(location = 0) out vec4 a;\nlayout(location = 1) out highp ivec2 b[2];\nlayout(location = 3) out highp uint c;\nlayout(location = 4) out vec4 d;\nvoid main() { a = vec4(1.0); b[1] = ivec2(1); c = 2u; }\n",
+    );
+    let outputs: Vec<(&str, u32, u32, Option<u32>)> = p
+        .outputs
+        .iter()
+        .map(|o| (o.name.as_str(), o.ty, o.location, o.size))
+        .collect();
+    assert_eq!(
+        outputs,
+        [
+            ("a", 0x8B52, 0, None),
+            ("b", 0x8B53, 1, Some(2)),
+            ("c", 0x1405, 3, None),
+        ]
+    );
+}
+
 #[test]
 fn interface_maps_and_long_names() {
     let long = "x".repeat(1024);

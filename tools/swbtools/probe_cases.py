@@ -444,6 +444,7 @@ STEP_KINDS = (
     "keydown",
     "keyup",
     "wheel",
+    "lockmove",
     "wait",
     "focus",
     "eval",
@@ -496,7 +497,7 @@ def parse_steps(value: Any, where: str) -> tuple[dict[str, Any], ...]:
             )
         if kind in _POINT_STEPS:
             ok = _is_point(argument) or (isinstance(argument, str) and bool(argument))
-        elif kind == "wheel":
+        elif kind in ("wheel", "lockmove"):
             ok = _is_point(argument)
         elif kind == "viewport":
             ok = _is_point(argument) and all(1 <= v <= 16384 for v in argument)

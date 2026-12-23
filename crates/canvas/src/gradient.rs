@@ -377,16 +377,11 @@ impl Sources<'_, '_> {
     /// rounded (measured: Chromium does not dither it).
     #[inline]
     pub(crate) fn at(&self, x: u32, y: u32) -> Source {
-        let Some(t) = self.paint.offset_at(x, y) else {
+        let Some((shade, d)) = self.shade(x, y) else {
             return Source::TRANSPARENT;
         };
-        let shade = match &self.table {
-            Some(table) if t.is_finite() => table_shade(table, t),
-            _ => self.paint.shade_at_offset(t, self.ga),
-        };
-        let alpha = (shade[3] + 0.5).floor().clamp(0.0, 255.0) as u8;
-        let d = dither(x, y);
-        let channel = |v: f32| ((v + d).floor().clamp(0.0, f32::from(alpha))) as u8;
+        let alpha = alpha_byte(shade[3]);
+        let channel = |v: f32| channel_byte(v, d, alpha);
         let premul = [
             channel(shade[0]),
             channel(shade[1]),
@@ -396,22 +391,99 @@ impl Sources<'_, '_> {
         if self.float {
             return Source::from_premul(premul, 1.0, true);
         }
-        // The operations of `graded_blend` read the color after the dither
-        // (the threshold's offset from the middle of a level), cut to the
-        // alpha, and not rounded; the others read the bytes.
-        let offset = d - 0.5;
-        let cut = |v: f32| (v + offset).clamp(0.0, shade[3]) * INV255;
         Source {
             premul,
-            float: [
-                cut(shade[0]),
-                cut(shade[1]),
-                cut(shade[2]),
-                shade[3] * INV255,
-            ],
+            float: graded(shade, d),
             graded: true,
         }
     }
+
+    /// The positions along the gradient of the pixels `x0..` of line `y`,
+    /// one for each element of `out` (`None` where the gradient paints
+    /// nothing): [`Paint::offset_at`] of each, in a loop of its own, so
+    /// that the square roots and divisions of many pixels overlap.
+    pub(crate) fn offsets(&self, x0: u32, y: u32, out: &mut [Option<f64>]) {
+        // A loop for the radial kind (the hit flash of the voxel game), with
+        // the arithmetic of `offset_at` inlined: its terms that do not
+        // depend on the pixel are computed once, with the same values.
+        if let Kind::Radial {
+            x0: cx0,
+            y0: cy0,
+            r0,
+            x1,
+            y1,
+            r1,
+        } = self.paint.kind
+        {
+            let fy = f64::from(y) + 0.5;
+            for (t, x) in out.iter_mut().zip(x0..) {
+                let (ux, uy) = self.paint.inverse.apply(f64::from(x) + 0.5, fy);
+                *t = radial_offset((cx0, cy0, r0), (x1, y1, r1), (ux, uy));
+            }
+            return;
+        }
+        for (t, x) in out.iter_mut().zip(x0..) {
+            *t = self.paint.offset_at(x, y);
+        }
+    }
+
+    /// The `float` of the source of device pixel `(x, y)` at the position
+    /// `t` along the gradient ([`Sources::offsets`]), for the operations of
+    /// `graded_blend`: [`Sources::at`] without the bytes.
+    #[inline]
+    pub(crate) fn graded_at(&self, t: f64, x: u32, y: u32) -> [f32; 4] {
+        graded(self.shade_at(t), dither(x, y))
+    }
+
+    /// The premultiplied color (as floats, before any rounding) and the
+    /// dither of device pixel `(x, y)`; `None` where the gradient paints
+    /// nothing.
+    #[inline]
+    fn shade(&self, x: u32, y: u32) -> Option<([f32; 4], f32)> {
+        let t = self.paint.offset_at(x, y)?;
+        Some((self.shade_at(t), dither(x, y)))
+    }
+
+    /// The premultiplied color (as floats, before any rounding) at the
+    /// position `t` along the gradient.
+    #[inline]
+    fn shade_at(&self, t: f64) -> [f32; 4] {
+        match &self.table {
+            Some(table) if t.is_finite() => table_shade(table, t),
+            _ => self.paint.shade_at_offset(t, self.ga),
+        }
+    }
+}
+
+/// `floor(a + 0.5)` clamped to 0..=255 (the alpha of a gradient's pixel):
+/// the cast truncates, which is the floor of a number that is not negative,
+/// and saturates (a negative number and NaN give 0), without the call of the
+/// library's `floor` that the baseline x86-64 target makes.
+#[inline]
+fn alpha_byte(a: f32) -> u8 {
+    (a + 0.5) as u8
+}
+
+/// `floor(v + d)` clamped to `0..=alpha` (a dithered color channel), the
+/// same way as [`alpha_byte`].
+#[inline]
+fn channel_byte(v: f32, d: f32, alpha: u8) -> u8 {
+    ((v + d) as u32).min(u32::from(alpha)) as u8
+}
+
+/// What the operations of `graded_blend` read of a gradient's pixel: the
+/// color after the dither `d` (the threshold's offset from the middle of a
+/// level), cut to the alpha, and not rounded; the alpha over 255.
+#[inline]
+fn graded(shade: [f32; 4], d: f32) -> [f32; 4] {
+    let offset = d - 0.5;
+    let cut = |v: f32| (v + offset).clamp(0.0, shade[3]) * INV255;
+    [
+        cut(shade[0]),
+        cut(shade[1]),
+        cut(shade[2]),
+        shade[3] * INV255,
+    ]
 }
 
 /// The color at offset `t` from a table of `TABLE` equal steps, interpolated
@@ -436,6 +508,7 @@ fn table_shade(table: &[[f32; 4]], t: f64) -> [f32; 4] {
 /// Gradient": the largest `w` for which the circle at `w` contains the point
 /// and has a radius of at least 0); `None` if there is none or the circles
 /// are the same.
+#[inline]
 fn radial_offset(
     (x0, y0, r0): (f64, f64, f64),
     (x1, y1, r1): (f64, f64, f64),
@@ -604,5 +677,26 @@ mod tests {
             }
         }
         assert_eq!(accepted, MAX_STOPS);
+    }
+
+    /// M23 step 6: the bytes of a gradient's pixel equal the floors they replace, for the
+    /// levels, the values next to them, negative and large values and NaN.
+    #[test]
+    fn the_bytes_equal_the_floors() {
+        let mut values = vec![-1.0, -0.5, -0.0, 0.0, 255.5, 256.0, 1e9, f32::NAN];
+        for k in 0..=1100u16 {
+            let v = f32::from(k) / 4.0 - 0.5;
+            values.extend([v, v.next_up(), v.next_down()]);
+        }
+        for &a in &values {
+            let alpha = (a + 0.5).floor().clamp(0.0, 255.0) as u8;
+            assert_eq!(alpha_byte(a), alpha, "alpha {a:e}");
+            for d in (1..=64u8).map(|k| (64.5 - f32::from(k)) * (1.0 / 64.0)) {
+                for alpha in [0, 1, 128, 255] {
+                    let floor = ((a + d).floor().clamp(0.0, f32::from(alpha))) as u8;
+                    assert_eq!(channel_byte(a, d, alpha), floor, "channel {a:e} {d}");
+                }
+            }
+        }
     }
 }

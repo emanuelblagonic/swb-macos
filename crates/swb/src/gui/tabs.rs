@@ -74,6 +74,9 @@ impl PageMaker {
         // The window paints frames: running animations get a rendering
         // update at each frame (ADR 0044 section 8).
         page.set_paints_frames(true);
+        // A request for the pointer lock waits for the window's answer: it
+        // grabs the cursor (M23 step 7b, `lock.rs`).
+        page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
         page.set_opens_windows(super::BROWSER_UI);
@@ -581,6 +584,10 @@ impl App {
         self.page.set_window_focus(false);
         self.page_focus_sent = false;
 
+        // The page that goes to the back cannot keep the cursor.
+        if self.lock_held() {
+            self.end_lock_by_escape();
+        }
         self.tabs.slots.activate(index, |parked| {
             std::mem::swap(&mut parked.page, &mut self.page);
             std::mem::swap(&mut parked.address, &mut self.toolbar.address);

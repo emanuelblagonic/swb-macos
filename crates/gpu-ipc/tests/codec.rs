@@ -8,12 +8,12 @@ use std::collections::HashSet;
 use swb_gpu_ipc::{
     Area, Attachment, AttribType, BlendEquation, BlendFactor, BufferSource, BufferTarget,
     BufferUsage, Capability, ClearValue, ColorBuffer, Command, CompareFunc, ContextAttributes,
-    Data, Decoder, DrawMode, Encoder, Error, ErrorCode, Face, FramebufferTarget, FrontFace,
-    HintMode, HintTarget, IdKind, Ids, ImageTarget, IndexType, InternalFormat, Limit, LimitValues,
-    LossReason, Message, PixelFormat, PixelStore, PixelType, Precision, ReadRequest, Ready,
-    ShaderKind, SizedFormat, StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
-    ToBrowser, ToGpu, UniformName, UniformValues, UnsizedFormat, Vec4Value, decode_uniform_names,
-    encode_uniform_names,
+    Data, Decoder, DrawMode, Encoder, Error, ErrorCode, Face, FormatSamples, FramebufferTarget,
+    FrontFace, HintMode, HintTarget, IdKind, Ids, ImageTarget, IndexType, InternalFormat, Limit,
+    LimitValues, LossReason, Message, PixelFormat, PixelStore, PixelType, Precision, QueryResult,
+    QueryTarget, ReadRequest, Ready, RenderbufferFormat, ShaderKind, SizedFormat, StencilAction,
+    TextureImageTarget, TextureParameter, TextureTarget, ToBrowser, ToGpu, UniformName,
+    UniformValues, UnsizedFormat, Vec4Value, decode_uniform_names, encode_uniform_names,
 };
 
 /// The ids of a test: a set that the commands change as the GPU process
@@ -43,6 +43,10 @@ impl Table {
                 Some((IdKind::VertexArray, *vertex_array))
             }
             Command::CreateSampler { sampler } => Some((IdKind::Sampler, *sampler)),
+            Command::CreateRenderbuffer { renderbuffer } => {
+                Some((IdKind::Renderbuffer, *renderbuffer))
+            }
+            Command::CreateQuery { query } => Some((IdKind::Query, *query)),
             _ => None,
         };
         if let Some(entry) = created {
@@ -55,6 +59,10 @@ impl Table {
                 Some((IdKind::VertexArray, *vertex_array))
             }
             Command::DeleteSampler { sampler } => Some((IdKind::Sampler, *sampler)),
+            Command::DeleteRenderbuffer { renderbuffer } => {
+                Some((IdKind::Renderbuffer, *renderbuffer))
+            }
+            Command::DeleteQuery { query } => Some((IdKind::Query, *query)),
             _ => None,
         };
         if let Some(entry) = deleted {
@@ -498,6 +506,76 @@ fn all_commands() -> Vec<Command<'static>> {
             sampler: None,
         },
         Command::DeleteSampler { sampler: 7 },
+        Command::CreateRenderbuffer { renderbuffer: 9 },
+        Command::RenderbufferStorage {
+            renderbuffer: 9,
+            samples: 16,
+            format: RenderbufferFormat::Depth32fStencil8,
+            width: 16384,
+            height: 1,
+        },
+        Command::RenderbufferStorage {
+            renderbuffer: 9,
+            samples: 0,
+            format: RenderbufferFormat::Rgba32ui,
+            width: 0,
+            height: 0,
+        },
+        Command::FramebufferRenderbuffer {
+            target: FramebufferTarget::ReadFramebuffer,
+            attachment: Attachment::DepthStencil,
+            renderbuffer: Some(9),
+        },
+        Command::FramebufferRenderbuffer {
+            target: FramebufferTarget::Framebuffer,
+            attachment: Attachment::Color5,
+            renderbuffer: None,
+        },
+        Command::FramebufferTextureLayer {
+            target: FramebufferTarget::DrawFramebuffer,
+            attachment: Attachment::Color0,
+            texture: Some(2),
+            level: 14,
+            layer: 2047,
+        },
+        Command::FramebufferTextureLayer {
+            target: FramebufferTarget::Framebuffer,
+            attachment: Attachment::Stencil,
+            texture: None,
+            level: 0,
+            layer: 0,
+        },
+        Command::BlitFramebuffer {
+            source: [i32::MIN, 0, -1, i32::MAX],
+            destination: [0, 0, 4, 4],
+            mask: 0x4500,
+            linear: false,
+        },
+        Command::BlitFramebuffer {
+            source: [4, 4, 0, 0],
+            destination: [i32::MAX, 0, 0, 1],
+            mask: 0x4000,
+            linear: true,
+        },
+        Command::DeleteRenderbuffer { renderbuffer: 9 },
+        Command::CreateQuery { query: 11 },
+        Command::BeginQuery {
+            target: QueryTarget::AnySamplesPassedConservative,
+            query: 11,
+        },
+        Command::EndQuery {
+            target: QueryTarget::AnySamplesPassedConservative,
+            serial: u32::MAX,
+        },
+        Command::BeginQuery {
+            target: QueryTarget::TransformFeedbackPrimitivesWritten,
+            query: 11,
+        },
+        Command::EndQuery {
+            target: QueryTarget::TransformFeedbackPrimitivesWritten,
+            serial: 0,
+        },
+        Command::DeleteQuery { query: 11 },
         Command::DeleteShader { shader: 4 },
         Command::DeleteBuffer { buffer: 1 },
         Command::DeleteTexture { texture: 2 },
@@ -634,6 +712,9 @@ fn first_error(bytes: &[u8]) -> Option<Error> {
         (IdKind::Program, 5),
         (IdKind::Uniform, 0),
         (IdKind::Sampler, 2),
+        (IdKind::Renderbuffer, 3),
+        (IdKind::Texture, 6),
+        (IdKind::Query, 8),
     ]);
     let mut decoder = Decoder::new(bytes, 4096);
     let result = decoder.next(&ids)?;
@@ -1203,7 +1284,10 @@ fn hostile_records_give_their_errors() {
             matches!(e, E::UnknownId { .. })
         }),
     ];
-    let cases = cases.into_iter().chain(hostile_texture_records());
+    let cases = cases
+        .into_iter()
+        .chain(hostile_texture_records())
+        .chain(hostile_framebuffer_records());
     for (name, bytes, expected) in cases {
         let error = first_error(&bytes).unwrap_or_else(|| panic!("{name}: no error"));
         assert!(expected(&error), "{name}: {error:?}");
@@ -1389,8 +1473,144 @@ fn hostile_texture_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
             rec(80, &[2, 0x2801, 1.0f32.to_bits()]),
             |e| matches!(e, E::BadEnum { .. }),
         ),
-        ("an unknown op", rec(81, &[]), |e| {
-            matches!(e, E::UnknownCommand(81))
+    ]
+}
+
+/// The hostile records of step 5b3 (renderbuffers, layers, blits,
+/// queries); renderbuffer 3, texture 6 and query 8 exist.
+#[allow(clippy::too_many_lines, reason = "one line per hostile case")]
+fn hostile_framebuffer_records() -> Vec<(&'static str, Vec<u8>, Matcher)> {
+    use Error as E;
+    const RGBA8: u32 = 0x8058;
+    const FB: u32 = 0x8D40;
+    const C0: u32 = 0x8CE0;
+    const AS: u32 = 0x8C2F;
+    let blit = |rects: [i32; 8], mask: u32, linear: u8| {
+        let mut payload: Vec<u8> = rects.iter().flat_map(|v| v.to_le_bytes()).collect();
+        payload.extend_from_slice(&mask.to_le_bytes());
+        payload.push(linear);
+        rec_bytes(86, &payload)
+    };
+    vec![
+        ("a renderbuffer that exists", rec(81, &[3]), |e| {
+            matches!(e, E::IdInUse { .. })
+        }),
+        ("a renderbuffer id 0", rec(81, &[0]), |e| {
+            matches!(e, E::IdInUse { .. })
+        }),
+        ("a delete of an unknown renderbuffer", rec(82, &[4]), |e| {
+            matches!(e, E::UnknownId { .. })
+        }),
+        (
+            "storage of an unknown renderbuffer",
+            rec(83, &[4, 0, RGBA8, 1, 1]),
+            |e| matches!(e, E::UnknownId { .. }),
+        ),
+        ("17 samples", rec(83, &[3, 17, RGBA8, 1, 1]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "an unsized renderbuffer format",
+            rec(83, &[3, 0, 0x1908, 1, 1]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a float renderbuffer format",
+            rec(83, &[3, 0, 0x8814, 1, 1]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a multisample integer renderbuffer",
+            rec(83, &[3, 4, 0x8D7C, 1, 1]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a renderbuffer over 16384",
+            rec(83, &[3, 0, RGBA8, 16385, 1]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a renderbuffer of height 2^32-1",
+            rec(83, &[3, 0, RGBA8, 1, u32::MAX]),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("a truncated storage", rec(83, &[3, 0, RGBA8, 1]), |e| {
+            matches!(e, E::Truncated { .. })
+        }),
+        (
+            "an attachment of an unknown renderbuffer",
+            rec(84, &[FB, C0, 4]),
+            |e| matches!(e, E::UnknownId { .. }),
+        ),
+        (
+            "a renderbuffer at COLOR_ATTACHMENT6",
+            rec(84, &[FB, C0 + 6, 3]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a renderbuffer at framebuffer target RENDERBUFFER",
+            rec(84, &[0x8D41, C0, 3]),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "a layer of an unknown texture",
+            rec(85, &[FB, C0, 5, 0, 0]),
+            |e| matches!(e, E::UnknownId { .. }),
+        ),
+        ("layer 2048", rec(85, &[FB, C0, 6, 0, 2048]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("level 15 of a layer", rec(85, &[FB, C0, 6, 15, 0]), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a blit mask bit", blit([0; 8], 0x8000, 0), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a linear depth blit", blit([0; 8], 0x0100, 1), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        ("a linear tag 2", blit([0; 8], 0x4000, 2), |e| {
+            matches!(
+                e,
+                E::OutOfRange {
+                    what: "boolean",
+                    ..
+                }
+            )
+        }),
+        (
+            "a blit span over 2^31-1",
+            blit([-1, 0, i32::MAX, 0, 0, 0, 0, 0], 0x4000, 0),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a destination span over 2^31-1",
+            blit([0, 0, 0, 0, 0, i32::MIN, 0, i32::MAX], 0x4000, 0),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("a truncated blit", rec(86, &[0, 0, 0, 0]), |e| {
+            matches!(e, E::Truncated { .. })
+        }),
+        ("a query that exists", rec(87, &[8]), |e| {
+            matches!(e, E::IdInUse { .. })
+        }),
+        ("a delete of an unknown query", rec(88, &[9]), |e| {
+            matches!(e, E::UnknownId { .. })
+        }),
+        ("a begin of an unknown query", rec(89, &[AS, 9]), |e| {
+            matches!(e, E::UnknownId { .. })
+        }),
+        ("a query target", rec(89, &[0x8C87, 8]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("an end of a bad target", rec(90, &[0, 1]), |e| {
+            matches!(e, E::BadEnum { .. })
+        }),
+        ("bytes after an end", rec(90, &[AS, 1, 0]), |e| {
+            matches!(e, E::TrailingBytes(4))
+        }),
+        ("an unknown op", rec(91, &[]), |e| {
+            matches!(e, E::UnknownCommand(91))
         }),
     ]
 }
@@ -1498,6 +1718,16 @@ fn ready() -> Ready {
             range: [127, 127],
             bits: 23,
         }],
+        samples: vec![
+            FormatSamples {
+                format: RenderbufferFormat::Rgba8,
+                counts: vec![8, 4, 2],
+            },
+            FormatSamples {
+                format: RenderbufferFormat::Rgba32ui,
+                counts: Vec::new(),
+            },
+        ],
     }
 }
 
@@ -1634,6 +1864,16 @@ fn every_message_round_trips() {
             context: Some(4),
             reason: LossReason::BadCommand,
         },
+        ToBrowser::QueryResults {
+            context: 2,
+            results: (0..4096)
+                .map(|i| QueryResult {
+                    query: i + 1,
+                    serial: u32::MAX - i,
+                    value: i % 2,
+                })
+                .collect(),
+        },
     ];
     for message in to_browser {
         let payload = message.encode().expect("encodes");
@@ -1669,7 +1909,17 @@ fn hostile_messages_give_their_errors() {
             bytes.extend_from_slice(&values[0].to_le_bytes());
             bytes.extend_from_slice(&values[1].to_le_bytes());
         }
+        // No precisions, no sample counts.
         bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        bytes
+    };
+    // The offset of the sample format count: before the count and the two
+    // formats of `ready` (8 bytes, 3 counts; 8 bytes, none).
+    let samples_at = ready_bytes.len() - (4 + 8 + 3 * 4 + 8);
+    let with_samples = |entries: &[u32]| {
+        let mut bytes = ready_bytes[..samples_at].to_vec();
+        bytes.extend_from_slice(&words(entries));
         bytes
     };
     let cases: Vec<(&str, Option<Error>, Matcher)> = vec![
@@ -1814,6 +2064,34 @@ fn hostile_messages_give_their_errors() {
                 [ready_bytes[..limits_at].to_vec(), words(&[1000])].concat(),
             ),
             |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "a sample format twice",
+            browser(102, with_samples(&[2, 0x8058, 0, 0x8058, 1, 4])),
+            |e| matches!(e, E::Duplicate("sample format")),
+        ),
+        (
+            "a float sample format",
+            browser(102, with_samples(&[1, 0x8814, 0])),
+            |e| matches!(e, E::BadEnum { .. }),
+        ),
+        (
+            "17 sample counts",
+            browser(102, with_samples(&[1, 0x8058, 17])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        (
+            "too many sample formats",
+            browser(102, with_samples(&[35])),
+            |e| matches!(e, E::OutOfRange { .. }),
+        ),
+        ("4097 query results", browser(111, words(&[1, 4097])), |e| {
+            matches!(e, E::OutOfRange { .. })
+        }),
+        (
+            "a truncated query result",
+            browser(111, words(&[1, 2, 5, 1, 1, 6])),
+            |e| matches!(e, E::Truncated { .. }),
         ),
         (
             "a renderer that is not UTF-8",

@@ -47,6 +47,14 @@ impl g::element::ElementImpl for WebState {
         crate::fullscreen::request_fullscreen(cx, this)
     }
 
+    fn request_pointer_lock(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::PointerLockOptions,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::pointer_lock::request_pointer_lock(cx, this, &options)
+    }
+
     fn set_pointer_capture(cx: &mut Cx<'_>, this: NodeId, pointer_id: i32) -> b::Result<()> {
         crate::pointer_capture::set(cx, this, pointer_id)
     }

@@ -469,6 +469,35 @@ bindings in `crates/web/src/canvas_2d.rs`. The rules are Chromium's, measured
   the budget checks are the same. The strategy game's frame (about 250 tree
   sprites scaled 2:1 and the fog layer scaled 32:1 over the screen) took 21 ns
   a pixel in the general path and 5 to 6 ns now: a frame of 33 ms takes 8 ms.
+- **The rotated path (M23 step 6).** A draw with the nearest or `low` filter
+  and `source-over` under a rotation or a shear (a coverage map), with no clip
+  or a clip of whole pixels, runs each line only over the columns that the
+  map covers, with direct slices and no per-pixel closure. The `low` filter
+  samples each pixel as the general path does. The nearest filter draws runs
+  of pixels that show one source pixel: along a line each source coordinate
+  is a monotone function of the column (each rounded step of the mapping is
+  monotone), so two columns that show the same source pixel enclose a run of
+  it. The end of a run is predicted from the slope and checked with the exact
+  sample at the end and one pixel past it (2.1 samples a run in the voxel
+  game's hand); a run of an opaque pixel under full coverage is a slice fill.
+  A line samples each pixel unless the source coordinates at both of its
+  ends are finite.
+  The bytes, the work and the budget checks are the general path's (tests
+  against the general path, also with 300 random matrices and 1,400 random
+  draws). The coverage map
+  fills the fully covered middle of each line at once. The voxel game's hand
+  (25 draws of a 20 x 28 canvas scaled 13.9 times under a rotation and a
+  shear, on 1280 x 720) took 29.8 ms a frame in the general path and 6.6 ms
+  now (unit test on a performance core; 8.6 ms in the page).
+- **Floors and roundings without library calls (M23 step 6).** The baseline
+  x86-64 target has no instruction for `floor` and `round_ties_even`, so they
+  are library calls. The per-pixel code uses exact replacements: `floor_i64`,
+  casts of numbers that are not negative, and `+ 2^23 - 2^23` for ties to even
+  in 0..=255. Each is tested against the library function.
+- **A whole-canvas `clearRect` (M23 step 6)** while a frame holds the
+  snapshot makes a new zeroed bitmap instead of the copy of section 3, which
+  the clear would overwrite. It spends the work first: past the budget it
+  allocates nothing.
 
 ### 10. Paths, `clip`, gradients and `isPointInPath` (step 3)
 
@@ -629,6 +658,15 @@ measured (the cases `path-*`, `gradient-*`, `composite-clip-and-restrict-to-sour
   `canvas-clip-nested-deep` (10,000 nested mask clips, 1.0 s, 260 MiB),
   `canvas-clip-in-a-loop` (1.1 s), `canvas-gradients-many-stops` (1.2 s) and
   `canvas-gradients-bad-numbers` (0.9 s).
+- **The gradient fast path (M23 step 6).** A gradient fill with `source-over`
+  computes the gradient positions of a line in a loop of its own (the terms
+  that do not depend on the pixel once) and blends only the float form of the
+  source in a loop that the compiler vectorizes (`Canvas::paint_graded`,
+  `graded_source_over`). The bytes are the general path's (tests: every
+  gradient kind and shape, global alpha, clips). The voxel game's hit flash (a
+  radial gradient over 1280 x 720) took 52 ms and takes 17 ms now (unit
+  test). The weights of the work budget stay: the fast paths are cheaper than
+  the weights assume, so the budget stays an upper bound.
 
 ### 12. Tests
 

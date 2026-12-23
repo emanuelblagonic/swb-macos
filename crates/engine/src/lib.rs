@@ -46,13 +46,13 @@ pub use frames::{
     MAX_NAVIGATIONS, MAX_NODES, MAX_SOURCE_BYTES, MAX_STYLE_BYTES, NAVIGATION_WINDOW_MS, Sandbox,
 };
 pub use hit_test::HitResult;
-pub use input::{Key, Modifiers, MouseButton};
+pub use input::{Key, Modifiers, MouseButton, Side};
 pub use media::{MediaCounters, MediaSync};
 pub use page::{
     AgentLimits, ChoiceItem, ChoiceRequest, Download, ElementScroll, FindStep, FlushCounters,
     Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, NewWindow,
-    OpenDownload, Page, PageConfig, Pump, RestylePaths, ScreenshotError, StageTimings,
-    ViewportError, check_scale, check_viewport_size, device_size,
+    OpenDownload, Page, PageConfig, PointerLockHost, Pump, RestylePaths, ScreenshotError,
+    StageTimings, ViewportError, check_scale, check_viewport_size, device_size,
 };
 pub use selection::{Selection, TextPosition};
 pub use swb_dom::NodeId;

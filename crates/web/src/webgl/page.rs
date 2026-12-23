@@ -7,13 +7,13 @@
 //! driver errors, rejected programs).
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use swb_canvas::Canvas;
 use swb_dom::NodeId;
-use swb_gpu_ipc::{ErrorCode, Event};
+use swb_gpu_ipc::{ErrorCode, Event, QueryResult};
 
 use super::sink::{GpuSink, HostBudget};
 use crate::state::DocKey;
@@ -139,6 +139,8 @@ pub(crate) enum Report {
         shader_log: String,
         link_log: String,
     },
+    /// Results of queries (M23 step 5b3).
+    QueryResults(Vec<QueryResult>),
 }
 
 /// The WebGL state of a page (a script runtime).
@@ -161,6 +163,19 @@ pub(crate) struct PageGl {
     contexts_warned: Cell<bool>,
     /// True while records wait for a flush.
     pub(crate) dirty: Cell<bool>,
+    /// The number of the current task (from 1): a sync object is the task
+    /// that made it (`queries.rs`).
+    epoch: Cell<u64>,
+    /// The tasks whose last flush has not completed, oldest first: the
+    /// task and the flush's sequence number.
+    waiting: RefCell<VecDeque<(u64, u64)>>,
+    /// The newest flush whose `Completed` the page applied.
+    completed: Cell<u64>,
+    /// The current task made a sync object or ended a query.
+    fences: Cell<bool>,
+    /// The connection to the GPU process that `waiting` and `completed`
+    /// belong to.
+    link: Cell<Option<u64>>,
 }
 
 impl std::fmt::Debug for PageGl {
@@ -187,6 +202,60 @@ impl PageGl {
             memory_warned: Cell::new(false),
             contexts_warned: Cell::new(false),
             dirty: Cell::new(false),
+            epoch: Cell::new(1),
+            waiting: RefCell::new(VecDeque::new()),
+            completed: Cell::new(0),
+            fences: Cell::new(false),
+            link: Cell::new(None),
+        }
+    }
+
+    /// The number of the current task.
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch.get()
+    }
+
+    /// The newest task whose flushes all completed, as the page learned
+    /// between tasks (0: none). Never the current task.
+    pub(crate) fn done_epoch(&self) -> u64 {
+        let current = self.epoch.get();
+        self.waiting
+            .borrow()
+            .front()
+            .map_or(current - 1, |&(epoch, _)| epoch - 1)
+    }
+
+    /// The current task made a sync object or ended a query: in virtual
+    /// time its end waits for the completion of its flush.
+    pub(crate) fn fence_made(&self) {
+        self.fences.set(true);
+    }
+
+    /// A new connection to the GPU process (a restart) numbers its flushes
+    /// from 1 again: what is keyed by the old numbers goes. The flushes of
+    /// the old process never complete; its contexts are lost.
+    fn sync_link(&self) {
+        let Some(generation) = self
+            .sink
+            .try_borrow()
+            .ok()
+            .and_then(|s| s.link_generation())
+        else {
+            return;
+        };
+        if self.link.replace(Some(generation)) != Some(generation) {
+            self.completed.set(0);
+            self.waiting.borrow_mut().clear();
+        }
+    }
+
+    /// The `Completed` of flush `sequence` (between tasks).
+    fn completed(&self, sequence: u64) {
+        let done = self.completed.get().max(sequence);
+        self.completed.set(done);
+        let mut waiting = self.waiting.borrow_mut();
+        while waiting.front().is_some_and(|&(_, s)| s <= done) {
+            waiting.pop_front();
         }
     }
 
@@ -371,6 +440,7 @@ impl PageGl {
     /// context is lost here, errors and rejected programs wait for the
     /// context's next call.
     pub(crate) fn handle_events(&self, events: &[Event]) {
+        self.sync_link();
         for event in events {
             match event {
                 Event::ContextLost { context, loss } => {
@@ -401,9 +471,41 @@ impl PageGl {
                         });
                     }
                 }
-                Event::Completed { .. } => {}
+                Event::QueryResults { context, results } => {
+                    if let Some(shared) = self.by_id(*context) {
+                        shared
+                            .reports
+                            .borrow_mut()
+                            .push(Report::QueryResults(results.clone()));
+                    }
+                }
+                Event::Completed { sequence } => self.completed(*sequence),
             }
         }
+    }
+
+    /// Ends the epoch of a task (after [`PageGl::end_of_task`] sent its
+    /// records): it waits for the newest flush of the sink if that has not
+    /// completed. In virtual time (`wait`), a task that made a sync object
+    /// or ended a query waits here for that flush's `Completed` (ADR 0060
+    /// section 3), which the page applies between tasks.
+    pub(crate) fn end_epoch(&self, wait: bool) {
+        self.sync_link();
+        let fences = self.fences.replace(false);
+        let last = self.sink.try_borrow().ok().and_then(|s| s.last_flush());
+        if let Some(sequence) = last.filter(|&s| s > self.completed.get()) {
+            self.waiting
+                .borrow_mut()
+                .push_back((self.epoch.get(), sequence));
+            if wait
+                && fences
+                && let Ok(mut sink) = self.sink.try_borrow_mut()
+                && let Err(error) = sink.wait_completed(sequence)
+            {
+                log::debug!("WebGL: the wait for a flush at the end of a task: {error}");
+            }
+        }
+        self.epoch.set(self.epoch.get() + 1);
     }
 
     /// Loses the live contexts that the sink lost (its GPU process ended).
@@ -456,9 +558,10 @@ impl PageGl {
         self.destroyed.borrow_mut().push(context.id);
     }
 
-    /// The end of a task: the sink ends the contexts that ended and sends
-    /// the records; a flush that fails, and a GPU process that ended, lose
-    /// the contexts. Gives the canvases whose context was lost.
+    /// The end of a task (and the work between tasks): the sink ends the
+    /// contexts that ended and sends the records; a flush that fails, and a
+    /// GPU process that ended, lose the contexts. Gives the canvases whose
+    /// context was lost.
     pub(crate) fn end_of_task(&self) -> Vec<(DocKey, NodeId)> {
         let pending = !self.destroyed.borrow().is_empty() || self.dirty.get();
         let mut failed = false;

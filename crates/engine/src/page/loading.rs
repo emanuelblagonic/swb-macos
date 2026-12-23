@@ -562,6 +562,7 @@ impl Page {
         doc.dialogs = Some(Rc::clone(&self.maker.dialogs));
         self.maker.dialogs.page_changed(&doc.origin());
         doc.workers = Some(Arc::clone(self.workers.pool()));
+        doc.pointer_lock.set_host(self.input.lock_host);
         top.origin = Some(doc.origin());
         top.trustworthy = swb_net::is_potentially_trustworthy(doc.cookie_url());
         top.storage_site = site;

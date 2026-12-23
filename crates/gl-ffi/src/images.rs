@@ -11,15 +11,20 @@
 
 use crate::Error;
 use crate::consts::{
-    GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH, GL_PACK_SKIP_PIXELS, GL_PACK_SKIP_ROWS, GL_RENDERBUFFER,
-    GL_TEXTURE0, GL_UNPACK_ALIGNMENT, GL_UNPACK_IMAGE_HEIGHT, GL_UNPACK_ROW_LENGTH,
-    GL_UNPACK_SKIP_IMAGES, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS,
+    GL_NUM_SAMPLE_COUNTS, GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH, GL_PACK_SKIP_PIXELS,
+    GL_PACK_SKIP_ROWS, GL_RENDERBUFFER, GL_SAMPLES, GL_TEXTURE0, GL_UNPACK_ALIGNMENT,
+    GL_UNPACK_IMAGE_HEIGHT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_IMAGES, GL_UNPACK_SKIP_PIXELS,
+    GL_UNPACK_SKIP_ROWS,
 };
 use crate::context::GlContext;
 use crate::data::{Bytes, BytesMut};
 use crate::handles::{Framebuffer, Renderbuffer, Sampler, Texture};
 use crate::loader::GlFunctions;
 use crate::pixels::{PixelLayout, transfer_size};
+
+/// The most sample counts of a format that
+/// [`GlContext::internalformat_samples`] reads.
+pub(crate) const MAX_SAMPLE_COUNTS: i32 = 16;
 
 /// A size of a pixel transfer as the `GLsizei` of the call; refused above
 /// `i32::MAX`.
@@ -87,7 +92,7 @@ fn unpack_source(
 }
 
 /// One `glGen*` name; refused for 0 (the driver failed).
-fn generate(gl_gen: unsafe extern "C" fn(i32, *mut u32)) -> Result<u32, Error> {
+pub(crate) fn generate(gl_gen: unsafe extern "C" fn(i32, *mut u32)) -> Result<u32, Error> {
     let mut name = 0;
     // SAFETY: room for one name.
     unsafe { gl_gen(1, &raw mut name) };
@@ -98,7 +103,7 @@ fn generate(gl_gen: unsafe extern "C" fn(i32, *mut u32)) -> Result<u32, Error> {
 }
 
 /// One `glDelete*` name.
-fn delete(gl_delete: unsafe extern "C" fn(i32, *const u32), name: u32) {
+pub(crate) fn delete(gl_delete: unsafe extern "C" fn(i32, *const u32), name: u32) {
     // SAFETY: one name.
     unsafe { gl_delete(1, &raw const name) };
 }
@@ -498,6 +503,58 @@ impl GlContext {
         // SAFETY: values only.
         unsafe { (gl.framebuffer_renderbuffer)(target, attachment, GL_RENDERBUFFER, name) };
         Ok(())
+    }
+
+    /// `glFramebufferTextureLayer` of a layer of a 3D or 2D array texture
+    /// (values only; the driver checks the texture's target).
+    pub fn framebuffer_texture_layer(
+        &self,
+        target: u32,
+        attachment: u32,
+        texture: Option<&Texture>,
+        level: i32,
+        layer: i32,
+    ) -> Result<(), Error> {
+        let name = texture.map_or(Ok(0), |t| t.name_in(self.id))?;
+        let gl = self.gl()?;
+        // SAFETY: values only.
+        unsafe { (gl.framebuffer_texture_layer)(target, attachment, name, level, layer) };
+        Ok(())
+    }
+
+    /// The sample counts that the driver supports for the renderbuffer
+    /// format `format` (`glGetInternalformativ` of `NUM_SAMPLE_COUNTS`, then
+    /// of `SAMPLES`), at most [`MAX_SAMPLE_COUNTS`]; empty for a format
+    /// that the driver does not take (it writes nothing then).
+    pub fn internalformat_samples(&self, format: u32) -> Result<Vec<i32>, Error> {
+        let gl = self.gl()?;
+        let mut count = [0i32; 1];
+        // SAFETY: `bufSize` 1 and room for 1 value: the driver writes at
+        // most `bufSize` values (OpenGL ES 3.0.6 §6.1.15).
+        unsafe {
+            (gl.get_internalformativ)(
+                GL_RENDERBUFFER,
+                format,
+                GL_NUM_SAMPLE_COUNTS,
+                1,
+                count.as_mut_ptr(),
+            );
+        };
+        let len = count[0].clamp(0, MAX_SAMPLE_COUNTS);
+        let mut counts = vec![0i32; len as usize];
+        if len > 0 {
+            // SAFETY: `bufSize` is `len`, the length of `counts`.
+            unsafe {
+                (gl.get_internalformativ)(
+                    GL_RENDERBUFFER,
+                    format,
+                    GL_SAMPLES,
+                    len,
+                    counts.as_mut_ptr(),
+                );
+            };
+        }
+        Ok(counts)
     }
 
     /// `glCheckFramebufferStatus`.

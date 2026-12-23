@@ -184,7 +184,8 @@ impl Page {
         let (dx, dy) = (finite_or_zero(dx), finite_or_zero(dy));
         // The pointer is where the wheel turns (the hovered link and the
         // cursor follow it after the scroll).
-        let point = Point::new(x, y);
+        let point = self.point_while_locked(Point::new(x, y));
+        let (x, y) = (point.x, point.y);
         self.input.pointer = Some(point);
         if self.frames.count() > 0 {
             let route = self.route_at(point);
@@ -207,7 +208,7 @@ impl Page {
         let generation = self.dom_generation();
         let point = Point::new(x, y);
         let target = if self.script_input() {
-            self.target_at(point)
+            self.pointer_target(point)
         } else {
             None
         };

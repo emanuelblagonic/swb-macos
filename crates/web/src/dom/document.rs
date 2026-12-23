@@ -199,6 +199,14 @@ impl g::document::DocumentImpl for WebState {
         crate::fullscreen::fullscreen_element(cx, this)
     }
 
+    fn pointer_lock_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
+        crate::pointer_lock::pointer_lock_element(cx, this)
+    }
+
+    fn exit_pointer_lock(cx: &mut Cx<'_>, _this: NodeId) -> b::Result<()> {
+        crate::pointer_lock::exit_pointer_lock(cx)
+    }
+
     fn exit_fullscreen(cx: &mut Cx<'_>, _this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
         crate::fullscreen::exit_fullscreen(cx)
     }

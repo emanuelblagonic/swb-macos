@@ -494,8 +494,9 @@ impl Context {
     }
 
     /// `deleteTexture`: unbinds it from every unit and from the bound
-    /// framebuffers (OpenGL ES 3.0.6 §3.8.1 and §4.4.2.3) and gives its
-    /// bytes back.
+    /// framebuffers (OpenGL ES 3.0.6 §3.8.1 and §4.4.2.3). A framebuffer that
+    /// is not bound keeps the image, as does the driver: the bytes go back
+    /// when the state ends ([`Context::end_texture_if_free`]).
     pub(crate) fn delete_texture(&mut self, texture: Option<ObjectRef>) {
         if !self.live() {
             return;
@@ -509,8 +510,6 @@ impl Context {
             return;
         }
         state.deleted = true;
-        let bytes = std::mem::take(&mut state.bytes);
-        self.page.refund(&self.shared, bytes, bytes);
         for unit in &mut self.shadow.textures.units {
             for binding in unit.iter_mut() {
                 if *binding == Some(id) {
@@ -518,21 +517,21 @@ impl Context {
                 }
             }
         }
-        self.detach_from_bound_framebuffers(id);
+        self.detach_from_bound_framebuffers(|a| a.texture() == Some(id));
         self.end_texture_if_free(id);
         self.record(&Command::DeleteTexture { texture: id });
     }
 
-    /// Drops the state of a deleted texture that no framebuffer has.
+    /// Drops the state of a deleted texture that no framebuffer has and
+    /// gives its bytes back.
     pub(super) fn end_texture_if_free(&mut self, id: u32) {
-        if self
-            .shadow
-            .textures
-            .textures
+        let textures = &mut self.shadow.textures.textures;
+        if textures
             .get(&id)
             .is_some_and(|t| t.deleted && t.attachments == 0)
+            && let Some(state) = textures.remove(&id)
         {
-            self.shadow.textures.textures.remove(&id);
+            self.page.refund(&self.shared, state.bytes, state.bytes);
         }
     }
 

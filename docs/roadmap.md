@@ -784,19 +784,38 @@ Steps:
        `HTMLImageElement` and WebGL canvases, the `compressedTex*` rule,
        samplers, `getShaderPrecisionFormat`, the shadow sampler check.
      - 5b3: renderbuffers (with multisample), `framebufferTextureLayer`,
-       `blitFramebuffer`, `invalidate(Sub)Framebuffer`, queries, sync
-       objects, the fragment output types against the color buffers.
-6. Canvas 2D speed for the page's HUD (added after step 1): the hand
+       `blitFramebuffer`, `invalidate(Sub)Framebuffer`,
+       `getInternalformatParameter`, queries, sync objects, the fragment
+       output types against the color buffers, `getUniformIndices`,
+       `getActiveUniforms`.
+6. Canvas 2D speed for the page's HUD (added after step 1;
+   `implementer-hard`): the hand
    that the page draws in every frame (`drawHand`: a `clearRect` of the
    whole 1280 x 720 canvas and up to 24 rotated `drawImage` calls) costs
    34 to 39 ms in swb. The goal of 30 frames per second (works item 2)
-   needs at most 10 ms. Work in the Canvas 2D raster path (`swb-paint`),
+   needs at most 10 ms. Work in the Canvas 2D raster path (`swb-canvas`),
    separate from the WebGL crates.
 7. Pointer lock in the GUI and in the engine; key events for a modifier
    key alone (Shift is the page's sprint key; the backlog item of M8
    feature 6d2 says that Shift, Control, Alt and Meta alone fire no key
-   events).
+   events). Two parts:
+   - 7a: the engine, the bindings, the automation API, the Chromium
+     probes and the hostile cases; the GUI's key mapping of the modifier
+     keys (ADR 0062).
+   - 7b: the GUI's pointer lock: the cursor grab, the hidden cursor, the
+     relative motion of the window, Escape and the loss of focus.
 8. The page: comparison with Chromium, budgets, GUI; the other targets.
+   Two parts:
+   - 8a (agents, llvmpipe only, no times): probe cases of the voxel page
+     with the browsers' own pointer lock against Chromium; the voxel page
+     in the GUI of a `webgl` build on a private Xvfb (`swbtools
+     gui-voxel`); the other targets with JavaScript on and off in the
+     default and the `webgl` build (works item 7).
+   - 8b (timing runs and the NVIDIA GPU, owner's agreement of
+     2026-12-23: right after the 8a commit): the budgets of works item 2
+     (headless and in the GUI on a private Xvfb), the ten views on the GPU
+     against Chromium `gpu-egl` (works item 1), and the open GPU costs of
+     step 5 (the per-draw `glGet`, the zero fill of `texStorage*`).
 9. Exit test, hostile cases, the owner's try; then the maintenance.
 
 ### M23 step 1: results (2026-12-21)
@@ -1226,6 +1245,134 @@ SwiftShader and llvmpipe for them.
   cases on llvmpipe agree except 3 canvas conversions. A new hostile case
   `webgl-texture-uploads`.
 - ADR 0060 amendment (section 19).
+
+### M23 step 5b3: results (2026-12-22)
+
+- Renderbuffers: storage with the driver's sample counts (from `Ready`),
+  new images cleared, the memory times the samples charged.
+  `framebufferTextureLayer`, every attachment parameter, completeness
+  with sample counts and layers.
+- `blitFramebuffer` with the rules of OpenGL ES 3.0.6 §4.3.3 and
+  Chromium's additions, also from and into the multisampled drawing
+  buffer; `invalidate(Sub)Framebuffer` checks its arguments and records
+  nothing; `getInternalformatParameter`.
+- Queries: the GPU process reads the results after the flush's fence and
+  sends them before `Completed`; the browser applies them between tasks.
+  Sync objects need no driver object: a sync is signaled when the flushes
+  of its task completed.
+- The draws check the fragment output types against the color buffers
+  (the checker's reflection now has the output types);
+  `getUniformIndices` and `getActiveUniforms`.
+- Step 5b is done: only the members of ADR 0060 "Not in M23" follow the
+  not-done rule.
+- 7 new driver functions (156 declared), 10 new records and a message.
+  13 new probe cases: the 11 validation cases agree with Chromium on
+  SwiftShader except the level limit of a 2D array texture; the 2 pixel
+  cases on llvmpipe agree except the time at which a sync of a timer task
+  is signaled. A new hostile case `webgl-framebuffers-and-queries`.
+- ADR 0060 amendment (section 20).
+
+### M23 step 6: results (2026-12-22)
+
+- `drawHand` (release build, the `drawHand` row of the page's own record,
+  `play-*-30s-stub` cases of `voxel-frames.json`, median of 3 runs):
+
+  | case | before (2cdbe1f5) | after | frame interval mean | frames in 30 s |
+  |---|---|---|---|---|
+  | walk | 34.1 ms a frame | 8.6 ms | 37.9 -> 16.8 ms | 793 -> 1,792 |
+  | idle | 38.7 ms a frame | 10.4 ms | 48.4 -> 19.3 ms | 621 -> 1,559 |
+
+  The hand alone takes 8.6 to 8.8 ms a call (34 before; Chromium 0.05 ms):
+  the goal of 10 ms is met. The idle mean is 0.35 ms over it because of the
+  hit flash (a radial gradient over the whole canvas when a slime hits the
+  player): those frames went from 85 to 27 ms (p95). The script and the
+  bindings of the hand cost 0.013 ms; the rest is raster.
+- The causes (profile with callgrind on a unit test of the hand): the
+  general per-pixel path of the 25 rotated `drawImage` calls (7.3 ns a
+  pixel of the bounds, two `floor` library calls a pixel), the coverage
+  maps, and in the hit flash the radial gradient's per-pixel terms and
+  library roundings.
+- The fixes, with the general path's bytes: a rotated path for the nearest
+  and `low` filters (lines over the coverage map, nearest in runs of one
+  source pixel found with exact samples), exact floor and rounding
+  replacements, the coverage map's inner spans at once, a new zeroed bitmap
+  for a whole-canvas clear while a frame holds the old one, a gradient fast
+  path for `source-over`. Each is tested against the general path or the
+  library function; the probe answers of earlier milestones pass.
+- ADR 0051 amendment (sections 9 and 10).
+
+### M23 step 7a: results (2026-12-22)
+
+- Pointer lock for the top-level document: `requestPointerLock()` with
+  its promise, `exitPointerLock()`, `pointerLockElement` on `Document`
+  and `ShadowRoot`, `pointerlockchange` and `pointerlockerror`. While a
+  lock holds, the mouse events go to the locked element at the point of
+  the lock with the host's `movementX` and `movementY`, with no boundary
+  events and no hover change. The engine asks the host
+  (`PointerLockHost`: `Grant` headless, `Ask` for the GUI of 7b,
+  `Refuse` in the GUI until 7b).
+- Shift, Control, Alt and Meta alone fire `keydown` and `keyup` with their
+  side, and no `keypress` and no default action; Shift alone sets the
+  keyboard modality of `:focus-visible`. The GUI maps them.
+- Headless Chromium grants a lock without an activation and keeps it on
+  Escape; swb headless does the same. In the GUI Escape will end the lock
+  and not reach the page (ADR 0062 section 5).
+- Automation: the method `input.pointerMotion` and the probe step
+  `lockmove`. The `modifiers` of `key` steps and point steps now press
+  the modifier keys with events, as Playwright does.
+- Chromium 148: `pointer-lock.json` 25 of 31 cases equal, 5 departures
+  with reasons (frames, `pointerrawupdate`, the time of the exit event),
+  1 not compared (Chromium's own answer changes between runs);
+  `modifier-keys.json` 37 of 37. 4 hostile cases `pointer-lock-*`.
+- ADR 0062.
+
+### M23 step 7b: results (2026-12-23)
+
+- Pointer lock in the GUI: the GUI answers the page's request
+  (`PointerLockHost::Ask`), grabs the cursor (`Locked`, else `Confined`)
+  and hides it, sends the raw relative motion as `movementX` and
+  `movementY` in CSS pixels, and gives presses, releases and the wheel to
+  the page while locked, also over the toolbar. Escape ends the lock
+  without reaching the page (with fullscreen too: the lock first), and so
+  does the loss of the focus. A notice "Press Esc to show your cursor"
+  shows for 4 s after each lock; a fullscreen notice that it hides shows
+  after it.
+- Tested on a private Xvfb with `swbtools gui-pointer-lock` (28 checks on a
+  small canvas page, also Shift+Escape, no new lock without a user
+  activation, and Escape with fullscreen). X11 gets the `Confined` grab;
+  the Wayland path (`Locked`, the relative pointer) and the feel of mouse
+  look are the owner's try (works item 9). The motion is unaccelerated
+  (Chromium's is accelerated).
+- ADR 0062 amendment (section 8).
+
+### M23 step 8a: results (2026-12-23)
+
+- The voxel page with the browsers' own pointer lock
+  (`tools/probes/voxel-lock.json`, 7 cases; Chromium 148 on llvmpipe,
+  three identical runs): the lock on a click, mouse look with `lockmove`,
+  `exitPointerLock` and the pause menu, Resume, Escape while locked
+  (headless: a key of the page), a request in the pause menu, a menu key
+  that ends the lock. swb equals Chromium in all 7 cases
+  (`crates/automation/tests/voxel_game.rs`, in `just test-webgl`). The 11
+  cases with the stub did not change.
+- The voxel page in the GUI of a `webgl` build on a private Xvfb, the GPU
+  process on llvmpipe (`swbtools gui-voxel`, 16 checks, all pass): the
+  title screen, a click starts the game and grabs the cursor, motion turns
+  the camera, W moves the player, Escape releases the grab and shows the
+  pause menu without an Escape key for the page, Resume locks again, the
+  loss of the focus pauses the game, and the window shows the page's
+  frame (the X window's pixels equal the GUI's screenshot).
+- The other targets (works item 7; release builds of 2c206756, of
+  240a8f48, and of 240a8f48 with `webgl` on llvmpipe): with JavaScript off
+  all 14 fixtures score the same in the three builds, each at or above
+  `fixtures/scores.json`; with JavaScript on no fixture scores lower than
+  at 2c206756 (senko-rts and super-on-and-off-road higher; Ars Technica
+  varies, as before). One of four JS-on runs of osm-zagreb in the `webgl`
+  build had an empty map (23 of 25 tiles missing) while a full `just
+  check` ran beside it; three reruns equal the other builds (backlog). No
+  other target creates a WebGL 2 context: OpenStreetMap's MapLibre asks
+  only for WebGL 1 (not in M23), so its layer thumbnails stay empty as
+  before, and Ars Technica asks for `experimental-webgl`.
 
 ## Backlog
 
@@ -2270,6 +2417,17 @@ findings to the area where they belong.
   `globalAlpha` 0.5). The operations other than `source-over`, `lighter`,
   `multiply`, `screen` and `destination-out` blend the dithered bytes (not
   measured). (M18 step 5)
+- Canvas 2D speed: the voxel game's hit flash (a radial gradient over 1280
+  x 720) still takes 17 ms (unit test), so the idle case's mean `drawHand`
+  is 10.4 ms. Ideas: fewer instructions in `Sources::graded_at` (`f32::clamp`
+  with its NaN rules, the table's saturating casts); the coverage of a
+  whole-pixel rectangle per line instead of `Shape::at` per pixel.
+  (M23 step 6)
+- Canvas 2D speed: rotated nearest draws could lose about 1 ms more of the
+  hand's 6.6 ms (the transitions of each source axis apart, fixed-size
+  buffers in the clip of `polygon_shape`, the spans of each line from the
+  coverage map). The `low` filter under a rotation samples each pixel (no
+  runs). (M23 step 6)
 
 #### SVG
 
@@ -3226,9 +3384,23 @@ findings to the area where they belong.
   captured fires `pointerout` and `pointerleave` at the capture target;
   Chromium probably keeps the capture and fires none (not measured). (M15
   step 6a)
-- `:focus-visible` modifiers: in Chromium a Shift key alone sets the
-  keyboard modality, Control and Alt alone do not; swb sets it for every
-  key. No input path sends a modifier key alone today. (M9)
+- Pointer lock (ADR 0062 section 7): a lock in a frame (the frame's own
+  `pointerLockElement`, the `allow-pointer-lock` sandbox rule, the events
+  in the frame; the probe cases `iframe-*` hold Chromium's answers); no
+  `pointerrawupdate` (Chromium fires it before `pointermove`, also for a
+  locked mouse); the event of an exit fires after a `setTimeout(0)` of
+  the same task (Chromium: before); `unadjustedMovement` is always
+  `NotSupportedError`. (M23 step 7a)
+- Automation: a `hover` or `mouseDown` step with `modifiers` does not press
+  the modifier keys (`key`, `click` and the other point steps do);
+  Playwright sets `repeat` on the second `keydown` of any held key, swb
+  only for the modifier keys. (M23 step 7a)
+- Automation, virtual time: the test `a_host_that_asks_needs_the_focus_and_an_activation`
+  (`crates/automation/tests/pointer_lock.rs`) needs a 9 s timer after an
+  `eval` step before the step's transient activation counts as expired;
+  with shorter timers the request still had an activation. The expiry is
+  5 s. The cause is not found (the time of the activation against the
+  virtual clock of the timers). (M23 step 7a review fixes)
 - Engine: when the focused element is removed, focus becomes none, but
   `focus_start` and `last_press` can still name the removed node (a start
   for Tab and keyboard scrolling). A selection whose end is removed goes
@@ -4354,8 +4526,6 @@ findings to the area where they belong.
   looks outstanding and can take the blame for a later page's hang; a fix
   needs the host to read every page's socket. The blame after a driver
   reset is not tested (llvmpipe has no reset). (M23 step 5a2)
-- `clientWaitSync` has no record in step 5a: `MAX_CLIENT_WAIT_TIMEOUT_WEBGL`
-  is 0. (M23 step 5a2)
 - The memory rule of the drawing buffer makes a 5000 x 5000 canvas about
   4940 x 4940; Chromium gives 5000 x 5000. (M23 step 5a3a)
 - `getBufferSubData` of a deleted buffer that only a vertex array keeps
@@ -4387,14 +4557,28 @@ findings to the area where they belong.
 - The zero fill of `texStorage*` costs one GPU process upload per MiB
   (16 for the voxel page's depth texture); step 8 measures it.
   (M23 step 5b2)
+- WebGL active uniforms: Chromium lists struct members first and
+  samplers last; swb's checker lists them in declaration order
+  (`getActiveUniform`, `getUniformIndices`). (M23 step 5b3)
+- WebGL queries: 20,000 begin/end pairs of one occlusion query in one
+  task lost the context on llvmpipe (the GPU process deadline) before the
+  review fix (each result is read once now); after it, the case passed
+  once in a debug build. Measure the margin against the deadline in a
+  release build before the case goes into the hostile set; the browser
+  could also drop the pairs whose results no page can read. (M23 step
+  5b3)
+- WebGL: `getParameter(RED_BITS)` and the other bit counts give the
+  drawing buffer's bits also with a framebuffer object bound. One image
+  at two color attachments gives `FRAMEBUFFER_UNSUPPORTED` for every kind
+  of attachment; Chromium was measured with layers only. Not measured:
+  the order of some pairs of errors (the blit span check against the
+  others), a sync made in a callback without commands (swb can signal it
+  in a later callback of the same frame). (M23 step 5b3)
 - `webglcontextlost` fires only at a canvas of the current document; a
   context of another document is lost without an event. Not measured in
   Chromium: the status message of `webglcontextcreationerror` for causes
   other than the size, and the event of `getContext('webgl')` on a canvas
   with a WebGL 2 context. (M23 step 5a3a)
-- Not checked yet: fragment output types against the color buffer
-  formats (WebGL 2 §5; the checker's reflection has no output types).
-  (M23 step 5a3b; shadow samplers are checked since step 5b2)
 - `ProgramFailed` has no link number: when a page relinks a program before
   the message of its older link arrives, the new link counts as rejected
   too. (M23 step 5a3b)
@@ -5232,6 +5416,15 @@ findings to the area where they belong.
   its edge cuts). A step takes 1 to 2 ms at least at scale 2, because the
   kept pixels are copied; the window gets every row after a scroll.
   `wheel-burst` on the YouTube page is not measured again. (macOS port)
+- Pointer lock in the GUI (ADR 0062 section 8): no sensitivity or
+  acceleration setting (swb's motion is unaccelerated, Chromium's is
+  accelerated); a grab that the system ends without a focus change is
+  not detected (winit has no event for it); a hidden or minimized window
+  keeps the lock until the focus goes. (M23 step 7b)
+- The GUI tools on Xvfb (`gui-pointer-lock`, `gui-voxel`) cannot test the
+  size and the sign of a mouse look (Xvfb's XTEST pointer is absolute);
+  `gui-voxel` compares the window with the GUI's frame only in the pause
+  menu, where the world stands still, not in play. (M23 step 8a)
 - GUI frames: any DOM change draws one frame, also one that changes no pixel
   (`Page::frame_outdated` looks at the undrained DOM generation, not at the
   new display list); a timer that only changes a hidden element draws each
@@ -5291,8 +5484,7 @@ findings to the area where they belong.
   dispatched before the scroll (`wheel_in_frames`); the top-level page
   scrolls first when all `wheel` listeners on the path are passive (ADR
   0028). (M13 feature 6)
-- Engine: the engine's `Key` has no modifier keys, so Shift, Control, Alt
-  and Meta alone fire no key events. The keys of a `select` fire no `input`
+- Engine: the keys of a `select` fire no `input`
   and `change`; there is no `toggle` event. A
   drag fires no `click` (Chromium fires it at the common ancestor). The
   `offsetX` and `offsetY` of the user's events are relative to the border
@@ -6476,6 +6668,11 @@ findings to the area where they belong.
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)
+- `compare --js osm-zagreb` gave an empty map once in four runs (the
+  `webgl` build of 240a8f48, beside a full `just check`: geometry 0.8082,
+  pixels 0.4974, 23 of 25 tile images missing); three reruns gave 1.0000
+  and 0.9982, as the default builds. Cause not looked for; the failed run
+  had no debug log. (M23 step 8a)
 
 ### Code quality
 

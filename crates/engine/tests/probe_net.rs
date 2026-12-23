@@ -728,11 +728,11 @@ const SHADOW_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         1,
-        r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,getHTML,host,innerHTML,mode,onslotchange,serializable,setHTMLUnsafe,slotAssignment,styleSheets""#,
+        r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,getHTML,host,innerHTML,mode,onslotchange,pointerLockElement,serializable,setHTMLUnsafe,slotAssignment,styleSheets""#,
         "`ShadowRoot` lacks the members that ADR \
          0036 section 9 leaves out of M10 \
          (`setHTML`, `getSelection`, \
-         `pictureInPictureElement`, `pointerLockElement`, \
+         `pictureInPictureElement`, \
          `customElementRegistry`)",
     ),
     (

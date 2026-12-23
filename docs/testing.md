@@ -39,6 +39,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Runtime per origin tests | `crates/engine/tests/frames/agents.rs` (M9 feature 13b, ADR 0031 sections 5, 6 and 11: the cases `agents-*` and `xo-top-*` of `tools/probes/web-frames.json` with Chromium's values, a log between origins in a cookie; a `frame` in a query runs there through `evaluate_in`; documents with equal keys and equal node indexes in two runtimes; which runtime holds a document; the order of tasks across runtimes; a runtime at the heap limit alone, also the top level's; the budget of runtimes; the cap on long tasks). `crates/automation/tests/frame_input.rs` runs `agents-input-click` and `xo-top-click-*`, with a cookie jar in its fetcher | no |
 | Messages across runtimes | `crates/engine/tests/frames/messages.rs` (M9 feature 14a, ADR 0031 "Done (feature 14a)": the cases `msg-*` and `port-*` of `tools/probes/web-frames.json` with Chromium's values, each order case in the forms same origin, same site and cross site, and `post-message`, `message-channel`, `document-domain`, `document-domain-setter`, what the frames of `cookies-frames` report; a log between origins in a cookie, and a log in the frame read with a query's `frame`; what no probe can show: a message goes with its document, a message in hand counts as work, whose budget a message and a port count in, what a runtime that goes or stops gives back, what frees a pair across runtimes, `messageerror` for a message that does not fit); unit tests in `crates/web/src/message_port/hub.rs` (the hub, the budget, chains of a million ports in queues). Hostile cases `post-message-flood-of-the-parent-js-on`, `post-message-ping-pong-of-two-origins-js-on`, `transfer-of-10000-ports-to-another-runtime-js-on`, `port-ping-pong-across-runtimes-js-on`, `channels-with-one-end-in-another-runtime-js-on`, `ports-in-queues-in-a-long-chain-across-runtimes-js-on`, `large-message-to-a-frame-in-a-loop-js-on`, `flood-of-a-frame-that-navigates-in-a-loop-js-on`, `flood-of-a-frame-that-is-removed-js-on`, `runtime-at-the-heap-limit-with-waiting-messages-js-on` | no |
 | Storage, cookie and referrer tests of frames | `crates/engine/tests/frames/storage.rs` (M9 feature 14b, ADR 0031 section 3 and "Done (feature 14b)": the cases `storage-key-*` (chains of top-level navigations: a frame of origin L under two sites and as a top level, same-site frames, A > B > A'), `storage-event-*` (the events of `setItem`, the same value, `removeItem`, `clear`, `onstorage`, the order against timers and messages, retiring and navigating documents, nested and sandboxed frames, `document.domain`, frames of other origins), `storage-retired-write`, `cookies-frames-script`, `referrer-*` (initial documents, `srcdoc`, `data:`, nested frames, the source of links, forms, `location` writes of siblings, `iframe.src`, reload, fragment, sandbox, `file:`; `referrer-policy*` only for the default policy) and `domain-about-frames` of `tools/probes/web-frames.json` with Chromium's values (three equal runs; the probe tool turns third-party storage partitioning on, which Playwright turns off; hosts `a.localhost` and `b.localhost` are other sites); what no probe can show: the budget of waiting events and its bytes and that it gives back, a removed frame's events, a frame under a `data:` page (no key), documents of one key in one runtime. `crates/net/src/cookies/tests.rs` and `crates/web/src/storage.rs` (areas per key and quota per key), `crates/engine/src/referrer.rs` (the value for each target) have unit tests. Craigslist: `craigslist_posting.rs` (the groups "favorite", "unfavorite", "favorite again" and "reload" with Chromium's records, and the states). Hostile cases `storage-events-flood-with-100-listening-frames-js-on`, `storage-value-at-the-quota-in-a-loop-with-listeners-js-on`, `storage-clear-in-a-loop-with-listeners-js-on`, `storage-total-over-30-origins-js-on`, `storage-events-for-a-frame-that-navigates-in-a-loop-js-on`, `storage-object-of-a-retired-document-js-on`, `storage-events-in-a-chain-of-nested-frames-js-on` | no |
+| Pointer lock and modifier key tests | `crates/automation/tests/pointer_lock.rs` (M23 step 7a, ADR 0062: the 31 cases of `tools/probes/pointer-lock.json` and the 37 of `tools/probes/modifier-keys.json` against Chromium 148's values in `tests/data/pointer-lock.json` and `tests/data/modifier-keys.json` (`uv run --project tools swbtools probe --json --compact FILE`, three runs; `exit-then-request-same-task` is not compared: Chromium's answer changes from run to run): the promise before `pointerlockchange`, a request that needs no activation and consumes none, `WrongDocumentError`, `InUseAttributeError`, `NotSupportedError` for `unadjustedMovement`, the same element again, a request while locked on another element, an exit and the removal of the locked element, requests from the handlers, `pointerLockElement` through shadow roots, the mouse events while locked (the locked element is the target, the coordinates of the lock, `movementX` and `movementY`, no boundary events, hover unchanged), Escape as a key of the page (headless), and the events of Shift, Control, Alt and Meta alone (`key`, `code`, `location`, `keyCode`, `repeat`, flags, no `keypress`, no default action, `:focus-visible` modality, user activation); `DEPARTURES` lists five cases where swb differs, each with its reason (frames, `pointerrawupdate`, the time of the exit event). Engine tests of the host interface (`PointerLockHost::Ask` and `Refuse`, `end_pointer_lock`, the window losing the focus, a navigation, held modifiers); unit tests in `crates/engine/src/document/pointer_lock.rs` (the checks of a request, the queue bound) and `crates/engine/src/input.rs` (the keys). Hostile cases `pointer-lock-loop`, `pointer-lock-many`, `pointer-lock-remove` and `pointer-lock-motion` (`tools/swbtools/hostile_cases/pointer_lock.py`) | no |
 | Frame input tests      | `crates/automation/tests/frame_input.rs` (M9 feature 11, ADR 0031 sections 4, 8 and 10: the cases `focus`, `wheel-scroll` and the 77 cases `input-*` of `tools/probes/web-frames.json` run with the input steps of the probe (`swb_automation::run_steps`) against a simulated server, and each query is compared with Chromium 148's value (`crates/engine/tests/data/web-frames.json`: `uv run --project tools swbtools probe --json tools/probes/web-frames.json --case input-... > run.json`, three runs, equal; append the cases to the data file with the same indent of 1), and since feature 12b2 the cases `activation-*`, `javascript-link-clicked-in-frame` and `window-name-target`. They cover: the events that the page's scripts see when the pointer enters, moves in, presses in and leaves a frame (also a press that starts in the parent and moves over the frame, and one that starts in the frame and leaves it), `:hover` and `:active` in both documents, the hit rules (`pointer-events: none`, `visibility: hidden`, a cover above the frame, `opacity: 0`, a rotated frame, a click on the border), the links of a frame with every `target` (`_top`, `_parent`, `_self`, a name, a fragment, from the parent by the frame's name, a form with `target`, cross-origin frames), what a frame may navigate (`input-target-*`: the sandbox tokens, nested sandboxes, the origin rule, exact names; their first query reads the locations through the engine API, the second counts the `load` events in the page's script), forms in a frame (typing, Enter, a checkbox, a select, a submit button), Tab through frames (forward, backward, nested, a frame without a focusable element, hidden frames, `tabindex`), focus after a click into a frame with `:focus` and `:focus-visible`, a focused frame that is removed, navigated or hidden, scroll keys and the wheel through nested frames, `scrolling=no`, a double click, drags and select all. Scripts of the page and of its frames run as written, also the `c:` entries. A snapshot string that the test builds from the engine API (`snapshot`) remains only for the selection (swb has no `getSelection`). `DEPARTURES` lists the queries where swb differs on purpose (the count of the session history, the position of Tab after a removed frame, `_blank` and unknown names in one tab). `crates/engine/tests/frames/input.rs` has engine tests that no probe covers: hit tests through frames (the border, `pointer-events`, covers, a transform with a rounded clip, nested frames), the cursor and the hovered link from the frame, a hover rule that repaints the frame, the press and the drag that stay in the frame, links with `target`, a fragment link, a `POST` form into a frame, a cross-origin frame that navigates the top level after a click, the wheel and scroll-key chains, no new display list for the parent after a frame scrolled, Tab, focus after navigation and removal, keys and text in a frame's fields, selection (a word, a paragraph, a drag, select all and copy of the focused document), the lazy images of a frame, and 1,000 frames over each other. `crates/automation/tests/headless.rs` (`page_frames_lists_the_frame_tree`, `methods_take_a_frame_id`) tests `page.frames` and `frameId`; `frame_input.rs` also tests the frame paths of steps and `--eval-frame` (`resolve_frame`); `crates/swb/src/main.rs` has unit tests of the order of `--eval-frame` and `--eval`; `tools/tests/test_probe.py` tests `frame` in queries and steps (also in Chromium and with `--with-swb`), `tools/tests/test_replay.py` the steps files; `crates/paint/src/display_list/tests.rs` has unit tests of `hit_test_with` for frames. Hostile cases `frames-1000-over-each-other-pointer-moves` (also with JavaScript on), `frames-nested-32-hit-through-transforms-and-clips`, `frames-1000-tab-through-focusable-elements`, `frames-1000-tab-without-focusable-elements`, `frame-target-link-clicked-in-a-loop-js-on` and `frame-self-link-clicked-300-times` | no |
 | Nested activation tests | `crates/automation/tests/nested_activation.rs` (M9, the BBC side menu, ADR 0028 "Nested activation": the 548 cases of `tools/probes/web-nested-activation.json` with Chromium 148's values in `tests/data/web-nested-activation.json` (`uv run --project tools swbtools probe --json tools/probes/web-nested-activation.json > run.json`, three runs, equal; a throw-away script wrote the cases, so the JSON is the source: edit it, and measure new cases the same way with `--case` and merge them into the data file). Each case puts interactive elements in each other (a `button` in a link: with and without form owner, `type`, `disabled`, in a form, with the `form` attribute; `input` of all types; a link, a form, a `label`, a `summary`, a `details`, a `select`, a `span` with a `tabindex` in a link; a link, a `label`, a `details` in a button that acts; a link or a button in a `label` or `summary`; levels in between), clicks the inner element or the span in it (the pointer, `click()`, `dispatchEvent`) or presses Enter or Space on the focused inner or outer element, also with `preventDefault()` and `stopPropagation()` at the inner element, the outer one and the document, and with listeners that remove the button, the link or `href`; and reads one string (`R()`: the `click`, `submit`, `reset`, `change` and `toggle` events that ran, the history length, the query and fragment of the URL and the state of checkboxes and `details`; `window.name` keeps the log across a navigation). The cases `disabled-events-*` log the pointer events of a pointer on and in a disabled control. The test runs all cases with scripts (the history length is lowered by 1, because the probe's page starts from `about:blank`; `DEPARTURES` lists 8 rows with the value that swb gives and the reason; the `toggle` event of `details` is not implemented, so the test drops it) and the 94 cases that have `"markup_only": true` (plain markup, steps of clicks and keys) with JavaScript off, against the same values (the URL and the states). Unit tests in `crates/dom/src/activation.rs` (the rule with roles by tag name, a chain of 200,000 elements, and 20,000 nested labels with a count of the control searches). The BBC side menu: `bbc.rs` (`bbc_menu_sport_link_navigates`, `bbc_menu_sub_link_navigates`). Hostile case `nested-links-and-buttons-10000-levels-click-js-on` | no |
 | SVG text and dashes    | M17 step 2, ADR 0050. `crates/engine/tests/svg_text_dash.rs`: every case of `tools/probes/svg-text.json` (55) and `svg-dash.json` (96) in swb with Chromium's answers from `tests/data/svg-text.json` and `svg-dash.json`; `ink` within 4 % (text) or 1.5 % (dashes) and the box of the ink within 1 px, `pixels` within a quarter of the coverage on edges and 20 at solid points, `js` and `style` rows by value (`js` rows with `getBBox` or `getBoundingClientRect` within 1.05 px, the other numbers within 0.06; `boxes` rows within 0.5 px). The departures are the `DEPARTURES` list of the file (a row of the list that is equal to Chromium's now fails the test), each with its reason (`text` API, `rotate`, `paint-order`, gradients, `direction`, per-`tspan` baselines, scaled font metrics). Unit tests: `crates/layout/src/svg/tests.rs` (text placement, `text-anchor`, `dominant-baseline`, white space, position lists, limits, `pathLength`, `vector-effect`), `crates/style/src/svg_attributes.rs` (the text attributes), `crates/text/tests/bundled.rs` (`glyph_outline`). Hostile cases `svg-text-*` in `hostile_cases/svg_text.py` | no |
@@ -132,7 +133,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | Deep nesting test      | `crates/layout/tests/deep_nesting.rs` (documents nested beyond the box depth limit lay out and drop on a 2 MiB stack) | no |
 | Bundled fonts.conf test | `crates/text/tests/fontconfig_bundled.rs` (system mode with `fixtures/fonts/fonts.conf` picks the fonts of directory mode with the bundled map; runs itself again in a child process with `FONTCONFIG_FILE`) | no |
 | Engine.IO polling tests (M16 step 2d, ADR 0028 "Implementation notes (M16 step 2d)") | `crates/engine/tests/engineio_polling.rs`: a local Engine.IO v4 server over HTTP long polling (a `Fetcher` with the open packet and its `sid`, a GET that waits for a packet or the ping interval, a POST of packets, a ping and its pong; the exchange of Chromium against the real 1.fm server, `out/m16-s2d/chromium-visit2-polling.json`) and three tests: a page that makes the XHR calls of Engine.IO's polling transport (the messages in order, a held GET answered later, the pong), the 1.fm page's own Socket.IO client with `transports: ["polling"]` (needs the local fixture `fixtures/js/onefm-chilloutlounge`; prints `skipped` without it), and the same client with the page's `["websocket", "polling"]` (no request and `connect_error` `timeout`, as in the page: swb has no `WebSocket`). No network | no |
-| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
+| GPU process tests (M23 step 5a2, ADR 0060 section 11) | `crates/swb/tests/gpu_process_hostile.rs` (raw-socket hostile messages), `crates/swb/tests/gpu_process.rs` (the real `swb --gpu-process` on llvmpipe: contexts, draws, reads, presents, resizes, `preserveDrawingBuffer`, driver errors, a bad record, a crash, a hang, the end with the browser, the wrong binaries), `gpu_process_shaders.rs` (the driver test of ADR 0061 section 7), `gpu_process_state.rs` (the records of M23 step 5b1: clears with clear values, masks and the scissor box across a present, `clearBuffer*`, blending, the depth and stencil tests, culling, an instanced draw, a vertex array object, buffer ranges, `getBufferSubData`, an upload over 64 MiB), `gpu_process_framebuffers.rs` (the records of M23 step 5b3: a multisampled renderbuffer resolved with a blit and read back, blits from the drawing buffer with and without `antialias` and into it, a layer of a 2D array texture as a color attachment, the zeros of a new renderbuffer, query results before the `Completed` of their flush, query records against the rules lose their context), `gpu_process_flag.rs` (the command line, also in `just check`); the host against a fake GPU process in `crates/gpu-ipc/src/host/tests.rs` (in `just check`). See "The GPU process (M23 step 5a2)" | no |
 | Measurement probes     | Probe files in `tools/probes/` whose Chromium values went into tests or code and that no test reads at run time (run them with `swbtools probe`): `aspect-ratio.json` (the `aspect-ratio` property in block, flex, grid and inline-block boxes), `details.json`, `details-2.json` and `details-marker.json` (the `details` and `summary` boxes, the marker), `flex-auto-margins.json` (auto margins of flex items), `glyph-positions.json` (letter spacing, subpixel columns), `grid-button.json` (buttons as grid containers and items), `host-sizes-auto.json` (cases `host-*`: `:host`, `:host()` and `:host-context()`; `auto-box-*`: the box of an image with `sizes=auto`; `contain-*`: flex items with `contain`), `inline-svg.json` (inline `<svg>` sizes, baselines and descendants), `svg-symbol.json` (M12 feature 3b: `use` of a `symbol` as a viewport, `var()` in presentation attributes, the pins of the OSM sprite, `z-index` of flex and grid items, `appearance: none` on selects; `--with-swb` compares), `web-cookies.json` and `web-storage.json` (the script side of cookies and Web Storage), `web-embedding.json` (interface objects and brand checks of the embedding API), `web-fetch.json` (`Headers`, `Request`, `Response`, abort), `web-fonts-2.json` (variable font settings and font descriptors), `web-scripting.json` (the scripting flag: `noscript`, `@media (scripting)`) | no |
 
 `cargo test` needs no network, no Python and no Chromium. Python and
@@ -181,6 +182,8 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just update-scores`         | `compare --all --update-scores`        | Also writes the scores to `fixtures/scores.json`. |
 | `just layout-refs [NAME...]` | `layout-refs [NAME...]`                | Writes `tests/layout/NAME.boxes.json` with Chromium. |
 | `just perf [NAME...]`        | `perf [NAME...] [--runs N] [--js]`     | Times swb's pipeline stages and the interaction (hover, scroll) per fixture; with `--js` the fixtures of `fixtures/js/` with JavaScript on ([performance.md](performance.md)). |
+| `uv run --project tools swbtools gui-pointer-lock` | `gui-pointer-lock [--swb PATH] [--json]` | Drives pointer lock in the GUI on a private Xvfb (see "GUI pointer lock"). |
+| `uv run --project tools swbtools gui-voxel` | `gui-voxel [--swb PATH] [--renderer llvmpipe\|default] [--json]` | Plays the voxel game in the GUI of a `webgl` build on a private Xvfb (see "GUI voxel game"). |
 | `just tools gui-latency NAME` | `gui-latency NAME [--js] [--trace T] [--window WxH] [--json] [--log FILE] [--urls]` | Plays an input trace into the GUI on a private Xvfb and reports the input latency (see "GUI input latency"). Also `--url URL` for a live page. |
 | `just tools measure [NAME...]` | `measure [NAME...]`                  | Measures the Chromium behaviour that some of swb's data comes from (see "Measure Chromium behaviour"). `font-size-sweep` runs only when named. |
 | `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR] [--webgl NAME]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
@@ -1257,6 +1260,44 @@ the repository.
 The test (`tools/tests/test_gui_latency.py`) runs the tool on senko-net
 with a short trace; it is skipped without `Xvfb` or the release binary.
 
+### GUI pointer lock (M23 step 7b)
+
+`swbtools gui-pointer-lock [--swb PATH] [--json]` (`tools/swbtools/gui_pointer_lock.py`) starts a private Xvfb and the
+GUI on a small page with a canvas (no WebGL build needed) and drives it with XTEST. Its 28 checks: a click locks
+(`pointerLockElement`, no rejection); motion reaches `movementX`; `clientX` stays at the point of the lock; motion
+goes on with the pointer at the window's edge; a click over the toolbar rows and a wheel notch reach the page;
+Escape ends the lock, the page gets `pointerlockchange` and no Escape `keydown` or `keyup`; a second click locks
+again; a lost focus ends the lock; Shift+Escape ends the lock; after Escape, a request from a timer and one from
+the `pointerlockchange` handler fail without a user activation, and a click then locks; with fullscreen and a lock,
+the first Escape ends the lock and keeps fullscreen, the second leaves fullscreen, and the page gets no Escape key;
+the GUI log (`swb::gui::lock=debug`) shows a release after each grab. It reads the page with `page.evaluate`, which
+gives the page a user activation: the checks without an activation read the state from the page's title
+(`page.info`) and wait 5.6 s for the click's activation to run out. Xvfb has no window manager, so the fullscreen
+checks read the page's `fullscreenElement`, not the window's state. Limits: Xvfb's XTEST pointer is an absolute
+device, so XInput2 raw values are positions, not distances: the sizes of `movementX` are not pixels and the sign of a
+move is not reliable; the tool checks that motion arrives, not its size. It cannot see that the cursor is hidden or
+that the notice shows (a unit test of the composer draws the notice; unit tests of `gui/mod.rs` and `gui/lock.rs`
+check when the notices show). X11 has no `Locked` grab in winit, so Xvfb tests `Confined`; the Wayland path
+(`Locked`, the relative pointer) is tried by the owner. Test: `tools/tests/test_gui_pointer_lock.py` (skipped
+without `Xvfb` or the release binary; `just tools-check` builds the release binary first).
+
+### GUI voxel game (M23 step 8a)
+
+`swbtools gui-voxel [--swb PATH] [--renderer llvmpipe|default] [--json]` (`tools/swbtools/gui_voxel.py`) starts a
+private Xvfb and the GUI of a `webgl` build (default `target/release/swb`) with `fixtures/js/sunvale` (`--replay`,
+`--js`) at a 1280 x 720 page area. Its 16 checks: the title screen comes (up to 60 s) without the page's WebGL
+message; a click starts the game and locks the canvas, and the GUI log shows the grab; XTEST motion turns the camera;
+W held for 1 s moves the player; Escape ends the lock, releases the grab and shows the pause menu, and the page gets
+no Escape key; a click on Resume locks again; a lost focus pauses the game and releases the grab; the page area of
+the X window (`XDisplay.image()`, XGetImage) equals the GUI's screenshot (mean difference at most 2, at most 2 % of
+the values more than 16 away) and is a picture (not one colour). The frame check runs in the pause menu, where the
+world stands still. `--renderer llvmpipe` (the default) gives swb, and so its GPU process, the environment of `just
+test-webgl`; `--renderer default` leaves the environment as it is, so the GPU process takes the machine's GPU (only
+with the owner's agreement). Limits as for `gui-pointer-lock` (Xvfb's motion is absolute, so the size and the sign
+of the mouse look are not tested; no cursor image; the `Confined` grab). It records no times. Test:
+`tools/tests/test_gui_voxel.py` (unit tests; the real run only when `SWB_WEBGL_BINARY` names a `webgl` binary, so
+`just check` does not run it).
+
 ### Check that a refactoring does not change rendering
 
 `just snapshot DIR` writes the layout dump (`--dump-layout`), the DOM dump
@@ -1521,9 +1562,18 @@ temporary directory, loaded by navigation.
   after each step (a `javascript:` link, a `setTimeout(0)`), as Chromium runs
   them while Playwright waits for its next call. A failed step ends the
   steps; swb prints its message after the `--eval` lines. Playwright sends the events of
-  modifier keys (`keydown` of `Shift`); swb does not (the engine has no
-  key for them), so a case that holds a modifier with `key` must not log
-  those. Example: `tools/probes/web-input-real.json`
+  modifier keys (`keydown` of `Shift`), and since M23 step 7a swb does too:
+  `{"keydown": "Shift"}`, `{"key": "Control+Shift+a"}` and a point step with
+  `modifiers` send `keydown` and `keyup` for each modifier (`key` `Shift`,
+  `code` `ShiftLeft` or `ShiftRight`, `location` 1 or 2, no `keypress`), a held
+  modifier gives its flag to the later input, and a second `keydown` of a held
+  modifier has `repeat` (`tools/probes/modifier-keys.json`).
+  `{"lockmove": [dx, dy]}` is the relative motion of the mouse while a pointer
+  lock holds (M23 step 7a; swb's `input.pointerMotion`; Playwright's
+  `mouse.move(dx, dy)`: headless Chromium measures the motion of a locked
+  pointer from (0, 0), and sends a motion back to (0, 0) that a case must
+  filter out by counting positive motion only; `tools/probes/pointer-lock.json`).
+  Example: `tools/probes/web-input-real.json`
   (`"steps": [{"click": "#t"}, {"type": "ab"}, {"key": "Enter"},
   {"wheel": [0, 100]}]`). The Rust test `crates/automation/tests/
   real_input.rs` runs the cases of that file with the steps and compares
@@ -2599,6 +2649,8 @@ cookie; the only response header is `content-type`.
 | `tools/probes/voxel-game.json` (11 cases) | The cases. The page of every case but one is the fixture's page (`html_file`; `html_replace` inserts the init script after `<body>`); 1280 x 720, scale 1. |
 | `crates/engine/tests/data/voxel-game.json` | Chromium's answers (compact, 0.44 MB, 67 snapshots), SwiftShader. No test reads it. |
 | `crates/engine/tests/data/voxel-game-llvmpipe.json` | Chromium's answers on llvmpipe (`--webgl llvmpipe`; M23 step 5a4b), which `crates/automation/tests/voxel_game.rs` compares with swb ("The voxel game against Chromium on llvmpipe (M23 step 5a4b)"). The same bytes as the three llvmpipe runs of step 1b. |
+| `tools/probes/voxel-lock.json` (7 cases; M23 step 8a) | The cases with the browsers' own pointer lock (below, "Real pointer lock"): the lock on a click, `lockmove` turns the camera, `exitPointerLock` shows the pause menu, Resume locks again, Escape while locked, a request in the pause menu without a user activation, a menu key (`e`) that ends the lock. |
+| `crates/engine/tests/data/voxel-lock-llvmpipe.json` | Chromium's answers to `voxel-lock.json` on llvmpipe (three identical runs; `swbtools probe --json --compact --webgl llvmpipe tools/probes/voxel-lock.json`), which `voxel_game.rs` compares with swb. |
 
 Regenerate the answers with
 
@@ -2626,10 +2678,17 @@ the same document reads and sets by name. The script makes the state a function 
   and the audio contexts are `undefined` (no sound; the page catches the missing `AudioContext`).
 - **Pointer lock**: `Element.prototype.requestPointerLock` resolves and locks nothing, `document.exitPointerLock` does
   nothing, `document.pointerLockElement` stays `null` (swb answers `undefined` without the getter that the script adds),
-  and no `pointerlockchange` fires. Both browsers take the same path although Chromium headless has a lock and swb
-  has none. The page's own Escape key opens the pause menu, so the menu is tested; mouse look is a synthetic
-  `mousemove` with `movementX` and `movementY`. What the probe cannot test: that the lock hides and captures the
-  pointer and that losing the lock pauses the game. A GUI test must.
+  and no `pointerlockchange` fires. Both browsers take the same path (the stub predates swb's pointer lock of M23
+  step 7). The page's own Escape key opens the pause menu, so the menu is tested; mouse look is a synthetic
+  `mousemove` with `movementX` and `movementY`. **Real pointer lock** (M23 step 8a): a page that sets
+  `window.__realLock = true` before the init script keeps the browser's own lock (no stubs; `voxel-lock.json`). The
+  script then drops every `mousemove` with a negative `movementX` or `movementY` in both browsers: headless Chromium
+  sends a motion of minus the pointer's position when a lock starts and a motion back to (0, 0) after each
+  `lockmove`, so the cases use positive `lockmove` values only. The filter is a capture listener on `document` (the
+  page listens there). What it hides: a motion with a negative part that swb sends and Chromium does not (both drop
+  it), and a `lockmove` with one negative part loses its positive part too; the sign of a mouse look is tested
+  neither here nor in the GUI (Xvfb). That the lock hides and captures the pointer is tested in the GUI (`swbtools
+  gui-voxel`, "GUI voxel game (M23 step 8a)").
 - **`getContext('webgl2', attrs)` keeps the page's attributes and adds `preserveDrawingBuffer: true`** (a difference
   from the page: it does not preserve the buffer), so that `__hash`, `__grid` and `__blocks` can read the last frame
   with `readPixels` (rows flipped to top first; the hash is FNV-1a over the 32-bit words of the RGBA bytes).
@@ -2928,6 +2987,16 @@ measurement (window, compositor) was made.
   canvas (step 6 of the M23 plan, added after this survey). A frame that goes over 42 ms makes the page lower its resolution
   (to 0.56: 717 x 403), which helps the GPU's work, not the script.
 
+**After M23 step 6** (the same three-run method, 2026-12-22): `drawHand` takes 8.6 ms a frame (walk) and 10.4 ms
+(idle; the hand alone 8.8 ms a call, the hit-flash frames 27 ms at p95); the frame interval mean is 16.8 ms (walk) and
+19.3 ms (idle). The reduced cases are ignored tests of `swb-canvas` (`cargo test --release -p swb-canvas --lib
+hand_timing -- --ignored --nocapture`, and `hit_flash_timing`): 6.6 and 17.4 ms on a performance core.
+
+**Hybrid processor**: the development machine (i5-13500) has 6 performance cores and 8 efficiency cores. The same
+test binary takes 6.55 ms on a performance core and 11.7 ms on an efficiency core (`taskset -c 2` against `taskset
+-c 15`). Page timings mix both, so compare builds only within one series of runs, and pin unit-test timings with
+`taskset`.
+
 **Load.** The timing series ran on a machine with 98 to 99 % idle CPU before each run (the whole machine used 0.03 to
 0.19 cores). The 1-minute load average is no gate: each software-renderer run (llvmpipe with 20 threads, SwiftShader)
 raises it above 3 for the next 3 to 5 minutes, so the driver gated on the cores in use (a sample of 1 s from `/proc/stat`
@@ -3100,8 +3169,11 @@ compile and 467 of 467 programs link, on llvmpipe and on SwiftShader.
   OpenGL ES 3.0.6 Tables 3.2 and 3.3 with `texImage2D`, `texSubImage2D`, `texImage3D` and `texSubImage3D` and an
   unusual unpack layout (alignment 8, a longer row and image, every skip) from memory that ends where an unreadable
   area (`mprotect` without access) starts, so a read past the computed size faults; one byte less is refused before
-  the driver; `samplers_and_copies` (samplers of another context are refused). They run on Mesa's software renderer
-  only:
+  the driver; `samplers_and_copies` (samplers of another context are refused). M23 step 5b3:
+  `sample_counts_of_the_renderbuffer_formats` (`glGetInternalformativ` writes at most the count that the layer
+  passes; llvmpipe gives `[4]` for RGBA8 and also counts for integer formats, which the browser drops),
+  `a_layer_of_an_array_texture_is_drawn`, `occlusion_queries_are_read_after_a_fence` (results without a wait after
+  the fence; a query or texture of another context is refused). They run on Mesa's software renderer only:
 
 ```
 __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 \
@@ -3183,7 +3255,7 @@ llvmpipe (M23 step 5a4b)").
 need the GPU process have `required-features = ["webgl"]`. The WebGL hostile cases of ADR 0060 section 11 are in
 "Hostile-page set", "WebGL builds of the set".
 
-### The WebGL validation (M23 steps 5a3a, 5a3b, 5b1 and 5b2)
+### The WebGL validation (M23 steps 5a3a, 5a3b, 5b1, 5b2 and 5b3)
 
 The browser's side of WebGL 2 (`crates/web/src/webgl/`, ADR 0060 section 3) is tested without a GPU process: a
 `Recorder` (`swb_web::Recorder`, a `GpuSink` that keeps the records as `Debug` texts, the transfers, the contexts and
@@ -3208,7 +3280,10 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `formats.rs`, `uploads.rs`, `textures.rs`, `texture_bindings.rs`): the format table against OpenGL ES 3.0.6
   Tables 3.2 and 3.3 and the image source table (every pair converts, the zero fill pair of each format is an upload
   pair), the conversions of image pixels, the copy rules, images without data, uploads over 64 MiB in parts, flipped
-  views, copies cut to the read framebuffer, samplers, the memory of images and mipmaps.
+  views, copies cut to the read framebuffer, samplers, the memory of images and mipmaps. Step 5b3
+  (`tests_framebuffers.rs`, the tests of `blits.rs`): renderbuffer storage records (samples rounded up,
+  `DEPTH_STENCIL` as `DEPTH24_STENCIL8`) and their memory, a renderbuffer deleted while attached, blit and layer
+  records, query results that apply only for their last end, a sync that signals after its task and flush.
 - **Through scripts** (`crates/web/tests/webgl.rs`, `#![cfg(feature = "webgl")]`): the probe cases `prototype`,
   `contexts`, `errors`, `state-calls`, `buffer-calls` and `parameters` of `tools/probes/webgl-design.json` run in swb
   (the case's page, a recorder as the sink) and are compared key by key with Chromium's answers on SwiftShader
@@ -3225,7 +3300,10 @@ test-webgl` runs them (`cargo test -p swb-web --features webgl`); `just check` r
   `instanced-calls` and `vertex-array-calls` (departures: a NaN component of the clear color; the pixels and the
   buffer bytes, which the recorder does not have). Step 5b2 adds `tex-image-calls`, `tex-image-3d-calls`,
   `copy-tex-calls`, `compressed-calls`, `sampler-calls` and `sampler-draws` (departures: level 14 of a 2D texture
-  exists with swb's `MAX_TEXTURE_SIZE` of 16384). The comparison goes into arrays element by element (so -0 and 0
+  exists with swb's `MAX_TEXTURE_SIZE` of 16384). Step 5b3 adds `renderbuffer-calls`,
+  `framebuffer-renderbuffer-calls`, `framebuffer-texture-params`, `framebuffer-layer-calls`, `blit-calls`,
+  `invalidate-calls`, `internalformat-calls`, `query-calls`, `sync-calls`, `output-types` and `uniform-indices`
+  (departure: level 14 of a 2D array texture, as above). The comparison goes into arrays element by element (so -0 and 0
   are equal).
 - **The voxel page** (`crates/web/tests/webgl_voxel.rs`, feature `webgl`): the fixture `fixtures/js/sunvale` loaded
   with a recorder records Chromium's counts of its load (154 buffers, two programs through the checker, 23 layers
@@ -3248,7 +3326,10 @@ and 5b). Step 5a3b added `program-calls`, `uniform-calls`, `texture-calls`, `fra
 `canvas-upload` (the texel values of a 2D canvas upload: straight by default, premultiplied and flipped by the unpack
 parameters; it needs `framebufferTextureLayer` and `readPixels`, which step 5a3b does not do, so no swb test reads
 it) and ran them with `buffers-and-ranges`, `errors`, `link` and `reflection`, each case in its own run (`--case
-NAME`; with all ten in one run Chromium's page load timed out at the sixth).
+NAME`; with all ten in one run Chromium's page load timed out at the sixth). Step 5b3 ran its eleven validation
+cases in one run on SwiftShader (`uniform-indices` again after its uniforms were declared in the order of Chromium's
+reflection, which lists struct members first and samplers last) and `blit-pixels` and `query-sync-results` on
+llvmpipe (`--webgl llvmpipe`, answers in `crates/engine/tests/data/webgl-llvmpipe.json`).
 
 ### WebGL in the engine (M23 step 5a4a)
 
@@ -3282,6 +3363,12 @@ their labels; the scripts are in `tools/probes/webgl-design.json`):
   from a float); `image-sources` (an asynchronous script, data URLs): image elements without `src`, loading, broken
   (`INVALID_VALUE`) and loaded, with the unpack parameters, by format, as sub uploads, a WebGL canvas, an
   `ImageData`, a texture array from an image;
+- `blit-pixels` (M23 step 5b3): a multisampled renderbuffer resolved, blits from and into the drawing buffer with
+  and without `antialias`, a source rectangle partly outside the read framebuffer (those destination pixels stay; the
+  driver clips), `LINEAR`, the scissor, a stencil blit, layers of 2D array and 3D textures, renderbuffer formats and
+  the zeros of a new renderbuffer; `query-sync-results` (an asynchronous script): occlusion queries, the transform
+  feedback query and sync objects unavailable in their task and available in the next, a query that begins again
+  (departures: two animation frames after a timer task swb's sync is signaled, Chromium's not yet);
 - `context-loss` with `Page::lose_webgl_contexts` in the place of `WEBGL_lose_context`: the answers of a lost
   context, `webglcontextlost`, `preventDefault`, `webglcontextrestored` (no error, the old buffer is no buffer);
 - the one endless shader of the engine tests (64 x 64, a deadline of 1.5 s): the render that waits for its frame
@@ -3298,9 +3385,10 @@ uv run --project tools swbtools probe --json --webgl llvmpipe tools/probes/webgl
 
 `crates/automation/tests/voxel_game.rs` (`required-features = ["webgl"]`; `just test-webgl` runs it) loads the voxel
 game (target 16) with real WebGL and compares it with Chromium 148 on the same driver: the 11 cases of
-`tools/probes/voxel-game.json` against `crates/engine/tests/data/voxel-game-llvmpipe.json`. Each case page is the
-game's HTML with `tools/probes/voxel-init.js` (the init script contract of "Probe the voxel game (M23 step 1)"),
-served from memory, in virtual time, headless, with one GPU process on llvmpipe for all pages of the test
+`tools/probes/voxel-game.json` against `crates/engine/tests/data/voxel-game-llvmpipe.json`, and (a second test, M23
+step 8a) the 7 cases of `tools/probes/voxel-lock.json` against `voxel-lock-llvmpipe.json` with the same rules (no
+departure). Each case page is the game's HTML with `tools/probes/voxel-init.js` (the init script contract of "Probe
+the voxel game (M23 step 1)"), served from memory, in virtual time, headless, with one GPU process on llvmpipe for all pages of the test
 (`GpuHost::for_tests`). The steps go through `swb_automation::run_steps_within` (the test lives in `swb-automation`
 for the step runner, as `rts_game.rs`); the probe tool's `shot` steps are left out, and a frame of 17 ms follows each
 input step. Up to 4 cases run at once (`SWB_VOXEL_WORKERS`); `SWB_VOXEL_CASES=a,b` runs some, `SWB_VOXEL_REPORT=1`
@@ -5982,7 +6070,7 @@ hold; 1.6 GiB), `media-100-streams` (MP4 and Ogg fail, WebM keeps 16
 streams), `media-stalled-open` (a server that never sends a byte: since M16 step 2b no
 error, one `stalled` at 3.24 s of page time; before it code 3 after 10 s).
 
-**WebGL builds of the set** (M23 steps 5a4b and 5b2, ADR 0060 section 11; `hostile_cases/webgl.py`). The 9 cases with
+**WebGL builds of the set** (M23 steps 5a4b, 5b2 and 5b3, ADR 0060 section 11; `hostile_cases/webgl.py`). The 10 cases with
 `Case.webgl` need a build with the feature `webgl`: a binary whose `--version` does not say `webgl: in this build`
 skips them with a line `skipped (needs a WebGL build: just hostile-webgl)`. `just hostile-webgl [NAME...]` (and `just
 check-webgl`) runs them with the test build (`target/debug/swb`, as `just test-webgl` builds it): `swbtools hostile
@@ -6004,6 +6092,7 @@ build, 2026-12-22:
 | `webgl-lost-and-restored-in-a-loop` | each restore draws the endless shader again: 3 losses, 2 restores, then no WebGL for the page (blamed 3 times) | 12.1 s, 203 MiB (1,024) |
 | `webgl-many-programs` | 1,100 programs (1,024 linked, 76 `OUT_OF_MEMORY`), 4,200 shaders (4,096 live, 106 `OUT_OF_MEMORY`) | 1.1 s, 343 MiB (1,536) |
 | `webgl-resizes-in-a-loop` | 300 resizes in one task (one resize reaches the GPU process), then 20 tasks between 20000 x 20000 (4939 x 4939 by the memory rule) and 64 x 32, each with a draw and a present | 15.5 s, 1,879 MiB (3,072) |
+| `webgl-framebuffers-and-queries` | M23 step 5b3: renderbuffers of 4 GiB and 1 GiB (`OUT_OF_MEMORY`), 2^31-1 samples, a 256 MiB multisampled renderbuffer that the GPU process clears, blits with rectangles of 2^31-1 and -2^31 (also from the multisampled drawing buffer), 70,000 queries (65,536 made), one query ended 2,000 times in a task, a query left active, an active query deleted, 100,000 syncs, a renderbuffer deleted while attached to a framebuffer that is not bound; the results come in a later task, the context draws | 5.2 s, 595 MiB (3,072) |
 | `webgl-texture-uploads` | M23 step 5b2: sizes of 2^31-1, a 4 GiB RGBA32F image (`OUT_OF_MEMORY`), unpack parameters near 2^31 with small views and `null`, offsets near 2^31 in sub uploads and copies, image sources in every state, an upload of 64 MiB and 16 KiB in parts that reads back; the context draws | 1.1 s, 478 MiB (3,072) |
 
 `SWB_GPU_DEADLINE_MS` (100 to 5,000; `crates/swb/src/webgl.rs`) shortens the deadline of the GPU process's replies
@@ -6106,6 +6195,12 @@ same. The step also marked the M14 case `media-controls-click-flood` `media_only
   build, counts exactly 65,538).
   `vtt-1ms-cues-playing` (`media_only`: 2,000 back-to-back cues of 1 ms and a hidden track of 100,000 cues over a
   looping video, 6 s of virtual time: 7,400 `cuechange` events, 6,000 `enter`; 2.0 s, 316 MiB).
+- Pointer lock (`pointer_lock.py`; both builds; M23 step 7a). `pointer-lock-loop` (5,000 rounds of a request and
+  an exit in one task, 5,000 more from `pointerlockchange`, with motions between), `pointer-lock-many` (20,000
+  elements, the lock moves on from `pointerlockchange`, a second request of a task rejects with
+  `InUseAttributeError`), `pointer-lock-remove` (3,000 elements, each removed in its own `pointerlockchange`
+  handler) and `pointer-lock-motion` (2,500 motions and 100 clicks while locked, exits and requests from the
+  `mousemove` handler); each page checks its counts and that its timer fires.
 - Fullscreen (`fullscreen.py`; both builds; each lasts as long as its `--steps`, so `time_limit_s` 20).
   `fullscreen-request-loop` (the handlers of `fullscreenchange` and `fullscreenerror` request again without end
   after one click: about 240 rounds in 2.5 s, one for each rendering update; the page checks one successful

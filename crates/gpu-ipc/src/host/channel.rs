@@ -35,7 +35,7 @@ use crate::host::{
     Connection, EndCause, GpuHost, HostError, PAGE_BLAME_LIMIT, SharedPage, lock_page,
 };
 use crate::message::{
-    Area, ContextAttributes, LossReason, Message, ReadRequest, Ready, ToBrowser, ToGpu,
+    Area, ContextAttributes, LossReason, Message, QueryResult, ReadRequest, Ready, ToBrowser, ToGpu,
 };
 use crate::shared::{AREA_MAX, COMMAND_BUFFER_SIZE, SharedFile, area_size, frame_image_size};
 
@@ -71,6 +71,14 @@ pub enum Event {
         context: u32,
         /// Why.
         loss: Loss,
+    },
+    /// The results of queries of the context that ended in a flush (before
+    /// the flush's `Completed`).
+    QueryResults {
+        /// The context.
+        context: u32,
+        /// The results.
+        results: Vec<QueryResult>,
     },
 }
 
@@ -126,6 +134,8 @@ struct Link {
     /// The context of the last record in the encoder.
     current: Option<u32>,
     next_sequence: u64,
+    /// The sequence number of the newest flush (0: none yet).
+    last_flush: u64,
     transfer: Option<SharedFile>,
     transfer_used: u64,
     read: Option<SharedFile>,
@@ -398,6 +408,7 @@ impl Channel {
         link.buffers[buffer].write_at(0, link.encoder.bytes())?;
         let sequence = link.next_sequence;
         link.next_sequence += 1;
+        link.last_flush = sequence;
         let message = ToGpu::Flush {
             buffer: buffer as u8,
             len: link.encoder.bytes().len() as u32,
@@ -412,6 +423,19 @@ impl Channel {
         let sent = link.send_msg(&message, &[]);
         self.sent(sent)?;
         Ok(Some(sequence))
+    }
+
+    /// The sequence number of the newest flush of the channel's current
+    /// GPU process (`None` before the first).
+    pub fn last_flush(&self) -> Option<u64> {
+        self.link.as_ref().map(|l| l.last_flush).filter(|&s| s > 0)
+    }
+
+    /// The number of the channel's current connection to a GPU process
+    /// (`None` without one); the sequence numbers of its flushes restart
+    /// with each new process.
+    pub fn link_generation(&self) -> Option<u64> {
+        self.link.as_ref().map(|l| l.generation)
     }
 
     /// Waits until the flush `sequence` completed.
@@ -755,6 +779,13 @@ impl Channel {
                 }
                 true
             }
+            ToBrowser::QueryResults { context, results } => {
+                if link.contexts.contains_key(&context) {
+                    self.events
+                        .push_back(Event::QueryResults { context, results });
+                }
+                true
+            }
             ToBrowser::Hello { .. } | ToBrowser::Ready(_) => false,
         };
         if expected {
@@ -829,6 +860,7 @@ impl Link {
             encoder: Encoder::new(COMMAND_BUFFER_SIZE as usize),
             current: None,
             next_sequence: 1,
+            last_flush: 0,
             transfer: None,
             transfer_used: 0,
             read: None,

@@ -151,8 +151,8 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         r"domrect",
         15,
-        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollIntoViewIfNeeded,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,caretPositionFromPoint,caretRangeFromPoint,elementFromPoint,elementsFromPoint"]"#,
-        r"swb has no `onscrollsnapchange`, `onscrollsnapchanging`, `exitPointerLock`; `innerText` comes before the `offset*` members (the order of the IDL files)",
+        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollIntoViewIfNeeded,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,caretPositionFromPoint,caretRangeFromPoint,elementFromPoint,elementsFromPoint,exitPointerLock"]"#,
+        r"swb has no `onscrollsnapchange`, `onscrollsnapchanging`; `exitPointerLock` comes after `elementsFromPoint`, `innerText` comes before the `offset*` members (the order of the IDL files)",
     ),
     (
         r"scroll-margin",

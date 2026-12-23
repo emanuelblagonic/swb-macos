@@ -599,6 +599,98 @@ not drawn.
   format, and some of Apple's fonts do not mark their italic faces.
 - Next: JavaScript in the window, which the stack limit of macOS turns off.
 
+## 2026-12-23: M23 step 8a, the voxel page with its own pointer lock
+
+- Step 8 has two parts: 8a runs on llvmpipe without times; 8b measures
+  the budgets on the NVIDIA GPU (owner's agreement: right after 8a).
+- The voxel probe has 7 new cases with the browsers' own pointer lock
+  (the stub of step 1 stays the default). swb equals Chromium in all 7:
+  the lock on a click, mouse look, the pause menu when the lock ends,
+  Resume. Headless Chromium sends motions back to (0, 0) around a lock;
+  the init script drops negative motions in both browsers, so the sign of
+  a mouse look is still untested.
+- `swbtools gui-voxel` plays the voxel page in the GUI of a `webgl` build
+  on a private Xvfb with llvmpipe: 16 checks pass (the grab, mouse look,
+  W, Escape and the pause menu, Resume, focus loss, the window shows the
+  page's frame).
+- The other targets keep their scores in the default and the `webgl`
+  build (works item 7). OpenStreetMap asks only for WebGL 1, so its
+  thumbnails stay empty. One JS-on run of osm-zagreb under load had an
+  empty map (backlog).
+- Next: step 8b.
+
+## 2026-12-23: M23 step 7b, pointer lock in the GUI
+
+- The GUI now grants the page's pointer lock: it grabs and hides the
+  cursor, sends the raw mouse motion to the page, and gives clicks and the
+  wheel to the page while locked. Escape and the loss of the focus give
+  the mouse back; Escape does not reach the page. A notice says "Press
+  Esc to show your cursor". Results: roadmap, "M23 step 7b: results".
+- The engine got `Page::pointer_lock_queued()`: a granted lock is active
+  only after the next rendering update, and without it the GUI released
+  the grab right after it answered.
+- Xvfb's test pointer is an absolute device, so its raw motion gives
+  positions, not distances: the GUI test checks that motion arrives, not
+  its size. Wayland and the feel of mouse look (unaccelerated motion) are
+  for the owner's try.
+- Next: step 8, the voxel page against Chromium, budgets and the GUI.
+
+## 2026-12-22: M23 step 7a, pointer lock and modifier keys in the engine
+
+- Step 7 has two parts: 7a the engine, bindings, automation and probes;
+  7b the GUI's cursor grab.
+- Pointer lock for the top-level document, with the promise, the events
+  and the mouse events of a locked mouse (the locked element as the
+  target, frozen coordinates, the host's `movementX` and `movementY`).
+  Headless Chromium grants a lock without an activation and keeps it on
+  Escape; swb headless does the same. The engine asks its host
+  (`PointerLockHost`), so 7b only has to grab the cursor in the GUI.
+- Shift, Control, Alt and Meta alone now fire key events with their side;
+  Shift alone sets the keyboard modality. The automation API now presses
+  the modifier keys of a step with events, as Playwright does.
+- 25 of 31 pointer lock cases and 37 of 37 modifier cases equal Chromium;
+  the others are departures with reasons (frames, `pointerrawupdate`, the
+  time of the exit event). ADR 0062. Results: roadmap, "M23 step 7a:
+  results".
+- Next: step 7b, pointer lock in the GUI.
+
+## 2026-12-22: M23 step 6, Canvas 2D speed for the voxel game's HUD
+
+- The owner allowed timing runs for this step (CPU only, no GPU).
+- The voxel game's held tool (`drawHand`: a whole-canvas `clearRect` and
+  25 rotated `drawImage` calls) went from 34 to 39 ms a frame to 8.6 to
+  10.4 ms (walk and idle; Chromium 0.05 ms). The hand alone is 8.8 ms;
+  the idle mean is above 10 ms because of the hit flash (a radial
+  gradient over the whole canvas), 85 -> 27 ms. Results: roadmap, "M23
+  step 6: results".
+- The rotated draws now run each line only over the covered columns, and
+  the nearest filter draws runs of one source pixel: along a line the
+  rounded source position only moves one way, so the runs can be found
+  with exact samples. Floors and roundings no longer call the library;
+  a whole-canvas clear makes a new bitmap instead of copying the one the
+  frame holds; gradient fills with `source-over` have a fast path.
+- No pixel changed: each fast path is tested against the general path.
+- Note for timing runs: the machine has performance and efficiency
+  cores; the same code runs 1.8 times slower on an efficiency core
+  (docs/testing.md).
+- Next: step 7, pointer lock and key events for a modifier key alone.
+
+## 2026-12-22: M23 step 5b3, WebGL renderbuffers, blits, queries, syncs
+
+- The last part of step 5b: renderbuffers with multisample,
+  `framebufferTextureLayer`, `blitFramebuffer`,
+  `invalidate(Sub)Framebuffer`, `getInternalformatParameter`, queries,
+  sync objects, the fragment output type rule of the draws,
+  `getUniformIndices` and `getActiveUniforms`. Results: roadmap, "M23
+  step 5b3: results". Step 5b is done.
+- Query results come from the GPU process with the `Completed` of their
+  flush and reach the page only between tasks. Sync objects need no
+  driver object: a sync is signaled when the flushes of the task that
+  made it completed.
+- The shader checker now keeps the types of the fragment outputs, so the
+  draws can check them against the color buffers.
+- Next: step 6, Canvas 2D speed for the page's HUD.
+
 ## 2026-12-22: M23 step 5b2, WebGL textures and samplers
 
 - Textures: the format and type table of WebGL 2, uploads from views and

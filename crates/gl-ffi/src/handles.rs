@@ -70,6 +70,10 @@ object_handle!(
     Sampler
 );
 object_handle!(
+    /// A query object (`glGenQueries`).
+    Query
+);
+object_handle!(
     /// A vertex array object of the page (`glGenVertexArrays`; the
     /// context's own one has no handle).
     VertexArray

@@ -149,7 +149,7 @@ impl DocumentState {
 
     /// True if `element` belongs to the window's document (not to a document
     /// made by script, or to template contents).
-    fn in_window_document(dom: &Document, element: NodeId) -> bool {
+    pub(super) fn in_window_document(dom: &Document, element: NodeId) -> bool {
         dom.node_document(element) == NodeId::DOCUMENT
     }
 

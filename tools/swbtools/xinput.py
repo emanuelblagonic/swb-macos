@@ -47,6 +47,34 @@ def _count_error(_display: int | None, _event: int | None) -> int:
 _HANDLER = _ERROR_HANDLER(_count_error)
 """A reference to the handler for the lifetime of the module."""
 
+_Z_PIXMAP = 2
+"""The `ZPixmap` format of `XGetImage`."""
+
+_ALL_PLANES = (1 << (8 * ctypes.sizeof(ctypes.c_ulong))) - 1
+"""Xlib's `AllPlanes` (every bit of an `unsigned long`): the plane mask of `XGetImage`."""
+
+_LSB_FIRST = 0
+"""Xlib's `LSBFirst` byte order: a 32-bit pixel is blue, green, red, unused in memory."""
+
+
+class _XImage(ctypes.Structure):
+    """The head of Xlib's `XImage` (up to the fields that `image` reads)."""
+
+    _fields_ = (
+        ("width", ctypes.c_int),
+        ("height", ctypes.c_int),
+        ("xoffset", ctypes.c_int),
+        ("format", ctypes.c_int),
+        ("data", ctypes.c_void_p),
+        ("byte_order", ctypes.c_int),
+        ("bitmap_unit", ctypes.c_int),
+        ("bitmap_bit_order", ctypes.c_int),
+        ("bitmap_pad", ctypes.c_int),
+        ("depth", ctypes.c_int),
+        ("bytes_per_line", ctypes.c_int),
+        ("bits_per_pixel", ctypes.c_int),
+    )
+
 
 class XDisplay:
     """A connection to an X display."""
@@ -319,6 +347,44 @@ class XDisplay:
         self._x11.XUnmapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         self._x11.XUnmapWindow(self._handle(), window)
         self.sync()
+
+    def image(self, window: int, x: int, y: int, width: int, height: int) -> bytes:
+        """The pixels of a rectangle of a window as `height` rows of `width`
+        pixels, 4 bytes each (blue, green, red, unused: a 24-bit screen of
+        32 bits a pixel). Raises XError if the server refuses or the screen
+        has another pixel format."""
+        x11 = self._x11
+        x11.XGetImage.restype = ctypes.POINTER(_XImage)
+        x11.XGetImage.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+            ctypes.c_uint,
+            ctypes.c_ulong,
+            ctypes.c_int,
+        ]
+        x11.XDestroyImage.argtypes = [ctypes.POINTER(_XImage)]
+        errors = _ERRORS[0]
+        found = x11.XGetImage(self._handle(), window, x, y, width, height, _ALL_PLANES, _Z_PIXMAP)
+        self.sync()
+        if not found or _ERRORS[0] != errors:
+            raise XError("the X server refused to give the window's pixels")
+        try:
+            picture = found.contents
+            if (
+                picture.bits_per_pixel != 32
+                or picture.bytes_per_line != width * 4
+                or picture.byte_order != _LSB_FIRST
+            ):
+                raise XError(
+                    f"unexpected pixel format: {picture.bits_per_pixel} bits, "
+                    f"{picture.bytes_per_line} bytes a row, byte order {picture.byte_order}"
+                )
+            return ctypes.string_at(picture.data, width * height * 4)
+        finally:
+            x11.XDestroyImage(found)
 
     def sync(self) -> None:
         """Waits until the server handled all requests."""

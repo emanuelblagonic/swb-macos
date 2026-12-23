@@ -79,6 +79,16 @@ pub(super) struct InputState {
     pub(super) buttons: u16,
     /// The modifier keys of the last input.
     pub(super) modifiers: Modifiers,
+    /// The modifiers as the host reported them with the last event of a
+    /// modifier key (Shift, Control, Alt or Meta alone): the ones that are
+    /// still held ([`Page::held_modifiers`]).
+    pub(super) held: Modifiers,
+    /// The modifier keys (Shift, Control, Alt, Meta alone) that went down and
+    /// have not gone up ([`Page::modifier_key_held`]).
+    pub(super) held_keys: Vec<Key>,
+    /// What the host does with a pointer lock request (`pointer_lock.rs`); it
+    /// is the host's setting and stays across documents.
+    pub(super) lock_host: super::PointerLockHost,
     /// Where the last pointer event was (for `movementX`).
     pub(super) last_point: Option<Point>,
     /// The press in progress, for the events that follow it.
@@ -141,6 +151,9 @@ impl InputState {
     pub(super) fn for_new_document(&self) -> InputState {
         InputState {
             pointer: self.pointer,
+            held: self.held,
+            held_keys: self.held_keys.clone(),
+            lock_host: self.lock_host,
             ..InputState::default()
         }
     }
@@ -152,6 +165,22 @@ impl Page {
     /// changed the page.
     pub(super) fn dom_generation(&self) -> u64 {
         self.doc.as_ref().map_or(0, |d| d.dom().generation())
+    }
+
+    /// The modifier keys that are held: the flags that the host gave with
+    /// the last event of Shift, Control, Alt or Meta alone (the key's own flag
+    /// is set after its press and cleared after its release, as Chromium
+    /// reports it). A host that has no state of its own, such as the
+    /// automation API, adds them to the modifiers of its later input.
+    pub fn held_modifiers(&self) -> Modifiers {
+        self.input.held
+    }
+
+    /// True if `key`, a modifier key with its side, went down and has not
+    /// gone up. A host that repeats keys itself (Playwright sets `repeat` of
+    /// a second `keydown` of a held key) asks this.
+    pub fn modifier_key_held(&self, key: &Key) -> bool {
+        self.input.held_keys.contains(key)
     }
 
     /// The position of the mouse pointer in viewport coordinates, while it
@@ -296,6 +325,11 @@ impl Page {
     /// 8); a press that started in a frame keeps the moves in it. Returns
     /// true if a repaint is needed.
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
+        // A locked pointer has no position: only its motion counts
+        // ([`Page::pointer_motion`]).
+        if self.locked_target().is_some() {
+            return false;
+        }
         let point = Point::new(x, y);
         self.input.pointer = Some(point);
         let ended = self.maker.dialogs.take_asked() && self.end_lost_press(point);
@@ -420,6 +454,9 @@ impl Page {
     /// Handles the mouse pointer leaving the page area. Returns true if a
     /// repaint is needed.
     pub fn mouse_leave(&mut self) -> bool {
+        if self.locked_target().is_some() {
+            return false;
+        }
         if self.script_input() {
             self.scripted_leave();
         }
@@ -449,7 +486,7 @@ impl Page {
     ) -> bool {
         self.input.modifiers = modifiers;
         self.menu_canceled = false;
-        let point = Point::new(x, y);
+        let point = self.point_while_locked(Point::new(x, y));
         let route = self.route_through_frames(point);
         self.note_activation(route.last().frame);
         if route.in_frame() {
@@ -659,7 +696,7 @@ impl Page {
     /// Returns whether a repaint is needed and whether a click activated
     /// something.
     fn release(&mut self, x: f32, y: f32, button: MouseButton) -> (bool, bool) {
-        let point = Point::new(x, y);
+        let point = self.point_while_locked(Point::new(x, y));
         if button == MouseButton::Primary
             && let Some(press) = self.input.press_frame.take()
         {
@@ -853,6 +890,12 @@ impl Page {
     /// repeat of a held key (`repeat` true): its `keydown` and `keypress`
     /// events have `repeat` true, as in Chromium (UI Events: "repeat").
     pub fn key_down_repeating(&mut self, key: &Key, modifiers: Modifiers, repeat: bool) -> bool {
+        if key.is_modifier() {
+            self.input.held = modifiers;
+            if !self.input.held_keys.contains(key) {
+                self.input.held_keys.push(key.clone());
+            }
+        }
         self.input.key_repeat = repeat;
         let handled = self.key_down_events_and_default(key, modifiers);
         self.input.key_repeat = false;
@@ -869,16 +912,20 @@ impl Page {
         }
         // A frame that holds the focus gets the key.
         if let Some(frame) = self.focused_frame() {
-            self.set_keyboard_modality(true);
+            if key.sets_keyboard_modality() {
+                self.set_keyboard_modality(true);
+            }
             return self.key_down_in_frame(frame, key, modifiers);
         }
         // A key makes the keyboard the modality of `:focus-visible`, also
         // if a listener cancels it, and the element that has the focus
         // matches it from now on (Chromium 148, measured: a click on a
-        // button, then any key).
-        self.set_keyboard_modality(true);
-        if self.focused_element().is_some() {
-            self.update_states(|s| s.focus_visible = true);
+        // button, then any key; Control, Alt and Meta alone do not).
+        if key.sets_keyboard_modality() {
+            self.set_keyboard_modality(true);
+            if self.focused_element().is_some() {
+                self.update_states(|s| s.focus_visible = true);
+            }
         }
         if let Some(handled) = self.key_down_events(key, modifiers) {
             return handled;
@@ -900,6 +947,10 @@ impl Page {
         let target = self.key_target()?;
         if !self.fire_key("keydown", target, &info, modifiers) {
             return Some(true);
+        }
+        // A modifier key alone has no default action and no `keypress`.
+        if key.is_modifier() {
+            return Some(false);
         }
         let ctrl = modifiers.ctrl || modifiers.meta;
         if key == &Key::Enter
@@ -923,6 +974,10 @@ impl Page {
     /// checkbox, a radio button or a summary clicks it now. Returns true
     /// if the page handled the key.
     pub fn key_up(&mut self, key: &Key, modifiers: Modifiers) -> bool {
+        if key.is_modifier() {
+            self.input.held = modifiers;
+            self.input.held_keys.retain(|held| held != key);
+        }
         if let Some(frame) = self.focused_frame() {
             return self
                 .in_frame(frame, |p| p.key_up_here(key, modifiers))
@@ -962,6 +1017,9 @@ impl Page {
     /// link, select all. Tab and the scrolling keys depend on the other
     /// documents too ([`Page::finish_key`]).
     pub(super) fn key_in_document(&mut self, key: &Key, modifiers: Modifiers) -> KeyOutcome {
+        if key.is_modifier() {
+            return KeyOutcome::Handled(false);
+        }
         if let Some(handled) = self.control_key(key, modifiers) {
             return KeyOutcome::Handled(handled);
         }

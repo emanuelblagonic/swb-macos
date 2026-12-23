@@ -1,0 +1,276 @@
+{
+ "alone-Shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-ShiftLeft": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-ShiftRight": [
+  [
+   "keydown key=Shift code=ShiftRight kc=16 which=16 cc=0 loc=2 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftRight kc=16 which=16 cc=0 loc=2 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-Control": [
+  [
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keyup key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-ControlLeft": [
+  [
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keyup key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-ControlRight": [
+  [
+   "keydown key=Control code=ControlRight kc=17 which=17 cc=0 loc=2 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keyup key=Control code=ControlRight kc=17 which=17 cc=0 loc=2 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-Alt": [
+  [
+   "keydown key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A1M0 rep=false ms=0010 t=BODY dp=false KeyboardEvent",
+   "keyup key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-AltLeft": [
+  [
+   "keydown key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A1M0 rep=false ms=0010 t=BODY dp=false KeyboardEvent",
+   "keyup key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-AltRight": [
+  [
+   "keydown key=Alt code=AltRight kc=18 which=18 cc=0 loc=2 S0C0A1M0 rep=false ms=0010 t=BODY dp=false KeyboardEvent",
+   "keyup key=Alt code=AltRight kc=18 which=18 cc=0 loc=2 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-Meta": [
+  [
+   "keydown key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M1 rep=false ms=0001 t=BODY dp=false KeyboardEvent",
+   "keyup key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-MetaLeft": [
+  [
+   "keydown key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M1 rep=false ms=0001 t=BODY dp=false KeyboardEvent",
+   "keyup key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "alone-MetaRight": [
+  [
+   "keydown key=Meta code=MetaRight kc=92 which=92 cc=0 loc=2 S0C0A0M1 rep=false ms=0001 t=BODY dp=false KeyboardEvent",
+   "keyup key=Meta code=MetaRight kc=92 which=92 cc=0 loc=2 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "press-Shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "repeat-Shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=true ms=1000 t=BODY dp=false KeyboardEvent",
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=true ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "shift-then-a": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keydown key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keypress key=a code=KeyA kc=97 which=97 cc=97 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "shift-a-keyup-order": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keydown key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keypress key=a code=KeyA kc=97 which=97 cc=97 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent",
+   "keyup key=a code=KeyA kc=65 which=65 cc=0 loc=0 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "both-shifts": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keydown key=Shift code=ShiftRight kc=16 which=16 cc=0 loc=2 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftRight kc=16 which=16 cc=0 loc=2 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "ctrl-alt-shift": [
+  [
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keydown key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C1A1M0 rep=false ms=0110 t=BODY dp=false KeyboardEvent",
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C1A1M0 rep=false ms=1110 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C1A1M0 rep=false ms=0110 t=BODY dp=false KeyboardEvent",
+   "keyup key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keyup key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "key-combo": [
+  [
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C1A0M0 rep=false ms=1100 t=BODY dp=false KeyboardEvent",
+   "keydown key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C1A0M0 rep=false ms=1100 t=BODY dp=false KeyboardEvent",
+   "keyup key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C1A0M0 rep=false ms=1100 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "keyup key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "in-input": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=i dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=i dp=false KeyboardEvent",
+   "value=[]"
+  ]
+ ],
+ "click-with-shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "--",
+   "mousemove S1C0A0M0 ms=1000",
+   "mousedown S1C0A0M0 ms=1000",
+   "click S1C0A0M0 ms=1000",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=a dp=false KeyboardEvent"
+  ]
+ ],
+ "click-modifiers-key": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S1C1A0M0 rep=false ms=1100 t=BODY dp=false KeyboardEvent",
+   "mousemove S1C1A0M0 ms=1100",
+   "mousedown S1C1A0M0 ms=1100",
+   "click S1C1A0M0 ms=1100",
+   "keyup key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=a dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=a dp=false KeyboardEvent"
+  ]
+ ],
+ "fv-Shift": [
+  [
+   "fv b:0 i:0 a:0 active=b",
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=b dp=false KeyboardEvent",
+   "fv b:1 i:0 a:0 active=b",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=b dp=false KeyboardEvent",
+   "fv b:1 i:0 a:0 active=b"
+  ]
+ ],
+ "fv-Control": [
+  [
+   "fv b:0 i:0 a:0 active=b",
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=b dp=false KeyboardEvent",
+   "fv b:0 i:0 a:0 active=b",
+   "keyup key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=b dp=false KeyboardEvent",
+   "fv b:0 i:0 a:0 active=b"
+  ]
+ ],
+ "fv-Alt": [
+  [
+   "fv b:0 i:0 a:0 active=b",
+   "keydown key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A1M0 rep=false ms=0010 t=b dp=false KeyboardEvent",
+   "fv b:0 i:0 a:0 active=b",
+   "keyup key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=b dp=false KeyboardEvent",
+   "fv b:0 i:0 a:0 active=b"
+  ]
+ ],
+ "fv-Meta": [
+  [
+   "fv b:0 i:0 a:0 active=b",
+   "keydown key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M1 rep=false ms=0001 t=b dp=false KeyboardEvent",
+   "fv b:0 i:0 a:0 active=b",
+   "keyup key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=b dp=false KeyboardEvent",
+   "fv b:0 i:0 a:0 active=b"
+  ]
+ ],
+ "fv-Shift-on-div": [
+  [
+   "fv b:0 i:0 a:0 active=a",
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=a dp=false KeyboardEvent",
+   "fv b:0 i:0 a:1 active=a",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=a dp=false KeyboardEvent",
+   "fv b:0 i:0 a:1 active=a"
+  ]
+ ],
+ "fv-Tab-then-click": [
+  [
+   "fv b:1 i:0 a:0 active=b",
+   "mousemove S0C0A0M0 ms=0000",
+   "mousedown S0C0A0M0 ms=0000",
+   "click S0C0A0M0 ms=0000",
+   "fv b:0 i:0 a:0 active=a"
+  ]
+ ],
+ "fv-Alt-on-input": [
+  [
+   "fv b:0 i:1 a:0 active=i",
+   "keydown key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A1M0 rep=false ms=0010 t=i dp=false KeyboardEvent",
+   "fv b:0 i:1 a:0 active=i"
+  ]
+ ],
+ "activation-by-shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "active=true sticky=true",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent",
+   "active=true sticky=true"
+  ]
+ ],
+ "activation-by-Control": [
+  [
+   "keydown key=Control code=ControlLeft kc=17 which=17 cc=0 loc=1 S0C1A0M0 rep=false ms=0100 t=BODY dp=false KeyboardEvent",
+   "active=true sticky=true"
+  ]
+ ],
+ "activation-by-Alt": [
+  [
+   "keydown key=Alt code=AltLeft kc=18 which=18 cc=0 loc=1 S0C0A1M0 rep=false ms=0010 t=BODY dp=false KeyboardEvent",
+   "active=true sticky=true"
+  ]
+ ],
+ "activation-by-Meta": [
+  [
+   "keydown key=Meta code=MetaLeft kc=91 which=91 cc=0 loc=1 S0C0A0M1 rep=false ms=0001 t=BODY dp=false KeyboardEvent",
+   "active=true sticky=true"
+  ]
+ ],
+ "activation-by-Escape": [
+  [
+   "keydown key=Escape code=Escape kc=27 which=27 cc=0 loc=0 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Escape code=Escape kc=27 which=27 cc=0 loc=0 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent",
+   "active=true sticky=true"
+  ]
+ ],
+ "keydown-prevented-shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S0C0A0M0 rep=false ms=0000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "blur-releases": [
+  [
+   "keydown key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keypress key=a code=KeyA kc=97 which=97 cc=97 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "keyup key=a code=KeyA kc=65 which=65 cc=0 loc=0 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent"
+  ]
+ ],
+ "wheel-with-shift": [
+  [
+   "keydown key=Shift code=ShiftLeft kc=16 which=16 cc=0 loc=1 S1C0A0M0 rep=false ms=1000 t=BODY dp=false KeyboardEvent",
+   "mousemove S1C0A0M0 ms=1000",
+   "wheel true 0 100"
+  ]
+ ]
+}

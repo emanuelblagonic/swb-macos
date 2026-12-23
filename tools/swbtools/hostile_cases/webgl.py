@@ -247,6 +247,110 @@ setTimeout(() => {
 
 
 @case(
+    "Renderbuffers, blits, queries and syncs with hostile arguments (M23 step 5b3, ADR 0060 "
+    "sections 2, 3 and 6): renderbuffers of 4 GiB and 1 GiB (OUT_OF_MEMORY without a driver "
+    "allocation), 2^31-1 samples, a 256 MiB multisampled renderbuffer that the GPU process "
+    "clears; blits with rectangles of 2^31-1 and -2^31 (INVALID_VALUE where a span does not fit "
+    "an int, else the driver clips), also from the multisampled drawing buffer; 70,000 queries "
+    "(the cap of 65,536 gives OUT_OF_MEMORY), one query ended 2,000 times in a task, a query "
+    "left active, an active query deleted, 100,000 sync objects; a renderbuffer deleted while "
+    "attached to a framebuffer that is not bound; the results come in a later task and the "
+    "context still draws",
+    time_limit_s=30,
+    rss_limit_mib=3072,
+    swb_args=real_run(5000),
+    expect_log=("would hold more than the limit", "mse-ok webgl-framebuffers"),
+    forbid_log=FORBID,
+    webgl=True,
+)
+def webgl_framebuffers_and_queries() -> Page:
+    return gl_page(r"""
+const gl = canvas(16, 16).getContext('webgl2');
+check(gl, 'no context');
+const RB = gl.RENDERBUFFER, F = gl.FRAMEBUFFER, C0 = gl.COLOR_ATTACHMENT0;
+const BIG = 2147483647, MIN = -2147483648;
+const errors = [];
+const e = (f) => {
+  try { f(); } catch (x) { errors.push('throw ' + x.name); return; }
+  errors.push(gl.getError());
+};
+const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(RB, rb);
+e(() => gl.renderbufferStorage(RB, gl.RGBA32UI, 16384, 16384));
+e(() => gl.renderbufferStorageMultisample(RB, 4, gl.RGBA8, 16384, 16384));
+e(() => gl.renderbufferStorageMultisample(RB, 4, gl.RGBA8, 8192, 8192));
+e(() => gl.renderbufferStorageMultisample(RB, BIG, gl.RGBA8, 4, 4));
+e(() => gl.renderbufferStorage(RB, gl.RGBA8, BIG, BIG));
+check(errors.slice(0, 5).join() === [gl.OUT_OF_MEMORY, gl.OUT_OF_MEMORY, gl.OUT_OF_MEMORY,
+  gl.INVALID_OPERATION, gl.INVALID_VALUE].join(), 'storage ' + errors);
+gl.renderbufferStorageMultisample(RB, 4, gl.RGBA8, 4096, 4096);
+const fb = gl.createFramebuffer(); gl.bindFramebuffer(F, fb);
+gl.framebufferRenderbuffer(F, C0, RB, rb);
+check(gl.checkFramebufferStatus(F) === gl.FRAMEBUFFER_COMPLETE, 'complete');
+gl.clearColor(0, 0, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+const out = gl.createRenderbuffer(); gl.bindRenderbuffer(RB, out);
+gl.renderbufferStorage(RB, gl.RGBA8, 4096, 4096);
+const fb2 = gl.createFramebuffer(); gl.bindFramebuffer(F, fb2);
+gl.framebufferRenderbuffer(F, C0, RB, out);
+gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+e(() => gl.blitFramebuffer(0, 0, 4096, 4096, 0, 0, 4096, 4096, gl.COLOR_BUFFER_BIT, gl.NEAREST));
+e(() => gl.blitFramebuffer(MIN, MIN, BIG, BIG, 0, 0, 16, 16, gl.COLOR_BUFFER_BIT, gl.NEAREST));
+e(() => gl.blitFramebuffer(0, 0, 16, 16, MIN, 0, BIG, 16, gl.COLOR_BUFFER_BIT, gl.NEAREST));
+const rect = [[0, 0, BIG, BIG], [BIG, BIG, 0, 0], [-1000000, -1000000, 1000000, 1000000]];
+gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb2);
+gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+for (const r of rect) {
+  e(() => gl.blitFramebuffer(...r, 0, 0, 16, 16, gl.COLOR_BUFFER_BIT, gl.NEAREST));
+  e(() => gl.blitFramebuffer(0, 0, 16, 16, ...r, gl.COLOR_BUFFER_BIT, gl.LINEAR));
+}
+gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb2);
+e(() => gl.blitFramebuffer(0, 0, BIG, BIG, 0, 0, BIG, BIG, gl.COLOR_BUFFER_BIT, gl.NEAREST));
+gl.bindFramebuffer(F, null);
+gl.deleteRenderbuffer(out);
+gl.bindFramebuffer(F, fb2);
+check(gl.getFramebufferAttachmentParameter(F, C0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) === RB,
+  'kept');
+gl.bindFramebuffer(F, null);
+let made = 0, capped = 0;
+const queries = [];
+for (let i = 0; i < 70000; i++) {
+  queries.push(gl.createQuery());
+  if (gl.getError() === gl.OUT_OF_MEMORY) capped++; else made++;
+}
+check(made === 65536 && capped === 4464, 'queries ' + made + ' ' + capped);
+const q = queries[0], left = queries[1], dropped = queries[2];
+for (let i = 0; i < 2000; i++) {
+  gl.beginQuery(gl.ANY_SAMPLES_PASSED, q); gl.endQuery(gl.ANY_SAMPLES_PASSED);
+}
+for (let i = 3; i < 65536; i++) gl.deleteQuery(queries[i]);
+gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, dropped);
+gl.deleteQuery(dropped);
+gl.beginQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, left);
+const syncs = [];
+for (let i = 0; i < 100000; i++) syncs.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+check(gl.getError() === 0, 'syncs');
+check(gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) === false, 'same task');
+let tries = 0;
+const later = () => {
+  const available = gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE);
+  const status = gl.getSyncParameter(syncs[99999], gl.SYNC_STATUS);
+  if ((!available || status !== gl.SIGNALED) && ++tries < 40) { setTimeout(later, 100); return; }
+  check(available === true && status === gl.SIGNALED, 'later ' + available + ' ' + status);
+  check(gl.getQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, gl.CURRENT_QUERY) === left,
+    'left active');
+  gl.endQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN);
+  for (const s of syncs) gl.deleteSync(s);
+  fill(gl, [0, 1, 0, 1]);
+  const px = pixel(gl);
+  check(px[1] === 255 && gl.getError() === 0, 'draw ' + px);
+  check(errors.every((x) => typeof x === 'number'), 'errors ' + errors);
+  W('mse-ok webgl-framebuffers ' + JSON.stringify({errors, made, capped, tries, px}));
+};
+setTimeout(later, 0);
+""")
+
+
+@case(
     "1,000 contexts on 1,000 canvases in one task (ADR 0060 section 6: 16 live contexts per "
     "page; the 17th loses the oldest, which is not restored): every `getContext` gives a "
     "context, 984 are lost, the last 16 live and draw; the `webglcontextlost` events come in "

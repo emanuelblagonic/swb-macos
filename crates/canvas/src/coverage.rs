@@ -454,23 +454,25 @@ fn polygon_shape(
                 let hi = (a.1.min(b.1) - left).floor().min(f64::from(w));
                 (lo as u32, hi as u32)
             });
-        for col in first..last {
-            if let Some((lo, hi)) = inner
-                && col >= lo
-                && col < hi
-            {
-                if let Some(out) = line.get_mut(col as usize) {
-                    *out = 255;
-                }
-                continue;
-            }
+        // The inner columns are filled at once; the others are cut.
+        let (lo, hi) = inner
+            .map(|(lo, hi)| (lo.max(first), hi.min(last)))
+            .filter(|(lo, hi)| lo < hi)
+            .unwrap_or((last, last));
+        if let Some(span) = line.get_mut(lo as usize..hi as usize) {
+            span.fill(255);
+        }
+        for col in (first..lo).chain(hi..last) {
             let x0 = left + f64::from(col);
             let x1 = x0 + 1.0;
             clip(&strip, |p| p.0 >= x0, |a, b| cross_x(a, b, x0), &mut half);
             clip(&half, |p| p.0 <= x1, |a, b| cross_x(a, b, x1), &mut cell);
             let a = area(&cell);
             if let Some(out) = line.get_mut(col as usize) {
-                *out = (a * 256.0).floor().clamp(0.0, 255.0) as u8;
+                // `floor(a * 256)` clamped to 0..=255: the cast truncates
+                // (the floor of a number that is not negative) and
+                // saturates, without the call of the library's `floor`.
+                *out = (a * 256.0) as u8;
             }
         }
     }

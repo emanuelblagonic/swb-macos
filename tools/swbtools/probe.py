@@ -631,6 +631,13 @@ async def run_steps(
             await page.keyboard.up(argument)
         elif kind == "wheel":
             await page.mouse.wheel(argument[0], argument[1])
+        elif kind == "lockmove":
+            # Relative motion of a locked pointer (M23 step 7a). Headless
+            # Chromium measures the motion of a locked pointer from (0, 0)
+            # (the point that it warps the pointer to), so a move to
+            # (dx, dy) is a motion of (dx, dy). It then sends a motion back
+            # to (0, 0), a negative one: a case counts only positive motion.
+            await page.mouse.move(argument[0], argument[1])
         elif kind == "wait":
             await page.wait_for_timeout(argument)
         elif kind == "focus":

@@ -307,6 +307,8 @@ With a window on macOS, a click on a drop-down select, a click on a file input a
 dialog of a script open a menu or a panel of the system. The server answers nothing until
 somebody closes it. Without a window (`--headless`) none of them opens.
 
+The modifier keys `Shift`, `Control`, `Alt` and `Meta` (also `ShiftLeft`, `ShiftRight`, and so on; M23 step 7a) are keys of `input.key`, `input.keyDown` and `input.keyUp`: the page gets `keydown` and `keyup` for them (`key` `Shift`, `code` `ShiftLeft` or `ShiftRight`, `location` 1 or 2, `keyCode` 16, 17, 18, 91 and 92), no `keypress`, and no default action. A modifier that went down with `input.keyDown` stays held until `input.keyUp`: the later keys, clicks and typing carry its flag (`shiftKey`), as in Playwright, and a second `input.keyDown` of a held modifier key has `repeat` true. The `modifiers` parameter of `input.key` and `input.click` presses those keys first (with their events) and releases them after the input, in reverse order. Shift alone makes the keyboard the modality of `:focus-visible`; Control, Alt and Meta alone do not (measured in Chromium 148).
+
 | Method | Parameters | Result |
 |--------|------------|--------|
 | `input.mouseMove` | point | `{}` |
@@ -318,6 +320,7 @@ somebody closes it. Without a window (`--headless`) none of them opens.
 | `input.keyDown` | `key`, `modifiers` | `{"handled": bool}`. Presses the key and does not release it (Playwright's `keyboard.down`; M18 step 5, for a game that steers while a key is held). The page gets `keydown` (and `keypress` for a printable key or Enter). A second `keyDown` of a held key sends another `keydown` with `repeat` false (Playwright sets `repeat`). |
 | `input.keyUp` | `key`, `modifiers` | `{}`. Releases the key (`keyboard.up`): the page gets `keyup`. |
 | `input.type` | `text` | `{}`. Types the text into the focused text field, text area or editable content, as key presses would (`maxlength` applies). A line break presses Enter (a new line in a text area, implicit submission in a text field); a tab presses Tab (the focus moves to the next element, and typing goes on there). Typing stops when Enter starts a navigation or, with JavaScript off, when the focus leaves editable fields. Error -32000 if no editable field has the focus and JavaScript is off. With JavaScript on, each character of the US keyboard layout is a key press with `keydown`, `keypress`, `beforeinput`, `input` and `keyup` (as Playwright's `keyboard.type`), sent to the focused element or the body even if it is not editable, and typing goes on when the target stops being editable; a character that is not on the US layout is inserted as text without key events, and only into an editable field. |
+| `input.pointerMotion` | `dx`, `dy` | `{"changed": bool, "locked": bool}`. The relative motion of the mouse while the pointer is locked (M23 step 7a: `pointermove` and `mousemove` at the locked element, with `movementX` and `movementY`; no motion without a lock; `changed`: the listeners changed the page). The headless host grants every `requestPointerLock()` at once, as headless Chromium does. |
 
 - A point is `x` and `y`, or `nodeId`: the center of the node's box. If
   that center is outside the viewport or hidden by a scroll container, the

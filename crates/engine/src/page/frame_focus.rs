@@ -290,6 +290,8 @@ impl Page {
         if std::mem::replace(&mut self.input.window_blurred, true) {
             return;
         }
+        // The window that lost the focus does not keep the lock.
+        self.end_pointer_lock(false);
         self.sync_window_focus();
         if self.script_input() {
             self.run_task(|s| s.window_focus(false));
@@ -332,9 +334,11 @@ impl Page {
         let repeat = self.input.key_repeat;
         let outcome = self.in_frame(frame, |p| {
             p.input.modifiers = modifiers;
-            p.set_keyboard_modality(true);
-            if p.focused_element().is_some() {
-                p.update_states(|s| s.focus_visible = true);
+            if key.sets_keyboard_modality() {
+                p.set_keyboard_modality(true);
+                if p.focused_element().is_some() {
+                    p.update_states(|s| s.focus_visible = true);
+                }
             }
             p.input.key_repeat = repeat;
             let outcome = match p.key_down_events(key, modifiers) {

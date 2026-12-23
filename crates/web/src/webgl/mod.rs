@@ -18,6 +18,9 @@
 //! - `page.rs`: what a page's contexts share (the sink, the memory budgets,
 //!   the context count, the end of a task, the reports of the GPU process).
 //! - `reads.rs`: `readPixels` (M23 step 5a4b).
+//! - `renderbuffers.rs`, `blits.rs`, `queries.rs` (M23 step 5b3): the
+//!   renderbuffers and `getInternalformatParameter`; `blitFramebuffer` and
+//!   `invalidate(Sub)Framebuffer`; the query and sync objects.
 //! - `present.rs`: the canvas bitmap of a context, its frames (the present
 //!   of ADR 0060 section 4) and the reads of the canvas.
 //! - `sink.rs`: [`GpuSink`] (a page's `swb_gpu_ipc::Channel`, or the
@@ -38,6 +41,7 @@
 //! the loss came from the context limit or the sink allows no restore.
 
 mod bindings;
+mod blits;
 mod buffers;
 mod context;
 mod drawing;
@@ -51,12 +55,17 @@ mod object_bindings;
 mod page;
 mod present;
 mod programs;
+mod queries;
+mod query_bindings;
 mod reads;
+mod renderbuffers;
 mod samplers;
 mod sink;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_framebuffers;
 #[cfg(test)]
 mod tests_objects;
 #[cfg(test)]
@@ -269,6 +278,11 @@ pub(crate) fn end_of_task(rt: &mut Runtime) {
     if let Err(error) = queue_lost_events(rt) {
         log::warn!("WebGL: the context lost events: {error:?}");
     }
+    let Ok(Some(page)) = state(rt).map(|s| s.webgl.clone()) else {
+        return;
+    };
+    let virtual_time = state(rt).is_ok_and(|s| s.doc.clock.page.is_virtual());
+    page.end_epoch(virtual_time);
 }
 
 /// Runs the end of task of the page's WebGL and queues a task for each

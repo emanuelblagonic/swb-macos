@@ -21,8 +21,9 @@ use crate::Error;
 use crate::enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
     Capability, ColorBuffer, CompareFunc, DrawMode, Face, FramebufferTarget, FrontFace, HintMode,
-    HintTarget, ImageTarget, IndexType, InternalFormat, PixelFormat, PixelType, ShaderKind,
-    SizedFormat, StencilAction, TextureImageTarget, TextureParameter, TextureTarget,
+    HintTarget, ImageTarget, IndexType, InternalFormat, PixelFormat, PixelType, QueryTarget,
+    RenderbufferFormat, ShaderKind, SizedFormat, StencilAction, TextureImageTarget,
+    TextureParameter, TextureTarget,
 };
 use crate::wire::{Reader, Writer};
 
@@ -57,6 +58,10 @@ pub const MAX_UNIFORM_ELEMENTS: u64 = 8192;
 /// its own memory): the checker's 1 Mi UTF-16 units as UTF-8 (at most 3
 /// MiB) and room for what the emitter adds.
 pub const MAX_SHADER_SOURCE: u64 = 16 << 20;
+/// The most samples of a renderbuffer that the protocol allows (the GPU
+/// process checks the driver's own `MAX_SAMPLES`).
+pub const MAX_SAMPLES: u32 = 16;
+
 /// The longest uniform list of a record: [`MAX_UNIFORMS`] names of
 /// [`MAX_UNIFORM_NAME`] bytes with their lengths and sizes.
 pub const MAX_UNIFORM_LIST: u64 = 4 + MAX_UNIFORMS as u64 * (8 + MAX_UNIFORM_NAME as u64);
@@ -83,6 +88,10 @@ pub enum IdKind {
     VertexArray,
     /// A sampler object of the current context.
     Sampler,
+    /// A renderbuffer of the current context.
+    Renderbuffer,
+    /// A query object of the current context.
+    Query,
 }
 
 /// The ids that exist, as the GPU process knows them when it decodes a
@@ -642,6 +651,54 @@ pub enum Command<'a> {
         parameter: TextureParameter,
         value: f32,
     },
+    // ----- M23 step 5b3 -----
+    /// `createRenderbuffer`.
+    CreateRenderbuffer { renderbuffer: u32 },
+    /// `deleteRenderbuffer`.
+    DeleteRenderbuffer { renderbuffer: u32 },
+    /// `renderbufferStorage` (`samples` 0) and
+    /// `renderbufferStorageMultisample` of the named renderbuffer (the
+    /// GPU process binds it for the call; the page's binding is the
+    /// browser's). The GPU process clears the new image (WebGL 1 §4.1).
+    RenderbufferStorage {
+        renderbuffer: u32,
+        samples: u32,
+        format: RenderbufferFormat,
+        width: u32,
+        height: u32,
+    },
+    /// `framebufferRenderbuffer` (`renderbuffertarget` is `RENDERBUFFER`).
+    FramebufferRenderbuffer {
+        target: FramebufferTarget,
+        attachment: Attachment,
+        renderbuffer: Option<u32>,
+    },
+    /// `framebufferTextureLayer` of a 3D or 2D array texture.
+    FramebufferTextureLayer {
+        target: FramebufferTarget,
+        attachment: Attachment,
+        texture: Option<u32>,
+        level: u32,
+        layer: u32,
+    },
+    /// `blitFramebuffer`: the rectangles (x0, y0, x1, y1), the buffers of
+    /// `mask` ([`CLEAR_BITS`]), `LINEAR` (color only) or `NEAREST`.
+    BlitFramebuffer {
+        source: [i32; 4],
+        destination: [i32; 4],
+        mask: u32,
+        linear: bool,
+    },
+    /// `createQuery`.
+    CreateQuery { query: u32 },
+    /// `deleteQuery` (of a query that is not active: the browser ends an
+    /// active one first).
+    DeleteQuery { query: u32 },
+    /// `beginQuery`.
+    BeginQuery { target: QueryTarget, query: u32 },
+    /// `endQuery`; `serial` names this end of the query in the results of
+    /// the flush (`ToBrowser::QueryResults`).
+    EndQuery { target: QueryTarget, serial: u32 },
 }
 
 /// The operation numbers of the records.
@@ -726,6 +783,16 @@ mod op {
     pub(super) const BIND_SAMPLER: u32 = 78;
     pub(super) const SAMPLER_PARAMETER: u32 = 79;
     pub(super) const SAMPLER_PARAMETER_FLOAT: u32 = 80;
+    pub(super) const CREATE_RENDERBUFFER: u32 = 81;
+    pub(super) const DELETE_RENDERBUFFER: u32 = 82;
+    pub(super) const RENDERBUFFER_STORAGE: u32 = 83;
+    pub(super) const FRAMEBUFFER_RENDERBUFFER: u32 = 84;
+    pub(super) const FRAMEBUFFER_TEXTURE_LAYER: u32 = 85;
+    pub(super) const BLIT_FRAMEBUFFER: u32 = 86;
+    pub(super) const CREATE_QUERY: u32 = 87;
+    pub(super) const DELETE_QUERY: u32 = 88;
+    pub(super) const BEGIN_QUERY: u32 = 89;
+    pub(super) const END_QUERY: u32 = 90;
 }
 
 /// The largest `GLsizei` and `GLint` count.
@@ -1152,6 +1219,16 @@ impl Command<'_> {
             Command::BindSampler { .. } => op::BIND_SAMPLER,
             Command::SamplerParameter { .. } => op::SAMPLER_PARAMETER,
             Command::SamplerParameterFloat { .. } => op::SAMPLER_PARAMETER_FLOAT,
+            Command::CreateRenderbuffer { .. } => op::CREATE_RENDERBUFFER,
+            Command::DeleteRenderbuffer { .. } => op::DELETE_RENDERBUFFER,
+            Command::RenderbufferStorage { .. } => op::RENDERBUFFER_STORAGE,
+            Command::FramebufferRenderbuffer { .. } => op::FRAMEBUFFER_RENDERBUFFER,
+            Command::FramebufferTextureLayer { .. } => op::FRAMEBUFFER_TEXTURE_LAYER,
+            Command::BlitFramebuffer { .. } => op::BLIT_FRAMEBUFFER,
+            Command::CreateQuery { .. } => op::CREATE_QUERY,
+            Command::DeleteQuery { .. } => op::DELETE_QUERY,
+            Command::BeginQuery { .. } => op::BEGIN_QUERY,
+            Command::EndQuery { .. } => op::END_QUERY,
         }
     }
 
@@ -1613,6 +1690,73 @@ impl Command<'_> {
                 w.u32(*sampler);
                 w.u32(parameter.gl());
                 w.u32(value.to_bits());
+            }
+            _ => self.encode_framebuffers(w),
+        }
+    }
+
+    /// The payload of the records of step 5b3 (renderbuffers, layers,
+    /// blits, queries).
+    fn encode_framebuffers(&self, w: &mut Writer) {
+        match self {
+            Command::CreateRenderbuffer { renderbuffer: id }
+            | Command::DeleteRenderbuffer { renderbuffer: id }
+            | Command::CreateQuery { query: id }
+            | Command::DeleteQuery { query: id } => w.u32(*id),
+            Command::RenderbufferStorage {
+                renderbuffer,
+                samples,
+                format,
+                width,
+                height,
+            } => {
+                for v in [*renderbuffer, *samples, format.gl(), *width, *height] {
+                    w.u32(v);
+                }
+            }
+            Command::FramebufferRenderbuffer {
+                target,
+                attachment,
+                renderbuffer,
+            } => {
+                w.u32(target.gl());
+                w.u32(attachment.gl());
+                w.u32(renderbuffer.unwrap_or(0));
+            }
+            Command::FramebufferTextureLayer {
+                target,
+                attachment,
+                texture,
+                level,
+                layer,
+            } => {
+                for v in [
+                    target.gl(),
+                    attachment.gl(),
+                    texture.unwrap_or(0),
+                    *level,
+                    *layer,
+                ] {
+                    w.u32(v);
+                }
+            }
+            Command::BlitFramebuffer {
+                source,
+                destination,
+                mask,
+                linear,
+            } => {
+                source.iter().chain(destination).for_each(|&v| w.i32(v));
+                w.u32(*mask);
+                w.bool(*linear);
+            }
+            Command::BeginQuery { target, query } => {
+                w.u32(target.gl());
+                w.u32(*query);
+            }
+            Command::EndQuery { target, serial } => {
+                w.u32(target.gl());
+                w.u32(*serial);
             }
             _ => {}
         }
@@ -2310,6 +2454,107 @@ fn decode_textures<'a>(
                 value,
             }
         }
+        other => return decode_framebuffers(other, r, ids),
+    })
+}
+
+/// A rectangle of a blit: x0, y0, x1, y1 whose spans fit an `i32` (WebGL 2
+/// §5.14.6: the browser gives `INVALID_VALUE` for others).
+fn read_rectangle(r: &mut Reader<'_>) -> Result<[i32; 4], Error> {
+    let rect = [r.i32()?, r.i32()?, r.i32()?, r.i32()?];
+    for (a, b) in [(rect[0], rect[2]), (rect[1], rect[3])] {
+        let span = (i64::from(b) - i64::from(a)).unsigned_abs();
+        if span > i32::MAX as u64 {
+            return Err(Error::OutOfRange {
+                what: "blit rectangle",
+                value: span,
+            });
+        }
+    }
+    Ok(rect)
+}
+
+/// Decodes the records of step 5b3 (renderbuffers, layers, blits,
+/// queries).
+fn decode_framebuffers<'a>(
+    op: u32,
+    r: &mut Reader<'_>,
+    ids: &dyn Ids,
+) -> Result<Command<'a>, Error> {
+    let framebuffer_target =
+        |r: &mut Reader<'_>| read_enum(r, "framebuffer target", FramebufferTarget::from_gl);
+    let attachment = |r: &mut Reader<'_>| read_enum(r, "attachment", Attachment::from_gl);
+    let query_target = |r: &mut Reader<'_>| read_enum(r, "query target", QueryTarget::from_gl);
+    Ok(match op {
+        op::CREATE_RENDERBUFFER => Command::CreateRenderbuffer {
+            renderbuffer: read_new_id(r, ids, IdKind::Renderbuffer)?,
+        },
+        op::DELETE_RENDERBUFFER => Command::DeleteRenderbuffer {
+            renderbuffer: read_id(r, ids, IdKind::Renderbuffer)?,
+        },
+        op::RENDERBUFFER_STORAGE => {
+            let renderbuffer = read_id(r, ids, IdKind::Renderbuffer)?;
+            let samples = r.u32_max("samples", MAX_SAMPLES)?;
+            let format = read_enum(r, "renderbuffer format", RenderbufferFormat::from_gl)?;
+            if samples > 0 && format.integer().is_some() {
+                return Err(Error::OutOfRange {
+                    what: "samples of an integer renderbuffer",
+                    value: u64::from(samples),
+                });
+            }
+            Command::RenderbufferStorage {
+                renderbuffer,
+                samples,
+                format,
+                width: r.u32_max("renderbuffer width", MAX_TEXTURE_SIZE)?,
+                height: r.u32_max("renderbuffer height", MAX_TEXTURE_SIZE)?,
+            }
+        }
+        op::FRAMEBUFFER_RENDERBUFFER => Command::FramebufferRenderbuffer {
+            target: framebuffer_target(r)?,
+            attachment: attachment(r)?,
+            renderbuffer: read_optional_id(r, ids, IdKind::Renderbuffer)?,
+        },
+        op::FRAMEBUFFER_TEXTURE_LAYER => Command::FramebufferTextureLayer {
+            target: framebuffer_target(r)?,
+            attachment: attachment(r)?,
+            texture: read_optional_id(r, ids, IdKind::Texture)?,
+            level: r.u32_max("level", MAX_LEVELS - 1)?,
+            layer: r.u32_max("layer", MAX_3D_TEXTURE_SIZE - 1)?,
+        },
+        op::BLIT_FRAMEBUFFER => {
+            let source = read_rectangle(r)?;
+            let destination = read_rectangle(r)?;
+            let mask = r.u32()?;
+            let linear = r.bool()?;
+            // `LINEAR` blits color only (OpenGL ES 3.0.6 §4.3.3).
+            if mask & !CLEAR_BITS != 0 || (linear && mask & !0x4000 != 0) {
+                return Err(Error::OutOfRange {
+                    what: "blit mask",
+                    value: u64::from(mask),
+                });
+            }
+            Command::BlitFramebuffer {
+                source,
+                destination,
+                mask,
+                linear,
+            }
+        }
+        op::CREATE_QUERY => Command::CreateQuery {
+            query: read_new_id(r, ids, IdKind::Query)?,
+        },
+        op::DELETE_QUERY => Command::DeleteQuery {
+            query: read_id(r, ids, IdKind::Query)?,
+        },
+        op::BEGIN_QUERY => Command::BeginQuery {
+            target: query_target(r)?,
+            query: read_id(r, ids, IdKind::Query)?,
+        },
+        op::END_QUERY => Command::EndQuery {
+            target: query_target(r)?,
+            serial: r.u32()?,
+        },
         other => return Err(Error::UnknownCommand(other)),
     })
 }

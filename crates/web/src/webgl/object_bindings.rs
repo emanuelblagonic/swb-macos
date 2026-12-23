@@ -49,6 +49,8 @@ fn class(kind: ObjectKind) -> ClassId {
         ObjectKind::Framebuffer => g::WEB_GL_FRAMEBUFFER,
         ObjectKind::VertexArray => g::WEB_GL_VERTEX_ARRAY_OBJECT,
         ObjectKind::Sampler => g::WEB_GL_SAMPLER,
+        ObjectKind::Renderbuffer => g::WEB_GL_RENDERBUFFER,
+        ObjectKind::Query => g::WEB_GL_QUERY,
     }
 }
 
@@ -80,6 +82,8 @@ fn ended(data: &ContextData, (kind, id): (ObjectKind, u32)) -> bool {
         ObjectKind::Program => !shadow.programs.programs.contains_key(&id),
         ObjectKind::Texture => !shadow.textures.textures.contains_key(&id),
         ObjectKind::Framebuffer => !shadow.framebuffers.framebuffers.contains_key(&id),
+        ObjectKind::Renderbuffer => !shadow.renderbuffers.objects.contains_key(&id),
+        ObjectKind::Query => !shadow.queries.objects.contains_key(&id),
     }
 }
 
@@ -199,6 +203,8 @@ pub(crate) fn delete(
         ObjectKind::Buffer => data.ctx.delete_buffer(object),
         ObjectKind::VertexArray => data.ctx.delete_vertex_array(object),
         ObjectKind::Sampler => data.ctx.delete_sampler(object),
+        ObjectKind::Renderbuffer => data.ctx.delete_renderbuffer(object),
+        ObjectKind::Query => data.ctx.delete_query(object),
     }
     forget_ended(data, deleted);
     Ok(())
@@ -221,6 +227,8 @@ pub(crate) fn is(
         ObjectKind::Buffer => gl.is_buffer(object),
         ObjectKind::VertexArray => gl.is_vertex_array(object),
         ObjectKind::Sampler => gl.is_sampler(object),
+        ObjectKind::Renderbuffer => gl.is_renderbuffer(object),
+        ObjectKind::Query => gl.is_query(object),
     })
 }
 
@@ -923,6 +931,100 @@ pub(crate) fn framebuffer_texture_2d(
         .framebuffer_texture_2d(target, attachment, textarget, object, level);
     forget_ended(data, None);
     Ok(())
+}
+
+pub(crate) fn framebuffer_texture_layer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (target, attachment): (u32, u32),
+    texture: Option<Platform>,
+    level: i32,
+    layer: i32,
+) -> b::Result<()> {
+    let object = optional(cx.rt, texture)?;
+    let data = data(cx, this)?;
+    data.ctx
+        .framebuffer_texture_layer(target, attachment, object, level, layer);
+    forget_ended(data, None);
+    Ok(())
+}
+
+// ----- Renderbuffers (step 5b3) -----
+
+pub(crate) fn create_renderbuffer(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+    let id = ctx(cx, this)?.create_renderbuffer();
+    made(cx, this, ObjectKind::Renderbuffer, id)
+}
+
+pub(crate) fn bind_renderbuffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    renderbuffer: Option<Platform>,
+) -> b::Result<()> {
+    let object = optional(cx.rt, renderbuffer)?;
+    ctx(cx, this)?.bind_renderbuffer(target, object);
+    Ok(())
+}
+
+pub(crate) fn framebuffer_renderbuffer(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (target, attachment, renderbuffer_target): (u32, u32, u32),
+    renderbuffer: Option<Platform>,
+) -> b::Result<()> {
+    let object = optional(cx.rt, renderbuffer)?;
+    let data = data(cx, this)?;
+    data.ctx
+        .framebuffer_renderbuffer(target, attachment, renderbuffer_target, object);
+    forget_ended(data, None);
+    Ok(())
+}
+
+pub(crate) fn get_renderbuffer_parameter(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    pname: u32,
+) -> b::Result<Value> {
+    let param = ctx(cx, this)?.renderbuffer_parameter(target, pname);
+    param_value(cx, this, param)
+}
+
+pub(crate) fn get_internalformat_parameter(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    (target, internal): (u32, u32),
+    pname: u32,
+) -> b::Result<Value> {
+    let param = ctx(cx, this)?.internalformat_parameter(target, internal, pname);
+    param_value(cx, this, param)
+}
+
+// ----- Uniform indices (step 5b3) -----
+
+pub(crate) fn get_uniform_indices(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    program: Platform,
+    names: &[String],
+) -> b::Result<Option<Vec<u32>>> {
+    with(cx, this, &[program], |gl, o| {
+        gl.uniform_indices(o[0], names)
+    })
+}
+
+pub(crate) fn get_active_uniforms(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    program: Platform,
+    indices: &[u32],
+    pname: u32,
+) -> b::Result<Value> {
+    let param = with(cx, this, &[program], |gl, o| {
+        gl.active_uniforms(o[0], indices, pname)
+    })?;
+    param_value(cx, this, param)
 }
 
 pub(crate) fn get_framebuffer_attachment_parameter(

@@ -1,0 +1,748 @@
+{
+ "viewport": [
+  400,
+  300
+ ],
+ "javascript": true,
+ "cases": [
+  {
+   "name": "api-surface",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script></script>",
+   "steps": [],
+   "measure": [
+    {
+     "js": "({dp:typeof document.exitPointerLock,ep:typeof a.requestPointerLock,ple:document.pointerLockElement,own:Object.getOwnPropertyNames(Document.prototype).filter(n=>/ointer[lL]ock/.test(n)),eown:Object.getOwnPropertyNames(Element.prototype).filter(n=>/ointer[lL]ock/.test(n)),hdl:['onpointerlockchange','onpointerlockerror'].map(n=>n in document),hdl2:['onpointerlockchange','onpointerlockerror'].map(n=>n in document.body),len:Element.prototype.requestPointerLock.length,ex:document.exitPointerLock.length,mv:['movementX','movementY'].map(n=>n in MouseEvent.prototype),pe:['movementX'].map(n=>n in PointerEvent.prototype),srp:'pointerLockElement' in ShadowRoot.prototype})"
+    }
+   ]
+  },
+  {
+   "name": "no-activation",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>setTimeout(()=>rq(a),50)</script>",
+   "steps": [
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "click-grant",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{lg('click');rq(a)}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "consumed",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{lg('click');rq(a);document.exitPointerLock();setTimeout(()=>{lg('later');rq(a)},100)}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 400
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "again-after-exit",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};b.onclick=()=>{document.exitPointerLock();lg('exited',pl())}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('--');rq(a)"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('--');document.exitPointerLock();lg('after-exit-sync',pl())"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- request without gesture after script exit');rq(a)"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "detached",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{const d=document.createElement('div');rq(d)}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "same-element-twice",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- again no gesture');rq(a)"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "other-element",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- b no gesture');rq(b)"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "exit-timing",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- exit');const r=document.exitPointerLock();lg('ret',String(r),pl());Promise.resolve().then(()=>lg('micro',pl()));setTimeout(()=>lg('timeout0',pl()),0);requestAnimationFrame(()=>lg('raf',pl()))"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "exit-no-lock",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script></script>",
+   "steps": [
+    {
+     "eval": "lg('exit',String(document.exitPointerLock()))"
+    },
+    {
+     "wait": 100
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "remove-locked",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- remove');a.remove();lg('sync',pl())"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "remove-in-change",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement){lg('removing');a.remove()}})</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "lg('-- state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "request-in-change",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};let n=0;document.addEventListener('pointerlockchange',()=>{if(++n<4){lg('re-request');rq(document.pointerLockElement?b:a)}})</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 400
+    },
+    {
+     "eval": "lg('-- state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "unadjusted",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a,{unadjustedMovement:true})}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "unadjusted-false",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a,{unadjustedMovement:false});}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "bad-options",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a,5);rq(a,null);rq(a,{unadjustedMovement:'x'})}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "escape",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};for(const t of ['keydown','keyup','keypress'])document.addEventListener(t,e=>lg(t,e.key,e.code,pl()));</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "lg('-- state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "key-while-locked",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};for(const t of ['keydown','keyup'])document.addEventListener(t,e=>lg(t,e.key,e.code,e.target.nodeName));</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "key": "x"
+    },
+    {
+     "wait": 100
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "mouse-events",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};\nfor(const t of ['mouseover','mouseout','mouseenter','mouseleave','mousedown','mouseup','click','pointerover','pointerout','pointerenter','pointerleave','pointerdown','pointerup','auxclick','contextmenu','dblclick','wheel']){for(const el of [a,b,document.body])el.addEventListener(t,e=>{if(e.target!==document.body&&e.currentTarget!==e.target&&t.match(/enter|leave/))return;lg(t,'t='+nm(e.target),'ct='+nm(e.currentTarget),e.clientX+','+e.clientY,e.movementX+','+e.movementY,e.buttons)})}\ndocument.addEventListener('mousemove',e=>{if(e.movementX>0||e.movementY>0)lg('mousemove','t='+nm(e.target),e.clientX+','+e.clientY,e.screenX+','+e.screenY,e.pageX+','+e.pageY,e.movementX+','+e.movementY,e.buttons,e.isTrusted)});\ndocument.addEventListener('pointermove',e=>{if(e.movementX>0||e.movementY>0)lg('pointermove','t='+nm(e.target),e.clientX+','+e.clientY,e.movementX+','+e.movementY,e.pointerType,e.isPrimary)});\n</script>",
+   "steps": [
+    {
+     "hover": [
+      50,
+      50
+     ]
+    },
+    {
+     "eval": "lg('-- lock (needs gesture)')"
+    },
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- move by 10,20 (over b)')"
+    },
+    {
+     "lockmove": [
+      10,
+      20
+     ]
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "lg('-- move by 30,150')"
+    },
+    {
+     "lockmove": [
+      30,
+      150
+     ]
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "lg('-- click')"
+    },
+    {
+     "mousedown": "left"
+    },
+    {
+     "mouseup": "left"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "lg('-- wheel')"
+    },
+    {
+     "wheel": [
+      0,
+      50
+     ]
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "lg('-- hover state a='+a.matches(':hover')+' b='+b.matches(':hover'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "hover-style",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};document.head.insertAdjacentHTML('beforeend','<style>#b:hover{color:red}#a:hover{color:blue}</style>');</script>",
+   "steps": [
+    {
+     "hover": [
+      50,
+      50
+     ]
+    },
+    {
+     "eval": "lg('before',a.matches(':hover'),b.matches(':hover'))"
+    },
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('locked',a.matches(':hover'),b.matches(':hover'))"
+    },
+    {
+     "lockmove": [
+      10,
+      150
+     ]
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "lg('moved',a.matches(':hover'),b.matches(':hover'))"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "shadow",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>const host=document.createElement('div');host.id='host';document.body.append(host);const sr=host.attachShadow({mode:'open'});sr.innerHTML='<div id=in style=\"width:50px;height:50px;background:red\"></div>';\na.onclick=()=>{rq(sr.getElementById('in'))};</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- sr', nm(host.shadowRoot.pointerLockElement),'doc',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "iframe-same",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><iframe id=f width=100 height=50 srcdoc=\"<div id=d style='width:50px;height:30px;background:green'></div><script>parent.G=function(){return d.requestPointerLock().then(()=>'ok '+document.pointerLockElement.id,e=>e.name+':'+e.message)}</script>\"></iframe><script></script>",
+   "steps": [
+    {
+     "click": "#f"
+    },
+    {
+     "wait": 100
+    }
+   ],
+   "measure": [
+    {
+     "js": "(async()=>{await sleep(300);const f=document.getElementById('f');return {r:await G(),parent:pl(),child:f.contentDocument.pointerLockElement&&f.contentDocument.pointerLockElement.id,L}})()"
+    }
+   ]
+  },
+  {
+   "name": "iframe-sandbox",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><iframe id=f sandbox='allow-scripts' width=100 height=50 srcdoc=\"<div id=d style='width:50px;height:30px;background:green'></div><script>onclick=()=>{d.requestPointerLock().then(()=>parent.postMessage('ok','*'),e=>parent.postMessage(e.name+':'+e.message,'*'));document.addEventListener('pointerlockerror',e=>parent.postMessage('errevent','*'))}</script>\"></iframe><script>addEventListener('message',e=>lg('msg',e.data))</script>",
+   "steps": [
+    {
+     "click": "#f"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "L"
+    }
+   ]
+  },
+  {
+   "name": "iframe-allow-pl",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><iframe id=f sandbox='allow-scripts allow-pointer-lock' width=100 height=50 srcdoc=\"<div id=d style='width:50px;height:30px;background:green'></div><script>onclick=()=>{d.requestPointerLock().then(()=>parent.postMessage('ok '+document.pointerLockElement.id,'*'),e=>parent.postMessage(e.name+':'+e.message,'*'));}</script>\"></iframe><script>addEventListener('message',e=>lg('msg',e.data));document.addEventListener('pointerlockchange',()=>lg('parent chg',pl()))</script>",
+   "steps": [
+    {
+     "click": "#f"
+    },
+    {
+     "wait": 300
+    }
+   ],
+   "measure": [
+    {
+     "js": "L"
+    }
+   ]
+  },
+  {
+   "name": "move-event-order",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};document.addEventListener('mousemove',e=>{if(e.movementX>0)lg('mousemove')});document.addEventListener('pointermove',e=>{if(e.movementX>0)lg('pointermove')});document.addEventListener('pointerrawupdate',e=>{if(e.movementX>0)lg('rawupdate')});</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "lockmove": [
+      10,
+      20
+     ]
+    },
+    {
+     "wait": 100
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "no-gesture-key",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>document.addEventListener('keydown',e=>{if(e.key=='x')rq(a)});</script>",
+   "steps": [
+    {
+     "key": "x"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "lg('--');rq(a)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "click-on-button-resume",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};document.addEventListener('pointerlockchange',()=>{lg('chg',pl())});</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "document.exitPointerLock()"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg('-- key gesture')"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "lg('state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "handlers",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>document.onpointerlockchange=()=>lg('onchg');document.onpointerlockerror=()=>lg('onerr');a.onclick=()=>rq(a)</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "document.exitPointerLock()"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "rq(document.createElement('p'))"
+    },
+    {
+     "wait": 100
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "exit-then-request-same-task",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "click": "#b"
+    },
+    {
+     "eval": "lg('-- exit+request');document.exitPointerLock();rq(a)"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "lg('state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "request-then-exit-same-task",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a);document.exitPointerLock();lg('state',pl())}</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 300
+    },
+    {
+     "eval": "lg('state',pl())"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  },
+  {
+   "name": "lock-keeps-focus",
+   "html": "<!DOCTYPE html><body style='margin:0'><div id=a style='width:200px;height:100px;background:#0af'></div><div id=b style='width:200px;height:100px;background:#fa0'></div><div id=c></div><script>\nconst L=[];window.L=L;const lg=(...a)=>L.push(a.join(' '));\nconst nm=(n)=>n===null?'null':n===document?'doc':(n.id||n.nodeName);\nconst pl=()=>nm(document.pointerLockElement);\ndocument.addEventListener('pointerlockchange',e=>lg('chg',pl(),'t='+nm(e.target),e.bubbles,e.composed,e.cancelable,e.constructor.name));\ndocument.addEventListener('pointerlockerror',e=>lg('err','t='+nm(e.target),e.bubbles,e.constructor.name));\nconst rq=(el,o)=>{let p;try{p=o===undefined?el.requestPointerLock():el.requestPointerLock(o)}catch(e){lg('throw',e.name);return}\nlg('ret',Object.prototype.toString.call(p));if(p&&p.then)p.then(v=>lg('resolved',String(v),pl()),e=>lg('rej',e.name+':'+e.message))};\nconst sleep=ms=>new Promise(r=>setTimeout(r,ms));\n</script><script>a.onclick=()=>{rq(a)};document.body.insertAdjacentHTML('beforeend','<input id=i>');</script>",
+   "steps": [
+    {
+     "click": "#a"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "lg(document.activeElement.nodeName)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "window.L"
+    }
+   ]
+  }
+ ]
+}

@@ -160,6 +160,17 @@ pub(super) fn param_value(cx: &mut Cx<'_>, this: Platform, param: Param) -> b::R
             let items: Vec<Value> = values.into_iter().map(Value::Bool).collect();
             cx.rt.new_array_of(realm, &items)?.into()
         }
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "the GL types and sizes of uniforms, and -1"
+        )]
+        Param::Ints(values) => {
+            let items: Vec<Value> = values
+                .into_iter()
+                .map(|v| Value::number(v as f64))
+                .collect();
+            cx.rt.new_array_of(realm, &items)?.into()
+        }
         Param::Object(kind, id) => data(cx, this)?
             .objects
             .get(&(kind, id))

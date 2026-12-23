@@ -26,6 +26,7 @@ eglQueryDevicesEXT	EGLBoolean	EGLint	EGLDeviceEXT *	EGLint *
 eglQueryString	const char *	EGLDisplay	EGLint
 glActiveTexture	void	GLenum
 glAttachShader	void	GLuint	GLuint
+glBeginQuery	void	GLenum	GLuint
 glBindBuffer	void	GLenum	GLuint
 glBindFramebuffer	void	GLenum	GLuint
 glBindRenderbuffer	void	GLenum	GLuint
@@ -60,6 +61,7 @@ glCullFace	void	GLenum
 glDeleteBuffers	void	GLsizei	const GLuint *
 glDeleteFramebuffers	void	GLsizei	const GLuint *
 glDeleteProgram	void	GLuint
+glDeleteQueries	void	GLsizei	const GLuint *
 glDeleteRenderbuffers	void	GLsizei	const GLuint *
 glDeleteSamplers	void	GLsizei	const GLuint *
 glDeleteShader	void	GLuint
@@ -79,13 +81,16 @@ glDrawElements	void	GLenum	GLsizei	GLenum	const void *
 glDrawElementsInstanced	void	GLenum	GLsizei	GLenum	const void *	GLsizei
 glEnable	void	GLenum
 glEnableVertexAttribArray	void	GLuint
+glEndQuery	void	GLenum
 glFenceSync	GLsync	GLenum	GLbitfield
 glFlush	void
 glFramebufferRenderbuffer	void	GLenum	GLenum	GLenum	GLuint
 glFramebufferTexture2D	void	GLenum	GLenum	GLenum	GLuint	GLint
+glFramebufferTextureLayer	void	GLenum	GLenum	GLuint	GLint	GLint
 glFrontFace	void	GLenum
 glGenBuffers	void	GLsizei	GLuint *
 glGenFramebuffers	void	GLsizei	GLuint *
+glGenQueries	void	GLsizei	GLuint *
 glGenRenderbuffers	void	GLsizei	GLuint *
 glGenSamplers	void	GLsizei	GLuint *
 glGenTextures	void	GLsizei	GLuint *
@@ -98,8 +103,10 @@ glGetGraphicsResetStatusEXT	GLenum
 glGetGraphicsResetStatusKHR	GLenum
 glGetInteger64v	void	GLenum	GLint64 *
 glGetIntegerv	void	GLenum	GLint *
+glGetInternalformativ	void	GLenum	GLenum	GLenum	GLsizei	GLint *
 glGetProgramInfoLog	void	GLuint	GLsizei	GLsizei *	GLchar *
 glGetProgramiv	void	GLuint	GLenum	GLint *
+glGetQueryObjectuiv	void	GLuint	GLenum	GLuint *
 glGetShaderInfoLog	void	GLuint	GLsizei	GLsizei *	GLchar *
 glGetShaderPrecisionFormat	void	GLenum	GLenum	GLint *	GLint *
 glGetShaderiv	void	GLuint	GLenum	GLint *

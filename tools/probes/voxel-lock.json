@@ -1,0 +1,522 @@
+{
+ "viewport": [
+  1280,
+  720
+ ],
+ "javascript": true,
+ "html_file": "fixtures/js/sunvale/files/907eec3b62daf9b0.html",
+ "html_replace": [
+  [
+   "<body>\n",
+   "<body>\n<script>window.__realLock = true</script>\n<script src=\"voxel-init.js\"></script>\n"
+  ]
+ ],
+ "cases": [
+  {
+   "name": "click-locks",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "eval": "__go(10)"
+    },
+    {
+     "eval": "__snap('start11', 1)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  },
+  {
+   "name": "lockmove-look",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "lockmove": [
+      100,
+      40
+     ]
+    },
+    {
+     "eval": "__snap('look1', 0)"
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('look1f', 0)"
+    },
+    {
+     "lockmove": [
+      60,
+      30
+     ]
+    },
+    {
+     "eval": "__snap('look2', 0)"
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "lockmove": [
+      40,
+      10
+     ]
+    },
+    {
+     "eval": "__snap('look3', 0)"
+    },
+    {
+     "eval": "__go(5)"
+    },
+    {
+     "eval": "__snap('look-end', 0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  },
+  {
+   "name": "exit-pointer-lock",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "eval": "document.exitPointerLock()"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "__snap('exit', 0)"
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('exit1', 0)"
+    },
+    {
+     "eval": "__go(25)"
+    },
+    {
+     "eval": "__snap('exit26', 0)"
+    },
+    {
+     "lockmove": [
+      50,
+      50
+     ]
+    },
+    {
+     "eval": "__snap('moved-in-menu', 0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  },
+  {
+   "name": "resume-click",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "eval": "document.exitPointerLock()"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('paused', 0)"
+    },
+    {
+     "click": "#resume"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__snap('resumed', 0)"
+    },
+    {
+     "eval": "__go(3)"
+    },
+    {
+     "eval": "__snap('resumed3', 0)"
+    },
+    {
+     "lockmove": [
+      80,
+      20
+     ]
+    },
+    {
+     "eval": "__snap('look-after-resume', 0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  },
+  {
+   "name": "escape-locked",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "__snap('esc', 0)"
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('esc2', 0)"
+    },
+    {
+     "key": "Escape"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__snap('esc-again', 0)"
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('esc-again2', 0)"
+    },
+    {
+     "lockmove": [
+      30,
+      30
+     ]
+    },
+    {
+     "eval": "__snap('look-after-esc', 0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  },
+  {
+   "name": "lock-in-menu",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "eval": "document.exitPointerLock()"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('paused', 0)"
+    },
+    {
+     "eval": "document.getElementById('world').requestPointerLock()"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__snap('locked-in-menu', 0)"
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('locked-in-menu2', 0)"
+    },
+    {
+     "eval": "document.exitPointerLock()"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "__snap('exit-in-menu', 0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  },
+  {
+   "name": "menu-key-unlocks",
+   "viewport": [
+    1280,
+    720
+   ],
+   "steps": [
+    {
+     "wait": 300
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('title', 0)"
+    },
+    {
+     "click": [
+      640,
+      260
+     ]
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__go(1)"
+    },
+    {
+     "eval": "__snap('start1', 0)"
+    },
+    {
+     "key": "e"
+    },
+    {
+     "wait": 100
+    },
+    {
+     "eval": "__snap('inventory', 0)"
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('inventory2', 0)"
+    },
+    {
+     "key": "e"
+    },
+    {
+     "wait": 200
+    },
+    {
+     "eval": "__snap('back', 0)"
+    },
+    {
+     "eval": "__go(2)"
+    },
+    {
+     "eval": "__snap('back2', 0)"
+    }
+   ],
+   "measure": [
+    {
+     "js": "__snaps"
+    }
+   ],
+   "files": {
+    "voxel-init.js": "tools/probes/voxel-init.js"
+   }
+  }
+ ]
+}

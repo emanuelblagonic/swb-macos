@@ -20,11 +20,12 @@
 use std::rc::Rc;
 
 use swb_glsl::Program;
-use swb_gpu_ipc::{Command, DrawMode, ErrorCode, IndexType};
+use swb_gpu_ipc::{Capability, Command, DrawMode, ErrorCode, IndexType};
 
 use super::context::Context;
-use super::limits::MAX_ELEMENT_INDEX;
+use super::limits::{MAX_DRAW_BUFFERS, MAX_ELEMENT_INDEX};
 use super::textures::target_index;
+use super::uniforms::ValueClass;
 
 /// The bytes of an index type.
 fn index_size(kind: IndexType) -> u64 {
@@ -340,7 +341,8 @@ impl Context {
         }
         // An enabled attribute without a buffer (WebGL 1 §6.6, WebGL 2
         // §5.14.10); the attribute types (WebGL 2 §5 "VertexAttrib function
-        // must match shader attribute type").
+        // must match shader attribute type"); the fragment outputs against
+        // the color buffers (M23 step 5b3).
         let attributes_ok = self
             .shadow
             .vertex
@@ -348,12 +350,38 @@ impl Context {
             .attribs
             .iter()
             .all(|a| !a.enabled || a.buffer.is_some())
-            && self.attribute_types_match(&link);
+            && self.attribute_types_match(&link)
+            && self.outputs_match(&link);
         if !self.stencil_consistent() || !attributes_ok || !self.samplers_ok(id) {
             self.error(ErrorCode::InvalidOperation);
             return false;
         }
         true
+    }
+
+    /// The fragment outputs of `link` against the color buffers of the
+    /// draw framebuffer (WebGL 2 §5 "Fragment shader output types must
+    /// match the color buffer"; Chromium, measured: probe case
+    /// `output-types`): each draw buffer that has an image needs an active
+    /// output at its location of the same class (float, signed or unsigned
+    /// integer) as the image; a draw buffer that is `NONE` or has no image
+    /// is not checked, and nothing is while rasterizer discard is on or
+    /// the color mask is all false.
+    fn outputs_match(&self, link: &Program) -> bool {
+        if self.capability_on(Capability::RasterizerDiscard) || self.shadow.fixed.color_masked() {
+            return true;
+        }
+        let draw_buffers = self.limits.count(MAX_DRAW_BUFFERS) as usize;
+        (0..draw_buffers).all(|i| {
+            let Some(image) = self.draw_buffer_image(i) else {
+                return true;
+            };
+            let location = i as u32;
+            link.outputs
+                .iter()
+                .find(|o| (o.location..o.location + o.size.unwrap_or(1)).contains(&location))
+                .is_some_and(|o| output_class(o.ty) == image.info.class)
+        })
     }
 
     /// The samplers of the program `id` (WebGL 2 §5 "A sampler type must
@@ -398,12 +426,21 @@ impl Context {
             let (first, last) = state.sampled_levels(params.min_filter());
             if attached
                 .iter()
-                .any(|a| a.texture == texture && (first..=last).contains(&a.level))
+                .any(|a| a.texture() == Some(texture) && (first..=last).contains(&a.level()))
             {
                 return false;
             }
         }
         true
+    }
+}
+
+/// The class of the values of a fragment output of GL type `ty`.
+fn output_class(ty: u32) -> ValueClass {
+    match ty {
+        0x1404 | 0x8B53..=0x8B55 => ValueClass::Int, // INT, INT_VEC2 to 4
+        0x1405 | 0x8DC6..=0x8DC8 => ValueClass::Uint, // UNSIGNED_INT, _VEC2 to 4
+        _ => ValueClass::Float,
     }
 }
 

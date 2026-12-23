@@ -558,3 +558,170 @@ fn snapshots_are_copied_on_the_next_draw() {
     assert_eq!(before.data(), &[0u8; 8]);
     assert_eq!(&c.snapshot().unwrap().data()[..4], &[255, 0, 0, 255]);
 }
+
+/// M23 step 6: a clear of the whole canvas while a frame holds a snapshot makes a new bitmap:
+/// the snapshot keeps the old pixels, the canvas reads transparent black, later draws work; the
+/// same without a snapshot, for a rectangle past the canvas, and for an opaque canvas.
+#[test]
+fn a_whole_clear_leaves_a_held_snapshot_unchanged() {
+    let memory = DocumentCanvasState::default();
+    let mut c = Canvas::new(8, 8, false, &memory);
+    c.state_mut().fill = red();
+    c.fill_rect(0.0, 0.0, 8.0, 8.0);
+    let held = c.snapshot().expect("a bitmap");
+    c.clear_rect(0.0, 0.0, 8.0, 8.0);
+    assert_eq!(d(&c, 0, 0, 8, 8), "00000000*64");
+    assert!(held.data().chunks(4).all(|p| p == [255, 0, 0, 255]));
+    c.fill_rect(1.0, 1.0, 1.0, 1.0);
+    assert_eq!(d(&c, 0, 0, 3, 2), "00000000*4 ff0000ff 00000000");
+    c.clear_rect(-5.0, -5.0, 100.0, 100.0);
+    assert_eq!(d(&c, 0, 0, 8, 8), "00000000*64");
+    let mut opaque = Canvas::new(4, 4, true, &memory);
+    opaque.state_mut().fill = red();
+    opaque.fill_rect(0.0, 0.0, 4.0, 4.0);
+    let _held = opaque.snapshot();
+    opaque.clear_rect(0.0, 0.0, 4.0, 4.0);
+    assert_eq!(d(&opaque, 0, 0, 4, 4), "000000ff*16");
+}
+
+/// The cases of [`a_whole_clear_equals_the_general_clear`]: what the canvas has before the
+/// clear and how the clear is set up.
+const CLEAR_CASES: [&str; 8] = [
+    "no snapshot",
+    "held snapshot",
+    "clip smaller than the canvas",
+    "rotated clearRect that covers the canvas",
+    "opaque canvas, held snapshot",
+    "non-finite argument",
+    "past the work budget, held snapshot",
+    "past the work budget, no snapshot",
+];
+
+/// Runs the clear case `case` of [`CLEAR_CASES`] and returns the pixels of the canvas, the
+/// held snapshot and the memory's changed flag, as text.
+fn clear_case(case: usize, general: bool) -> String {
+    image::GENERAL_ONLY.with(|g| g.set(general));
+    // 256 pixels of work per whole fill or clear: the budget lasts for three of them.
+    let limit = if case >= 6 { 600 } else { 1_000_000 };
+    let memory = DocumentCanvasState::with_limits(1 << 20, limit);
+    let mut c = Canvas::new(16, 16, case == 4, &memory);
+    c.state_mut().fill = red();
+    c.fill_rect(0.0, 0.0, 16.0, 16.0);
+    let held = (matches!(case, 1 | 4 | 6)).then(|| c.snapshot());
+    memory.take_changed();
+    if case == 2 {
+        c.begin_path();
+        c.rect(3.0, 3.0, 8.0, 8.0);
+        c.clip(FillRule::NonZero);
+    }
+    if case == 3 {
+        c.rotate(0.5);
+        c.clear_rect(-30.0, -30.0, 80.0, 80.0);
+    } else if case == 5 {
+        c.clear_rect(0.0, 0.0, f64::NAN, 16.0);
+        c.clear_rect(0.0, 0.0, 16.0, f64::INFINITY);
+    } else if case >= 6 {
+        // fill 256, clear 512, fill 768 (past 600), then the clear does nothing.
+        c.clear_rect(0.0, 0.0, 16.0, 16.0);
+        c.fill_rect(0.0, 0.0, 16.0, 16.0);
+        c.clear_rect(0.0, 0.0, 16.0, 16.0);
+    } else {
+        c.clear_rect(0.0, 0.0, 16.0, 16.0);
+    }
+    let held = held.flatten().map(|b| b.data().to_vec());
+    image::GENERAL_ONLY.with(|g| g.set(false));
+    format!(
+        "{} held={:?} changed={}",
+        d(&c, 0, 0, 16, 16),
+        held.map(|h| h.iter().map(|&b| u32::from(b)).sum::<u32>()),
+        memory.changed()
+    )
+}
+
+/// M23 step 6: a `clearRect` of the whole canvas (`clear_all`) leaves the canvas, a held snapshot
+/// and the changed flag as the general clear does: with and without a held snapshot, under a
+/// clip, rotated, on an opaque canvas, with a non-finite argument, and past the work budget.
+#[test]
+fn a_whole_clear_equals_the_general_clear() {
+    for (case, name) in CLEAR_CASES.iter().enumerate() {
+        assert_eq!(
+            clear_case(case, false),
+            clear_case(case, true),
+            "clear case {case}: {name}"
+        );
+    }
+}
+
+/// M23 step 6: the fast path of a gradient fill with `source-over` equals the general path byte
+/// for byte: linear, radial (two circles and one in the other) and conic gradients; whole,
+/// fractional and rotated rectangles, a path, a hairline stroke (a mask below 255); small fills
+/// (no table) and large ones; global alpha; no clip, a clip of whole pixels and one of
+/// fractional edges; a translucent backdrop; other operations take the general path in both.
+#[test]
+fn the_gradient_fast_path_equals_the_general_path() {
+    let gradients = || {
+        let make = |g: Rc<Gradient>| {
+            g.add_color_stop(0.0, [255, 17, 17, 0]);
+            g.add_color_stop(0.4, [20, 200, 90, 255]);
+            g.add_color_stop(1.0, [231, 33, 51, 128]);
+            GradientRef(g)
+        };
+        [
+            make(Gradient::linear(3.0, 5.0, 90.0, 60.0)),
+            make(Gradient::radial(48.0, 36.0, 10.0, 48.0, 36.0, 60.0)),
+            make(Gradient::radial(20.0, 30.0, 4.0, 60.0, 40.0, 30.0)),
+            make(Gradient::conic(0.7, 40.0, 30.0)),
+        ]
+    };
+    let render = |general: bool| {
+        image::GENERAL_ONLY.with(|g| g.set(general));
+        let memory = DocumentCanvasState::default();
+        let mut out = Vec::new();
+        for gradient in gradients() {
+            for clip in [
+                None,
+                Some([4.0, 3.0, 70.0, 50.0]),
+                Some([4.5, 3.25, 70.0, 50.0]),
+            ] {
+                for (alpha, op) in [
+                    (1.0, Composite::SourceOver),
+                    (0.4, Composite::SourceOver),
+                    (1.0, Composite::Multiply),
+                ] {
+                    let mut c = Canvas::new(96, 72, false, &memory);
+                    c.state_mut().fill.color = [10, 120, 250, 140];
+                    c.fill_rect(0.0, 0.0, 50.0, 72.0);
+                    if let Some([x, y, w, h]) = clip {
+                        c.begin_path();
+                        c.rect(x, y, w, h);
+                        c.clip(FillRule::NonZero);
+                    }
+                    c.state_mut().global_alpha = alpha;
+                    c.state_mut().composite = op;
+                    c.state_mut().fill.gradient = Some(gradient.clone());
+                    c.state_mut().stroke.gradient = Some(gradient.clone());
+                    c.fill_rect(0.0, 0.0, 96.0, 72.0);
+                    c.fill_rect(10.5, 7.25, 20.0, 9.5);
+                    c.save();
+                    c.translate(60.0, 40.0);
+                    c.rotate(0.6);
+                    c.fill_rect(-15.0, -10.0, 30.0, 20.0);
+                    c.restore();
+                    c.begin_path();
+                    c.arc((30.0, 50.0), 14.0, (0.0, 5.0), false)
+                        .expect("a positive radius");
+                    c.fill(FillRule::NonZero);
+                    c.begin_path();
+                    c.move_to(2.0, 70.0);
+                    c.line_to(94.0, 3.5);
+                    c.state_mut().line.set_width(0.5);
+                    c.stroke();
+                    out.push(d(&c, 0, 0, 96, 72));
+                }
+            }
+        }
+        image::GENERAL_ONLY.with(|g| g.set(false));
+        out
+    };
+    assert_eq!(render(false), render(true));
+}

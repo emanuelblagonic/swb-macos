@@ -61,6 +61,7 @@ MODULES = (
     "mse",
     "text_tracks",
     "fullscreen",
+    "pointer_lock",
     "canvas",
     "virtual_time",
     "avif",

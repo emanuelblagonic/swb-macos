@@ -1032,6 +1032,68 @@ pub struct FullscreenFire {
     pub webkit: bool,
 }
 
+/// Why a `requestPointerLock()` promise rejects (Chromium 148, measured
+/// with `tools/probes/pointer-lock.json`, except where the variant says
+/// otherwise).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerLockRejection {
+    /// The element is not in the document: `WrongDocumentError`.
+    NotConnected,
+    /// Another request waits for its answer: `InUseAttributeError`.
+    Pending,
+    /// `unadjustedMovement: true`: `NotSupportedError` (the platform has no
+    /// unadjusted motion).
+    Unsupported,
+    /// The request came from a frame document: `NotSupportedError`. A
+    /// departure (the engine locks the pointer for the top-level document
+    /// only; ADR 0062).
+    InFrame,
+    /// The call has no transient activation, after the user ended the last
+    /// lock (any request with the host policy "ask", unless the document's
+    /// own `exitPointerLock()` ended the last lock): `NotAllowedError` (not
+    /// measured: headless Chromium has no user exit and no host that asks).
+    NeedsGesture,
+    /// The window does not have the focus (the host asks): `WrongDocumentError`
+    /// (not measured).
+    NotFocused,
+    /// The lock ended before the host answered the request:
+    /// `SecurityError` (not measured).
+    EndedBeforeGrant,
+    /// The host refused the lock: `SecurityError` (not measured).
+    Refused,
+}
+
+/// What `requestPointerLock()` did in its task (see
+/// [`EngineHost::pointer_lock_request`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerLockCall {
+    /// The request waits: the number of the promise that the engine settles.
+    Pending(u64),
+    /// The element is locked already: the promise resolves at once (measured:
+    /// before the listeners that follow in the same event), and the event
+    /// follows in a task.
+    Resolved,
+}
+
+/// A pointer lock promise that the engine settles: the number that
+/// [`EngineHost::pointer_lock_request`] gave, and how it ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointerLockSettle {
+    /// The engine's number of the promise.
+    pub id: u64,
+    /// `None`: resolve with `undefined`.
+    pub rejection: Option<PointerLockRejection>,
+}
+
+/// A `pointerlockchange` (`error` false) or `pointerlockerror` event for the
+/// engine to fire at the document (Pointer Lock 2.0 "pointerlockchange":
+/// not bubbling, not cancelable, not composed; measured).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointerLockFire {
+    /// `pointerlockerror` (else `pointerlockchange`).
+    pub error: bool,
+}
+
 /// The document of a task, as the engine lends it to the bindings.
 pub trait EngineHost: Any {
     /// The user agent string (`navigator.userAgent`, ADR 0030): the one
@@ -1663,6 +1725,33 @@ pub trait EngineHost: Any {
     /// [`EngineHost::fullscreen_request`].
     fn fullscreen_exit(&mut self, webkit: bool) -> Option<u64> {
         let _ = webkit;
+        None
+    }
+
+    /// `element.requestPointerLock()`: checks the request in the calling
+    /// task and queues it. Returns the engine's number of the request, which
+    /// [`PointerLockSettle`] names, or `Resolved`. A request that fails the checks returns
+    /// its rejection: the promise rejects at once (measured: a rejection of
+    /// the calling task comes before the settlement of earlier requests) and
+    /// the `pointerlockerror` event is queued. A host without a pointer lock
+    /// returns `Unsupported`. `now` is the page time in milliseconds.
+    fn pointer_lock_request(
+        &mut self,
+        element: NodeId,
+        unadjusted: bool,
+        now: f64,
+    ) -> Result<PointerLockCall, PointerLockRejection> {
+        let _ = (element, unadjusted, now);
+        Err(PointerLockRejection::Unsupported)
+    }
+
+    /// `document.exitPointerLock()`: the document has no locked element from
+    /// now on, and a `pointerlockchange` event follows if it had one.
+    fn pointer_lock_exit(&mut self) {}
+
+    /// `document.pointerLockElement` before the retargeting: the element that
+    /// the host locked the pointer to.
+    fn pointer_lock_element(&self) -> Option<NodeId> {
         None
     }
 

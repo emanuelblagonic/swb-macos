@@ -87,6 +87,17 @@ impl Program {
         }
     }
 
+    /// The index of the active uniform `name` (`getUniformIndices`,
+    /// OpenGL ES 3.0.6 §2.12.6): its entry's name, or for an array the name
+    /// without `[0]` (Chromium, measured: probe case `uniform-indices`).
+    pub fn uniform_index(&self, name: &str) -> Option<usize> {
+        if let Some(&i) = self.uniform_names.get(name) {
+            return Some(i);
+        }
+        let &i = self.uniform_names.get(&format!("{name}[0]"))?;
+        self.uniforms[i].array.then_some(i)
+    }
+
     /// `getUniformLocation`: the active uniform and the array element that
     /// `name` names (OpenGL ES 3.0.6 §2.12.3): the name of an entry, the
     /// name of an array entry without `[0]`, or with `[i]` below its size

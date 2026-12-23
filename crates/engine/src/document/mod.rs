@@ -58,6 +58,7 @@ mod paint_check;
 mod paint_stamp;
 mod pipeline;
 pub(crate) mod pointer_capture;
+pub(crate) mod pointer_lock;
 pub(crate) mod preload;
 mod queries;
 mod resolved;
@@ -431,6 +432,9 @@ pub struct DocumentState {
     /// The Fullscreen API work of the document: the queued requests and exits
     /// (`fullscreen.rs`).
     pub(crate) fullscreen: fullscreen::FullscreenWork,
+    /// The Pointer Lock API state of the document: the locked element and
+    /// the queued requests and exits (`pointer_lock.rs`).
+    pub(crate) pointer_lock: pointer_lock::PointerLockWork,
     /// The document may use the Fullscreen API (`document.fullscreenEnabled`;
     /// the page sets it: true for the top-level document, the permissions
     /// policy for a frame).
@@ -672,6 +676,7 @@ impl DocumentState {
             activation_seq: 0,
             activations: Rc::default(),
             fullscreen: fullscreen::FullscreenWork::default(),
+            pointer_lock: pointer_lock::PointerLockWork::default(),
             fullscreen_allowed: !init.frame,
             display_fullscreen: false,
             display_selection: (0, None),
@@ -1135,6 +1140,23 @@ impl swb_web::EngineHost for DocumentState {
 
     fn fullscreen_exit(&mut self, webkit: bool) -> Option<u64> {
         self.queue_fullscreen_exit(webkit)
+    }
+
+    fn pointer_lock_request(
+        &mut self,
+        element: NodeId,
+        unadjusted: bool,
+        now: f64,
+    ) -> Result<swb_web::PointerLockCall, swb_web::PointerLockRejection> {
+        self.queue_pointer_lock_request(element, unadjusted, now)
+    }
+
+    fn pointer_lock_exit(&mut self) {
+        self.queue_pointer_lock_exit();
+    }
+
+    fn pointer_lock_element(&self) -> Option<NodeId> {
+        self.pointer_lock.element()
     }
 
     fn set_pointer_capture(

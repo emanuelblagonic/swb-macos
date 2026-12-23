@@ -60,6 +60,7 @@ mod mac_keys;
 mod media;
 mod new_window;
 mod pipeline;
+mod pointer_lock;
 mod popovers;
 mod range;
 mod rendering_update;
@@ -96,6 +97,7 @@ pub use pipeline::{
     MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, ScreenshotError, ViewportError,
     check_scale, check_viewport_size, device_size,
 };
+pub use pointer_lock::PointerLockHost;
 pub use script::Pump;
 
 /// The loading state of a page.
