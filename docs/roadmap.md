@@ -6269,6 +6269,12 @@ findings to the area where they belong.
     averages of 200 to 400; both pass alone.
   - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; once, macOS, all
     test binaries at once; 3 of 3 alone).
+  - `media_live.rs` `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered`
+    (`buffered` and `seekable` are read one after the other while the demux thread moves
+    both; macOS, twice under load; 27 of 28 alone).
+  - `race_game.rs` and `rts_game.rs` (automation; the state after fewer frames; macOS, load
+    averages of 60 to 150; both pass alone); `date_hostile` `long_strings_to_parse` at the
+    same time (3 of 3 alone later).
   - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
     once at a load average of 120, 3 of 3 alone), and
     `mse_lifecycle_matches_chromium` (`end-of-stream` #2, the ready state; once on macOS

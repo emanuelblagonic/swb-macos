@@ -619,11 +619,14 @@ impl NumberFormat {
             Notation::Scientific => self.with_exponent(&value, 1),
             Notation::Engineering => self.with_exponent(&value, 3),
         };
-        let compact_power = match self.notation {
-            Notation::Compact(_) => u8::try_from(power).unwrap_or(0),
-            _ => 0,
+        let category = match self.notation {
+            Notation::Standard => self.category(&rounded, 0),
+            Notation::Compact(_) => self.category(&rounded, u8::try_from(power).unwrap_or(0)),
+            // `1E4 bits`: the words follow the number, not its digits.
+            Notation::Scientific | Notation::Engineering => {
+                self.category(&rounded.times_power_of_ten(power), 0)
+            }
         };
-        let category = self.category(&rounded, compact_power);
         let pattern = match self.notation {
             Notation::Compact(long) if power > 0 => {
                 // The pattern is that of the digits: `1,2 tisuće`.
@@ -1117,6 +1120,30 @@ mod tests {
         assert_eq!(text(&nf, 2.0), "02 minutes");
         nf.digits.rounding = Rounding::Fraction(1, 3);
         assert_eq!(text(&nf, 1.0), "01.0 minutes");
+    }
+
+    /// The words of a number with an exponent are those of the whole number
+    /// (Chrome 159). A library that many pages load replaces `Intl.NumberFormat` by
+    /// its own if the first case is not `1E4 bits`.
+    #[test]
+    fn plural_of_a_number_with_an_exponent() {
+        let mut nf = NumberFormat {
+            locale: locale::resolve(&["en-US".to_owned()]),
+            style: Style::Unit("bit".into(), UnitDisplay::Long),
+            digits: DigitOptions::new(1, Rounding::Fraction(0, 3)),
+            notation: Notation::Scientific,
+            grouping: Grouping::Auto,
+            sign: SignDisplay::Auto,
+        };
+        let text = |nf: &NumberFormat, x: f64| nf.format(&Number::from_f64(x));
+        assert_eq!(text(&nf, 10_000.0), "1E4 bits");
+        assert_eq!(text(&nf, 1.0), "1E0 bit");
+        assert_eq!(text(&nf, 0.1), "1E-1 bits");
+        nf.notation = Notation::Engineering;
+        assert_eq!(text(&nf, 1_000_000.0), "1E6 bits");
+        assert_eq!(text(&nf, 0.012), "12E-3 bits");
+        nf.locale = locale::resolve(&["hr".to_owned()]);
+        assert_eq!(text(&nf, 2000.0), "2E3 bitova");
     }
 
     #[test]

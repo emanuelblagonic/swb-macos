@@ -244,6 +244,33 @@ impl Rounded {
         }
     }
 
+    /// These digits with the point `power` places further to the right: the
+    /// number that `1.5E3` stands for.
+    pub(crate) fn times_power_of_ten(&self, power: i32) -> Rounded {
+        let places = usize::try_from(power.unsigned_abs()).unwrap_or(usize::MAX);
+        let digits = format!("{}{}", self.integer, self.fraction);
+        let (integer, fraction) = if power >= 0 {
+            let point = self.integer.len() + places;
+            let digits = format!("{digits:0<point$}");
+            let (integer, fraction) = digits.split_at(point);
+            (integer.to_owned(), fraction.to_owned())
+        } else {
+            let width = digits.len().max(self.fraction.len() + places + 1);
+            let digits = format!("{digits:0>width$}");
+            let (integer, fraction) = digits.split_at(width - self.fraction.len() - places);
+            (integer.to_owned(), fraction.to_owned())
+        };
+        let integer = match integer.trim_start_matches('0') {
+            "" => "0".to_owned(),
+            integer => integer.to_owned(),
+        };
+        Rounded {
+            integer,
+            fraction,
+            zero: self.zero,
+        }
+    }
+
     /// The operands of the plural rules (UTS #35 part 3, "Plural Operand
     /// Meanings"); `exponent` is the one of the compact notation.
     pub(crate) fn plural_operands(&self, exponent: u8) -> PluralOperands {

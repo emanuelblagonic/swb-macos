@@ -4,6 +4,16 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: the plural of numbers with an exponent
+
+- `Intl.NumberFormat` chose the words by the digits of the mantissa: `1E4 bit`. The library
+  `formatjs` tests just this (`1E4 bits`) and replaces `Intl.NumberFormat` by its own if it
+  is wrong; that one failed on imdb.com ("a client-side exception has occurred"). The words
+  follow the whole number now.
+- 3,080 texts with units, currencies and plural rules in five languages were compared with
+  Chrome 159; 29 differ, nearly all of them the French plural of numbers with a negative
+  exponent.
+
 ## 2026-12-23: editable content
 
 - `contenteditable`, `designMode`, `execCommand` and `queryCommand*` work on all
