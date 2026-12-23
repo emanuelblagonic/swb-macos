@@ -22,9 +22,11 @@
 //   localStorage is empty, fetch rejects at once, no audio, no indexedDB;
 // - Element.prototype.requestPointerLock is a stub that resolves and locks
 //   nothing (document.pointerLockElement stays null, no pointerlockchange
-//   event): Chromium headless and swb take the same path (swb has no pointer
-//   lock yet). document.exitPointerLock is a stub too, and a missing
-//   document.pointerLockElement reads null;
+//   event). document.exitPointerLock is a stub too, and a missing
+//   document.pointerLockElement reads null. A page that sets
+//   `window.__realLock = true` before this script keeps the browser's own
+//   pointer lock and drops the mouse motions with a negative movementX or
+//   movementY (tools/probes/voxel-lock.json);
 // - canvas.getContext('webgl2', attrs) passes the page's attributes with
 //   preserveDrawingBuffer: true (the one difference from the page: the page
 //   does not preserve the drawing buffer), so that a query can read the last
@@ -68,11 +70,28 @@
   }
   window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
 
-  // Pointer lock: the same stub in both browsers.
-  Element.prototype.requestPointerLock = function requestPointerLock() { return Promise.resolve(); };
-  document.exitPointerLock = function exitPointerLock() {};
-  if (!('pointerLockElement' in document)) {
-    Object.defineProperty(Document.prototype, 'pointerLockElement', { get() { return null; }, configurable: true });
+  // Pointer lock: the same stub in both browsers, unless the page that loads
+  // this script has set `window.__realLock = true` before it (a script
+  // `<script>window.__realLock = true</script>` ahead of the init script, as
+  // in tools/probes/voxel-lock.json): then each browser keeps its own pointer
+  // lock.
+  if (!window.__realLock) {
+    Element.prototype.requestPointerLock = function requestPointerLock() { return Promise.resolve(); };
+    document.exitPointerLock = function exitPointerLock() {};
+    if (!('pointerLockElement' in document)) {
+      Object.defineProperty(Document.prototype, 'pointerLockElement', { get() { return null; }, configurable: true });
+    }
+  } else {
+    // Headless Chromium measures the motion of a locked pointer from (0, 0):
+    // it sends a motion of minus the pointer's position when a lock starts and
+    // a motion back to (0, 0) after each `mouse.move(dx, dy)` (ADR 0062;
+    // docs/testing.md, the step `lockmove`). The page would turn the camera
+    // with them. A capture listener drops every `mousemove` with a negative
+    // `movementX` or `movementY`, in both browsers, so that only the steps'
+    // positive motions reach the page.
+    document.addEventListener('mousemove', e => {
+      if (e.movementX < 0 || e.movementY < 0) e.stopImmediatePropagation();
+    }, true);
   }
 
   performance.now = () => clock;

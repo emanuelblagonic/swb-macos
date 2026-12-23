@@ -804,6 +804,17 @@ Steps:
    - 7b: the GUI's pointer lock: the cursor grab, the hidden cursor, the
      relative motion of the window, Escape and the loss of focus.
 8. The page: comparison with Chromium, budgets, GUI; the other targets.
+   Two parts:
+   - 8a (agents, llvmpipe only, no times): probe cases of the voxel page
+     with the browsers' own pointer lock against Chromium; the voxel page
+     in the GUI of a `webgl` build on a private Xvfb (`swbtools
+     gui-voxel`); the other targets with JavaScript on and off in the
+     default and the `webgl` build (works item 7).
+   - 8b (timing runs and the NVIDIA GPU, owner's agreement of
+     2026-12-23: right after the 8a commit): the budgets of works item 2
+     (headless and in the GUI on a private Xvfb), the ten views on the GPU
+     against Chromium `gpu-egl` (works item 1), and the open GPU costs of
+     step 5 (the per-draw `glGet`, the zero fill of `texStorage*`).
 9. Exit test, hostile cases, the owner's try; then the maintenance.
 
 ### M23 step 1: results (2026-12-21)
@@ -1332,6 +1343,35 @@ SwiftShader and llvmpipe for them.
   look are the owner's try (works item 9). The motion is unaccelerated
   (Chromium's is accelerated).
 - ADR 0062 amendment (section 8).
+
+### M23 step 8a: results (2026-12-23)
+
+- The voxel page with the browsers' own pointer lock
+  (`tools/probes/voxel-lock.json`, 7 cases; Chromium 148 on llvmpipe,
+  three identical runs): the lock on a click, mouse look with `lockmove`,
+  `exitPointerLock` and the pause menu, Resume, Escape while locked
+  (headless: a key of the page), a request in the pause menu, a menu key
+  that ends the lock. swb equals Chromium in all 7 cases
+  (`crates/automation/tests/voxel_game.rs`, in `just test-webgl`). The 11
+  cases with the stub did not change.
+- The voxel page in the GUI of a `webgl` build on a private Xvfb, the GPU
+  process on llvmpipe (`swbtools gui-voxel`, 16 checks, all pass): the
+  title screen, a click starts the game and grabs the cursor, motion turns
+  the camera, W moves the player, Escape releases the grab and shows the
+  pause menu without an Escape key for the page, Resume locks again, the
+  loss of the focus pauses the game, and the window shows the page's
+  frame (the X window's pixels equal the GUI's screenshot).
+- The other targets (works item 7; release builds of 2c206756, of
+  240a8f48, and of 240a8f48 with `webgl` on llvmpipe): with JavaScript off
+  all 14 fixtures score the same in the three builds, each at or above
+  `fixtures/scores.json`; with JavaScript on no fixture scores lower than
+  at 2c206756 (senko-rts and super-on-and-off-road higher; Ars Technica
+  varies, as before). One of four JS-on runs of osm-zagreb in the `webgl`
+  build had an empty map (23 of 25 tiles missing) while a full `just
+  check` ran beside it; three reruns equal the other builds (backlog). No
+  other target creates a WebGL 2 context: OpenStreetMap's MapLibre asks
+  only for WebGL 1 (not in M23), so its layer thumbnails stay empty as
+  before, and Ars Technica asks for `experimental-webgl`.
 
 ## Backlog
 
@@ -5250,6 +5290,10 @@ findings to the area where they belong.
   accelerated); a grab that the system ends without a focus change is
   not detected (winit has no event for it); a hidden or minimized window
   keeps the lock until the focus goes. (M23 step 7b)
+- The GUI tools on Xvfb (`gui-pointer-lock`, `gui-voxel`) cannot test the
+  size and the sign of a mouse look (Xvfb's XTEST pointer is absolute);
+  `gui-voxel` compares the window with the GUI's frame only in the pause
+  menu, where the world stands still, not in play. (M23 step 8a)
 
 - A scroll draws the whole page: in `wheel-burst` on the YouTube page 11 of
   15 frames are full rasters (render median 29 ms), 6 frames a second. A
@@ -6404,6 +6448,11 @@ findings to the area where they belong.
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)
+- `compare --js osm-zagreb` gave an empty map once in four runs (the
+  `webgl` build of 240a8f48, beside a full `just check`: geometry 0.8082,
+  pixels 0.4974, 23 of 25 tile images missing); three reruns gave 1.0000
+  and 0.9982, as the default builds. Cause not looked for; the failed run
+  had no debug log. (M23 step 8a)
 
 ### Code quality
 

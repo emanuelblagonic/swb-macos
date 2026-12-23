@@ -166,7 +166,7 @@ class Page:
         return state
 
 
-def _collect(stream: Any, lines: list[str]) -> threading.Thread:
+def collect(stream: Any, lines: list[str]) -> threading.Thread:
     def read() -> None:
         for line in stream:
             lines.append(line.rstrip())
@@ -176,7 +176,7 @@ def _collect(stream: Any, lines: list[str]) -> threading.Thread:
     return thread
 
 
-def _move_by(display: XDisplay, x: int, y: int, steps: int, dx: int, dy: int) -> tuple[int, int]:
+def move_by(display: XDisplay, x: int, y: int, steps: int, dx: int, dy: int) -> tuple[int, int]:
     """Moves the pointer from (x, y) in `steps` steps of (dx, dy); returns the end."""
     for _ in range(steps):
         x, y = x + dx, y + dy
@@ -205,7 +205,7 @@ def drive(display: XDisplay, window: int, page: Page, result: Result) -> None:
     # the page as `movementX`, and not the absolute positions (`clientX` stays
     # the lock's point).
     before = page.state()
-    x, y = _move_by(display, cx, cy, 10, 5, 0)
+    x, y = move_by(display, cx, cy, 10, 5, 0)
     state = page.wait(
         lambda s: s["lockedMoves"] > before["lockedMoves"] and s["mx"] != before["mx"]
     )
@@ -224,7 +224,7 @@ def drive(display: XDisplay, window: int, page: Page, result: Result) -> None:
     # 3. Motion with the pointer at the window's edge ("no edge"): the grab
     # confines the cursor, the raw motion goes on.
     before = page.state()
-    _move_by(display, x, y, 40, 40, 0)
+    move_by(display, x, y, 40, 40, 0)
     state = page.wait(lambda s: s["lockedMoves"] - before["lockedMoves"] >= 20)
     result.expect(
         "motion past the edge still arrives",
@@ -395,7 +395,7 @@ def run(swb_path: Path | None, as_json: bool) -> int:
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            reader = _collect(gui.stderr, result.log_lines)
+            reader = collect(gui.stderr, result.log_lines)
             address = automation.read_address(gui)
             window = display.wait_for_window(30.0)
             display.move_resize(window, 0, 0, *WINDOW)
@@ -422,6 +422,12 @@ def run(swb_path: Path | None, as_json: bool) -> int:
             if reader is not None:
                 reader.join(timeout=2)
             stop(xvfb)
+    report(result, as_json)
+    return 0 if result.passed else 1
+
+
+def report(result: Result, as_json: bool) -> None:
+    """Prints the result: the checks, one line each, or JSON."""
     if as_json:
         print(
             json.dumps(
@@ -437,4 +443,3 @@ def run(swb_path: Path | None, as_json: bool) -> int:
         for check in result.checks:
             print(f"{'ok  ' if check.passed else 'FAIL'} {check.name}  {check.detail}")
         print(f"notes: {result.notes}")
-    return 0 if result.passed else 1

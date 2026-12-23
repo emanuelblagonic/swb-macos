@@ -4,6 +4,26 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: M23 step 8a, the voxel page with its own pointer lock
+
+- Step 8 has two parts: 8a runs on llvmpipe without times; 8b measures
+  the budgets on the NVIDIA GPU (owner's agreement: right after 8a).
+- The voxel probe has 7 new cases with the browsers' own pointer lock
+  (the stub of step 1 stays the default). swb equals Chromium in all 7:
+  the lock on a click, mouse look, the pause menu when the lock ends,
+  Resume. Headless Chromium sends motions back to (0, 0) around a lock;
+  the init script drops negative motions in both browsers, so the sign of
+  a mouse look is still untested.
+- `swbtools gui-voxel` plays the voxel page in the GUI of a `webgl` build
+  on a private Xvfb with llvmpipe: 16 checks pass (the grab, mouse look,
+  W, Escape and the pause menu, Resume, focus loss, the window shows the
+  page's frame).
+- The other targets keep their scores in the default and the `webgl`
+  build (works item 7). OpenStreetMap asks only for WebGL 1, so its
+  thumbnails stay empty. One JS-on run of osm-zagreb under load had an
+  empty map (backlog).
+- Next: step 8b.
+
 ## 2026-12-23: M23 step 7b, pointer lock in the GUI
 
 - The GUI now grants the page's pointer lock: it grabs and hides the

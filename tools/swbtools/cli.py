@@ -17,6 +17,8 @@ from swbtools.cssom_cases import write_cssom_cases
 from swbtools.gui_latency import Options as GuiOptions
 from swbtools.gui_latency import fixture_directory, gui_latency
 from swbtools.gui_pointer_lock import run as gui_pointer_lock
+from swbtools.gui_voxel import RENDERERS as GUI_VOXEL_RENDERERS
+from swbtools.gui_voxel import run as gui_voxel
 from swbtools.hostile import hostile
 from swbtools.js_intl_data import write_data as write_js_intl_data
 from swbtools.js_survey import js_survey
@@ -183,6 +185,14 @@ def cmd_gui_latency(args: argparse.Namespace) -> int:
 def cmd_gui_pointer_lock(args: argparse.Namespace) -> int:
     try:
         return gui_pointer_lock(args.swb, args.json)
+    except (XError, FileNotFoundError) as error:
+        log.error("%s", error)
+        return 2
+
+
+def cmd_gui_voxel(args: argparse.Namespace) -> int:
+    try:
+        return gui_voxel(args.swb, args.renderer, args.json)
     except (XError, FileNotFoundError) as error:
         log.error("%s", error)
         return 2
@@ -507,6 +517,7 @@ def _add_commands(commands: Commands) -> None:
     _add_perf(commands)
     _add_gui_latency(commands)
     _add_gui_pointer_lock(commands)
+    _add_gui_voxel(commands)
     _add_measure(commands)
     _add_probe(commands)
     _add_lazy_cases(commands)
@@ -881,6 +892,29 @@ def _add_gui_pointer_lock(commands: Commands) -> None:
     p.add_argument("--swb", type=Path, help="path of the swb binary")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     p.set_defaults(func=cmd_gui_pointer_lock)
+
+
+def _add_gui_voxel(commands: Commands) -> None:
+    p = commands.add_parser(
+        "gui-voxel",
+        help="test the voxel game with WebGL in the GUI on a private Xvfb "
+        "(needs a `webgl` build of swb)",
+    )
+    p.add_argument(
+        "--swb",
+        type=Path,
+        help="path of the swb binary (a webgl build; default target/release/swb)",
+    )
+    p.add_argument(
+        "--renderer",
+        choices=GUI_VOXEL_RENDERERS,
+        default="llvmpipe",
+        help="llvmpipe (default): the GPU process runs on Mesa's software renderer, as in "
+        "`just test-webgl`; default: the environment is left as it is, so the GPU process "
+        "takes the machine's GPU",
+    )
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    p.set_defaults(func=cmd_gui_voxel)
 
 
 def _add_measure(commands: Commands) -> None:

@@ -171,6 +171,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just layout-refs [NAME...]` | `layout-refs [NAME...]`                | Writes `tests/layout/NAME.boxes.json` with Chromium. |
 | `just perf [NAME...]`        | `perf [NAME...] [--runs N] [--js]`     | Times swb's pipeline stages and the interaction (hover, scroll) per fixture; with `--js` the fixtures of `fixtures/js/` with JavaScript on ([performance.md](performance.md)). |
 | `uv run --project tools swbtools gui-pointer-lock` | `gui-pointer-lock [--swb PATH] [--json]` | Drives pointer lock in the GUI on a private Xvfb (see "GUI pointer lock"). |
+| `uv run --project tools swbtools gui-voxel` | `gui-voxel [--swb PATH] [--renderer llvmpipe\|default] [--json]` | Plays the voxel game in the GUI of a `webgl` build on a private Xvfb (see "GUI voxel game"). |
 | `just tools gui-latency NAME` | `gui-latency NAME [--js] [--trace T] [--window WxH] [--json] [--log FILE] [--urls]` | Plays an input trace into the GUI on a private Xvfb and reports the input latency (see "GUI input latency"). Also `--url URL` for a live page. |
 | `just tools measure [NAME...]` | `measure [NAME...]`                  | Measures the Chromium behaviour that some of swb's data comes from (see "Measure Chromium behaviour"). `font-size-sweep` runs only when named. |
 | `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR] [--webgl NAME]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
@@ -1266,6 +1267,23 @@ that the notice shows (a unit test of the composer draws the notice; unit tests 
 check when the notices show). X11 has no `Locked` grab in winit, so Xvfb tests `Confined`; the Wayland path
 (`Locked`, the relative pointer) is tried by the owner. Test: `tools/tests/test_gui_pointer_lock.py` (skipped
 without `Xvfb` or the release binary; `just tools-check` builds the release binary first).
+
+### GUI voxel game (M23 step 8a)
+
+`swbtools gui-voxel [--swb PATH] [--renderer llvmpipe|default] [--json]` (`tools/swbtools/gui_voxel.py`) starts a
+private Xvfb and the GUI of a `webgl` build (default `target/release/swb`) with `fixtures/js/sunvale` (`--replay`,
+`--js`) at a 1280 x 720 page area. Its 16 checks: the title screen comes (up to 60 s) without the page's WebGL
+message; a click starts the game and locks the canvas, and the GUI log shows the grab; XTEST motion turns the camera;
+W held for 1 s moves the player; Escape ends the lock, releases the grab and shows the pause menu, and the page gets
+no Escape key; a click on Resume locks again; a lost focus pauses the game and releases the grab; the page area of
+the X window (`XDisplay.image()`, XGetImage) equals the GUI's screenshot (mean difference at most 2, at most 2 % of
+the values more than 16 away) and is a picture (not one colour). The frame check runs in the pause menu, where the
+world stands still. `--renderer llvmpipe` (the default) gives swb, and so its GPU process, the environment of `just
+test-webgl`; `--renderer default` leaves the environment as it is, so the GPU process takes the machine's GPU (only
+with the owner's agreement). Limits as for `gui-pointer-lock` (Xvfb's motion is absolute, so the size and the sign
+of the mouse look are not tested; no cursor image; the `Confined` grab). It records no times. Test:
+`tools/tests/test_gui_voxel.py` (unit tests; the real run only when `SWB_WEBGL_BINARY` names a `webgl` binary, so
+`just check` does not run it).
 
 ### Check that a refactoring does not change rendering
 
@@ -2602,6 +2620,8 @@ cookie; the only response header is `content-type`.
 | `tools/probes/voxel-game.json` (11 cases) | The cases. The page of every case but one is the fixture's page (`html_file`; `html_replace` inserts the init script after `<body>`); 1280 x 720, scale 1. |
 | `crates/engine/tests/data/voxel-game.json` | Chromium's answers (compact, 0.44 MB, 67 snapshots), SwiftShader. No test reads it. |
 | `crates/engine/tests/data/voxel-game-llvmpipe.json` | Chromium's answers on llvmpipe (`--webgl llvmpipe`; M23 step 5a4b), which `crates/automation/tests/voxel_game.rs` compares with swb ("The voxel game against Chromium on llvmpipe (M23 step 5a4b)"). The same bytes as the three llvmpipe runs of step 1b. |
+| `tools/probes/voxel-lock.json` (7 cases; M23 step 8a) | The cases with the browsers' own pointer lock (below, "Real pointer lock"): the lock on a click, `lockmove` turns the camera, `exitPointerLock` shows the pause menu, Resume locks again, Escape while locked, a request in the pause menu without a user activation, a menu key (`e`) that ends the lock. |
+| `crates/engine/tests/data/voxel-lock-llvmpipe.json` | Chromium's answers to `voxel-lock.json` on llvmpipe (three identical runs; `swbtools probe --json --compact --webgl llvmpipe tools/probes/voxel-lock.json`), which `voxel_game.rs` compares with swb. |
 
 Regenerate the answers with
 
@@ -2629,10 +2649,17 @@ the same document reads and sets by name. The script makes the state a function 
   and the audio contexts are `undefined` (no sound; the page catches the missing `AudioContext`).
 - **Pointer lock**: `Element.prototype.requestPointerLock` resolves and locks nothing, `document.exitPointerLock` does
   nothing, `document.pointerLockElement` stays `null` (swb answers `undefined` without the getter that the script adds),
-  and no `pointerlockchange` fires. Both browsers take the same path although Chromium headless has a lock and swb
-  has none. The page's own Escape key opens the pause menu, so the menu is tested; mouse look is a synthetic
-  `mousemove` with `movementX` and `movementY`. What the probe cannot test: that the lock hides and captures the
-  pointer and that losing the lock pauses the game. A GUI test must.
+  and no `pointerlockchange` fires. Both browsers take the same path (the stub predates swb's pointer lock of M23
+  step 7). The page's own Escape key opens the pause menu, so the menu is tested; mouse look is a synthetic
+  `mousemove` with `movementX` and `movementY`. **Real pointer lock** (M23 step 8a): a page that sets
+  `window.__realLock = true` before the init script keeps the browser's own lock (no stubs; `voxel-lock.json`). The
+  script then drops every `mousemove` with a negative `movementX` or `movementY` in both browsers: headless Chromium
+  sends a motion of minus the pointer's position when a lock starts and a motion back to (0, 0) after each
+  `lockmove`, so the cases use positive `lockmove` values only. The filter is a capture listener on `document` (the
+  page listens there). What it hides: a motion with a negative part that swb sends and Chromium does not (both drop
+  it), and a `lockmove` with one negative part loses its positive part too; the sign of a mouse look is tested
+  neither here nor in the GUI (Xvfb). That the lock hides and captures the pointer is tested in the GUI (`swbtools
+  gui-voxel`, "GUI voxel game (M23 step 8a)").
 - **`getContext('webgl2', attrs)` keeps the page's attributes and adds `preserveDrawingBuffer: true`** (a difference
   from the page: it does not preserve the buffer), so that `__hash`, `__grid` and `__blocks` can read the last frame
   with `readPixels` (rows flipped to top first; the hash is FNV-1a over the 32-bit words of the RGBA bytes).
@@ -3329,9 +3356,10 @@ uv run --project tools swbtools probe --json --webgl llvmpipe tools/probes/webgl
 
 `crates/automation/tests/voxel_game.rs` (`required-features = ["webgl"]`; `just test-webgl` runs it) loads the voxel
 game (target 16) with real WebGL and compares it with Chromium 148 on the same driver: the 11 cases of
-`tools/probes/voxel-game.json` against `crates/engine/tests/data/voxel-game-llvmpipe.json`. Each case page is the
-game's HTML with `tools/probes/voxel-init.js` (the init script contract of "Probe the voxel game (M23 step 1)"),
-served from memory, in virtual time, headless, with one GPU process on llvmpipe for all pages of the test
+`tools/probes/voxel-game.json` against `crates/engine/tests/data/voxel-game-llvmpipe.json`, and (a second test, M23
+step 8a) the 7 cases of `tools/probes/voxel-lock.json` against `voxel-lock-llvmpipe.json` with the same rules (no
+departure). Each case page is the game's HTML with `tools/probes/voxel-init.js` (the init script contract of "Probe
+the voxel game (M23 step 1)"), served from memory, in virtual time, headless, with one GPU process on llvmpipe for all pages of the test
 (`GpuHost::for_tests`). The steps go through `swb_automation::run_steps_within` (the test lives in `swb-automation`
 for the step runner, as `rts_game.rs`); the probe tool's `shot` steps are left out, and a frame of 17 ms follows each
 input step. Up to 4 cases run at once (`SWB_VOXEL_WORKERS`); `SWB_VOXEL_CASES=a,b` runs some, `SWB_VOXEL_REPORT=1`
