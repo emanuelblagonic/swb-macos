@@ -115,6 +115,14 @@ impl Page {
         true
     }
 
+    /// After a layout, which can start loads: a page without scripts has no `load`
+    /// event, so the end of its loads ends the cache mode of its navigation.
+    pub(super) fn check_loaded_without_script(&mut self) {
+        if self.script.is_none() && !self.is_loading() {
+            self.loader.set_cache_mode(swb_net::CacheMode::Default);
+        }
+    }
+
     /// True if the load that [`Page::wait_until_loaded`] waits for is over,
     /// without a layout.
     fn load_done(&self) -> bool {
@@ -441,6 +449,8 @@ impl Page {
         let opener_policy = pending.map(|p| p.opener_policy).unwrap_or_default();
         let from_browser = pending.is_some_and(|p| p.from_browser);
         let (creator_origin, creator_url) = creator_of_blank(&url, initiator.as_ref());
+        let cache = pending.map(|p| p.cache).unwrap_or_default();
+        self.loader.set_cache_mode(cache);
         let scroll_target = self.commit_navigation(&url);
         // The old document and its frames see `pagehide` and `unload` first.
         self.unload_frames();

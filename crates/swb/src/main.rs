@@ -27,8 +27,8 @@ use anyhow::{Context, Result, bail};
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser};
 use swb_engine::{ClockMode, Size, check_scale, check_viewport_size};
 use swb_net::{
-    ExtendingFetcher, Fetcher, NetworkFetcher, RecordingFetcher, ReplayFetcher, RouteFetcher,
-    SlowFetcher, SlowRules,
+    CacheLimits, ExtendingFetcher, Fetcher, HttpCache, NetworkFetcher, RecordingFetcher,
+    ReplayFetcher, RouteFetcher, SlowFetcher, SlowRules,
 };
 use swb_text::FontContext;
 
@@ -429,19 +429,9 @@ fn start_up() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 }
 
-fn main() -> Result<()> {
-    start_up();
-    let matches = Args::command()
-        .long_version(about::long_version())
-        .get_matches();
-    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
-    if args.licenses {
-        print!("{}", about::licenses());
-        return Ok(());
-    }
-    let evals = eval_requests(&matches, &args);
-
-    let fetcher: Arc<dyn Fetcher> = match (&args.replay, &args.record, &args.record_missing) {
+/// The fetcher that the arguments ask for: the network or fixtures.
+fn make_fetcher(args: &Args) -> Result<Arc<dyn Fetcher>> {
+    Ok(match (&args.replay, &args.record, &args.record_missing) {
         (Some(dir), _, _) => Arc::new(
             ReplayFetcher::load(dir)
                 .with_context(|| format!("cannot load fixture {}", dir.display()))?,
@@ -454,8 +444,28 @@ fn main() -> Result<()> {
             ExtendingFetcher::new(NetworkFetcher::new(), dir)
                 .with_context(|| format!("cannot extend fixture {}", dir.display()))?,
         ),
+        // The browser on macOS has an HTTP cache (ADR 0072). Everything else
+        // measures and tests requests, which a cache would hide.
+        (None, None, None) if gui::BROWSER_UI && !args.headless => Arc::new(
+            NetworkFetcher::new().with_cache(Arc::new(HttpCache::new(CacheLimits::default()))),
+        ),
         (None, None, None) => Arc::new(NetworkFetcher::new()),
-    };
+    })
+}
+
+fn main() -> Result<()> {
+    start_up();
+    let matches = Args::command()
+        .long_version(about::long_version())
+        .get_matches();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    if args.licenses {
+        print!("{}", about::licenses());
+        return Ok(());
+    }
+    let evals = eval_requests(&matches, &args);
+
+    let fetcher = make_fetcher(&args)?;
     let make_fonts: fn() -> FontContext = if args.test_fonts {
         FontContext::for_tests
     } else {

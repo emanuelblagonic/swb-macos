@@ -457,12 +457,6 @@ const IMAGE_DEPARTURES: &[Departure] = &[
         "the generator sorts the members of the IDL and lacks the non-standard members of Chromium",
     ),
     (
-        "stylesheets",
-        7,
-        r#"["x"]"#,
-        "swb does not support `rel=preload`: no `load` event",
-    ),
-    (
         "parser-sheets",
         0,
         r#"["s.load","bad.error","script","dcl","window.load"]"#,

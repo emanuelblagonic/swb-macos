@@ -1,6 +1,7 @@
 //! [`NetworkFetcher`]: fetches from the network and from the local file
 //! system.
 
+mod cached;
 mod decode;
 mod file;
 mod http;
@@ -12,9 +13,12 @@ mod test_util;
 mod tests;
 
 pub(crate) use http::{ACCEPT_ENCODING, ACCEPT_LANGUAGE, CONNECT_TIMEOUT, socket_tls};
+use std::sync::Arc;
+
 use log::debug;
 
 use crate::builtin;
+use crate::cache::HttpCache;
 use crate::cookies::CookieJar;
 use crate::error::NetError;
 use crate::fetch::{Fetcher, StreamResponse};
@@ -68,10 +72,12 @@ pub(crate) const MAX_BODY_SIZE: u64 = 64 * 1024 * 1024;
 /// Each fetcher has its own [`CookieJar`], empty at the start, for all its
 /// HTTP and HTTPS requests ([`Fetcher::cookie_jar`] returns it). A browser
 /// session uses one fetcher, so that all its pages share the cookies. There
-/// is no cache yet.
+/// is no HTTP cache unless [`NetworkFetcher::with_cache`] gives it one.
 #[derive(Debug)]
 pub struct NetworkFetcher {
     http: http::HttpClient,
+    /// See [`NetworkFetcher::with_cache`].
+    cache: Option<Arc<HttpCache>>,
 }
 
 impl NetworkFetcher {
@@ -81,7 +87,15 @@ impl NetworkFetcher {
     pub fn new() -> Self {
         NetworkFetcher {
             http: http::HttpClient::new(),
+            cache: None,
         }
+    }
+
+    /// The fetcher with `cache` for its HTTP and HTTPS requests.
+    #[must_use]
+    pub fn with_cache(mut self, cache: Arc<HttpCache>) -> Self {
+        self.cache = Some(cache);
+        self
     }
 
     /// Creates a fetcher that ignores proxy settings in the environment, so
@@ -90,6 +104,7 @@ impl NetworkFetcher {
     pub(crate) fn without_proxy() -> Self {
         NetworkFetcher {
             http: http::HttpClient::without_proxy(),
+            cache: None,
         }
     }
 
@@ -99,6 +114,7 @@ impl NetworkFetcher {
     pub(crate) fn without_proxy_with_timeout(request_timeout: std::time::Duration) -> Self {
         NetworkFetcher {
             http: http::HttpClient::without_proxy_with_timeout(request_timeout),
+            cache: None,
         }
     }
 }
@@ -116,7 +132,10 @@ impl Fetcher for NetworkFetcher {
             request.method, request.url, request.destination
         );
         let result = match request.url.scheme() {
-            "http" | "https" => self.http.fetch(request),
+            "http" | "https" => match &self.cache {
+                Some(cache) => cached::fetch(&self.http, cache, request),
+                None => self.http.fetch(request).map(|whole| whole.response),
+            },
             "file" => file::fetch(&request.url),
             _ => builtin::fetch(request).unwrap_or_else(|| {
                 Err(NetError::UnsupportedScheme(
@@ -140,7 +159,10 @@ impl Fetcher for NetworkFetcher {
                     "fetch (stream) {} {} ({})",
                     request.method, request.url, request.destination
                 );
-                self.http.fetch_stream(request)
+                match &self.cache {
+                    Some(cache) => cached::fetch_stream(&self.http, cache, request),
+                    None => self.http.fetch_stream(request),
+                }
             }
             _ => self.fetch(request).map(StreamResponse::buffered),
         }
@@ -153,5 +175,9 @@ impl Fetcher for NetworkFetcher {
 
     fn socket_dialer(&self) -> Option<&SocketDialer> {
         Some(self.http.socket_dialer())
+    }
+
+    fn http_cache(&self) -> Option<&HttpCache> {
+        self.cache.as_deref()
     }
 }

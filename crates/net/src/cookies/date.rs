@@ -1,10 +1,11 @@
-//! Parsing the cookie date format of the `Expires` attribute.
+//! Parsing the cookie date format of the `Expires` attribute. It reads every
+//! form of an HTTP date too (RFC 9110 §5.6.7), so the HTTP cache uses it.
 //!
 //! <https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis#section-5.1.1>
 
 /// Parses a cookie date and returns it in seconds since the Unix epoch
 /// (UTC). Returns `None` if the string is not a valid cookie date.
-pub(super) fn parse(date: &str) -> Option<i64> {
+pub(crate) fn parse(date: &str) -> Option<i64> {
     let mut time = None;
     let mut day = None;
     let mut month = None;

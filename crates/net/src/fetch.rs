@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use url::Url;
 
+use crate::cache::HttpCache;
 use crate::cookies::CookieJar;
 use crate::error::NetError;
 use crate::referrer::ReferrerPolicy;
@@ -69,6 +70,12 @@ pub trait Fetcher: Send + Sync {
     fn socket_dialer(&self) -> Option<&SocketDialer> {
         None
     }
+
+    /// Returns the HTTP cache of the fetcher, if it has one. A fetcher that
+    /// wraps another one passes the cache of the inner fetcher.
+    fn http_cache(&self) -> Option<&HttpCache> {
+        None
+    }
 }
 
 /// A response whose body is read incrementally ([`Fetcher::fetch_stream`]).
@@ -111,6 +118,10 @@ impl<F: Fetcher + ?Sized> Fetcher for Arc<F> {
     fn socket_dialer(&self) -> Option<&SocketDialer> {
         (**self).socket_dialer()
     }
+
+    fn http_cache(&self) -> Option<&HttpCache> {
+        (**self).http_cache()
+    }
 }
 
 impl<F: Fetcher + ?Sized> Fetcher for Box<F> {
@@ -132,6 +143,10 @@ impl<F: Fetcher + ?Sized> Fetcher for Box<F> {
 
     fn socket_dialer(&self) -> Option<&SocketDialer> {
         (**self).socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&HttpCache> {
+        (**self).http_cache()
     }
 }
 

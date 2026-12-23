@@ -8,7 +8,7 @@ use url::Url;
 use crate::fetch::MAX_REDIRECTS;
 
 /// The details of a failed CORS check ([`NetError::Cors`]).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CorsError {
     /// The URL of the request that failed.
     pub url: Url,
@@ -163,6 +163,21 @@ pub enum NetError {
 }
 
 impl NetError {
+    /// The same error for another request that shares the download. The
+    /// kinds that hold a value without a copy become [`NetError::Http`] with
+    /// the same text.
+    pub(crate) fn duplicate(&self) -> NetError {
+        match self {
+            NetError::Cors(error) => NetError::Cors(error.clone()),
+            NetError::Blocked(text) => NetError::Blocked(text.clone()),
+            NetError::OverBudget { limit } => NetError::OverBudget { limit: *limit },
+            NetError::NotInFixture(url) => NetError::NotInFixture(url.clone()),
+            NetError::Timeout(text) => NetError::Timeout(text.clone()),
+            NetError::Aborted => NetError::Aborted,
+            other => NetError::Http(other.to_string()),
+        }
+    }
+
     /// The message that Chromium's console shows for this error when
     /// `api` (`fetch` or `XMLHttpRequest`) failed, or `None` if the browser
     /// shows none (Chromium logs a failed resource load as

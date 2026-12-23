@@ -132,6 +132,10 @@ impl<F: Fetcher> Fetcher for RecordingFetcher<F> {
     fn socket_dialer(&self) -> Option<&crate::SocketDialer> {
         self.inner.socket_dialer()
     }
+
+    fn http_cache(&self) -> Option<&crate::HttpCache> {
+        self.inner.http_cache()
+    }
 }
 
 impl<F: Fetcher + fmt::Debug> fmt::Debug for RecordingFetcher<F> {

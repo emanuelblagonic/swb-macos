@@ -113,6 +113,19 @@ impl DocumentState {
             origin: self.origin(),
             url: self.cookie_url().clone(),
             policy,
+            partition: self.cache_partition(),
+        }
+    }
+
+    /// The part of the HTTP cache that the document's requests use: the site
+    /// of the top-level document, and the document's own site if it is another
+    /// one. `None` for an opaque origin, which shares nothing.
+    fn cache_partition(&self) -> Option<Arc<str>> {
+        let own = swb_net::site_text(&self.origin())?;
+        match &self.storage_partition {
+            swb_web::StoragePartition::FirstParty => Some(own.into()),
+            swb_web::StoragePartition::Top(top) => Some(format!("{top}|{own}").into()),
+            swb_web::StoragePartition::Unavailable => None,
         }
     }
 

@@ -392,7 +392,12 @@ impl Page {
             .is_some_and(ScriptRuntime::document_loaded)
         {
             self.frames.top_mut().load_fired = true;
+            // What the document loads from now on follows the normal rules.
+            self.loader.set_cache_mode(swb_net::CacheMode::Default);
             self.note_page_refresh();
+            if let Some(doc) = &mut self.doc {
+                doc.allow_prefetches();
+            }
         }
         if let Some(runtime) = &self.script {
             log::debug!(
@@ -786,6 +791,7 @@ impl Page {
                     post: None,
                     target,
                     by_script: true,
+                    by_user: false,
                     click: self.current_click(),
                 });
             }
@@ -798,6 +804,7 @@ impl Page {
                         post: request.post,
                         target: request.target,
                         by_script: true,
+                        by_user: false,
                         click: self.current_click(),
                     });
                 } else {
@@ -899,11 +906,11 @@ impl Page {
         let navigation = requests.navigation.or(link);
         match navigation.filter(|_| !self.user_navigates()) {
             Some(ScriptNavigation::Link(url, target)) => {
-                self.navigate_from_input(url, None, target);
+                self.navigate_from_document(url, None, target, false);
             }
             Some(ScriptNavigation::Form(request)) => {
                 log::info!("a script submits a form: {}", request.url);
-                self.navigate_from_input(request.url, request.post, request.target);
+                self.navigate_from_document(request.url, request.post, request.target, false);
             }
             Some(ScriptNavigation::Location {
                 url,

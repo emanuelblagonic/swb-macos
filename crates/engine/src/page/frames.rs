@@ -496,6 +496,8 @@ impl Page {
                 if let Some(initiator) = &started_by {
                     initiator.sign(&mut request);
                 }
+                // The frame's document is a resource of its parent.
+                request.partition = self.initiator_of(parent).and_then(|i| i.partition);
                 // A reservation of 0 bytes always fits; the worker grows it
                 // by the body, and a body past the budget fails the request.
                 request.reservation = swb_net::Reservation::new(&self.frame_bodies, 0);
@@ -677,6 +679,7 @@ impl Page {
             }
             if let Some(doc) = self.doc_of_mut(id) {
                 doc.requests = crate::resources::Requests::default();
+                doc.preloads = crate::document::preload::Preloads::default();
             }
         }
         self.frame_navigations.clear();

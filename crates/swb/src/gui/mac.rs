@@ -619,6 +619,7 @@ pub(super) fn menus(state: &MenuState) -> Vec<Menu> {
             "View",
             vec![
                 command(Command::Reload),
+                command(Command::ReloadAroundCache),
                 Item::Separator,
                 command(Command::ZoomIn),
                 command(Command::ZoomOut),

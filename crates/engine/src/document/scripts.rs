@@ -156,7 +156,9 @@ impl DocumentState {
         #[cfg(test)]
         self.load_log.push(format!("script {url}"));
         let mut request = Request::get(url, Destination::Script);
-        if let ScriptFetchMode::Module { credentials } = mode {
+        if let ScriptFetchMode::Module { credentials }
+        | ScriptFetchMode::ClassicCors { credentials } = mode
+        {
             request.mode = RequestMode::Cors;
             request.credentials = if credentials {
                 CredentialsMode::Include
@@ -167,6 +169,7 @@ impl DocumentState {
         if let ScriptTarget::Element(node) = target {
             request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
         }
+        self.share_request_download(&mut request);
         let id = self.start_subresource(request);
         self.requests
             .pending

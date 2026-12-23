@@ -40,6 +40,9 @@ pub(super) struct FrameNavigation {
     /// True for the request of a script (`a.click()`, `form.submit()`): the
     /// `by-user-activation` token of a sandbox does not count.
     pub(super) by_script: bool,
+    /// True if the user asked, not a script of the page's own document, whose
+    /// requests have `by_script` false too.
+    pub(super) by_user: bool,
     /// The user's click that follows the link, if one runs.
     pub(super) click: Option<super::new_window::Click>,
 }
@@ -66,6 +69,18 @@ impl Page {
         post: Option<PostData>,
         target: LinkTarget,
     ) -> bool {
+        self.navigate_from_document(url, post, target, true)
+    }
+
+    /// [`Page::navigate_from_input`], also for a script of the page's own
+    /// document (`by_user` false).
+    pub(super) fn navigate_from_document(
+        &mut self,
+        url: Url,
+        post: Option<PostData>,
+        target: LinkTarget,
+        by_user: bool,
+    ) -> bool {
         // A modified click on a `javascript:` link is for a new browsing context,
         // and runs nothing here (measured, ADR 0028).
         let modifiers = self.input.modifiers;
@@ -84,6 +99,7 @@ impl Page {
             post,
             target,
             by_script: false,
+            by_user,
             click: self.current_click(),
         };
         if self.active_frame == FrameId::TOP {
@@ -111,6 +127,7 @@ impl Page {
             post,
             target,
             by_script,
+            by_user,
             click,
         } = navigation;
         if let Some(opened) =
@@ -143,6 +160,11 @@ impl Page {
                 self.check_file_source(source);
             }
             return started;
+        }
+        if by_user {
+            // What the user asks for in a frame is no part of the reload or the
+            // traversal of the page, whose `load` may never come.
+            self.loader.set_cache_mode(swb_net::CacheMode::Default);
         }
         self.navigate_frame_as(chosen, url, post, initiator)
     }

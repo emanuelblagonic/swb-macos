@@ -3764,8 +3764,7 @@ findings to the area where they belong.
   document's URL (handlers share the number 0; give them one number per
   document); `modulepreload` with an `as` other than `script`: Chromium
   requests the URL and fires `error`, swb fires `error` without a request;
-  classic scripts have no CORS fetch: `crossorigin` only removes the muting
-  (Chromium: a CORS fetch for classic scripts); the `type` of a script
+  the `type` of a script
   element is compared without HTML's stripping of ASCII whitespace for
   `module` and `importmap`; `toggleAttribute` and the `Attr` setters do not
   run the processing of a `modulepreload` link. A module that threw reports
@@ -5114,7 +5113,7 @@ findings to the area where they belong.
   same-origin frame cannot read its parent's Blob URLs (not measured);
   synchronous XHR (a departure); more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
-  events of `rel=preload` and `modulepreload`; `sizes=auto` images fire no
+  events of `modulepreload` (those of `rel=preload`: done, ADR 0072); `sizes=auto` images fire no
   event, and another source after a viewport change fires no `load`; style
   sheet events in document order and after the script that waited for the
   sheet (Chromium); `FileList`: done, 2026-12-23;
@@ -5133,7 +5132,19 @@ findings to the area where they belong.
   step 4)
 - Engine: a `link` that is removed and inserted again in another drain
   fetches its sheet again; a small cache of sheet text by URL (as Chromium's
-  memory cache) would avoid it. (M8)
+  memory cache) would avoid it. With the HTTP cache (macOS) a fresh sheet
+  comes from there. (M8)
+- Subresource integrity: `integrity` of scripts, sheets and `fetch()` is stored, not
+  checked. Measured in Chrome 159: `fetch()` with a wrong hash is a `TypeError` and uses a
+  preload up; a script with `integrity` does not take a preload whose link has none.
+- HTTP cache and preload, the rest (ADR 0072): `stale-while-revalidate`;
+  `Range` requests answered from a stored response (Chrome does); preloads from
+  `Link:` headers; `rel=prefetch` in frame documents; a preload link whose
+  `media` begins to match when the window changes; Chrome also requests a
+  preload link that the script removes at once; the favicon does not use the
+  cache; the cache on Linux (needs a profile there). Found on the way: `crossorigin` has no
+  effect on the requests of `img` and `link`, and web fonts load
+  without CORS, so their preloads need no `crossorigin` as in Chrome.
 - Engine: `traverse_to_post` cancels the loader's requests without clearing
   the old document's request map or forgetting its loading images;
   `start_navigation` does not forget cancelled images. Harmless while the
@@ -6279,14 +6290,14 @@ findings to the area where they belong.
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
-  - `probe_net` `shadow_dom_probe_cases_match_chromium`
-    (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once; the
-    same day it passed alone 2 of 16 times, and 2 of 9 times without the change under
-    test, at load averages from 80 to 190; the cause is not known);
+  - `probe_net` `shadow_dom_probe_cases_match_chromium` (`walks-in-shadow` #2; macOS,
+    2026-12-23, 2 of 16 times alone at load averages from 80 to 190). The reading of the
+    system's certificates in `NetworkFetcher::new()` took most of the 0.2 s of the case; it
+    is lazy now, and the case passes;
   - `frames` `ports_sent_to_the_top_level_count_for_the_frame_that_made_them` (fewer than
     30,000 ports in 300 turns; once at the same load, 5 of 5 alone);
-    (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once; also
-    alone at a load average of 200 to 450, 2 of 8 runs, as on the base commit);
+  - `frames` `agents::the_budget_of_runtimes` ("no evaluation"; once, macOS, load average 180;
+    3 of 3 alone);
   - `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature
@@ -6318,7 +6329,10 @@ findings to the area where they belong.
     blocks. (M16 step 3a)
   - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
-    in the M19 step 5b check; passed alone 3 of 3).
+    in the M19 step 5b check; passed alone 3 of 3; on macOS at a load average
+    of 200 it fails in about 1 of 9 runs, with or without the HTTP cache. Cause: a
+    reader at the live edge also gets the 3392 bytes of the partial block. Fix:
+    the test allows 196,608 to 200,000 bytes).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at

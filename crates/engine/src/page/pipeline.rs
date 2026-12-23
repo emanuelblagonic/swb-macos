@@ -33,6 +33,7 @@ impl Page {
             doc.update_layout(fonts);
         }
         self.layout_frames();
+        self.check_loaded_without_script();
     }
 
     /// Renders the viewport into `target` (device pixels). The target size
@@ -71,6 +72,7 @@ impl Page {
             Some((doc, fonts)) => {
                 doc.update_display_list(fonts);
                 self.prepare_frames();
+                self.check_loaded_without_script();
                 match self.doc.as_deref_mut() {
                     Some(doc) => doc.render_frame(target, kept, &mut self.fonts, &self.frames),
                     None => FrameDamage::default(),

@@ -184,6 +184,11 @@ impl Profile {
         self.dir.join("indexeddb")
     }
 
+    /// The folder of the HTTP cache (ADR 0072).
+    pub(super) fn cache_dir(&self) -> PathBuf {
+        self.dir.join("cache")
+    }
+
     fn index(&mut self) {
         let pages = self.history.iter().enumerate();
         self.pages = pages.map(|(k, page)| (page.url.clone(), k)).collect();

@@ -120,6 +120,7 @@ impl WorkerOrigin {
             return WorkerOrigin {
                 source: crate::referrer::Initiator {
                     origin: Origin::new_opaque(),
+                    partition: None,
                     ..self.source.clone()
                 },
                 site_for_cookies: None,

@@ -57,6 +57,7 @@ use url::{Origin, Url};
 use crate::headers::Headers;
 use crate::request::Request;
 use crate::site::same_site_as_url;
+pub(crate) use date::parse as parse_date;
 use store::{Access, Store};
 
 /// The `SameSite` attribute of a cookie.

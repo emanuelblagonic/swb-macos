@@ -48,6 +48,8 @@ impl DocumentState {
             Pending::Stylesheet { owner, serial } => self.stylesheet_arrived(owner, serial, result),
             Pending::Font { url } => self.font_file_arrived(&url, result, fonts),
             Pending::Script { target, mode } => self.script_arrived(target, mode, result),
+            Pending::Preload { key, serial } => self.preload_arrived(&key, serial, &result),
+            Pending::Prefetch { serial } => self.prefetch_arrived(serial, &result),
             Pending::Image { url } => {
                 self.images.note_origin(&url, &self.origin(), &result, kind);
                 let too_big = matches!(&result, Ok(r) if self.images.exceeds_budget(&r.body));
@@ -161,6 +163,7 @@ impl DocumentState {
             self.load_log.push(format!("style {url}"));
             let mut request = Request::get(url, Destination::Style);
             request.referrer_policy = crate::referrer::element_policy(&self.dom, owner);
+            self.share_element_download(&mut request, Some(owner));
             let id = self.start_subresource(request);
             self.requests
                 .pending
@@ -314,6 +317,7 @@ impl DocumentState {
         let mut request = Request::get(url.clone(), Destination::Image);
         request.referrer_policy =
             node.and_then(|node| crate::referrer::element_policy(&self.dom, node));
+        self.share_element_download(&mut request, node);
         let id = self.start_subresource(request);
         self.requests.pending.insert(id, Pending::Image { url });
     }
@@ -341,6 +345,7 @@ impl DocumentState {
         // fetches of scripts.
         self.parser = None;
         self.script_fetches = crate::resources::ScriptFetches::default();
+        self.preloads = super::preload::Preloads::default();
         self.abandon_api_fetches();
         // The images of the cancelled requests are requested again by the
         // next selection or style computation.
@@ -532,7 +537,9 @@ impl DocumentState {
         self.web_fonts
             .files
             .insert(url.clone(), FontFile::Loading(vec![(id, index)]));
-        let request_id = self.start_subresource(Request::get(url.clone(), Destination::Font));
+        let mut request = Request::get(url.clone(), Destination::Font);
+        self.share_font_download(&mut request);
+        let request_id = self.start_subresource(request);
         self.requests
             .pending
             .insert(request_id, Pending::Font { url });

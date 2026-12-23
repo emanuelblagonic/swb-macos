@@ -40,6 +40,13 @@ pub(crate) enum Pending {
         target: ScriptTarget,
         mode: swb_web::ScriptFetchMode,
     },
+    /// A preload, with its number (`document/preload.rs`).
+    Preload {
+        key: Box<crate::document::preload::Key>,
+        serial: u64,
+    },
+    /// A prefetch, with its number.
+    Prefetch { serial: u64 },
 }
 
 /// What a script fetch is for.

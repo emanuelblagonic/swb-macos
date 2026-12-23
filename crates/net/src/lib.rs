@@ -30,6 +30,7 @@
 
 mod budget;
 mod builtin;
+mod cache;
 mod cookies;
 mod cors;
 mod cors_fetch;
@@ -61,6 +62,7 @@ mod test_util;
 mod websocket;
 
 pub use budget::{ByteBudget, MediaLease, Reservation};
+pub use cache::{HttpCache, Limits as CacheLimits};
 pub use cookies::{Cookie, CookieJar, SameSite, TimeSource};
 pub use cors::{
     CorsFailure, ResponseKind, console_message, filter_response, is_cors_safelisted_header,
@@ -77,8 +79,8 @@ pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
 pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
 pub use loader::{
-    API_WORKERS, ClientId, Completion, CompletionSink, Loader, LoaderHandle, NO_CLIENT, RequestId,
-    WAKE_CLIENT,
+    API_WORKERS, ClientId, Completion, CompletionSink, KEPT_PREFIX, Loader, LoaderHandle,
+    NO_CLIENT, RequestId, Share, SharedDownload, WAKE_CLIENT,
 };
 pub use media::{
     MediaHandle, MediaOptions, MediaResource, MediaStats, OwnerNotify, ReadAhead,
@@ -87,7 +89,7 @@ pub use media::{
 pub use network::{NetworkFetcher, USER_AGENT};
 pub use referrer::{ReferrerPolicy, ReferrerSource, SENDS_REFERRER, referrer_for};
 pub use request::{
-    CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
+    CacheMode, CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
 };
 pub use response::{ContentType, Response};
 pub use route::{ReplayRoute, RouteError, RouteFetcher};

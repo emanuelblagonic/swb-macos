@@ -56,7 +56,7 @@ const MAC: bool = cfg!(target_os = "macos");
 /// True for the browser UI with tabs in the title bar, the menu bar and the
 /// commands of `command.rs` (macOS). Other systems have the plain toolbar and one
 /// page.
-const BROWSER_UI: bool = MAC;
+pub(crate) const BROWSER_UI: bool = MAC;
 
 /// Pixels scrolled per wheel "line".
 const LINE_SCROLL: f32 = 48.0;
@@ -889,6 +889,11 @@ impl App {
                     self.page.reload();
                 }
             }
+            Command::ReloadAroundCache => {
+                if !self.page_takes_with("R", true) {
+                    self.page.reload_around_cache();
+                }
+            }
             Command::Back => {
                 self.page.go_back();
             }
@@ -919,11 +924,17 @@ impl App {
     /// Gives the page the key of a command first, as other browsers do: true if a
     /// listener canceled it and the command must not run.
     fn page_takes(&mut self, key: &str) -> bool {
+        self.page_takes_with(key, false)
+    }
+
+    /// [`App::page_takes`] for a command with Shift, or without.
+    fn page_takes_with(&mut self, key: &str, shift: bool) -> bool {
         if self.toolbar.has_focus() {
             return false;
         }
         let modifiers = Modifiers {
             meta: true,
+            shift,
             ..Modifiers::default()
         };
         self.page

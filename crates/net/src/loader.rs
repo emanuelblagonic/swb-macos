@@ -45,6 +45,10 @@
 //! worker gives back its place among the streaming bodies
 //! ([`JobState::CancelledStream`], at most [`MAX_DETACHED_STREAMS`]).
 //!
+//! *Shared downloads* (ADR 0072 section 1): a request with a [`Share`] that
+//! follows another one uses no worker; it completes with the other's
+//! response ([`SharedDownload`]).
+//!
 //! *Handles* (ADR 0057 section 5): a script that runs on another thread (a
 //! worker) starts its requests through a [`LoaderHandle`]
 //! ([`Loader::handle`]), so that a long task of the page does not stop them.
@@ -55,6 +59,10 @@
 //! for its clock, and [`Loader::cancel_all`] does not touch them. A handle
 //! holds no end of the queue: when the loader goes, the threads stop, the
 //! requests of handles that wait fail, and a later request fails at once.
+
+mod share;
+
+pub use share::{KEPT_PREFIX, Share, SharedDownload};
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -70,15 +78,16 @@ use log::{error, warn};
 use crate::budget::{ByteBudget, Reservation};
 use crate::cookies::CookieJar;
 use crate::cors::{PreflightCache, ResponseKind};
-use crate::cors_fetch::{fetch_request, fetch_request_with};
+use crate::cors_fetch::{fetch_request, fetch_request_with, filtered, with_redirect_mode};
 use crate::error::NetError;
 use crate::fetch::Fetcher;
 use crate::incoming::{BodyEnd, BodyWake, Incoming, Pushed};
 use crate::media::{self, MediaOptions, MediaPool, MediaResource, PAGE_BUDGET_BYTES};
-use crate::request::Request;
+use crate::request::{CacheMode, Request};
 use crate::response::Response;
 use crate::slow::{Claim, Late};
 use crate::websocket::{Socket, SocketPool, SocketRequest};
+use share::{Joined, Outcome};
 
 /// Identifies a request started with [`Loader::start`]. Ids start at 1 and
 /// are unique for one loader.
@@ -279,6 +288,8 @@ struct Shared {
     /// [`Loader::cancel_client`] and [`Loader::cancel_all`]
     /// ([`Loader::cancellations`]).
     cancellations: AtomicU64,
+    /// See [`Loader::set_cache_mode`].
+    cache_mode: Mutex<CacheMode>,
 }
 
 impl Shared {
@@ -295,6 +306,13 @@ impl Shared {
 
     fn clients(&self) -> MutexGuard<'_, HashMap<RequestId, ClientId>> {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn cache_mode(&self) -> CacheMode {
+        *self
+            .cache_mode
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn pool(&self, kind: PoolKind) -> &Pool {
@@ -348,24 +366,42 @@ impl Shared {
             Owner::Handle(handle) => &handle.unsent,
         };
         unsent.fetch_add(1, Ordering::Relaxed);
-        // The slow replay rules count the request here, on the caller's
-        // thread, so that `after` follows the order of the requests.
-        let claim = self
-            .fetcher
-            .slow_rules()
-            .and_then(|rules| rules.claim(&request.url));
         self.states().insert(id, JobState::Queued);
         if client != NO_CLIENT {
             self.clients().insert(id, client);
         }
-        let job = Job {
+        let mut job = Job {
             id,
             client,
             owner,
             generation: self.generation.load(Ordering::Relaxed),
             request,
-            claim,
+            claim: None,
         };
+        if let Some(share) = job.request.share.clone() {
+            if share.leads {
+                share.download.begin(&job.request);
+            }
+            let joined = if share.leads {
+                Joined::Over(Box::new(job))
+            } else {
+                share.download.join(job)
+            };
+            match joined {
+                Joined::Waits => return,
+                Joined::Ready(job, outcome) => {
+                    self.answer(*job, *outcome);
+                    return;
+                }
+                Joined::Over(over) => job = *over,
+            }
+        }
+        // The slow replay rules count the request here, on the caller's
+        // thread, so that `after` follows the order of the requests.
+        job.claim = self
+            .fetcher
+            .slow_rules()
+            .and_then(|rules| rules.claim(&job.request.url));
         if let Err(job) = pool.send(job) {
             let error = if self.shutdown.load(Ordering::Relaxed) {
                 NetError::Aborted
@@ -376,6 +412,104 @@ impl Shared {
             };
             let _ = self.finish(id);
             self.complete_request(&job.owner, Completion::failed(id, client, error));
+            self.abandon_followers(job.request.share.as_ref());
+        }
+    }
+
+    /// Completes the request of `job`, which follows a [`SharedDownload`],
+    /// with the response that the download gave. It takes no time worth a
+    /// worker: the thread of the leading request, or the caller's, does it.
+    fn answer(&self, job: Job, outcome: Outcome) {
+        let Some((job, cancelled)) = self.still_wanted(job) else {
+            return;
+        };
+        let Job {
+            id,
+            client,
+            owner,
+            request,
+            ..
+        } = job;
+        let _ = self.finish(id);
+        let result = if cancelled {
+            Err(NetError::Aborted)
+        } else {
+            outcome
+                .result
+                .and_then(|response| with_redirect_mode(&request, response, outcome.kind))
+        };
+        let (mut response, kind) = match result {
+            Ok((response, kind)) => (filtered(&request, response, kind), kind),
+            Err(error) => {
+                self.complete_request(&owner, Completion::failed(id, client, error));
+                return;
+            }
+        };
+        let reservation = request.reservation.clone();
+        if let Some(reservation) = &reservation {
+            reservation.release_request();
+        }
+        let mut completion = Completion {
+            id,
+            client,
+            late: outcome.late,
+            result: Err(NetError::Aborted),
+            kind,
+            reservation: None,
+        };
+        if let Some(incoming) = &request.incoming {
+            // The body is here: no thread reads it, so nothing waits for the
+            // page and nothing is to cancel.
+            let body = std::mem::take(&mut response.body);
+            let reads = incoming.begin(reservation, Box::new(|| {}), Box::new(|| false));
+            completion.result = Ok(response);
+            self.complete_request(&owner, completion);
+            if reads {
+                incoming.push(body);
+            }
+            incoming.finish(BodyEnd::Complete);
+            incoming.release_thread();
+            return;
+        }
+        completion.result = match &reservation {
+            Some(held) if !held.set_response(response.body.len()) => Err(NetError::OverBudget {
+                limit: held.limit(),
+            }),
+            _ => Ok(response),
+        };
+        if completion.result.is_ok() {
+            completion.reservation = reservation;
+        }
+        self.complete_request(&owner, completion);
+    }
+
+    /// `job` if somebody waits for its completion, and whether it was
+    /// cancelled. Else the job is over.
+    fn still_wanted(&self, job: Job) -> Option<(Job, bool)> {
+        if matches!(job.owner, Owner::Loader)
+            && (self.shutdown.load(Ordering::Relaxed)
+                || job.generation != self.generation.load(Ordering::Relaxed))
+        {
+            let _ = self.finish(job.id);
+            self.unsent.fetch_sub(1, Ordering::Release);
+            return None;
+        }
+        let cancelled = self.states().get(&job.id) == Some(&JobState::Cancelled);
+        Some((job, cancelled))
+    }
+
+    /// The request with `share` ended without a response: if others follow
+    /// it, they fail.
+    fn abandon_followers(&self, share: Option<&Share>) {
+        let Some(share) = share.filter(|share| share.leads) else {
+            return;
+        };
+        for job in share.download.abandon() {
+            if let Some((job, _)) = self.still_wanted(job) {
+                let _ = self.finish(job.id);
+                let completion = Completion::failed(job.id, job.client, NetError::Aborted);
+                self.complete_request(&job.owner, completion);
+            }
         }
     }
 
@@ -661,6 +795,7 @@ impl Loader {
             wake_pending: AtomicBool::new(false),
             unsent: AtomicUsize::new(0),
             cancellations: AtomicU64::new(0),
+            cache_mode: Mutex::new(CacheMode::Default),
         });
         for index in 0..workers.max(1) {
             shared.page.spawn_worker(&shared, index);
@@ -710,7 +845,10 @@ impl Loader {
 
     /// [`Loader::start`] for `client`: the completion carries it, and
     /// [`Loader::cancel_client`] cancels the request.
-    pub fn start_for(&self, client: ClientId, request: Request) -> RequestId {
+    pub fn start_for(&self, client: ClientId, mut request: Request) -> RequestId {
+        if request.cache == CacheMode::Default {
+            request.cache = self.shared.cache_mode();
+        }
         self.shared
             .enqueue(&self.shared.page, client, Owner::Loader, request)
     }
@@ -722,7 +860,10 @@ impl Loader {
     }
 
     /// [`Loader::start_api`] for `client` (see [`Loader::start_for`]).
-    pub fn start_api_for(&self, client: ClientId, request: Request) -> RequestId {
+    pub fn start_api_for(&self, client: ClientId, mut request: Request) -> RequestId {
+        if request.cache == CacheMode::Default && self.shared.cache_mode() == CacheMode::Reload {
+            request.cache = CacheMode::Reload;
+        }
         self.shared
             .enqueue(self.shared.api_pool(), client, Owner::Loader, request)
     }
@@ -830,6 +971,23 @@ impl Loader {
             self.shared.wake_pending.store(false, Ordering::Release);
         }
         completion
+    }
+
+    /// How the page's loads ([`Loader::start_for`]) use the HTTP cache if they do
+    /// not say it: a page that is loaded again around the cache, or from the
+    /// session history, loads its subresources in the same way. The API calls
+    /// follow only [`CacheMode::Reload`].
+    pub fn set_cache_mode(&self, mode: CacheMode) {
+        *self
+            .shared
+            .cache_mode
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = mode;
+    }
+
+    /// True if the fetcher has an HTTP cache.
+    pub fn caches(&self) -> bool {
+        self.shared.fetcher.http_cache().is_some()
     }
 
     /// The fetcher of the workers, for a thread that reads a body on its own
@@ -1232,6 +1390,7 @@ impl Worker {
                     let completion = Completion::failed(id, client, NetError::Aborted);
                     self.shared.complete_request(&owner, completion);
                 }
+                self.shared.abandon_followers(request.share.as_ref());
                 continue;
             }
             if matches!(owner, Owner::Loader)
@@ -1240,8 +1399,10 @@ impl Worker {
                 // Cancelled by `Loader::cancel_all` before it started.
                 let _ = self.shared.finish(id);
                 self.shared.unsent.fetch_sub(1, Ordering::Release);
+                self.shared.abandon_followers(request.share.as_ref());
                 continue;
             }
+            let share = request.share.clone().filter(|share| share.leads);
             let started = self.begin(id);
             if started && let Some(incoming) = request.incoming.clone() {
                 // The body arrives in parts: the head is the completion.
@@ -1258,8 +1419,15 @@ impl Worker {
                 // before it started.
                 Completion::failed(id, client, NetError::Aborted)
             };
+            let (completion, followers) = match &share {
+                Some(share) => share.download.complete(completion),
+                None => (completion, Vec::new()),
+            };
             let state = self.shared.finish(id);
             self.shared.complete_request(&owner, completion);
+            for (job, outcome) in followers {
+                self.shared.answer(job, outcome);
+            }
             if self.leaves(state) {
                 return;
             }

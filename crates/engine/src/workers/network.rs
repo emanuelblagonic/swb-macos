@@ -536,6 +536,7 @@ mod tests {
                 origin: url.origin(),
                 url: url.clone(),
                 policy: swb_net::ReferrerPolicy::default(),
+                partition: None,
             },
             site_for_cookies: None,
         };

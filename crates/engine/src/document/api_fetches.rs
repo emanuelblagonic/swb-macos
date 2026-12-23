@@ -123,6 +123,7 @@ impl DocumentState {
         }
         self.initiator().sign(&mut request);
         request.site_for_cookies.clone_from(&self.site_for_cookies);
+        self.share_request_download(&mut request);
         let fetches = &mut self.api_fetches;
         let id = fetches.last_id + 1;
         let url = shown(&request.url);
@@ -243,10 +244,12 @@ impl DocumentState {
         fetches.running.clear();
     }
 
-    /// True if a call waits for its result, or a module fetch of `import()`
-    /// (neither delays the `load` event, but the page's loops wait for
+    /// True if a call waits for its result, or a module fetch of `import()`,
+    /// or the event of a preload is to come (none delays the `load` event, but the page's loops wait for
     /// them).
     pub(crate) fn has_pending_api_fetches(&self) -> bool {
-        self.api_fetches.is_pending() || self.script_fetches.has_quiet()
+        self.api_fetches.is_pending()
+            || self.script_fetches.has_quiet()
+            || self.preloads.is_active()
     }
 }

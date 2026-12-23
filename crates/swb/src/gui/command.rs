@@ -20,6 +20,8 @@ pub(super) enum Command {
     FindNext,
     FindPrevious,
     Reload,
+    /// Loads the page again without the HTTP cache.
+    ReloadAroundCache,
     Back,
     Forward,
     ZoomIn,
@@ -55,6 +57,13 @@ pub(super) const TABLE: &[(Command, &str, &str, bool, bool)] = &[
     (Command::FindNext, "Find Next", "g", false, false),
     (Command::FindPrevious, "Find Previous", "g", true, false),
     (Command::Reload, "Reload", "r", false, false),
+    (
+        Command::ReloadAroundCache,
+        "Reload Without Cache",
+        "r",
+        true,
+        false,
+    ),
     (Command::Back, "Back", "[", false, false),
     (Command::Forward, "Forward", "]", false, false),
     (Command::ZoomIn, "Zoom In", "+", false, false),
@@ -185,6 +194,8 @@ mod tests {
     fn keys_give_their_commands() {
         assert_eq!(of_text("t", false, false), Some(Command::NewTab));
         assert_eq!(of_text("T", true, false), Some(Command::ReopenTab));
+        assert_eq!(of_text("r", false, false), Some(Command::Reload));
+        assert_eq!(of_text("R", true, false), Some(Command::ReloadAroundCache));
         assert_eq!(of_text("=", false, false), Some(Command::ZoomIn));
         assert_eq!(of_text("+", true, false), Some(Command::ZoomIn));
         assert_eq!(of_text("}", true, false), Some(Command::NextTab));

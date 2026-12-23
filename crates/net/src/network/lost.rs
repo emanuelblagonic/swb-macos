@@ -78,6 +78,25 @@ thread_local! {
     static REPORTS: Cell<bool> = const { Cell::new(false) };
 }
 
+thread_local! {
+    /// The body that this thread reads is not known to be whole ([`watch`]).
+    static DAMAGED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Notes that the body that this thread reads may be only a part: a page shows
+/// what there is, but the HTTP cache must not store it.
+pub(super) fn note_damage() {
+    DAMAGED.set(true);
+}
+
+/// Runs `read`, which reads a body or a part of it on this thread; its result,
+/// and false if [`note_damage`] was called meanwhile.
+pub(super) fn watch<T>(read: impl FnOnce() -> T) -> (T, bool) {
+    DAMAGED.set(false);
+    let result = read();
+    (result, !DAMAGED.get())
+}
+
 /// The body of a file from the agents of pages. Their transport reports a lost
 /// connection only to this reader, so that a cut file is not taken for a whole one,
 /// and a document is read as before.
@@ -149,7 +168,14 @@ impl Transport for Marking {
                     kind: error.kind(),
                 })))
             }
-            Err(error) => Err(error),
+            Err(error) => {
+                if self.got_input
+                    && matches!(&error, ureq::Error::Io(error) if ends_body(error.kind()))
+                {
+                    note_damage();
+                }
+                Err(error)
+            }
         }
     }
 

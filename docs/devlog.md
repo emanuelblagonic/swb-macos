@@ -93,6 +93,27 @@ Found and planned: images are never fetched with CORS (so `getImageData` fails f
 are no Resource Timing entries for subresources, and text in an SVG mask is
 not drawn.
 
+## 2026-12-23: the HTTP cache, and preload links
+
+- `link rel=preload` loads its file and fires `load` or `error`, and the use of the file takes
+  the same download, on all systems (ADR 0072). samsung.com has its styles now: it turns
+  its preloads into style sheets in `onload`.
+- The window on macOS has an HTTP cache by RFC 9111, in memory (128 MiB) and in the profile
+  (512 MiB, less on a full disk), with the cache modes of `fetch()`. Command+R validates the
+  document, Shift+Command+R goes around the cache, back and forward ask for nothing. Linux
+  and headless runs have no cache.
+- Measured in the window (debug build, loaded machine): samsung.com/hr first 90 requests to
+  the server and 1.5 to 2.1 s, then 5 and 1.0 s; after a restart of the browser 6 and 1.3 s.
+  The article "Croatia" of Wikipedia: 43 and 1.4 to 1.6 s, then 4 and 0.4 to 0.5 s. An idle
+  page with this cache used no CPU time in 10 s.
+- The certificates of the system are read at the first request, not when the fetcher is made
+  (0.18 s on a loaded machine), so the start of the window does not wait for them.
+- `<script crossorigin>` is a CORS request with the right credentials, as in Chrome: without
+  `Access-Control-Allow-Origin` it fails with `error`.
+- Learned from Chrome 159: a preload is used once; no preload delays the window's `load`;
+  two `fetch()` calls of one URL never share a download, two scripts do; a reload validates
+  only the document.
+
 ## 2026-12-23: animations of scripts
 
 - `Element.animate()`, the constructors `Animation`, `KeyframeEffect`,

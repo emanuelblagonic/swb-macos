@@ -707,6 +707,7 @@ fn loopback_hosts_bypass_the_proxy() {
     let proxy = ureq::Proxy::new("http://127.0.0.1:1").unwrap();
     let fetcher = NetworkFetcher {
         http: http::HttpClient::with_proxy(Some(proxy)),
+        cache: None,
     };
     let get = |url: &str| Request::get(Url::parse(url).unwrap(), Destination::Document);
     let response = fetcher.fetch(&get(server.url("/plain").as_str())).unwrap();
@@ -1012,11 +1013,11 @@ fn a_reservation_stops_a_response_that_does_not_fit() {
 }
 
 /// A slot that takes the responses of the type `application/zip`.
-fn slot_request(url: Url) -> (Request, std::sync::Arc<crate::DownloadSlot>) {
+fn slot_request(url: Url) -> (Request, Arc<crate::DownloadSlot>) {
     let is_zip = |head: &Response| head.headers.get("content-type") == Some("application/zip");
-    let slot = std::sync::Arc::new(crate::DownloadSlot::new(is_zip));
+    let slot = Arc::new(crate::DownloadSlot::new(is_zip));
     let mut request = Request::get(url, Destination::Document);
-    request.download = Some(std::sync::Arc::clone(&slot));
+    request.download = Some(Arc::clone(&slot));
     (request, slot)
 }
 
@@ -1068,7 +1069,8 @@ fn a_document_whose_body_stalls_ends_with_the_time_limit() {
     });
     let client = http::HttpClient::without_proxy_with_timeout(Duration::from_millis(300));
     let response = client.fetch(&slot_request(url).0).unwrap();
-    assert_eq!(response.body, b"part", "as far as it came");
+    assert_eq!(response.response.body, b"part", "as far as it came");
+    assert!(!response.complete);
     drop(done);
 }
 

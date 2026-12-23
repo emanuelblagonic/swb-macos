@@ -10,6 +10,8 @@ use super::profile::{Profile, Session};
 
 /// How often the list of the open tabs is made again.
 const SESSION_INTERVAL: Duration = Duration::from_secs(2);
+/// The longest wait at the end of the browser for the files of the HTTP cache.
+const CACHE_FLUSH: Duration = Duration::from_secs(2);
 
 impl App {
     /// Uses `profile` for everything that the window keeps. Call it before the first
@@ -22,6 +24,9 @@ impl App {
         );
         self.maker.databases = swb_engine::databases_in_folder(profile.databases());
         self.page.set_databases(&self.maker.databases);
+        if let Some(cache) = self.maker.fetcher.http_cache() {
+            cache.open_disk(&profile.cache_dir());
+        }
         self.toolbar.look.bookmarks = true;
         self.profile = Some(profile);
     }
@@ -75,6 +80,9 @@ impl App {
                 true,
             );
         }
+        if let Some(cache) = self.maker.fetcher.http_cache() {
+            cache.flush(CACHE_FLUSH);
+        }
     }
 
     /// The star, or the command: adds or removes the bookmark of the page.
@@ -108,8 +116,12 @@ impl App {
         }
     }
 
-    /// Removes the history, the cookies and the storage of all sites.
+    /// Removes the history, the cookies, the storage and the cached responses of
+    /// all sites.
     pub(super) fn clear_data(&mut self) {
+        if let Some(cache) = self.maker.fetcher.http_cache() {
+            cache.clear();
+        }
         self.tabs.forget_closed();
         self.visited = self.page.url().map(|url| url.as_str().to_owned());
         let storage = std::rc::Rc::clone(self.page.local_storage());

@@ -266,6 +266,29 @@ fn own_source<'a>(
     }
 }
 
+/// The image that a `link rel=preload as=image` with `imagesrcset` asks for
+/// (the attribute `imagesizes` is its `sizes`). `None` without `imagesrcset`:
+/// then the `href` counts.
+/// <https://html.spec.whatwg.org/multipage/links.html#create-a-link-request>
+pub(crate) fn select_preload(
+    link: &ElementData,
+    base: &Url,
+    env: &MediaEnvironment,
+) -> Option<Url> {
+    let srcset = link.attr("imagesrcset").filter(|s| !s.is_empty())?;
+    let src = link
+        .attr("href")
+        .map(|s| s.trim_matches(is_html_whitespace))
+        .filter(|s| !s.is_empty());
+    let chosen = choose(
+        &parse_srcset(srcset),
+        src,
+        || source_size(link.attr("imagesizes"), env, None),
+        env.device_pixel_ratio,
+    )?;
+    resolve(base, chosen).map(|image| image.url)
+}
+
 /// The candidate from `srcset` (and `src`) of `element`, with the source
 /// size from its `sizes` attribute.
 fn choose_from_srcset<'a>(

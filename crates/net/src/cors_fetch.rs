@@ -111,12 +111,7 @@ pub(crate) fn fetch_request_with<T>(
                 let kind = ResponseKind::OpaqueRedirect;
                 return Ok((finish(&request, response, kind), extra));
             }
-            RedirectMode::Error => {
-                return Err(NetError::Blocked(format!(
-                    "Fetch API cannot load {}. Redirects are not allowed when redirect mode is set to \"error\".",
-                    request.url
-                )));
-            }
+            RedirectMode::Error => return Err(redirect_error(&request)),
         }
         // Fetch compares the request's origin with the `Location`'s, not
         // the response tainting: a chain A -> B -> A with credentials in
@@ -150,12 +145,49 @@ fn kind_of(tainting: Tainting) -> ResponseKind {
 
 /// Filters the response for a script, or returns it as it is.
 fn finish(request: &Request, response: Response, kind: ResponseKind) -> Fetched {
-    let response = if request.exposed_to_script {
+    Fetched {
+        response: filtered(request, response, kind),
+        kind,
+    }
+}
+
+/// The part of `response` that the client of `request` gets.
+pub(crate) fn filtered(request: &Request, response: Response, kind: ResponseKind) -> Response {
+    if request.exposed_to_script {
         cors::filter_response(request, response, kind)
     } else {
         response
-    };
-    Fetched { response, kind }
+    }
+}
+
+/// `response` as `request` would have got it with its own redirect mode: the
+/// download that it follows ([`crate::SharedDownload`]) followed the redirects.
+/// The error and the opaque redirect are those of [`fetch_request`]. Measured
+/// in Chromium: a preload that was redirected answers such a request so, and
+/// is used up.
+pub(crate) fn with_redirect_mode(
+    request: &Request,
+    mut response: Response,
+    kind: ResponseKind,
+) -> Result<(Response, ResponseKind), NetError> {
+    if !response.redirected {
+        return Ok((response, kind));
+    }
+    match request.redirect {
+        RedirectMode::Follow => Ok((response, kind)),
+        RedirectMode::Error => Err(redirect_error(request)),
+        RedirectMode::Manual => {
+            response.url = request.url.clone();
+            Ok((response, ResponseKind::OpaqueRedirect))
+        }
+    }
+}
+
+fn redirect_error(request: &Request) -> NetError {
+    NetError::Blocked(format!(
+        "Fetch API cannot load {}. Redirects are not allowed when redirect mode is set to \"error\".",
+        request.url
+    ))
 }
 
 /// Sets `request.tainting` for the current URL (main fetch, step "set

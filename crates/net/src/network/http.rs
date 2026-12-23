@@ -8,6 +8,7 @@
 //! cookies.
 
 use std::io::{self, Read as _};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,7 @@ use ureq::unversioned::transport::{Connector as _, DefaultConnector};
 use url::Url;
 
 use super::icy::IcyConnector;
-use super::lost::{LostConnectionConnector, ReportsLost, is_lost_connection};
+use super::lost::{LostConnectionConnector, ReportsLost, is_lost_connection, note_damage, watch};
 use super::{MAX_BODY_SIZE, USER_AGENT, decode};
 use crate::cookies::CookieJar;
 use crate::error::NetError;
@@ -66,19 +67,27 @@ pub(crate) const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
 pub(crate) struct HttpClient {
     /// The agents of [`HttpClient::fetch`]: `ureq` as it is, except for the body of a
     /// file to save ([`ReportsLost`]).
-    pages: Agents,
+    pages: LazyAgents,
     /// The agents of [`HttpClient::fetch_stream`]: their transport marks a
     /// connection that was lost after the response began (`lost.rs`), so
     /// that a stream does not take it for the end of its body. A page never
     /// sees that mark: it keeps what `ureq` does (M16 step 3b1 fix), also
     /// when a body without a length, or a chunked one, ends with a reset.
-    streams: Agents,
+    streams: LazyAgents,
     cookies: CookieJar,
     /// Opens the WebSocket connections, with the same proxy.
     sockets: SocketDialer,
     /// The time limit of a request (a stream: of its head); tests make it
     /// short.
     request_timeout: Duration,
+}
+
+/// The result of [`HttpClient::fetch`].
+pub(super) struct Whole {
+    pub(super) response: Response,
+    /// False if the body may be only a part of the resource: the connection
+    /// was lost, the coded data is damaged, or a download has the body.
+    pub(super) complete: bool,
 }
 
 /// The four `ureq` agents of one kind of request.
@@ -116,6 +125,35 @@ impl Agents {
     }
 }
 
+/// [`Agents`] that the first request makes: they need the certificates of the
+/// system, which take up to a few tenths of a second to read on macOS, and a
+/// fetcher that loads only `data:` or `file:` URLs needs neither.
+#[derive(Debug)]
+struct LazyAgents {
+    proxy: Option<ureq::Proxy>,
+    request_timeout: Duration,
+    marked: bool,
+    agents: OnceLock<Agents>,
+}
+
+impl LazyAgents {
+    fn new(proxy: Option<ureq::Proxy>, request_timeout: Duration, marked: bool) -> LazyAgents {
+        LazyAgents {
+            proxy,
+            request_timeout,
+            marked,
+            agents: OnceLock::new(),
+        }
+    }
+
+    /// See [`Agents::for_request`].
+    fn for_request(&self, request: &Request, pooled: bool) -> &ureq::Agent {
+        self.agents
+            .get_or_init(|| Agents::new(self.proxy.clone(), self.request_timeout, self.marked))
+            .for_request(request, pooled)
+    }
+}
+
 impl HttpClient {
     /// Creates a client that uses the proxy settings from the environment.
     pub(crate) fn new() -> Self {
@@ -143,8 +181,8 @@ impl HttpClient {
 
     fn with_proxy_and_timeout(proxy: Option<ureq::Proxy>, request_timeout: Duration) -> Self {
         HttpClient {
-            pages: Agents::new(proxy.clone(), request_timeout, false),
-            streams: Agents::new(proxy.clone(), request_timeout, true),
+            pages: LazyAgents::new(proxy.clone(), request_timeout, false),
+            streams: LazyAgents::new(proxy.clone(), request_timeout, true),
             sockets: SocketDialer::new(proxy),
             cookies: CookieJar::new(),
             request_timeout,
@@ -174,28 +212,45 @@ impl HttpClient {
     /// A request with a [`DownloadSlot`](crate::DownloadSlot) (a navigation)
     /// that turns out to be a file ends with its head: the slot has the open body,
     /// without a time limit.
-    pub(crate) fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+    pub(crate) fn fetch(&self, request: &Request) -> Result<Whole, NetError> {
         if let Some(slot) = &request.download {
             let mut streamed = self.stream(request, Timing::Document)?;
-            if slot.takes(&streamed.head) {
+            // A 304 confirms a stored response: it has no file.
+            if streamed.head.status != 304 && slot.takes(&streamed.head) {
                 let head = streamed.head.clone();
                 streamed.body = Box::new(ReportsLost(streamed.body));
                 slot.put(streamed);
-                return Ok(head);
+                return Ok(Whole {
+                    response: head,
+                    complete: false,
+                });
             }
             return whole_response(request, streamed, self.request_timeout);
         }
         let (status, headers, mut body) = self.send(request, Timing::Agent)?;
         let account = |bytes: usize| account(request, bytes);
-        let raw = read_body(&request.url, &mut body, &account)?;
-        let body = decode::decode_body(raw, &headers, MAX_BODY_SIZE, &account)?;
-        Ok(Response {
-            url: request.url.clone(),
-            status,
-            headers,
-            body,
-            redirected: false,
+        let (body, complete) = watch(|| {
+            let raw = read_body(&request.url, &mut body, &account)?;
+            decode::decode_body(raw, &headers, MAX_BODY_SIZE, &account)
+        });
+        Ok(Whole {
+            response: Response {
+                url: request.url.clone(),
+                status,
+                headers,
+                body: body?,
+                redirected: false,
+            },
+            complete,
         })
+    }
+
+    /// The headers that `request` sends now, with its cookies.
+    pub(super) fn headers_of(&self, request: &Request) -> Headers {
+        let cookie = (request.sends_credentials())
+            .then(|| self.cookies.cookie_header(request))
+            .flatten();
+        request_headers(request, cookie)
     }
 
     /// Like [`HttpClient::fetch`], but the body is a reader over the open
@@ -609,6 +664,7 @@ fn read_body(
                 NetError::BodyTooLarge { .. } => Err(error),
                 _ if !raw.is_empty() => {
                     warn!("{url}: body truncated after {} bytes: {error}", raw.len());
+                    note_damage();
                     Ok(raw)
                 }
                 _ => Err(error),
@@ -628,18 +684,24 @@ fn whole_response(
     request: &Request,
     streamed: StreamResponse,
     time: Duration,
-) -> Result<Response, NetError> {
+) -> Result<Whole, NetError> {
     let StreamResponse {
         head: mut response,
         mut body,
     } = streamed;
+    let damaged = Arc::new(AtomicBool::new(false));
+    let damage = Arc::clone(&damaged);
     let (sender, receiver) = mpsc::sync_channel::<io::Result<Vec<u8>>>(4);
     std::thread::Builder::new()
         .name("swb-document".to_owned())
         .spawn(move || {
             loop {
                 let mut chunk = vec![0; decode::CHUNK_SIZE];
-                let part = match body.read(&mut chunk) {
+                let (read, whole) = watch(|| body.read(&mut chunk));
+                if !whole {
+                    damage.store(true, Ordering::Release);
+                }
+                let part = match read {
                     Ok(0) => return,
                     Ok(n) => {
                         chunk.truncate(n);
@@ -675,7 +737,12 @@ fn whole_response(
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 break NetError::Timeout("the response body".to_owned());
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(response),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Ok(Whole {
+                    response,
+                    complete: !damaged.load(Ordering::Acquire),
+                });
+            }
         }
     };
     let length = response.body.len();
@@ -686,7 +753,10 @@ fn whole_response(
         "{}: body truncated after {length} bytes: {error}",
         request.url
     );
-    Ok(response)
+    Ok(Whole {
+        response,
+        complete: false,
+    })
 }
 
 /// Converts the response headers.

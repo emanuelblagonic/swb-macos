@@ -11,6 +11,7 @@ use crate::download::DownloadSlot;
 use crate::fetch_metadata::SiteDistance;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
+use crate::loader::Share;
 use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
 
 /// The HTTP request method.
@@ -175,6 +176,27 @@ impl CredentialsMode {
             CredentialsMode::Include => "include",
         }
     }
+}
+
+/// How a request uses the HTTP cache of its fetcher, if there is one
+/// ([`HttpCache`](crate::HttpCache)).
+///
+/// <https://fetch.spec.whatwg.org/#concept-request-cache-mode>
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum CacheMode {
+    /// A fresh response answers; a stale one is validated.
+    #[default]
+    Default,
+    /// The cache is neither read nor written.
+    NoStore,
+    /// The server answers, and the response is stored.
+    Reload,
+    /// The stored response is validated, also if it is fresh.
+    NoCache,
+    /// The stored response answers, also if it is stale.
+    ForceCache,
+    /// As `ForceCache`; without a stored response the request fails.
+    OnlyIfCached,
 }
 
 /// What a request does with a redirect response.
@@ -372,6 +394,17 @@ pub struct Request {
     /// ([`DownloadSlot`]); the response that the loader delivers then has an
     /// empty body. Only the network fetcher does this.
     pub download: Option<Arc<DownloadSlot>>,
+    /// The part of the request in a download that it shares with others
+    /// ([`SharedDownload`](crate::SharedDownload)); only the loader looks at
+    /// it.
+    pub share: Option<Share>,
+    /// How the request uses the HTTP cache.
+    pub cache: CacheMode,
+    /// The part of the HTTP cache that the request uses: the site of its
+    /// top-level document, and for a document of another site its own site
+    /// too. A request with [`Destination::Document`] needs none: it makes the
+    /// top-level document. `None`: the request does not use the cache.
+    pub partition: Option<Arc<str>>,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -409,6 +442,9 @@ impl Request {
             user_activated: false,
             redirect_distance: SiteDistance::default(),
             download: None,
+            share: None,
+            cache: CacheMode::Default,
+            partition: None,
         }
     }
 

@@ -52,6 +52,10 @@ impl<F: Fetcher> Fetcher for InitScriptFetcher<F> {
     fn socket_dialer(&self) -> Option<&swb_net::SocketDialer> {
         self.inner.socket_dialer()
     }
+
+    fn http_cache(&self) -> Option<&swb_net::HttpCache> {
+        self.inner.http_cache()
+    }
 }
 
 /// `html` with `<script>SCRIPT</script>` after its opening `head` tag (at the

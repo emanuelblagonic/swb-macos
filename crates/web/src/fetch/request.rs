@@ -433,6 +433,14 @@ pub(crate) fn to_net_request(
         Ok(_) => swb_net::ReferrerSource::Client,
     };
     request.referrer_policy = swb_net::ReferrerPolicy::parse(data.referrer_policy.as_str());
+    request.cache = match data.cache {
+        RequestCache::Default => swb_net::CacheMode::Default,
+        RequestCache::NoStore => swb_net::CacheMode::NoStore,
+        RequestCache::Reload => swb_net::CacheMode::Reload,
+        RequestCache::NoCache => swb_net::CacheMode::NoCache,
+        RequestCache::ForceCache => swb_net::CacheMode::ForceCache,
+        RequestCache::OnlyIfCached => swb_net::CacheMode::OnlyIfCached,
+    };
     request.exposed_to_script = true;
     Ok(Some(request))
 }

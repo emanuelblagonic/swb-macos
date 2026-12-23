@@ -7,7 +7,7 @@ use url::Url;
 
 use super::*;
 use crate::headers::Headers;
-use crate::request::Destination;
+use crate::request::{Destination, RedirectMode};
 
 /// Answers every request with status 200 and the URL path as the body.
 /// `/panic` panics, `/block` waits until `release` gets a message.
@@ -841,4 +841,231 @@ fn the_unsent_count_covers_queued_and_running_requests() {
         loader.recv_timeout(Duration::from_secs(10)).unwrap();
     }
     wait_for("nothing is unsent", || loader.unsent_requests() == 0);
+}
+
+// ----- Shared downloads -----
+
+/// Counts its requests and answers with the path and `ACAO: *`; `/block`
+/// waits for `release`, `/fail` fails, `/redirect` goes to `/ab`.
+struct CountingFetcher {
+    count: AtomicUsize,
+    release: Mutex<Receiver<()>>,
+}
+
+impl Fetcher for CountingFetcher {
+    fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        if request.url.path() == "/block" {
+            let _ = self.release.lock().unwrap().recv();
+        }
+        if request.url.path() == "/fail" {
+            return Err(NetError::ConnectionFailed("no".to_string()));
+        }
+        if request.url.path() == "/redirect" {
+            return Ok(Response {
+                url: request.url.clone(),
+                status: 302,
+                headers: [("location", "/ab")].into_iter().collect(),
+                body: Vec::new(),
+                redirected: false,
+            });
+        }
+        Ok(Response {
+            url: request.url.clone(),
+            status: 200,
+            headers: [
+                ("Access-Control-Allow-Origin".to_owned(), "*".to_owned()),
+                ("X-Hidden".to_owned(), "1".to_owned()),
+            ]
+            .into_iter()
+            .collect(),
+            body: request.url.path().repeat(100).into_bytes(),
+            redirected: false,
+        })
+    }
+}
+
+fn counting() -> (Arc<CountingFetcher>, Sender<()>, Loader) {
+    let (sender, receiver) = mpsc::channel();
+    let fetcher = Arc::new(CountingFetcher {
+        count: AtomicUsize::new(0),
+        release: Mutex::new(receiver),
+    });
+    let loader = Loader::new(Arc::clone(&fetcher) as Arc<dyn Fetcher>, 1, no_notify());
+    (fetcher, sender, loader)
+}
+
+fn shared_request(path: &str, share: Share) -> Request {
+    let mut request = request(path);
+    request.share = Some(share);
+    request
+}
+
+fn next(loader: &Loader) -> Completion {
+    loader.recv_timeout(Duration::from_secs(10)).unwrap()
+}
+
+#[test]
+fn a_kept_download_answers_one_later_request() {
+    let (fetcher, _release, loader) = counting();
+    let download = SharedDownload::new(true);
+    loader.start(shared_request("/ab", Share::lead(&download)));
+    let own = next(&loader).result.unwrap();
+    assert_eq!(own.body.len(), KEPT_PREFIX);
+    assert_eq!(download.kept_bytes(), 300);
+    let id = loader.start(shared_request("/ab", Share::follow(&download)));
+    let taken = next(&loader);
+    assert_eq!((taken.id, taken.result.unwrap().body.len()), (id, 300));
+    assert_eq!(fetcher.count.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        (loader.unsent_requests(), loader.tracked_requests()),
+        (0, 0)
+    );
+    // The second one finds nothing and asks the server.
+    loader.start(shared_request("/ab", Share::follow(&download)));
+    assert_eq!(next(&loader).result.unwrap().body.len(), 300);
+    assert_eq!(fetcher.count.load(Ordering::SeqCst), 2);
+}
+
+/// A request with another mode, other credentials or another origin is fetched
+/// on its own, whatever the document asked for.
+#[test]
+fn a_follower_has_the_terms_of_the_leader() {
+    type Change = fn(&mut Request);
+    let (fetcher, _release, loader) = counting();
+    let changes: [(&str, Change); 4] = [
+        ("same", |_| {}),
+        ("mode", |r| r.mode = crate::RequestMode::Cors),
+        ("credentials", |r| {
+            r.credentials = crate::CredentialsMode::Omit;
+        }),
+        ("origin", |r| {
+            r.initiator = Some(Url::parse("https://other.test/").unwrap().origin());
+        }),
+    ];
+    for (name, change) in changes {
+        let download = SharedDownload::new(true);
+        loader.start(shared_request("/ab", Share::lead(&download)));
+        assert!(next(&loader).result.is_ok());
+        fetcher.count.store(0, Ordering::SeqCst);
+        let mut follower = shared_request("/ab", Share::follow(&download));
+        change(&mut follower);
+        loader.start(follower);
+        let _ = next(&loader);
+        let own = usize::from(name != "same");
+        assert_eq!(fetcher.count.load(Ordering::SeqCst), own, "{name}");
+    }
+}
+
+/// The leader followed a redirect: a follower with another redirect mode gets
+/// what its own request would have got (measured in Chromium).
+#[test]
+fn followers_keep_their_redirect_mode() {
+    let (fetcher, _release, loader) = counting();
+    for (mode, path) in [
+        (RedirectMode::Follow, "/redirect"),
+        (RedirectMode::Error, "/redirect"),
+        (RedirectMode::Manual, "/redirect"),
+        (RedirectMode::Error, "/ab"),
+        (RedirectMode::Manual, "/ab"),
+    ] {
+        fetcher.count.store(0, Ordering::SeqCst);
+        let download = SharedDownload::new(true);
+        loader.start(shared_request(path, Share::lead(&download)));
+        assert!(next(&loader).result.is_ok());
+        let requests = fetcher.count.load(Ordering::SeqCst);
+        let mut follower = shared_request(path, Share::follow(&download));
+        follower.redirect = mode;
+        follower.exposed_to_script = true;
+        let url = follower.url.clone();
+        loader.start_api(follower);
+        let taken = next(&loader);
+        assert_eq!(fetcher.count.load(Ordering::SeqCst), requests);
+        match (mode, path) {
+            (RedirectMode::Error, "/redirect") => {
+                assert!(matches!(taken.result, Err(NetError::Blocked(_))));
+            }
+            (RedirectMode::Manual, "/redirect") => {
+                let response = taken.result.unwrap();
+                assert_eq!(taken.kind, ResponseKind::OpaqueRedirect);
+                assert_eq!((response.status, response.redirected), (0, false));
+                assert_eq!((response.url, response.body.len()), (url, 0));
+            }
+            _ => assert_eq!(taken.result.unwrap().status, 200),
+        }
+    }
+}
+
+/// The followers wait without a worker: the only one is free for others.
+#[test]
+fn followers_of_a_running_download_hold_no_worker() {
+    let (fetcher, release, loader) = counting();
+    let download = SharedDownload::new(false);
+    let cors = |share| {
+        let mut request = shared_request("/block", share);
+        request.initiator = Some(Url::parse("https://b.test/").unwrap().origin());
+        request.mode = crate::RequestMode::Cors;
+        request.credentials = crate::CredentialsMode::SameOrigin;
+        request
+    };
+    loader.start(cors(Share::lead(&download)));
+    let incoming = Incoming::new(None);
+    let mut script = cors(Share::follow(&download));
+    script.exposed_to_script = true;
+    script.incoming = Some(Arc::clone(&incoming));
+    let streamed = loader.start_api(script);
+    let whole = loader.start(cors(Share::follow(&download)));
+    assert!(loader.try_recv().is_none());
+    assert_eq!(loader.unsent_requests(), 3);
+    release.send(()).unwrap();
+    let mut done: HashMap<RequestId, Response> = HashMap::new();
+    for _ in 0..3 {
+        let completion = next(&loader);
+        done.insert(completion.id, completion.result.unwrap());
+    }
+    assert_eq!(done[&whole].body.len(), 600);
+    assert_eq!(done[&streamed].body, [] as [u8; 0]);
+    wait_for("the body", || incoming.end() == Some(BodyEnd::Complete));
+    assert_eq!(incoming.available(incoming.open_cursor()), 600);
+    assert_eq!(fetcher.count.load(Ordering::SeqCst), 1);
+    wait_for("no request", || {
+        loader.unsent_requests() == 0 && loader.tracked_requests() == 0
+    });
+}
+
+#[test]
+fn followers_of_a_failed_or_dropped_download_end() {
+    let (_fetcher, release, loader) = counting();
+    // A failure goes to all.
+    let download = SharedDownload::new(true);
+    loader.start(shared_request("/fail", Share::lead(&download)));
+    assert!(next(&loader).result.is_err());
+    loader.start(shared_request("/fail", Share::follow(&download)));
+    assert!(next(&loader).result.is_err());
+    // A leader that is cancelled in the queue.
+    let blocker = loader.start(request("/block"));
+    wait_for("the worker", || running(&loader, blocker));
+    let client = loader.new_client();
+    let queued = SharedDownload::new(true);
+    loader.start_for(client, shared_request("/x", Share::lead(&queued)));
+    loader.start_for(client, shared_request("/x", Share::follow(&queued)));
+    loader.cancel_client(client);
+    release.send(()).unwrap();
+    assert!(next(&loader).result.is_ok());
+    for _ in 0..2 {
+        assert!(matches!(next(&loader).result, Err(NetError::Aborted)));
+    }
+    // `cancel_all` drops both without a completion.
+    let blocker = loader.start(request("/block"));
+    wait_for("the worker", || running(&loader, blocker));
+    let dropped = SharedDownload::new(true);
+    loader.start(shared_request("/x", Share::lead(&dropped)));
+    loader.start(shared_request("/x", Share::follow(&dropped)));
+    loader.cancel_all();
+    release.send(()).unwrap();
+    assert_eq!(next(&loader).id, blocker);
+    wait_for("the queue", || {
+        loader.unsent_requests() == 0 && loader.tracked_requests() == 0
+    });
+    assert!(loader.try_recv().is_none());
 }

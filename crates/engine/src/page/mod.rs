@@ -74,7 +74,8 @@ use std::time::Duration;
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
 use swb_net::{
-    CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Request, RequestId, Url,
+    CacheMode, CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Request, RequestId,
+    Url,
 };
 use swb_style::StyleMap;
 use swb_text::FontContext;
@@ -391,6 +392,8 @@ struct PendingNavigation {
     /// The user went there in the browser (the address field, a bookmark), and not back,
     /// forward or to the same page again.
     from_browser: bool,
+    /// How the new document and its subresources use the HTTP cache.
+    cache: CacheMode,
 }
 
 /// A page.
@@ -407,6 +410,8 @@ pub struct Page {
     pending: Option<PendingNavigation>,
     /// The request of the pending navigation's document.
     document_request: Option<RequestId>,
+    /// The next navigation is a reload around the HTTP cache.
+    around_cache: bool,
     /// The loading state; `Complete` stands for both `LoadingResources`
     /// and `Complete`, which the document's requests tell apart
     /// ([`Page::load_state`]).
@@ -556,11 +561,6 @@ impl Page {
         // page's and the registry's, which swap during a task) and every
         // document.
         let activations: Rc<crate::frames::ActivationLog> = Rc::default();
-        let new_frames = || {
-            let mut frames = Box::new(Frames::new());
-            frames.activations = Rc::clone(&activations);
-            frames
-        };
         let workers = crate::workers::PageWorkers::new(loader.waker());
         let maker = Rc::new(crate::frames::registry::DocumentMaker {
             activations: Rc::clone(&activations),
@@ -582,7 +582,7 @@ impl Page {
         });
         let view = View::plain(viewport, scale);
         let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry::new(
-            new_frames(),
+            new_frames(&activations),
             Rc::clone(&maker),
             view,
         )));
@@ -593,6 +593,7 @@ impl Page {
             history: History::default(),
             pending: None,
             document_request: None,
+            around_cache: false,
             state: LoadState::Idle,
             error: None,
             url: None,
@@ -614,7 +615,7 @@ impl Page {
             input: input::InputState::default(),
             drawn: None,
             traversals: std::collections::VecDeque::new(),
-            frames: new_frames(),
+            frames: new_frames(&activations),
             registry,
             maker,
             lent_fonts,
@@ -867,6 +868,7 @@ impl Page {
             origin,
             url: about_blank(),
             policy: swb_net::ReferrerPolicy::default(),
+            partition: None,
         });
         self.start_navigation(request.url, post, HistoryHandling::Push, None, initiator);
     }
@@ -948,6 +950,14 @@ impl Page {
         self.note_user_navigation();
     }
 
+    /// [`Page::reload`] around the HTTP cache: neither the document nor what
+    /// it loads until its `load` event comes from there.
+    pub fn reload_around_cache(&mut self) {
+        self.around_cache = true;
+        self.reload();
+        self.around_cache = false;
+    }
+
     /// [`Page::reload`] for the page or a script.
     pub(super) fn load_again(&mut self) {
         if let Some(pending) = self.pending.clone()
@@ -998,6 +1008,7 @@ impl Page {
             self.loader.cancel(id);
         }
         self.loader.cancel_all();
+        self.loader.set_cache_mode(CacheMode::Default);
         self.pending = None;
         self.url = self.doc.as_ref().map(|d| d.url().clone());
         if let Some((doc, fonts)) = self.parts() {
@@ -1079,6 +1090,7 @@ impl Page {
             opener_policy: crate::windows::Policy::default(),
             by_user: false,
             from_browser: false,
+            cache: CacheMode::Default,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1171,8 +1183,11 @@ impl Page {
             }
         } else {
             self.loader.cancel_all();
+            // The mode of the last page is not the one of this request.
+            self.loader.set_cache_mode(CacheMode::Default);
             if let Some(doc) = self.doc.as_deref_mut() {
                 doc.requests = crate::resources::Requests::default();
+                doc.preloads = crate::document::preload::Preloads::default();
             }
             // The requests of the frames were cancelled too.
             self.abandon_frame_loads();
@@ -1180,6 +1195,19 @@ impl Page {
         self.frames.top_mut().refresh = None;
         let slot = self.downloads.slot();
         let mut request = document_request(url.clone(), post.clone());
+        let around = std::mem::take(&mut self.around_cache);
+        // Measured in Chromium: a reload validates the document, and its
+        // subresources follow the normal rules; back and forward take all from
+        // the cache, also what is stale.
+        let cache = match handling {
+            _ if around => CacheMode::Reload,
+            HistoryHandling::Traverse(_) => CacheMode::ForceCache,
+            _ => CacheMode::Default,
+        };
+        request.cache = match handling {
+            HistoryHandling::Reload if !around => CacheMode::NoCache,
+            _ => cache,
+        };
         if let Some(initiator) = &initiator {
             initiator.sign(&mut request);
         }
@@ -1200,6 +1228,7 @@ impl Page {
             opener_policy: crate::windows::Policy::default(),
             by_user: false,
             from_browser: false,
+            cache,
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
@@ -1451,6 +1480,13 @@ impl Page {
     pub fn scroll_position(&self) -> Point {
         self.doc.as_ref().map_or(Point::default(), |d| d.scroll)
     }
+}
+
+/// An empty frame tree with the log of the page's user activations.
+fn new_frames(activations: &Rc<crate::frames::ActivationLog>) -> Box<Frames> {
+    let mut frames = Box::new(Frames::new());
+    frames.activations = Rc::clone(activations);
+    frames
 }
 
 /// The request for a document: a `GET`, or a `POST` with `post` as the

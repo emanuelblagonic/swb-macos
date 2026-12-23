@@ -26,6 +26,8 @@
 //! `<meta name=referrer>`) and of the element (`referrerpolicy`, `rel=noreferrer`) rule the
 //! property too.
 
+use std::sync::Arc;
+
 use swb_dom::{Document, NodeId, local_name};
 use swb_net::{Origin, ReferrerPolicy, Url};
 
@@ -37,6 +39,9 @@ pub(crate) struct Initiator {
     pub(crate) origin: Origin,
     pub(crate) url: Url,
     pub(crate) policy: ReferrerPolicy,
+    /// The part of the HTTP cache that the requests of the document use
+    /// ([`swb_net::Request::partition`]).
+    pub(crate) partition: Option<Arc<str>>,
 }
 
 impl Initiator {
@@ -51,6 +56,7 @@ impl Initiator {
     pub(crate) fn sign(&self, request: &mut swb_net::Request) {
         request.initiator = Some(self.origin.clone());
         request.set_client(self.source(), self.policy);
+        request.partition.clone_from(&self.partition);
     }
 
     /// The source of the `Referer` header: a document with an opaque origin has none.

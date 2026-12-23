@@ -173,6 +173,12 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   constructors with all locales, and the new options of the existing ones
   (`notation`, the rounding options, `formatRange`, and `dayPeriod` of
   `DateTimeFormat`, which had no effect before) (ADR 0066).
+- **HTTP cache**: only the window on macOS has one (`make_fetcher` in
+  `crates/swb/src/main.rs` calls `NetworkFetcher::with_cache`), in memory and in
+  `cache/` of the profile. All other uses (Linux, headless, replay, recording) load
+  each file each time, so measurements and tests count the same requests as before.
+  Preload links work on all systems, and there `<script crossorigin>` needs the CORS
+  header of the server, as the standard says (ADR 0072).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
