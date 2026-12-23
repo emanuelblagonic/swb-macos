@@ -90,6 +90,8 @@ pub(crate) enum Slot {
     /// ADR 0060).
     #[cfg(feature = "webgl")]
     WebGl,
+    /// `input.files` (`FileList`), replaced when the files change.
+    Files,
     /// `document.fonts` (`FontFaceSet`, ADR 0051 section 13).
     Fonts,
     /// The `FontFace` object of the face with this number, on the document
@@ -740,6 +742,21 @@ pub(crate) fn same_object(
 /// the caller replaces when its data changes).
 pub(crate) fn side_object(rt: &Runtime, node: NodeId, slot: Slot) -> VmResult<Option<Gc<Object>>> {
     Ok(state(rt)?.doc.side.get(&(node, slot)).copied())
+}
+
+/// All objects in `slot` with their nodes.
+pub(crate) fn side_objects(rt: &Runtime, slot: Slot) -> VmResult<Vec<(NodeId, Gc<Object>)>> {
+    let side = state(rt)?.doc.side.iter();
+    Ok(side
+        .filter(|((_, s), _)| *s == slot)
+        .map(|((node, _), object)| (*node, *object))
+        .collect())
+}
+
+/// Takes the object out of `slot` of `node`.
+pub(crate) fn remove_side_object(rt: &mut Runtime, node: NodeId, slot: Slot) -> VmResult<()> {
+    state_mut(rt)?.doc.side.remove(&(node, slot));
+    Ok(())
 }
 
 /// Puts `object` in `slot` of `node`, replacing the one that was there.

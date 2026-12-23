@@ -625,6 +625,11 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
   `Download::open` streams the body (`swb-net`: `download.rs`), and
   `gui/downloads.rs` writes it on a thread. `gui/overlay.rs` picks the one thing
   that shows over the page: `gui/suggest.rs`, the find bar or the downloads.
+- On macOS the list of a select is a menu, and a file input opens a panel (ADR 0062).
+  The engine asks and the front end answers: `Page::take_choice_request` and
+  `Page::give_choice` (`page/choices.rs`), `Page::take_file_request` and
+  `Page::give_files` (`page/files.rs`). `forms/files.rs` reads the files and holds
+  them for the document. A front end that does not turn the requests on gets none.
 - The automation server accepts connections on its own thread and runs one
   thread per connection. Each request goes to the page thread through a
   channel and wakes it (the GUI through its event loop proxy, the headless

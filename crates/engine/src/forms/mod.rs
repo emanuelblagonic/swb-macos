@@ -20,6 +20,7 @@
 
 pub(crate) mod bars;
 pub(crate) mod encode;
+pub(crate) mod files;
 mod script;
 mod select;
 mod submit;
@@ -28,6 +29,7 @@ mod values;
 mod view;
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use swb_css::ElementState;
 use swb_dom::{Document, ElementData, NodeId, local_name, parse_non_negative_u32};
@@ -35,6 +37,7 @@ use swb_layout::Point;
 use swb_style::DisabledElements;
 
 use crate::edit::TextEdit;
+use swb_web::ChosenFile;
 
 pub(crate) use script::{
     Seeds, option_is_disabled, options_of_detached, select_is_attached, select_of_option,
@@ -316,6 +319,8 @@ pub(crate) struct ControlState {
     /// changes; a reset clears the flag.
     /// <https://html.spec.whatwg.org/multipage/input.html#concept-input-value-dirty-flag>
     pub(crate) dirty: bool,
+    /// For a file input: the files that the user or a script chose.
+    pub(crate) files: Rc<[ChosenFile]>,
 }
 
 impl ControlState {
@@ -344,6 +349,8 @@ pub(crate) struct Forms {
     /// A script that sets the `value` does not scroll the text of a field
     /// (Chromium; probe case `input-scroll-typed-then-set`).
     pub(crate) reveal_focus: bool,
+    /// The files of file inputs, also of those outside the document.
+    pub(super) files: Rc<files::Files>,
 }
 
 impl Forms {
@@ -408,6 +415,7 @@ impl Forms {
     pub(crate) fn rebuild(old: &Forms, doc: &Document, seeds: &Seeds) -> Forms {
         let mut forms = Forms::new_with(doc, old.stamp);
         forms.reveal_focus = old.reveal_focus;
+        forms.take_files(&old.files);
         if old.controls.is_empty() {
             return forms;
         }
@@ -651,6 +659,21 @@ impl Forms {
         true
     }
 
+    /// The user turned the option `index` of the select `select` with `multiple`
+    /// on or off. True if there is such an option.
+    pub(crate) fn toggle_option(&mut self, select: NodeId, index: usize) -> bool {
+        let Some(state) = self.get_mut(select) else {
+            return false;
+        };
+        let Some(option) = state.options.get_mut(index) else {
+            return false;
+        };
+        option.selected = !option.selected;
+        option.dirty = true;
+        state.dirty = true;
+        true
+    }
+
     /// Resets the controls whose form owner is `form` to their defaults.
     /// Returns them, so that the caller can forget what scripts wrote to
     /// them.
@@ -685,6 +708,7 @@ impl Forms {
                 checked_radios.push(node);
             }
             self.controls.insert(node, state);
+            self.drop_files(node);
         }
         self.keep_last_checked(doc, &checked_radios);
         nodes
@@ -1161,7 +1185,8 @@ pub(crate) fn state_value(e: &ElementData, doc: &Document, state: &ControlState)
         ControlType::Input(InputType::Checkbox | InputType::Radio) => {
             e.attr("value").unwrap_or("on").to_owned()
         }
-        ControlType::Input(InputType::File) => String::new(),
+        // The path is not for the page to see.
+        ControlType::Input(InputType::File) => files::file_value(&state.files),
         ControlType::Input(t) if !t.is_text() => e.attr("value").unwrap_or("").to_owned(),
         ControlType::Button(_) => e.attr("value").unwrap_or("").to_owned(),
         ControlType::Select => state
@@ -1226,6 +1251,7 @@ fn default_state(
         user_edited: false,
         interacted: false,
         dirty: false,
+        files: Rc::default(),
     }
 }
 
@@ -1325,17 +1351,19 @@ fn is_barred(
 }
 
 /// A control that is not in the document, with the state that the DOM and
-/// the writes of scripts (`seeds`) give it: for the constraint validation
+/// the writes of scripts (`seeds`, `files`) give it: for the constraint validation
 /// API. It has no form owner.
 pub(crate) fn detached_state(
     doc: &Document,
     node: NodeId,
     ty: ControlType,
     seeds: &Seeds,
+    files: Rc<[ChosenFile]>,
 ) -> ControlState {
     let disabled = swb_style::is_actually_disabled(doc, node);
     let mut state = ControlState {
         disabled,
+        files,
         ..default_state(doc, node, ty, &DisabledElements::default())
     };
     if let Some(e) = doc.element(node) {

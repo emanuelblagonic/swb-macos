@@ -76,6 +76,8 @@ pub(crate) enum Kind {
     Submit,
     Reset,
     Label,
+    /// An `input` of the type `file`: it asks the user for files.
+    File,
     /// The first `summary` child of a `details` element.
     Summary,
     /// A `button` or `input` of type `button`: it acts only as the invoker
@@ -144,6 +146,7 @@ fn kind_of(dom: &Document, node: NodeId) -> Option<Kind> {
             Some("submit" | "image") => Some(Kind::Submit),
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
+            Some("file") => Some(Kind::File),
             _ => None,
         },
         "button" => match ty().as_deref() {
@@ -247,7 +250,7 @@ fn role_of(
         Kind::Label if skip_labels => ClickRole::Plain,
         Kind::Label => labels.role(has_for(dom, node), || labeled_control(dom, node).is_some()),
         Kind::Summary => ClickRole::Summary,
-        Kind::Checkbox | Kind::Radio => ClickRole::Toggle,
+        Kind::Checkbox | Kind::Radio | Kind::File => ClickRole::Toggle,
         // A button without a form owner acts as an invoker only, and an
         // invoker does not stop a link (see `find_target`).
         Kind::Submit | Kind::Reset => {
@@ -410,6 +413,12 @@ pub(crate) fn after_dispatch(
                 Some(button) => activate_button(rt, button, modifiers),
                 None => Ok(()),
             }
+        }
+        Kind::File => {
+            if !is_disabled(rt, a.node)? {
+                engine_mut(rt)?.request_picker(a.node);
+            }
+            Ok(())
         }
         Kind::Summary => toggle_details(rt, a.node),
         Kind::Invoker => Ok(()),
@@ -656,6 +665,19 @@ pub(crate) fn fire_value_events(
         let mut event = TrustedEvent::new(kind);
         event.bubbles = true;
         event.composed = composed;
+        fire_trusted(rt, DispatchTarget::Node(node), &event)?;
+    }
+    Ok(())
+}
+
+/// The user chose files for the file input `node`, or closed the panel (`cancel`). The
+/// input can be outside the document: pages make one for a click.
+pub(crate) fn files_chosen(rt: &mut Runtime, node: NodeId, kinds: &[&'static str]) -> VmResult<()> {
+    crate::file_api::drop_old_lists(rt)?;
+    for &kind in kinds {
+        let mut event = TrustedEvent::new(kind);
+        event.bubbles = true;
+        event.composed = kind == "input";
         fire_trusted(rt, DispatchTarget::Node(node), &event)?;
     }
     Ok(())

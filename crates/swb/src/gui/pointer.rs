@@ -168,6 +168,17 @@ impl App {
         }
     }
 
+    /// The primary button went up without an event for the window: a menu that a press
+    /// in the page opened took it.
+    pub(super) fn release_button(&mut self) {
+        if std::mem::take(&mut self.page_pressed) {
+            let scale = self.scale();
+            let (x, y) = (self.cursor.x as f32 / scale, self.cursor.y as f32 / scale);
+            let (x, y) = self.page_point(x, y);
+            self.page.mouse_up(x, y, swb_engine::MouseButton::Primary);
+        }
+    }
+
     /// The point of the page at (x, y) in CSS px of the window.
     pub(super) fn page_point(&self, x: f32, y: f32) -> (f32, f32) {
         (x / self.zoom, (y - self.toolbar_height()) / self.zoom)

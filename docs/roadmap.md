@@ -5063,7 +5063,7 @@ findings to the area where they belong.
   events of `rel=preload` and `modulepreload`; `sizes=auto` images fire no
   event, and another source after a viewport change fires no `load`; style
   sheet events in document order and after the script that waited for the
-  sheet (Chromium); `File` from a file input (no picker), `FileList`,
+  sheet (Chromium); `FileList`: done, 2026-12-23;
   `FileReaderSync`; `statusText` from the server also for XHR; the parse
   does not yield to the network between inline scripts, so a fast image
   fires its event after `DOMContentLoaded`; `currentSrc` of `<picture>`
@@ -6173,8 +6173,10 @@ findings to the area where they belong.
     beside four other test programs; 2 of 2 alone);
     `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,
     macOS, beside other test programs and a build; 3 of 3 alone);
-    `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does` and the
-    `swb-net` test `a_failed_resource_still_serves_its_cache` (once each, macOS).
+    `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does` (twice) and the
+    `swb-net` test `a_failed_resource_still_serves_its_cache` (once), macOS;
+    `frames` `a_port_message_near_the_limit_leaves_the_top_level_running` (once, macOS,
+    load average 25; passes alone).
   - `slow_replay.rs`
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a

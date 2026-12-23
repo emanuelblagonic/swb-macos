@@ -964,6 +964,7 @@ interface HTMLInputElement : HTMLElement {
   [CEReactions, Reflect] attribute DOMString dirName;
   [CEReactions, Reflect] attribute boolean disabled;
   readonly attribute HTMLFormElement? form;
+  attribute any files;
   [CEReactions, ReflectSetter] attribute USVString formAction;
   [CEReactions, Reflect, SwbKeywords="application/x-www-form-urlencoded multipart/form-data text/plain", SwbInvalid="application/x-www-form-urlencoded"] attribute DOMString formEnctype;
   [CEReactions, Reflect, SwbKeywords="get post dialog", SwbInvalid="get"] attribute DOMString formMethod;
@@ -1006,6 +1007,8 @@ interface HTMLInputElement : HTMLElement {
   undefined setRangeText(DOMString replacement);
   undefined setRangeText(DOMString replacement, unsigned long start, unsigned long end, optional SelectionMode selectionMode = "preserve");
   undefined setSelectionRange(unsigned long start, unsigned long end, optional DOMString direction);
+
+  undefined showPicker();
 };
 
 [Exposed=Window]
@@ -1063,6 +1066,8 @@ interface HTMLSelectElement : HTMLElement {
   undefined setCustomValidity(DOMString error);
 
   readonly attribute NodeList labels;
+
+  undefined showPicker();
 };
 
 [Exposed=Window]

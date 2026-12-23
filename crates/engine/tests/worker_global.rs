@@ -50,7 +50,7 @@ const MISSING: &str = "\
     CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
     CreateMonitor CropTarget \
     DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
-    EncodedVideoChunk FileList FileReaderSync FileSystemDirectoryHandle \
+    EncodedVideoChunk FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
     FileSystemWritableFileStream FontFace GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
     GPUBindGroupLayout GPUBuffer GPUBufferUsage GPUCanvasContext GPUColorWrite \

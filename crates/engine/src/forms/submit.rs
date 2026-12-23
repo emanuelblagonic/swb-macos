@@ -13,6 +13,7 @@ use encoding_rs::Encoding;
 use swb_dom::{Document, NodeId, is_html_whitespace};
 use swb_net::Url;
 use swb_style::is_actually_disabled;
+use swb_web::ChosenFile;
 
 use super::encode::{self, Entry, EntryValue};
 use super::{ControlType, Forms, InputType, in_datalist, option_value};
@@ -290,14 +291,19 @@ fn control_entries(
                 }
             }
         }
-        ControlType::Input(InputType::File) => entries.push(Entry {
-            name: name.to_owned(),
-            value: EntryValue::File {
-                filename: String::new(),
+        ControlType::Input(InputType::File) => {
+            let empty = [ChosenFile {
                 content_type: "application/octet-stream".to_owned(),
-                data: Vec::new(),
-            },
-        }),
+                ..ChosenFile::default()
+            }];
+            let files = Some(&*state.files).filter(|files| !files.is_empty());
+            for file in files.unwrap_or(&empty) {
+                entries.push(Entry {
+                    name: name.to_owned(),
+                    value: EntryValue::File(file.clone()),
+                });
+            }
+        }
         ControlType::Input(InputType::Hidden) if name.eq_ignore_ascii_case("_charset_") => {
             entries.push(Entry::text(name, encoding.name()));
         }

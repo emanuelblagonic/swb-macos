@@ -593,6 +593,9 @@ impl Page {
         if allowed && let Some(slider) = slider {
             self.press_slider(slider, point);
         }
+        if let Some(focus) = focus {
+            self.ask_choice(focus);
+        }
         let made = self.selection_made();
         if let Some(press) = &mut self.input.press {
             press.made = made;

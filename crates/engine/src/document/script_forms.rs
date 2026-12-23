@@ -14,6 +14,8 @@
 //! selects rebuild `forms` first if the DOM changed (the options of a
 //! select are in `forms`).
 
+use std::rc::Rc;
+
 use swb_dom::{Document, NodeId};
 use swb_web::{ControlWrite, RangeTextMode, SelectionRange};
 
@@ -334,6 +336,24 @@ impl DocumentState {
         Some(crate::forms::default_text(&self.dom, node, ty))
     }
 
+    /// True for an `input` of the type `file`.
+    pub(crate) fn is_file_input(&self, node: NodeId) -> bool {
+        self.script_type(node) == Some(ControlType::Input(InputType::File))
+    }
+
+    /// Sets the files of a file input: `input.files`, and `input.value = ""`.
+    pub(crate) fn script_set_files(&mut self, node: NodeId, files: Rc<[swb_web::ChosenFile]>) {
+        if !self.is_file_input(node) {
+            return;
+        }
+        self.process_changes();
+        self.ensure_forms();
+        if !self.forms.value_mut().set_files(&self.dom, node, files) {
+            log::warn!("the files of the document need too much memory: input.files is not set");
+        }
+        self.controls_changed();
+    }
+
     /// Sets the value of a text field or text area. The values that
     /// scripts wrote count against [`MAX_CONTROL_BYTES`]; past it the
     /// value is not stored.
@@ -388,6 +408,9 @@ impl DocumentState {
         };
         self.sync_type(node, ty);
         let had_seed = self.seeds.take_value(node).is_some();
+        if ty != ControlType::Input(InputType::File) {
+            self.forms.value_mut().drop_files(node);
+        }
         if ty.is_text()
             && let Some(old) = old_value
             && self.forms.value().typed_state(node, ty).is_none()

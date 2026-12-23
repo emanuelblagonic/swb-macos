@@ -9,6 +9,7 @@
 //! (`getComputedStyle`) are here too.
 
 use std::any::Any;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_dom::{Document, HtmlParser, NodeId, ParseStep, TextPosition, WrittenStep};
@@ -305,15 +306,21 @@ pub struct FormDataEntry {
 pub enum FormDataValue {
     /// A string.
     Text(String),
-    /// A file (swb has the empty file of a file input without a file).
-    File {
-        /// The file name.
-        filename: String,
-        /// The MIME type.
-        content_type: String,
-        /// The bytes.
-        data: Vec<u8>,
-    },
+    /// A file: an empty one without a name for a file input without a file.
+    File(ChosenFile),
+}
+
+/// A file of a file input.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChosenFile {
+    /// The name, without the folder.
+    pub name: String,
+    /// The MIME type; empty if it is not known.
+    pub content_type: String,
+    /// `lastModified`: milliseconds since 1970.
+    pub last_modified: i64,
+    /// The bytes.
+    pub data: Arc<Vec<u8>>,
 }
 
 /// The decoded raster of the image that an `img` element shows, for
@@ -1284,6 +1291,24 @@ pub trait EngineHost: Any {
         let _ = (node, old_value);
     }
 
+    /// The files of an `input` of the type `file`; `None` for the other elements. The same
+    /// `Rc` until they change, except for an input without files.
+    fn control_files(&mut self, node: NodeId) -> Option<Rc<[ChosenFile]>> {
+        let _ = node;
+        None
+    }
+
+    /// Sets the files of an `input` of the type `file`.
+    fn set_control_files(&mut self, node: NodeId, files: Rc<[ChosenFile]>) {
+        let _ = (node, files);
+    }
+
+    /// Asks the user for the files or the option of the control `node` when the task
+    /// ends ("show the picker, if applicable").
+    fn request_picker(&mut self, node: NodeId) {
+        let _ = node;
+    }
+
     /// The checkedness of an `input`; `None` for the other elements.
     fn control_checked(&mut self, node: NodeId) -> Option<bool> {
         let _ = node;
@@ -1599,7 +1624,7 @@ pub trait EngineHost: Any {
         node: NodeId,
         size: (u32, u32),
         opaque: bool,
-    ) -> Option<std::rc::Rc<std::cell::RefCell<swb_canvas::Canvas>>> {
+    ) -> Option<Rc<std::cell::RefCell<swb_canvas::Canvas>>> {
         let _ = (node, size, opaque);
         None
     }
@@ -2212,7 +2237,7 @@ pub trait EngineHost: Any {
 
     /// The state of the current history entry (`history.state`), or `None`
     /// for the state `null`.
-    fn history_state(&self) -> Option<std::rc::Rc<crate::Serialized>> {
+    fn history_state(&self) -> Option<Rc<crate::Serialized>> {
         None
     }
 
@@ -2230,12 +2255,7 @@ pub trait EngineHost: Any {
     /// URL becomes `url` (absolute, serialized; `None` keeps it) and the
     /// current entry's state `state`, at once; the page adds or replaces
     /// the history entry when the task ends. No load, no `hashchange`.
-    fn push_state(
-        &mut self,
-        state: std::rc::Rc<crate::Serialized>,
-        url: Option<&str>,
-        replace: bool,
-    ) {
+    fn push_state(&mut self, state: Rc<crate::Serialized>, url: Option<&str>, replace: bool) {
         let _ = (state, url, replace);
     }
 

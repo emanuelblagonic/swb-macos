@@ -959,6 +959,19 @@ impl swb_web::EngineHost for DocumentState {
         self.script_input_type_changed(node, old_value);
     }
 
+    fn control_files(&mut self, node: NodeId) -> Option<Rc<[swb_web::ChosenFile]>> {
+        let files = || self.forms.value().files(node);
+        self.is_file_input(node).then(files)
+    }
+
+    fn set_control_files(&mut self, node: NodeId, files: Rc<[swb_web::ChosenFile]>) {
+        self.script_set_files(node, files);
+    }
+
+    fn request_picker(&mut self, node: NodeId) {
+        self.script_requests.picker = Some(node);
+    }
+
     fn control_checked(&mut self, node: NodeId) -> Option<bool> {
         self.script_control_checked(node)
     }

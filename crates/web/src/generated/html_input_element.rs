@@ -21,6 +21,12 @@ pub trait HTMLInputElementImpl: b::Host {
     /// `readonly attribute HTMLFormElement? form`.
     fn form(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<Option<b::NodeId>>;
 
+    /// `attribute any files`.
+    fn files(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<swb_js::Value>;
+
+    /// The setter of `attribute any files`.
+    fn set_files(cx: &mut b::Cx<'_>, this: b::NodeId, value: swb_js::Value) -> b::Result<()>;
+
     /// `attribute USVString formAction`.
     fn form_action(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<String>;
 
@@ -101,6 +107,9 @@ pub trait HTMLInputElementImpl: b::Host {
 
     /// `undefined setSelectionRange(unsigned long start, unsigned long end, optional DOMString direction)`.
     fn set_selection_range(cx: &mut b::Cx<'_>, this: b::NodeId, start: u32, end: u32, direction: Option<String>) -> b::Result<()>;
+
+    /// `undefined showPicker()`.
+    fn show_picker(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<()>;
 
 }
 
@@ -235,6 +244,24 @@ fn get_form<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
         let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
         let result = <H as HTMLInputElementImpl>::form(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this)?;
         Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+    })
+}
+
+fn get_files<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Getter("HTMLInputElement", "files"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let result = <H as HTMLInputElementImpl>::files(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this)?;
+        Ok(swb_js::VmResult::Ok(result)?)
+    })
+}
+
+fn set_files<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("HTMLInputElement", "files"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        let v = rt.arg(call, 0);
+        let value = b::Result::Ok(v).map_err(b::Exception::nested)?;
+        <H as HTMLInputElementImpl>::set_files(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this, value)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 
@@ -935,6 +962,14 @@ fn op_set_selection_range<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, cal
     })
 }
 
+fn op_show_picker<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("HTMLInputElement", "showPicker"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_INPUT_ELEMENT)?;
+        <H as HTMLInputElementImpl>::show_picker(&mut b::Cx::new(rt, call, super::HTML_INPUT_ELEMENT), this)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 /// Creates the interface object and the prototype of `HTMLInputElement` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -949,6 +984,7 @@ pub fn define<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> 
     rt.define_accessor(realm, target, "dirName", (Some(get_dir_name::<H> as swb_js::NativeFn), Some(set_dir_name::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "disabled", (Some(get_disabled::<H> as swb_js::NativeFn), Some(set_disabled::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "form", (Some(get_form::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "files", (Some(get_files::<H> as swb_js::NativeFn), Some(set_files::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "formAction", (Some(get_form_action::<H> as swb_js::NativeFn), Some(set_form_action::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "formEnctype", (Some(get_form_enctype::<H> as swb_js::NativeFn), Some(set_form_enctype::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "formMethod", (Some(get_form_method::<H> as swb_js::NativeFn), Some(set_form_method::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
@@ -991,6 +1027,7 @@ pub fn define<H: HTMLInputElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> 
     rt.define_method(realm, target, "setCustomValidity", 1, op_set_custom_validity::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setRangeText", 1, op_set_range_text::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setSelectionRange", 2, op_set_selection_range::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "showPicker", 0, op_show_picker::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

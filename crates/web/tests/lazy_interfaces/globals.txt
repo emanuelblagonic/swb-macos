@@ -128,6 +128,7 @@ Request:dwc
 Response:dwc
 Blob:dwc
 File:dwc
+FileList:dwc
 FileReader:dwc
 DOMRectReadOnly:dwc
 DOMRect:dwc

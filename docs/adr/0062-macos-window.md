@@ -26,8 +26,9 @@ that winit does not have. It may contain `unsafe` code, with the lints of
 dependencies are the `objc2` bindings, which winit, softbuffer and arboard
 already use.
 
-The crate also has the menu bar, context menus, the URLs that other applications
-open, and the clicks in the title bar (ADR 0063).
+The crate also has the menu bar, context menus, the lists of selects, the panel for
+files, the URLs that other applications open, and the clicks in the title bar
+(ADR 0063).
 
 **Frames in shared memory.** `Surface` owns up to three `IOSurface` buffers and
 a layer over the window's view. A frame goes into a buffer that the window

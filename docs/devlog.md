@@ -4,6 +4,33 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: lists of selects, and files for file inputs
+
+- A press on a drop-down `select` opens its list as a menu of macOS, with groups, lines
+  and check marks; so do Space, the arrows up and down, and `showPicker()`. Before, only the
+  keyboard changed a select, without a list. The engine gives the lines and the place
+  (`Page::take_choice_request`), the front end the choice (`Page::give_choice`). The
+  menu takes the release of the button, so the window sends it to the page after the
+  choice.
+- `<input type=file>` works on macOS: a click, a key, `input.click()` and `showPicker()`
+  open the panel for files, `input.files`, `FormData` and a submission have the files, and
+  `input`, `change` or `cancel` follow. Before, a click did nothing, so no site could take
+  an image or an attachment.
+- The engine asks and the front end answers (`Page::take_file_request`,
+  `Page::give_files`). The interfaces and `input.files = list` exist on all systems; the
+  Linux window has no panel, so the click still does nothing there.
+- The bytes are read when the user chooses (Chromium: when a script reads them), so files
+  have limits: 64 MB for one, 256 MB for a document. The user reads it if they are larger.
+  Inputs outside the document lose their files for new ones, the oldest first: pages
+  make such an input for each upload and forget it.
+- The answer of the user consumes the activation, so a page cannot open one panel after
+  the other.
+- Missing: files dropped on a page or pasted, `webkitdirectory`, `capture`, larger files,
+  and the look of Chromium (the button, then the name; here the name is on the button).
+  List boxes (`size` > 1) still look like drop-downs.
+- Checked in the real window: the list of a select with keys that a temporary piece of
+  code posted, and that the panel for files opens. Not checked: a choice in that panel.
+
 ## 2026-12-23: `WebSocket`, `EventSource` and `BroadcastChannel`
 
 - Pages and workers have the three interfaces on all systems (ADR 0065). The

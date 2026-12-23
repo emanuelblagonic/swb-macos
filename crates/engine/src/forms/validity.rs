@@ -410,8 +410,7 @@ fn value_missing(s: &Subject<'_>) -> bool {
     }
     match ty {
         ControlType::Input(InputType::Checkbox) => !s.state.checked,
-        // swb has no file chooser: a file input never has a file.
-        ControlType::Input(InputType::File) => true,
+        ControlType::Input(InputType::File) => s.state.files.is_empty(),
         ControlType::Select => super::select::select_is_missing(s.doc, s.node, s.state),
         t if t.is_text() => s.is_mutable() && s.value().is_empty(),
         _ => false,

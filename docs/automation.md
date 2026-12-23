@@ -303,6 +303,10 @@ from the DOM (see `scrollable` below):
 
 ### input
 
+With a window on macOS, a click on a drop-down select, a click on a file input and a
+dialog of a script open a menu or a panel of the system. The server answers nothing until
+somebody closes it. Without a window (`--headless`) none of them opens.
+
 | Method | Parameters | Result |
 |--------|------------|--------|
 | `input.mouseMove` | point | `{}` |

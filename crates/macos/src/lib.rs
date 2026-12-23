@@ -13,6 +13,6 @@ mod application;
 mod surface;
 mod title_bar;
 
-pub use application::{Answer, Application, Item, Menu, Question, Standard};
+pub use application::{Answer, Application, Item, Line, Menu, Question, Standard};
 pub use surface::{Frame, Surface, SurfaceError};
 pub use title_bar::take_title_bar;

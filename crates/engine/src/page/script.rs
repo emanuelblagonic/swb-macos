@@ -748,8 +748,12 @@ impl Page {
             state_changes,
             windows,
             downloads,
+            picker,
             traversals,
         } = doc.take_script_requests();
+        if let Some(node) = picker {
+            self.show_picker(id, node);
+        }
         if let Some(node) = scroll_into_view {
             self.in_frame(id, |p| p.scroll_into_view(node));
         }
@@ -884,6 +888,9 @@ impl Page {
         }
         for (url, policy) in &requests.windows {
             self.script_opens_window(FrameId::TOP, url, *policy);
+        }
+        if let Some(node) = requests.picker {
+            self.show_picker(FrameId::TOP, node);
         }
         let link = self.save_links(FrameId::TOP, requests.downloads);
         let navigation = requests.navigation.or(link);

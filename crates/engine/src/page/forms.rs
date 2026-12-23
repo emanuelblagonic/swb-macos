@@ -160,7 +160,7 @@ impl Page {
     }
 
     /// The type of control `node`.
-    fn control_type(&self, node: NodeId) -> Option<ControlType> {
+    pub(super) fn control_type(&self, node: NodeId) -> Option<ControlType> {
         self.forms()?.control_type(node)
     }
 
@@ -382,7 +382,8 @@ impl Page {
         }
         match self.control_type(n) {
             Some(_) if self.is_disabled(n) => ClickRole::Blocked,
-            Some(ControlType::Input(InputType::File | InputType::Color)) => ClickRole::Blocked,
+            Some(ControlType::Input(InputType::File)) => ClickRole::Toggle,
+            Some(ControlType::Input(InputType::Color)) => ClickRole::Blocked,
             Some(t) if t.is_checkable() => ClickRole::Toggle,
             Some(t) if self.acts_as_button(n, t) => ClickRole::Button,
             Some(ControlType::Input(InputType::Hidden)) => ClickRole::Plain,
@@ -600,6 +601,7 @@ impl Page {
                 }
                 changed
             }
+            ControlType::Input(InputType::File) => self.ask_files(self.active_frame, node),
             t if t.is_submit_button() => owner
                 .is_some_and(|form| self.submit_form(form, Submitter::Button { node, coordinate })),
             ControlType::Input(InputType::Reset) | ControlType::Button(ButtonType::Reset) => {
@@ -632,9 +634,11 @@ impl Page {
         if modifiers.alt {
             return None;
         }
+        let button = ty.is_button() || ty == ControlType::Input(InputType::File);
         match ty {
             _ if self.is_slider(node) => return self.slider_key(node, key, modifiers),
             t if t.is_text() => return self.text_key(node, t, key, modifiers),
+            ControlType::Select if self.choice_key(node, key, modifiers) => return Some(true),
             ControlType::Select => return self.select_key(node, key, modifiers),
             ControlType::Input(InputType::Radio)
                 if matches!(
@@ -649,7 +653,7 @@ impl Page {
             // clicks buttons and submits the form of a checkbox or radio
             // button.
             // With scripts, Space clicks when the key goes up (key_up).
-            _ if key.is_char(' ') && (ty.is_checkable() || ty.is_button()) => {
+            _ if key.is_char(' ') && (ty.is_checkable() || button) => {
                 if self.script_input() {
                     self.input.space_down = Some(node);
                 } else {
@@ -659,7 +663,7 @@ impl Page {
             _ if key == &Key::Enter && ty.is_checkable() => {
                 self.implicit_submission(node);
             }
-            _ if key == &Key::Enter && ty.is_button() => {
+            _ if key == &Key::Enter && button => {
                 if self.script_input() {
                     self.simulate_click(node);
                 } else {

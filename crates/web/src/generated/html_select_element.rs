@@ -78,6 +78,9 @@ pub trait HTMLSelectElementImpl: b::Host {
     /// `undefined setCustomValidity(DOMString error)`.
     fn set_custom_validity(cx: &mut b::Cx<'_>, this: b::NodeId, error: String) -> b::Result<()>;
 
+    /// `undefined showPicker()`.
+    fn show_picker(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<()>;
+
     /// The supported property indices of `HTMLSelectElement` are `0..n` (Web IDL §3.9); returns `n`.
     fn index_count(cx: &mut b::Cx<'_>, this: b::NodeId) -> b::Result<u32>;
 
@@ -408,6 +411,14 @@ fn op_set_custom_validity<H: HTMLSelectElementImpl>(rt: &mut swb_js::Runtime, ca
     })
 }
 
+fn op_show_picker<H: HTMLSelectElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("HTMLSelectElement", "showPicker"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::HTML_SELECT_ELEMENT)?;
+        <H as HTMLSelectElementImpl>::show_picker(&mut b::Cx::new(rt, call, super::HTML_SELECT_ELEMENT), this)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn legacy_count<H: super::Bindings>(rt: &mut swb_js::Runtime, realm: u32, this: b::Platform) -> b::Result<u32> {
     let this = b::legacy::node(this)?;
     <H as HTMLSelectElementImpl>::index_count(&mut b::Cx::without_call(rt, realm, super::HTML_SELECT_ELEMENT), this)
@@ -513,6 +524,7 @@ pub fn define<H: HTMLSelectElementImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     rt.define_method(realm, target, "remove", 0, op_remove::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "reportValidity", 0, op_report_validity::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "setCustomValidity", 1, op_set_custom_validity::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "showPicker", 0, op_show_picker::<H>, swb_js::Attributes::MEMBER)?;
     b::iterable::define_indexed_iterator::<H>(rt, realm, interface.prototype)?;
     rt.end_interface(interface)?;
     Ok(interface)

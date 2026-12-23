@@ -71,6 +71,8 @@ impl PageMaker {
         page.set_scroll_indicators(true);
         page.set_opens_windows(super::BROWSER_UI);
         page.set_takes_downloads(super::BROWSER_UI);
+        page.set_chooses_files(super::BROWSER_UI);
+        page.set_shows_choices(super::BROWSER_UI);
         page.set_dialogs(self.dialogs.clone());
         page.set_broadcast_group(&self.broadcasts);
         match &self.local_storage {
@@ -345,6 +347,10 @@ impl App {
                 parked.page.pump();
                 // A page that the user does not see opens no windows.
                 parked.page.take_new_windows();
+                if parked.page.take_file_request().is_some() {
+                    parked.page.give_files(None);
+                }
+                parked.page.take_choice_request();
                 let wait = if parked.page.media_pipelines() > 0 {
                     HIDDEN_MEDIA_TURN
                 } else if parked.page.is_loading() {
@@ -418,6 +424,44 @@ impl App {
         for window in self.page.take_new_windows() {
             self.open_window(window);
         }
+    }
+
+    /// Asks the user for the files that the page wants. The panel can take the release
+    /// of the button.
+    pub(super) fn choose_files(&mut self) {
+        let Some(request) = self.page.take_file_request() else {
+            return;
+        };
+        #[cfg(target_os = "macos")]
+        let files = self.ask_for_files(&request);
+        // Without a panel the page does not ask (`Page::set_chooses_files`).
+        #[cfg(not(target_os = "macos"))]
+        let files = {
+            let _ = request;
+            None
+        };
+        if !self.page.give_files(files) {
+            #[cfg(target_os = "macos")]
+            self.say_files_too_large();
+        }
+        self.release_button();
+    }
+
+    /// Shows the list of the select that the user opened. The release of the button
+    /// goes to the list: the page gets it here.
+    pub(super) fn show_choices(&mut self) {
+        let Some(request) = self.page.take_choice_request() else {
+            return;
+        };
+        #[cfg(target_os = "macos")]
+        let choice = self.choose(&request);
+        #[cfg(not(target_os = "macos"))]
+        let choice = {
+            let _ = request;
+            None
+        };
+        self.page.give_choice(choice);
+        self.release_button();
     }
 
     pub(super) fn open_window(&mut self, window: NewWindow) {

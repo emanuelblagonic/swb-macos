@@ -237,6 +237,15 @@ pub(crate) fn top(rt: &mut Runtime, this: Gc<Object>) -> VmResult<Option<Gc<Obje
     window_of_frame(rt, 0)
 }
 
+/// True if the current document has another origin than the page.
+pub(crate) fn is_cross_origin_with_top(rt: &mut Runtime) -> VmResult<bool> {
+    if state(rt)?.doc.frame == 0 {
+        return Ok(false);
+    }
+    let top = window_of_frame(rt, 0)?;
+    Ok(top.is_some_and(|top| crate::window_proxy::is_cross_origin(rt, top)))
+}
+
 /// `window.frameElement`: the container, if its document is in this agent.
 pub(crate) fn frame_element(rt: &mut Runtime) -> VmResult<Option<Gc<Object>>> {
     if window_is_closed(rt)? {

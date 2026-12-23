@@ -35,6 +35,7 @@ pub use dialogs::{Dialog, DialogAnswer, DialogHandler, DialogKind};
 pub use document::restyle_check::{paint_checks, restyle_checks, set_restyle_check};
 pub use document::{DocumentState, FrameDamage};
 pub use edit::TextEdit;
+pub use forms::files::{FileRequest, read_files};
 pub use frames::{
     DEFAULT_FRAME_VIEWPORT, FrameId, MAX_DEPTH, MAX_FONT_BYTES, MAX_FRAMES, MAX_IMAGE_BYTES,
     MAX_NAVIGATIONS, MAX_NODES, MAX_SOURCE_BYTES, MAX_STYLE_BYTES, NAVIGATION_WINDOW_MS, Sandbox,
@@ -43,10 +44,10 @@ pub use hit_test::HitResult;
 pub use input::{Key, Modifiers, MouseButton};
 pub use media::{MediaCounters, MediaSync};
 pub use page::{
-    AgentLimits, Download, ElementScroll, FindStep, FlushCounters, Found, LoadState, MAX_AGENTS,
-    MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, NewWindow, OpenDownload, Page, PageConfig,
-    Pump, RestylePaths, ScreenshotError, StageTimings, ViewportError, check_scale,
-    check_viewport_size, device_size,
+    AgentLimits, ChoiceItem, ChoiceRequest, Download, ElementScroll, FindStep, FlushCounters,
+    Found, LoadState, MAX_AGENTS, MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, NewWindow,
+    OpenDownload, Page, PageConfig, Pump, RestylePaths, ScreenshotError, StageTimings,
+    ViewportError, check_scale, check_viewport_size, device_size,
 };
 pub use selection::{Selection, TextPosition};
 pub use swb_dom::NodeId;
@@ -57,6 +58,7 @@ pub use swb_net::Url;
 pub use swb_paint::{CacheStats, Pixmap};
 pub use swb_style::Cursor;
 pub use swb_text::FontContext;
+pub use swb_web::ChosenFile;
 pub use swb_web::{
     BroadcastGroup, ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation,
     EvaluationId, EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime,

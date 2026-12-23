@@ -65,6 +65,8 @@ pub(crate) struct ScriptRequests {
     pub(crate) windows: Vec<(Url, Option<swb_net::ReferrerPolicy>)>,
     /// The links with `download` that scripts clicked.
     pub(crate) downloads: Vec<LinkDownload>,
+    /// The control that shows its picker: one for a task.
+    pub(crate) picker: Option<NodeId>,
     /// The `history.go()`, `back()` and `forward()` calls of the task, in
     /// order (0 reloads; it is in the list at most once). At most
     /// [`MAX_PENDING_TRAVERSALS`]: later calls are dropped.
@@ -411,15 +413,7 @@ impl DocumentState {
                 name: entry.name,
                 value: match entry.value {
                     EntryValue::Text(text) => FormDataValue::Text(text),
-                    EntryValue::File {
-                        filename,
-                        content_type,
-                        data,
-                    } => FormDataValue::File {
-                        filename,
-                        content_type,
-                        data,
-                    },
+                    EntryValue::File(file) => FormDataValue::File(file),
                 },
             })
             .collect()
@@ -456,15 +450,7 @@ fn entry_of(entry: FormDataEntry) -> Entry {
         name: entry.name,
         value: match entry.value {
             FormDataValue::Text(text) => EntryValue::Text(text),
-            FormDataValue::File {
-                filename,
-                content_type,
-                data,
-            } => EntryValue::File {
-                filename,
-                content_type,
-                data,
-            },
+            FormDataValue::File(file) => EntryValue::File(file),
         },
     }
 }

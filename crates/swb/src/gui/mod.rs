@@ -1510,6 +1510,8 @@ impl ApplicationHandler<UserEvent> for App {
             self.process_automation(event_loop);
         }
         self.open_new_windows();
+        self.choose_files();
+        self.show_choices();
         let parked = self.pump_parked();
         self.save_downloads();
         // A script may have changed the cursor under a still pointer

@@ -68,7 +68,7 @@ impl Forms {
                 let position = bars::Slider::of(e, state.edit.text()).position() as f32;
                 control.kind = ControlKind::Range { position };
             }
-            ControlType::Input(t) if !t.is_text() => control.text = button_label(e, t),
+            ControlType::Input(t) if !t.is_text() => control.text = button_label(e, state, t),
             ControlType::Input(t) => {
                 // `size` applies to some types only (Chromium ignores it
                 // for numbers too).
@@ -126,7 +126,10 @@ impl Forms {
 }
 
 /// The label of an `input` button.
-fn button_label(e: &ElementData, ty: InputType) -> String {
+///
+/// Chromium shows a button and the name of the file beside it; here the name is on
+/// the button.
+fn button_label(e: &ElementData, state: &ControlState, ty: InputType) -> String {
     let label = match ty {
         InputType::Submit => e.attr("value").unwrap_or("Submit"),
         InputType::Reset => e.attr("value").unwrap_or("Reset"),
@@ -134,7 +137,12 @@ fn button_label(e: &ElementData, ty: InputType) -> String {
             .attr("alt")
             .or_else(|| e.attr("value"))
             .unwrap_or("Submit"),
-        InputType::File => "Choose File",
+        InputType::File => match &*state.files {
+            [] if e.has_attr("multiple") => "Choose Files",
+            [] => "Choose File",
+            [file] => &file.name,
+            files => return format!("{} files", files.len()),
+        },
         _ => e.attr("value").unwrap_or(""),
     };
     label.to_owned()

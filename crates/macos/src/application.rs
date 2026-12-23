@@ -4,15 +4,18 @@
 //! the main thread, during the event that `AppKit` handles: the callback only
 //! notes it for the event loop.
 
+use std::cell::Cell;
+use std::path::PathBuf;
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem,
-    NSTextField, NSView,
+    NSModalResponseOK, NSOpenPanel, NSTextField, NSView,
 };
 use objc2_foundation::{
-    NSAppleEventDescriptor, NSAppleEventManager, NSPoint, NSRect, NSSize, NSString,
+    NSAppleEventDescriptor, NSAppleEventManager, NSArray, NSPoint, NSRect, NSSize, NSString,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -112,6 +115,21 @@ pub struct Question<'a> {
     pub field: Option<&'a str>,
 }
 
+/// A line of a list ([`Application::choose`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Line {
+    /// The text.
+    pub title: String,
+    /// The number of the choice; `None` if the user cannot choose the line.
+    pub id: Option<usize>,
+    /// It has a check mark.
+    pub checked: bool,
+    /// It belongs to the title above it.
+    pub indented: bool,
+    /// It is a line between others, without a text.
+    pub separator: bool,
+}
+
 /// The answer to a [`Question`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
@@ -122,6 +140,8 @@ pub struct Answer {
 }
 
 struct Callbacks {
+    /// The number of the last choice in a list ([`Application::choose`]).
+    chosen: Cell<Option<usize>>,
     command: Box<dyn Fn(u32)>,
     open_url: Box<dyn Fn(String)>,
 }
@@ -139,6 +159,11 @@ define_class!(
             if let Ok(id) = u32::try_from(sender.tag()) {
                 (self.ivars().command)(id);
             }
+        }
+
+        #[unsafe(method(swbChoose:))]
+        fn choose(&self, sender: &NSMenuItem) {
+            self.ivars().chosen.set(usize::try_from(sender.tag()).ok());
         }
 
         #[unsafe(method(swbOpenUrl:withReply:))]
@@ -185,6 +210,7 @@ impl Application {
         let main_thread = MainThreadMarker::new()?;
         let target = Target::new(
             Callbacks {
+                chosen: Cell::new(None),
                 command: Box::new(command),
                 open_url: Box::new(open_url),
             },
@@ -257,9 +283,79 @@ impl Application {
         }
     }
 
+    /// Lets the user choose files in the panel of macOS and waits for them. `kinds` are the
+    /// files that can be chosen: extensions without a dot, or uniform type identifiers;
+    /// empty for all. `None` if the user canceled.
+    pub fn choose_files(&self, multiple: bool, kinds: &[String]) -> Option<Vec<PathBuf>> {
+        let panel = NSOpenPanel::openPanel(self.main_thread);
+        panel.setCanChooseFiles(true);
+        panel.setCanChooseDirectories(false);
+        panel.setAllowsMultipleSelection(multiple);
+        if !kinds.is_empty() {
+            let kinds: Vec<_> = kinds.iter().map(|kind| NSString::from_str(kind)).collect();
+            // `allowedContentTypes` needs one more framework, for the same result.
+            #[allow(deprecated)]
+            panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&kinds)));
+        }
+        if panel.runModal() != NSModalResponseOK {
+            return None;
+        }
+        let urls = panel.URLs();
+        let paths = urls.iter().filter_map(|url| url.path());
+        Some(paths.map(|path| path.to_string().into()).collect())
+    }
+
     /// Shows a context menu at (x, y), in points from the top left of the window's
     /// content, and waits until it closes. A choice goes to the callback.
     pub fn show_context_menu(&self, window: &impl HasWindowHandle, items: &[Item], at: (f64, f64)) {
+        Self::pop_up(window, &self.menu("", items), None, at);
+    }
+
+    /// Shows the list `lines` with the one numbered `selected` over (x, y), in points from
+    /// the top left of the window's content, `width` points wide at least, and waits until
+    /// it closes. Returns the number of the line that the user chose.
+    pub fn choose(
+        &self,
+        window: &impl HasWindowHandle,
+        lines: &[Line],
+        at: (f64, f64),
+        width: f64,
+    ) -> Option<usize> {
+        let menu = NSMenu::initWithTitle(NSMenu::alloc(self.main_thread), &NSString::new());
+        menu.setAutoenablesItems(false);
+        menu.setMinimumWidth(width);
+        let mut first = None;
+        for line in lines {
+            if line.separator {
+                menu.addItem(&NSMenuItem::separatorItem(self.main_thread));
+                continue;
+            }
+            let item = self.new_item(&line.title, sel!(swbChoose:), "");
+            item.setTag(line.id.and_then(|id| id.try_into().ok()).unwrap_or(-1));
+            item.setEnabled(line.id.is_some());
+            item.setState(isize::from(line.checked));
+            item.setIndentationLevel(isize::from(line.indented));
+            let target: &AnyObject = &self.target;
+            // SAFETY: the target has the action's method. The item keeps a weak
+            // reference to it; the target lives longer than this menu.
+            unsafe { item.setTarget(Some(target)) };
+            menu.addItem(&item);
+            if line.checked && first.is_none() {
+                first = Some(item);
+            }
+        }
+        let chosen = &self.target.ivars().chosen;
+        chosen.set(None);
+        Self::pop_up(window, &menu, first.as_deref(), at);
+        chosen.take()
+    }
+
+    fn pop_up(
+        window: &impl HasWindowHandle,
+        menu: &NSMenu,
+        item: Option<&NSMenuItem>,
+        at: (f64, f64),
+    ) {
         let Ok(handle) = window.window_handle() else {
             return;
         };
@@ -269,14 +365,13 @@ impl Application {
         // SAFETY: an `AppKit` window handle holds a valid `NSView`, which lives as
         // long as the borrow of the window; this is the main thread.
         let view: &NSView = unsafe { handle.ns_view.cast().as_ref() };
-        let menu = self.menu("", items);
         let height = view.frame().size.height;
         let y = if view.isFlipped() {
             at.1
         } else {
             height - at.1
         };
-        menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(at.0, y), Some(view));
+        menu.popUpMenuPositioningItem_atLocation_inView(item, NSPoint::new(at.0, y), Some(view));
     }
 
     fn submenu(&self, menu: &Menu) -> Retained<NSMenuItem> {

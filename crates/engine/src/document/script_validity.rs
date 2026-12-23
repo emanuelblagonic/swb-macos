@@ -36,7 +36,9 @@ impl DocumentState {
             // rebuild keeps what it held as seeds.
             self.ensure_forms();
         }
-        let forms = Forms::single(node, detached_state(&self.dom, node, ty, &self.seeds));
+        let files = self.forms.value().files(node);
+        let state = detached_state(&self.dom, node, ty, &self.seeds, files);
+        let forms = Forms::single(node, state);
         Some(f(&forms, &self.dom, &self.validity))
     }
 

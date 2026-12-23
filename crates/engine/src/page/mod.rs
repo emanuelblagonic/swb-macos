@@ -36,9 +36,11 @@
 //! ADR 0031).
 
 mod agents;
+mod choices;
 mod completions;
 mod downloads;
 mod events;
+mod files;
 mod find;
 mod forms;
 mod frame_commit;
@@ -83,6 +85,7 @@ use crate::history::{Commit, Entry, History, PostData};
 
 pub use crate::document::ElementScroll;
 pub use agents::{AgentLimits, MAX_AGENTS};
+pub use choices::{ChoiceItem, ChoiceRequest};
 pub use downloads::{Download, OpenDownload};
 pub use find::{FindStep, Found};
 pub(crate) use frames::clamp_viewport;
@@ -506,6 +509,8 @@ pub struct Page {
     /// The windows that the page asked for (`new_window.rs`).
     new_windows: new_window::NewWindows,
     downloads: downloads::Downloads,
+    file_chooser: files::FileChooser,
+    choices: choices::Choices,
     /// A listener canceled the `contextmenu` event of the last press of the
     /// secondary button, in any document.
     menu_canceled: bool,
@@ -536,8 +541,6 @@ impl Page {
         swb_style::reset_color_table_warnings();
         let storage = swb_web::PageStorage::new();
         let frame_bodies = swb_net::ByteBudget::new(crate::frames::MAX_SOURCE_BYTES);
-        let frame_images = swb_net::ByteBudget::new(crate::frames::MAX_IMAGE_BYTES);
-        let frame_styles = swb_net::ByteBudget::new(crate::frames::MAX_STYLE_BYTES);
         let frame_fonts = swb_net::ByteBudget::new(crate::frames::MAX_FONT_BYTES);
         let frame_vectors: Arc<swb_paint::VectorCache> = Arc::default();
         let lent_fonts: Rc<crate::frames::registry::LentFonts> = Rc::default();
@@ -557,10 +560,10 @@ impl Page {
             loader: Rc::clone(&loader),
             storage: RefCell::new(storage.clone()),
             fonts: Rc::clone(&lent_fonts),
-            images: Arc::clone(&frame_images),
+            images: swb_net::ByteBudget::new(crate::frames::MAX_IMAGE_BYTES),
             vectors: Arc::clone(&frame_vectors),
             raster: Arc::default(),
-            styles: Arc::clone(&frame_styles),
+            styles: swb_net::ByteBudget::new(crate::frames::MAX_STYLE_BYTES),
             bodies: Arc::clone(&frame_bodies),
             font_files: Arc::clone(&frame_fonts),
             animations: std::cell::Cell::new(true),
@@ -624,6 +627,8 @@ impl Page {
             found: None,
             new_windows: new_window::NewWindows::default(),
             downloads: downloads::Downloads::default(),
+            file_chooser: files::FileChooser::default(),
+            choices: choices::Choices::default(),
             menu_canceled: false,
             exchange: None,
             frame_bodies,

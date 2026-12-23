@@ -863,6 +863,18 @@ impl ScriptRuntime {
         })
     }
 
+    /// Fires `kinds` at the file input `node` (`input` and `change`, or `cancel`) after
+    /// the user closed the panel for files. A task.
+    pub fn files_chosen(
+        &mut self,
+        node: NodeId,
+        kinds: &[&'static str],
+    ) -> Result<(), ScriptError> {
+        self.task("a file event", |rt| {
+            crate::html::activation::files_chosen(rt, node, kinds).map_err(task_error)
+        })
+    }
+
     /// The synthetic `click` of a key at `node` (trusted, as Chromium
     /// makes it): Enter on a button or link, Space on release, Enter in a
     /// text field for the default button. The activation behavior follows

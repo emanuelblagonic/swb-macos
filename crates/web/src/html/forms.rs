@@ -616,6 +616,10 @@ fn set_indexed(
 impl g::html_select_element::HTMLSelectElementImpl for WebState {
     super::validation::constraint_validation_members!();
 
+    fn show_picker(cx: &mut Cx<'_>, this: NodeId) -> b::Result<()> {
+        super::form_controls::show_picker(cx, this, "HTMLSelectElement")
+    }
+
     fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Gc<Object>> {
         lists::element_list(cx, this, ElementList::Labels)
     }

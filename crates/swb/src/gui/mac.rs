@@ -3,8 +3,11 @@
 
 use std::rc::Rc;
 
-use swb_engine::{Dialog, DialogAnswer, DialogHandler, DialogKind, NewWindow, Url};
-use swb_macos::{Application, Item, Menu, Question, Standard};
+use swb_engine::{
+    ChoiceItem, ChoiceRequest, ChosenFile, Dialog, DialogAnswer, DialogHandler, DialogKind,
+    FileRequest, NewWindow, Url, read_files,
+};
+use swb_macos::{Application, Item, Line, Menu, Question, Standard};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::platform::macos::WindowAttributesExtMacOS;
 use winit::window::WindowAttributes;
@@ -99,6 +102,61 @@ fn ask_for_page(app: &Application, dialog: &Dialog<'_>) -> DialogAnswer {
     DialogAnswer {
         accepted: (answer.button == 0).then(|| answer.text.unwrap_or_default()),
         block: dialog.may_block && answer.button == block,
+    }
+}
+
+/// What the panel for files lets the user choose: extensions and the type identifiers of
+/// macOS. Empty (all files) if swb does not know one of the kinds that the page names.
+fn panel_kinds(accept: &[String]) -> Vec<String> {
+    let mut kinds = Vec::new();
+    for kind in accept {
+        let before = kinds.len();
+        match kind.as_str() {
+            "image/*" => kinds.push("public.image".to_owned()),
+            "audio/*" => kinds.push("public.audio".to_owned()),
+            "video/*" => kinds.push("public.movie".to_owned()),
+            kind => match kind.strip_prefix('.') {
+                // The panel takes no extension with a dot ("tar.gz"), only its end.
+                Some(extension) => kinds.extend(extension.rsplit('.').next().map(str::to_owned)),
+                None => kinds.extend(FileRequest::extensions_of(kind).map(str::to_owned)),
+            },
+        }
+        if kinds.len() == before {
+            return Vec::new();
+        }
+    }
+    kinds.retain(|kind| !kind.is_empty());
+    kinds
+}
+
+/// The width of the place for the check mark, and the height of a line, of a menu of
+/// macOS in points.
+const CHECK_MARK: f32 = 12.0;
+const CHOICE_LINE: f32 = 24.0;
+
+fn choice_line(item: &ChoiceItem) -> Line {
+    match item {
+        ChoiceItem::Option {
+            index,
+            label,
+            enabled,
+            selected,
+            grouped,
+        } => Line {
+            title: label.clone(),
+            id: enabled.then_some(*index),
+            checked: *selected,
+            indented: *grouped,
+            separator: false,
+        },
+        ChoiceItem::Group(label) => Line {
+            title: label.clone(),
+            ..Line::default()
+        },
+        ChoiceItem::Separator => Line {
+            separator: true,
+            ..Line::default()
+        },
     }
 }
 
@@ -213,6 +271,51 @@ impl App {
             lists.recent.get(id.checked_sub(RECENT_IDS)? as usize)?
         };
         Url::parse(url).ok()
+    }
+
+    /// The files that the user chooses for the page; `None` if they cancel, or if swb cannot
+    /// read what they chose (it says so).
+    pub(super) fn ask_for_files(&self, request: &FileRequest) -> Option<Vec<ChosenFile>> {
+        let app = &self.native.as_ref()?.app;
+        let paths = app.choose_files(request.multiple, &panel_kinds(&request.accept))?;
+        match read_files(&paths) {
+            Ok(files) => Some(files),
+            Err(e) => {
+                self.say_files_refused(&e.to_string());
+                None
+            }
+        }
+    }
+
+    /// The page has no room for the files that the user chose.
+    pub(super) fn say_files_too_large(&self) {
+        self.say_files_refused(
+            "The page holds too many files already. Load it again to free them.",
+        );
+    }
+
+    fn say_files_refused(&self, detail: &str) {
+        if let Some(native) = &self.native {
+            native.app.ask(&Question {
+                text: "The files cannot be used",
+                detail,
+                buttons: &["OK"],
+                field: None,
+            });
+        }
+    }
+
+    /// Shows the list of a select over it, and returns the option that the user chose.
+    pub(super) fn choose(&self, request: &ChoiceRequest) -> Option<usize> {
+        let (native, gfx) = (self.native.as_ref()?, self.gfx.as_ref()?);
+        let lines: Vec<Line> = request.items.iter().map(choice_line).collect();
+        let rect = request.rect;
+        // The text of the selected line covers the text of the select.
+        let x = rect.x * self.zoom - CHECK_MARK;
+        let y = (rect.y + rect.height / 2.0) * self.zoom - CHOICE_LINE / 2.0;
+        let at = (f64::from(x), f64::from(y + self.toolbar_height()));
+        let width = f64::from(rect.width * self.zoom + CHECK_MARK);
+        native.app.choose(&*gfx.window, &lines, at, width)
     }
 
     /// Clears the data of the browser if the user confirms it.

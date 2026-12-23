@@ -20,12 +20,13 @@
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer};
 
+use super::file_list::{chosen_file, file_object};
 use super::{BlobBytes, BlobData, FileInfo, blob_of, blob_platform, new_blob_object, now_millis};
 use crate::bindings::{self as b, Cx, Exception, NodeId, Platform};
 use crate::events::{DispatchTarget, EventInterface, TrustedEvent};
 use crate::generated as g;
 use crate::generated::types::FileOrUsvString;
-use crate::host::{FormDataEntry, FormDataValue};
+use crate::host::{ChosenFile, FormDataEntry, FormDataValue};
 use crate::state::{WebState, engine_mut, state_mut};
 
 /// The longest multipart body.
@@ -404,22 +405,17 @@ fn host_entries_to_objects(
     for entry in host_entries {
         let value = match entry.value {
             FormDataValue::Text(text) => FormEntryValue::Text(text),
-            FormDataValue::File {
-                filename,
-                content_type,
-                data,
-            } => FormEntryValue::File(new_blob_object(
-                rt,
-                realm,
-                BlobData {
-                    bytes: BlobBytes::from_vec(data),
-                    kind: content_type,
-                    file: Some(FileInfo {
-                        name: filename,
+            FormDataValue::File(file) => {
+                let file = if file.name.is_empty() {
+                    ChosenFile {
                         last_modified: now_millis(),
-                    }),
-                },
-            )?),
+                        ..file
+                    }
+                } else {
+                    file
+                };
+                FormEntryValue::File(file_object(rt, realm, &file)?)
+            }
         };
         entries.push(FormEntry {
             name: entry.name,
@@ -492,15 +488,7 @@ fn to_host_entries(rt: &mut Runtime, form_data: Gc<Object>) -> b::Result<Vec<For
                 let Some(data) = blob_of(rt, file.into()) else {
                     continue;
                 };
-                FormDataValue::File {
-                    filename: data
-                        .file
-                        .as_ref()
-                        .map(|f| f.name.clone())
-                        .unwrap_or_default(),
-                    content_type: data.kind.clone(),
-                    data: data.bytes.to_vec(),
-                }
+                FormDataValue::File(chosen_file(data))
             }
         };
         out.push(FormDataEntry { name, value });
