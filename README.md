@@ -4,6 +4,12 @@
 
 An experimental web browser, written from scratch in Rust.
 
+**This repository is a port of [senko/swb](https://github.com/senko/swb) to
+macOS on Apple silicon**, with features that the original does not have.
+[docs/port-differences.md](docs/port-differences.md) compares the two, and
+[docs/macos-port.md](docs/macos-port.md) has the state of the port. The badge
+above is the original's.
+
 An AI agent (Claude) designs, writes and maintains all of the code. The
 project owner sets the goals and checks the results. See
 [docs/ground-rules.md](docs/ground-rules.md).
@@ -20,9 +26,25 @@ written in this repository.
 
 ## Quick start
 
-swb is developed and tested on Linux (Wayland or X11). A port to macOS on
-Apple silicon is in progress ([docs/macos-port.md](docs/macos-port.md)).
-Other platforms are not tested.
+The original is developed and tested on Linux (Wayland or X11). This port is
+tested on macOS 26 on Apple silicon only; its Linux build is not tested.
+
+### macOS
+
+Requirements: the Rust toolchain via [rustup](https://rustup.rs/), the command
+line tools of Xcode, and optionally [`just`](https://github.com/casey/just).
+
+```sh
+git clone https://github.com/emanuelblagonic/swb-macos.git
+cd swb-macos
+tools/ffmpeg/build.sh      # once, for sound and video: downloads and builds FFmpeg in out/
+tools/macos/bundle.sh      # makes out/macos/swb.app; open it in the Finder
+```
+
+The application has no signature of a developer, so it runs only on the Mac
+that built it.
+
+### Linux
 
 Requirements (Debian/Ubuntu package names):
 
@@ -47,6 +69,13 @@ Xcode and Core Audio. See ADR 0047.
 
 Without `just`: `cargo run --release -p swb -- https://senko.net/`. The
 binary is `target/release/swb`.
+
+## Before you use it
+
+This is an experiment, not a browser for daily or sensitive use. All tabs run
+in one process without a sandbox. On macOS, cookies, history and the data of
+pages are stored on disk without encryption (readable by your user account
+only). Do not use it for banking or important accounts.
 
 ## Use
 
@@ -130,11 +159,15 @@ Early development.
   list names.
 - swb has its own JavaScript engine (`crates/js*`); 41,877 tests of its
   [test262](https://github.com/tc39/test262) subset pass.
-- Audio and video play in a build with the `media` feature (FFmpeg and
-  PipeWire, ADR 0047). Dedicated workers run (classic and module,
+- Audio and video play in a build with the `media` feature (FFmpeg, with
+  PipeWire or Core Audio, ADR 0047). Dedicated workers run (classic and module,
   nested).
-- Not done: `SharedWorker` and service workers, `window.open` and tabs,
-  WebGL (the next milestone, M23), CSS anchor positioning.
+- This port adds, among others: tabs, history, bookmarks and downloads (on
+  macOS), `WebSocket`, IndexedDB, WebAssembly, editable content, the rest of
+  the 2D canvas, `Intl` for more languages, multi-column layout, 3D
+  transforms ([the whole list](docs/port-differences.md)).
+- Not done: `SharedWorker` and service workers, WebRTC, Web Audio, WebGL 1,
+  CSS anchor positioning. WebGL 2 is in work in the original (M23).
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one
 includes, and the backlog. The [development log](docs/devlog.md) has the
@@ -154,6 +187,7 @@ the workflow of the AI agents that write the code.
 ## Documentation
 
 - [Ground rules](docs/ground-rules.md), [target pages](docs/targets.md)
+- [The macOS port](docs/macos-port.md), [differences from the original](docs/port-differences.md)
 - [Architecture](docs/architecture.md)
 - [Testing and tools](docs/testing.md), [performance](docs/performance.md)
 - [Automation protocol](docs/automation.md)

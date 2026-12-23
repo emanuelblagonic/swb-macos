@@ -42,14 +42,15 @@ impl App {
         } else {
             button
         };
+        // The overlays lie over the page: a locked page gets the press all the same.
+        let overlay = if locked { None } else { self.overlay_hit(x, y) };
         // A press outside closes the list of the downloads.
-        if state == ElementState::Pressed && self.overlay_hit(x, y).is_none() {
+        if state == ElementState::Pressed && overlay.is_none() {
             self.downloads.open = false;
         }
         match (button, state) {
-            (_, ElementState::Pressed) if self.overlay_hit(x, y).is_some() => {
-                let hit = self.overlay_hit(x, y);
-                if let Some(hit) = hit.filter(|_| button == MouseButton::Left) {
+            (_, ElementState::Pressed) if overlay.is_some() => {
+                if let Some(hit) = overlay.filter(|_| button == MouseButton::Left) {
                     self.press_overlay(hit);
                 }
             }
@@ -107,7 +108,8 @@ impl App {
                     self.page
                         .mouse_down(page_x, page_y, engine_button, modifiers, 1);
                     self.sync_address();
-                    if button == MouseButton::Right && self.context_menu(x, y) {
+                    // Without a cursor there is no menu.
+                    if button == MouseButton::Right && !locked && self.context_menu(x, y) {
                         self.page_aux_pressed[slot] = false;
                         self.page.mouse_up(page_x, page_y, engine_button);
                     }

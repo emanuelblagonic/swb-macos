@@ -396,13 +396,16 @@ impl Composer {
         self.rasters.bubble += 1;
     }
 
-    /// Draws the notice or the overlay if it shows and is new or if the
+    /// Draws the notice, or else the overlay, if it shows and is new or if the
     /// layers under it were drawn again (`under_changed`). When it ends, the
     /// page's pixels show again at once. The notice sits 16 CSS px below the
     /// top of the page area.
     fn draw_notice(&mut self, page: &mut Page, toolbar: &Toolbar, under_changed: bool) {
-        let overlay = toolbar.overlay().filter(|_| self.toolbar_visible);
-        let kind = self.notice_on.filter(|_| overlay.is_none());
+        // The notice comes first: it says how to get the cursor or the window back.
+        let kind = self.notice_on;
+        let overlay = toolbar
+            .overlay()
+            .filter(|_| self.toolbar_visible && kind.is_none());
         let current = self.overlay == overlay && self.notice_drawn == kind;
         if !under_changed && self.notice.is_some() && current {
             return;

@@ -1,0 +1,237 @@
+# The macOS port and the original
+
+This repository is a port of [senko/swb](https://github.com/senko/swb) to macOS on Apple
+silicon. The original is developed and tested on Linux; this port on macOS 26. The port
+started from the original's commit 9de7560f (2026-12-22) and contains its commits up to
+aeb34522 (2026-12-23, M23 step 8a).
+
+This page compares the two. "All" in a table means that the code has no condition for a
+platform, so a Linux build of this repository has the feature too. Commit hashes are
+those of this repository.
+
+## In short
+
+| | Original (Linux) | This port (macOS) |
+|---|---|---|
+| Window, fonts, keyboard, sound, video, JavaScript | yes | yes |
+| WebGL 2 | in work, for EGL and OpenGL ES | @@WEBGL@@ |
+| Pointer lock | yes | yes, from the original |
+| Tabs, history, bookmarks, downloads, menus, find, zoom | no | yes, on macOS only |
+| `WebSocket`, IndexedDB, WebAssembly, `contenteditable`, columns and more | no | yes, on all systems |
+| Tested on | Linux | macOS; **nothing of the port ran on Linux** |
+
+So this is more than a port: the code that only macOS uses is about 3,000 lines without
+WebGL, and most of the branch is new browser features in shared code. A merge into the
+original would have to look at each of them, above all at "What changes on Linux" below.
+
+## The port: what macOS needed
+
+| Item | What and where | Difference from Linux | Commit | ADR |
+|---|---|---|---|---|
+| System fonts | `crates/text/src/source/coretext.rs`, selected in `text/src/source/mod.rs:14` and `context.rs:1011` | Core Text (crate `core-text` 20.1) instead of fontconfig. Before, macOS had no fonts at all | ccc5d334 | 0006 |
+| Line height of Times, Helvetica, Courier | `text/src/metrics.rs:190` | +15 % ascent, as Chrome on macOS | 2b70716f | 0006 |
+| Optical size and tracking of the system font; `opsz` of web fonts | `text/src/system_ui.rs` | Off on Linux | ebc2fe8f, 88484747 | 0006 |
+| Emoji in color | `text/src/color_bitmap.rs`, gate `context.rs:776` | Reads Apple's `sbix` pictures. Linux still draws no color glyphs | 975e2978 | 0006 |
+| Weight of text | `text/src/smoothing.rs:24` | Thicker outline and coverage curves, only with the system fonts | ac85ce0d | 0006 |
+| Device pixels on Retina | `text/src/context.rs:316`, `style/src/cascade.rs:1973` | Line metrics and borders round to device pixels; Linux keeps CSS pixels | 975e2978 | 0006, 0007 |
+| List symbols, sizes of form controls | `layout/src/list_symbol.rs`, `layout/src/control.rs` (`FontContext::mac_rules`) | Off on Linux and with the test fonts | 975e2978 | 0006 |
+| JavaScript in the window | `crates/swb/build.rs` (main stack of 16 MiB), `swb/src/stack.rs:56` (crate `stacker`) | Linux reads `getrlimit`; macOS does not report the real size there | e5c7b93a | 0028 §2 |
+| Keys of macOS | `engine/src/page/mac_keys.rs:15`, `web/src/html/activation.rs:488`, `engine/src/page/new_window.rs:160` | Command instead of Ctrl; Option by words; dead keys through input method events (`gui/mod.rs:1523`) | 9a467866 | none (macos-port.md) |
+| Application | `tools/macos/bundle.sh`, `Info.plist`, `icon.svg`, `swb.icns`, `swb/src/bundle.rs`, `just app` | Ad-hoc signature: runs only on the Mac that built it. JavaScript is on by default in the application only | 9a467866 | none |
+| Sound output | `media-ffi/csrc/coreaudio.c`, chosen in `media-ffi/build.rs` | Core Audio behind the C functions of the PipeWire output; no Rust change of the mixer | 1b6290d9, 0e9cfd24 | 0047 |
+| FFmpeg build | `tools/ffmpeg/build.sh` | Works with `shasum`, `sysctl` and the tools of Xcode; same pinned source | 1b6290d9 | 0047 |
+| User agent | `net/src/network/mod.rs:44` | `Macintosh; Intel Mac OS X 10_15_7`; the Linux string is the same as before | 1b6290d9 | 0030 |
+| Showing frames | `crates/macos/src/surface.rs`, `swb/src/gui/screen.rs` | `IOSurface` buffers instead of softbuffer. The crate has `unsafe` code | ec4716dc | 0162 |
+| Large images on several threads | `paint/src/raster/parallel.rs:15` (`IMAGE_BANDS`) | Off on Linux, because single pixels differ by one level | ec4716dc | 0162 |
+
+Target: Apple silicon only (`bundle.sh` builds `aarch64-apple-darwin`; `Info.plist` says macOS 11.0, but only macOS 26
+was used; older versions were not tried).
+
+## Features that the original does not have
+
+"All" = no platform condition in the code, so Linux gets it too. "Interface all, window macOS" = scripts see the
+interface everywhere, but only the macOS window acts, because `gui::BROWSER_UI` (`swb/src/gui/mod.rs:60`, true on macOS only)
+turns it on. The list of all `cfg` conditions of the branch was read for this column.
+
+### CSS and drawing
+
+| Feature | Platform | Commit | ADR | Limits |
+|---|---|---|---|---|
+| CSS nesting, with CSSOM (`CSSNestedDeclarations`) | All | d790de38 | none (roadmap) | No `@scope`, `@starting-style` |
+| Smooth scrolling, `scrollend`, scroll snap | All; trackpad phases only on macOS (`gui/mod.rs:1733`) | e03fbc72 | 0175 | Real trackpad not tried by hand |
+| 3D transforms, perspective, `backface-visibility` | All | e03fbc72 | 0175 | Crossing planes are not split |
+| `border-image`, `background-blend-mode`, `caret-color`, `scrollbar-color`, `text-align-last`, nested quotes, `paint-order` on text | All | e03fbc72 | 0175 | `scrollbar-gutter`, `text-rendering` and others are kept without effect; no `zoom`, `text-emphasis`, `shape-outside` |
+| Multi-column layout | All | 6dba543a | 0177 | No `box-decoration-break: clone`; no page of the hostile set has columns; scores of page fixtures with columns not measured |
+| Conic gradients; radial and conic masks; rounded masks | All | 6dba543a | none (roadmap) | No SVG `<mask>`, no text in `<clipPath>`, no `in <color space>` |
+| Exif orientation of photos | All | 5bab7c2f | none | No `image-orientation: none` |
+| `aspect-ratio` on buttons and other controls, flex and grid containers with a ratio | All | dc4c69c2 | none | Selects do not take their width from the ratio |
+| `accent-color` | Parsed: all. Drawn: macOS (`engine/src/forms/bars.rs:14`) | 88484747 | none | |
+| Sliders, `<progress>`, `<meter>` as in Chrome; round fields | macOS (`bars::ON`, `paint/src/control.rs:43`, `ua-macos.css`) | 88484747 | none | Parts cannot be styled |
+| Round corners clip `<img>` | macOS (`display_list/builder.rs:1919`) | 4e721b24 | none | |
+| `text-align` moves positioned boxes without offsets | macOS (`layout/src/positioned.rs:744`) | ac85ce0d | none | |
+
+### DOM and web APIs
+
+| Feature | Platform | Commit | ADR | Limits |
+|---|---|---|---|---|
+| `contenteditable`, `designMode`, `execCommand`, `Selection.modify`, clipboard events, `DataTransfer` | All (keys differ) | 7fc3005c | 0168 | No drag of text, no spell check; `DataTransfer.files` empty; 92 of 921 measured cases differ on purpose |
+| `Element.animate()` and the Web Animations API | All | 0f84f148 | 0044 §24 | No `rangeStart`/`rangeEnd`; `animation-composition` has no effect |
+| `FontFace` constructor, events of `document.fonts` | All | 0d6be9d4 | 0173 | |
+| Customized built-in elements, `ElementInternals`, form-associated elements, `:state()` | All | 0d6be9d4 | 0173 | No scoped registries, no `moveBefore` |
+| `valueAsNumber`, `valueAsDate`, `stepUp`, `command`/`commandfor` | All | 0d6be9d4 | 0173 | |
+| `setHTMLUnsafe`, `getHTML`, `parseHTMLUnsafe`, `part`, `checkVisibility`, carets at a point | All | 0d6be9d4 | 0173 | The page parser still makes no declarative shadow roots |
+| `createDocument`, `XMLSerializer`, XPath 1.0 | All | 0d6be9d4 | 0173 | No XML parser |
+| Rest of the 2D canvas: `measureText`, `strokeText`, `Path2D`, `roundRect`, patterns, shadows, `filter`, `toBlob`, `ImageBitmap`, `OffscreenCanvas` | All | 3c61292c | 0167 | No `transferControlToOffscreen`; no `ImageBitmap` in `postMessage`; SVG images and videos draw nothing |
+| `CompressionStream`, `DecompressionStream` | All | 4e721b24 | 0058 | |
+| Obsolete reflecting members, `ARIAMixin` | All | 4e721b24 | none | No element references |
+| All methods of `console` | All | de0f4e5d | none | `table` prints no table |
+| Resource Timing, `stack` of `DOMException` | All | 6dba543a | 0178 | No worker script, no media, no `serverTiming` |
+| Computed values of 102 properties that swb does not support | All | dc4c69c2 | none | `CSS.supports()` still says no |
+| `ResizeObserver`, `IntersectionObserver` accept elements of other documents | All | ac85ce0d | none | Such elements give no entries |
+| IndexedDB, `navigator.storage.estimate()` | All; files only with a profile, so macOS. Linux: in memory (`gui/mod.rs`, `databases_in_memory`) | 1cc7b51b | 0169 | Files not encrypted; no `persist()` |
+| `window.open` with `opener`, messages between tabs, COOP | Interface all, window macOS (`gui/tabs.rs:85`). Linux: `window.open()` gives `null` | 34845d1f, 19c74969 | 0163, 0171 | No `popup.document`; no real sign-in provider was tried |
+| `alert`, `confirm`, `prompt` ask the user | macOS window (`Page::set_dialogs`) | 88484747 | none | Stops all tabs. Linux dismisses them as before |
+| List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
+| `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
+| `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
+
+### Network
+
+| Feature | Platform | Commit | ADR | Limits |
+|---|---|---|---|---|
+| `WebSocket`, `EventSource`, `BroadcastChannel` | All, pages and workers | 9c082ed4 | 0165 | No `permessage-deflate`, no SOCKS proxy |
+| Subresource Integrity; CORS for images and style sheets | All | f244f73e | 0176 | Ed25519 signatures are refused |
+| `<link rel=preload>` | All | 7097d25b | 0172 | No `Link:` header |
+| HTTP cache (RFC 9111), memory and disk | macOS window (`swb/src/main.rs:449`) | 7097d25b | 0172 | One response for each URL; no `stale-while-revalidate` |
+| `Referer`, `Referrer-Policy` | macOS (`net/src/referrer.rs:16`, `SENDS_REFERRER`) | 88484747 | none (macos-port.md) | Requests of a style sheet name the document |
+| `Sec-Fetch-*`, `Upgrade-Insecure-Requests` | macOS (`net/src/fetch_metadata.rs:15`, `SENDS_FETCH_METADATA`) | d790de38 | none | |
+| A page follows its own `<meta refresh>` and the header `Refresh` | macOS (`engine/src/page/frame_load.rs:20`, `REFRESHES_PAGES`) | de0f4e5d, 3c61292c | none | Linux: only frames, as before |
+| Downloads | Engine all, macOS window | fa8a1c20 | 0164 | Do not continue after quitting |
+
+### JavaScript, Intl, WebAssembly
+
+| Feature | Platform | Commit | ADR | Limits |
+|---|---|---|---|---|
+| `Intl.Collator`, `ListFormat`, `Locale`, `PluralRules`, `DisplayNames`, `Segmenter`, `DurationFormat`; new options of the old formats | All | d1bb6ab4, f2bce618 | 0166 | Gregorian calendar only |
+| 77 languages in dates, numbers, `toLocaleString`; `localeCompare` with locales | macOS (`js/src/intl/locale.rs:25`, `EXTENDED`) | d1bb6ab4 | 0166 | Default locale stays `en-US` |
+| WebAssembly 2.0 with vectors, tail calls, exceptions: an interpreter written here | All | 11e9495f | 0170 | No threads, no GC types. ADR 0170 measured 4 to 10 times slower than V8; docs/macos-port.md says 2 to 12 |
+
+### Browser UI (all macOS, behind `gui::BROWSER_UI`)
+
+- Tabs, menu bar, context menu, find in page, zoom for each site, search with DuckDuckGo from the address field, dark
+  mode, automation methods `window.*`: 34845d1f, ADR 0163. All tabs run on one thread; VoiceOver does not see the UI.
+- Profile: history, bookmarks, cookies, `localStorage`, zoom, last tabs, download list: fa8a1c20, ADR 0164. Files are
+  JSON with the mode 0600 and **not encrypted**. No private window.
+
+### Performance
+
+- A scroll moves pixels instead of drawing the page again: all systems, f32455ba, ADR 0044 §23.
+- Large layers composite on up to 6 threads: all systems, ec4716dc, ADR 0162.
+- A rule with several classes is filed under the rarest: all systems, ac85ce0d.
+- Certificates load at the first request (`net/src/network/http.rs`, `OnceLock`): all systems, 7097d25b.
+
+## What changes on Linux
+
+This list matters most for a merge into the original.
+
+### New behaviour of pages
+
+Every row above with "All". Pages take other code paths now, because feature tests succeed: 46 names more in the list of
+globals that the tests know (`web/tests/lazy_interfaces/globals.txt`), among them `WebSocket`, `indexedDB`, `WebAssembly`, `OffscreenCanvas`.
+
+### Things that worked before and give another result now
+
+- `<script crossorigin>`, `<link rel=stylesheet crossorigin>` and `<img crossorigin>` are CORS requests. Without the
+  header of the server they **fail**; before, they loaded (7097d25b, f244f73e; ADR 0172, 0176).
+- A file with a wrong `integrity` does not run; before, the attribute was ignored.
+- `rel=preload` makes requests that did not exist before.
+- Nested CSS rules apply; before, they were dropped.
+- `document.fonts` has no `length`, `item()` and `[0]` any more, as in Chrome (0d6be9d4).
+- `toDataURL('image/jpeg')` gives a JPEG; before, a PNG. `strokeText` draws.
+- `behavior: 'smooth'` takes time; before, the scroll was instant.
+- `performance` lists entries of type `resource`.
+- Two CSS animations of one property with implicit keyframes stack (0f84f148).
+- `background-origin: content-box`; transition hints of linear gradients (ignored before) and radial ones (new curve).
+- Columns: pages with `column-count` or `column-width` have another geometry.
+- `img.width` and `img.height` without a box give the natural size, not 0.
+- Photos with an Exif orientation turn.
+- `ua.css` has rules for editing hosts; elements with `contenteditable` take the focus and are edited with the Ctrl keys.
+- English `Intl` results of existing calls: `notation: 'compact'` and `dayPeriod` had no effect before and act now.
+  `Intl` is created at its first read.
+
+### Drawing
+
+- After a scroll, kept pixels can differ from a full raster by up to 2 levels in at most 1 % of the pixels. The damage
+  oracle was **relaxed** for this (`engine/tests/common/damage.rs`, `ROUNDING`, `ROUNDED_SHARE`); before, it was exact.
+- The composite of layers from 192 Ki pixels uses up to 6 threads. ADR 0162 says the pixels are the same.
+
+### Command line, logs, tools
+
+- The frame log has a new field `moved=` between `full=` and `rects=` (`swb/src/gui/framelog.rs`). `tools/swbtools/media_gui.py`
+  reads lines with and without it.
+- `--bench`: the stage `scroll` renders the damage only; the old meaning is in the new stage `scroll_full`. Old numbers of
+  `scroll` cannot be compared (`swb/src/bench.rs`, read by `tools/swbtools/perf.py:89`).
+- The text of `--help` for `--js` and the audio option changed. No option was added or removed.
+- `.cargo/`, `deny.toml`, `.github/`, `CLAUDE.md`: no change. `justfile`: only the new recipe `app`.
+- Hostile set: new group `editing`. `tools/ffmpeg/build.sh`: other commands for size and checksum, meant to give the same result.
+
+### Linux window
+
+The code of the window was rebuilt around tabs (`gui/mod.rs`, `tabs.rs`, `pointer.rs`, `compose.rs`, `screen.rs`). With
+`BROWSER_UI` false it should look and act as before: toolbar of 40 px, one page, softbuffer. **Not confirmed.** The window
+code has many functions that only macOS reaches; whether clippy on Linux reports unused code is not known.
+
+### Changed tests
+
+- Most changes remove an entry from a list "swb does not have this" (automation, engine and web tests), because the feature exists now.
+- Changed expectation: `css/tests/stylesheet.rs` (nested rules kept), the unit test `nested_rules_are_dropped` (removed), the test that
+  `strokeText` draws nothing (replaced), `document.fonts` (replaced), `web/tests/performance.rs`.
+- Weaker or wider: `damage.rs` (above); `web/tests/lazy_interfaces.rs` heap of a new runtime 520,000 to 530,000 bytes;
+  `engine/tests/media_element.rs` `buffered` between 3 and 9 s instead of equal within one block; `focus_fixup.rs`; one more
+  wait in `slow_replay.rs`.
+- `m22_exit.rs`: the counts of departures are 51 and 21 (before 53 and 27).
+- `js/tests/builtins_binary.rs`: the NaN bits depend on the processor (`aarch64`).
+- `js/tests/builtins_intl.rs`: `other_locales_are_english` runs only outside macOS, so **it has never run**.
+- `engineio_polling.rs` and `onefm.rs` have new expected values, but their fixtures are only on the Linux machine: **never run**.
+- Expected values now come from two browsers: Chromium 148 (the original) and Chrome 159 on macOS (the port).
+
+### New dependencies (licenses read in the crates)
+
+| Crate | Where | License |
+|---|---|---|
+| `icu_collator`, `icu_list`, `icu_locale`, `icu_plurals`, `icu_segmenter` `~2.3` with their data crates, `fixed_decimal` 0.7 (Cargo.toml:60-65) | All systems, `swb-js` | Unicode-3.0 |
+| Pulled in by them: `core_maths`, `libm` / `utf16_iter`, `utf_types`, `write16` | All systems | MIT / Apache-2.0 OR MIT |
+| `crc32fast` 1.5 (in the tree before) | All systems, `swb-idb` | MIT OR Apache-2.0 |
+| `core-text` 20.1, `core-foundation` 0.9 | macOS only | MIT OR Apache-2.0 |
+| `stacker` 0.1 with `psm` / `ar_archive_writer`, `object` | macOS only | MIT OR Apache-2.0 / Apache-2.0 WITH LLVM-exception, Apache-2.0 OR MIT |
+| `objc2` 0.6, `objc2-*` 0.3, `raw-window-handle` 0.6 (in the tree before), `block2` 0.6 | macOS only | MIT; Zlib OR Apache-2.0 OR MIT |
+
+- New direct uses of crates that were there: `tungstenite` and `rustix` (now always, features `event`, `fs`) in `swb-net`; `flate2` in `swb-js`
+  and `swb-web`; `image` in `swb-text`; `serde` in `swb`; `unicode-normalization` in `swb-engine`.
+- `softbuffer` moved to "not macOS".
+- Updates: `url` 2.5.9, `form_urlencoded` 1.2.3, `rustls-webpki` 0.103.17, `rustix` 1.1.7, `serde_json` 1.0.157, `libc` 0.2.192.
+- All licenses are in the allowed list of `deny.toml`. `~2.3` pins ICU4X on purpose (CLDR 48, as Chrome 159).
+- Size: the shell `swb-js` grows from 5.0 to 10.7 MB (ADR 0166); the size of `swb` was not measured.
+- New profile setting `[profile.dev.package.swb-wasm] opt-level = 3`.
+
+### New threads and requests on Linux
+
+One thread for open sockets, up to 6 for handshakes (`net/src/websocket/mod.rs:63`), one for navigations (front ends with downloads only), one for IndexedDB files
+(only with a folder). Limits: 64 sockets a page, 128 a process.
+
+## What the original has on Linux and macOS lacks or does differently
+
+| Topic | State on macOS |
+|---|---|
+| WebGL (feature `webgl`, crates `gl-ffi`, `gpu`, `gpu-ipc`, GPU process) | Does not build: needs EGL, OpenGL ES and Linux APIs. The dev-dependencies are off (`swb/Cargo.toml:68`), one test of `gpu_process_flag.rs:27` too |
+| PipeWire | Replaced by Core Audio. `media-ffi/tests/pipewire.rs` is off; `coreaudio.rs` has 1 test, run by hand |
+| Sanitizers (`just media-asan`, part of `just check-media`) | Not usable; the sound output alone was checked by hand |
+| `just check` | Not usable (macos-port.md:60); test crate by crate |
+| Memory limit of tests (`.cargo/run-capped`, systemd) | No limit: without systemd the script starts the program directly |
+| fontconfig tests (`text/tests/fontconfig_bundled.rs`, 2 tests) | Not compiled |
+| Python tools for the window (`gui_latency`, `live_gui`, `media_gui`, `xinput`, `pw_private`, `procfs`) | Made for X11/Xvfb, PipeWire and `/proc`; not tried. Instead: `window.*` of the automation server |
+| Input methods | Linux: none in the GUI. macOS: dead keys and finished text; the text during the composition does not show |
+| Primary selection (middle-click paste source) | Linux only (`gui/mod.rs:1464`) |
+| Fonts: PingFang, `font-stretch` of the system font, `ch` | Known gaps, see docs/macos-port.md |
+| Local fixtures (`fixtures/js/`) | Most are not on the Mac, so tests that need them skip |
+| CI | No macOS job; the workflow runs only for `main` and pull requests (`.github/workflows/ci.yml:5`) |

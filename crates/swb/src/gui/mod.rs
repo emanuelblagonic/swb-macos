@@ -365,7 +365,7 @@ struct App {
     /// Until when the window shows "Press Esc to show your cursor" (after the
     /// grab starts, [`POINTER_LOCK_NOTICE`]).
     lock_notice_until: Option<Instant>,
-    /// The raw mouse motion is in CSS px already (Wayland), else in device
+    /// The raw mouse motion is in logical px already (Wayland, macOS), else in device
     /// pixels ([`lock::motion_css`]).
     motion_is_logical: bool,
 }

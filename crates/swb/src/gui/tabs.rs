@@ -527,6 +527,7 @@ impl App {
         let Some(request) = self.page.take_file_request() else {
             return;
         };
+        self.end_lock();
         #[cfg(target_os = "macos")]
         let files = self.ask_for_files(&request);
         // Without a panel the page does not ask (`Page::set_chooses_files`).
@@ -548,6 +549,7 @@ impl App {
         let Some(request) = self.page.take_choice_request() else {
             return;
         };
+        self.end_lock();
         #[cfg(target_os = "macos")]
         let choice = self.choose(&request);
         #[cfg(not(target_os = "macos"))]
@@ -569,7 +571,9 @@ impl App {
         if index == self.tabs.slots.active() || index >= self.tabs.slots.len() {
             return;
         }
-        // What the user began in this page ends.
+        // What the user began in this page ends. First the lock: its end moves the
+        // mouse in the page.
+        self.end_lock();
         self.flush_move();
         self.selecting = false;
         self.page_pressed = false;
@@ -584,10 +588,6 @@ impl App {
         self.page.set_window_focus(false);
         self.page_focus_sent = false;
 
-        // The page that goes to the back cannot keep the cursor.
-        if self.lock_held() {
-            self.end_lock_by_escape();
-        }
         self.tabs.slots.activate(index, |parked| {
             std::mem::swap(&mut parked.page, &mut self.page);
             std::mem::swap(&mut parked.address, &mut self.toolbar.address);

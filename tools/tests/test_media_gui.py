@@ -27,6 +27,7 @@ LOG = """\
 [2026-11-27T10:26:30Z DEBUG swb::gui] batch start=1.0 end=1.1 moves=2 wheels=0 presses=0 releases=0 keys=0 frame=1
 [2026-11-27T10:26:30Z DEBUG swb::gui] frame at=100.250000 render=0.010000 compose=0.003000 present=0.001500 full=0 rects=2 pixels=31500
 [2026-11-27T10:26:30Z DEBUG swb::gui] frame at=100.300000 render=0.000096 compose=0.000003 present=0.000001
+[2026-11-27T10:26:30Z DEBUG swb::gui] frame at=100.350000 render=0.001000 compose=0.000100 present=0.000200 full=0 moved=1 rects=1 pixels=6400
 [2026-11-27T10:26:30Z DEBUG swb::gui] media at=100.500000 wakeups=640 shown=300 dropped=0 decoded=306 converted=300
 [2026-11-27T10:26:30Z DEBUG swb::gui] sync at=100.600000 video=1.040000 media=1.052345 audio=1
 [2026-11-27T10:26:30Z DEBUG swb::gui] thread at=100.700000 wakeups=640 busy=0.480000 pump=0.120000 redraw=0.300000
@@ -37,8 +38,8 @@ LOG = """\
 
 def test_the_log_is_parsed() -> None:
     log = mg.parse_log(LOG.splitlines(keepends=True))
-    assert [f.at for f in log.frames] == [100.25, 100.3]
-    assert [f.pixels for f in log.frames] == [31500, 0]
+    assert [f.at for f in log.frames] == [100.25, 100.3, 100.35]
+    assert [f.pixels for f in log.frames] == [31500, 0, 6400]
     assert log.media == [MediaLine(100.5, 640, 300, 0, 306, 300)]
     assert len(log.sync) == 1
     assert log.sync[0].audio

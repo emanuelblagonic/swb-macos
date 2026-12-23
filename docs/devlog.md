@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: the original's M23 steps 5b3 to 8a, and the comparison
+
+- Merged senko/swb up to aeb34522: WebGL renderbuffers, blits, queries and syncs,
+  the speed of Canvas 2D, pointer lock, key events of modifier keys. The ADRs of the port moved
+  to 0162 and up, because both sides had an ADR 0062.
+- Pointer lock on macOS: the raw motion is in logical px and follows the zoom. A
+  review found four cases where the lock met parts that only the port has; fixed: the
+  notice comes before the find bar and the downloads, a click under a lock always goes to
+  the page, another tab, a list or a panel of the system ends the lock, and a dialog gives
+  the mouse back. The cursor moves into the page before a lock.
+- `docs/port-differences.md` compares the port with the original. The regular expression of
+  `media_gui.py` reads the frame log of the port again. `just check-macos` checks crates on
+  macOS. The application carries the licenses of its parts.
+
 ## 2026-12-23: the plural of numbers with an exponent
 
 - `Intl.NumberFormat` chose the words by the digits of the mantissa: `1E4 bit`. The library

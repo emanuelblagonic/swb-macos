@@ -195,7 +195,7 @@ standard error, with times in seconds of `CLOCK_MONOTONIC` (six decimals):
 
 ```
 batch start=12.500000 end=12.562500 moves=3 wheels=1 presses=0 releases=2 keys=4 frame=1
-frame at=100.250000 render=0.010000 compose=0.003000 present=0.001500 full=0 rects=2 pixels=31500
+frame at=100.250000 render=0.010000 compose=0.003000 present=0.001500 full=0 moved=0 rects=2 pixels=31500
 media at=100.500000 wakeups=640 shown=300 dropped=0 decoded=306 converted=300
 ```
 

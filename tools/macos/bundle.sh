@@ -39,6 +39,13 @@ rm -rf "$new"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 cp "target/$target/release/swb" "$new/Contents/MacOS/swb"
 cp tools/macos/swb.icns "$new/Contents/Resources/swb.icns"
+cp LICENSE THIRD_PARTY_NOTICES.md "$new/Contents/Resources/"
+if [ -f "$ffmpeg/swb-build.txt" ]; then
+    # The license of the FFmpeg libraries in the binary, from the source that they were built from.
+    source=$(basename "$ffmpeg")
+    tar -xJOf "out/ffmpeg/ffmpeg-$source.tar.xz" "ffmpeg-$source/COPYING.LGPLv2.1" \
+        > "$new/Contents/Resources/FFmpeg-LICENSE-LGPL-2.1.txt"
+fi
 sed "s/@VERSION@/${version:-0.0.0}/" tools/macos/Info.plist > "$new/Contents/Info.plist"
 plutil -lint -s "$new/Contents/Info.plist"
 codesign --force --sign - "$new"

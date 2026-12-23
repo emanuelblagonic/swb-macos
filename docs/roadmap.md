@@ -1796,7 +1796,7 @@ findings to the area where they belong.
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
   keywords (`historical-forms` computes to `normal`). Also no
-  `column-rule-color`, `text-emphasis-color`, `stop-color`,
+  `text-emphasis-color`, `stop-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
@@ -3628,7 +3628,7 @@ findings to the area where they belong.
   by no name); `f.focus()` while the frame holds the focus changes nothing
   (Chromium's top window gets `focus` and `blur`); `location.href =
   'http://a b/'` throws `SyntaxError` (Chromium navigates to an error page);
-  the texts of `null[w]` and `new Event('x', w)`. `console.dir`, `console.table`, `Location.valueOf` and
+  the texts of `null[w]` and `new Event('x', w)`. `Location.valueOf` and
   `Location.ancestorOrigins` do not exist. The natives `top`, `parent`,
   `length` and `closed` cost 40 instructions more. A set of `src` or
   `srcdoc` after a write to `location` in the same task loses to the write
@@ -3677,8 +3677,7 @@ findings to the area where they belong.
   Chromium's does not see it. `document.hasStorageAccess` does not exist.
   (M9 feature 14a)
 - Traversal and BBC's consent dialog (feature 15; ADR 0028 "Feature 15a",
-  ADR 0031 "Done (feature 15)"): `createProcessingInstruction` exists only
-  in IDL (a case of `node_iterator`); Tab does not enter a frame that a
+  ADR 0031 "Done (feature 15)"): Tab does not enter a frame that a
   script focused with `iframe.focus()`: the top document's focused element
   is then the `iframe`, and `Page::focused_frame`
   (`crates/engine/src/page/frame_focus.rs`) takes that for a focus in the
@@ -3935,8 +3934,7 @@ findings to the area where they belong.
   completions against the parser. (M22 step 5.3)
 - A CDATA section directly inside `foreignObject` becomes a comment in
   Chromium and text in swb (as the HTML Standard says; no target page has
-  it). `document.createProcessingInstruction()` does not exist. (M20
-  step 2)
+  it). (M20 step 2)
 - Custom parser details: Chromium runs the reactions of the adoption
   agency's first move inside the token, swb after it (html5ever cannot stop
   inside a token); the content that the parser would put into an element
@@ -4033,7 +4031,7 @@ findings to the area where they belong.
   10b)
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
-  `readyState` `complete` (Chromium: `loading`); `designMode` is missing.
+  `readyState` `complete` (Chromium: `loading`).
   Not in the probe. (M8 feature 6b)
 - DOM: html5ever, fragment case with a `table` context: after a `thead`
   start tag, later `tbody`, `tfoot` and `thead` start tags are ignored
@@ -4192,9 +4190,7 @@ findings to the area where they belong.
   resampling), `text-overflow: ellipsis` in the commit message column, glyph
   edges.
   (M10 feature 8)
-- `web`: no `window.visualViewport` (Chromium has it). There is no `scrollIntoViewIfNeeded`
-  (Chromium only, used by some sites), `caretPositionFromPoint` or
-  `caretRangeFromPoint`; `Screen` has no `onchange` or `isExtended`;
+- `web`: no `window.visualViewport` (Chromium has it). `Screen` has no `onchange` or `isExtended`;
   `screen` is the viewport, also in the GUI. The table's `clientWidth` and
   `clientHeight` are not the wrapper box's (Chromium includes the caption).
   (M8 feature 7b1 and its review) `screen.orientation.lock` is missing too
@@ -6516,7 +6512,10 @@ findings to the area where they belong.
     `fetch_network.rs` `an_endless_body_read_by_text_stops_at_the_budget` (3 of 3 alone);
     `frames.rs` `the_deserialization_of_a_message_is_no_long_task_of_its_target` (2 of 3 alone);
     `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
-    `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone).
+    `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone)
+    The merge of 2026-12-23 at a load average of 20 to 28: the same two, and
+    `media_source` `mse_playback_matches_chromium` (`gap-tolerance #0`, `readyState` 1 for 2),
+    3 of 3 alone.
   - macOS, 2026-12-23, beside three other builds: `node_iterator.rs`
     `a_million_iterators_made_and_dropped_all_work`, `range.rs`
     `many_ranges_made_and_dropped_and_many_live` and the two tests of `osm_gaps_limits.rs`

@@ -11,6 +11,25 @@ Format: source, license (for code), what it influenced.
 
 ## Specifications
 
+- Sources of the macOS port, read as documentation; no text or code is copied unless
+  `THIRD_PARTY_NOTICES.md` says so:
+  - Apple's documentation of Core Text, Core Audio, Core Foundation, AppKit and IOSurface —
+    https://developer.apple.com/documentation/ — `text/src/source/coretext.rs`,
+    `media-ffi/csrc/coreaudio.c`, `crates/macos` (ADR 0006, 0047, 0162).
+  - RFC 9111, HTTP Caching — the cache in `net` (ADR 0172).
+  - RFC 6455 and the WebSockets Standard, https://websockets.spec.whatwg.org/ — ADR 0165.
+  - Indexed Database API 3.0, https://w3c.github.io/IndexedDB/ — `crates/idb` (ADR 0169).
+  - XML Path Language (XPath) 1.0, https://www.w3.org/TR/xpath-10/ — ADR 0173.
+  - Subresource Integrity, https://w3c.github.io/webappsec-subresource-integrity/ — ADR 0176.
+  - Referrer Policy, https://w3c.github.io/webappsec-referrer-policy/, and Fetch Metadata Request
+    Headers, https://w3c.github.io/webappsec-fetch-metadata/ — `net/src/referrer.rs`,
+    `net/src/fetch_metadata.rs`.
+  - Compression Standard, https://compression.spec.whatwg.org/, and Console Standard,
+    https://console.spec.whatwg.org/ — `swb-web`.
+  - CSS Nesting, CSS Scroll Snap, CSS Multi-column Layout, CSS Fragmentation, CSS Transforms 2,
+    CSS Images 4 (conic gradients), CSS Masking (drafts at https://drafts.csswg.org/ and
+    https://drafts.fxtf.org/) — `css`, `style`, `layout`, `paint` (ADR 0175, 0177).
+  - The unofficial draft `execCommand`, https://w3c.github.io/editing/docs/execCommand/ — ADR 0168.
 - WHATWG HTML Living Standard — https://html.spec.whatwg.org/ — the IDL
   of `Window`, the members of `Document` and `HTMLDocument`,
   `HTMLElement`, the interfaces of the HTML elements (from

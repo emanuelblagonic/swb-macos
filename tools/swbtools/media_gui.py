@@ -349,7 +349,7 @@ STATE_JS = (
 
 _FRAME = re.compile(
     r"\] frame at=([0-9.]+) render=([0-9.]+) compose=([0-9.]+) present=([0-9.]+)"
-    r"(?: full=(\d+) rects=(\d+) pixels=(\d+))?"
+    r"(?: full=(\d+)(?: moved=\d+)? rects=(\d+) pixels=(\d+))?"
 )
 _MEDIA = re.compile(
     r"\] media at=([0-9.]+) wakeups=(\d+) shown=(\d+) dropped=(\d+) decoded=(\d+) converted=(\d+)"

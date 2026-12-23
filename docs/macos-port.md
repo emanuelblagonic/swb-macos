@@ -57,9 +57,10 @@ The script checks the pinned size and SHA-256 of the download and writes only
 to `out/ffmpeg/`. `just app` turns on the feature `media` when it finds this
 build.
 
-Homebrew is not needed. Do not run `just check` on macOS: the GPU crates use
-Linux APIs. Test the crates that you change one by one, for example
-`cargo test -p swb-text`.
+Homebrew is not needed. `just check` does not run on macOS: the GPU crates use
+Linux APIs. `just check-macos text layout` (or `tools/macos/check.sh`) checks the
+crates that you change: format, clippy, licenses and their tests. `just
+check-macos all` takes every crate that builds on macOS.
 
 The tests of the crate `swb` build without its GPU dev-dependencies on
 macOS; the tests of the GPU process need the feature `webgl` and Linux.

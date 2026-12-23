@@ -14,6 +14,7 @@ use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem,
     NSModalResponseOK, NSOpenPanel, NSTextField, NSView,
 };
+use objc2_core_graphics::CGAssociateMouseAndMouseCursorPosition;
 use objc2_foundation::{
     NSAppleEventDescriptor, NSAppleEventManager, NSArray, NSPoint, NSRect, NSSize, NSString,
 };
@@ -252,6 +253,9 @@ impl Application {
 
     /// Asks the user in a panel over all windows and waits for the answer.
     pub fn ask(&self, question: &Question<'_>) -> Answer {
+        // A page that locked the pointer can ask: the mouse must reach the buttons. The
+        // lock ends when the window hears that it lost the focus.
+        CGAssociateMouseAndMouseCursorPosition(true);
         let alert = NSAlert::new(self.main_thread);
         alert.setMessageText(&NSString::from_str(question.text));
         alert.setInformativeText(&NSString::from_str(question.detail));
