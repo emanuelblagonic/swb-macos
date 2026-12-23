@@ -25,6 +25,7 @@ use super::{MAX_BODY_SIZE, USER_AGENT, decode};
 use crate::cookies::CookieJar;
 use crate::error::NetError;
 use crate::fetch::StreamResponse;
+use crate::fetch_metadata;
 use crate::headers::Headers;
 use crate::request::{Destination, Request};
 use crate::response::Response;
@@ -481,7 +482,7 @@ const COMPUTED_HEADERS: [&str; 3] = ["cookie", "origin", "referer"];
 
 /// Returns the headers to send: the default headers, then the headers of
 /// the request. A request header replaces the default header with the same
-/// name, except the [`COMPUTED_HEADERS`]: the defaults include `Origin`
+/// name, except the [`COMPUTED_HEADERS`] and those of `fetch_metadata`: the defaults include `Origin`
 /// (see [`origin_header`]), `Referer` and `Cookie` (from the jar), and those
 /// in the request are dropped. `ureq` adds `Host` and, for a
 /// request with a body, `Content-Length`.
@@ -498,9 +499,11 @@ fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
         ("referer", request.referrer_header()),
         ("cookie", cookie),
     ];
-    let is_computed = |name: &str| COMPUTED_HEADERS.contains(&name);
+    let is_computed =
+        |name: &str| COMPUTED_HEADERS.contains(&name) || fetch_metadata::is_forbidden(name);
     let mut headers: Headers = defaults
         .into_iter()
+        .chain(fetch_metadata::headers(request))
         .filter_map(|(name, value)| Some((name, value?)))
         .filter(|(name, _)| is_computed(name) || !request.headers.contains(name))
         .collect();

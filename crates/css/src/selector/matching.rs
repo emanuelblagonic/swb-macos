@@ -689,6 +689,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
                 .is_some_and(|value| self.id_and_class_case().eq(value, id)),
             Component::Class(class) => element.has_class(class, self.id_and_class_case()),
             Component::Attribute(attr) => match_attribute(attr, element),
+            Component::Nesting => self.match_pseudo_class(&PseudoClass::Scope, element),
             Component::PseudoClass(pc) => self.match_pseudo_class(pc, element),
         }
     }

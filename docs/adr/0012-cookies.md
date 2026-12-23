@@ -306,4 +306,5 @@ in the past (`the_time_source_decides_expiry_on_both_paths`).
   registrable domain.
 - Later work: the initiator for reload and history traversal,
   persistence, frames (a "site for cookies" field on `Request`), the
-  `Sec-Fetch-*` and `Referer` headers.
+  `Sec-Fetch-*` and `Referer` headers (sent on macOS since the port,
+  `net/src/fetch_metadata.rs` and `referrer.rs`).

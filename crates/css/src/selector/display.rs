@@ -124,6 +124,7 @@ impl Writer {
         match component {
             Component::Combinator(_) => {}
             Component::Universal => out.push('*'),
+            Component::Nesting => out.push('&'),
             Component::LocalName(name) => serialize_identifier(self.name(name), out),
             Component::Id(id) => {
                 out.push('#');

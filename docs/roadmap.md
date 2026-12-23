@@ -1487,8 +1487,10 @@ findings to the area where they belong.
 
 #### Selectors, parsing and the cascade
 
-- CSS nesting is not supported (GitHub does not use it; 3 of 4 probe cases
-  of `github-css.json` differ). (M10)
+- CSS Nesting (done in the macOS port, `css/src/selector/nesting.rs`), the rest:
+  `@scope` and `@starting-style` are dropped, also inside style rules;
+  `CSSStyleRule.styleMap`; a selector that grows beyond 16,384 parts when `&` is
+  resolved drops its rule with a warning.
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
   (Chromium false); `:lang(en)` serializes as `:lang("en")` (Chromium
@@ -4954,8 +4956,8 @@ findings to the area where they belong.
   `data:` URL (`is_loadable`); Chromium blocks such navigations. (M8 8a1
   review)
 - `net`/`web`/`engine`: `statusText` comes from the server (swb gives the
-  canonical phrase of the code); `Referer` (macOS only now) and `Sec-Fetch-*` request
-  headers, and the semantics of `Request.destination`, `referrer`, `cache`
+  canonical phrase of the code); `Referer` and `Sec-Fetch-*` request
+  headers on Linux (macOS only now), and the semantics of `Request.destination`, `referrer`, `cache`
   and `keepalive`; the HTTP library refuses methods outside the nine
   standard ones and lowercase `patch` (network errors; Chromium sends them);
   Chromium's console line "Failed to load resource: net::ERR_FAILED" after a
@@ -5000,7 +5002,7 @@ findings to the area where they belong.
   its review) Other cookie gaps (M2): persistence; `Priority` and `__Http-`
   prefixes; Lax+POST; the redirect-tainted `Origin`; raw bytes in cookie
   values (now re-encoded as UTF-8); Chromium's 30-day protection in global
-  eviction. The `Sec-Fetch-*` and `Referer` headers are in the
+  eviction. The `Sec-Fetch-*` and `Referer` headers on Linux are in the
   request-header item.
 - Referrer, storage and cookies of frames (rows in
   `crates/engine/tests/frames/storage.rs`, ADR 0031 "Done (feature 14b)"):

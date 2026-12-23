@@ -19,6 +19,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | History, bookmarks, downloads, cookies and logins that stay | work (ADR 0064) |
 | `alert()`, `confirm()`, `prompt()` | ask the user; the third button from the second dialog on stops them |
 | `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
+| `Sec-Fetch-*` headers | sent on macOS only |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
 
@@ -145,6 +146,11 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   and headless, they are dismissed as before.
 - **`Referer`**: on macOS only (`swb_net::SENDS_REFERRER`), because it changes
   what sites see. Remove the constant to have it on Linux as well.
+- **`Sec-Fetch-*` and `Upgrade-Insecure-Requests`**: on macOS only, for the same
+  reason (`swb_net::SENDS_FETCH_METADATA`). facebook.com refuses navigations
+  without them.
+- **CSS nesting** is on all systems: it is a new feature by the specification, and the
+  rules that it reads were dropped before.
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
@@ -226,6 +232,9 @@ Found on the way and not fixed:
   (the header does), and a worker does not take the policy of its script's
   response. `new Request(url, {referrer})` keeps a referrer of another origin
   in its property; the request does not send it.
+- **`Sec-Fetch-*`, the rest.** A request that a style sheet makes counts as one of the
+  document, not of the sheet. Navigations of a frame and
+  the first one of a new tab never say `Sec-Fetch-User`.
 - **Fallback in serif text** uses the sans-serif order (ADR 0006).
 - **Fallback before Times.** When the page's font exists but lacks a
   character and the list names no other font, Chrome takes the character

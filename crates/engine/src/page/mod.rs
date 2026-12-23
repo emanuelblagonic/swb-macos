@@ -1151,6 +1151,10 @@ impl Page {
         if let Some(initiator) = &initiator {
             initiator.sign(&mut request);
         }
+        request.user_activated = initiator.is_none()
+            || self
+                .frames
+                .has_transient_activation(FrameId::TOP, self.clock.now());
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,

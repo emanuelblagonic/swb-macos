@@ -8,6 +8,7 @@ use url::{Origin, Url};
 
 use crate::budget::Reservation;
 use crate::download::DownloadSlot;
+use crate::fetch_metadata::SiteDistance;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
 use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
@@ -355,6 +356,13 @@ pub struct Request {
     pub referrer: ReferrerSource,
     /// How much of it the server gets; `None`: the policy of the client.
     pub referrer_policy: Option<ReferrerPolicy>,
+    /// True if the user started the navigation: with the address bar, or with a click
+    /// or a key in the document that navigates (`Sec-Fetch-User`). The constructors set
+    /// false.
+    pub user_activated: bool,
+    /// The farthest of the URLs before the current one, after redirects
+    /// (`Sec-Fetch-Site`).
+    pub redirect_distance: SiteDistance,
     /// Takes the open response of a navigation if it is a file to save
     /// ([`DownloadSlot`]); the response that the loader delivers then has an
     /// empty body. Only the network fetcher does this.
@@ -392,6 +400,8 @@ impl Request {
             incoming: None,
             referrer: ReferrerSource::Client,
             referrer_policy: None,
+            user_activated: false,
+            redirect_distance: SiteDistance::default(),
             download: None,
         }
     }
@@ -436,6 +446,12 @@ impl Request {
                 .and_then(|value| Url::parse(&value).ok())
                 .map_or(ReferrerSource::Nothing, ReferrerSource::Url);
         }
+    }
+
+    /// Before a redirect: keeps how far the current URL is from the initiator.
+    pub(crate) fn note_redirect(&mut self) {
+        let here = SiteDistance::between(self.initiator.as_ref(), &self.url);
+        self.redirect_distance = self.redirect_distance.max(here);
     }
 
     /// The value of the `Referer` header for the current URL.

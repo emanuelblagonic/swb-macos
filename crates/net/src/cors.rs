@@ -343,6 +343,8 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         incoming: None,
         referrer: request.referrer.clone(),
         referrer_policy: request.referrer_policy,
+        user_activated: false,
+        redirect_distance: request.redirect_distance,
         download: None,
     }
 }

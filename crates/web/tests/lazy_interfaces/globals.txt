@@ -76,6 +76,7 @@ StyleSheetList:dwc
 CSSRuleList:dwc
 CSSRule:dwc
 CSSStyleRule:dwc
+CSSNestedDeclarations:dwc
 CSSImportRule:dwc
 CSSGroupingRule:dwc
 CSSConditionRule:dwc

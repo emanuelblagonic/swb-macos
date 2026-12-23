@@ -222,6 +222,7 @@ pub(crate) fn check_redirect_scheme(
 pub(crate) fn redirect_request(request: &mut Request, response: &Response, location: Url) {
     let status = response.status;
     request.fix_referrer();
+    request.note_redirect();
     // Referrer Policy, "set request's referrer policy on redirect".
     if let Some(policy) = ReferrerPolicy::of_response(&response.headers) {
         request.referrer_policy = Some(policy);

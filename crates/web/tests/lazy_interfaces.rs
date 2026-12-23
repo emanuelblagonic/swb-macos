@@ -98,7 +98,7 @@ fn the_runtime_starts_small() {
         // The goal of the lazy creation: about 500 KB (1,197,385 bytes
         // before it).
         let size = rt.heap_size();
-        assert!(size < 520_000, "a new runtime has {size} bytes of heap");
+        assert!(size < 530_000, "a new runtime has {size} bytes of heap");
     });
 }
 

@@ -3666,7 +3666,7 @@ tests that run the cases, `crates/web/tests/fetch.rs`):
   generator sorts operations, Chromium puts `bytes` last and has
   `targetAddressSpace`); `statusText` is the canonical phrase of the code,
   not the server's; `json()` uses the page's `JSON.parse`; swb sends no
-  `Referer` and no `Sec-Fetch-*` headers; methods other than the nine
+  `Referer` and no `Sec-Fetch-*` headers (since the macOS port, on macOS it does); methods other than the nine
   standard ones (and `patch` in lowercase) are network errors (the HTTP
   library refuses them); header values are strings, not byte strings;
   `Request.destination` is always `""` and `referrer` is not sent.

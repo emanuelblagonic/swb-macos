@@ -35,14 +35,15 @@
 //! rules and `::part()` rules. The document's stylist keeps no `:host` and
 //! `::slotted()` rules: they match nothing there.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
-use log::trace;
+use log::{debug, trace, warn};
 use swb_css::{
     BucketKey, ContainerCondition, CssRule, ElementState, FontFaceRule, HostRelation, ImportLayer,
-    LayerName, MatchingContext, MediaEnvironment, MediaQueryList, PseudoElement, Selector,
-    SelectorList, ShadowPseudoKind, Stylesheet, matches, parse_stylesheet,
+    LayerName, MatchingContext, MediaEnvironment, MediaQueryList, NestingParent, PseudoElement,
+    Selector, SelectorList, ShadowPseudoKind, Stylesheet, matches, parse_stylesheet,
 };
 use url::Url;
 
@@ -60,6 +61,11 @@ use crate::parse::ParserContext;
 use crate::properties::{DeclarationBlock, is_supported};
 use crate::registered::{Registration, Registry};
 use crate::style_map::PseudoKind;
+
+/// The most components of the resolved selectors of all nested rules of a stylist (CSS
+/// Nesting): each `&` stands for the selectors of the parent rule, so that a short sheet can
+/// describe very long lists.
+const MAX_NESTED_COMPONENTS: usize = 1 << 18;
 
 /// The user-agent stylesheet.
 static UA_SHEET: LazyLock<Stylesheet> = LazyLock::new(|| parse_stylesheet(UA_CSS));
@@ -364,6 +370,9 @@ pub struct Stylist {
     /// `animation-*` and `transition-*` longhands compute to their initial
     /// values.
     animations: bool,
+    /// The components of the resolved selectors of the nested rules
+    /// ([`MAX_NESTED_COMPONENTS`]).
+    nested_components: usize,
     rules: Vec<Rule>,
     element_rules: RuleMap,
     before_rules: RuleMap,
@@ -491,6 +500,7 @@ impl Stylist {
             &ua,
             CascadeOrigin::UserAgent,
             Scope::default(),
+            None,
         );
         if stylist.quirks {
             stylist.add_rules(
@@ -498,6 +508,7 @@ impl Stylist {
                 &ua,
                 CascadeOrigin::UserAgent,
                 Scope::default(),
+                None,
             );
         }
         stylist.add_rules(
@@ -505,6 +516,7 @@ impl Stylist {
             &ua,
             CascadeOrigin::PresentationalHint,
             Scope::default(),
+            None,
         );
         stylist
     }
@@ -530,6 +542,7 @@ impl Stylist {
             container_chains: Vec::new(),
             container_units: false,
             pseudo_transitions: false,
+            nested_components: 0,
             layers: LayerTree::default(),
             next_order: 0,
             state_dependencies: ElementState::empty(),
@@ -631,7 +644,13 @@ impl Stylist {
     /// `base_url`. Sheets must be added in document order.
     pub fn add_author_sheet(&mut self, sheet: &Stylesheet, base_url: &Url) {
         let cx = ParserContext::author(Some(Arc::new(base_url.clone())), self.quirks);
-        self.add_rules(&sheet.rules, &cx, CascadeOrigin::Author, Scope::default());
+        self.add_rules(
+            &sheet.rules,
+            &cx,
+            CascadeOrigin::Author,
+            Scope::default(),
+            None,
+        );
     }
 
     /// The element states that some selector depends on. When other
@@ -697,12 +716,28 @@ impl Stylist {
         cx: &ParserContext,
         origin: CascadeOrigin,
         scope: Scope,
+        parent: Option<&NestingParent>,
     ) {
         for rule in rules {
             match rule {
                 CssRule::Style(style) => {
+                    let Some(selectors) = self.resolve_nested(&style.selectors, parent) else {
+                        continue;
+                    };
                     let block = DeclarationBlock::parse(&style.declarations, cx);
-                    self.add_style_rule(&style.selectors, &Arc::new(block), origin, scope);
+                    self.add_style_rule(&selectors, &Arc::new(block), origin, scope);
+                    if !style.rules.is_empty() {
+                        let parent = NestingParent::new(selectors.into_owned());
+                        self.add_rules(&style.rules, cx, origin, scope, Some(&parent));
+                    }
+                }
+                CssRule::NestedDeclarations(rule) => {
+                    if let Some(selectors) = parent.map(NestingParent::selectors)
+                        && self.charge_nested(selectors)
+                    {
+                        let block = DeclarationBlock::parse(&rule.declarations, cx);
+                        self.add_style_rule(selectors, &Arc::new(block), origin, scope);
+                    }
                 }
                 CssRule::Media(m) => {
                     let chain = self.push_media(&m.media, scope.media);
@@ -710,17 +745,17 @@ impl Stylist {
                         media: Some(chain),
                         ..scope
                     };
-                    self.add_rules(&m.rules, cx, origin, inner);
+                    self.add_rules(&m.rules, cx, origin, inner, parent);
                 }
                 CssRule::Supports(s) => {
                     if s.condition.evaluate(&is_supported) {
-                        self.add_rules(&s.rules, cx, origin, scope);
+                        self.add_rules(&s.rules, cx, origin, scope, parent);
                     }
                 }
                 CssRule::LayerBlock(b) => {
                     if let Some(layer) = self.enter_layer(b.name.as_ref(), scope) {
                         let inner = Scope { layer, ..scope };
-                        self.add_rules(&b.rules, cx, origin, inner);
+                        self.add_rules(&b.rules, cx, origin, inner, parent);
                     }
                 }
                 CssRule::LayerStatement(s) => self.declare_layers(&s.names, scope),
@@ -733,10 +768,47 @@ impl Stylist {
                         container: Some(self.push_container(&c.condition, scope.container)),
                         ..scope
                     };
-                    self.add_rules(&c.rules, cx, origin, inner);
+                    self.add_rules(&c.rules, cx, origin, inner, parent);
                 }
             }
         }
+    }
+
+    /// The selectors that a style rule with the list `selectors` has inside the rule
+    /// `parent` (CSS Nesting 1). `None` if the list is too large or all lists together
+    /// are.
+    fn resolve_nested<'a>(
+        &mut self,
+        selectors: &'a SelectorList,
+        parent: Option<&NestingParent>,
+    ) -> Option<Cow<'a, SelectorList>> {
+        let Some(parent) = parent else {
+            return Some(Cow::Borrowed(selectors));
+        };
+        if self.nested_components > MAX_NESTED_COMPONENTS {
+            return None;
+        }
+        let resolved = selectors.nested_in(parent);
+        if resolved.is_none() {
+            debug!("CSS nesting: the selectors `{selectors}` get too large; rule ignored");
+        }
+        resolved
+            .filter(|list| self.charge_nested(list))
+            .map(Cow::Owned)
+    }
+
+    /// Counts the resolved selectors `list` of a nested rule. False, with one warning, if
+    /// the stylist has too many of them; it ignores the rule and all nested rules after it.
+    fn charge_nested(&mut self, list: &SelectorList) -> bool {
+        if self.nested_components > MAX_NESTED_COMPONENTS {
+            return false;
+        }
+        self.nested_components += list.total_components();
+        let fits = self.nested_components <= MAX_NESTED_COMPONENTS;
+        if !fits {
+            warn!("CSS nesting: too many selectors; the nested rules from here on are ignored");
+        }
+        fits
     }
 
     /// The node of the layer that a block opens inside `scope`, declared at
@@ -796,16 +868,37 @@ impl Stylist {
     /// `base_url`. Sheets must be added in document order.
     pub fn add_cssom_sheet(&mut self, sheet: &StyleSheet, base_url: &Url) {
         let cx = ParserContext::author(Some(Arc::new(base_url.clone())), self.quirks);
-        self.add_cssom_rules(sheet.rules(), &cx, Scope::default());
+        self.add_cssom_rules(sheet.rules(), &cx, Scope::default(), None);
     }
 
-    fn add_cssom_rules(&mut self, rules: &[RuleRef], cx: &ParserContext, scope: Scope) {
+    fn add_cssom_rules(
+        &mut self,
+        rules: &[RuleRef],
+        cx: &ParserContext,
+        scope: Scope,
+        parent: Option<&NestingParent>,
+    ) {
         for rule in rules {
             let mut rule = rule.borrow_mut();
             match &mut rule.kind {
                 RuleKind::Style(style) => {
                     let block = style.cascade_block(cx);
-                    self.add_style_rule(style.selectors(), &block, CascadeOrigin::Author, scope);
+                    let Some(selectors) = self.resolve_nested(style.selectors(), parent) else {
+                        continue;
+                    };
+                    self.add_style_rule(&selectors, &block, CascadeOrigin::Author, scope);
+                    if !style.rules().is_empty() {
+                        let parent = NestingParent::new(selectors.into_owned());
+                        self.add_cssom_rules(style.rules(), cx, scope, Some(&parent));
+                    }
+                }
+                RuleKind::NestedDeclarations(style) => {
+                    if let Some(selectors) = parent.map(NestingParent::selectors)
+                        && self.charge_nested(selectors)
+                    {
+                        let block = style.cascade_block(cx);
+                        self.add_style_rule(selectors, &block, CascadeOrigin::Author, scope);
+                    }
                 }
                 RuleKind::Media { media: list, rules } => {
                     let chain = self.push_media(list, scope.media);
@@ -813,19 +906,19 @@ impl Stylist {
                         media: Some(chain),
                         ..scope
                     };
-                    self.add_cssom_rules(rules, cx, inner);
+                    self.add_cssom_rules(rules, cx, inner, parent);
                 }
                 RuleKind::Supports {
                     condition, rules, ..
                 } => {
                     if condition.evaluate(&is_supported) {
-                        self.add_cssom_rules(rules, cx, scope);
+                        self.add_cssom_rules(rules, cx, scope, parent);
                     }
                 }
                 RuleKind::LayerBlock { name, rules } => {
                     if let Some(layer) = self.enter_layer(name.as_ref(), scope) {
                         let inner = Scope { layer, ..scope };
-                        self.add_cssom_rules(rules, cx, inner);
+                        self.add_cssom_rules(rules, cx, inner, parent);
                     }
                 }
                 RuleKind::LayerStatement { names } => self.declare_layers(names, scope),
@@ -838,7 +931,7 @@ impl Stylist {
                         container: Some(self.push_container(condition, scope.container)),
                         ..scope
                     };
-                    self.add_cssom_rules(rules, cx, inner);
+                    self.add_cssom_rules(rules, cx, inner, parent);
                 }
             }
         }

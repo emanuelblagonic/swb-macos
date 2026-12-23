@@ -36,6 +36,7 @@ mod download;
 mod error;
 mod escape;
 mod fetch;
+mod fetch_metadata;
 mod file_types;
 pub mod fixture;
 mod headers;
@@ -68,6 +69,7 @@ pub use escape::escape_html;
 pub use fetch::{
     Fetcher, StreamResponse, fetch_following_redirects, fetch_stream_following_redirects,
 };
+pub use fetch_metadata::{SENDS_FETCH_METADATA, SiteDistance};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
 pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};

@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: nested CSS rules, and the headers of Fetch Metadata
+
+- CSS Nesting 1 (all systems): style rules in style rules, `&`, conditional rules and
+  layers in style rules, declarations after nested rules (`CSSNestedDeclarations`), and
+  their CSSOM. The answers for 24 sheets and the changes by scripts are those of Chrome 159
+  (`engine/tests/css_nesting`). jsfiddle.net had almost no styles without it.
+- The parser keeps `&`. The stylist replaces it: with the compounds of the parent when `&` is
+  in the leftmost compound and the parent has one selector (`.a .b { &:hover }` becomes
+  `.a .b:hover`, which the lookup tables and the ancestor filter understand), else with
+  `:is(parent)`. The size of the result is bounded.
+- Requests carry `Sec-Fetch-Site`, `-Mode`, `-User`, `-Dest` and
+  `Upgrade-Insecure-Requests` on macOS (`net/src/fetch_metadata.rs`). facebook.com answered
+  400 without them; microsoft.com and adobe.com refused swb too.
+
 ## 2026-12-23: macOS, the weight of text and static positions
 
 - Text on macOS has the weight that it has in Chrome (`text/src/smoothing.rs`).

@@ -453,9 +453,9 @@ fn block_op<R>(
         let quirks = cssom::sheet::rule_quirks(&rule);
         let mut guard = rule.borrow_mut();
         let budget = guard.write_budget(quirks);
-        let (result, changed) = match &mut guard.kind {
-            cssom::sheet::RuleKind::Style(style) => f(style.declarations_block(quirks), &budget),
-            _ => f(&mut StyleDeclarations::default(), &budget),
+        let (result, changed) = match guard.styled() {
+            Some(style) => f(style.declarations_block(quirks), &budget),
+            None => f(&mut StyleDeclarations::default(), &budget),
         };
         if changed {
             guard.declarations_written();

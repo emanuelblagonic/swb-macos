@@ -1,0 +1,215 @@
+## .a{color:red;.b{top:0}}
+CSSStyleRule .a | color: red;
+  CSSStyleRule & .b | top: 0px;
+.a {
+  color: red;
+  & .b { top: 0px; }
+}
+## .a{color:red;> .b{top:0}}
+CSSStyleRule .a | color: red;
+  CSSStyleRule & > .b | top: 0px;
+.a {
+  color: red;
+  & > .b { top: 0px; }
+}
+## .a{&:hover{top:0} left:0; .c &{top:1px}}
+CSSStyleRule .a | 
+  CSSStyleRule &:hover | top: 0px;
+  CSSNestedDeclarations  | left: 0px;
+  CSSStyleRule .c & | top: 1px;
+.a {
+  &:hover { top: 0px; }
+  left: 0px;
+  .c & { top: 1px; }
+}
+## .a{+ .b, .c &, &{top:0}}
+CSSStyleRule .a | 
+  CSSStyleRule & + .b, .c &, & | top: 0px;
+.a {
+  & + .b, .c &, & { top: 0px; }
+}
+## .a{&div{top:0} div&{top:1px} &&{top:2px}}
+CSSStyleRule .a | 
+  CSSStyleRule div& | top: 1px;
+  CSSStyleRule && | top: 2px;
+.a {
+  div& { top: 1px; }
+  && { top: 2px; }
+}
+## .a{color:red;%{x:y} top:0; .b{} left:0; right:0}
+CSSStyleRule .a | color: red; top: 0px;
+  CSSStyleRule & .b | 
+  CSSNestedDeclarations  | left: 0px; right: 0px;
+.a {
+  color: red; top: 0px;
+  & .b { }
+  left: 0px; right: 0px;
+}
+## .a{@media (min-width:1px){top:0;.b{left:0} right:0}}
+CSSStyleRule .a | 
+  CSSMediaRule (min-width: 1px) | 
+    CSSNestedDeclarations  | top: 0px;
+    CSSStyleRule & .b | left: 0px;
+    CSSNestedDeclarations  | right: 0px;
+.a {
+  @media (min-width: 1px) {
+  top: 0px;
+  & .b { left: 0px; }
+  right: 0px;
+}
+}
+## .a{@supports (top:0){top:0}}
+CSSStyleRule .a | 
+  CSSSupportsRule (top:0) | 
+    CSSNestedDeclarations  | top: 0px;
+.a {
+  @supports (top:0) {
+  top: 0px;
+}
+}
+## .a{@layer x{top:0} @layer y; @font-face{font-family:x} @keyframes k{} @import "x"; left:0}
+CSSStyleRule .a | 
+  CSSLayerBlockRule  | 
+    CSSNestedDeclarations  | top: 0px;
+  CSSNestedDeclarations  | left: 0px;
+.a {
+  @layer x {
+  top: 0px;
+}
+  left: 0px;
+}
+## .a{}
+CSSStyleRule .a | 
+.a { }
+## .a{.b{}}
+CSSStyleRule .a | 
+  CSSStyleRule & .b | 
+.a {
+  & .b { }
+}
+## .a{color:red;.b{}}
+CSSStyleRule .a | color: red;
+  CSSStyleRule & .b | 
+.a {
+  color: red;
+  & .b { }
+}
+## &{top:0} & .x{top:1px} .x{& > &{top:0}}
+CSSStyleRule & | top: 0px;
+CSSStyleRule & .x | top: 1px;
+CSSStyleRule .x | 
+  CSSStyleRule & > & | top: 0px;
+& { top: 0px; }
+& .x { top: 1px; }
+.x {
+  & > & { top: 0px; }
+}
+## .a::before{&:hover{top:0} @media all{top:1px}}
+CSSStyleRule .a::before | 
+  CSSStyleRule &:hover | top: 0px;
+  CSSMediaRule all | 
+    CSSNestedDeclarations  | top: 1px;
+.a::before {
+  &:hover { top: 0px; }
+  @media all {
+  top: 1px;
+}
+}
+## .a{:is(.b,&){top:0} :not(&){top:0}}
+CSSStyleRule .a | 
+  CSSStyleRule :is(.b, &) | top: 0px;
+  CSSStyleRule :not(&) | top: 0px;
+.a {
+  :is(.b, &) { top: 0px; }
+  :not(&) { top: 0px; }
+}
+## .a{::before{top:0} :hover{top:0} *{top:0}}
+CSSStyleRule .a | 
+  CSSStyleRule & ::before | top: 0px;
+  CSSStyleRule & :hover | top: 0px;
+  CSSStyleRule & * | top: 0px;
+.a {
+  & ::before { top: 0px; }
+  & :hover { top: 0px; }
+  & * { top: 0px; }
+}
+## .a{div{color:red;p{top:0}}}
+CSSStyleRule .a | 
+  CSSStyleRule & div | color: red;
+    CSSStyleRule & p | top: 0px;
+.a {
+  & div {
+  color: red;
+  & p { top: 0px; }
+}
+}
+## .a{@container (width>1px){top:0}}
+CSSStyleRule .a | 
+  CSSContainerRule (width > 1px) | 
+    CSSNestedDeclarations  | top: 0px;
+.a {
+  @container (width > 1px) {
+  top: 0px;
+}
+}
+## .a{&.b,%{top:0} & > {top:0} ||b{top:0}}
+CSSStyleRule .a | 
+.a { }
+## .a{b:hover{top:0} color:red}
+CSSStyleRule .a | 
+  CSSStyleRule & b:hover | top: 0px;
+  CSSNestedDeclarations  | color: red;
+.a {
+  & b:hover { top: 0px; }
+  color: red;
+}
+## .a{:is(&,%).c{top:0}}
+CSSStyleRule .a | 
+  CSSStyleRule :is(&).c | top: 0px;
+.a {
+  :is(&).c { top: 0px; }
+}
+## .a{:has(&){} &:has(> &){} }
+CSSStyleRule .a | 
+  CSSStyleRule :has(&) | 
+  CSSStyleRule &:has(> &) | 
+.a {
+  :has(&) { }
+  &:has(> &) { }
+}
+## :host{&(.a){top:0} &:hover{}}
+CSSStyleRule :host | 
+  CSSStyleRule &:hover | 
+:host {
+  &:hover { }
+}
+1
+0
+SyntaxError: Failed to execute 'insertRule' on 'CSSStyleRule': the rule '@layer x;' is invalid and cannot be parsed.
+HierarchyRequestError: Failed to execute 'insertRule' on 'CSSStyleRule': Only conditional nested group rules, style rules, @scope rules,@apply rules, @private rules, and nested declaration rules may be nested.
+SyntaxError: Failed to execute 'insertRule' on 'CSSStyleRule': the rule '%{}' is invalid and cannot be parsed.
+0
+& > u
+& q
+.a {
+  color: red;
+  @media all {
+  left: 1px;
+}
+  left: 0px;
+  & q { top: 0px; }
+  & > i { top: 0px; }
+}
+IndexSizeError: Failed to execute 'deleteRule' on 'CSSStyleRule': the index 9 is greater than the length of the rule list.
+SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule 'left:0'.
+SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule '> a{}'.
+selectorText,style,cssRules,deleteRule,insertRule,constructor
+false
+style,constructor
+true
+4,0,1,1
+true,true,false
+HTML
+b
+true
+1|2|1|1

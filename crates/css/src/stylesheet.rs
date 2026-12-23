@@ -3,7 +3,7 @@
 //! The parser ([`crate::parse_stylesheet`]) builds these types. Property
 //! values stay as component values; the style crate parses them.
 //!
-//! Supported rules: style rules, `@media`, `@supports`, `@import`,
+//! Supported rules: style rules (with nested ones), `@media`, `@supports`, `@import`,
 //! `@font-face`, `@keyframes` and its alias `@-webkit-keyframes`
 //! and the cascade layer rules: `@layer` blocks ([`LayerBlockRule`], named
 //! or anonymous, with the rules inside) and `@layer` statements
@@ -56,14 +56,29 @@ pub enum CssRule {
     Container(ContainerRule),
     /// `@property`.
     Property(PropertyRule),
+    /// Declarations inside a style rule, after or inside a nested rule.
+    NestedDeclarations(NestedDeclarationsRule),
 }
 
 /// A style rule.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StyleRule {
     /// The selectors. A rule whose selector list does not parse is dropped
-    /// during parsing, so this list is valid.
+    /// during parsing, so this list is valid. For a nested rule, `&` is not
+    /// resolved ([`SelectorList::nested_in`]).
     pub selectors: SelectorList,
+    /// The declarations before the first nested rule, in source order.
+    pub declarations: Vec<Declaration>,
+    /// The nested rules, with the declarations between and after them.
+    pub rules: Vec<CssRule>,
+}
+
+/// Declarations of a style rule that follow a nested rule, or that are in a conditional
+/// rule or a layer inside the style rule: they apply to what the style rule matches, at
+/// their place in the order of the rules.
+/// <https://drafts.csswg.org/css-nesting-1/#nested-declarations-rule>
+#[derive(Clone, Debug, PartialEq)]
+pub struct NestedDeclarationsRule {
     /// The declarations, in source order.
     pub declarations: Vec<Declaration>,
 }

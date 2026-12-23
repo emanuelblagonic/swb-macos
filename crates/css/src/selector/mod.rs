@@ -25,6 +25,7 @@
 mod anb;
 mod display;
 mod matching;
+mod nesting;
 mod parse;
 mod reach;
 mod specificity;
@@ -34,6 +35,7 @@ pub use matching::{
     CaseSensitivity, Element, ElementState, MATCH_BUDGET, MatchingContext, QuirksMode, matches,
     matches_any, matches_in_tree, matches_part, matches_slotted, matches_with_scope,
 };
+pub use nesting::NestingParent;
 pub use reach::{DependencyKey, DependencyView, StateReach};
 pub use specificity::Specificity;
 
@@ -41,7 +43,7 @@ use crate::cursor::ParseError;
 use crate::values::ComponentValue;
 
 /// A comma-separated list of complex selectors.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SelectorList {
     selectors: Vec<Selector>,
 }
@@ -56,6 +58,13 @@ impl SelectorList {
     /// Parses a selector list from text, for example for `querySelector`.
     pub fn parse_str(css: &str) -> Result<SelectorList, ParseError> {
         Self::parse(&crate::parse_component_values(css))
+    }
+
+    /// Parses the selector list of a style rule inside another one: a selector can start
+    /// with a combinator, and one without `&` is below the parent rule's elements. The
+    /// list shows the `&` that this implies; [`SelectorList::nested_in`] resolves it.
+    pub fn parse_nested(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
+        parse::parse_nested_list(input)
     }
 
     /// The selectors.
@@ -530,6 +539,8 @@ pub(crate) enum Component {
     Combinator(Combinator),
     /// `*`.
     Universal,
+    /// `&`, not resolved (`nesting.rs`).
+    Nesting,
     LocalName(LocalName),
     Id(Box<str>),
     Class(Box<str>),

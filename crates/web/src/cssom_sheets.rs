@@ -269,6 +269,7 @@ pub(crate) fn wrap_rule(cx: &mut Cx<'_>, rule: RuleRef) -> b::Result<Gc<Object>>
         RuleKind::Keyframes(_) => g::CSS_KEYFRAMES_RULE,
         RuleKind::Container { .. } => g::CSS_CONTAINER_RULE,
         RuleKind::Property(_) => g::CSS_PROPERTY_RULE,
+        RuleKind::NestedDeclarations(_) => g::CSS_NESTED_DECLARATIONS,
     };
     let realm = cx.realm();
     let data = cx.rt.alloc_host_data(RuleData {
@@ -377,6 +378,11 @@ fn sheet_error(error: RuleError, index: u32, text: &str, delete: bool) -> b::Exc
         RuleError::Hierarchy | RuleError::ImportInGroup => {
             b::Exception::dom("HierarchyRequestError", "Failed to insert the rule.")
         }
+        RuleError::NotNested => b::Exception::dom(
+            "HierarchyRequestError",
+            "Only conditional nested group rules, style rules, @scope rules,@apply rules, \
+             @private rules, and nested declaration rules may be nested.",
+        ),
         RuleError::ImportInConstructed => b::Exception::dom(
             "SyntaxError",
             "Can't insert @import rules into a constructed stylesheet.",
@@ -841,13 +847,42 @@ impl g::css_style_rule::CSSStyleRuleImpl for WebState {
     }
 
     fn style(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        let owner = this.object;
-        same_member::<RuleData>(
-            cx,
-            this,
-            |d| &mut d.style,
-            |cx| crate::cssom::rule_style(cx, owner),
-        )
+        style_of_rule(cx, this)
+    }
+
+    fn css_rules(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        <Self as g::css_grouping_rule::CSSGroupingRuleImpl>::css_rules(cx, this)
+    }
+
+    fn delete_rule(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<()> {
+        let rule = rule_of(cx.rt, this)?;
+        model::delete_from_group(&rule, index).map_err(|_| {
+            // Chrome 159 words this one differently for a grouping rule.
+            let text = format!("the index {index} is greater than the length of the rule list.");
+            b::Exception::dom("IndexSizeError", text)
+        })?;
+        rule_changed(cx.rt, &rule)
+    }
+
+    fn insert_rule(cx: &mut Cx<'_>, this: Platform, rule: String, index: u32) -> b::Result<u32> {
+        <Self as g::css_grouping_rule::CSSGroupingRuleImpl>::insert_rule(cx, this, rule, index)
+    }
+}
+
+/// The `style` of a style rule or of nested declarations.
+fn style_of_rule(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+    let owner = this.object;
+    same_member::<RuleData>(
+        cx,
+        this,
+        |d| &mut d.style,
+        |cx| crate::cssom::rule_style(cx, owner),
+    )
+}
+
+impl g::css_nested_declarations::CSSNestedDeclarationsImpl for WebState {
+    fn style(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        style_of_rule(cx, this)
     }
 }
 
