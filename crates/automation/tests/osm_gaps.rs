@@ -40,16 +40,9 @@ const SWB_VALUES: &[(&str, usize, &str, &str, &str)] = &[
     (
         "canvas-2d-context",
         0,
-        "",
-        r#""error: TypeError: x.measureText is not a function""#,
-        "the query calls measureText first, which swb does not have (ADR 0051: not in M18; M19 needs it); toDataURL exists since M18 step 4, captureStream, toBlob and transferControlToOffscreen do not; the 2D context itself is tested in crates/engine/tests/canvas_2d.rs",
-    ),
-    (
-        "offscreen-canvas-and-image-bitmap",
-        0,
-        "",
-        r#"{"off": "undefined", "cib": "undefined", "bitmap": "undefined"}"#,
-        "OffscreenCanvas, createImageBitmap and ImageBitmap are not in swb (backlog; only the worker code of MapLibre uses them)",
+        "names",
+        r#""constructor,getContext,height,toBlob,toDataURL,width""#,
+        "captureStream and transferControlToOffscreen are not in swb (ADR 0067)",
     ),
     (
         "webgl-detection",

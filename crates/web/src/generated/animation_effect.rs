@@ -15,6 +15,9 @@ pub trait AnimationEffectImpl: b::Host {
     /// `ComputedEffectTiming getComputedTiming()`.
     fn get_computed_timing(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::ComputedEffectTiming>;
 
+    /// `undefined updateTiming(optional OptionalEffectTiming timing)`.
+    fn update_timing(cx: &mut b::Cx<'_>, this: b::Platform, timing: super::types::OptionalEffectTiming) -> b::Result<()>;
+
 }
 
 fn op_get_timing<H: AnimationEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
@@ -33,6 +36,16 @@ fn op_get_computed_timing<H: AnimationEffectImpl>(rt: &mut swb_js::Runtime, call
     })
 }
 
+fn op_update_timing<H: AnimationEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("AnimationEffect", "updateTiming"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::ANIMATION_EFFECT)?;
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::OptionalEffectTiming::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::OptionalEffectTiming::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        <H as AnimationEffectImpl>::update_timing(&mut b::Cx::new(rt, call, super::ANIMATION_EFFECT), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 /// Creates the interface object and the prototype of `AnimationEffect` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: AnimationEffectImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
@@ -41,6 +54,7 @@ pub fn define<H: AnimationEffectImpl>(rt: &mut swb_js::Runtime, realm: u32) -> s
     let _ = target;
     rt.define_method(realm, target, "getComputedTiming", 0, op_get_computed_timing::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getTiming", 0, op_get_timing::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "updateTiming", 0, op_update_timing::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

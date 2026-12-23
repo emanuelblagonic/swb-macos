@@ -387,6 +387,16 @@ impl g::element::ElementImpl for WebState {
         crate::cssom_view::get_bounding_client_rect(cx, this)
     }
 
+    /// <https://drafts.csswg.org/web-animations-1/#dom-animatable-animate>
+    fn animate(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        keyframes: Option<swb_js::Gc<swb_js::Object>>,
+        options: crate::generated::types::UnrestrictedDoubleOrKeyframeAnimationOptions,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::animations::animate(cx, this, keyframes, options)
+    }
+
     /// <https://drafts.csswg.org/web-animations-1/#dom-animatable-getanimations>
     fn get_animations(
         cx: &mut Cx<'_>,

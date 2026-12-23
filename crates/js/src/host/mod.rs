@@ -215,6 +215,22 @@ pub trait HostState: Any {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         let _ = tracer;
     }
+
+    /// True if the collection calls [`HostState::trace_late`].
+    fn has_late_roots(&self) -> bool {
+        false
+    }
+
+    /// Called when everything that the roots reach is marked, again and
+    /// again until it returns false; what it reports is marked in between.
+    /// The host can hold back a part of its handles in
+    /// [`HostState::trace`], learn here whether something else reaches them
+    /// ([`Tracer::is_marked`], [`Tracer::when_marked`]), and must then
+    /// report those that it keeps.
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        let _ = tracer;
+        false
+    }
 }
 
 /// The host part of the VM: the class registry and the host state.
@@ -241,6 +257,16 @@ impl Host {
         if let Some(state) = &self.state {
             state.trace(tracer);
         }
+    }
+
+    /// [`HostState::has_late_roots`] of the host state.
+    pub(crate) fn has_late_roots(&self) -> bool {
+        self.state.as_ref().is_some_and(|s| s.has_late_roots())
+    }
+
+    /// [`HostState::trace_late`] of the host state.
+    pub(crate) fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        self.state.as_ref().is_some_and(|s| s.trace_late(tracer))
     }
 
     /// The class of a number.

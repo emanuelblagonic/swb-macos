@@ -210,6 +210,20 @@ pub(crate) fn computed_style(
         .new_host_object(realm, g::CSS_STYLE_DECLARATION, data)?)
 }
 
+/// The `pseudoElement` of a `KeyframeEffect` as it reads back, with the
+/// pseudo-element if swb styles it; `None` for a text that is not a
+/// pseudo-element selector.
+pub(crate) fn effect_pseudo(text: &str) -> Option<(String, Option<PseudoKind>)> {
+    if !text.starts_with(':') {
+        return None;
+    }
+    let Target::Computed(Some(pseudo)) = pseudo_target(text) else {
+        return None;
+    };
+    let name = text.trim_start_matches(':').to_ascii_lowercase();
+    Some((format!("::{name}"), pseudo.kind()))
+}
+
 /// What `getComputedStyle` shows for the `pseudoElt` argument, as Chromium
 /// reads it (measured): the empty string and a text without a leading colon
 /// mean the element (except `before` and `after`, which Chromium takes as
@@ -423,6 +437,26 @@ fn write_attribute(rt: &mut Runtime, element: NodeId) -> b::Result<()> {
     if let Some(cache) = state_mut(rt)?.doc.style_blocks.map.get_mut(&element) {
         cache.generation = generation;
         cache.source = Some(text);
+    }
+    Ok(())
+}
+
+/// Sets the properties `values` (name, value) in the `style` attribute of
+/// `element` (`Animation.commitStyles()`).
+pub(crate) fn set_inline_properties(
+    rt: &mut Runtime,
+    element: NodeId,
+    values: &[(String, String)],
+) -> b::Result<()> {
+    let changed = with_block(rt, element, |block| {
+        let mut changed = false;
+        for (property, value) in values {
+            changed |= block.set_property(property, value, "");
+        }
+        changed
+    })?;
+    if changed {
+        write_attribute(rt, element)?;
     }
     Ok(())
 }

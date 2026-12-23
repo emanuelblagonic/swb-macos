@@ -6,7 +6,7 @@ use super::ids::LonghandId;
 const WORDS: usize = LonghandId::COUNT.div_ceil(64);
 
 /// A set of longhands: bit `id as usize`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LonghandSet {
     words: [u64; WORDS],
 }

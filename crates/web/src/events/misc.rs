@@ -19,9 +19,10 @@ use super::{Extra, base, construct, this_data, this_data_mut};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    AnimationEventInit, CloseEventInit, DeviceMotionEventInit, DeviceOrientationEventInit,
-    FormDataEventInit, HashChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit,
-    StorageEventInit, SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
+    AnimationEventInit, AnimationPlaybackEventInit, CloseEventInit, DeviceMotionEventInit,
+    DeviceOrientationEventInit, FormDataEventInit, HashChangeEventInit, MessageEventInit,
+    PopStateEventInit, ProgressEventInit, StorageEventInit, SubmitEventInit, ToggleEventInit,
+    TrackEventInit, TransitionEventInit,
 };
 use crate::state::WebState;
 
@@ -69,6 +70,11 @@ pub(crate) enum Other {
         animation_name: String,
         elapsed_time: f64,
         pseudo_element: String,
+    },
+    /// `AnimationPlaybackEvent` (ADR 0044 section 24).
+    AnimationPlayback {
+        current_time: Option<f64>,
+        timeline_time: Option<f64>,
     },
     DeviceMotion {
         interval: f64,
@@ -741,6 +747,35 @@ impl g::transition_event::TransitionEventImpl for WebState {
         match other(cx, this)? {
             Other::Transition { pseudo_element, .. } => Ok(pseudo_element.clone()),
             _ => Ok(String::new()),
+        }
+    }
+}
+
+impl g::animation_playback_event::AnimationPlaybackEventImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        kind: String,
+        init: AnimationPlaybackEventInit,
+    ) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::AnimationPlayback {
+            current_time: init.current_time,
+            timeline_time: init.timeline_time,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn current_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
+        match other(cx, this)? {
+            Other::AnimationPlayback { current_time, .. } => Ok(*current_time),
+            _ => Ok(None),
+        }
+    }
+
+    fn timeline_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
+        match other(cx, this)? {
+            Other::AnimationPlayback { timeline_time, .. } => Ok(*timeline_time),
+            _ => Ok(None),
         }
     }
 }

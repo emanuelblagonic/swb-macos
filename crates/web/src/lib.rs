@@ -203,15 +203,15 @@ pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKi
 pub use fetch::WaitedFetch;
 pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};
 pub use host::{
-    AnimationCommand, AnimationInfo, ChosenFile, ControlSnapshot, ControlValidity, ControlWrite,
-    CueCause, CueClock, DialogKind, DomRect, EndOfStreamKind, EngineHost, EventOrigins,
-    FontFaceInfo, FontFaceStatus, FormDataEntry, FormDataValue, FrameHost, FullscreenFire,
-    FullscreenRejection, FullscreenSettle, ImageDraw, ImageInfo, ImagePixels, KeyframeInfo,
-    LentDocuments, MediaCommand, MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask, MseError,
-    MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame, ObservedBox, ObservedPosition,
-    OffsetMetrics, OpenWindow, PlayRejection, PlayStart, PointerCaptureError, RangeTextMode,
-    RetiredFrame, ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey, SelectionRange,
-    SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
+    AnimationCommand, AnimationInfo, AnimationState, ChosenFile, ControlSnapshot, ControlValidity,
+    ControlWrite, CssEffect, CueCause, CueClock, DialogKind, DomRect, EndOfStreamKind, EngineHost,
+    EventOrigins, FontFaceInfo, FontFaceStatus, FormDataEntry, FormDataValue, FrameHost,
+    FullscreenFire, FullscreenRejection, FullscreenSettle, ImageDraw, ImageInfo, ImagePixels,
+    KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask,
+    MseError, MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame, ObservedBox,
+    ObservedPosition, OffsetMetrics, OpenWindow, PlayRejection, PlayStart, PointerCaptureError,
+    RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey,
+    SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
     SvgTimelineCommand, Viewport, WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;

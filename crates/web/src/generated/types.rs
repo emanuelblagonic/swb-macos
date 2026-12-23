@@ -4531,15 +4531,15 @@ pub struct EffectTiming {
     /// `delay`.
     pub delay: f64,
     /// `direction`.
-    pub direction: String,
+    pub direction: PlaybackDirection,
     /// `duration`.
-    pub duration: f64,
+    pub duration: UnrestrictedDoubleOrDomString,
     /// `easing`.
     pub easing: String,
     /// `endDelay`.
     pub end_delay: f64,
     /// `fill`.
-    pub fill: String,
+    pub fill: FillMode,
     /// `iterationStart`.
     pub iteration_start: f64,
     /// `iterations`.
@@ -4548,20 +4548,20 @@ pub struct EffectTiming {
 
 impl EffectTiming {
     /// Converts a JavaScript value (Web IDL §3.2.17).
-    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<EffectTiming> {
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<EffectTiming> {
         let object = b::convert::dictionary_object(value, "EffectTiming")?;
         let v = b::convert::member(rt, object, "delay")?;
         let delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("delay", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "direction")?;
-        let direction = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("direction", "EffectTiming"))? };
+        let direction = if v.is_undefined() { PlaybackDirection::Normal } else { PlaybackDirection::from_js(rt, v).map_err(|e| e.member("direction", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "duration")?;
-        let duration = if v.is_undefined() { 0.0_f64 } else { b::convert::unrestricted_double(rt, v).map_err(|e| e.member("duration", "EffectTiming"))? };
+        let duration = if v.is_undefined() { { let d = rt.string_value("auto")?; UnrestrictedDoubleOrDomString::from_js(rt, realm, d)? } } else { UnrestrictedDoubleOrDomString::from_js(rt, realm, v).map_err(|e| e.member("duration", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "easing")?;
         let easing = if v.is_undefined() { String::from("linear") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("easing", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "endDelay")?;
         let end_delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("endDelay", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "fill")?;
-        let fill = if v.is_undefined() { String::from("auto") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("fill", "EffectTiming"))? };
+        let fill = if v.is_undefined() { FillMode::Auto } else { FillMode::from_js(rt, v).map_err(|e| e.member("fill", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "iterationStart")?;
         let iteration_start = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("iterationStart", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "iterations")?;
@@ -4574,20 +4574,103 @@ impl EffectTiming {
         let object = rt.new_plain_object(realm)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.delay))?;
         b::to_js::dictionary_member(rt, object, "delay", value)?;
-        let value = b::to_js::string(rt, &self.direction.clone())?;
+        let value = b::to_js::string(rt, (self.direction).as_str())?;
         b::to_js::dictionary_member(rt, object, "direction", value)?;
-        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.duration))?;
+        let value = (self.duration.clone()).to_js::<H>(rt, realm)?;
         b::to_js::dictionary_member(rt, object, "duration", value)?;
         let value = b::to_js::string(rt, &self.easing.clone())?;
         b::to_js::dictionary_member(rt, object, "easing", value)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.end_delay))?;
         b::to_js::dictionary_member(rt, object, "endDelay", value)?;
-        let value = b::to_js::string(rt, &self.fill.clone())?;
+        let value = b::to_js::string(rt, (self.fill).as_str())?;
         b::to_js::dictionary_member(rt, object, "fill", value)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iteration_start))?;
         b::to_js::dictionary_member(rt, object, "iterationStart", value)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iterations))?;
         b::to_js::dictionary_member(rt, object, "iterations", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `OptionalEffectTiming`.
+#[derive(Clone, Debug)]
+pub struct OptionalEffectTiming {
+    /// `delay`.
+    pub delay: Option<f64>,
+    /// `direction`.
+    pub direction: Option<PlaybackDirection>,
+    /// `duration`.
+    pub duration: Option<UnrestrictedDoubleOrDomString>,
+    /// `easing`.
+    pub easing: Option<String>,
+    /// `endDelay`.
+    pub end_delay: Option<f64>,
+    /// `fill`.
+    pub fill: Option<FillMode>,
+    /// `iterationStart`.
+    pub iteration_start: Option<f64>,
+    /// `iterations`.
+    pub iterations: Option<f64>,
+}
+
+impl OptionalEffectTiming {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<OptionalEffectTiming> {
+        let object = b::convert::dictionary_object(value, "OptionalEffectTiming")?;
+        let v = b::convert::member(rt, object, "delay")?;
+        let delay = if v.is_undefined() { None } else { Some(b::convert::double(rt, v).map_err(|e| e.member("delay", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "direction")?;
+        let direction = if v.is_undefined() { None } else { Some(PlaybackDirection::from_js(rt, v).map_err(|e| e.member("direction", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "duration")?;
+        let duration = if v.is_undefined() { None } else { Some(UnrestrictedDoubleOrDomString::from_js(rt, realm, v).map_err(|e| e.member("duration", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "easing")?;
+        let easing = if v.is_undefined() { None } else { Some(b::convert::dom_string(rt, v).map_err(|e| e.member("easing", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "endDelay")?;
+        let end_delay = if v.is_undefined() { None } else { Some(b::convert::double(rt, v).map_err(|e| e.member("endDelay", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "fill")?;
+        let fill = if v.is_undefined() { None } else { Some(FillMode::from_js(rt, v).map_err(|e| e.member("fill", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "iterationStart")?;
+        let iteration_start = if v.is_undefined() { None } else { Some(b::convert::double(rt, v).map_err(|e| e.member("iterationStart", "OptionalEffectTiming"))?) };
+        let v = b::convert::member(rt, object, "iterations")?;
+        let iterations = if v.is_undefined() { None } else { Some(b::convert::unrestricted_double(rt, v).map_err(|e| e.member("iterations", "OptionalEffectTiming"))?) };
+        Ok(OptionalEffectTiming { delay, direction, duration, easing, end_delay, fill, iteration_start, iterations })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        if let Some(x) = &self.delay {
+            let value = swb_js::VmResult::Ok(swb_js::Value::number(*x))?;
+            b::to_js::dictionary_member(rt, object, "delay", value)?;
+        }
+        if let Some(x) = &self.direction {
+            let value = b::to_js::string(rt, (*x).as_str())?;
+            b::to_js::dictionary_member(rt, object, "direction", value)?;
+        }
+        if let Some(x) = &self.duration {
+            let value = (x.clone()).to_js::<H>(rt, realm)?;
+            b::to_js::dictionary_member(rt, object, "duration", value)?;
+        }
+        if let Some(x) = &self.easing {
+            let value = b::to_js::string(rt, &x.clone())?;
+            b::to_js::dictionary_member(rt, object, "easing", value)?;
+        }
+        if let Some(x) = &self.end_delay {
+            let value = swb_js::VmResult::Ok(swb_js::Value::number(*x))?;
+            b::to_js::dictionary_member(rt, object, "endDelay", value)?;
+        }
+        if let Some(x) = &self.fill {
+            let value = b::to_js::string(rt, (*x).as_str())?;
+            b::to_js::dictionary_member(rt, object, "fill", value)?;
+        }
+        if let Some(x) = &self.iteration_start {
+            let value = swb_js::VmResult::Ok(swb_js::Value::number(*x))?;
+            b::to_js::dictionary_member(rt, object, "iterationStart", value)?;
+        }
+        if let Some(x) = &self.iterations {
+            let value = swb_js::VmResult::Ok(swb_js::Value::number(*x))?;
+            b::to_js::dictionary_member(rt, object, "iterations", value)?;
+        }
         Ok(object.into())
     }
 }
@@ -4598,15 +4681,15 @@ pub struct ComputedEffectTiming {
     /// `delay`.
     pub delay: f64,
     /// `direction`.
-    pub direction: String,
+    pub direction: PlaybackDirection,
     /// `duration`.
-    pub duration: f64,
+    pub duration: UnrestrictedDoubleOrDomString,
     /// `easing`.
     pub easing: String,
     /// `endDelay`.
     pub end_delay: f64,
     /// `fill`.
-    pub fill: String,
+    pub fill: FillMode,
     /// `iterationStart`.
     pub iteration_start: f64,
     /// `iterations`.
@@ -4625,20 +4708,20 @@ pub struct ComputedEffectTiming {
 
 impl ComputedEffectTiming {
     /// Converts a JavaScript value (Web IDL §3.2.17).
-    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ComputedEffectTiming> {
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<ComputedEffectTiming> {
         let object = b::convert::dictionary_object(value, "ComputedEffectTiming")?;
         let v = b::convert::member(rt, object, "delay")?;
         let delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("delay", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "direction")?;
-        let direction = if v.is_undefined() { String::from("normal") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("direction", "EffectTiming"))? };
+        let direction = if v.is_undefined() { PlaybackDirection::Normal } else { PlaybackDirection::from_js(rt, v).map_err(|e| e.member("direction", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "duration")?;
-        let duration = if v.is_undefined() { 0.0_f64 } else { b::convert::unrestricted_double(rt, v).map_err(|e| e.member("duration", "EffectTiming"))? };
+        let duration = if v.is_undefined() { { let d = rt.string_value("auto")?; UnrestrictedDoubleOrDomString::from_js(rt, realm, d)? } } else { UnrestrictedDoubleOrDomString::from_js(rt, realm, v).map_err(|e| e.member("duration", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "easing")?;
         let easing = if v.is_undefined() { String::from("linear") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("easing", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "endDelay")?;
         let end_delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("endDelay", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "fill")?;
-        let fill = if v.is_undefined() { String::from("auto") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("fill", "EffectTiming"))? };
+        let fill = if v.is_undefined() { FillMode::Auto } else { FillMode::from_js(rt, v).map_err(|e| e.member("fill", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "iterationStart")?;
         let iteration_start = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("iterationStart", "EffectTiming"))? };
         let v = b::convert::member(rt, object, "iterations")?;
@@ -4661,15 +4744,15 @@ impl ComputedEffectTiming {
         let object = rt.new_plain_object(realm)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.delay))?;
         b::to_js::dictionary_member(rt, object, "delay", value)?;
-        let value = b::to_js::string(rt, &self.direction.clone())?;
+        let value = b::to_js::string(rt, (self.direction).as_str())?;
         b::to_js::dictionary_member(rt, object, "direction", value)?;
-        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.duration))?;
+        let value = (self.duration.clone()).to_js::<H>(rt, realm)?;
         b::to_js::dictionary_member(rt, object, "duration", value)?;
         let value = b::to_js::string(rt, &self.easing.clone())?;
         b::to_js::dictionary_member(rt, object, "easing", value)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.end_delay))?;
         b::to_js::dictionary_member(rt, object, "endDelay", value)?;
-        let value = b::to_js::string(rt, &self.fill.clone())?;
+        let value = b::to_js::string(rt, (self.fill).as_str())?;
         b::to_js::dictionary_member(rt, object, "fill", value)?;
         let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iteration_start))?;
         b::to_js::dictionary_member(rt, object, "iterationStart", value)?;
@@ -4685,6 +4768,252 @@ impl ComputedEffectTiming {
         b::to_js::dictionary_member(rt, object, "localTime", value)?;
         let value = (match self.progress { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::number(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
         b::to_js::dictionary_member(rt, object, "progress", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `KeyframeEffectOptions`.
+#[derive(Clone, Debug)]
+pub struct KeyframeEffectOptions {
+    /// `delay`.
+    pub delay: f64,
+    /// `direction`.
+    pub direction: PlaybackDirection,
+    /// `duration`.
+    pub duration: UnrestrictedDoubleOrDomString,
+    /// `easing`.
+    pub easing: String,
+    /// `endDelay`.
+    pub end_delay: f64,
+    /// `fill`.
+    pub fill: FillMode,
+    /// `iterationStart`.
+    pub iteration_start: f64,
+    /// `iterations`.
+    pub iterations: f64,
+    /// `composite`.
+    pub composite: CompositeOperation,
+    /// `pseudoElement`.
+    pub pseudo_element: Option<String>,
+}
+
+impl KeyframeEffectOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<KeyframeEffectOptions> {
+        let object = b::convert::dictionary_object(value, "KeyframeEffectOptions")?;
+        let v = b::convert::member(rt, object, "delay")?;
+        let delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("delay", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "direction")?;
+        let direction = if v.is_undefined() { PlaybackDirection::Normal } else { PlaybackDirection::from_js(rt, v).map_err(|e| e.member("direction", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "duration")?;
+        let duration = if v.is_undefined() { { let d = rt.string_value("auto")?; UnrestrictedDoubleOrDomString::from_js(rt, realm, d)? } } else { UnrestrictedDoubleOrDomString::from_js(rt, realm, v).map_err(|e| e.member("duration", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "easing")?;
+        let easing = if v.is_undefined() { String::from("linear") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("easing", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "endDelay")?;
+        let end_delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("endDelay", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "fill")?;
+        let fill = if v.is_undefined() { FillMode::Auto } else { FillMode::from_js(rt, v).map_err(|e| e.member("fill", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "iterationStart")?;
+        let iteration_start = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("iterationStart", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "iterations")?;
+        let iterations = if v.is_undefined() { 1.0_f64 } else { b::convert::unrestricted_double(rt, v).map_err(|e| e.member("iterations", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "composite")?;
+        let composite = if v.is_undefined() { CompositeOperation::Replace } else { CompositeOperation::from_js(rt, v).map_err(|e| e.member("composite", "KeyframeEffectOptions"))? };
+        let v = b::convert::member(rt, object, "pseudoElement")?;
+        let pseudo_element = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(|e| e.member("pseudoElement", "KeyframeEffectOptions"))? };
+        Ok(KeyframeEffectOptions { delay, direction, duration, easing, end_delay, fill, iteration_start, iterations, composite, pseudo_element })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.delay))?;
+        b::to_js::dictionary_member(rt, object, "delay", value)?;
+        let value = b::to_js::string(rt, (self.direction).as_str())?;
+        b::to_js::dictionary_member(rt, object, "direction", value)?;
+        let value = (self.duration.clone()).to_js::<H>(rt, realm)?;
+        b::to_js::dictionary_member(rt, object, "duration", value)?;
+        let value = b::to_js::string(rt, &self.easing.clone())?;
+        b::to_js::dictionary_member(rt, object, "easing", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.end_delay))?;
+        b::to_js::dictionary_member(rt, object, "endDelay", value)?;
+        let value = b::to_js::string(rt, (self.fill).as_str())?;
+        b::to_js::dictionary_member(rt, object, "fill", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iteration_start))?;
+        b::to_js::dictionary_member(rt, object, "iterationStart", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iterations))?;
+        b::to_js::dictionary_member(rt, object, "iterations", value)?;
+        let value = b::to_js::string(rt, (self.composite).as_str())?;
+        b::to_js::dictionary_member(rt, object, "composite", value)?;
+        let value = (match self.pseudo_element.clone() { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "pseudoElement", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `KeyframeAnimationOptions`.
+#[derive(Clone, Debug)]
+pub struct KeyframeAnimationOptions {
+    /// `delay`.
+    pub delay: f64,
+    /// `direction`.
+    pub direction: PlaybackDirection,
+    /// `duration`.
+    pub duration: UnrestrictedDoubleOrDomString,
+    /// `easing`.
+    pub easing: String,
+    /// `endDelay`.
+    pub end_delay: f64,
+    /// `fill`.
+    pub fill: FillMode,
+    /// `iterationStart`.
+    pub iteration_start: f64,
+    /// `iterations`.
+    pub iterations: f64,
+    /// `composite`.
+    pub composite: CompositeOperation,
+    /// `pseudoElement`.
+    pub pseudo_element: Option<String>,
+    /// `id`.
+    pub id: String,
+    /// `timeline`.
+    pub timeline: Option<Option<b::Platform>>,
+}
+
+impl KeyframeAnimationOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<KeyframeAnimationOptions> {
+        let object = b::convert::dictionary_object(value, "KeyframeAnimationOptions")?;
+        let v = b::convert::member(rt, object, "delay")?;
+        let delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("delay", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "direction")?;
+        let direction = if v.is_undefined() { PlaybackDirection::Normal } else { PlaybackDirection::from_js(rt, v).map_err(|e| e.member("direction", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "duration")?;
+        let duration = if v.is_undefined() { { let d = rt.string_value("auto")?; UnrestrictedDoubleOrDomString::from_js(rt, realm, d)? } } else { UnrestrictedDoubleOrDomString::from_js(rt, realm, v).map_err(|e| e.member("duration", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "easing")?;
+        let easing = if v.is_undefined() { String::from("linear") } else { b::convert::dom_string(rt, v).map_err(|e| e.member("easing", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "endDelay")?;
+        let end_delay = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("endDelay", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "fill")?;
+        let fill = if v.is_undefined() { FillMode::Auto } else { FillMode::from_js(rt, v).map_err(|e| e.member("fill", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "iterationStart")?;
+        let iteration_start = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("iterationStart", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "iterations")?;
+        let iterations = if v.is_undefined() { 1.0_f64 } else { b::convert::unrestricted_double(rt, v).map_err(|e| e.member("iterations", "EffectTiming"))? };
+        let v = b::convert::member(rt, object, "composite")?;
+        let composite = if v.is_undefined() { CompositeOperation::Replace } else { CompositeOperation::from_js(rt, v).map_err(|e| e.member("composite", "KeyframeEffectOptions"))? };
+        let v = b::convert::member(rt, object, "pseudoElement")?;
+        let pseudo_element = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(|e| e.member("pseudoElement", "KeyframeEffectOptions"))? };
+        let v = b::convert::member(rt, object, "id")?;
+        let id = if v.is_undefined() { String::new() } else { b::convert::dom_string(rt, v).map_err(|e| e.member("id", "KeyframeAnimationOptions"))? };
+        let v = b::convert::member(rt, object, "timeline")?;
+        let timeline = if v.is_undefined() { None } else { Some((if v.is_nullish() { Ok(None) } else { b::convert::platform(rt, v, super::ANIMATION_TIMELINE, "AnimationTimeline").map(Some) }).map_err(|e| e.member("timeline", "KeyframeAnimationOptions"))?) };
+        Ok(KeyframeAnimationOptions { delay, direction, duration, easing, end_delay, fill, iteration_start, iterations, composite, pseudo_element, id, timeline })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.delay))?;
+        b::to_js::dictionary_member(rt, object, "delay", value)?;
+        let value = b::to_js::string(rt, (self.direction).as_str())?;
+        b::to_js::dictionary_member(rt, object, "direction", value)?;
+        let value = (self.duration.clone()).to_js::<H>(rt, realm)?;
+        b::to_js::dictionary_member(rt, object, "duration", value)?;
+        let value = b::to_js::string(rt, &self.easing.clone())?;
+        b::to_js::dictionary_member(rt, object, "easing", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.end_delay))?;
+        b::to_js::dictionary_member(rt, object, "endDelay", value)?;
+        let value = b::to_js::string(rt, (self.fill).as_str())?;
+        b::to_js::dictionary_member(rt, object, "fill", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iteration_start))?;
+        b::to_js::dictionary_member(rt, object, "iterationStart", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.iterations))?;
+        b::to_js::dictionary_member(rt, object, "iterations", value)?;
+        let value = b::to_js::string(rt, (self.composite).as_str())?;
+        b::to_js::dictionary_member(rt, object, "composite", value)?;
+        let value = (match self.pseudo_element.clone() { Some(x0) => b::to_js::string(rt, &x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "pseudoElement", value)?;
+        let value = b::to_js::string(rt, &self.id.clone())?;
+        b::to_js::dictionary_member(rt, object, "id", value)?;
+        if let Some(x) = &self.timeline {
+            let value = (match *x { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::Object(x0.object)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+            b::to_js::dictionary_member(rt, object, "timeline", value)?;
+        }
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `DocumentTimelineOptions`.
+#[derive(Clone, Debug)]
+pub struct DocumentTimelineOptions {
+    /// `originTime`.
+    pub origin_time: f64,
+}
+
+impl DocumentTimelineOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<DocumentTimelineOptions> {
+        let object = b::convert::dictionary_object(value, "DocumentTimelineOptions")?;
+        let v = b::convert::member(rt, object, "originTime")?;
+        let origin_time = if v.is_undefined() { 0.0_f64 } else { b::convert::double(rt, v).map_err(|e| e.member("originTime", "DocumentTimelineOptions"))? };
+        Ok(DocumentTimelineOptions { origin_time })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(self.origin_time))?;
+        b::to_js::dictionary_member(rt, object, "originTime", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `AnimationPlaybackEventInit`.
+#[derive(Clone, Debug)]
+pub struct AnimationPlaybackEventInit {
+    /// `bubbles`.
+    pub bubbles: bool,
+    /// `cancelable`.
+    pub cancelable: bool,
+    /// `composed`.
+    pub composed: bool,
+    /// `currentTime`.
+    pub current_time: Option<f64>,
+    /// `timelineTime`.
+    pub timeline_time: Option<f64>,
+}
+
+impl AnimationPlaybackEventInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<AnimationPlaybackEventInit> {
+        let object = b::convert::dictionary_object(value, "AnimationPlaybackEventInit")?;
+        let v = b::convert::member(rt, object, "bubbles")?;
+        let bubbles = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("bubbles", "EventInit"))? };
+        let v = b::convert::member(rt, object, "cancelable")?;
+        let cancelable = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("cancelable", "EventInit"))? };
+        let v = b::convert::member(rt, object, "composed")?;
+        let composed = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("composed", "EventInit"))? };
+        let v = b::convert::member(rt, object, "currentTime")?;
+        let current_time = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::double(rt, v).map(Some) }).map_err(|e| e.member("currentTime", "AnimationPlaybackEventInit"))? };
+        let v = b::convert::member(rt, object, "timelineTime")?;
+        let timeline_time = if v.is_undefined() { None } else { (if v.is_nullish() { Ok(None) } else { b::convert::double(rt, v).map(Some) }).map_err(|e| e.member("timelineTime", "AnimationPlaybackEventInit"))? };
+        Ok(AnimationPlaybackEventInit { bubbles, cancelable, composed, current_time, timeline_time })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.bubbles))?;
+        b::to_js::dictionary_member(rt, object, "bubbles", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.cancelable))?;
+        b::to_js::dictionary_member(rt, object, "cancelable", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.composed))?;
+        b::to_js::dictionary_member(rt, object, "composed", value)?;
+        let value = (match self.current_time { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::number(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "currentTime", value)?;
+        let value = (match self.timeline_time { Some(x0) => swb_js::VmResult::Ok(swb_js::Value::number(x0)), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?;
+        b::to_js::dictionary_member(rt, object, "timelineTime", value)?;
         Ok(object.into())
     }
 }
@@ -6991,6 +7320,197 @@ impl ReadableStreamReaderMode {
     }
 }
 
+/// The enumeration `FillMode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillMode {
+    /// `"none"`.
+    None,
+    /// `"forwards"`.
+    Forwards,
+    /// `"backwards"`.
+    Backwards,
+    /// `"both"`.
+    Both,
+    /// `"auto"`.
+    Auto,
+}
+
+impl FillMode {
+    /// The values in order.
+    pub const VALUES: [&'static str; 5] = ["none", "forwards", "backwards", "both", "auto"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FillMode::None => "none",
+            FillMode::Forwards => "forwards",
+            FillMode::Backwards => "backwards",
+            FillMode::Both => "both",
+            FillMode::Auto => "auto",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<FillMode> {
+        let index = b::convert::enumeration(rt, value, &FillMode::VALUES, "FillMode")?;
+        Ok(match index {
+            0 => FillMode::None,
+            1 => FillMode::Forwards,
+            2 => FillMode::Backwards,
+            3 => FillMode::Both,
+            _ => FillMode::Auto,
+        })
+    }
+}
+
+/// The enumeration `PlaybackDirection`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackDirection {
+    /// `"normal"`.
+    Normal,
+    /// `"reverse"`.
+    Reverse,
+    /// `"alternate"`.
+    Alternate,
+    /// `"alternate-reverse"`.
+    AlternateReverse,
+}
+
+impl PlaybackDirection {
+    /// The values in order.
+    pub const VALUES: [&'static str; 4] = ["normal", "reverse", "alternate", "alternate-reverse"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlaybackDirection::Normal => "normal",
+            PlaybackDirection::Reverse => "reverse",
+            PlaybackDirection::Alternate => "alternate",
+            PlaybackDirection::AlternateReverse => "alternate-reverse",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<PlaybackDirection> {
+        let index = b::convert::enumeration(rt, value, &PlaybackDirection::VALUES, "PlaybackDirection")?;
+        Ok(match index {
+            0 => PlaybackDirection::Normal,
+            1 => PlaybackDirection::Reverse,
+            2 => PlaybackDirection::Alternate,
+            _ => PlaybackDirection::AlternateReverse,
+        })
+    }
+}
+
+/// The enumeration `CompositeOperation`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompositeOperation {
+    /// `"replace"`.
+    Replace,
+    /// `"add"`.
+    Add,
+    /// `"accumulate"`.
+    Accumulate,
+}
+
+impl CompositeOperation {
+    /// The values in order.
+    pub const VALUES: [&'static str; 3] = ["replace", "add", "accumulate"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CompositeOperation::Replace => "replace",
+            CompositeOperation::Add => "add",
+            CompositeOperation::Accumulate => "accumulate",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<CompositeOperation> {
+        let index = b::convert::enumeration(rt, value, &CompositeOperation::VALUES, "CompositeOperation")?;
+        Ok(match index {
+            0 => CompositeOperation::Replace,
+            1 => CompositeOperation::Add,
+            _ => CompositeOperation::Accumulate,
+        })
+    }
+}
+
+/// The enumeration `AnimationPlayState`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnimationPlayState {
+    /// `"idle"`.
+    Idle,
+    /// `"running"`.
+    Running,
+    /// `"paused"`.
+    Paused,
+    /// `"finished"`.
+    Finished,
+}
+
+impl AnimationPlayState {
+    /// The values in order.
+    pub const VALUES: [&'static str; 4] = ["idle", "running", "paused", "finished"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AnimationPlayState::Idle => "idle",
+            AnimationPlayState::Running => "running",
+            AnimationPlayState::Paused => "paused",
+            AnimationPlayState::Finished => "finished",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<AnimationPlayState> {
+        let index = b::convert::enumeration(rt, value, &AnimationPlayState::VALUES, "AnimationPlayState")?;
+        Ok(match index {
+            0 => AnimationPlayState::Idle,
+            1 => AnimationPlayState::Running,
+            2 => AnimationPlayState::Paused,
+            _ => AnimationPlayState::Finished,
+        })
+    }
+}
+
+/// The enumeration `AnimationReplaceState`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnimationReplaceState {
+    /// `"active"`.
+    Active,
+    /// `"removed"`.
+    Removed,
+    /// `"persisted"`.
+    Persisted,
+}
+
+impl AnimationReplaceState {
+    /// The values in order.
+    pub const VALUES: [&'static str; 3] = ["active", "removed", "persisted"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AnimationReplaceState::Active => "active",
+            AnimationReplaceState::Removed => "removed",
+            AnimationReplaceState::Persisted => "persisted",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<AnimationReplaceState> {
+        let index = b::convert::enumeration(rt, value, &AnimationReplaceState::VALUES, "AnimationReplaceState")?;
+        Ok(match index {
+            0 => AnimationReplaceState::Active,
+            1 => AnimationReplaceState::Removed,
+            _ => AnimationReplaceState::Persisted,
+        })
+    }
+}
+
 /// The enumeration `WebGLPowerPreference`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WebGLPowerPreference {
@@ -8547,6 +9067,89 @@ impl TogglePopoverOptionsOrBoolean {
         match self {
             TogglePopoverOptionsOrBoolean::TogglePopoverOptions(x) => (x.clone()).to_js::<H>(rt, realm),
             TogglePopoverOptionsOrBoolean::Boolean(x) => swb_js::VmResult::Ok(swb_js::Value::Bool(*x)),
+        }
+    }
+}
+
+/// The union type `(DOMString or unrestricted double)`.
+#[derive(Clone, Debug)]
+pub enum UnrestrictedDoubleOrDomString {
+    /// `unrestricted double`.
+    UnrestrictedDouble(f64),
+    /// `DOMString`.
+    DomString(String),
+}
+
+impl UnrestrictedDoubleOrDomString {
+    /// Converts a JavaScript value (Web IDL §3.2.25).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<UnrestrictedDoubleOrDomString> {
+        if let swb_js::Value::Int(_) | swb_js::Value::Double(_) = value { return Ok(UnrestrictedDoubleOrDomString::UnrestrictedDouble(b::convert::unrestricted_double(rt, value)?)); }
+        Ok(UnrestrictedDoubleOrDomString::DomString(b::convert::dom_string(rt, value)?))
+    }
+
+    /// Converts to a JavaScript value.
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, _realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        match self {
+            UnrestrictedDoubleOrDomString::UnrestrictedDouble(x) => swb_js::VmResult::Ok(swb_js::Value::number(*x)),
+            UnrestrictedDoubleOrDomString::DomString(x) => b::to_js::string(rt, &x.clone()),
+        }
+    }
+}
+
+/// The union type `(KeyframeAnimationOptions or unrestricted double)`.
+#[derive(Clone, Debug)]
+pub enum UnrestrictedDoubleOrKeyframeAnimationOptions {
+    /// `unrestricted double`.
+    UnrestrictedDouble(f64),
+    /// `KeyframeAnimationOptions`.
+    KeyframeAnimationOptions(KeyframeAnimationOptions),
+}
+
+impl UnrestrictedDoubleOrKeyframeAnimationOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.25).
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<UnrestrictedDoubleOrKeyframeAnimationOptions> {
+        if value.is_nullish() { return Ok(UnrestrictedDoubleOrKeyframeAnimationOptions::KeyframeAnimationOptions(KeyframeAnimationOptions::from_js(rt, realm, value)?)); }
+        if let swb_js::Value::Object(_) = value {
+            return Ok(UnrestrictedDoubleOrKeyframeAnimationOptions::KeyframeAnimationOptions(KeyframeAnimationOptions::from_js(rt, realm, value)?));
+        }
+        if let swb_js::Value::Int(_) | swb_js::Value::Double(_) = value { return Ok(UnrestrictedDoubleOrKeyframeAnimationOptions::UnrestrictedDouble(b::convert::unrestricted_double(rt, value)?)); }
+        Ok(UnrestrictedDoubleOrKeyframeAnimationOptions::UnrestrictedDouble(b::convert::unrestricted_double(rt, value)?))
+    }
+
+    /// Converts to a JavaScript value.
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        match self {
+            UnrestrictedDoubleOrKeyframeAnimationOptions::UnrestrictedDouble(x) => swb_js::VmResult::Ok(swb_js::Value::number(*x)),
+            UnrestrictedDoubleOrKeyframeAnimationOptions::KeyframeAnimationOptions(x) => (x.clone()).to_js::<H>(rt, realm),
+        }
+    }
+}
+
+/// The union type `(KeyframeEffectOptions or unrestricted double)`.
+#[derive(Clone, Debug)]
+pub enum UnrestrictedDoubleOrKeyframeEffectOptions {
+    /// `unrestricted double`.
+    UnrestrictedDouble(f64),
+    /// `KeyframeEffectOptions`.
+    KeyframeEffectOptions(KeyframeEffectOptions),
+}
+
+impl UnrestrictedDoubleOrKeyframeEffectOptions {
+    /// Converts a JavaScript value (Web IDL §3.2.25).
+    pub fn from_js(rt: &mut swb_js::Runtime, realm: u32, value: swb_js::Value) -> b::Result<UnrestrictedDoubleOrKeyframeEffectOptions> {
+        if value.is_nullish() { return Ok(UnrestrictedDoubleOrKeyframeEffectOptions::KeyframeEffectOptions(KeyframeEffectOptions::from_js(rt, realm, value)?)); }
+        if let swb_js::Value::Object(_) = value {
+            return Ok(UnrestrictedDoubleOrKeyframeEffectOptions::KeyframeEffectOptions(KeyframeEffectOptions::from_js(rt, realm, value)?));
+        }
+        if let swb_js::Value::Int(_) | swb_js::Value::Double(_) = value { return Ok(UnrestrictedDoubleOrKeyframeEffectOptions::UnrestrictedDouble(b::convert::unrestricted_double(rt, value)?)); }
+        Ok(UnrestrictedDoubleOrKeyframeEffectOptions::UnrestrictedDouble(b::convert::unrestricted_double(rt, value)?))
+    }
+
+    /// Converts to a JavaScript value.
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        match self {
+            UnrestrictedDoubleOrKeyframeEffectOptions::UnrestrictedDouble(x) => swb_js::VmResult::Ok(swb_js::Value::number(*x)),
+            UnrestrictedDoubleOrKeyframeEffectOptions::KeyframeEffectOptions(x) => (x.clone()).to_js::<H>(rt, realm),
         }
     }
 }

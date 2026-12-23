@@ -486,7 +486,8 @@ measured in `script-overrides`:
   the timing of the existing object; a current time that a script set
   stays (`currentTime` 3000 after a duration change).
 
-**Out of scope, and how it fails:**
+**Out of scope, and how it fails** (section 24 adds all of these but
+`iterationComposite` and `animation-composition`):
 
 - `Element.prototype.animate` does not exist: `'animate' in el` is false
   and a call throws `TypeError: el.animate is not a function`, so feature
@@ -2827,6 +2828,119 @@ A flat page (bbc) gains nothing: to move 16 MB costs about as much as to fill
 them. On github-swb the bands of the borders give about half of the gain, also
 in full rasters.
 
+### 24. Amendment of 2026-12-23: animations of scripts
+
+`Element.animate()`, the constructors, all methods of `Animation`,
+`AnimationEffect` and `KeyframeEffect`, and the playback events
+([Web Animations 1](https://drafts.csswg.org/web-animations-1/), with
+`overallProgress` of level 2). stripe.com replaced itself with an error page
+without `animate()`. Measured in Chrome 159; the cases and the values are in
+`crates/engine/tests/script_animations/`.
+
+**The model.** The animations of scripts are records of the same
+`DocumentAnimations` as those of CSS (`records/script.rs`,
+`records/playback.rs`), so the timeline, the catch-up, the visibility rule,
+the composited layers and the frame scheduling are shared: an animation of
+`opacity` or `transform` costs what a CSS animation costs. A record has a
+playback rate, a pending rate, and an `EffectSource`: the `@keyframes` rule
+(`Css`), the keyframes of a script (`Script`), or none. The limit of section
+11 counts all records of a page. Past it, `animate()` gives an `Animation`
+that stays idle.
+
+**Rest.** A record of a script that is idle or finished without a fill has
+no effect and needs no time. It leaves the map of the records that each
+update visits and waits in `resting` until a command wakes it. So a page
+that made many animations pays nothing after their ends, and an idle page
+runs no update.
+
+**The effect stack** (`cascade/animated.rs`). Each animated property has the
+list of its effects in composite order: CSS animations, then the effects of
+scripts by creation. An effect that replaces all below it makes the entries
+under it needless. `add` and `accumulate` (`Blend::Sum` in
+`animation/interpolate`) compose the keyframe value with the value below; an
+implicit keyframe takes the value below. This changes one case of CSS
+animations: two animations of one property where the upper one has an
+implicit keyframe now give Chrome's value (0.7 instead of 0.9 in the
+measured case). A running transition loses to an effect of a script, and its
+value is not the underlying value. `!important` declarations win over
+scripts.
+
+**Transitions under scripts.** The before-change style and the after-change
+style both leave out the effects of scripts (measured in Chrome 159). So the
+start, the change and the `cancel()` of an animation of a script start no
+transition on its target. A property that such an effect drove in the style
+before the event also starts none when its base value changes in the same
+event. A running transition continues under the effect. The children that
+inherit the value do start transitions. A style that the effects of scripts
+changed keeps its values without them (`ComputedStyle::unscripted`) for the
+next event.
+
+**Replacement.** At the update in which an animation finishes, the filling
+animations of scripts below it whose properties are all covered get
+`replaceState` `"removed"`: they leave the stack, and `remove` events follow
+all `finish` events of the update. `persist()` prevents or reverts it.
+
+**Objects and memory.** The web crate keeps the wrapper of each record that
+is awake, so events reach an animation that no script holds. The wrapper of
+a record that went to rest is let go after the events of the next update.
+When the collector frees a wrapper, its record goes too: the drop of the
+wrapper's data puts the id on a list that the bindings read at the next
+call. `KeyframeEffect` keeps the state of an effect of a script and sends a
+copy (`ScriptEffect`) to its animation after each change.
+
+An animation with a fill or without an end never rests. The wrapper of its
+target does not tell when it is of no use, because node wrappers live as long
+as the document. So the bindings search now and then for the animations that
+nothing can observe (`web/src/animations/reach.rs`): the target is outside the
+document, the animation changes no more by itself, and no script object leads
+to the animation or to a node of the target's tree. The search is one
+collection. It holds back the wrappers, the `[SameObject]` objects and the
+listeners of such trees, and asks in a late phase of the collector
+(`HostState::trace_late`) which of them something else marked. It runs at the
+end of the step "update animations and send events", first at 1,000 records
+that are awake, then when their number has doubled or grown by 10,000, and
+only with 500 candidates or more. So its cost is a share of the cost of the
+animations, and up to about 1,000 lost animations stay. A tree counts as
+reachable when a live range or an observer names one of its nodes, when it is
+in the contents of a template, or when an element of it can load something and
+has a listener. A `WeakRef` to the element does not keep the animation, but in
+swb it still gives the element. The node wrappers stay, as before.
+
+**A CSS effect that a script changes.** `updateTiming()` overrides single
+timing properties; the others still follow the style. `setKeyframes()`,
+`target`, `pseudoElement`, `composite`, or moving the effect to another
+animation makes it an effect of a script with the same state.
+
+**Promises and events.** `finish()` settles `finished` at once. After a seek
+or a new start time past the end, a microtask does it, if the animation is
+still finished then: a seek back in the same task has no `finish` event. The
+playback events have their own dispatch target (`DispatchTarget::Animation`)
+and come after the CSS events of the same time.
+
+**`commitStyles()`.** The cascade runs once for the target with the effects
+up to this animation (`begin_commit`), and with the last value of an
+animation that ended without a fill. The computed values go to the `style`
+attribute; `transform` keeps its functions.
+
+**Departures.**
+
+- The effect of an element that moves to another document has no target any
+  more (Chrome keeps the animation running there).
+- After a script changed more than the timing of a CSS effect, the
+  `animation-*` properties do not change its timing (Chrome still applies
+  those that no script set).
+- `startTime` is null as soon as a pause is pending (Chrome keeps it until
+  the pause is done; as before for CSS animations).
+- `ready` of a new animation that a script seeks past its end resolves at
+  the next update (Chrome: in the microtask that resolves `finished`).
+- A `finish` listener that a script adds after `finish()` in the same task
+  gets the event (Chrome sends none).
+- `commitStyles()` writes the properties in another order than Chrome, whose
+  order follows neither the keyframes nor the property names.
+- No `rangeStart` and `rangeEnd`: they need scroll timelines. Sums of
+  `clip-path`, `clip` and `aspect-ratio` replace, because swb does not
+  interpolate these properties.
+
 ## Consequences
 
 - Every style computation can now depend on time; the timeline time is an
@@ -2838,9 +2952,8 @@ in full rasters.
 - The rendering update runs without scripts when animations need it.
 - Departures: during an animation between non-legacy colors,
   `getComputedStyle` shows `rgb()` (Chromium: `oklab()`; the pixels are
-  equal); transforms are 2D; no `element.animate()`, no `finish` or
-  `cancel` events of `Animation` (the CSS animation and transition events
-  are fired, section 6), no composite modes.
+  equal); transforms are 2D; no `animation-composition` (the effects of
+  scripts have composite modes, section 24).
 - `--animations off` keeps the scores of the other targets independent of
   this code; the scores of videojs compare with the same convention as
   Chromium's references.

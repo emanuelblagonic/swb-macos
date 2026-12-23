@@ -458,6 +458,10 @@ pub struct DocumentState {
     /// drain that made `styles` dirty until the next style computation
     /// (ADR 0042 section 3).
     pub(crate) stale_styles: Option<StyleMap>,
+    /// The owners of animations whose values changed since `stale_styles`
+    /// and that a read of a single style took from the animations: the next
+    /// targeted restyle restyles them.
+    pub(crate) owed_marks: std::collections::BTreeSet<NodeId>,
     /// The DOM changes since `stale_styles` were computed.
     pub(crate) dom_changes: swb_style::DomChanges,
     /// True if something other than a recorded DOM change made the styles
@@ -656,6 +660,7 @@ impl DocumentState {
             list_composited: std::collections::HashSet::new(),
             styles: None,
             stale_styles: None,
+            owed_marks: std::collections::BTreeSet::new(),
             dom_changes: swb_style::DomChanges::default(),
             styles_full: false,
             kept_layout: None,
@@ -1448,12 +1453,61 @@ impl swb_web::EngineHost for DocumentState {
         self.animation_info(id)
     }
 
-    fn animation_command(&mut self, id: u64, command: swb_web::AnimationCommand) -> bool {
+    fn create_animation(
+        &mut self,
+        effect: Option<swb_style::animation::ScriptEffect>,
+        timeline: bool,
+    ) -> Option<u64> {
+        DocumentState::create_animation(self, effect, timeline)
+    }
+
+    fn animation_command(
+        &mut self,
+        id: u64,
+        command: swb_web::AnimationCommand,
+    ) -> Result<(), swb_style::animation::AnimationError> {
         DocumentState::animation_command(self, id, command)
     }
 
-    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<(&'static str, bool)>> {
+    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<swb_web::AnimationState>> {
         DocumentState::animation_states(self, ids)
+    }
+
+    fn parse_keyframes(
+        &mut self,
+        keyframes: &[swb_style::animation::ScriptKeyframe],
+    ) -> swb_style::animation::ParsedKeyframes {
+        DocumentState::parse_keyframes(self, keyframes)
+    }
+
+    fn css_effect(&mut self, id: u64) -> Option<swb_web::CssEffect> {
+        DocumentState::css_effect(self, id)
+    }
+
+    fn committed_styles(&mut self, id: u64) -> Option<Vec<(String, String)>> {
+        DocumentState::committed_styles(self, id)
+    }
+
+    fn rested_animations(&mut self) -> Vec<u64> {
+        self.animations.get_mut().take_rested()
+    }
+
+    fn animation_search_due(&self) -> bool {
+        self.animations.borrow().search_due()
+    }
+
+    fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
+        let mut found = self.animations.get_mut().unobserved_candidates();
+        found.retain(|&(_, node)| !self.dom.is_connected(node));
+        found
+    }
+
+    fn animations_searched(&mut self) {
+        self.animations.get_mut().searched();
+    }
+
+    fn forget_animation_targets(&mut self, root: NodeId) {
+        DocumentState::forget_animation_targets(self, root);
     }
 
     fn animation_timeline(&mut self) -> Option<(f64, f64)> {
@@ -1682,6 +1736,7 @@ impl DocumentState {
         self.stylist = None;
         self.styles = None;
         self.stale_styles = None;
+        self.owed_marks.clear();
         self.dom_changes.clear();
         self.kept_layout = None;
         self.fragments = None;

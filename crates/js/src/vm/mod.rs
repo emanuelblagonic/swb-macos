@@ -510,6 +510,14 @@ impl RootSource for Vm {
         self.host.trace(tracer);
     }
 
+    fn has_late_roots(&self) -> bool {
+        self.host.has_late_roots()
+    }
+
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        self.host.trace_late(tracer)
+    }
+
     fn extra_bytes(&self) -> usize {
         self.jobs.bytes() + self.modules.bytes()
     }

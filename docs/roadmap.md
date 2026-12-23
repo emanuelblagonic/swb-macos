@@ -1789,19 +1789,30 @@ findings to the area where they belong.
   in `css-animations-3c.json`). The row `finish-and-start-time` gives the
   events of two elements in either order between Chromium runs; in swb they
   tie and go by composite order (a departure in the test). (M13 feature 3c)
-- Web Animations constructors: the playback events of `Animation` (`finish`,
-  `cancel`, `remove`, `onfinish`, `oncancel`), `Element.animate()`, and the
-  constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline` do
-  not exist (they throw; ADR 0044 section 7). M22's YouTube exit test logs
-  one console error for the missing `KeyframeEffect` constructor. (M13
-  feature 3c)
+- Web Animations from scripts exist since 2026-12-23 (ADR 0044 section 24,
+  with the departures). Open: `animation-composition` (it parses and has no effect; the
+  effect stack can do it now); `rangeStart` and `rangeEnd`, with scroll and
+  view timelines; an animation whose target moves to another document;
+  sums and interpolation of `clip-path`, `clip` and `aspect-ratio`; a read of
+  `playState` after a change of `animation-play-state` does not compute the
+  style first (Chrome does); the end of a CSS animation starts a transition
+  from its last value when the property has a `transition` (Chrome 159 starts
+  none).
+- Lost animations (`web/src/animations/reach.rs`), from the review: tests with `WeakRef` and
+  `FinalizationRegistry` for objects that the late phase of the collector holds back; every
+  collection walks the nodes of all static `NodeList`s also on pages without animations
+  (`dom/lists.rs`); an adoption into another document walks all targets of scripts to their roots;
+  queued `select` and dialog `close` events do not hold a detached tree.
+- stripe.com shows its page since 2026-12-23. Open there: the "Sign in" button
+  is white without its text, React reports hydration errors (#418, #425, #422:
+  the page does not match the HTML of the server), and `getImageData()` throws a
+  `SecurityError` on a tainted canvas. The causes are not known.
 - `interpolate-size: allow-keywords`: no interpolation (ADR 0044 section 20:
   keep the keyword, the length and the progress, resolve in layout; a
   reversal needs a nested mix or the kept triple; its frames need layout).
   For the player's menus. (M13 feature 5)
 - Transition replay: `play()` after `cancel()` does not replay a transition
-  (the record goes at the cancel); `getKeyframes()` of a `CSSTransition` is
-  empty. (M13 feature 5)
+  (the record goes at the cancel). (M13 feature 5)
 - Transitions of inserted children: a child inserted during its parent's
   transition starts its own at the next script read in headless mode
   (Chromium: the next frame); `inherited_due` is not cleared by a full
@@ -6201,10 +6212,18 @@ findings to the area where they belong.
     `swb-net` test `a_failed_resource_still_serves_its_cache` (once), macOS;
     `frames` `a_port_message_near_the_limit_leaves_the_top_level_running` (once, macOS,
     load average 25; passes alone); `frames` `the_bytes_of_waiting_events_count` (once,
-    macOS, load average 50; passes alone).
+    macOS, load average 50; passes alone);
+    `language_hostile` `costly_number_conversions_in_loops_end_at_the_deadline` and
+    `long_digit_strings_parse_in_bounded_memory_and_time`, `swb-style`
+    `hostile_class_toggles_among_20000_siblings`, `media_fetch`
+    `the_requests_and_states_of_a_load_match_chromium`, and `rts_game` (each once, macOS,
+    load average 100; pass alone).
   - `swb-js` `locale_compare_of_long_strings`, `a_million_iterators…` and `swb-web`
     `an_element_with_many_attributes…`, `many_ranges_made…` (time limits of 1 to 3 s; macOS,
     load average up to 98; they pass on a quieter machine).
+  - `swb-web` `thousands_of_workers_with_large_messages…` (time limit; macOS, load average
+    32) and `script_animations.rs` `the_most_animations_of_a_page` (100,010 animations in
+    one task; macOS, load average 60 to 90): once each, 3 of 3 alone.
   - `slow_replay.rs`
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a

@@ -304,7 +304,8 @@ impl DocumentState {
         // The owners of animations whose values can have changed (ADR 0044
         // section 3) are restyled with the change. A fallback to a full
         // restyle restyles them anyway.
-        let marked = self.animations.borrow_mut().take_marked();
+        let mut marked = self.animations.borrow_mut().take_marked();
+        marked.extend(std::mem::take(&mut self.owed_marks));
         let none = swb_style::DomChanges::default();
         let dom = match path {
             RestylePath::State => &none,
@@ -590,10 +591,21 @@ impl DocumentState {
         self.refresh_smil(false);
         // Animated values that can have changed: the targeted restyle of
         // their owners (a seek by a script, the timeline).
-        if self.styles.is_some() && self.animations.borrow().has_marked() {
-            let outer = std::mem::replace(&mut self.in_query, true);
-            self.update_style();
-            self.in_query = outer;
+        if self.animations.borrow().has_marked() {
+            if self.styles.is_some() {
+                let outer = std::mem::replace(&mut self.in_query, true);
+                self.update_style();
+                self.in_query = outer;
+            } else {
+                // No current styles: the next pass has the new values (it
+                // restyles the marked elements if it starts from the stale
+                // map), and the styles of single elements are old.
+                let marked = self.animations.get_mut().take_marked();
+                if self.stale_styles.is_some() {
+                    self.owed_marks.extend(marked);
+                }
+                self.clear_element_styles();
+            }
         }
         if !self.styles_stale
             && let Some(style) = self.styles.as_ref().and_then(|s| s.get(node))
@@ -1187,6 +1199,7 @@ impl DocumentState {
         let started = Instant::now();
         // A full restyle restyles every owner of an animation.
         self.animations.borrow_mut().take_marked();
+        self.owed_marks.clear();
         let styles = swb_style::compute_styles_animated(
             &self.dom,
             stylist,

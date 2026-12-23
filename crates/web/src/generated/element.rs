@@ -219,6 +219,9 @@ pub trait ElementImpl: b::Host {
     /// `boolean hasPointerCapture(long pointerId)`.
     fn has_pointer_capture(cx: &mut b::Cx<'_>, this: b::NodeId, pointer_id: i32) -> b::Result<bool>;
 
+    /// `Animation animate(object? keyframes, optional (KeyframeAnimationOptions or unrestricted double) options)`.
+    fn animate(cx: &mut b::Cx<'_>, this: b::NodeId, keyframes: Option<swb_js::Gc<swb_js::Object>>, options: super::types::UnrestrictedDoubleOrKeyframeAnimationOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
     /// `sequence<Animation> getAnimations(optional GetAnimationsOptions options)`.
     fn get_animations(cx: &mut b::Cx<'_>, this: b::NodeId, options: super::types::GetAnimationsOptions) -> b::Result<Vec<swb_js::Gc<swb_js::Object>>>;
 
@@ -1888,6 +1891,19 @@ fn op_has_pointer_capture<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_j
     })
 }
 
+fn op_animate<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("Element", "animate"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_node(rt, call, super::ELEMENT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = if v.is_undefined() { { let d = swb_js::Value::Undefined; super::types::UnrestrictedDoubleOrKeyframeAnimationOptions::from_js(rt, call.realm(), d)? } } else { super::types::UnrestrictedDoubleOrKeyframeAnimationOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
+        let result = <H as ElementImpl>::animate(&mut b::Cx::new(rt, call, super::ELEMENT), this, a0, a1)?;
+        Ok(swb_js::VmResult::Ok(swb_js::Value::Object(result))?)
+    })
+}
+
 fn op_get_animations<H: ElementImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Element", "getAnimations"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_node(rt, call, super::ELEMENT)?;
@@ -2088,6 +2104,7 @@ pub fn define<H: ElementImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::V
     rt.define_accessor(realm, target, "nextElementSibling", (Some(get_next_element_sibling::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_accessor(realm, target, "assignedSlot", (Some(get_assigned_slot::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "after", 0, op_after::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "animate", 1, op_animate::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "append", 0, op_append::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "ariaNotify", 1, op_aria_notify::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "attachShadow", 1, op_attach_shadow::<H>, swb_js::Attributes::MEMBER)?;

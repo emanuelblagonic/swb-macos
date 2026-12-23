@@ -105,6 +105,8 @@ pub fn copy_paint_properties(from: &ComputedStyle, to: &mut ComputedStyle) {
         id.copy_value(from, to);
     }
     to.custom_properties.clone_from(&from.custom_properties);
+    // No property: nothing paints or lays it out.
+    to.unscripted.clone_from(&from.unscripted);
 }
 
 /// Copies the inherited paint properties (and the custom properties) of

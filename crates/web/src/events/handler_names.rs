@@ -167,6 +167,9 @@ pub(super) const NAMES: &[Name] = &[
     h!(Document, "pointerlockerror"),
     h!(Document, "freeze"),
     h!(Document, "resume"),
+    // `Animation` (web-animations.idl); its `cancel` is a global name.
+    h!(Object, "finish"),
+    h!(Object, "remove"),
     // Media Source Extensions (media-source.idl) and `TextTrackList`
     // (html.idl): IDL attributes of objects only (M15 step 3a).
     h!(Object, "sourceopen"),

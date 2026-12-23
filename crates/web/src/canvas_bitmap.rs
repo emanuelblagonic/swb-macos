@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use swb_canvas::{ByteCharge, ImageSource, Pixmap};
-use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer, Value, VmResult};
+use swb_js::{
+    Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer, Value, VmError, VmResult,
+};
 
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
 use crate::canvas_source::{self, Pixels};
@@ -97,11 +99,21 @@ impl g::image_bitmap::ImageBitmapImpl for WebState {
 }
 
 /// The `InvalidStateError` of a source that gives no pixels.
-fn undecodable() -> Exception {
-    Exception::dom(
+fn unusable() -> Exception {
+    Exception::dom("InvalidStateError", "The image source is not usable.")
+}
+
+/// The `InvalidStateError` of a blob that is no image. It comes after the call in Chrome, so
+/// its message does not name the operation (measured).
+fn undecodable(rt: &mut Runtime, realm: u32) -> Exception {
+    let error = b::dom_exception::create(
+        rt,
+        realm,
+        g::DOM_EXCEPTION,
         "InvalidStateError",
         "The source image could not be decoded.",
-    )
+    );
+    Exception::Js(error.map_or_else(|error| error, |object| VmError::Throw(object.into())))
 }
 
 /// The pixels of an image source with their natural size in CSS pixels.
@@ -123,14 +135,14 @@ impl Input {
 }
 
 /// The pixels of the `image` argument.
-fn input_of(rt: &mut Runtime, image: Value) -> b::Result<Input> {
+fn input_of(rt: &mut Runtime, realm: u32, image: Value) -> b::Result<Input> {
     if let Some(blob) = crate::file_api::blob_of(rt, image) {
         let bytes = blob.bytes.to_vec();
         rt.check_time()?;
-        let pixels = engine_mut(rt)?
-            .decode_image(&bytes)
-            .ok_or_else(undecodable)?;
-        return Ok(Input::new(pixels, true));
+        return match engine_mut(rt)?.decode_image(&bytes) {
+            Some(pixels) => Ok(Input::new(pixels, true)),
+            None => Err(undecodable(rt, realm)),
+        };
     }
     if let Value::Object(object) = image
         && let Some(data) = crate::image_data::pixels_of(rt, object)?
@@ -153,11 +165,11 @@ fn input_of(rt: &mut Runtime, image: Value) -> b::Result<Input> {
         }),
         Pixels::Transparent => {
             let (w, h) = (resolved.natural.0 as u32, resolved.natural.1 as u32);
-            let budget = engine_mut(rt)?.canvas_budget().ok_or_else(undecodable)?;
-            let pixels = canvas_source::blank(rt, &budget, (w, h)).ok_or_else(undecodable)?;
+            let budget = engine_mut(rt)?.canvas_budget().ok_or_else(unusable)?;
+            let pixels = canvas_source::blank(rt, &budget, (w, h)).ok_or_else(unusable)?;
             Ok(Input::new(pixels, true))
         }
-        Pixels::Nothing | Pixels::Own => Err(undecodable()),
+        Pixels::Nothing | Pixels::Own => Err(unusable()),
     }
 }
 
@@ -170,7 +182,7 @@ fn input_of_image_data(rt: &mut Runtime, data: &crate::image_data::Pixels) -> b:
             "The source data has been detached.",
         ));
     }
-    let budget = engine_mut(rt)?.canvas_budget().ok_or_else(undecodable)?;
+    let budget = engine_mut(rt)?.canvas_budget().ok_or_else(unusable)?;
     let mut canvas = canvas_source::new_canvas(rt, &budget, (data.width, data.height), false);
     let size = (data.width, data.height);
     let all = (0, 0, i64::from(data.width), i64::from(data.height));
@@ -304,7 +316,7 @@ pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResu
                     "The options's resizeWidth or resizeHeight is 0.",
                 ));
             }
-            let input = input_of(rt, image)?;
+            let input = input_of(rt, call.realm(), image)?;
             let input = transform_input(rt, input, crop, &options)?;
             let realm = call.realm();
             let bitmap =

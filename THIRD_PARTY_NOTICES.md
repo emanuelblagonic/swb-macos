@@ -357,8 +357,11 @@ https://drafts.csswg.org/web-animations-1/: `Animation`,
 `AnimationEffect`, `KeyframeEffect`, `Animatable`, the `getAnimations()`
 extension of `Document`, and the timing dictionaries) and CSS Animations
 Level 2 (W3C Editor's Draft, https://drafts.csswg.org/css-animations-2/:
-`CSSAnimation`). swb cut the file to the members that feature 3b of M13
-implements and changed some types (the header of the file lists the
+`CSSAnimation`). The constructors, the other members of these interfaces and
+`AnimationPlaybackEvent` were copied on 2026-12-23, with two members of Web
+Animations Level 2 (W3C Editor's Draft,
+https://drafts.csswg.org/web-animations-2/). swb cut the file to the members
+that it implements and changed some types (the header of the file lists the
 changes). The license text is in the section of W3C High Resolution Time
 below.
 

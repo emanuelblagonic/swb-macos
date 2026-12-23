@@ -729,19 +729,19 @@ pub enum MseError {
     Type(String),
 }
 
-/// The state of a CSS animation for the bindings (ADR 0044 section 7).
+/// The state of an animation for the bindings (ADR 0044 sections 7 and 24).
 #[derive(Clone, Debug)]
 pub struct AnimationInfo {
     /// `animationName`, or the `transitionProperty` of a transition.
     pub name: String,
     /// True for a CSS transition (`CSSTransition`).
     pub transition: bool,
-    /// The owning element (the `target` of the effect).
+    /// The owning element of a CSS animation or transition.
     pub target: NodeId,
     /// The pseudo-element of the target (`"::before"`), if any.
     pub pseudo: Option<&'static str>,
     /// `playState`.
-    pub play_state: &'static str,
+    pub play_state: swb_style::animation::AnimationPlayState,
     /// `pending`.
     pub pending: bool,
     /// `currentTime` in ms.
@@ -758,6 +758,22 @@ pub struct AnimationInfo {
     pub keyframe_easing: String,
     /// The timing at the current time (`getComputedTiming()`).
     pub computed: swb_style::animation::ComputedTiming,
+    /// `playbackRate`.
+    pub playback_rate: f64,
+    /// `replaceState`.
+    pub replace_state: swb_style::animation::ReplaceState,
+}
+
+/// What decides the `ready` and `finished` promises of an animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationState {
+    /// The play state.
+    pub play_state: swb_style::animation::AnimationPlayState,
+    /// True while a play or pause is pending.
+    pub pending: bool,
+    /// True if the finish notification ran: the animation is finished, and
+    /// not only since a change of the current task.
+    pub notified: bool,
 }
 
 /// What a script does with the SMIL timeline of an `svg` element (SVG 2
@@ -774,34 +790,71 @@ pub enum SvgTimelineCommand {
     Seek(f32),
 }
 
-/// A change of an animation by a script.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A change of an animation by a script (ADR 0044 sections 7 and 24).
+#[derive(Clone, Debug)]
 pub enum AnimationCommand {
     /// `play()`.
     Play,
     /// `pause()`.
     Pause,
-    /// `currentTime = ms`.
-    SetCurrentTime(f64),
+    /// `reverse()`.
+    Reverse,
+    /// `currentTime = ms` (`None`: `null`).
+    SetCurrentTime(Option<f64>),
     /// `startTime = ms` (`None`: `null`).
     SetStartTime(Option<f64>),
+    /// `playbackRate = rate`.
+    SetPlaybackRate(f64),
+    /// `updatePlaybackRate(rate)`.
+    UpdatePlaybackRate(f64),
+    /// `timeline = ...`.
+    SetTimeline {
+        /// False for `null`.
+        active: bool,
+        /// What a start time gains on the document timeline (a timeline
+        /// with another origin).
+        shift: f64,
+    },
+    /// `effect = ...`, and each change of an effect that a script made.
+    SetEffect(Option<swb_style::animation::ScriptEffect>),
+    /// `updateTiming()` of the effect of a CSS animation or transition.
+    UpdateTiming(swb_style::animation::TimingUpdate),
     /// `cancel()`.
     Cancel,
-    /// `finish()`; refused when the effect's end is infinite.
+    /// `finish()`.
     Finish,
+    /// `persist()`.
+    Persist,
+    /// The microtask of a finish notification.
+    NotifyFinished,
+    /// A script has the object of the animation now.
+    Track,
+    /// The object of the animation of a script is gone.
+    Forget,
 }
 
 /// One keyframe of `getKeyframes()`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeInfo {
-    /// `offset` (and `computedOffset`).
-    pub offset: f64,
+    /// `offset`; `None` for `null`.
+    pub offset: Option<f64>,
+    /// `computedOffset`.
+    pub computed_offset: f64,
     /// `easing`.
     pub easing: String,
     /// `composite`.
     pub composite: &'static str,
     /// The property values: (IDL attribute name, value).
     pub values: Vec<(String, String)>,
+}
+
+/// The effect of a CSS animation or transition as a script changes it.
+#[derive(Clone, Debug)]
+pub struct CssEffect {
+    /// The keyframes, each with its easing.
+    pub keyframes: Arc<swb_style::animation::KeyframeSet>,
+    /// The timing.
+    pub timing: swb_style::animation::Timing,
 }
 
 /// Why `setPointerCapture()` or `releasePointerCapture()` throws (Chromium 148, measured with
@@ -2001,19 +2054,85 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// Changes the animation `id` (`play()`, `pause()`, `currentTime`,
-    /// `startTime`, `cancel()`, `finish()`). False if the command was
-    /// refused (`finish()` of an infinite animation).
-    fn animation_command(&mut self, id: u64, command: AnimationCommand) -> bool {
-        let _ = (id, command);
-        true
+    /// Makes an idle animation for a script with `effect`; `timeline` is
+    /// false for one without a timeline. `None` if the page has no room for
+    /// more animations.
+    fn create_animation(
+        &mut self,
+        effect: Option<swb_style::animation::ScriptEffect>,
+        timeline: bool,
+    ) -> Option<u64> {
+        let _ = (effect, timeline);
+        None
     }
 
-    /// The play state and the pending flag of each animation of `ids`
-    /// (`None` for one that is gone), for the `ready` and `finished`
-    /// promises.
-    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<(&'static str, bool)>> {
+    /// Changes the animation `id`. The error is for the script; nothing
+    /// changed then.
+    fn animation_command(
+        &mut self,
+        id: u64,
+        command: AnimationCommand,
+    ) -> Result<(), swb_style::animation::AnimationError> {
+        let _ = (id, command);
+        Ok(())
+    }
+
+    /// The state of each animation of `ids` (`None` for one that is gone),
+    /// for the `ready` and `finished` promises.
+    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<AnimationState>> {
         vec![None; ids.len()]
+    }
+
+    /// The keyframes of a script with their values parsed as in a style
+    /// sheet of the document.
+    fn parse_keyframes(
+        &mut self,
+        keyframes: &[swb_style::animation::ScriptKeyframe],
+    ) -> swb_style::animation::ParsedKeyframes {
+        let _ = keyframes;
+        swb_style::animation::ParsedKeyframes::default()
+    }
+
+    /// The effect of the CSS animation or transition `id`, for a script that
+    /// changes it.
+    fn css_effect(&mut self, id: u64) -> Option<CssEffect> {
+        let _ = id;
+        None
+    }
+
+    /// The computed values that `commitStyles()` of the animation `id`
+    /// writes: (CSS property, text); `None` if the target is not rendered.
+    fn committed_styles(&mut self, id: u64) -> Option<Vec<(String, String)>> {
+        let _ = id;
+        None
+    }
+
+    /// The animations of scripts that need no time and change no output
+    /// since the last call: the bindings let go of their objects.
+    fn rested_animations(&mut self) -> Vec<u64> {
+        Vec::new()
+    }
+
+    /// True if a search for animations that nothing can observe is due
+    /// ([`EngineHost::unobserved_candidates`]).
+    fn animation_search_due(&self) -> bool {
+        false
+    }
+
+    /// The animations of scripts with a target outside the document that
+    /// change no more by themselves, with their targets: the bindings free
+    /// those that no script can reach.
+    fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
+        Vec::new()
+    }
+
+    /// The search is over: the next one waits for new animations.
+    fn animations_searched(&mut self) {}
+
+    /// The subtree of `root` goes to another document: the effects of
+    /// scripts lose their targets in it.
+    fn forget_animation_targets(&mut self, root: NodeId) {
+        let _ = root;
     }
 
     /// The document timeline: its current time in ms from its zero, and

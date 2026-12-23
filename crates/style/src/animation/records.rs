@@ -11,12 +11,10 @@
 //! owners whose animated values can have changed, and asks when the
 //! records need the next update ([`DocumentAnimations::next_time`]).
 //!
-//! The play states follow Web Animations 1 §4.4
-//! (<https://drafts.csswg.org/web-animations-1/#animations>) with a playback
-//! rate of 1: an animation has a start time or a hold time; `play()` and
-//! `pause()` are pending until the next update, which resolves them at the
-//! timeline's time (the ready time). A pending pause takes its hold time at
-//! once (scripts read the same current time until the update anyway).
+//! The play states follow Web Animations 1 §4.4 (`records/playback.rs`): an
+//! animation has a start time or a hold time; `play()` and `pause()` are
+//! pending until the next update, which resolves them at the timeline's time
+//! (the ready time).
 //!
 //! CSS Animations 1 §3 (<https://drafts.csswg.org/css-animations-1/#animations>):
 //! an animation lives while its name is in the element's `animation-name`;
@@ -32,6 +30,9 @@
 //! ([`DocumentAnimations::sync_transitions`]), and they live until they
 //! finish (released at the update after their end, when the bindings have
 //! settled their `finished` promise) or are cancelled.
+//!
+//! The animations that scripts make are records too (`records/script.rs`),
+//! above the others in the effect stack.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -47,17 +48,24 @@ use super::events::{
 };
 use super::keyframes::KeyframeSet;
 use super::properties::{AnimationEntry, AnimationStyle, PlayState};
-use super::timing::{ComputedTiming, Phase, Timing};
+use super::timing::{Phase, Timing};
 use super::visibility::{Reach, reach_of};
 use crate::ComputedStyle;
 use crate::properties::LonghandId;
 use crate::style_map::PseudoKind;
 use crate::values::Display;
 
+mod playback;
+mod script;
 mod transitions;
 
+pub use playback::AnimationError;
+pub use script::{ReplaceState, ScriptEffect, TimingUpdate};
+
+use script::{CommitScope, EffectSource, ScriptStack, playback_event};
 pub(crate) use transitions::{
-    TransitionEffect, TransitionState, TransitionTarget, TransitionValue, interpolate_slots,
+    BeforeChange, TransitionEffect, TransitionState, TransitionTarget, TransitionValue,
+    interpolate_slots,
 };
 
 /// The id of an animation record: grows per document, never reused.
@@ -126,12 +134,13 @@ enum Pending {
     Pause,
 }
 
-/// One CSS animation.
+/// One animation: a CSS animation or transition, or one of a script.
 #[derive(Clone, Debug)]
 pub struct AnimationRecord {
     /// The id.
     pub id: AnimationId,
-    /// The owning element.
+    /// The owning element of a CSS animation or transition (the document
+    /// for an animation of a script, which has none).
     pub owner: AnimationOwner,
     /// The animation name (`animationName`).
     pub name: Arc<str>,
@@ -190,6 +199,34 @@ pub struct AnimationRecord {
     /// a CSS animation; `name` is then the animation name, else the
     /// property name).
     pub(crate) transition: Option<Box<TransitionState>>,
+    /// The playback rate.
+    rate: f64,
+    /// The playback rate from the end of the pending task on.
+    pending_rate: Option<f64>,
+    /// The current time at the last update or seek: that of an animation
+    /// past its end stops at it (`records/playback.rs`).
+    previous: Option<f64>,
+    /// True if a script gave the animation no timeline.
+    detached: bool,
+    /// True for an animation that a script made.
+    scripted: bool,
+    /// Where the effect comes from.
+    source: EffectSource,
+    /// What `updateTiming()` set on an effect of the styles.
+    timing_overrides: Option<Box<TimingUpdate>>,
+    replace_state: ReplaceState,
+    /// True once the finish notification ran, until the animation is not
+    /// finished any more.
+    notified: bool,
+    /// True if a script has the animation's object: it gets the events
+    /// `finish`, `cancel` and `remove`.
+    tracked: bool,
+    /// The place in the effect stack of its target
+    /// ([`DocumentAnimations::script_ids_of`]).
+    stacked: Option<(AnimationOwner, u8)>,
+    /// False if the target of a script's effect had no style at the last
+    /// style update (it is in no document, or `display: none` hides it).
+    styled: bool,
 }
 
 impl AnimationRecord {
@@ -224,6 +261,18 @@ impl AnimationRecord {
             inherited_due: false,
             observed: None,
             transition: None,
+            rate: 1.0,
+            pending_rate: None,
+            previous: None,
+            detached: false,
+            scripted: false,
+            source: EffectSource::Css,
+            timing_overrides: None,
+            replace_state: ReplaceState::Active,
+            notified: false,
+            tracked: false,
+            stacked: None,
+            styled: true,
         }
     }
 
@@ -235,227 +284,6 @@ impl AnimationRecord {
     /// The transition generation of a CSS transition (composite order).
     pub fn transition_generation(&self) -> Option<u64> {
         self.transition.as_ref().map(|t| t.generation)
-    }
-
-    /// The current time at the timeline time `timeline`; `None` when idle.
-    /// A running animation's time is rounded to 1e-9 ms
-    /// ([`round_noise`]): `timeline - start` has float noise, and an update
-    /// at the scheduled end of an iteration must see the boundary reached
-    /// (349.795982 − 149.795982 is 199.99999999999997).
-    /// <https://drafts.csswg.org/web-animations-1/#the-current-time-of-an-animation>
-    pub fn current_time(&self, timeline: f64) -> Option<f64> {
-        self.hold_time
-            .or_else(|| self.start_time.map(|start| round_noise(timeline - start)))
-    }
-
-    /// True if the current time is a hold time (paused, or not started).
-    pub fn is_held(&self) -> bool {
-        self.hold_time.is_some()
-    }
-
-    /// The start time, if resolved.
-    pub fn start_time(&self) -> Option<f64> {
-        self.start_time
-    }
-
-    /// True if a play or pause is pending (`pending`).
-    pub fn pending(&self) -> bool {
-        self.pending.is_some()
-    }
-
-    /// The play state at the timeline time `timeline`.
-    pub fn play_state(&self, timeline: f64) -> AnimationPlayState {
-        let current = self.current_time(timeline);
-        if current.is_none() && self.pending.is_none() {
-            return AnimationPlayState::Idle;
-        }
-        if self.pending == Some(Pending::Pause)
-            || (self.start_time.is_none() && self.pending != Some(Pending::Play))
-        {
-            return AnimationPlayState::Paused;
-        }
-        if current.is_some_and(|c| c >= self.timing.end_time()) {
-            return AnimationPlayState::Finished;
-        }
-        AnimationPlayState::Running
-    }
-
-    /// The timing of the effect at the timeline time `timeline`.
-    pub fn computed_timing(&self, timeline: f64) -> ComputedTiming {
-        self.timing.compute(self.current_time(timeline))
-    }
-
-    /// True if the animation is relevant (`getAnimations()` lists it):
-    /// its effect is in the before or the active phase, or in effect (a
-    /// fill). Measured in Chromium 148 (`fill-modes`): a paused animation
-    /// past its end without a `forwards` fill is not listed.
-    /// <https://drafts.csswg.org/web-animations-1/#relevant-animations>
-    pub fn is_relevant(&self, timeline: f64) -> bool {
-        if self.play_state(timeline) == AnimationPlayState::Idle {
-            return false;
-        }
-        let timing = self.computed_timing(timeline);
-        matches!(timing.phase, Phase::Before | Phase::Active) || timing.active_time.is_some()
-    }
-
-    /// Plays: a paused animation resumes from its current time, an idle or
-    /// finished one starts again at 0 (Web Animations "play an animation"
-    /// with auto-rewind).
-    fn play(&mut self, timeline: f64) {
-        self.cancelled = false;
-        let current = self.current_time(timeline);
-        let end = self.timing.end_time();
-        if current.is_none_or(|c| c < 0.0 || c >= end) {
-            self.hold_time = Some(0.0);
-            self.start_time = None;
-        } else if self.start_time.is_some() && self.pending != Some(Pending::Pause) {
-            // Running already.
-            self.pending = None;
-            return;
-        } else {
-            self.hold_time = current;
-            self.start_time = None;
-        }
-        self.pending = Some(Pending::Play);
-    }
-
-    /// Pauses at the current time (0 if idle).
-    fn pause(&mut self, timeline: f64) {
-        if self.pending == Some(Pending::Pause)
-            || (self.start_time.is_none() && self.hold_time.is_some() && self.pending.is_none())
-        {
-            return;
-        }
-        // The hold time loses the float noise of `timeline - start_time`
-        // (about 1e-12 ms): scripts read a held time unchanged.
-        self.hold_time = Some(round_noise(self.current_time(timeline).unwrap_or(0.0)));
-        self.start_time = None;
-        self.pending = Some(Pending::Pause);
-    }
-
-    /// Sets the current time ("set the current time"): a paused
-    /// animation holds it, a running one moves its start time. A pending
-    /// pause completes. `None` is ignored (a current time cannot be
-    /// unresolved by a script while the timeline is active).
-    fn set_current_time(&mut self, time: f64, timeline: f64) {
-        if self.hold_time.is_some() || self.start_time.is_none() {
-            self.hold_time = Some(time);
-        } else {
-            self.start_time = Some(timeline - time);
-        }
-        if self.pending == Some(Pending::Pause) {
-            self.start_time = None;
-            self.pending = None;
-        }
-    }
-
-    /// Cancels ("cancel an animation"): no current time, no pending task.
-    /// Returns the `animationcancel` event's elapsed time (ms) when the
-    /// animation was in its before or active phase at the last update
-    /// (CSS Animations 2 §5.1: idle from a phase other than idle or after).
-    fn cancel(&mut self, timeline: f64) -> Option<f64> {
-        let elapsed = matches!(self.last_phase, Some(Phase::Before | Phase::Active))
-            .then(|| cancel_elapsed(&self.timing, self.current_time(timeline)));
-        self.hold_time = None;
-        self.start_time = None;
-        self.pending = None;
-        self.last_phase = Some(Phase::Idle);
-        self.last_iteration = None;
-        self.last_time = None;
-        elapsed
-    }
-
-    /// Finishes ("finish an animation" with a playback rate of 1): the
-    /// current time jumps to the end, the animation runs (a pending play or
-    /// pause is done). False, with no change, when the end is infinite
-    /// (`InvalidStateError`).
-    fn finish(&mut self, timeline: f64) -> bool {
-        let end = self.timing.end_time();
-        if !end.is_finite() {
-            return false;
-        }
-        self.cancelled = false;
-        self.hold_time = None;
-        self.start_time = Some(timeline - end);
-        self.pending = None;
-        true
-    }
-
-    /// Sets the start time ("set the start time of an animation"): a
-    /// resolved start time runs the animation from it, an unresolved one
-    /// holds the current time. A pending play or pause is done.
-    fn set_start_time(&mut self, start: Option<f64>, timeline: f64) {
-        let previous = self.current_time(timeline);
-        self.start_time = start;
-        self.hold_time = if start.is_some() { None } else { previous };
-        self.pending = None;
-        if start.is_some() {
-            self.cancelled = false;
-        }
-    }
-
-    /// Resolves a pending play or pause at the ready time `timeline`.
-    fn resolve_pending(&mut self, timeline: f64) {
-        match self.pending.take() {
-            Some(Pending::Play) => {
-                if let Some(hold) = self.hold_time.take() {
-                    self.start_time = Some(timeline - hold);
-                }
-            }
-            Some(Pending::Pause) | None => {}
-        }
-    }
-
-    /// The next timeline time at which the output or the events of the
-    /// animation can change (ADR 0044 section 8), at the timeline time
-    /// `timeline`: with `frames`, the next frame while a continuous easing
-    /// runs and the next step boundary for `steps()`; without (headless:
-    /// nothing paints between steps), only the event times (the end of the
-    /// delay, of each iteration and of the active phase). `None` when
-    /// idle, paused or finished.
-    fn next_time(&self, timeline: f64, frames: bool) -> Option<f64> {
-        if self.pending.is_some()
-            || (self.transition.is_some() && self.last_phase.is_none() && self.start_time.is_some())
-        {
-            // The ready time, or the first update of a transition that
-            // started at once (its events): the next update.
-            return Some(timeline);
-        }
-        let start = self.start_time?;
-        if self.hold_time.is_some() {
-            return None;
-        }
-        let current = round_noise(timeline - start);
-        let timing = &self.timing;
-        let delay = timing.delay;
-        let active_end = delay + timing.active_duration();
-        if current < delay {
-            return Some(start + delay);
-        }
-        if current >= active_end || timing.duration <= 0.0 {
-            return None;
-        }
-        let iteration = ((current - delay) / timing.duration).floor();
-        let boundary = (delay + (iteration + 1.0) * timing.duration).min(active_end);
-        let event = start + boundary;
-        if event <= timeline {
-            // Float precision: the time is too large for the boundary to be
-            // after it (a script set a huge `currentTime`). Nothing
-            // distinguishes the next time from now; a painted frame still
-            // shows the animation, a headless run has nothing to wait for.
-            return frames.then_some(timeline + FRAME_MS);
-        }
-        if !frames {
-            return Some(event);
-        }
-        let frame = match self.step_period {
-            Some(period) if period >= FRAME_MS => {
-                let k = ((current - delay) / period + 1e-9).floor() + 1.0;
-                start + (delay + k * period).min(active_end)
-            }
-            _ => timeline + FRAME_MS,
-        };
-        Some(frame.min(event))
     }
 
     /// The length of a step in ms when the easing of every keyframe of
@@ -516,6 +344,7 @@ fn cancel_event(
         elapsed: elapsed / 1000.0,
         scheduled: time.map(event_time),
         generation: record.transition_generation(),
+        playback: None,
     }
 }
 
@@ -560,6 +389,21 @@ pub struct DocumentAnimations {
     last_update: Option<f64>,
     next_id: AnimationId,
     records: BTreeMap<AnimationId, AnimationRecord>,
+    /// The records of scripts that need no time and change no output
+    /// (`records/script.rs`).
+    resting: BTreeMap<AnimationId, AnimationRecord>,
+    /// The ids of the records that went to rest, for the bindings.
+    rested: Vec<AnimationId>,
+    /// The number of records at which the next search for animations that
+    /// nothing can observe is due.
+    search_at: usize,
+    /// The effects of scripts by their target, in composite order.
+    stacks: HashMap<AnimationOwner, ScriptStack>,
+    /// The targets of the animations that finished: some of them may be
+    /// replaced.
+    replace_due: HashSet<AnimationOwner>,
+    /// The `commitStyles()` whose styles are computed now.
+    commit: Option<CommitScope>,
     /// The records of each owner, in composite order (by position in
     /// `animation-name`).
     owners: HashMap<AnimationOwner, Vec<AnimationId>>,
@@ -770,14 +614,14 @@ impl DocumentAnimations {
         }
     }
 
-    /// True if the document has no animation.
+    /// True if the document has no animation (but resting ones).
     pub fn is_empty(&self) -> bool {
         self.records.is_empty()
     }
 
-    /// The number of live animations.
+    /// The number of animation records, the resting ones too.
     pub fn len(&self) -> usize {
-        self.records.len()
+        self.records.len() + self.resting.len()
     }
 
     /// The current time of the document timeline (ms from the time origin).
@@ -826,7 +670,7 @@ impl DocumentAnimations {
 
     /// The record `id`.
     pub fn record(&self, id: AnimationId) -> Option<&AnimationRecord> {
-        self.records.get(&id)
+        self.records.get(&id).or_else(|| self.resting.get(&id))
     }
 
     /// The CSS animations of `owner` in composite order.
@@ -867,6 +711,8 @@ impl DocumentAnimations {
         let mut marked = false;
         let mut next = [None::<f64>; 2];
         let mut done = Vec::new();
+        let mut finished = Vec::new();
+        let mut ended = Vec::new();
         let seen = self.inherited_transitions_seen;
         for record in self.records.values_mut() {
             record.resolve_pending(time);
@@ -876,7 +722,14 @@ impl DocumentAnimations {
                 self.state_epoch.set(self.state_epoch.get() + 1);
             }
             let current = record.current_time(time);
-            let timing = record.timing.compute(current);
+            record.previous = current;
+            if state.0 != AnimationPlayState::Finished {
+                record.notified = false;
+            } else if !record.notified && !state.1 {
+                record.notified = true;
+                finished.push(record.id);
+            }
+            let timing = record.computed_timing(time);
             let phase = Some(timing.phase);
             let change = PhaseChange {
                 before: (
@@ -885,42 +738,9 @@ impl DocumentAnimations {
                 ),
                 after: (timing.phase, timing.current_iteration),
             };
-            // The timeline time of local time 0, to place the events: the
-            // start time of a running animation as it is (`time - current`
-            // would carry the rounding of the current time, and the start
-            // and end of a finished animation could swap), else the time
-            // minus the hold time.
-            let zero = match (record.hold_time, record.start_time) {
-                (Some(hold), _) => time - hold,
-                (None, Some(start)) => start,
-                (None, None) => time,
-            };
             let generation = record.transition_generation();
-            let events = if generation.is_some() {
-                transition_events_of(&record.timing, change)
-            } else {
-                events_of(&record.timing, change)
-                    .into_iter()
-                    .map(|(kind, elapsed)| (kind, elapsed, Some(elapsed)))
-                    .collect()
-            };
-            for (kind, elapsed, at) in events {
-                // A `transitionrun` is scheduled at the start time (local
-                // time 0), the others at their boundary.
-                let scheduled = match at {
-                    Some(elapsed) => scheduled_time(&record.timing, zero, elapsed),
-                    None => event_time(zero),
-                };
-                self.events.push(PendingAnimationEvent {
-                    kind,
-                    id: record.id,
-                    owner: record.owner,
-                    name: Arc::clone(&record.name),
-                    index: record.index,
-                    elapsed: elapsed / 1000.0,
-                    scheduled: Some(scheduled),
-                    generation,
-                });
+            if !record.scripted {
+                push_phase_events(record, change, time, &mut self.events);
             }
             let changed = phase != record.last_phase
                 || timing.current_iteration != record.last_iteration
@@ -928,9 +748,12 @@ impl DocumentAnimations {
             record.last_phase = phase;
             record.last_iteration = timing.current_iteration;
             record.last_time = current;
-            if changed {
-                self.marked.insert(record.owner.node);
+            if changed && let Some(target) = record.target() {
+                self.marked.insert(target.node);
                 marked = true;
+            }
+            if record.scripted && state.0 != AnimationPlayState::Running && !state.1 {
+                ended.push(record.id);
             }
             if generation.is_some()
                 && state.0 == AnimationPlayState::Finished
@@ -941,7 +764,7 @@ impl DocumentAnimations {
             let shown = self
                 .viewport_check
                 .as_ref()
-                .is_none_or(|v| v.shows(record.owner.node));
+                .is_none_or(|v| record.target().is_some_and(|t| v.shows(t.node)));
             // The restyle that changes the value starts the children's
             // transitions ([`DocumentAnimations::note_value_changed`]). A
             // value that never changes needs frames until the end, or, with
@@ -964,10 +787,30 @@ impl DocumentAnimations {
         }
         self.next_cache
             .set([NextTimeCache::Known(next[0]), NextTimeCache::Known(next[1])]);
+        self.notify_ends(&finished, time);
         for (id, owner) in done {
             self.complete_transition(id, owner);
         }
+        self.remove_replaced();
+        self.rest(ended);
         marked
+    }
+
+    /// The finish notifications of the animations `ids` at an update at
+    /// the timeline time `time`.
+    fn notify_ends(&mut self, ids: &[AnimationId], time: f64) {
+        for id in ids {
+            let Some(record) = self.records.get(id) else {
+                continue;
+            };
+            let event = playback_event(record, AnimationEventKind::Finish, time);
+            if record.scripted
+                && let Some(target) = record.target()
+            {
+                self.replace_due.insert(target);
+            }
+            self.events.extend(event);
+        }
     }
 
     /// Asks that the next [`DocumentAnimations::settle`] advances the
@@ -1016,7 +859,8 @@ impl DocumentAnimations {
                 .values()
                 .filter_map(|r| {
                     let frames = frames || (self.inherited_transitions_seen && r.inherited_due);
-                    r.next_time(self.time, frames && self.shown(r.owner.node))
+                    let shown = r.target().is_some_and(|t| self.shown(t.node));
+                    r.next_time(self.time, frames && shown)
                 })
                 .reduce(f64::min);
             if let Some(entry) = cache.get_mut(slot) {
@@ -1042,7 +886,7 @@ impl DocumentAnimations {
         self.records
             .values()
             .filter(|r| r.composited && r.play_state(self.time) == AnimationPlayState::Running)
-            .map(|r| r.owner)
+            .filter_map(AnimationRecord::target)
             .collect()
     }
 
@@ -1054,14 +898,14 @@ impl DocumentAnimations {
         for record in self.records.values() {
             let runs = record.pending == Some(Pending::Play)
                 || (record.start_time.is_some() && record.hold_time.is_none());
-            if runs {
+            if runs && let Some(target) = record.target() {
                 // A pseudo-element turns about its own box, not the
                 // element's: the element's pivot says nothing about it.
                 let own = match record.reach {
-                    Reach::Rotation if record.owner.pseudo.is_some() => Reach::Clip,
+                    Reach::Rotation if target.pseudo.is_some() => Reach::Clip,
                     reach => reach,
                 };
-                let reach = out.entry(record.owner.node).or_default();
+                let reach = out.entry(target.node).or_default();
                 *reach = (*reach).max(own);
             }
         }
@@ -1195,6 +1039,12 @@ impl DocumentAnimations {
     fn release(&mut self, id: AnimationId, time: Option<f64>) {
         let now = self.time;
         if let Some(mut record) = self.records.remove(&id) {
+            self.leave_stack(&record);
+            if let Some(target) = record.target()
+                && !record.has_css_effect()
+            {
+                self.marked.insert(target.node);
+            }
             if let Some(room) = &mut self.room {
                 room.give();
             }
@@ -1202,8 +1052,16 @@ impl DocumentAnimations {
             let ended = record.is_transition()
                 && !record.cancelled
                 && record.last_phase == Some(Phase::After);
+            let idle = record.play_state(now) == AnimationPlayState::Idle;
             if let Some(elapsed) = record.cancel(now) {
                 self.events.push(cancel_event(&record, elapsed, time));
+            }
+            if !ended && !idle {
+                self.events.extend(playback_event(
+                    &record,
+                    AnimationEventKind::PlaybackCancel,
+                    now,
+                ));
             }
             if self.track_released {
                 self.released.push(id);
@@ -1225,98 +1083,6 @@ impl DocumentAnimations {
     /// True if events wait for the next rendering update.
     pub fn has_events(&self) -> bool {
         !self.events.is_empty()
-    }
-
-    /// `cancel()` by a script: the animation goes idle and stays so while
-    /// its name stays in `animation-name`; an `animationcancel` event is
-    /// queued if it was in its before or active phase.
-    pub fn cancel(&mut self, id: AnimationId) {
-        let time = self.time;
-        let Some(record) = self.records.get_mut(&id) else {
-            return;
-        };
-        if record.play_state(time) == AnimationPlayState::Idle {
-            return;
-        }
-        record.script_override = true;
-        record.cancelled = true;
-        if let Some(elapsed) = record.cancel(time) {
-            self.events.push(cancel_event(record, elapsed, Some(time)));
-        }
-        let owner = record.owner;
-        let transition = record.is_transition();
-        self.marked.insert(owner.node);
-        self.invalidate();
-        if transition {
-            // A cancelled transition is no longer running: it leaves its
-            // owner and goes at the next update (after its promises).
-            if let Some(list) = self.transitions.get_mut(&owner) {
-                list.retain(|&other| other != id);
-                if list.is_empty() {
-                    self.transitions.remove(&owner);
-                }
-            }
-            self.finished.push(id);
-        }
-    }
-
-    /// `finish()` by a script. False, with no change, when the end of the
-    /// effect is infinite (the caller throws `InvalidStateError`).
-    pub fn finish(&mut self, id: AnimationId) -> bool {
-        let time = self.time;
-        let Some(record) = self.records.get_mut(&id) else {
-            return true;
-        };
-        if !record.finish(time) {
-            return false;
-        }
-        record.script_override = true;
-        self.marked.insert(record.owner.node);
-        self.invalidate();
-        true
-    }
-
-    /// Sets `startTime` (ms, `None` for null) by a script.
-    pub fn set_start_time(&mut self, id: AnimationId, start: Option<f64>) {
-        let time = self.time;
-        if let Some(record) = self.records.get_mut(&id) {
-            record.script_override = true;
-            record.set_start_time(start, time);
-            self.marked.insert(record.owner.node);
-            self.invalidate();
-        }
-    }
-
-    /// `pause()` by a script.
-    pub fn pause(&mut self, id: AnimationId) {
-        let time = self.time;
-        if let Some(record) = self.records.get_mut(&id) {
-            record.script_override = true;
-            record.pause(time);
-            self.marked.insert(record.owner.node);
-            self.invalidate();
-        }
-    }
-
-    /// `play()` by a script.
-    pub fn play(&mut self, id: AnimationId) {
-        let time = self.time;
-        if let Some(record) = self.records.get_mut(&id) {
-            record.script_override = true;
-            record.play(time);
-            self.marked.insert(record.owner.node);
-            self.invalidate();
-        }
-    }
-
-    /// Sets `currentTime` (ms) by a script.
-    pub fn set_current_time(&mut self, id: AnimationId, current: f64) {
-        let time = self.time;
-        if let Some(record) = self.records.get_mut(&id) {
-            record.set_current_time(current, time);
-            self.marked.insert(record.owner.node);
-            self.invalidate();
-        }
     }
 
     /// Brings the records of `owner` up to date with its computed
@@ -1413,12 +1179,23 @@ impl DocumentAnimations {
         let Some(record) = self.records.get_mut(&id) else {
             return;
         };
-        let mut changed = fresh
-            || record.timing != entry.timing
-            || record.keyframe_easing != *entry.keyframe_easing;
+        let mut changed = fresh;
         record.index = i;
-        record.timing = entry.timing.clone();
-        record.keyframe_easing = entry.keyframe_easing.clone();
+        // The effect of a script keeps its own timing.
+        let from_styles = record.has_css_effect();
+        if from_styles {
+            let timing = match &record.timing_overrides {
+                Some(overrides) => {
+                    let mut timing = entry.timing.clone();
+                    overrides.apply(&mut timing);
+                    timing
+                }
+                None => entry.timing.clone(),
+            };
+            changed |= record.timing != timing || record.keyframe_easing != *entry.keyframe_easing;
+            record.timing = timing;
+            record.keyframe_easing = entry.keyframe_easing.clone();
+        }
         let paused = entry.play_state == PlayState::Paused;
         if record.cancelled {
             // Cancelled by a script: `animation-play-state` does not play
@@ -1428,14 +1205,16 @@ impl DocumentAnimations {
                 record.hold_time = Some(0.0);
                 record.pending = Some(Pending::Pause);
             } else {
-                record.play(time);
+                // A CSS animation plays forwards: it can always start.
+                let _ = record.play(time, true);
             }
         } else if !record.script_override && paused != record.css_paused {
-            if paused {
-                record.pause(time);
+            // Neither fails while no script changed the playback rate.
+            let _ = if paused {
+                record.pause(time)
             } else {
-                record.play(time);
-            }
+                record.play(time, true)
+            };
             self.marked.insert(record.owner.node);
             changed = true;
         }
@@ -1446,7 +1225,7 @@ impl DocumentAnimations {
             record.timing.duration,
             super::visibility::base_is_rotation(base),
         );
-        if key != record.step_key {
+        if from_styles && key != record.step_key {
             record.step_period = AnimationRecord::step_period_of(
                 set,
                 &record.keyframe_easing,
@@ -1512,6 +1291,57 @@ impl RoomShare {
 impl Drop for RoomShare {
     fn drop(&mut self) {
         self.room.set(self.room.get() + self.held);
+    }
+}
+
+/// Adds the CSS events of `record` for the phase change `change` at an
+/// update at the timeline time `time` to `out`.
+fn push_phase_events(
+    record: &AnimationRecord,
+    change: PhaseChange,
+    time: f64,
+    out: &mut Vec<PendingAnimationEvent>,
+) {
+    // The timeline time of local time 0, to place the events: the start time
+    // of a running animation as it is (`time - current` would carry the
+    // rounding of the current time, and the start and end of a finished
+    // animation could swap), else the time minus the hold time.
+    let zero = match (record.hold_time, record.start_time) {
+        (Some(hold), _) => time - hold,
+        (None, Some(start)) => start,
+        (None, None) => time,
+    };
+    let generation = record.transition_generation();
+    let events = if generation.is_some() {
+        transition_events_of(&record.timing, change)
+    } else {
+        events_of(&record.timing, change)
+            .into_iter()
+            .map(|(kind, elapsed)| (kind, elapsed, Some(elapsed)))
+            .collect()
+    };
+    for (kind, elapsed, at) in events {
+        // A `transitionrun` is scheduled at the start time (local time 0),
+        // the others at their boundary.
+        let scheduled = match at {
+            Some(elapsed) if record.rate != 1.0 && record.hold_time.is_none() => {
+                let local = record.timing.delay + elapsed;
+                event_time(record.timeline_time_of(zero, local))
+            }
+            Some(elapsed) => scheduled_time(&record.timing, zero, elapsed),
+            None => event_time(zero),
+        };
+        out.push(PendingAnimationEvent {
+            kind,
+            id: record.id,
+            owner: record.owner,
+            name: Arc::clone(&record.name),
+            index: record.index,
+            elapsed: elapsed / 1000.0,
+            scheduled: Some(scheduled),
+            generation,
+            playback: None,
+        });
     }
 }
 

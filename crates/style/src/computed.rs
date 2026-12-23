@@ -10,6 +10,7 @@ use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::animation::properties::AnimationStyle;
 use crate::animation::transition_properties::TransitionStyle;
 use crate::properties::inert::InertStyle;
+use crate::properties::set::LonghandSet;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BackgroundSize, BorderCollapse, BorderStyle, BoxSizing, CaptionSide,
@@ -32,6 +33,26 @@ use crate::values::{
     OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust, TransformFunction,
     TransformOrigin, Translate,
 };
+
+/// What a style with values of the effects of scripts is without them
+/// (`Element.animate()`, ADR 0044 section 24).
+#[derive(Clone, Debug)]
+pub struct Unscripted {
+    /// The style without the effects, before its fix-ups.
+    pub(crate) style: Arc<ComputedStyle>,
+    /// The longhands that the effects drive.
+    pub(crate) longhands: LonghandSet,
+    /// The custom properties that they drive, sorted.
+    pub(crate) custom: Vec<Arc<str>>,
+}
+
+impl PartialEq for Unscripted {
+    fn eq(&self, other: &Self) -> bool {
+        self.longhands == other.longhands
+            && self.custom == other.custom
+            && (Arc::ptr_eq(&self.style, &other.style) || self.style == other.style)
+    }
+}
 
 /// The computed values of all supported properties for one element (or
 /// pseudo-element).
@@ -381,6 +402,10 @@ pub struct ComputedStyle {
     /// painted, hit tested or selected, and not part of the scrollable
     /// overflow of the boxes around).
     pub contents_hidden: bool,
+    /// The style without the effects of scripts, if some of them have a
+    /// value now. Not a CSS property and not inherited: the before-change
+    /// style of the transitions (ADR 0044 section 24).
+    pub unscripted: Option<Arc<Unscripted>>,
 }
 
 static INITIAL: LazyLock<Arc<ComputedStyle>> =
@@ -633,6 +658,7 @@ impl ComputedStyle {
             transitions: None,
             contents_hidden: false,
             inherits_reset: false,
+            unscripted: None,
         }
     }
 

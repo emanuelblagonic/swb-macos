@@ -992,10 +992,28 @@ values, reversing data, generation) and an index of their own per owner. The dat
 Scripts reach the records through `EngineHost` (`animations`, `animation`,
 `animation_command`, `animation_states`, `animation_timeline`,
 `animation_keyframes`, `released_animations`); the web crate keeps one
-wrapper per live record (`web/src/animations.rs`; a `CSSAnimation` or a
-`CSSTransition`), with its current `ready` and `finished` promises and a
+wrapper per live record (`web/src/animations.rs`; an `Animation`, a
+`CSSAnimation` or a `CSSTransition`), with its current `ready` and `finished` promises and a
 list of the wrappers whose promises wait. The events go out as
-`AnimationEvent` or `TransitionEvent` (`EventInterface::Transition`). The
+`AnimationEvent` or `TransitionEvent` (`EventInterface::Transition`), and as
+`AnimationPlaybackEvent` at the animation itself
+(`DispatchTarget::Animation`).
+
+The animations of scripts (ADR 0044 section 24) are records of the same
+`DocumentAnimations` (`records/script.rs`: the commands of scripts, the
+effects, replacement and rest; `records/playback.rs`: the times and the
+playback rate). A record that is idle or finished without a fill rests: no
+update visits it. The keyframes of a script become the `KeyframeSet` that a
+`@keyframes` rule also gives (`animation/script_keyframes.rs`). The cascade
+(`cascade/animated.rs`) builds one effect stack per animated property: CSS
+animations, then scripts. The web crate reads the `keyframes` argument
+(`animations/keyframes.rs`), holds the state of the effects of scripts
+(`animations/effect.rs`), settles the promises (`animations/promises.rs`) and
+frees the animations of lost elements (`animations/reach.rs`, with the late
+phase of the collector, `HostState::trace_late`).
+The engine side is `document/animations.rs` and `document/animations/script.rs`.
+
+The
 `transition-*` longhands are typed (`animation/transition_properties.rs`,
 the record `ComputedStyle::transitions`).
 `--animations off` (`Page::set_animations`, applied to the next document)

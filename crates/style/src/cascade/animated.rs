@@ -6,9 +6,12 @@
 //! *base style*, whose values are the underlying values of the animations),
 //! brings the element's animation records up to date with its
 //! `animation-*` lists ([`DocumentAnimations::sync`]), and finds, for each
-//! animated property, the effect that wins in composite order: with the
-//! composite mode `replace`, the last animation in `animation-name` with
-//! keyframes for the property and a value at its current time. A property
+//! animated property, its part of the effect stack (Web Animations 1 §5.4.4,
+//! <https://drafts.csswg.org/web-animations-1/#the-effect-stack>): the
+//! effects with keyframes for the property and a value at their current
+//! time, in composite order (the CSS animations by their place in
+//! `animation-name`, then the effects of scripts), from the last one whose
+//! value does not depend on the effects below it. A property
 //! whose winner is an `!important` author or user-agent declaration is not
 //! animated (CSS Cascade 5 §6.1: animations sit between important and
 //! normal author declarations). `compute()` then runs again with the input:
@@ -19,9 +22,10 @@
 //! - each animated longhand takes its value at its place in the order
 //!   ([`animate_longhand`]): its two keyframes are computed with the
 //!   element's `ComputeContext` (so `em`, `var()` and `currentcolor` resolve
-//!   as for the element), an implicit 0% or 100% keyframe takes the base
-//!   style's value, and the two values are interpolated with the
-//!   computed-value rules of the property.
+//!   as for the element), an implicit 0% or 100% keyframe takes the
+//!   underlying value (that of the effect below, of the base style for the
+//!   first), a keyframe with `add` or `accumulate` adds to it, and the two
+//!   values are interpolated with the computed-value rules of the property.
 //!
 //! CSS transitions (M13 feature 5): in a style change event
 //! ([`AnimationTarget::change`]), the style with the animated values is
@@ -29,25 +33,30 @@
 //! Transitions 1 §3 against the owner's before-change style
 //! ([`DocumentAnimations::sync_transitions`]) and gives the values of the
 //! running transitions, which win over the animations of their properties
-//! (CSS Cascade 5 §6.1: transitions are the highest origin). `compute()`
-//! then runs once more with both.
+//! (CSS Cascade 5 §6.1: transitions are the highest origin), but not over
+//! the effects of scripts: those win over a transition of their property, as
+//! in the effect stack, with the base style as the underlying value
+//! (measured in Chrome 159). `compute()` then runs once more with both.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
+use swb_css::ComponentValue;
 use swb_dom::NodeId;
 
 use super::{CascadeContext, ImportantPhase, ResolvedVariables, apply_declaration};
 use crate::ComputedStyle;
-use crate::animation::interpolate::interpolate_longhand;
+use crate::animation::interpolate::{compose_custom, compose_longhand, interpolate_longhand};
 use crate::animation::keyframes::{AnimatedProperty, Keyframe};
 use crate::animation::records::{
-    TransitionEffect, TransitionTarget, TransitionValue, interpolate_slots,
+    BeforeChange, TransitionEffect, TransitionTarget, TransitionValue, interpolate_slots,
 };
 use crate::animation::transition_properties::TransitionStyle;
-use crate::animation::{AnimationOwner, AnimationStyle, DocumentAnimations, Easing, KeyframeSet};
+use crate::animation::{
+    AnimationOwner, AnimationStyle, Composition, DocumentAnimations, Easing, KeyframeSet,
+};
 use crate::custom::{CustomPool, CustomProperties, Registered, compute_custom_properties};
 use crate::properties::compute::ComputeContext;
 use crate::properties::set::LonghandSet;
@@ -155,6 +164,7 @@ pub(crate) enum Fixup {
 }
 
 /// One animation that has a value at its current time.
+#[derive(Clone)]
 pub(crate) struct Effect {
     /// The keyframes of its `@keyframes` rule.
     set: Arc<KeyframeSet>,
@@ -164,20 +174,28 @@ pub(crate) struct Effect {
     before: bool,
     /// The `animation-timing-function`: the default keyframe easing.
     easing: Easing,
+    /// The composite operation of the keyframes that have none.
+    composite: Composition,
+    /// True if a script made the effect.
+    scripted: bool,
 }
 
-/// The animated properties of an element and the effect of each.
+/// One entry of the effect stack of a property: (property, effect,
+/// property index in the effect's keyframe set).
+type StackEntry<P> = (P, usize, usize);
+
+/// The animated properties of an element and the effects of each.
 pub(crate) struct AnimationInput {
     /// The style without the animations: the underlying values.
     base: Arc<ComputedStyle>,
     effects: Vec<Effect>,
-    /// The animated longhands: (longhand, effect, property index in the
-    /// effect's keyframe set), sorted by longhand.
-    longhands: Vec<(LonghandId, usize, usize)>,
+    /// The effect stacks of the animated longhands, sorted by longhand; the
+    /// entries of one longhand in composite order.
+    longhands: Vec<StackEntry<LonghandId>>,
     /// The animated longhands as a set.
     pub(crate) set: LonghandSet,
-    /// The animated custom properties: (name, effect, property index).
-    custom: Vec<(Arc<str>, usize, usize)>,
+    /// The effect stacks of the animated custom properties, sorted by name.
+    custom: Vec<StackEntry<Arc<str>>>,
     /// The values of the running transitions: they win over the
     /// animations.
     transitions: Vec<TransitionEffect>,
@@ -218,11 +236,62 @@ impl AnimationInput {
         self.transitions = effects;
     }
 
-    /// True if a CSS animation drives the longhand `id` now.
+    /// True if an animation drives the longhand `id` now.
     fn animates(&self, id: LonghandId) -> bool {
-        self.longhands
-            .binary_search_by_key(&(id as usize), |&(l, _, _)| l as usize)
-            .is_ok()
+        !self.longhand(id).is_empty()
+    }
+
+    /// True if an effect of a script is in the effect stack `stack`.
+    fn has_script<P>(&self, stack: &[StackEntry<P>]) -> bool {
+        stack
+            .iter()
+            .any(|&(_, effect, _)| self.effects.get(effect).is_some_and(|e| e.scripted))
+    }
+
+    /// The style without the animations.
+    pub(crate) fn base(&self) -> &Arc<ComputedStyle> {
+        &self.base
+    }
+
+    /// The input without the effects of scripts (`None`: nothing is left);
+    /// `important` is that of [`input`].
+    pub(crate) fn without_scripts(
+        &self,
+        important: &ImportantPhase<'_, '_>,
+    ) -> Option<AnimationInput> {
+        let effects: Vec<Effect> = self
+            .effects
+            .iter()
+            .filter(|e| !e.scripted)
+            .cloned()
+            .collect();
+        if effects.is_empty() {
+            return None;
+        }
+        stacks(effects, Arc::clone(&self.base), important)
+    }
+
+    /// The properties that the effects of scripts drive; `None` if there
+    /// are none.
+    pub(crate) fn scripted_properties(&self) -> Option<(LonghandSet, Vec<Arc<str>>)> {
+        let scripted = |effect: usize| self.effects.get(effect).is_some_and(|e| e.scripted);
+        let mut longhands = LonghandSet::new();
+        let mut any = false;
+        for &(id, effect, _) in &self.longhands {
+            if scripted(effect) {
+                longhands.insert(id);
+                any = true;
+            }
+        }
+        // Sorted by name, as the stacks are.
+        let mut custom: Vec<Arc<str>> = self
+            .custom
+            .iter()
+            .filter(|&&(_, effect, _)| scripted(effect))
+            .map(|(name, _, _)| Arc::clone(name))
+            .collect();
+        custom.dedup();
+        (any || !custom.is_empty()).then_some((longhands, custom))
     }
 
     /// The transition of the longhand `id`, if one runs.
@@ -235,19 +304,53 @@ impl AnimationInput {
         self.transitions.get(effect)
     }
 
-    /// The effect and the property index of the animated longhand `id`.
-    fn longhand(&self, id: LonghandId) -> Option<(&Effect, usize)> {
+    /// The effect stack of the longhand `id`, empty if it is not animated.
+    fn longhand(&self, id: LonghandId) -> &[StackEntry<LonghandId>] {
         if !self.set.contains(id) {
-            return None;
+            return &[];
         }
         let index = id as usize;
-        let at = self
+        let start = self
             .longhands
-            .binary_search_by_key(&index, |&(l, _, _)| l as usize)
-            .ok()?;
-        let &(_, effect, property) = self.longhands.get(at)?;
-        Some((self.effects.get(effect)?, property))
+            .partition_point(|&(l, _, _)| (l as usize) < index);
+        let rest = self.longhands.get(start..).unwrap_or_default();
+        let len = rest.partition_point(|&(l, _, _)| l as usize == index);
+        rest.get(..len).unwrap_or_default()
     }
+}
+
+/// Drops the entries of each effect stack that cannot show: those below the
+/// last effect whose value does not depend on the underlying one. `entries`
+/// is in composite order; the result is sorted by `order`, each stack in
+/// composite order.
+fn visible_stacks<P: Clone + PartialEq, K: Ord>(
+    mut entries: Vec<StackEntry<P>>,
+    effects: &[Effect],
+    order: impl Fn(&P) -> K,
+) -> Vec<StackEntry<P>> {
+    // Stable: the composite order stays within a property.
+    entries.sort_by_key(|(property, _, _)| order(property));
+    let opaque = |&(_, effect, property): &StackEntry<P>| {
+        effects.get(effect).is_some_and(|e| {
+            e.set
+                .properties
+                .get(property)
+                .is_some_and(|list| !list.uses_underlying(e.composite))
+        })
+    };
+    let mut out: Vec<StackEntry<P>> = Vec::with_capacity(entries.len());
+    // The start of the stack of the current property in `out`.
+    let mut start = 0;
+    for entry in entries {
+        if out.last().is_some_and(|(p, _, _)| *p != entry.0) {
+            start = out.len();
+        }
+        if out.len() > start && opaque(&entry) {
+            out.truncate(start);
+        }
+        out.push(entry);
+    }
+    out
 }
 
 /// True if a pseudo-element with the style `style` has a box (and so
@@ -288,6 +391,7 @@ pub(crate) fn may_animate(target: &AnimationTarget<'_>, base: &ComputedStyle) ->
         // whatever its after-change style is (the records of a completed
         // transition may be gone).
         (target.change.is_some() && animations.has_completed(target.owner))
+            || animations.has_script_effects(target.owner)
             || (!animations.is_empty()
                 && (!animations.ids_of(target.owner).is_empty()
                     || animations.has_transitions(target.owner)))
@@ -297,9 +401,12 @@ pub(crate) fn may_animate(target: &AnimationTarget<'_>, base: &ComputedStyle) ->
 /// The transitions of `target` with the after-change style `after`: in a
 /// style change event, the rules of CSS Transitions 1 §3 run first
 /// ([`DocumentAnimations::sync_transitions`]); then the values of its
-/// running transitions now. `input` holds the CSS animations of the
-/// element: the properties they drive start no transition. A
-/// pseudo-element without a box has no transitions. An element without
+/// running transitions now. `input` holds the animations of the element:
+/// the properties they drive start no transition. The effects of scripts are
+/// in neither style of the event ([`ComputedStyle::unscripted`]), and a
+/// property that one drove before the event starts no transition either:
+/// `cancel()` shows the value of the style at once (measured in Chrome 159).
+/// A pseudo-element without a box has no transitions. An element without
 /// running transitions whose after-change style equals its before-change
 /// style has nothing to do: it costs one comparison and no allocation.
 pub(crate) fn transition_effects(
@@ -319,33 +426,47 @@ pub(crate) fn transition_effects(
         // (blockification, the border widths of `border-style: none`); the
         // after-change style must too, or their changes would show where
         // there are none.
-        let fixed = match change.fixup {
+        let fix = |style: &ComputedStyle| match change.fixup {
             Fixup::Parent(layout_parent) if change.before.is_some() => {
-                let mut style = after.clone();
+                let mut style = style.clone();
                 super::apply_fixups(&mut style, change.is_root, layout_parent);
                 Some(style)
             }
             _ => None,
         };
+        let fixed = fix(after);
         let after = fixed.as_ref().unwrap_or(after);
-        if !running
-            && change
-                .before
-                .as_deref()
-                .is_some_and(|before| before == after)
-        {
+        let unscripted = change
+            .before
+            .as_ref()
+            .and_then(|before| before.unscripted.as_deref());
+        let fixed_before = unscripted.and_then(|u| fix(&u.style));
+        let before = fixed_before
+            .as_ref()
+            .or(unscripted.map(|u| &*u.style))
+            .or(change.before.as_deref());
+        if !running && before.is_some_and(|before| before == after) {
             animations.forget_completed(target.owner);
             return Vec::new();
         }
         let animated = |t: &TransitionTarget| match t {
-            TransitionTarget::Longhand(id) => input.is_some_and(|i| i.animates(*id)),
+            TransitionTarget::Longhand(id) => {
+                input.is_some_and(|i| i.animates(*id))
+                    || unscripted.is_some_and(|u| u.longhands.contains(*id))
+            }
             TransitionTarget::Custom(name) => {
                 input.is_some_and(|i| i.custom.iter().any(|(n, _, _)| n == name))
+                    || unscripted.is_some_and(|u| u.custom.contains(name))
             }
         };
+        let before = change
+            .before
+            .as_ref()
+            .zip(before)
+            .map(|(key, style)| BeforeChange { key, style });
         animations.sync_transitions(
             target.owner,
-            change.before.as_ref(),
+            before,
             after,
             target.children,
             change.prefers,
@@ -389,19 +510,58 @@ fn effects(
             })
             .collect()
     };
-    let time = animations.time();
-    list.into_iter()
+    let mut effects: Vec<Effect> = list
+        .into_iter()
         .filter_map(|(id, set)| {
             let record = animations.record(id)?;
-            let timing = record.computed_timing(time);
+            // The effect of a script is in the stack of its target.
+            if !record.has_css_effect() {
+                return None;
+            }
+            let timing = animations.cascade_timing(id)?;
             Some(Effect {
                 set,
                 progress: timing.progress?,
                 before: record.timing.keyframe_before_flag(&timing),
                 easing: record.keyframe_easing.clone(),
+                composite: Composition::Replace,
+                scripted: false,
             })
         })
-        .collect()
+        .collect();
+    if animations.has_script_effects(target.owner) {
+        script_effects(&mut animations, target.owner, base, &mut effects);
+    }
+    effects
+}
+
+/// Adds the effects of scripts on `owner` that have a value now to
+/// `effects`, in composite order.
+fn script_effects(
+    animations: &mut DocumentAnimations,
+    owner: AnimationOwner,
+    base: &ComputedStyle,
+    effects: &mut Vec<Effect>,
+) {
+    for id in animations.cascade_script_ids(owner) {
+        animations.note_script_style(id, base);
+        let (Some(record), Some(timing)) = (animations.record(id), animations.cascade_timing(id))
+        else {
+            continue;
+        };
+        let (Some((set, composite)), Some(progress)) = (record.script_keyframes(), timing.progress)
+        else {
+            continue;
+        };
+        effects.push(Effect {
+            set: Arc::clone(set),
+            progress,
+            before: record.timing.keyframe_before_flag(&timing),
+            easing: Easing::Linear,
+            composite,
+            scripted: true,
+        });
+    }
 }
 
 /// The animation input of `target` for its base style `base`; `None` if no
@@ -416,24 +576,30 @@ pub(crate) fn input(
     if effects.is_empty() {
         return None;
     }
+    stacks(effects, Arc::new(base.clone()), important)
+}
+
+/// The input of the effects `effects` (in composite order) over the base
+/// style `base`; `None` if none of them drives a property.
+fn stacks(
+    effects: Vec<Effect>,
+    base: Arc<ComputedStyle>,
+    important: &ImportantPhase<'_, '_>,
+) -> Option<AnimationInput> {
     let important = important.collect();
-    let mut longhands: HashMap<LonghandId, (usize, usize)> = HashMap::new();
-    let mut custom: Vec<(Arc<str>, usize, usize)> = Vec::new();
+    let mut longhands: Vec<StackEntry<LonghandId>> = Vec::new();
+    let mut custom: Vec<StackEntry<Arc<str>>> = Vec::new();
     for (e, effect) in effects.iter().enumerate() {
         for (p, list) in effect.set.properties.iter().enumerate() {
             match &list.property {
                 AnimatedProperty::Longhand(id) => {
                     if !important.longhands.contains(*id) {
-                        longhands.insert(*id, (e, p));
+                        longhands.push((*id, e, p));
                     }
                 }
                 AnimatedProperty::Custom(name) => {
-                    if important.custom.iter().any(|n| *n == &**name) {
-                        continue;
-                    }
-                    match custom.iter_mut().find(|(n, _, _)| n == name) {
-                        Some(entry) => *entry = (Arc::clone(name), e, p),
-                        None => custom.push((Arc::clone(name), e, p)),
+                    if !important.custom.iter().any(|n| *n == &**name) {
+                        custom.push((Arc::clone(name), e, p));
                     }
                 }
             }
@@ -442,17 +608,14 @@ pub(crate) fn input(
     if longhands.is_empty() && custom.is_empty() {
         return None;
     }
-    let mut longhands: Vec<(LonghandId, usize, usize)> = longhands
-        .into_iter()
-        .map(|(id, (e, p))| (id, e, p))
-        .collect();
-    longhands.sort_by_key(|&(id, _, _)| id as usize);
+    let longhands = visible_stacks(longhands, &effects, |&id| id as usize);
+    let custom = visible_stacks(custom, &effects, Arc::clone);
     let mut set = LonghandSet::new();
     for &(id, _, _) in &longhands {
         set.insert(id);
     }
     Some(AnimationInput {
-        base: Arc::new(base.clone()),
+        base,
         effects,
         longhands,
         set,
@@ -460,6 +623,35 @@ pub(crate) fn input(
         transitions: Vec::new(),
         transition_longhands: Vec::new(),
     })
+}
+
+/// The value of the custom property `name` at the keyframe `keyframe` of
+/// `effect` over the value `under` of the stack below (which is the value
+/// of an implicit keyframe). `map` has the registrations, `registered` and
+/// `pool` compute the value.
+fn custom_keyframe_value(
+    (name, keyframe): (&Arc<str>, Option<&Keyframe>),
+    under: Option<&Arc<[ComponentValue]>>,
+    effect: &Effect,
+    base: &ComputedStyle,
+    (map, registered, pool): (&CustomProperties, Option<Registered<'_>>, &CustomPool),
+) -> Option<Arc<[ComponentValue]>> {
+    let Some(keyframe) = keyframe else {
+        return under.cloned();
+    };
+    let PropertyDeclaration::Custom(_, declaration) = &keyframe.declaration else {
+        return None;
+    };
+    let parent = base.custom_properties.as_ref();
+    let own = compute_custom_properties(parent, &[(name, declaration)], registered, pool)
+        .and_then(|m| m.get(name).cloned());
+    if keyframe.composite.unwrap_or(effect.composite) == Composition::Replace {
+        return own;
+    }
+    match (under, &own) {
+        (Some(under), Some(v)) => compose_custom(map, name, under, v, base.color).or(own),
+        _ => own,
+    }
 }
 
 /// The animated values of the custom properties of `input`, as
@@ -501,48 +693,56 @@ pub(crate) fn custom_values(
         _ => None,
     };
     let pool = CustomPool::default();
-    let mut out = Vec::with_capacity(input.custom.len());
-    for (name, e, p) in &input.custom {
-        let Some(effect) = input.effects.get(*e) else {
+    let mut out: Vec<(Arc<str>, CustomDeclaration)> = Vec::with_capacity(input.custom.len());
+    let mut stacks = input.custom.chunk_by(|a, b| a.0 == b.0);
+    for stack in &mut stacks {
+        let Some((name, _, _)) = stack.first() else {
             continue;
         };
-        let Some(interval) =
-            effect
-                .set
-                .interval(*p, effect.progress, &effect.easing, effect.before)
-        else {
-            continue;
-        };
-        let value_of = |k: Option<&Keyframe>| match k {
-            Some(Keyframe {
-                declaration: PropertyDeclaration::Custom(_, declaration),
-                ..
-            }) => compute_custom_properties(base, &[(name, declaration)], registered, &pool)
-                .and_then(|m| m.get(name).cloned()),
-            Some(_) => None,
-            None => map.get(name).cloned(),
-        };
-        let from = value_of(interval.from);
-        let to = value_of(interval.to);
-        let value = crate::animation::interpolate_custom(
-            map,
-            name,
-            from.as_ref(),
-            to.as_ref(),
-            input.base.color,
-            interval.progress,
-        );
+        let mut value = map.get(name).cloned();
+        for &(_, e, p) in stack {
+            let Some(effect) = input.effects.get(e) else {
+                continue;
+            };
+            let Some(interval) =
+                effect
+                    .set
+                    .interval(p, effect.progress, &effect.easing, effect.before)
+            else {
+                continue;
+            };
+            let value_of = |k| {
+                let context = (map, registered, &pool);
+                custom_keyframe_value((name, k), value.as_ref(), effect, &input.base, context)
+            };
+            let from = value_of(interval.from);
+            let to = value_of(interval.to);
+            value = crate::animation::interpolate_custom(
+                map,
+                name,
+                from.as_ref(),
+                to.as_ref(),
+                input.base.color,
+                interval.progress,
+            );
+        }
         let declaration = match value {
             Some(tokens) => CustomDeclaration::Value(tokens),
             None => CustomDeclaration::CssWide(CssWideKeyword::Initial),
         };
         out.push((Arc::clone(name), declaration));
     }
-    // The transitions of custom properties win over their animations.
+    // The transitions of custom properties win over their CSS animations.
     for effect in &input.transitions {
         let TransitionTarget::Custom(name) = &effect.target else {
             continue;
         };
+        let start = input.custom.partition_point(|(n, _, _)| n < name);
+        let rest = input.custom.get(start..).unwrap_or_default();
+        let len = rest.partition_point(|(n, _, _)| n == name);
+        if input.has_script(rest.get(..len).unwrap_or_default()) {
+            continue;
+        }
         let value = crate::animation::interpolate_custom(
             map,
             name,
@@ -580,9 +780,8 @@ pub(crate) fn with_custom_values<'a>(
 }
 
 /// Sets the animated value of the longhand `id` in `style`, if `input`
-/// animates it: the two keyframes around the effect's progress, computed
-/// with the element's context `ccx` (the implicit 0% and 100% keyframes
-/// take the base style's value), interpolated at the eased progress.
+/// animates it: that of its transition, or of its effect stack from the
+/// bottom to the top, each effect over the value of the one below.
 pub(crate) fn animate_longhand(
     cx: &CascadeContext<'_>,
     input: &AnimationInput,
@@ -591,7 +790,10 @@ pub(crate) fn animate_longhand(
     style: &mut ComputedStyle,
     resolved: &mut ResolvedVariables,
 ) {
-    if let Some(transition) = input.transition(id) {
+    let stack = input.longhand(id);
+    if let Some(transition) = input.transition(id)
+        && !input.has_script(stack)
+    {
         if let (TransitionValue::Longhand(from), TransitionValue::Longhand(to)) =
             (&transition.from, &transition.to)
         {
@@ -599,9 +801,35 @@ pub(crate) fn animate_longhand(
         }
         return;
     }
-    let Some((effect, property)) = input.longhand(id) else {
-        return;
-    };
+    // The value of the effects so far, once there is one.
+    let mut under: Option<ComputedStyle> = None;
+    let mut rest = stack.iter().peekable();
+    while let Some(&(_, effect, property)) = rest.next() {
+        let Some(effect) = input.effects.get(effect) else {
+            continue;
+        };
+        let below = under.as_ref().unwrap_or(&input.base);
+        apply_effect(cx, effect, property, (id, below), ccx, style, resolved);
+        if rest.peek().is_some() {
+            under = Some(style.clone());
+        }
+    }
+}
+
+/// Sets the value of the longhand `id` of `effect` in `style`: the two
+/// keyframes around the effect's progress, computed with the element's
+/// context `ccx` and composed with the underlying value of `below` (the
+/// implicit 0% and 100% keyframes are the underlying value), interpolated
+/// at the eased progress.
+fn apply_effect(
+    cx: &CascadeContext<'_>,
+    effect: &Effect,
+    property: usize,
+    (id, below): (LonghandId, &ComputedStyle),
+    ccx: &ComputeContext<'_>,
+    style: &mut ComputedStyle,
+    resolved: &mut ResolvedVariables,
+) {
     let Some(interval) =
         effect
             .set
@@ -611,9 +839,17 @@ pub(crate) fn animate_longhand(
     };
     let mut value_of = |k: Option<&Keyframe>| {
         let mut s = style.clone();
-        match k {
-            Some(k) => apply_declaration(id, &k.declaration, ccx, &mut s, &cx.initial, resolved),
-            None => id.copy_value(&input.base, &mut s),
+        let Some(k) = k else {
+            id.copy_value(below, &mut s);
+            return s;
+        };
+        apply_declaration(id, &k.declaration, ccx, &mut s, &cx.initial, resolved);
+        let composite = k.composite.unwrap_or(effect.composite);
+        if composite != Composition::Replace {
+            let mut sum = s.clone();
+            if compose_longhand(id, composite, below, &s, &mut sum) {
+                return sum;
+            }
         }
         s
     };

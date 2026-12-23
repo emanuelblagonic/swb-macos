@@ -9,9 +9,19 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `DocumentTimeline`.
 pub trait DocumentTimelineImpl: b::Host {
+    /// `constructor(optional DocumentTimelineOptions options)`.
+    fn constructor(cx: &mut b::Cx<'_>, options: super::types::DocumentTimelineOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
 }
 
-impl<T: b::Host> DocumentTimelineImpl for T {}
+pub(super) fn construct<H: DocumentTimelineImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Constructor("DocumentTimeline"), super::DOM_EXCEPTION, |rt| {
+        let v = rt.arg(call, 0);
+        let a0 = if v.is_undefined() { super::types::DocumentTimelineOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::DocumentTimelineOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(0))? };
+        let result = <H as DocumentTimelineImpl>::constructor(&mut b::Cx::new(rt, call, super::DOCUMENT_TIMELINE), a0)?;
+        Ok(swb_js::Value::Object(result))
+    })
+}
 
 /// Creates the interface object and the prototype of `DocumentTimeline` in `realm`
 /// with their members (the parent's interface must exist).

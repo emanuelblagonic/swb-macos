@@ -14,7 +14,7 @@
 //! an animation between non-legacy colors shows `rgb()` where Chromium
 //! shows `oklab()`; the pixels are the same.
 
-use super::to_f32;
+use super::{Blend, to_f32};
 use crate::ComputedStyle;
 use crate::values::color_mix::{HueMethod, Space, Special, Wide, mix as mix_wide};
 use crate::values::{Color, ColorId, Rgba};
@@ -39,14 +39,14 @@ fn resolve(c: Color, current: Rgba) -> Resolved {
 }
 
 /// `a` to `b` at `p` with `currentcolor` as `current`.
-pub(super) fn mix(a: Color, b: Color, current: Rgba, p: f64) -> Color {
+pub(super) fn mix(a: Color, b: Color, current: Rgba, p: Blend) -> Color {
     Color::Rgba(mix_resolved(resolve(a, current), resolve(b, current), p))
 }
 
 /// The `color` property: `currentcolor` cannot occur (it is the parent's
 /// color, already resolved); the exact color of a `color-mix()` or a
 /// non-legacy color is in `color_exact`.
-pub(super) fn mix_color_property(a: &ComputedStyle, b: &ComputedStyle, p: f64) -> Rgba {
+pub(super) fn mix_color_property(a: &ComputedStyle, b: &ComputedStyle, p: Blend) -> Rgba {
     let of = |s: &ComputedStyle| match s.color_exact.map(ColorId::get) {
         Some(Special::Wide(w)) => Resolved::Wide(w),
         _ => Resolved::Legacy(s.color),
@@ -54,13 +54,20 @@ pub(super) fn mix_color_property(a: &ComputedStyle, b: &ComputedStyle, p: f64) -
     mix_resolved(of(a), of(b), p)
 }
 
-fn mix_resolved(a: Resolved, b: Resolved, p: f64) -> Rgba {
+fn mix_resolved(a: Resolved, b: Resolved, p: Blend) -> Rgba {
     match (a, b) {
-        (Resolved::Legacy(x), Resolved::Legacy(y)) => mix_srgb(x, y, p),
+        (Resolved::Legacy(x), Resolved::Legacy(y)) => match p {
+            Blend::Between(p) => mix_srgb(x, y, p),
+            Blend::Sum => add_srgb(x, y),
+        },
         (x, y) => {
             let wide = |r: Resolved| match r {
                 Resolved::Legacy(c) => Wide::from_rgba(c),
                 Resolved::Wide(w) => w,
+            };
+            let Blend::Between(p) = p else {
+                // A sum: in sRGB with 8-bit channels, as two legacy colors.
+                return add_srgb(wide(x).to_rgba(), wide(y).to_rgba());
             };
             let percent = [to_f32(100.0 * (1.0 - p)), to_f32(100.0 * p)];
             mix_wide(Space::Oklab, HueMethod::Shorter, wide(x), wide(y), percent).to_rgba()
@@ -80,6 +87,35 @@ fn mix_srgb(a: Rgba, b: Rgba, p: f64) -> Rgba {
         let pa = f64::from(x) * alpha_a;
         let pb = f64::from(y) * alpha_b;
         to_f32((pa + (pb - pa) * p) / alpha)
+    };
+    Rgba::from_f32(
+        channel(a.r, b.r),
+        channel(a.g, b.g),
+        channel(a.b, b.b),
+        alpha as f32,
+    )
+}
+
+/// The sum of two legacy colors: premultiplied channels and alpha, the
+/// alpha at most 1. Two colors with the same alpha keep it and add their
+/// channels (measured in Chrome 159: `rgba(100, 0, 0, .5)` and
+/// `rgba(0, 100, 0, .5)` give `rgba(100, 100, 0, .5)`).
+fn add_srgb(a: Rgba, b: Rgba) -> Rgba {
+    if a.a == b.a {
+        return Rgba {
+            r: a.r.saturating_add(b.r),
+            g: a.g.saturating_add(b.g),
+            b: a.b.saturating_add(b.b),
+            a: a.a,
+        };
+    }
+    let (alpha_a, alpha_b) = (f64::from(a.a) / 255.0, f64::from(b.a) / 255.0);
+    let alpha = (alpha_a + alpha_b).min(1.0);
+    let channel = |x: u8, y: u8| {
+        if alpha <= 0.0 {
+            return 0.0;
+        }
+        to_f32((f64::from(x) * alpha_a + f64::from(y) * alpha_b) / alpha)
     };
     Rgba::from_f32(
         channel(a.r, b.r),
@@ -171,7 +207,7 @@ mod tests {
         ];
         for (a, b, wants) in cases {
             for (p, want) in [0.25, 0.5].iter().zip(wants) {
-                let got = mix(color(a), color(b), current, *p).resolve(current);
+                let got = mix(color(a), color(b), current, Blend::Between(*p)).resolve(current);
                 let oklab = want.starts_with("oklab(");
                 let want = color(want).resolve(current);
                 assert!(
@@ -181,7 +217,12 @@ mod tests {
             }
         }
         // `interp-color-current`: `border-top-color` from `currentcolor`.
-        let got = mix(color("currentcolor"), color("rgb(255, 0, 0)"), current, 0.5);
+        let got = mix(
+            color("currentcolor"),
+            color("rgb(255, 0, 0)"),
+            current,
+            Blend::Between(0.5),
+        );
         assert_eq!(got, Color::Rgba(Rgba::rgb(128, 64, 0)));
     }
 }

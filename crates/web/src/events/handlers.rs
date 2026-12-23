@@ -226,13 +226,25 @@ impl Handlers {
         }
     }
 
-    /// Reports the functions to the collector.
+    /// Reports the functions to the collector, except those of nodes
+    /// ([`Handlers::node_functions`]).
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        for entry in self.entries.values() {
-            if let Value_::Function(function) = entry.value {
+        for ((key, _), entry) in &self.entries {
+            if let Value_::Function(function) = entry.value
+                && !matches!(key, Key::Node(_))
+            {
                 tracer.object(function);
             }
         }
+    }
+
+    /// The functions of the handlers of nodes.
+    pub(crate) fn node_functions(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        let entries = self.entries.iter();
+        entries.filter_map(|((key, _), entry)| match (key, &entry.value) {
+            (Key::Node(node), Value_::Function(function)) => Some((*node, *function)),
+            _ => None,
+        })
     }
 }
 
@@ -896,6 +908,8 @@ mod tests {
         idl.extend(idl_names(include_str!("../../idl/file-api.idl")));
         idl.extend(idl_names(include_str!("../../idl/media-source.idl")));
         idl.extend(idl_names(include_str!("../../idl/fullscreen.idl")));
+        // `Animation`.
+        idl.extend(idl_names(include_str!("../../idl/web-animations.idl")));
         let mut table: Vec<&str> = NAMES.iter().map(|n| n.attr).collect();
         idl.sort_unstable();
         idl.dedup();

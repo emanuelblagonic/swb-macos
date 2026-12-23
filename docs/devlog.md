@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: animations of scripts
+
+- `Element.animate()`, the constructors `Animation`, `KeyframeEffect`,
+  `DocumentTimeline` and `AnimationPlaybackEvent`, all methods of `Animation`
+  (`reverse()`, `updatePlaybackRate()`, `commitStyles()`, `persist()` and the
+  others), `updateTiming()`, `setKeyframes()`, and the events `finish`, `cancel`
+  and `remove` (all systems; ADR 0044 section 24). stripe.com shows its page; it
+  replaced itself with an error page before.
+- The animations of scripts use the records, the time and the frames of CSS
+  animations. Animated properties have an effect stack now, with `add` and
+  `accumulate`. Two CSS animations of one property with implicit keyframes give
+  Chrome's value (a correction).
+- 55 test cases give the same values in Chrome 159 and swb
+  (`engine/tests/script_animations`).
+- Review fixes: effects of scripts take no part in transitions (`cancel()` on an
+  element with a `transition` faded from the animated value), a read of a style
+  after a DOM change and `animate()` gives the new value, and the animations of
+  lost elements that fill or have no end are freed.
+- Learned: headless Chrome with a virtual time budget draws no regular frames.
+  Cases with `requestAnimationFrame` or `finish` events need real time.
+- Learned: Chrome decides in `finish()` whether an animation has a `finish`
+  listener. A listener that is added later in the same task gets no event.
+
 ## 2026-12-23: windows that know each other
 
 - `window.open()` returns the new window, and the page there has its `opener`, so sign-ins with
@@ -90,6 +113,7 @@ in commit messages, ADRs and other docs.
   `WebSocket` now fails where none existed; they must run on the Linux machine.
 - Learned: `closed` and `open` are members of the window, so a test script must not
   use them as counters.
+
 
 ## 2026-12-23: nested CSS rules, and the headers of Fetch Metadata
 

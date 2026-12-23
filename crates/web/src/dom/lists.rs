@@ -242,7 +242,13 @@ impl GenericData for ListData {
         }
     }
 
-    fn trace(&self, _tracer: &mut Tracer<'_>) {}
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        if let (ListKind::Static, Some(built)) = (&self.kind, &self.built) {
+            for node in &built.nodes {
+                tracer.note_word(b::word_of(self.document, *node));
+            }
+        }
+    }
 
     fn heap_size(&self) -> usize {
         self.built.as_ref().map_or(0, |b| {

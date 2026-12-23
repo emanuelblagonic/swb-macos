@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<style>
+body { margin: 0 }
+#box { width: 100px; height: 100px; opacity: .8 }
+#pseudo::before { content: "x" }
+@keyframes move { from { left: 0 } to { left: 100px } }
+</style>
+<div id="box"></div><div id="pseudo"></div>
+<script>
+// The cases of the script animation tests: `test(name, function)`, the
+// value of each case as JSON in `results`. The same page ran in Chrome 159.
+const cases = [], results = {};
+const test = (name, run) => cases.push([name, run]);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const frame = () => new Promise(done => requestAnimationFrame(() => done()));
+const box = (style = '') => {
+  const element = document.createElement('div');
+  element.style.cssText = style;
+  return document.body.appendChild(element);
+};
+const css = (element, name = 'opacity') => getComputedStyle(element)[name];
+const state = a => [a.playState, a.pending, a.startTime !== null, a.currentTime, a.playbackRate];
+const attempt = run => {
+  try {
+    run();
+    return 'ok';
+  } catch (error) {
+    return error.name + ': ' + error.message;
+  }
+};
+// Every attempt of `runs` by name.
+const attempts = runs => Object.fromEntries(
+  Object.entries(runs).map(([name, run]) => [name, attempt(run)]));
+const rounded = (key, value) => value === Infinity ? 'Infinity'
+  : typeof value === 'number' ? +value.toFixed(4) : value;
+async function runCases() {
+  for (const [name, run] of cases) {
+    let value;
+    try {
+      value = await Promise.race([run(), wait(3000).then(() => 'timeout')]);
+    } catch (error) {
+      value = 'threw ' + error;
+    }
+    results[name] = JSON.parse(JSON.stringify(value, rounded));
+  }
+  results.done = true;
+}
+</script>
+<script>/*CASES*/</script>
+<script>runCases()</script>

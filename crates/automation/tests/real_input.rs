@@ -77,6 +77,16 @@ fn steps(text: &str) -> Vec<Value> {
     serde_json::from_str(text).unwrap()
 }
 
+/// The value that Chromium, which was measured on Linux, has on this system: on macOS a click
+/// with Command opens a link in a new tab, so a `javascript:` link does not run.
+fn expected_here(name: &str, chromium: &Value) -> Value {
+    if cfg!(target_os = "macos") && name == "javascript-link-modifiers" {
+        let text = chromium.as_str().unwrap();
+        return text.replacen("ran-x|", "", 1).into();
+    }
+    chromium.clone()
+}
+
 /// Runs the cases of the probe file against Chromium's values.
 #[test]
 fn probe_cases() {
@@ -106,7 +116,7 @@ fn probe_cases() {
             let queries = case["measure"].as_array().unwrap();
             for (index, query) in queries.iter().enumerate() {
                 let source = query["js"].as_str().unwrap();
-                let want = &expected[name][index];
+                let want = &expected_here(name, &expected[name][index]);
                 let got = value(&mut page, source);
                 if &got != want {
                     failures.push(format!(

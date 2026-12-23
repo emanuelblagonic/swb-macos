@@ -506,6 +506,15 @@ impl HostState for WebState {
             doc.trace(tracer);
         }
     }
+
+    fn has_late_roots(&self) -> bool {
+        self.doc.animations.search().is_some()
+    }
+
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        let search = self.doc.animations.search();
+        search.is_some_and(|search| search.trace_late(&self.doc, tracer))
+    }
 }
 
 impl DocState {
@@ -528,22 +537,54 @@ impl DocState {
         self.io.is_observing() || self.ro.is_observing()
     }
 
+    /// The objects that stay for a node: its wrapper, its `[SameObject]`
+    /// objects and its attributes.
+    pub(crate) fn node_objects(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        let wrappers = self.wrappers.iter().enumerate();
+        wrappers
+            .filter_map(|(index, wrapper)| Some((NodeId::from_index(index)?, (*wrapper)?)))
+            .chain(self.side.iter().map(|((node, _), object)| (*node, *object)))
+            .chain(self.attr_objects.iter().map(|(key, o)| (key.0, *o)))
+    }
+
+    /// The functions that stay for a node: its listeners and handlers.
+    pub(crate) fn node_callbacks(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        self.listeners
+            .iter()
+            .flat_map(|(node, list)| list.callbacks().map(|callback| (*node, callback)))
+            .chain(self.handlers.node_functions())
+    }
+
+    /// The nodes that went from this document to the document `key`, by
+    /// their ids there.
+    pub(crate) fn nodes_moved_to(&self, key: DocKey) -> impl Iterator<Item = NodeId> {
+        let moved = self.moved.values();
+        moved.filter_map(move |&(document, node)| (document == key).then_some(node))
+    }
+
+    /// Reports the objects of the nodes: during a search for unreachable
+    /// animations without those that it holds back.
+    fn trace_nodes(&self, tracer: &mut Tracer<'_>) {
+        let search = self.animations.search();
+        if search.is_some() {
+            tracer.collect_words();
+        }
+        for (node, object) in self.node_objects().chain(self.node_callbacks()) {
+            if search.is_none_or(|s| !s.holds_back(node)) {
+                tracer.object(object);
+            }
+        }
+        // A search asks which lists something else reaches, and reports them
+        // at its end.
+        if search.is_none() {
+            for list in &self.list_registry {
+                tracer.generic(*list);
+            }
+        }
+    }
+
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        for wrapper in self.wrappers.iter().flatten() {
-            tracer.object(*wrapper);
-        }
-        for object in self.side.values() {
-            tracer.object(*object);
-        }
-        for object in self.attr_objects.values() {
-            tracer.object(*object);
-        }
-        for list in &self.list_registry {
-            tracer.generic(*list);
-        }
-        for list in self.listeners.values() {
-            list.trace(tracer);
-        }
+        self.trace_nodes(tracer);
         self.window_listeners.trace(tracer);
         self.handlers.trace(tracer);
         if let Some(event) = self.current_event {

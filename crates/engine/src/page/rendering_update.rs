@@ -371,7 +371,13 @@ impl Page {
         let promises = self
             .frame_runtime(frame)
             .is_some_and(|(script, key)| script.has_animation_promises_in(key, epoch));
-        if events.is_empty() && !promises {
+        // The bindings let go of the objects of animations that ended, and
+        // now and then search for those that nothing can observe.
+        let sweep = self.doc_of(frame).is_some_and(|d| {
+            let animations = d.animations.borrow();
+            animations.has_rested() || animations.search_due()
+        });
+        if events.is_empty() && !promises && !sweep {
             return false;
         }
         self.run_task_in(frame, |s| {
@@ -455,6 +461,13 @@ impl Page {
         self.doc
             .as_deref()
             .map_or(0, |d| d.animations.borrow().updates())
+    }
+
+    /// The number of animation records of the page's document, for the tests
+    /// of their release.
+    pub fn animation_records(&self) -> usize {
+        let doc = self.doc.as_deref();
+        doc.map_or(0, |d| d.animations.borrow().len())
     }
 
     /// The catch-up of the animations before a style computation for a

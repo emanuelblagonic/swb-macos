@@ -23,15 +23,15 @@ use crate::values::{LengthPercentage, Size};
 use super::targeted::{Restyle, RestyleInputs};
 
 /// A document with `css`, its stylist and animations, styled once.
-struct Fixture {
-    doc: Document,
-    stylist: Stylist,
-    animations: RefCell<DocumentAnimations>,
-    map: StyleMap,
+pub(super) struct Fixture {
+    pub(super) doc: Document,
+    pub(super) stylist: Stylist,
+    pub(super) animations: RefCell<DocumentAnimations>,
+    pub(super) map: StyleMap,
 }
 
 impl Fixture {
-    fn new(html: &str, css: &str) -> Self {
+    pub(super) fn new(html: &str, css: &str) -> Self {
         let doc = parse_html(html);
         let stylist = stylist(&doc, css);
         let animations = RefCell::new(DocumentAnimations::new(0.0));
@@ -47,7 +47,7 @@ impl Fixture {
     }
 
     /// A full style pass.
-    fn full(&mut self) {
+    pub(super) fn full(&mut self) {
         self.map = compute_styles_animated(
             &self.doc,
             &self.stylist,
@@ -63,7 +63,7 @@ impl Fixture {
 
     /// The update of a rendering update at `time`, then the restyle of
     /// the marked owners.
-    fn tick(&mut self, time: f64) {
+    pub(super) fn tick(&mut self, time: f64) {
         self.animations.borrow_mut().update(time);
         let marked = self.animations.borrow_mut().take_marked();
         let env = MediaEnvironment::default();
@@ -89,11 +89,11 @@ impl Fixture {
         assert!(matches!(outcome, Restyle::Done { .. }), "{outcome:?}");
     }
 
-    fn style(&self, id: &str) -> &Arc<ComputedStyle> {
+    pub(super) fn style(&self, id: &str) -> &Arc<ComputedStyle> {
         self.map.get(node(&self.doc, id)).expect("a style")
     }
 
-    fn ids(&self, id: &str) -> Vec<u64> {
+    pub(super) fn ids(&self, id: &str) -> Vec<u64> {
         self.animations
             .borrow()
             .ids_of(AnimationOwner {

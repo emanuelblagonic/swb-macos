@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use super::{color, lerp, lp};
+use super::{Blend, color, lerp, lp, to_f32};
 use crate::values::{
     BoxShadow, Color, DropShadow, Filter, FilterFunction, LengthPercentage, Rgba, Rotate, Scale,
     TextShadow, Translate,
@@ -17,7 +17,7 @@ use crate::values::{
 
 /// `translate`: per component; `none` is 0 0 0; percentages stay
 /// (`translate: 5px 25%`).
-pub(super) fn translate(a: Option<&Translate>, b: Option<&Translate>, p: f64) -> Translate {
+pub(super) fn translate(a: Option<&Translate>, b: Option<&Translate>, p: Blend) -> Translate {
     let zero = Translate {
         x: LengthPercentage::ZERO,
         y: LengthPercentage::ZERO,
@@ -34,7 +34,7 @@ pub(super) fn translate(a: Option<&Translate>, b: Option<&Translate>, p: f64) ->
 /// `rotate`: the angle, when both have the same axis (`none` takes the
 /// other's axis); rotations about different axes are discrete (swb has no
 /// 3D rotation): `None`.
-pub(super) fn rotate(a: Option<Rotate>, b: Option<Rotate>, p: f64) -> Option<Rotate> {
+pub(super) fn rotate(a: Option<Rotate>, b: Option<Rotate>, p: Blend) -> Option<Rotate> {
     let axis_a = a.map(|r| normalize(r.axis));
     let axis_b = b.map(|r| normalize(r.axis));
     if let (Some(x), Some(y)) = (axis_a, axis_b)
@@ -63,17 +63,23 @@ fn same_axis(a: [f32; 3], b: [f32; 3]) -> bool {
 }
 
 /// `scale`: per factor; `none` is 1 1 1.
-pub(super) fn scale(a: Option<Scale>, b: Option<Scale>, p: f64) -> Scale {
+pub(super) fn scale(a: Option<Scale>, b: Option<Scale>, p: Blend) -> Scale {
     let one = Scale {
         x: 1.0,
         y: 1.0,
         z: 1.0,
     };
     let (x, y) = (a.unwrap_or(one), b.unwrap_or(one));
+    // Two scales add as the scale of both (Chrome 159: 2 and 3 give 6, for
+    // `accumulate` too).
+    let factor = |x: f32, y: f32| match p {
+        Blend::Between(_) => lerp(x, y, p),
+        Blend::Sum => to_f32(f64::from(x) * f64::from(y)),
+    };
     Scale {
-        x: lerp(x.x, y.x, p),
-        y: lerp(x.y, y.y, p),
-        z: lerp(x.z, y.z, p),
+        x: factor(x.x, y.x),
+        y: factor(x.y, y.y),
+        z: factor(x.z, y.z),
     }
 }
 
@@ -107,20 +113,21 @@ fn function_pair(
     a: &FilterFunction,
     b: &FilterFunction,
     current: Rgba,
-    p: f64,
+    p: Blend,
 ) -> Option<FilterFunction> {
     use FilterFunction as F;
     let non_negative = |x: f32, y: f32| lerp(x, y, p).max(0.0);
+    let factor = |x: f32, y: f32| to_f32(p.of_factors(f64::from(x), f64::from(y))).max(0.0);
     let unit = |x: f32, y: f32| lerp(x, y, p).clamp(0.0, 1.0);
     Some(match (a, b) {
         (F::Blur(x), F::Blur(y)) => F::Blur(non_negative(*x, *y)),
-        (F::Brightness(x), F::Brightness(y)) => F::Brightness(non_negative(*x, *y)),
-        (F::Contrast(x), F::Contrast(y)) => F::Contrast(non_negative(*x, *y)),
+        (F::Brightness(x), F::Brightness(y)) => F::Brightness(factor(*x, *y)),
+        (F::Contrast(x), F::Contrast(y)) => F::Contrast(factor(*x, *y)),
         (F::Grayscale(x), F::Grayscale(y)) => F::Grayscale(unit(*x, *y)),
         (F::HueRotate(x), F::HueRotate(y)) => F::HueRotate(lerp(*x, *y, p)),
         (F::Invert(x), F::Invert(y)) => F::Invert(unit(*x, *y)),
-        (F::Opacity(x), F::Opacity(y)) => F::Opacity(unit(*x, *y)),
-        (F::Saturate(x), F::Saturate(y)) => F::Saturate(non_negative(*x, *y)),
+        (F::Opacity(x), F::Opacity(y)) => F::Opacity(factor(*x, *y).min(1.0)),
+        (F::Saturate(x), F::Saturate(y)) => F::Saturate(factor(*x, *y)),
         (F::Sepia(x), F::Sepia(y)) => F::Sepia(unit(*x, *y)),
         (F::DropShadow(x), F::DropShadow(y)) => F::DropShadow(DropShadow {
             color: color::mix(x.color, y.color, current, p),
@@ -136,7 +143,7 @@ fn function_pair(
 /// list is a prefix of the longer one in kind, padded with initial values
 /// (`none` is the other list with initial values); other pairs are
 /// discrete (`f-mismatch`).
-pub(super) fn filter(a: &Filter, b: &Filter, current: Rgba, p: f64) -> Option<Filter> {
+pub(super) fn filter(a: &Filter, b: &Filter, current: Rgba, p: Blend) -> Option<Filter> {
     let (fa, fb) = (a.functions(), b.functions());
     let len = fa.len().max(fb.len());
     let mut out = Vec::with_capacity(len);
@@ -150,6 +157,14 @@ pub(super) fn filter(a: &Filter, b: &Filter, current: Rgba, p: f64) -> Option<Fi
         out.push(function_pair(&x, &y, current, p)?);
     }
     Some(Filter::new(out))
+}
+
+/// The functions of `a`, then those of `b` (the composite operation `add`).
+pub(super) fn joined_filters(a: &Filter, b: &Filter) -> Filter {
+    if a.functions().is_empty() {
+        return b.clone();
+    }
+    Filter::new(a.functions().iter().chain(b.functions()).cloned().collect())
 }
 
 // ----- shadows -----
@@ -174,7 +189,7 @@ pub(super) fn box_shadows(
     a: &Arc<[BoxShadow]>,
     b: &Arc<[BoxShadow]>,
     current: Rgba,
-    p: f64,
+    p: Blend,
 ) -> Option<Arc<[BoxShadow]>> {
     let len = a.len().max(b.len());
     (0..len)
@@ -205,7 +220,7 @@ pub(super) fn text_shadows(
     a: &Arc<[TextShadow]>,
     b: &Arc<[TextShadow]>,
     current: Rgba,
-    p: f64,
+    p: Blend,
 ) -> Option<Arc<[TextShadow]>> {
     let padding = TextShadow {
         color: Color::Rgba(Rgba::TRANSPARENT),

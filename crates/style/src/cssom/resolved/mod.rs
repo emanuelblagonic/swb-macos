@@ -144,6 +144,30 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     }
 }
 
+/// The computed value of `property` as `commitStyles()` writes it and as a
+/// transition's keyframes give it: as [`resolved_value`] without a box, but
+/// `transform` keeps its functions (measured in Chrome 159:
+/// `translateX(10%)`, not a matrix).
+pub fn committed_value(
+    property: &str,
+    style: &ComputedStyle,
+    pseudo: Option<crate::PseudoKind>,
+) -> String {
+    if property == "transform"
+        && let Some(text) = longhand::transform_functions(style)
+    {
+        return text;
+    }
+    resolved_value(
+        property,
+        &Resolver {
+            style,
+            used: None,
+            pseudo,
+        },
+    )
+}
+
 /// The resolved `transform` of an element inside inline SVG, which has no
 /// CSS box: a `matrix()` of its transform (percentages of a zero box), as
 /// Chromium 148 gives it (measured: an SVG element with a `transform`
@@ -214,6 +238,14 @@ static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
 enum Canonical {
     Longhand(&'static str),
     Shorthand(&'static str),
+}
+
+/// The canonical name of the property `name` (lower case): that of an alias
+/// (`-webkit-transform`) is another one.
+pub(crate) fn canonical_name(name: &str) -> Option<&'static str> {
+    match canonical(name)? {
+        Canonical::Longhand(name) | Canonical::Shorthand(name) => Some(name),
+    }
 }
 
 fn canonical(name: &str) -> Option<Canonical> {

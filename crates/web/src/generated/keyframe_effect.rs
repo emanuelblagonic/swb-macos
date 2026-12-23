@@ -9,17 +9,35 @@ use crate::bindings as b;
 
 /// The hand-written behaviour of `KeyframeEffect`.
 pub trait KeyframeEffectImpl: b::Host {
-    /// `readonly attribute Element? target`.
-    fn target(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<b::NodeId>>;
+    /// `attribute any target`.
+    fn target(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<swb_js::Value>;
 
-    /// `readonly attribute DOMString? pseudoElement`.
+    /// The setter of `attribute any target`.
+    fn set_target(cx: &mut b::Cx<'_>, this: b::Platform, value: swb_js::Value) -> b::Result<()>;
+
+    /// `attribute DOMString? pseudoElement`.
     fn pseudo_element(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Option<String>>;
 
-    /// `readonly attribute DOMString composite`.
-    fn composite(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<String>;
+    /// The setter of `attribute DOMString? pseudoElement`.
+    fn set_pseudo_element(cx: &mut b::Cx<'_>, this: b::Platform, value: Option<String>) -> b::Result<()>;
+
+    /// `attribute CompositeOperation composite`.
+    fn composite(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<super::types::CompositeOperation>;
+
+    /// The setter of `attribute CompositeOperation composite`.
+    fn set_composite(cx: &mut b::Cx<'_>, this: b::Platform, value: super::types::CompositeOperation) -> b::Result<()>;
+
+    /// `constructor(Element? target, object? keyframes, optional (KeyframeEffectOptions or unrestricted double) options)`.
+    fn constructor_1(cx: &mut b::Cx<'_>, target: Option<b::NodeRef>, keyframes: Option<swb_js::Gc<swb_js::Object>>, options: super::types::UnrestrictedDoubleOrKeyframeEffectOptions) -> b::Result<swb_js::Gc<swb_js::Object>>;
+
+    /// `constructor(KeyframeEffect source)`.
+    fn constructor_2(cx: &mut b::Cx<'_>, source: b::Platform) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `sequence<object> getKeyframes()`.
     fn get_keyframes(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<Vec<swb_js::Gc<swb_js::Object>>>;
+
+    /// `undefined setKeyframes(object? keyframes)`.
+    fn set_keyframes(cx: &mut b::Cx<'_>, this: b::Platform, keyframes: Option<swb_js::Gc<swb_js::Object>>) -> b::Result<()>;
 
 }
 
@@ -27,7 +45,17 @@ fn get_target<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
     b::glue::run(rt, call, b::Context::Getter("KeyframeEffect", "target"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
         let result = <H as KeyframeEffectImpl>::target(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this)?;
-        Ok((match result { Some(x0) => b::to_js::node::<H>(rt, call.realm(), x0), None => swb_js::VmResult::Ok(swb_js::Value::Null) })?)
+        Ok(swb_js::VmResult::Ok(result)?)
+    })
+}
+
+fn set_target<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("KeyframeEffect", "target"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
+        let v = rt.arg(call, 0);
+        let value = b::Result::Ok(v).map_err(b::Exception::nested)?;
+        <H as KeyframeEffectImpl>::set_target(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this, value)?;
+        Ok(swb_js::Value::Undefined)
     })
 }
 
@@ -39,11 +67,69 @@ fn get_pseudo_element<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &sw
     })
 }
 
+fn set_pseudo_element<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("KeyframeEffect", "pseudoElement"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
+        let v = rt.arg(call, 0);
+        let value = (if v.is_nullish() { Ok(None) } else { b::convert::dom_string(rt, v).map(Some) }).map_err(b::Exception::nested)?;
+        <H as KeyframeEffectImpl>::set_pseudo_element(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 fn get_composite<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("KeyframeEffect", "composite"), super::DOM_EXCEPTION, |rt| {
         let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
         let result = <H as KeyframeEffectImpl>::composite(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this)?;
-        Ok(b::to_js::string(rt, &result)?)
+        Ok(b::to_js::string(rt, result.as_str())?)
+    })
+}
+
+fn set_composite<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Setter("KeyframeEffect", "composite"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
+        let v = rt.arg(call, 0);
+        let value = match super::types::CompositeOperation::from_js(rt, v) {
+            Ok(value) => value,
+            Err(b::Exception::Type(_) | b::Exception::NotOfType(_)) => return Ok(swb_js::Value::Undefined),
+            Err(error) => return Err(error.nested()),
+        };
+        <H as KeyframeEffectImpl>::set_composite(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this, value)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
+pub(super) fn construct<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Constructor("KeyframeEffect"), super::DOM_EXCEPTION, |rt| {
+        b::glue::require_arguments(call, 1)?;
+        match call.argc().min(3) {
+            1 => {
+        let v = rt.arg(call, 0);
+        let a0 = b::convert::platform(rt, v, super::KEYFRAME_EFFECT, "KeyframeEffect").map_err(|e| e.argument(0))?;
+        let result = <H as KeyframeEffectImpl>::constructor_2(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), a0)?;
+        Ok(swb_js::Value::Object(result))
+            }
+            2 => {
+        let v = rt.arg(call, 0);
+        let a0 = (if v.is_nullish() { Ok(None) } else { b::convert::node_ref(rt, v, super::ELEMENT, "Element").map(Some) }).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(1))?;
+        let v = rt.arg(call, 2);
+        let a2 = if v.is_undefined() { { let d = swb_js::Value::Undefined; super::types::UnrestrictedDoubleOrKeyframeEffectOptions::from_js(rt, call.realm(), d)? } } else { super::types::UnrestrictedDoubleOrKeyframeEffectOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(2))? };
+        let result = <H as KeyframeEffectImpl>::constructor_1(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), a0, a1, a2)?;
+        Ok(swb_js::Value::Object(result))
+            }
+            _ => {
+        let v = rt.arg(call, 0);
+        let a0 = (if v.is_nullish() { Ok(None) } else { b::convert::node_ref(rt, v, super::ELEMENT, "Element").map(Some) }).map_err(|e| e.argument(0))?;
+        let v = rt.arg(call, 1);
+        let a1 = (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(1))?;
+        let v = rt.arg(call, 2);
+        let a2 = if v.is_undefined() { { let d = swb_js::Value::Undefined; super::types::UnrestrictedDoubleOrKeyframeEffectOptions::from_js(rt, call.realm(), d)? } } else { super::types::UnrestrictedDoubleOrKeyframeEffectOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(2))? };
+        let result = <H as KeyframeEffectImpl>::constructor_1(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), a0, a1, a2)?;
+        Ok(swb_js::Value::Object(result))
+            }
+        }
     })
 }
 
@@ -55,16 +141,28 @@ fn op_get_keyframes<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_
     })
 }
 
+fn op_set_keyframes<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
+    b::glue::run(rt, call, b::Context::Operation("KeyframeEffect", "setKeyframes"), super::DOM_EXCEPTION, |rt| {
+        let this = b::glue::this_platform(rt, call, super::KEYFRAME_EFFECT)?;
+        b::glue::require_arguments(call, 1)?;
+        let v = rt.arg(call, 0);
+        let a0 = (if v.is_nullish() { Ok(None) } else { b::convert::object(v).map(Some) }).map_err(|e| e.argument(0))?;
+        <H as KeyframeEffectImpl>::set_keyframes(&mut b::Cx::new(rt, call, super::KEYFRAME_EFFECT), this, a0)?;
+        Ok(swb_js::Value::Undefined)
+    })
+}
+
 /// Creates the interface object and the prototype of `KeyframeEffect` in `realm`
 /// with their members (the parent's interface must exist).
 pub fn define<H: KeyframeEffectImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Interface> {
     let interface = rt.begin_interface(realm, super::KEYFRAME_EFFECT)?;
     let target = interface.prototype;
     let _ = target;
-    rt.define_accessor(realm, target, "target", (Some(get_target::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "pseudoElement", (Some(get_pseudo_element::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
-    rt.define_accessor(realm, target, "composite", (Some(get_composite::<H> as swb_js::NativeFn), None), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "target", (Some(get_target::<H> as swb_js::NativeFn), Some(set_target::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "pseudoElement", (Some(get_pseudo_element::<H> as swb_js::NativeFn), Some(set_pseudo_element::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
+    rt.define_accessor(realm, target, "composite", (Some(get_composite::<H> as swb_js::NativeFn), Some(set_composite::<H> as swb_js::NativeFn)), swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getKeyframes", 0, op_get_keyframes::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "setKeyframes", 1, op_set_keyframes::<H>, swb_js::Attributes::MEMBER)?;
     rt.end_interface(interface)?;
     Ok(interface)
 }

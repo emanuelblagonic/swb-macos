@@ -530,6 +530,7 @@ KeyframeEffect:dwc
 AnimationTimeline:dwc
 DocumentTimeline:dwc
 Animation:dwc
+AnimationPlaybackEvent:dwc
 CSSAnimation:dwc
 CSSTransition:dwc
 AnimationEvent:dwc

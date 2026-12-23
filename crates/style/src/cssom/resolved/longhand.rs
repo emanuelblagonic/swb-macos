@@ -441,6 +441,37 @@ pub(super) fn transform_of(style: &ComputedStyle, (w, h): (f32, f32)) -> String 
     format!("matrix({})", parts.join(", "))
 }
 
+/// The functions of the computed `transform`; `None` if one has no text of
+/// its own (a value between two lists that needs the reference box).
+pub(super) fn transform_functions(style: &ComputedStyle) -> Option<String> {
+    let number = |v: f32| super::super::value::format_number(f64::from(v));
+    let zero = |v: &LengthPercentage| *v == LengthPercentage::Px(0.0);
+    let mut out: Vec<String> = Vec::with_capacity(style.transform.len());
+    for function in style.transform.iter() {
+        out.push(match function {
+            TransformFunction::Matrix(m) => {
+                let parts: Vec<String> = m.iter().map(|&v| number(v)).collect();
+                format!("matrix({})", parts.join(", "))
+            }
+            TransformFunction::Translate(x, y) if zero(y) => format!("translateX({})", lp(x)),
+            TransformFunction::Translate(x, y) if zero(x) => format!("translateY({})", lp(y)),
+            TransformFunction::Translate(x, y) => format!("translate({}, {})", lp(x), lp(y)),
+            TransformFunction::Scale(x, y) if x == y => format!("scale({})", number(*x)),
+            TransformFunction::Scale(x, y) => format!("scale({}, {})", number(*x), number(*y)),
+            TransformFunction::Rotate(a) => format!("rotate({}deg)", number(*a)),
+            TransformFunction::Skew(x, y) if *y == 0.0 => format!("skewX({}deg)", number(*x)),
+            TransformFunction::Skew(x, y) => {
+                format!("skew({}deg, {}deg)", number(*x), number(*y))
+            }
+            TransformFunction::Interpolated(_) => return None,
+        });
+    }
+    if out.is_empty() {
+        return Some("none".to_owned());
+    }
+    Some(out.join(" "))
+}
+
 /// The matrix `[a, b, c, d, e, f]` of a transform function.
 fn function_matrix(function: &TransformFunction, width: f32, height: f32) -> [f64; 6] {
     match function {

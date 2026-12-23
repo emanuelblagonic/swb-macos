@@ -1,7 +1,7 @@
-//! The CSS animations and transitions of a document for scripts (ADR 0044
-//! section 7, M13 features 3b and 5): `getAnimations()` in composite order,
-//! the state of one animation, the commands of scripts (`play()`,
-//! `pause()`, `currentTime`) and `getKeyframes()`.
+//! The animations of a document for scripts (ADR 0044 sections 7 and 24):
+//! `getAnimations()` in composite order, the state of one animation, the
+//! events and `getKeyframes()` of CSS animations. The animations that
+//! scripts make, and the commands of scripts, are in `animations/script.rs`.
 //!
 //! Composite order (CSS Animations 2 §2.2,
 //! <https://drafts.csswg.org/css-animations-2/#animation-composite-order>;
@@ -11,18 +11,22 @@
 //! in tree order, each element's pseudo-elements after it (`::marker`,
 //! `::before`, `::after`); the transitions of one owner by transition
 //! generation, then property name; the animations of one owner by their
-//! position in `animation-name`.
+//! position in `animation-name`. The animations of scripts come after them,
+//! in the order of their creation.
 
 use std::collections::{HashMap, HashSet};
 
 use swb_dom::{Document, NodeId};
 use swb_layout::FragmentRef;
-use swb_style::animation::Reach;
-use swb_style::animation::{AnimationOwner, AnimationRecord, PendingAnimationEvent};
-use swb_style::{PseudoKind, StyleMap};
-use swb_web::{
-    AnimationCommand, AnimationInfo, DispatchTarget, EventInterface, KeyframeInfo, TrustedEvent,
+use swb_style::animation::{
+    AnimationOwner, AnimationRecord, PendingAnimationEvent, Reach, member_of_property,
 };
+use swb_style::{PseudoKind, StyleMap};
+use swb_web::{AnimationInfo, DispatchTarget, EventInterface, KeyframeInfo, TrustedEvent};
+
+mod script;
+
+use script::Scope;
 
 use super::DocumentState;
 
@@ -293,31 +297,6 @@ fn pseudo_text(pseudo: Option<PseudoKind>) -> Option<&'static str> {
     }
 }
 
-/// The IDL attribute name of a CSS property (`background-color` is
-/// `backgroundColor`, `float` is `cssFloat`; custom properties keep their
-/// name). <https://drafts.csswg.org/web-animations-1/#animation-property-name-to-idl-attribute-name>
-fn idl_name(property: &str) -> String {
-    if property.starts_with("--") {
-        return property.to_owned();
-    }
-    if property == "float" {
-        return "cssFloat".to_owned();
-    }
-    let mut out = String::with_capacity(property.len());
-    let mut upper = false;
-    for c in property.chars() {
-        if c == '-' {
-            upper = !out.is_empty();
-        } else if upper {
-            out.push(c.to_ascii_uppercase());
-            upper = false;
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
 /// A keyframe of `getKeyframes()` while it is put together: the values
 /// carry the order of their property.
 struct Frame {
@@ -367,7 +346,7 @@ impl DocumentState {
     /// element's pseudo-elements after it, then the position in
     /// `animation-name`), as trusted `AnimationEvent`s at the owning
     /// elements (`bubbles` and `cancelable` true, measured in Chromium
-    /// 148).
+    /// 148), and as `AnimationPlaybackEvent`s at the animations.
     pub(crate) fn take_animation_events(&mut self) -> Vec<(DispatchTarget, TrustedEvent)> {
         let mut events = self.animations.get_mut().take_events();
         // An owner that the arena freed gets nothing (a removed element
@@ -392,10 +371,18 @@ impl DocumentState {
                     swb_style::animation::AnimationEventKind::Cancel
                         | swb_style::animation::AnimationEventKind::TransitionCancel
                 ),
+                e.playback.is_some_and(|p| p.scripted),
                 e.generation.is_none(),
                 order.rank(e.owner.node),
                 pseudo_rank(e.owner.pseudo),
-                (e.generation.unwrap_or(0), e.index),
+                match e.playback {
+                    // All `finish` events come before the `remove` events.
+                    Some(p) if p.scripted => (
+                        u64::from(e.kind == swb_style::animation::AnimationEventKind::Remove),
+                        e.id,
+                    ),
+                    _ => (e.generation.unwrap_or(0), e.index as u64),
+                },
             )
         };
         let mut keyed: Vec<_> = events.drain(..).map(|e| (key(&e), e)).collect();
@@ -407,6 +394,7 @@ impl DocumentState {
                 .then(a.4.cmp(&b.4))
                 .then(a.5.cmp(&b.5))
                 .then(a.6.cmp(&b.6))
+                .then(a.7.cmp(&b.7))
                 .then_with(|| {
                     if x.generation.is_some() {
                         x.name.cmp(&y.name)
@@ -418,6 +406,14 @@ impl DocumentState {
         keyed
             .into_iter()
             .map(|(_, e)| {
+                if let Some(times) = e.playback {
+                    let mut event = TrustedEvent::new(e.kind.as_str());
+                    event.interface = EventInterface::AnimationPlayback {
+                        current_time: times.current,
+                        timeline_time: times.timeline,
+                    };
+                    return (DispatchTarget::Animation(e.id), event);
+                }
                 let mut event = TrustedEvent::new(e.kind.as_str());
                 event.bubbles = true;
                 event.cancelable = true;
@@ -730,7 +726,12 @@ impl DocumentState {
                 .iter()
                 .chain(animations.ids_of(owner))
                 .copied()
-                .filter(|&id| animations.record(id).is_some_and(|r| r.is_relevant(time)))
+                .filter(|&id| {
+                    animations
+                        .record(id)
+                        .is_some_and(|r| r.is_relevant(time) && r.target() == Some(owner))
+                })
+                .chain(self.script_animation_list(Scope::Element(node)))
                 .collect();
         }
         let (transition_owners, owners): (Vec<AnimationOwner>, Vec<AnimationOwner>) = {
@@ -748,6 +749,11 @@ impl DocumentState {
             Some(e) if self.dom.root(e) == e && e != NodeId::DOCUMENT => Some(e),
             Some(_) => None,
         };
+        let scripted = self.script_animation_list(match (scope, element) {
+            (Some(root), _) => Scope::Tree(root),
+            (None, Some(e)) => Scope::Subtree(e),
+            (None, None) => Scope::Tree(NodeId::DOCUMENT),
+        });
         let (transition_owners, owners) = match scope {
             Some(root) => {
                 let dom = &self.dom;
@@ -794,7 +800,12 @@ impl DocumentState {
                     .into_iter()
                     .flat_map(|(_, _, owner)| animations.ids_of(owner).iter().copied()),
             )
-            .filter(|&id| animations.record(id).is_some_and(|r| r.is_relevant(time)))
+            .filter(|&id| {
+                animations
+                    .record(id)
+                    .is_some_and(|r| r.is_relevant(time) && r.target() == Some(r.owner))
+            })
+            .chain(scripted)
             .collect()
     }
 
@@ -809,7 +820,7 @@ impl DocumentState {
             transition: record.is_transition(),
             target: record.owner.node,
             pseudo: pseudo_text(record.owner.pseudo),
-            play_state: record.play_state(time).as_str(),
+            play_state: record.play_state(time),
             pending: record.pending(),
             current_time: record.current_time(time),
             held: record.is_held(),
@@ -817,45 +828,9 @@ impl DocumentState {
             timing: record.timing.clone(),
             keyframe_easing: record.keyframe_easing.computed_text(),
             computed: record.computed_timing(time),
+            playback_rate: record.playback_rate(),
+            replace_state: record.replace_state(),
         })
-    }
-
-    /// A command of a script for the animation `id`. False if it was
-    /// refused (`finish()` of an animation whose end is infinite).
-    pub(crate) fn animation_command(&mut self, id: u64, command: AnimationCommand) -> bool {
-        self.settle_animations();
-        let animations = self.animations.get_mut();
-        match command {
-            AnimationCommand::Play => animations.play(id),
-            AnimationCommand::Pause => animations.pause(id),
-            AnimationCommand::SetCurrentTime(time) => {
-                if time.is_finite() {
-                    animations.set_current_time(id, time);
-                }
-            }
-            AnimationCommand::SetStartTime(time) => {
-                if time.is_none_or(f64::is_finite) {
-                    animations.set_start_time(id, time);
-                }
-            }
-            AnimationCommand::Cancel => animations.cancel(id),
-            AnimationCommand::Finish => return animations.finish(id),
-        }
-        true
-    }
-
-    /// The play state and the pending flag of each animation of `ids`
-    /// (`None` once gone).
-    pub(crate) fn animation_states(&self, ids: &[u64]) -> Vec<Option<(&'static str, bool)>> {
-        self.settle_animations();
-        let animations = self.animations.borrow();
-        let time = animations.time();
-        ids.iter()
-            .map(|&id| {
-                let record = animations.record(id)?;
-                Some((record.play_state(time).as_str(), record.pending()))
-            })
-            .collect()
     }
 
     /// The current time of the document timeline (ms from its zero: the
@@ -878,13 +853,14 @@ impl DocumentState {
     /// Departure: the value is the element's current one, which is the
     /// animated value for a property that the animation changes now.
     pub(crate) fn animation_keyframes(&mut self, id: u64) -> Vec<KeyframeInfo> {
-        // A transition has no `@keyframes` rule (departure: Chromium lists
-        // its two keyframes with the start and end values).
+        if let Some(infos) = self.transition_keyframe_infos(id) {
+            return infos;
+        }
         let Some((name, easing, owner)) = self
             .animations
             .borrow()
             .record(id)
-            .filter(|r| !r.is_transition())
+            .filter(|r| !r.is_scripted())
             .map(|r| (r.name.clone(), r.keyframe_easing.computed_text(), r.owner))
         else {
             return Vec::new();
@@ -907,7 +883,11 @@ impl DocumentState {
                     || easing.clone(),
                     swb_style::animation::Easing::computed_text,
                 );
-                let value = (list.order, idl_name(&list.name), keyframe.text.to_string());
+                let value = (
+                    list.order,
+                    member_of_property(&list.name),
+                    keyframe.text.to_string(),
+                );
                 add_value(&mut frames, keyframe.offset, text, "auto", value);
             }
         }
@@ -920,7 +900,7 @@ impl DocumentState {
                     continue;
                 }
                 let computed = self.resolved_value(owner.node, pseudo, &list.name);
-                let value = (list.order, idl_name(&list.name), computed);
+                let value = (list.order, member_of_property(&list.name), computed);
                 add_value(&mut frames, offset, easing.clone(), "replace", value);
             }
         }
@@ -931,7 +911,8 @@ impl DocumentState {
             .map(|mut frame| {
                 frame.values.sort_by_key(|v| v.0);
                 KeyframeInfo {
-                    offset: frame.offset,
+                    offset: Some(frame.offset),
+                    computed_offset: frame.offset,
                     easing: frame.easing,
                     composite: frame.composite,
                     values: frame.values.into_iter().map(|(_, n, v)| (n, v)).collect(),
@@ -953,22 +934,5 @@ impl DocumentState {
             .into_iter()
             .map(|id| (id, ended.get(&id).copied()))
             .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::idl_name;
-
-    #[test]
-    fn idl_names_of_properties() {
-        assert_eq!(idl_name("opacity"), "opacity");
-        assert_eq!(idl_name("background-color"), "backgroundColor");
-        assert_eq!(
-            idl_name("-webkit-text-stroke-color"),
-            "webkitTextStrokeColor"
-        );
-        assert_eq!(idl_name("float"), "cssFloat");
-        assert_eq!(idl_name("--my-var"), "--my-var");
     }
 }

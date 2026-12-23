@@ -1138,6 +1138,12 @@ impl Document {
         self.ancestors(id).last().unwrap_or(id)
     }
 
+    /// True if `id` is the fragment with the contents of a template: its
+    /// nodes are reachable through the template element.
+    pub fn is_template_contents(&self, id: NodeId) -> bool {
+        self.template_hosts.contains_key(&id)
+    }
+
     /// True if the root of the tree that contains `id` is a document node
     /// (DOM "in a document tree": not in a shadow tree). The id index and
     /// the document's queries see these nodes only.

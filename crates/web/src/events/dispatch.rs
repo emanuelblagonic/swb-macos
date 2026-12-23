@@ -41,6 +41,9 @@ pub enum DispatchTarget {
     Node(NodeId),
     /// The window.
     Window,
+    /// The animation with this id, if a script has its object (`finish`,
+    /// `cancel`, `remove`).
+    Animation(u64),
 }
 
 /// The interface and the attributes of an event that the engine fires.
@@ -84,6 +87,14 @@ pub enum EventInterface {
     FormData {
         /// `formData`.
         form_data: Gc<Object>,
+    },
+    /// `AnimationPlaybackEvent` (`finish`, `cancel` and `remove` of an
+    /// animation), with times in ms.
+    AnimationPlayback {
+        /// `currentTime`.
+        current_time: Option<f64>,
+        /// `timelineTime`, on the document's timeline.
+        timeline_time: Option<f64>,
     },
     /// `AnimationEvent` (`animationstart`, `animationiteration`,
     /// `animationend`, `animationcancel`; ADR 0044 section 6).
@@ -186,6 +197,7 @@ pub(crate) fn dispatch_trusted(
     let target_object = match target {
         DispatchTarget::Node(node) => WebState::wrap_node(rt, realm, node)?,
         DispatchTarget::Window => crate::state::window_proxy(rt)?,
+        DispatchTarget::Animation(id) => return fire_playback(rt, id, event),
     };
     let mut init = EventInit {
         bubbles: event.bubbles,
@@ -234,6 +246,7 @@ pub(crate) fn dispatch_trusted(
             )
         }
         EventInterface::HashChange { .. }
+        | EventInterface::AnimationPlayback { .. }
         | EventInterface::Animation { .. }
         | EventInterface::Transition { .. } => plain_parts(&event.interface),
         EventInterface::FormData { form_data } => (
@@ -279,9 +292,32 @@ pub(crate) fn dispatch_trusted(
     dispatch(rt, realm, target_object, object, target_override)
 }
 
+/// [`dispatch_trusted`] of an `AnimationPlaybackEvent` at the animation
+/// `id`; nothing happens if no script has its object.
+fn fire_playback(rt: &mut Runtime, id: u64, event: &TrustedEvent) -> VmResult<bool> {
+    let EventInterface::AnimationPlayback {
+        current_time,
+        timeline_time,
+    } = event.interface
+    else {
+        return Ok(true);
+    };
+    let Some(target) = crate::animations::object_of(rt, id)? else {
+        return Ok(true);
+    };
+    let other = super::misc::Other::AnimationPlayback {
+        current_time,
+        timeline_time: crate::animations::event_timeline_time(rt, target, timeline_time)?,
+    };
+    let extra = Extra::Other(Box::new(other));
+    let class = g::ANIMATION_PLAYBACK_EVENT;
+    fire_at_object(rt, target, class, &event.kind, event.cancelable, extra)
+}
+
 /// The interface and the data of a trusted `HashChangeEvent`,
 /// `AnimationEvent` or `TransitionEvent` (no script value in them); `Event`
-/// for the others.
+/// for the others (an `AnimationPlaybackEvent` has its own target,
+/// [`fire_playback`]).
 fn plain_parts(interface: &EventInterface) -> (ClassId, Extra) {
     let (class, other) = match interface {
         EventInterface::HashChange { old_url, new_url } => (
