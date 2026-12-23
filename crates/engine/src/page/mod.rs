@@ -1145,6 +1145,7 @@ impl Page {
             // The requests of the frames were cancelled too.
             self.abandon_frame_loads();
         }
+        self.frames.top_mut().refresh = None;
         let slot = self.downloads.slot();
         let mut request = document_request(url.clone(), post.clone());
         if let Some(initiator) = &initiator {

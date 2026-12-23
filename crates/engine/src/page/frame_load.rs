@@ -9,10 +9,15 @@ use swb_dom::NodeId;
 use swb_net::Url;
 use swb_web::{DispatchTarget, ScriptRuntime, TrustedEvent};
 
-use super::Page;
+use super::{HistoryHandling, Page};
 use crate::document::DocumentState;
+use crate::document::frames::DueRefresh;
 use crate::frames::{FrameId, FrameScript, FrameTarget};
 use crate::resources::Pending;
+
+/// True if the page itself follows its `<meta http-equiv=refresh>`; the
+/// documents of frames do on all systems.
+const REFRESHES_PAGES: bool = cfg!(target_os = "macos");
 
 impl Page {
     /// Hands a completion of a request of frame `id`'s document to it. Its
@@ -51,23 +56,74 @@ impl Page {
         true
     }
 
-    // ----- The declarative refresh of frame documents -----
+    // ----- The declarative refresh -----
 
-    /// The page time of the next refresh of a frame document.
-    pub(super) fn next_frame_refresh(&self) -> Option<f64> {
+    /// Notes the declarative refresh of the page's document, which has
+    /// loaded: the delay starts now.
+    pub(super) fn note_page_refresh(&mut self) {
+        // A listener of `load` may have started another navigation.
+        if !REFRESHES_PAGES || self.pending.is_some() {
+            return;
+        }
+        let now = self.clock.now();
+        let refresh = self.doc.as_ref().and_then(|doc| doc.declarative_refresh());
+        self.frames.top_mut().refresh = refresh.map(|r| r.due(now));
+    }
+
+    /// Navigates the page if its refresh is due. After a short delay, the new
+    /// document takes the place of the history entry (measured in Chromium;
+    /// HTML says so for all delays).
+    fn run_page_refresh(&mut self) -> bool {
+        let now = self.clock.now();
+        let top = self.frames.top_mut();
+        if top.refresh.as_ref().is_none_or(|r| r.time > now) {
+            return false;
+        }
+        let Some(DueRefresh { url, short, .. }) = top.refresh.take() else {
+            return false;
+        };
+        if !super::is_loadable(&url) || !self.may_load_subresource(&url) {
+            log::warn!("no refresh to {url}");
+            return false;
+        }
+        log::debug!("refresh to {url}");
+        if self.navigate_to_fragment(&url) {
+            return true;
+        }
+        let handling = if short {
+            HistoryHandling::Replace
+        } else {
+            HistoryHandling::Push
+        };
+        let initiator = self.document_initiator();
+        self.start_navigation(url, None, handling, None, initiator);
+        true
+    }
+
+    /// The page time of the next refresh of a document.
+    pub(super) fn next_refresh(&self) -> Option<f64> {
+        let page = self.frames.top().refresh.as_ref().map(|r| r.time);
         if self.frames.count() == 0 {
-            return None;
+            return page;
         }
         self.frames
             .tree_order()
             .into_iter()
-            .filter_map(|id| self.frames.get(id)?.refresh.as_ref().map(|(t, _)| *t))
+            .filter_map(|id| self.frames.get(id)?.refresh.as_ref().map(|r| r.time))
+            .chain(page)
             .reduce(f64::min)
     }
 
-    /// Navigates the frames whose refresh is due. True if any did.
-    pub(super) fn run_frame_refreshes(&mut self) -> bool {
-        if self.lent || self.frames.count() == 0 {
+    /// Navigates the page or the frames whose refresh is due. True if any
+    /// did.
+    pub(super) fn run_refreshes(&mut self) -> bool {
+        if self.lent {
+            return false;
+        }
+        if self.run_page_refresh() {
+            return true;
+        }
+        if self.frames.count() == 0 {
             return false;
         }
         let now = self.clock.now();
@@ -77,8 +133,8 @@ impl Page {
             .into_iter()
             .filter_map(|id| {
                 let frame = self.frames.get_mut(id)?;
-                if frame.refresh.as_ref().is_some_and(|(t, _)| *t <= now) {
-                    frame.refresh.take().map(|(_, url)| (id, url))
+                if frame.refresh.as_ref().is_some_and(|r| r.time <= now) {
+                    frame.refresh.take().map(|r| (id, r.url))
                 } else {
                     None
                 }

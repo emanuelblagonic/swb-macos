@@ -1364,9 +1364,8 @@ mod tests {
     fn a_class_of_all_selectors_does_not_hold_all_rules() {
         for quirks in [swb_dom::QuirksMode::NoQuirks, swb_dom::QuirksMode::Quirks] {
             let mut stylist = Stylist::new(quirks);
-            let css: String = (0..500)
-                .map(|i| format!(".Dir.x{i}{{left:{i}px}}p .Dir.x{i}:hover{{top:0}}"))
-                .collect();
+            let rule = |i| format!(".Dir.x{i}{{left:{i}px}}p .Dir.x{i}:hover{{top:0}}");
+            let css = (0..500).map(rule).collect::<Vec<_>>().concat();
             let base = Url::parse("https://example.com/").unwrap();
             stylist.add_author_sheet(&parse_stylesheet(&css), &base);
             let classes = &stylist.element_rules.classes;

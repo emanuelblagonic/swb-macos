@@ -62,6 +62,31 @@ pub(crate) struct Refresh {
     pub(crate) url: Url,
 }
 
+impl Refresh {
+    /// The refresh of a document whose delay starts at the page time `now`.
+    pub(crate) fn due(self, now: f64) -> DueRefresh {
+        DueRefresh {
+            time: now + self.delay_s * 1000.0,
+            url: self.url,
+            short: self.delay_s <= MAX_SHORT_DELAY_S,
+        }
+    }
+}
+
+/// A declarative refresh that waits for its time.
+pub(crate) struct DueRefresh {
+    /// The page time of the navigation.
+    pub(crate) time: f64,
+    pub(crate) url: Url,
+    /// The delay is so short that the new page takes the place of the history
+    /// entry.
+    pub(crate) short: bool,
+}
+
+/// The longest delay in seconds of a [`DueRefresh::short`] refresh (measured
+/// in Chromium: 1 replaces the entry, 2 does not).
+const MAX_SHORT_DELAY_S: f64 = 1.0;
+
 /// The longest delay of a refresh that swb keeps (a day): a larger value
 /// never acts in a session.
 const MAX_REFRESH_DELAY_S: f64 = 86_400.0;

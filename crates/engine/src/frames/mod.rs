@@ -26,6 +26,7 @@ use swb_net::{ClientId, DownloadSlot, Origin, RequestId, Url, same_site};
 use swb_web::DocumentKey;
 
 use crate::document::DocumentState;
+use crate::document::frames::DueRefresh;
 
 pub(crate) use budget::Charge;
 pub use budget::{MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_NODES, MAX_SOURCE_BYTES, MAX_STYLE_BYTES};
@@ -276,8 +277,8 @@ pub(crate) struct Frame {
     pub(crate) navigations: VecDeque<f64>,
     /// True after the warning about dropped navigations of the frame.
     pub(crate) navigation_warned: bool,
-    /// The page time and URL of the declarative refresh of the document.
-    pub(crate) refresh: Option<(f64, Url)>,
+    /// The declarative refresh of the document.
+    pub(crate) refresh: Option<DueRefresh>,
     /// What the current document costs the page's budget for frame
     /// documents.
     pub(crate) charge: Charge,
@@ -536,6 +537,7 @@ impl Frames {
         let top = self.top_mut();
         top.children.clear();
         top.load_fired = false;
+        top.refresh = None;
         top.script = None;
         self.count_warned = false;
         self.depth_warned = false;

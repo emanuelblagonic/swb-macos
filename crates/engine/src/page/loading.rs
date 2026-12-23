@@ -517,6 +517,10 @@ impl Page {
         top.storage_site = site;
         self.doc = Some(Box::new(doc));
         self.start_scripts();
+        if self.script.is_none() {
+            // No `load` event will come.
+            self.note_page_refresh();
+        }
         self.update_frames(super::FrameId::TOP);
     }
 }

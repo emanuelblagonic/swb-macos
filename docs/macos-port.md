@@ -80,6 +80,10 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   (`positioned::ALIGN_STATIC_POSITIONS`). apple.com centers its video so. A line
   next to a float whose position is not known yet, and right-to-left lines,
   still differ.
+- **Refresh**: a page follows its own `<meta http-equiv=refresh>` on macOS only
+  (`page/frame_load.rs`, `REFRESHES_PAGES`). A delay of at most 1 s replaces the
+  history entry, a longer one adds one, as in Chrome. The header `Refresh` has no
+  effect yet.
 - **Device pixels**: on a Retina screen, line metrics, half leading and
   border widths round to device pixels, as in Chrome, on macOS only
   (`FontContext::set_device_scale`, `LengthContext::device_scale`; ADR 0006,

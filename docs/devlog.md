@@ -22,6 +22,11 @@ in commit messages, ADRs and other docs.
   systems). Airbnb writes `.dir.x` for all its rules and puts `dir` on every element,
   so each element tried all rules, and a script reached its time limit. Now the page
   loads.
+- `console` has all methods of the Console Standard (all systems). Scripts of
+  a news site ended at `console.group()`.
+- A page follows its own `<meta http-equiv=refresh>` on macOS
+  (`REFRESHES_PAGES`); before, only the documents of frames did. One site was an
+  empty page.
 - Learned: a font of rectangles, whose edges are at known fractions of a pixel,
   separates the growth of an outline from the curve that follows it. Real letters
   mix both.

@@ -2281,6 +2281,30 @@ const CONSOLE: &[(&str, &str)] = &[
         "log 0 object",
     ),
     ("console.log()", ""),
+    // The time of `timeEnd()` is not fixed, so its line is not here.
+    (
+        "console.group('a', 1); console.log('b'); console.groupCollapsed(); console.warn('c'); \
+         console.groupEnd(); console.dir({x: 1}, {depth: 0}); console.groupEnd(); console.groupEnd(); \
+         console.count(); console.count('n'); console.count(); console.countReset(); console.count(); \
+         console.countReset('q'); console.assert(1, 'no'); console.assert(0, 'yes', 2); \
+         console.assert(); console.table([1]); console.timeEnd('t'); console.time('t'); \
+         console.time('t'); console.trace('x'); console.clear(); console.timeStamp()",
+        "a 1
+  b
+    c
+  { x: 1 }
+default: 1
+n: 1
+default: 2
+default: 1
+Count for 'q' does not exist
+Assertion failed: yes 2
+Assertion failed
+[ 1 ]
+Timer 't' does not exist
+Timer 't' already exists
+Trace: x",
+    ),
     (
         "console.log(Object.keys({b: 1, a: 2}), [1, 2].map(function (x) { return {v: x}; }))",
         "[ 'b', 'a' ] [ { v: 1 }, { v: 2 } ]",

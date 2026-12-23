@@ -3533,7 +3533,7 @@ findings to the area where they belong.
   navigate the source frame (one tab; Chromium opens a new tab). (M9 feature
   11)
 - Frames, found in 10a: `meta refresh` of top-level documents (swb has it
-  for frame documents only); memory per frame document is about 0.3 MiB for
+  on macOS, `REFRESHES_PAGES`; elsewhere for frame documents only); memory per frame document is about 0.3 MiB for
   an `about:blank` frame (1,000 frames about 300 MiB, cause not measured; a
   shared UA rule index may help). On Ars Technica with JavaScript on, the
   script `7808f320344b6831.js` creates the safeframe `#admrl-sf__test`,

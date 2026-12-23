@@ -305,9 +305,7 @@ impl Page {
         doc.frame_id = id;
         doc.fullscreen_allowed = self.fullscreen_allowed_for(id, &origin);
         doc.display_fullscreen = self.is_fullscreen();
-        let refresh = doc
-            .declarative_refresh()
-            .map(|r| (self.clock.now() + r.delay_s * 1000.0, r.url));
+        let refresh = doc.declarative_refresh().map(|r| r.due(self.clock.now()));
         let client = doc.client;
         let Some(frame) = self.frames.get_mut(id) else {
             return;
