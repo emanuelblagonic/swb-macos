@@ -170,7 +170,7 @@ fn finite(value: f64) -> f32 {
 impl DocumentState {
     /// The layout flush of a geometry query; false if there is no layout
     /// or `node` is not in the document.
-    fn geometry_flush(&mut self, node: NodeId) -> bool {
+    pub(super) fn geometry_flush(&mut self, node: NodeId) -> bool {
         self.geometry_layout() && self.dom.is_connected(node)
     }
 
@@ -870,6 +870,7 @@ fn align(position: ScrollAlign) -> Align {
         ScrollAlign::Center => Align::Center,
         ScrollAlign::End => Align::End,
         ScrollAlign::Nearest => Align::Nearest,
+        ScrollAlign::CenterIfNeeded => Align::CenterIfNeeded(None),
     }
 }
 

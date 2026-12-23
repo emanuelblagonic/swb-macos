@@ -1,0 +1,37 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<div id=r class="box main"><!--com--><ul id=u><li id=l1 class="a x">one</li><li id=l2 class="b">two<b>bold</b></li><li id=l3 title="t'q">3.5</li></ul><p id=p1 lang=en>Hello <i>World</i></p><p id=p2 lang="en-US">  a  b
+c </p><a id=a1 href="/x?y=1">link</a><svg id=s><rect id=re /></svg><input id=in disabled value=5></div>
+<script>
+const R=document.getElementById('r');
+const nm=n=>n.nodeType==1?(n.id||n.nodeName):n.nodeType==2?'@'+n.name+'='+n.value:n.nodeName+(n.data?':'+n.data.slice(0,8):'');
+const show=x=>{switch(x.resultType){case 1:return x.numberValue;case 2:return x.stringValue;case 3:return x.booleanValue;case 4:case 5:{const l=[];let n;while((n=x.iterateNext()))l.push(nm(n));return l}case 6:case 7:{const l=[];for(let i=0;i<x.snapshotLength;i++)l.push(nm(x.snapshotItem(i)));return l}default:return x.singleNodeValue&&nm(x.singleNodeValue)}};
+const e=(s,ctx=R,ty=0,res=null)=>t(s+(ty?' #'+ty:''),()=>{const x=document.evaluate(s,ctx,res,ty,null);const v=show(x);return [x.resultType,v]});
+for(const s of ['ul/li','UL/LI','.//li','//li[@id="l2"]','//*[@id="r"]/ul/li[2]','ul/li[last()]','ul/li[position()<3]','ul/li[contains(@class,"x")]','ul/li[text()="one"]','.//text()','comment()','node()','ul/li/@id','.//@*','..','.','ancestor::*','ancestor-or-self::node()','ul/li[1]/following-sibling::li','ul/li[3]/preceding-sibling::li','ul/li[3]/preceding-sibling::li[1]','ul/li[2]/following::*','p/preceding::li','p/preceding::*[1]','descendant::li','descendant-or-self::*','self::div','self::p','child::*[self::p or self::a]','ul/li[2]/parent::ul','attribute::class','ul|p|ul/li[1]','p|ul','(ul/li)[2]','(.//li)[last()]/@title','svg','rect','.//svg','.//*[name()="svg"]','.//*[local-name()="rect"]','.//*[namespace-uri()="http://www.w3.org/2000/svg"]','processing-instruction()','/html/body/div','/','//div/..','/descendant::li[2]','//li[2]','//b/ancestor::li','.//li[b]','.//li[not(b)]','.//li[.="3.5"]','.//li[.>3]','.//li[@title="t\'q"]','id("l1 l3")','id("l1")/@class','id(.//li/@id)','.//*[lang("en")]','.//input[@disabled]','.//li[string-length()=3]','ul/li[position() mod 2 = 1]','namespace::*','.//p[normalize-space()="a b c"]','.//li[starts-with(@id,"l")][2]'])e(s);
+for(const s of ['count(.//li)','1+2*3','7 mod 3','-7 mod 3','7 div 2','1 div 0','-1 div 0','0 div 0','-(2)','--2','sum(ul/li)','sum(ul/li[3])','number("  12.5 ")','number("1e3")','number("")','number("-.5")','number("+1")','number(true())','number(ul/li[3])','floor(-1.5)','ceiling(-1.5)','round(-1.5)','round(2.5)','round(-0.2)','string-length("žaba😀")','string(1.0)','string(0.1+0.2)','string(1e3)','string(1000000000000000000000000)','string(0.0000001)','string(-0)','string(1 div 0)','string(ul/li)','string(//zzz)','concat("a",1,true())','substring("12345",2,3)','substring("12345",2)','substring("12345",1.5,2.6)','substring("12345",0,3)','substring("12345",0 div 0,3)','substring("12345",-42,1 div 0)','substring-before("1999/04","/")','substring-after("1999/04","/")','translate("bar","abc","AB")','normalize-space("  a  b ")','normalize-space(p[2])','name(ul)','name()','local-name(ul/li/@id)','namespace-uri()','namespace-uri(.//*[name()="svg"])','boolean(0)','boolean("0")','boolean(//zzz)','boolean(//li)','not(1)','true()','false()','1=1.0','"1"=1','"a"!="b"','//li="two"','//li="twobold"','//li!="one"','ul/li=p','1<2','2<=1','"a"<"b"','true()="x"','true()=1','//zzz=//zzz','//zzz=""','//zzz=false()','1 or zzz()','starts-with("abc","ab")','contains("abc","")','position()','last()','lang("en")','name(//@class)','id("nope")','$x','foo()','count(1)','a b','','//','li[','li[1','@','1 +','"abc','child::','foo::a','p:a','x:y()','a//','(1)','*','* * *','div div div','count()','concat("a")','string(1,2)','.[1]','..[1]','//.','text()|1','1|2','id("l1")[1]','@id/..','@*[2]','.//li [ 2 ]','ul / li','ul/li[-1]','ul/li[0]','ul/li["x"]','ul/li[""]','ul/li[1.5]','-ul/li[3]','comment()/following-sibling::*[1]','processing-instruction("x")','ul/li[@class][1]','/..'])e(s);
+for(const ty of [1,2,3,4,5,6,7,8,9])e('ul/li',R,ty);for(const ty of [0,1,2,3,4,9])e('"12"',R,ty);e('1',R,10);e('1',R,-1);
+t('wrong getters',()=>{const x=document.evaluate('ul/li',R,null,7,null);const r=[];for(const k of ['numberValue','stringValue','booleanValue','singleNodeValue','invalidIteratorState','resultType','snapshotLength'])try{r.push(x[k])}catch(q){r.push(q.name+': '+q.message)}try{x.iterateNext()}catch(q){r.push(q.name+': '+q.message)}r.push(x.snapshotItem(9));return r});
+t('wrong getters2',()=>{const x=document.evaluate('ul/li',R,null,5,null);const r=[];for(const k of ['snapshotLength','invalidIteratorState'])try{r.push(x[k])}catch(q){r.push(q.name+': '+q.message)}try{x.snapshotItem(0)}catch(q){r.push(q.name+': '+q.message)}x.iterateNext();R.setAttribute('q','1');r.push(x.invalidIteratorState);try{x.iterateNext()}catch(q){r.push(q.name+': '+q.message)}R.removeAttribute('q');return r});
+t('expr',()=>{const x=document.createExpression('count(ul)',null);const y=new XPathEvaluator().createExpression('ul/li');return [x.constructor.name,x.evaluate(R).numberValue,x.evaluate(R,2,null).stringValue,show(y.evaluate(R,7))]});
+t('resolver fn',()=>{const c=[];const x=document.evaluate('h:ul/h:li',R,p=>{c.push(p);return 'http://www.w3.org/1999/xhtml'},7,null);return [show(x),c]});
+t('resolver obj',()=>show(document.evaluate('.//s:rect',R,{lookupNamespaceURI:p=>'http://www.w3.org/2000/svg'},7,null)));
+t('resolver null',()=>document.evaluate('s:rect',R,()=>null,7,null));
+t('resolver throw',()=>document.evaluate('s:rect',R,()=>{throw new Error('x')},7,null));
+t('nsresolver',()=>[document.createNSResolver(R)===R,new XPathEvaluator().createNSResolver(document)===document]);
+t('ctx types',()=>[show(document.evaluate('.',document,null,0,null)),show(document.evaluate('..',l1.firstChild,null,0,null)),show(document.evaluate('..',l1.getAttributeNode('id'),null,0,null)),show(document.evaluate('string(.)',document,null,0,null)).length>5]);
+t('ctx frag',()=>document.evaluate('.',document.createDocumentFragment(),null,0,null));t('ctx doctype',()=>document.evaluate('.',document.implementation.createDocumentType('a','',''),null,0,null));
+t('ctx other doc',()=>document.evaluate('.',document.implementation.createHTMLDocument(''),null,0,null));
+t('ctx null',()=>document.evaluate('.',null,null,0,null));t('few',()=>document.evaluate('.'));
+t('detached',()=>{const d=document.createElement('div');d.innerHTML='<p>x<b>y</b></p>';return [show(document.evaluate('//b',d,null,0,null)),show(document.evaluate('/',d,null,0,null))]});
+t('minimal',()=>document.evaluate('.',R).resultType);
+t('reuse',()=>{const x=document.evaluate('1',R,null,0,null);return document.evaluate('2',R,null,0,x)===x});
+t('own',()=>[own(XPathResult),own(XPathExpression),own(XPathEvaluator),XPathResult.ANY_TYPE,XPathResult.FIRST_ORDERED_NODE_TYPE,Object.getOwnPropertyNames(XPathResult).join()]);
+t('ctor',()=>new XPathResult());
+done();
+</script>

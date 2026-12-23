@@ -31,19 +31,13 @@ const SWB_VALUES: &[Departure] = &[
         "xml",
         0,
         "error: NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.",
-        "swb has no XML documents (ADR 0028 section 3), so no processing instruction or CDATA section node can be made by parsing",
+        "swb has no XML parser (ADR 0073), so no processing instruction or CDATA section node can be made by parsing",
     ),
     (
         "xml",
         1,
         "error: NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.",
         "as above",
-    ),
-    (
-        "xml",
-        2,
-        r#"["TypeError: document.createProcessingInstruction is not a function", "NotSupportedError: Failed to execute 'createCDATASection' on 'Document': This operation is not supported for HTML documents.", "TypeError: document.createProcessingInstruction is not a function"]"#,
-        "swb has no createProcessingInstruction (roadmap backlog); createCDATASection throws as in Chromium (M20 step 2); the SHOW_PROCESSING_INSTRUCTION and SHOW_CDATA_SECTION bits are tested with the node types that exist",
     ),
     (
         "filter",

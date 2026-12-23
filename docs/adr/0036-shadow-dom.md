@@ -625,6 +625,9 @@ DOM §2.9 "dispatch", with the parts swb leaves out today:
 
 ### 10. Declarative shadow roots
 
+Amended by ADR 0073 section 4: `getHTML()`, `setHTMLUnsafe()` and
+`Document.parseHTMLUnsafe()` exist. The parser of the page still makes no such roots.
+
 - No fixture has one (grep above). html5ever 0.40 calls
   `TreeSink::allow_declarative_shadow_roots` and
   `attach_declarative_shadow` (public API); swb's sink would implement them

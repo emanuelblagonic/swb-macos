@@ -1,0 +1,19 @@
+q10: "<b xmlns:p=\"v\"><p:c xmlns:p=\"v\"/><q:c xmlns:q=\"v\"/><c xmlns=\"v\"/></b>"
+root xmlns: ["<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>","<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns=\"zz\"></p>"]
+q11: "<b xmlns:ns1=\"v\" ns1:a=\"1\" xmlns:ns3=\"w\" ns3:b=\"2\" xmlns:ns2=\"k\"/>"
+q12: "<b xmlns=\"u\"><p:c xmlns:p=\"v\"><d/><e xmlns=\"\"/></p:c></b>"
+q13: "<b xmlns:p=\"u\"><c xmlns:p=\"w\"><d xmlns=\"u\"/><p:d xmlns:p=\"u\"/><p:d/></c></b>"
+few: "application/xml"
+members: [true,"SVGSVGElement","",19,"complete",0,"","",null,""]
+pis: ["a|b","a:b|c","xml|v","XML|v","arget provided ('a b') is not a valid name.","arget provided ('') is not a valid name.","é|x","a|b?","ata provided ('?>') contains '?>'.","arget provided ('-a') is not a valid name."]
+pi html: ["<?a b?>","",1]
+cv auto: ["au111","ap101","oc000","op110","ci111","cib111","de111","dp000","vc110","tr110","ar000","opt000","te000","br111","g111","df111"]
+cv shadow: [false,true,false]
+decl: ["<template shadowrootmode=\"open\">a</template> -","<p><template shadowrootmode=\"open\" shadowrootdelegatesfocus=\"\" shadowrootserializable=\"\" shadowrootclonable=\"\">a<div></div></template><b>q</b><template shadowrootmode=\"open\">b</template></p> o111na<div></div>,-,-","<b><template shadowrootmode=\"open\">a</template></b> -,-","<p><template shadowrootmode=\"x\">a</template></p> -,-","<p></p> -","<p></p> o000ma","<x-a>12</x-a> o000na","<div><template><p></p></template></div> -,-"]
+decl attach: ["Failed to execute 'attachShadow' on 'Element': The requested mode does not match the existing declarative shadow root's mode",true,"","Failed to execute 'attachShadow' on 'Element': Shadow root cannot be created on a host which already hosts a shadow tree."]
+template set: [1,true,"<p></p>"]
+getHTML sr: ["","<p><template shadowrootmode=\"closed\" shadowrootserializable=\"\">in</template>1</p>","","<template shadowrootmode=\"open\"><p>1</p></template>","<template shadowrootmode=\"open\"><p><template shadowrootmode=\"closed\" shadowrootserializable=\"\">in</template>1</p></template>","",""]
+getHTML opts: THROW TypeError: Failed to execute 'getHTML' on 'Element': Failed to read the 'shadowRoots' property from 'GetHTMLOptions': The provided value cannot be converted to a sequence.
+setHTMLUnsafe few: THROW TypeError: Failed to execute 'setHTMLUnsafe' on 'Element': 1 argument required, but only 0 present.
+parse few: THROW TypeError: Failed to execute 'parseHTMLUnsafe' on 'Document': 1 argument required, but only 0 present.
+own doc: [0,2,2,2,1]

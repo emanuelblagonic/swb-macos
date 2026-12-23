@@ -724,7 +724,11 @@ pub(super) fn tag_name(cx: &mut Cx<'_>, root: NodeId, name: &str) -> b::Result<G
     } else {
         ListKind::TagName {
             name: name.to_owned(),
-            lower: name.to_ascii_lowercase(),
+            lower: if dom(cx.rt)?.is_in_xml_document(root) {
+                name.to_owned()
+            } else {
+                name.to_ascii_lowercase()
+            },
         }
     };
     let realm = cx.realm();

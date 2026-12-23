@@ -454,8 +454,11 @@ impl DocumentState {
     pub(super) fn start_font_loads(&mut self, fonts: &mut FontContext) {
         for id in fonts.take_web_font_requests() {
             // `document.fonts.status` is `loading` until the page has told
-            // the script that the faces are done.
-            self.web_fonts.loading = true;
+            // the script that the faces are done. A face of a script that
+            // is not in `document.fonts` loads on its own (measured).
+            if fonts.web_face_in_set(id) {
+                self.web_fonts.face_starts(id);
+            }
             self.load_font_source(id, 0, fonts);
         }
     }
@@ -488,6 +491,7 @@ impl DocumentState {
     /// source the face fails.
     fn load_font_source(&mut self, id: WebFaceId, from: usize, fonts: &mut FontContext) {
         let Some(sources) = fonts.web_font_sources(id).map(<[String]>::to_vec) else {
+            self.web_fonts.face_ends(id);
             return;
         };
         for (index, source) in sources.iter().enumerate().skip(from) {
@@ -500,7 +504,7 @@ impl DocumentState {
                     // An installed font loads at once.
                     match fonts.web_font_local(id, &name) {
                         Ok(()) => {
-                            self.web_fonts.dirty = true;
+                            self.web_fonts.face_ends(id);
                             self.font_faces_changed();
                             return;
                         }
@@ -518,7 +522,7 @@ impl DocumentState {
                     }
                     match fonts.web_font_loaded(id, url.as_str(), &data) {
                         Ok(()) => {
-                            self.web_fonts.dirty = true;
+                            self.web_fonts.face_ends(id);
                             self.font_faces_changed();
                             return;
                         }
@@ -540,7 +544,7 @@ impl DocumentState {
             }
         }
         fonts.web_font_failed(id);
-        self.web_fonts.dirty = true;
+        self.web_fonts.face_ends(id);
         self.font_faces_changed();
     }
 
@@ -611,11 +615,12 @@ impl DocumentState {
                         .map_err(|e| log::warn!("{e}"))
                         .is_ok()
             });
-            if !loaded {
+            if loaded {
+                self.web_fonts.face_ends(id);
+            } else {
                 self.load_font_source(id, index + 1, fonts);
             }
         }
-        self.web_fonts.dirty = true;
         self.font_faces_changed();
     }
 
@@ -624,7 +629,7 @@ impl DocumentState {
     pub(crate) fn cancel_font_loads(&mut self, fonts: &mut FontContext) {
         for id in self.web_fonts.forget_loading() {
             fonts.web_font_failed(id);
-            self.web_fonts.dirty = true;
+            self.web_fonts.face_ends(id);
         }
         fonts.fail_web_font_requests();
     }

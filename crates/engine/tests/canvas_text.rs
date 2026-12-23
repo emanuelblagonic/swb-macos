@@ -211,18 +211,18 @@ fn to_data_url_of_a_canvas_without_a_context_is_charged_to_the_budget() {
 }
 
 #[test]
-fn the_font_object_is_not_constructible_and_the_set_takes_only_its_faces() {
+fn the_set_lists_the_faces_of_the_rules() {
     on_page_thread(|| {
         let (mut page, _site) = open(FONTS);
         assert_eq!(
             answer(
                 &mut page,
                 "[typeof FontFace, typeof FontFaceSet, document.fonts === document.fonts, \
-                 document.fonts[0] === Array.from(document.fonts)[0], \
+                 [...document.fonts][0] === Array.from(document.fonts)[0], \
                  Object.prototype.toString.call(document.fonts), \
                  (() => { try { document.fonts.add({}); } catch (e) { return e.name; } })(), \
-                 document.fonts.add(document.fonts[0]) === document.fonts, \
-                 document.fonts.delete(document.fonts[0])]"
+                 document.fonts.add([...document.fonts][0]) === document.fonts, \
+                 document.fonts.delete([...document.fonts][0])]"
             ),
             serde_json::json!([
                 "function",

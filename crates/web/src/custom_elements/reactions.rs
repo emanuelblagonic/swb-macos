@@ -50,6 +50,10 @@ pub(crate) enum Args {
         new: Option<String>,
         namespace: Option<String>,
     },
+    /// `formAssociatedCallback(form)`.
+    Form(Option<Place>),
+    /// `formDisabledCallback(disabled)`.
+    Disabled(bool),
     /// `adoptedCallback(oldDocument, newDocument)`: the document nodes (the
     /// two documents may be in different arenas).
     Adopted {
@@ -62,7 +66,7 @@ impl Args {
     /// The bytes of argument text, for the budget.
     fn bytes(&self) -> usize {
         match self {
-            Args::None | Args::Adopted { .. } => 0,
+            Args::None | Args::Form(_) | Args::Disabled(_) | Args::Adopted { .. } => 0,
             Args::Attribute {
                 local,
                 old,
@@ -156,10 +160,12 @@ pub(crate) struct Reactions {
     /// What the sink needs of the definitions, by number minus one
     /// (`sink.rs`).
     pub(super) defs: Vec<super::sink::DefInfo>,
+    /// The form-associated custom elements (`forms.rs`).
+    pub(super) forms: super::forms::FormElements,
     /// The registry of each window's document: local name to definition
     /// number (a copy of `DocState::custom.by_name`, so that the sink
     /// decides without the runtime).
-    pub(super) names: HashMap<DocKey, HashMap<LocalName, u32>>,
+    pub(super) names: HashMap<DocKey, HashMap<LocalName, (u32, Option<LocalName>)>>,
     /// Work units (nodes visited) since the host last charged them.
     pub(super) work: usize,
     /// The sink put an element on the backup queue and its microtask is not
@@ -530,18 +536,10 @@ fn call_callback_here(
             }
             values
         }
-        Args::Adopted { old, new } => {
-            let mut values = Vec::with_capacity(2);
-            for Place { key, node } in [old, new] {
-                let entered = crate::state::switch_if_other(rt, key)?;
-                let wrapper = crate::state::wrap_node_with_proto(rt, node, None);
-                crate::state::leave(rt, entered);
-                let wrapper = Value::Object(wrapper?);
-                crate::bindings::keep(rt, wrapper);
-                values.push(wrapper);
-            }
-            values
-        }
+        Args::Form(None) => vec![Value::Null],
+        Args::Form(Some(form)) => vec![wrapper_at(rt, form)?],
+        Args::Disabled(disabled) => vec![Value::Bool(disabled)],
+        Args::Adopted { old, new } => vec![wrapper_at(rt, old)?, wrapper_at(rt, new)?],
     };
     match rt.call_function(Value::Object(function), Value::Object(this), &values) {
         Ok(_) => {}
@@ -553,6 +551,16 @@ fn call_callback_here(
         }
     }
     crate::event_loop::after_listener(rt)
+}
+
+/// The wrapper of a node of any document, kept from the collector.
+fn wrapper_at(rt: &mut Runtime, Place { key, node }: Place) -> VmResult<Value> {
+    let entered = crate::state::switch_if_other(rt, key)?;
+    let wrapper = crate::state::wrap_node_with_proto(rt, node, None);
+    crate::state::leave(rt, entered);
+    let wrapper = Value::Object(wrapper?);
+    crate::bindings::keep(rt, wrapper);
+    Ok(wrapper)
 }
 
 /// Queues the microtask of the backup element queue.

@@ -19,7 +19,7 @@ use swb_dom::{
 
 use super::attrs::{self, validate_and_extract};
 use super::lists::{self, DocCollection};
-use super::{dom_result, string_replace_all};
+use super::{document_members as members, dom_result, string_replace_all};
 use crate::bindings::{self as b, Cx, Exception};
 use crate::generated as g;
 use crate::generated::types::DomStringOrElementCreationOptions;
@@ -93,6 +93,17 @@ fn strip_and_collapse(text: &str) -> String {
 /// a URL, an encoding and a content type).
 fn is_main(this: NodeId) -> bool {
     this == NodeId::DOCUMENT
+}
+
+/// The `is` option of `createElement`; a string in the place of the options
+/// means nothing (measured in Chromium 159).
+fn is_option(options: DomStringOrElementCreationOptions) -> Option<swb_dom::LocalName> {
+    match options {
+        DomStringOrElementCreationOptions::ElementCreationOptions(options) => {
+            options.is.map(|is| swb_dom::LocalName::from(is.as_str()))
+        }
+        DomStringOrElementCreationOptions::DomString(_) => None,
+    }
 }
 
 impl g::document::DocumentImpl for WebState {
@@ -232,6 +243,9 @@ impl g::document::DocumentImpl for WebState {
     }
 
     fn content_type(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        if let Some(kind) = dom(cx.rt)?.xml_document(this) {
+            return Ok(kind.content_type.to_owned());
+        }
         if !is_main(this) {
             return Ok("text/html".to_owned());
         }
@@ -314,7 +328,7 @@ impl g::document::DocumentImpl for WebState {
                 "HierarchyRequestError",
                 format!(
                     "The new body element is of type '{}'. It must be either a 'BODY' or 'FRAMESET' element.",
-                    super::tag_name(&arena.node(new.node).data)
+                    super::tag_name(arena, new.node)
                 ),
             ));
         }
@@ -379,12 +393,12 @@ impl g::document::DocumentImpl for WebState {
 
     /// <https://dom.spec.whatwg.org/#dom-document-createelement>, for an
     /// HTML document: the name in ASCII lowercase, an element of the HTML
-    /// namespace. Chromium puts the `is` option into an `is` attribute.
+    /// namespace.
     fn create_element(
         cx: &mut Cx<'_>,
         this: NodeId,
         local_name: String,
-        _options: DomStringOrElementCreationOptions,
+        options: DomStringOrElementCreationOptions,
     ) -> b::Result<NodeId> {
         let Some(hyphen) = element_local_name_hyphen(&local_name) else {
             return Err(Exception::dom(
@@ -392,6 +406,16 @@ impl g::document::DocumentImpl for WebState {
                 format!("The tag name provided ('{local_name}') is not a valid name."),
             ));
         };
+        if let Some(kind) = dom(cx.rt)?.xml_document(this) {
+            // The name as it is; HTML elements in XHTML documents only.
+            let ns = if kind.content_type == "application/xhtml+xml" {
+                ns!(html)
+            } else {
+                ns!()
+            };
+            let name = QualName::new(None, ns, swb_dom::LocalName::from(local_name));
+            return create_element(cx, this, name);
+        }
         // The name in ASCII lowercase; most names are, and need no new string.
         let local = if local_name.bytes().any(|b| b.is_ascii_uppercase()) {
             swb_dom::LocalName::from(local_name.to_ascii_lowercase())
@@ -399,8 +423,15 @@ impl g::document::DocumentImpl for WebState {
             swb_dom::LocalName::from(local_name.as_str())
         };
         let name = QualName::new(None, ns!(html), local);
-        // The `is` option is accepted and ignored: Chromium sets no attribute.
-        crate::custom_elements::create::create_element(cx.rt, this, name, hyphen, "createElement")
+        let is = is_option(options);
+        crate::custom_elements::create::create_element(
+            cx.rt,
+            this,
+            name,
+            hyphen,
+            is.as_ref(),
+            "createElement",
+        )
     }
 
     /// <https://dom.spec.whatwg.org/#dom-document-createelementns>
@@ -409,7 +440,7 @@ impl g::document::DocumentImpl for WebState {
         this: NodeId,
         namespace: Option<String>,
         qualified_name: String,
-        _options: DomStringOrElementCreationOptions,
+        options: DomStringOrElementCreationOptions,
     ) -> b::Result<NodeId> {
         let parts = validate_and_extract(namespace, &qualified_name, false)?;
         let hyphen = parts.local.contains('-');
@@ -418,8 +449,15 @@ impl g::document::DocumentImpl for WebState {
             swb_dom::Namespace::from(parts.namespace.unwrap_or_default()),
             swb_dom::LocalName::from(parts.local),
         );
-        // The `is` option is accepted and ignored: Chromium sets no attribute.
-        crate::custom_elements::create::create_element(cx.rt, this, name, hyphen, "createElementNS")
+        let is = is_option(options);
+        crate::custom_elements::create::create_element(
+            cx.rt,
+            this,
+            name,
+            hyphen,
+            is.as_ref(),
+            "createElementNS",
+        )
     }
 
     fn create_document_fragment(cx: &mut Cx<'_>, this: NodeId) -> b::Result<NodeId> {
@@ -433,14 +471,15 @@ impl g::document::DocumentImpl for WebState {
     }
 
     /// `createCDATASection(data)`: "If this is an HTML document, then throw
-    /// a `NotSupportedError`". Every document of swb is an HTML document
-    /// (there are no XML documents, ADR 0028 section 3), so it always throws.
+    /// a `NotSupportedError`". Departure: it throws in XML documents too,
+    /// because the arena has no `CDATASection` nodes (ADR 0073 section 5).
     /// <https://dom.spec.whatwg.org/#dom-document-createcdatasection>
-    fn create_cdata_section(_cx: &mut Cx<'_>, _this: NodeId, _data: String) -> b::Result<NodeId> {
-        Err(Exception::dom(
-            "NotSupportedError",
-            "This operation is not supported for HTML documents.",
-        ))
+    fn create_cdata_section(cx: &mut Cx<'_>, this: NodeId, _data: String) -> b::Result<NodeId> {
+        let message = match dom(cx.rt)?.xml_document(this) {
+            Some(_) => "swb has no CDATASection nodes.",
+            None => "This operation is not supported for HTML documents.",
+        };
+        Err(Exception::dom("NotSupportedError", message))
     }
 
     fn create_comment(cx: &mut Cx<'_>, this: NodeId, data: String) -> b::Result<NodeId> {
@@ -763,6 +802,171 @@ impl g::document::DocumentImpl for WebState {
     }
 
     parent_node_methods!("Document");
+
+    fn constructor(cx: &mut Cx<'_>) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        super::xml::new_document(cx)
+    }
+
+    fn create_processing_instruction(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        target: String,
+        data: String,
+    ) -> b::Result<NodeId> {
+        super::xml::create_processing_instruction(cx, this, target, data)
+    }
+
+    fn parse_html_unsafe(cx: &mut Cx<'_>, html: String) -> b::Result<NodeId> {
+        super::unsafe_html::parse_document(cx, &html)
+    }
+
+    fn last_modified(cx: &mut Cx<'_>, _this: NodeId) -> b::Result<String> {
+        members::last_modified(cx)
+    }
+
+    fn dir(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let html = html_element(dom(cx.rt)?, this);
+        Ok(members::dir(cx, html))
+    }
+
+    fn set_dir(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let html = html_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, html, "dir", &value)
+    }
+
+    fn fg_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = body_element(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "text"))
+    }
+
+    fn set_fg_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = body_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "text", &value)
+    }
+
+    fn link_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = body_element(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "link"))
+    }
+
+    fn set_link_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = body_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "link", &value)
+    }
+
+    fn vlink_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = body_element(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "vlink"))
+    }
+
+    fn set_vlink_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = body_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "vlink", &value)
+    }
+
+    fn alink_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = body_element(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "alink"))
+    }
+
+    fn set_alink_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = body_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "alink", &value)
+    }
+
+    fn bg_color(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
+        let body = body_element(dom(cx.rt)?, this);
+        Ok(members::attribute(cx, body, "bgcolor"))
+    }
+
+    fn set_bg_color(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
+        let body = body_element(dom(cx.rt)?, this);
+        members::set_attribute(cx, body, "bgcolor", &value)
+    }
+
+    fn clear(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<()> {
+        Ok(())
+    }
+
+    fn capture_events(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<()> {
+        Ok(())
+    }
+
+    fn release_events(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<()> {
+        Ok(())
+    }
+
+    fn xml_standalone(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<bool> {
+        Ok(false)
+    }
+
+    fn prerendering(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<bool> {
+        Ok(false)
+    }
+
+    fn was_discarded(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<bool> {
+        Ok(false)
+    }
+
+    fn xml_encoding(_cx: &mut Cx<'_>, _this: NodeId) -> b::Result<Option<String>> {
+        Ok(None)
+    }
+
+    fn xml_version(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<String>> {
+        let xml = dom(cx.rt)?.xml_document(this).is_some();
+        Ok(xml.then(|| "1.0".to_owned()))
+    }
+
+    fn root_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
+        Ok(svg_root(dom(cx.rt)?, this))
+    }
+
+    fn create_expression(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        expression: String,
+        resolver: Option<g::types::XPathNSResolver>,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::create_expression(cx, &expression, resolver)
+    }
+
+    fn create_ns_resolver(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        node_resolver: swb_js::Value,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::create_ns_resolver(cx, node_resolver)
+    }
+
+    fn evaluate(
+        cx: &mut Cx<'_>,
+        _this: NodeId,
+        expression: String,
+        context_node: swb_js::Value,
+        resolver: Option<g::types::XPathNSResolver>,
+        type_: u16,
+        _result: Option<b::Platform>,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::xpath::evaluate_text(cx, &expression, context_node, resolver, type_)
+    }
+
+    fn caret_range_from_point(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        x: i32,
+        y: i32,
+    ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+        crate::caret::range_from_point(cx, this, x, y)
+    }
+
+    fn caret_position_from_point(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        x: f64,
+        y: f64,
+    ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+        crate::caret::position_from_point(cx, this, x, y)
+    }
 
     fn scrolling_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
         crate::cssom_view::scrolling_element(cx.rt, this)

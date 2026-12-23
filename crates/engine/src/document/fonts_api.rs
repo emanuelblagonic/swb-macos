@@ -10,10 +10,8 @@
 //! before the first layout), and after it starts the loads that it
 //! requested, as a layout does.
 
-use std::collections::HashMap;
-
 use swb_canvas::FontSpec;
-use swb_style::{FontDisplay, FontFace, FontFaceStyle};
+use swb_style::{FontFace, FontFaceStyle, font_display_name, unicode_range_text};
 use swb_text::{FontContext, WebFaceId};
 use swb_web::{FontFaceInfo, FontFaceStatus};
 
@@ -24,7 +22,7 @@ impl DocumentState {
     /// document's `@font-face` rules: the DOM changes are processed and the
     /// stylist built if a sheet changed. Nothing before the style sheets
     /// have settled (no faces are known then).
-    fn prepare_web_faces(&mut self, fonts: &mut FontContext) {
+    pub(super) fn prepare_web_faces(&mut self, fonts: &mut FontContext) {
         self.process_changes();
         if !self.stylesheets_settled() {
             return;
@@ -52,7 +50,7 @@ impl DocumentState {
             doc.prepare_web_faces(fonts);
             let env = doc.media_environment();
             let stylist = doc.stylist.as_ref()?;
-            let ids = fonts.web_face_ids();
+            let ids = fonts.rule_face_ids();
             let index = ids.iter().position(|face| face.raw() == id)?;
             let rule = stylist.font_faces(&env).into_iter().nth(index)?;
             Some(face_info(*ids.get(index)?, rule, fonts))
@@ -60,20 +58,20 @@ impl DocumentState {
         .flatten()
     }
 
-    /// The number of the faces of `document.fonts`.
+    /// The number of the faces of `document.fonts` that rules have.
     pub(crate) fn font_face_count(&mut self) -> usize {
         self.with_lent_fonts(|doc, fonts| {
             doc.prepare_web_faces(fonts);
-            fonts.web_face_ids().len()
+            fonts.rule_face_ids().len()
         })
         .unwrap_or(0)
     }
 
-    /// The number of the face at `index` of `document.fonts`.
+    /// The number of the face at `index` of those.
     pub(crate) fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
         self.with_lent_fonts(|doc, fonts| {
             doc.prepare_web_faces(fonts);
-            fonts.web_face_ids().get(index).map(|id| id.raw())
+            fonts.rule_face_ids().get(index).map(|id| id.raw())
         })
         .flatten()
     }
@@ -94,11 +92,8 @@ impl DocumentState {
     pub(crate) fn font_faces_load(&mut self, ids: &[u32]) {
         self.with_lent_fonts(|doc, fonts| {
             doc.prepare_web_faces(fonts);
-            let faces: Vec<WebFaceId> = fonts
-                .web_face_ids()
-                .into_iter()
-                .filter(|id| ids.contains(&id.raw()))
-                .collect();
+            let faces: Vec<WebFaceId> =
+                ids.iter().filter_map(|&id| fonts.web_face_id(id)).collect();
             fonts.request_web_faces(&faces);
             doc.start_font_loads(fonts);
         });
@@ -106,17 +101,8 @@ impl DocumentState {
 
     /// The state of each face of `ids`.
     pub(crate) fn font_face_statuses(&mut self, ids: &[u32]) -> Vec<Option<FontFaceStatus>> {
-        self.with_lent_fonts(|_, fonts| {
-            let by_number: HashMap<u32, WebFaceId> = fonts
-                .web_face_ids()
-                .into_iter()
-                .map(|id| (id.raw(), id))
-                .collect();
-            ids.iter()
-                .map(|n| fonts.web_face_status(*by_number.get(n)?))
-                .collect()
-        })
-        .unwrap_or_else(|| ids.iter().map(|_| None).collect())
+        self.with_lent_fonts(|_, fonts| fonts.web_face_statuses(ids))
+            .unwrap_or_else(|| ids.iter().map(|_| None).collect())
     }
 }
 
@@ -141,18 +127,6 @@ fn face_info(id: WebFaceId, rule: &FontFace, fonts: &FontContext) -> FontFaceInf
         FontFaceStyle::Oblique(a, b) if a == b => format!("oblique {}deg", number(a)),
         FontFaceStyle::Oblique(a, b) => format!("oblique {}deg {}deg", number(a), number(b)),
     };
-    let unicode_range = rule
-        .unicode_range
-        .iter()
-        .map(|&(a, b)| {
-            if a == b {
-                format!("U+{a:X}")
-            } else {
-                format!("U+{a:X}-{b:X}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
     let features: Vec<String> = rule
         .feature_settings
         .iter()
@@ -163,24 +137,37 @@ fn face_info(id: WebFaceId, rule: &FontFace, fonts: &FontContext) -> FontFaceInf
             )
         })
         .collect();
+    let variations: Vec<String> = rule
+        .variation_settings
+        .iter()
+        .map(|&(tag, value)| format!("\"{}\" {value}", String::from_utf8_lossy(&tag)))
+        .collect();
+    // The ratio of a percentage has its rounding error.
+    let percent = |ratio: f32| format!("{}%", number((ratio * 1e6).round() / 1e4));
     FontFaceInfo {
         id: id.raw(),
         family: rule.family.to_string(),
         style,
         weight: range(rule.weight, ""),
         stretch: range(rule.stretch, "%"),
-        unicode_range,
+        unicode_range: unicode_range_text(&rule.unicode_range),
         feature_settings: if features.is_empty() {
             "normal".to_owned()
         } else {
             features.join(", ")
         },
-        display: match rule.display {
-            FontDisplay::Auto => "auto",
-            FontDisplay::Block => "block",
-            FontDisplay::Swap => "swap",
-            FontDisplay::Fallback => "fallback",
-            FontDisplay::Optional => "optional",
+        display: font_display_name(rule.display),
+        overrides: [
+            rule.ascent_override,
+            rule.descent_override,
+            rule.line_gap_override,
+        ]
+        .map(|ratio| ratio.map_or("normal".to_owned(), percent)),
+        size_adjust: percent(rule.size_adjust),
+        variation_settings: if variations.is_empty() {
+            "normal".to_owned()
+        } else {
+            variations.join(", ")
         },
         status: fonts.web_face_status(id).unwrap_or(FontFaceStatus::Error),
     }

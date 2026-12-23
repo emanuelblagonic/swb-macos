@@ -3,8 +3,8 @@
 //! interfaces, mixins and `includes`, callback interfaces, dictionaries,
 //! enumerations, callback functions and typedefs, with constants,
 //! attributes, operations, constructors, special operations, stringifiers
-//! `iterable` and `async_iterable` declarations. Namespaces, `maplike`,
-//! `setlike` and inherited attributes are not in the subset and give an
+//! `iterable`, `async_iterable` and `setlike` declarations. Namespaces,
+//! `maplike` and inherited attributes are not in the subset and give an
 //! error. Every error names the file and the line.
 
 use crate::Error;
@@ -295,7 +295,11 @@ impl Parser<'_> {
             self.pos += 1;
             return self.async_iterable(place);
         }
-        for word in ["maplike", "setlike", "inherit"] {
+        if self.is_keyword("setlike") {
+            self.pos += 1;
+            return self.setlike(place);
+        }
+        for word in ["maplike", "inherit"] {
             if self.is_keyword(word)
                 || (self.is_keyword("readonly")
                     && matches!(self.peek_at(1), Some(TokenKind::Ident(w)) if w == word))
@@ -369,7 +373,27 @@ impl Parser<'_> {
         };
         self.expect_char('>')?;
         self.expect_char(';')?;
-        Ok(Member::Iterable(Iterable { key, value, place }))
+        Ok(Member::Iterable(Iterable {
+            key,
+            value,
+            set: false,
+            place,
+        }))
+    }
+
+    /// `setlike<V>`: the iteration of a pair iterator whose keys are its
+    /// values.
+    fn setlike(&mut self, place: Place) -> Result<Member> {
+        self.expect_char('<')?;
+        let value = self.type_with_ext_attrs()?;
+        self.expect_char('>')?;
+        self.expect_char(';')?;
+        Ok(Member::Iterable(Iterable {
+            key: Some(value.clone()),
+            value,
+            set: true,
+            place,
+        }))
     }
 
     fn async_iterable(&mut self, place: Place) -> Result<Member> {

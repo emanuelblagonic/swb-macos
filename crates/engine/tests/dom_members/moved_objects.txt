@@ -1,0 +1,22 @@
+before: [true,true,1,true,"f","lab","bad",true,true,true,true,true]
+pos: [true,0,true]
+moved: [true,true,1,true,null,"lab","bad",true,true,true,true,true]
+log: ["form f","form null"]
+doc: [2,true,true,true]
+node: [2,true,true,true]
+iter: true
+iterNext: THROW InvalidStateError: Failed to execute 'iterateNext' on 'XPathResult': The document has mutated since the result was returned.
+one: true
+attr: true
+expr: true
+pos moved: [true,0]
+in form: [true,true,1,true,"g","lab","bad",true,true,true,true,true]
+log2: ["form g"]
+entries: "n,val"
+back: [true,true,2,true,null,"lab","bad",true,true,true,true,true]
+has two: [true,2]
+log3: ["form null"]
+home: [true,true,2,true,"f","lab","bad",true,true,true,true,true]
+entries home: "n,new"
+back doc: [true,true,true,true,true]
+gone doc: [true,true,true]

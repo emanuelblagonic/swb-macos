@@ -336,6 +336,61 @@ impl DocumentState {
         Some(crate::forms::default_text(&self.dom, node, ty))
     }
 
+    /// The type and the value of an `input` whose value can be a number or a
+    /// date (`forms/numbers.rs`); `None` for the other types.
+    fn numeric_input(&mut self, node: NodeId) -> Option<(InputType, String)> {
+        let Some(ControlType::Input(ty)) = self.script_type(node) else {
+            return None;
+        };
+        if !crate::forms::numbers::has_numbers(ty) {
+            return None;
+        }
+        Some((ty, self.script_control_value(node)?))
+    }
+
+    /// `valueAsNumber` (NaN for a value that is no number).
+    pub(crate) fn script_control_number(&mut self, node: NodeId) -> Option<f64> {
+        let (ty, value) = self.numeric_input(node)?;
+        Some(crate::forms::numbers::as_number(ty, &value).unwrap_or(f64::NAN))
+    }
+
+    /// `valueAsDate` in milliseconds since 1970.
+    pub(crate) fn script_control_date(&mut self, node: NodeId) -> Option<f64> {
+        let (ty, value) = self.numeric_input(node)?;
+        if !crate::forms::numbers::has_dates(ty) {
+            return None;
+        }
+        Some(crate::forms::numbers::as_date(ty, &value).unwrap_or(f64::NAN))
+    }
+
+    /// The value for a number that a script sets.
+    pub(crate) fn script_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        let (ty, _) = self.numeric_input(node)?;
+        Some(crate::forms::numbers::from_number(ty, x))
+    }
+
+    /// The value for a date that a script sets.
+    pub(crate) fn script_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        let (ty, _) = self.numeric_input(node)?;
+        crate::forms::numbers::has_dates(ty).then(|| crate::forms::numbers::from_date(ty, ms))
+    }
+
+    /// `stepUp(count)` (`stepDown` with a negative count).
+    pub(crate) fn script_control_step(
+        &mut self,
+        node: NodeId,
+        count: f64,
+    ) -> Result<Option<String>, swb_web::StepError> {
+        let (ty, value) = self
+            .numeric_input(node)
+            .ok_or(swb_web::StepError::NotSteppable)?;
+        let e = self
+            .dom
+            .element(node)
+            .ok_or(swb_web::StepError::NotSteppable)?;
+        crate::forms::numbers::stepped(e, ty, &value, count)
+    }
+
     /// True for an `input` of the type `file`.
     pub(crate) fn is_file_input(&self, node: NodeId) -> bool {
         self.script_type(node) == Some(ControlType::Input(InputType::File))
@@ -540,6 +595,9 @@ impl DocumentState {
         }
         if let Some(message) = &snapshot.custom_validity {
             return self.script_set_custom_validity(node, message);
+        }
+        if let Some(value) = &snapshot.submission {
+            return self.script_set_submission_value(node, Some(value.clone()));
         }
         ControlWrite::Done
     }

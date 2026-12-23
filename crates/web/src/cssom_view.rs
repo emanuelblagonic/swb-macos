@@ -28,8 +28,8 @@ use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError, VmResu
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    BooleanOrScrollIntoViewOptions, DOMRectInit, ScrollBehavior, ScrollLogicalPosition,
-    ScrollToOptions,
+    BooleanOrScrollIntoViewOptions, CheckVisibilityOptions, DOMRectInit, ScrollBehavior,
+    ScrollLogicalPosition, ScrollToOptions,
 };
 use crate::host::{DomRect, ScrollAlign, ScrollMotion, ScrollRequest};
 use crate::state::WebState;
@@ -48,7 +48,7 @@ impl GenericData for RectData {
 }
 
 /// A new `DOMRect` (or another rectangle class) of `realm`.
-fn new_rect(rt: &mut Runtime, realm: u32, rect: DomRect) -> VmResult<Gc<Object>> {
+pub(crate) fn new_rect(rt: &mut Runtime, realm: u32, rect: DomRect) -> VmResult<Gc<Object>> {
     let data = rt.alloc_host_data(RectData(rect))?;
     rt.new_host_object(realm, g::DOM_RECT, data)
 }
@@ -484,6 +484,51 @@ pub(crate) fn scroll_into_view(
     crate::state::engine_laid_out(rt)?.scroll_into_view(element, block, inline, behavior);
     rt.check_time()?;
     Ok(())
+}
+
+/// `scrollIntoViewIfNeeded()` (Chromium's, measured): nothing for a visible
+/// box; one that is out of view goes to the center, or with `center` false
+/// to the nearest edge.
+pub(crate) fn scroll_into_view_if_needed(
+    rt: &mut Runtime,
+    element: NodeId,
+    center: bool,
+) -> b::Result<()> {
+    let align = if center {
+        ScrollAlign::CenterIfNeeded
+    } else {
+        ScrollAlign::Nearest
+    };
+    crate::state::engine_laid_out(rt)?.scroll_into_view(element, align, align, ScrollMotion::Auto);
+    rt.check_time()?;
+    Ok(())
+}
+
+/// `checkVisibility()`.
+/// <https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility>
+pub(crate) fn check_visibility(
+    rt: &mut Runtime,
+    element: NodeId,
+    options: &CheckVisibilityOptions,
+) -> b::Result<bool> {
+    let seen = crate::state::engine_laid_out(rt)?.visibility(element);
+    rt.check_time()?;
+    let visible = !(options.check_visibility_css || options.visibility_property);
+    let opaque = !(options.check_opacity || options.opacity_property);
+    Ok(seen.rendered && (visible || seen.visible) && (opaque || seen.opaque))
+}
+
+/// `x` and `y` of an image: the place of its border box in the document, or
+/// 0 without a box.
+/// <https://drafts.csswg.org/cssom-view/#dom-htmlimageelement-x>
+pub(crate) fn image_place(rt: &mut Runtime, element: NodeId) -> b::Result<(i32, i32)> {
+    let rects = client_rects(rt, element)?;
+    let Some(rect) = rects.first() else {
+        return Ok((0, 0));
+    };
+    let (x, y) = crate::state::engine_laid_out(rt)?.scroll_position();
+    let whole = |value: f64| value.round() as i32;
+    Ok((whole(rect.x + x), whole(rect.y + y)))
 }
 
 // ----- Document -----

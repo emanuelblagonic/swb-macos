@@ -13,7 +13,7 @@ use encoding_rs::Encoding;
 use swb_dom::{Document, NodeId, is_html_whitespace};
 use swb_net::Url;
 use swb_style::is_actually_disabled;
-use swb_web::ChosenFile;
+use swb_web::{ChosenFile, FormDataEntry, FormDataValue};
 
 use super::encode::{self, Entry, EntryValue};
 use super::{ControlType, Forms, InputType, in_datalist, option_value};
@@ -52,6 +52,23 @@ pub(crate) struct FormRequest {
     /// `formtarget`, else the form's `target`, else the `base` element's
     /// (HTML "get an element's target").
     pub(crate) target: LinkTarget,
+}
+
+/// An engine entry from the entry of a script.
+pub(crate) fn entry_of(entry: FormDataEntry) -> Entry {
+    Entry {
+        name: entry.name,
+        value: entry.value.into(),
+    }
+}
+
+impl From<FormDataValue> for EntryValue {
+    fn from(value: FormDataValue) -> EntryValue {
+        match value {
+            FormDataValue::Text(text) => EntryValue::Text(text),
+            FormDataValue::File(file) => EntryValue::File(file),
+        }
+    }
 }
 
 /// The document that a form submission needs.
@@ -224,7 +241,13 @@ fn entry_list(
     let (doc, forms) = (cx.doc, cx.forms);
     let mut entries = Vec::new();
     for node in doc.shadow_including_descendants(NodeId::DOCUMENT) {
-        let (Some(state), Some(e)) = (forms.get(node), doc.element(node)) else {
+        let Some(e) = doc.element(node) else {
+            continue;
+        };
+        if e.is_form_associated() {
+            forms.custom_entries(doc, node, form, &mut entries);
+        }
+        let Some(state) = forms.get(node) else {
             continue;
         };
         let skipped = state.owner != Some(form)

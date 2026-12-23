@@ -14,11 +14,9 @@ use crate::edit::TextEdit;
 use crate::forms::{
     ButtonType, ControlType, FormContext, Forms, InputType, Submitter, blocking_fields,
     default_button, form_submission, labeled_control, number_characters, option_label,
-    value_offset,
 };
 use crate::hit_test::{link_around, navigation_target};
 use crate::input::{Key, Modifiers};
-use crate::selection;
 
 impl Page {
     // ----- Public API -----
@@ -259,19 +257,7 @@ impl Page {
         let Some(doc) = self.doc.as_deref() else {
             return 0;
         };
-        let document_point = Point::new(point.x + doc.scroll.x, point.y + doc.scroll.y);
-        let shown = doc
-            .fragments
-            .as_ref()
-            .and_then(|tree| {
-                selection::control_offset_at(tree, doc.scroll_offsets(), node, document_point)
-            })
-            .unwrap_or(0) as usize;
-        let Some(state) = doc.forms.value().get(node) else {
-            return 0;
-        };
-        let password = state.ty == ControlType::Input(InputType::Password);
-        value_offset(state.edit.text(), shown, password)
+        doc.control_offset_at(node, point)
     }
 
     /// A press in text control `node` at `offset` in its value: places the

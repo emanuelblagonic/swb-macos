@@ -81,7 +81,7 @@ pub(crate) enum Kind {
     /// The first `summary` child of a `details` element.
     Summary,
     /// A `button` or `input` of type `button`: it acts only as the invoker
-    /// of a popover.
+    /// of a popover or a command.
     Invoker,
 }
 
@@ -149,6 +149,7 @@ fn kind_of(dom: &Document, node: NodeId) -> Option<Kind> {
             Some("file") => Some(Kind::File),
             _ => None,
         },
+        "button" if super::command::is_command_button(e) => Some(Kind::Invoker),
         "button" => match ty().as_deref() {
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
@@ -206,7 +207,7 @@ pub(crate) fn find_target(
     }))
 }
 
-/// The first element of `nodes` that invokes a popover, before a control
+/// The first element of `nodes` that invokes a popover or a command, before a control
 /// that takes the click for itself (a text field, a file or a color field;
 /// Chromium, measured: `invoker-inner-*`).
 fn first_invoker(rt: &Runtime, nodes: &[NodeId]) -> VmResult<Option<NodeId>> {
@@ -215,7 +216,7 @@ fn first_invoker(rt: &Runtime, nodes: &[NodeId]) -> VmResult<Option<NodeId>> {
         if swb_dom::swallows_invoker_click(doc, node) {
             return Ok(None);
         }
-        if super::popover::invoker_target(rt, node)?.is_some() {
+        if super::command::invokes(rt, node)? {
             return Ok(Some(node));
         }
     }
@@ -357,17 +358,18 @@ pub(crate) fn after_dispatch(
     }
     // The invoker below a link acts first, as the event bubbles.
     if let Some(invoker) = a.invoker {
-        super::popover::activate(rt, invoker, a.origin)?;
+        super::command::invoke(rt, invoker, a.origin)?;
     }
     // A listener may have changed the element since.
     if kind_of(dom(rt)?, a.node) != Some(a.kind) {
         return Ok(());
     }
-    // A button that does not submit or reset a form invokes its popover.
+    // A button that does not submit or reset a form runs its command, or
+    // invokes its popover.
     if matches!(a.kind, Kind::Submit | Kind::Reset | Kind::Invoker)
-        && super::popover::invoker_target(rt, a.node)?.is_some()
+        && super::command::invokes(rt, a.node)?
     {
-        return super::popover::activate(rt, a.node, a.origin);
+        return super::command::invoke(rt, a.node, a.origin);
     }
     match a.kind {
         Kind::Checkbox => fire_input_and_change(rt, a.node),
@@ -690,8 +692,8 @@ fn is_disabled(rt: &Runtime, node: NodeId) -> VmResult<bool> {
 /// The button that acts after an acting label (the label is inside it): its
 /// activation behavior, without a point.
 fn activate_button(rt: &mut Runtime, button: NodeId, modifiers: u16) -> VmResult<()> {
-    if super::popover::invoker_target(rt, button)?.is_some() {
-        return super::popover::activate(rt, button, button);
+    if super::command::invokes(rt, button)? {
+        return super::command::invoke(rt, button, button);
     }
     match kind_of(dom(rt)?, button) {
         Some(Kind::Submit) => {
@@ -920,6 +922,7 @@ pub(crate) fn reset(rt: &mut Runtime, form: NodeId) -> VmResult<()> {
     if result? {
         engine_mut(rt)?.reset_form(form);
         reset_outputs(rt, form)?;
+        crate::custom_elements::forms::reset(rt, form)?;
     }
     Ok(())
 }

@@ -37,7 +37,7 @@ use crate::state::{DocKey, Place};
 #[derive(Debug)]
 pub(crate) struct DefInfo {
     /// Bit `i` is set if the callback `Callback::ALL[i]` exists.
-    pub(crate) callbacks: u8,
+    pub(crate) callbacks: u16,
     pub(crate) observed: Rc<HashSet<LocalName>>,
 }
 
@@ -74,12 +74,14 @@ impl Reactions {
         !self.defs.is_empty()
     }
 
-    /// Records a new definition for the sink; `number` is its index plus
-    /// one.
+    /// Records a new definition of `name` for the sink; `number` is its
+    /// index plus one, `extends` the local name of a customized built-in
+    /// element.
     pub(crate) fn add_definition(
         &mut self,
         document: DocKey,
-        local: LocalName,
+        name: LocalName,
+        extends: Option<LocalName>,
         number: u32,
         info: DefInfo,
     ) {
@@ -88,22 +90,31 @@ impl Reactions {
         self.names
             .entry(document)
             .or_default()
-            .insert(local, number);
+            .insert(name, (number, extends));
     }
 
     /// The runtime is gone: the sinks of the documents queue nothing more.
     pub(crate) fn close(&mut self) {
         self.defs.clear();
         self.names.clear();
+        self.forms = super::forms::FormElements::default();
         self.queues.clear();
         self.queued_docs.clear();
         self.stack.clear();
         self.backup.clear();
     }
 
-    /// The definition numbers of `local` in the window of `document`.
-    pub(crate) fn defined(&self, document: DocKey, local: &LocalName) -> Option<u32> {
-        self.names.get(&document)?.get(local).copied()
+    /// The definition number of the elements `local` with the `is` value
+    /// `is` in the window of `document`.
+    fn defined(&self, document: DocKey, local: &LocalName, is: Option<&LocalName>) -> Option<u32> {
+        let names = self.names.get(&document)?;
+        if let Some((number, None)) = names.get(local) {
+            return Some(*number);
+        }
+        match names.get(is?) {
+            Some((number, Some(extends))) if extends == local => Some(*number),
+            _ => None,
+        }
     }
 
     /// True if the work of the sink since the last call is large enough to
@@ -133,7 +144,7 @@ impl Reactions {
     /// Enqueues for the sink: like [`Reactions::enqueue`], and a request for
     /// the backup queue's microtask is kept for the host. Returns true if
     /// the host must look at the reactions.
-    fn sink_enqueue(&mut self, place: Place, reaction: Reaction) -> bool {
+    pub(super) fn sink_enqueue(&mut self, place: Place, reaction: Reaction) -> bool {
         let backup = self.marks_empty();
         match self.enqueue(place, reaction) {
             Enqueued::Dropped => false,
@@ -163,10 +174,12 @@ impl Reactions {
         if (added.is_empty() && removed.is_empty()) || !doc.has_custom_names() {
             return false;
         }
+        // The insertion and removing steps reset the form owner before the
+        // reactions, also in a tree outside the document.
+        let mut attention = self.form_children(key, doc, added, removed);
         if !doc.is_connected(parent) {
-            return false;
+            return attention || self.work >= WORK_PER_CHECK;
         }
-        let mut attention = false;
         for &node in removed {
             attention |= self.walk(key, doc, node, Walk::Disconnect);
         }
@@ -218,6 +231,18 @@ impl Reactions {
     /// changes"): `attributeChangedCallback` for a custom element when the
     /// local name is observed. The new value is read from the document.
     pub(crate) fn on_attribute(
+        &mut self,
+        key: DocKey,
+        doc: &Document,
+        element: NodeId,
+        name: &QualName,
+        old_value: Option<&str>,
+    ) -> bool {
+        let observed = self.observed_attribute(key, doc, element, name, old_value);
+        self.form_attribute(key, doc, element, name, old_value) || observed
+    }
+
+    fn observed_attribute(
         &mut self,
         key: DocKey,
         doc: &Document,
@@ -294,7 +319,12 @@ impl Reactions {
         attention
     }
 
-    fn callback_of(&self, number: u32, callback: Callback, args: Args) -> Option<Reaction> {
+    pub(super) fn callback_of(
+        &self,
+        number: u32,
+        callback: Callback,
+        args: Args,
+    ) -> Option<Reaction> {
         let info = self.defs.get((number as usize).checked_sub(1)?)?;
         info.has(callback)
             .then_some(Reaction::Callback(callback, args, Origin::Sink))
@@ -307,7 +337,7 @@ impl Reactions {
         if doc.node_document(node) != NodeId::DOCUMENT {
             return None;
         }
-        let number = self.defined(key, &element.name.local)?;
+        let number = self.defined(key, &element.name.local, doc.is_value(node))?;
         Some(Reaction::Upgrade(number))
     }
 
@@ -315,6 +345,7 @@ impl Reactions {
     /// `from` to the document `to` (ADR 0031 transplant): their queued
     /// reactions follow them, in the queues, the stack and the backup queue.
     pub(crate) fn rekey(&mut self, from: DocKey, to: DocKey, pairs: &[(NodeId, NodeId)]) {
+        self.forms.rekey(from, to, pairs);
         if !self.queued_docs.contains_key(&from) {
             return;
         }
@@ -374,8 +405,8 @@ mod tests {
             callbacks: 0b1_1111,
             observed: Rc::new([LocalName::from("a")].into_iter().collect()),
         };
-        reactions.add_definition(KEY, LocalName::from("x-a"), 1, info());
-        reactions.add_definition(KEY, LocalName::from("x-b"), 2, info());
+        reactions.add_definition(KEY, LocalName::from("x-a"), None, 1, info());
+        reactions.add_definition(KEY, LocalName::from("x-b"), None, 2, info());
         (doc, reactions, root, a, b)
     }
 

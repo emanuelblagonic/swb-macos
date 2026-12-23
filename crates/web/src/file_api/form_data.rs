@@ -466,7 +466,10 @@ fn changed_entries(
 }
 
 /// The entries of a `FormData` as the engine's entries.
-fn to_host_entries(rt: &mut Runtime, form_data: Gc<Object>) -> b::Result<Vec<FormDataEntry>> {
+pub(crate) fn to_host_entries(
+    rt: &mut Runtime,
+    form_data: Gc<Object>,
+) -> b::Result<Vec<FormDataEntry>> {
     let list: Vec<(String, Result<String, Gc<Object>>)> = state_of(rt, form_data)?
         .entries
         .iter()

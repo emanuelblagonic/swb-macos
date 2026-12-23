@@ -67,6 +67,25 @@ pub struct ControlValidity {
 }
 
 impl ControlValidity {
+    /// The states of a form-associated custom element: bit `i` of `flags`
+    /// is the member `i` of `ValidityStateFlags` (`ElementInternals`).
+    pub fn from_flags(flags: u16, will_validate: bool) -> ControlValidity {
+        let has = |bit: u32| flags & (1 << bit) != 0;
+        ControlValidity {
+            will_validate,
+            value_missing: has(0),
+            type_mismatch: has(1),
+            pattern_mismatch: has(2),
+            too_long: has(3),
+            too_short: has(4),
+            range_underflow: has(5),
+            range_overflow: has(6),
+            step_mismatch: has(7),
+            bad_input: has(8),
+            custom_error: has(9),
+        }
+    }
+
     /// `valid`: no state is set.
     pub fn is_valid(&self) -> bool {
         !(self.value_missing
@@ -96,6 +115,9 @@ pub struct ControlSnapshot {
     pub selected: Option<(bool, bool)>,
     /// The message of `setCustomValidity`.
     pub custom_validity: Option<String>,
+    /// The submission value of a form-associated custom element that moves (a
+    /// copy has none).
+    pub submission: Option<SubmissionValue>,
 }
 
 /// The selection of a text field or text area, in UTF-16 code units.
@@ -190,6 +212,31 @@ pub enum ScrollAlign {
     End,
     /// `"nearest"`.
     Nearest,
+    /// `scrollIntoViewIfNeeded()`: no scroll for a visible box, the nearest
+    /// edge for a box that is partly visible, else the center.
+    CenterIfNeeded,
+}
+
+/// What `checkVisibility()` asks about an element.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ElementVisibility {
+    /// It has a box (`display` is not `none` or `contents`, also of an
+    /// ancestor for `none`) that no `content-visibility: hidden` or closed
+    /// `details` hides.
+    pub rendered: bool,
+    /// Its `visibility` is `visible`.
+    pub visible: bool,
+    /// Neither it nor an ancestor has `opacity: 0`.
+    pub opaque: bool,
+}
+
+/// The caret position nearest to a point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaretHit {
+    /// The position in the text; for a text control its place in its parent.
+    pub boundary: swb_dom::Boundary,
+    /// The text control at the point with the UTF-16 offset in its value.
+    pub control: Option<(NodeId, u32)>,
 }
 
 /// How a scroll moves (`ScrollBehavior`).
@@ -325,6 +372,33 @@ pub enum FormDataValue {
     File(ChosenFile),
 }
 
+/// The submission value of a form-associated custom element
+/// (`ElementInternals.setFormValue()`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubmissionValue {
+    /// A string or a file, sent under the name of the element.
+    Value(FormDataValue),
+    /// The entries of a `FormData`.
+    Entries(Vec<FormDataEntry>),
+}
+
+impl SubmissionValue {
+    /// The bytes of the texts, for the limit (the bytes of files are
+    /// shared with their objects).
+    pub fn bytes(&self) -> usize {
+        let of = |value: &FormDataValue| match value {
+            FormDataValue::Text(text) => text.len(),
+            FormDataValue::File(file) => file.name.len(),
+        };
+        match self {
+            SubmissionValue::Value(value) => of(value),
+            SubmissionValue::Entries(list) => {
+                list.iter().map(|e| e.name.len() + of(&e.value) + 32).sum()
+            }
+        }
+    }
+}
+
 /// A file of a file input.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChosenFile {
@@ -392,8 +466,42 @@ pub struct FontFaceInfo {
     pub feature_settings: String,
     /// `display`.
     pub display: &'static str,
+    /// `ascentOverride`, `descentOverride` and `lineGapOverride`.
+    pub overrides: [String; 3],
+    /// `sizeAdjust`.
+    pub size_adjust: String,
+    /// `variationSettings`.
+    pub variation_settings: String,
     /// `status`.
     pub status: FontFaceStatus,
+}
+
+/// A face that a script made (`new FontFace()`, ADR 0073).
+#[derive(Debug)]
+pub struct ScriptFontFace {
+    /// The face's number in the page.
+    pub id: u32,
+    /// The object of the face holds it: the engine drops a face that is not
+    /// in `document.fonts` when nothing else holds its token.
+    pub token: Arc<()>,
+}
+
+/// Why an `input` has no steps ([`EngineHost::control_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepError {
+    /// The type has no steps.
+    NotSteppable,
+    /// `step=any`.
+    NoStep,
+}
+
+/// Why the engine did not make a face for a script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFaceError {
+    /// The buffer holds no usable font.
+    InvalidData,
+    /// The document has too many faces or bytes of fonts.
+    TooMany,
 }
 
 /// What an `img` element reports of its image (`complete`, `naturalWidth`,
@@ -1217,6 +1325,45 @@ pub trait EngineHost: Any {
         ControlWrite::NotControl
     }
 
+    /// `valueAsNumber` of an `input` (NaN for a value that is no number);
+    /// `None` for a type without numbers.
+    fn control_number(&mut self, node: NodeId) -> Option<f64> {
+        let _ = node;
+        None
+    }
+
+    /// `valueAsDate` of an `input` in milliseconds since 1970 (NaN for a
+    /// value that is no date); `None` for a type without dates.
+    fn control_date(&mut self, node: NodeId) -> Option<f64> {
+        let _ = node;
+        None
+    }
+
+    /// The value string for the number `x` that a script sets with
+    /// `valueAsNumber`; `None` for a type without numbers.
+    fn control_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        let _ = (node, x);
+        None
+    }
+
+    /// The value string for the date `ms` that a script sets with
+    /// `valueAsDate`; `None` for a type without dates.
+    fn control_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        let _ = (node, ms);
+        None
+    }
+
+    /// The value after `stepUp(count)` (`stepDown` with a negative count);
+    /// `None` if it stays.
+    ///
+    /// # Errors
+    ///
+    /// The type or the `step` attribute allows no steps.
+    fn control_step(&mut self, node: NodeId, count: f64) -> Result<Option<String>, StepError> {
+        let _ = (node, count);
+        Err(StepError::NotSteppable)
+    }
+
     /// The validity states of an element (`validity`, `willValidate`):
     /// those of a form control, or only `customError` for the other
     /// elements that have the constraint validation API (`fieldset`,
@@ -1238,6 +1385,18 @@ pub trait EngineHost: Any {
     /// the document (ADR 0028 section 16), and then nothing is stored.
     fn set_custom_validity(&mut self, node: NodeId, message: &str) -> ControlWrite {
         let _ = (node, message);
+        ControlWrite::Done
+    }
+
+    /// Stores the submission value of a form-associated custom element.
+    /// [`ControlWrite::OverLimit`] if the values reached the budget of the
+    /// document, and then nothing is stored.
+    fn set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<SubmissionValue>,
+    ) -> ControlWrite {
+        let _ = (node, value);
         ControlWrite::Done
     }
 
@@ -1794,12 +1953,36 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// The number of the faces of `document.fonts`. The default has none.
+    /// Makes the face of `new FontFace()`; `data` are the bytes of a face
+    /// that has a buffer as its source: it is loaded after the call. The
+    /// default has no fonts.
+    fn script_font_face(
+        &mut self,
+        face: &swb_style::FontFace,
+        data: Option<&[u8]>,
+    ) -> Result<ScriptFontFace, FontFaceError> {
+        let _ = (face, data);
+        Err(FontFaceError::TooMany)
+    }
+
+    /// A script changed the descriptors of the face `id` that it made.
+    fn update_script_font_face(&mut self, id: u32, face: &swb_style::FontFace) {
+        let _ = (id, face);
+    }
+
+    /// Adds the face `id` of a script to the faces that text can use
+    /// (`document.fonts.add()`), after the others, or takes it out.
+    fn attach_script_font_face(&mut self, id: u32, attach: bool) {
+        let _ = (id, attach);
+    }
+
+    /// The number of the faces of `document.fonts` that are `@font-face`
+    /// rules. The default has none.
     fn font_face_count(&mut self) -> usize {
         0
     }
 
-    /// The number ([`FontFaceInfo::id`]) of the face at `index` in rule
+    /// The number ([`FontFaceInfo::id`]) of the rule's face at `index` in rule
     /// order. The default has none.
     fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
         let _ = index;
@@ -2461,6 +2644,20 @@ pub trait EngineHost: Any {
     fn visual_range(&mut self, range: swb_dom::LiveRange) -> swb_dom::LiveRange {
         let dom = self.dom();
         dom.visual_range(range, &|node| swb_dom::Flow::of_dom(dom, node))
+    }
+
+    /// What `checkVisibility()` needs to know about `element`, after a style
+    /// flush. A host without rendering says that nothing is visible.
+    fn visibility(&mut self, element: NodeId) -> ElementVisibility {
+        let _ = element;
+        ElementVisibility::default()
+    }
+
+    /// The caret position nearest to a point of the viewport
+    /// (`caretRangeFromPoint`), after a layout flush.
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<CaretHit> {
+        let _ = (x, y);
+        None
     }
 
     /// `Range.getClientRects` (CSSOM View §6.2; ADR 0039 section 2): the

@@ -26,13 +26,16 @@
 //! cases `create-element-sync` and `upgrade-at-define`). In an arena, the
 //! window's document is [`NodeId::DOCUMENT`].
 //!
-//! Out of scope (ADR 0035 section 9): customized built-in elements (a valid
-//! `extends` throws), scoped registries, `ElementInternals` and
-//! form-associated custom elements, `connectedMoveCallback` (read, never
-//! called).
+//! `forms.rs`: form-associated custom elements and their callbacks;
+//! `internals.rs`: `ElementInternals` (ADR 0073).
+//!
+//! Out of scope: scoped registries, `connectedMoveCallback` and
+//! `formStateRestoreCallback` (read, never called).
 
 pub(crate) mod constructor;
 pub(crate) mod create;
+pub(crate) mod forms;
+pub(crate) mod internals;
 pub(crate) mod reactions;
 mod registry;
 pub(crate) mod sink;
@@ -76,17 +79,42 @@ pub(crate) enum Callback {
     ConnectedMove,
     Adopted,
     AttributeChanged,
+    /// The callbacks of a form-associated custom element.
+    FormAssociated,
+    FormReset,
+    FormDisabled,
+    /// Read, never called: swb restores no form state.
+    FormStateRestore,
 }
+
+/// The number of callbacks.
+pub(crate) const CALLBACKS: usize = 9;
 
 impl Callback {
     /// All callbacks, in the order of `define`'s reads.
-    pub(crate) const ALL: [Callback; 5] = [
+    pub(crate) const ALL: [Callback; CALLBACKS] = [
         Callback::Connected,
         Callback::Disconnected,
         Callback::ConnectedMove,
         Callback::Adopted,
         Callback::AttributeChanged,
+        Callback::FormAssociated,
+        Callback::FormReset,
+        Callback::FormDisabled,
+        Callback::FormStateRestore,
     ];
+
+    /// True for the callbacks that `define` reads only of a form-associated
+    /// custom element.
+    pub(crate) fn is_of_forms(self) -> bool {
+        matches!(
+            self,
+            Callback::FormAssociated
+                | Callback::FormReset
+                | Callback::FormDisabled
+                | Callback::FormStateRestore
+        )
+    }
 
     /// The property name of the callback on the prototype.
     pub(crate) fn name(self) -> &'static str {
@@ -96,6 +124,10 @@ impl Callback {
             Callback::ConnectedMove => "connectedMoveCallback",
             Callback::Adopted => "adoptedCallback",
             Callback::AttributeChanged => "attributeChangedCallback",
+            Callback::FormAssociated => "formAssociatedCallback",
+            Callback::FormReset => "formResetCallback",
+            Callback::FormDisabled => "formDisabledCallback",
+            Callback::FormStateRestore => "formStateRestoreCallback",
         }
     }
 }
@@ -128,18 +160,20 @@ impl StackEntry {
     }
 }
 
-/// HTML "custom element definition" (autonomous custom elements only).
+/// HTML "custom element definition".
 pub(crate) struct Definition {
-    /// The name, which is also the local name.
+    /// The name, which is also the local name of an autonomous custom
+    /// element.
     pub(crate) name: LocalName,
+    /// The local name of a customized built-in element (ADR 0073).
+    pub(crate) extends: Option<LocalName>,
     pub(crate) constructor: Gc<Object>,
     /// The lifecycle callbacks in the order of [`Callback::ALL`].
-    pub(crate) callbacks: [Option<Gc<Object>>; 5],
+    pub(crate) callbacks: [Option<Gc<Object>>; CALLBACKS],
     pub(crate) observed: Rc<HashSet<LocalName>>,
-    /// Read and kept; swb has no `ElementInternals` (ADR 0035 section 9).
-    #[allow(dead_code, reason = "kept for ElementInternals (backlog)")]
+    /// The elements take part in forms (`forms.rs`).
     pub(crate) form_associated: bool,
-    #[allow(dead_code, reason = "kept for ElementInternals (backlog)")]
+    /// `disabledFeatures` has `internals`: `attachInternals()` throws.
     pub(crate) disable_internals: bool,
     /// The disable-shadow flag (`disabledFeatures` has `shadow`): checked by
     /// `attachShadow` and at an upgrade (ADR 0036 section 3).
@@ -162,6 +196,11 @@ impl Definition {
                 *entry = entry.with_place(Place { key: to, node: new });
             }
         }
+    }
+
+    /// The local name of the elements.
+    pub(crate) fn local_name(&self) -> &LocalName {
+        self.extends.as_ref().unwrap_or(&self.name)
     }
 
     /// The function of a lifecycle callback, if the prototype had one.
@@ -293,11 +332,16 @@ pub(crate) fn definition_mut(rt: &mut Runtime, number: u32) -> VmResult<&mut Def
 }
 
 /// HTML "look up a custom element definition" for an HTML element named
-/// `local` whose node document is `document` (a node of the current
-/// document's arena): the number of the definition in the window's registry,
-/// if `document` is the window's document.
+/// `local` with the `is` value `is` whose node document is `document` (a
+/// node of the current document's arena): the number of the definition in
+/// the window's registry, if `document` is the window's document.
 /// <https://html.spec.whatwg.org/multipage/custom-elements.html#look-up-a-custom-element-definition>
-pub(crate) fn look_up(rt: &Runtime, document: NodeId, local: &LocalName) -> Option<u32> {
+pub(crate) fn look_up(
+    rt: &Runtime,
+    document: NodeId,
+    local: &LocalName,
+    is: Option<&LocalName>,
+) -> Option<u32> {
     if document != NodeId::DOCUMENT {
         return None;
     }
@@ -305,7 +349,13 @@ pub(crate) fn look_up(rt: &Runtime, document: NodeId, local: &LocalName) -> Opti
     if state.custom.definitions.is_empty() {
         return None;
     }
-    state.doc.custom.by_name.get(local).copied()
+    let named = |name: &LocalName| {
+        let number = *state.doc.custom.by_name.get(name)?;
+        let index = (number as usize).checked_sub(1)?;
+        let definition = state.custom.definitions.get(index)?;
+        (definition.local_name() == local).then_some(number)
+    };
+    named(local).or_else(|| named(is?))
 }
 
 /// DOM "adopt" for a subtree that came from the document node `old` (of
@@ -326,8 +376,7 @@ pub(crate) fn adopted_from(rt: &mut Runtime, root: NodeId, old: Place) -> VmResu
 
 /// DOM "attach a shadow root" step 3: the disable-shadow flag of the
 /// definition that the registry of `element`'s node document has for the
-/// element's name (swb has no `is` values: customized built-in elements are
-/// not supported). Measured: also for an element that the definition did
+/// element's name and `is` value. Measured: also for an element that the definition did
 /// not construct (case `attach-errors`, `createElement` of a defined name).
 pub(crate) fn shadow_disabled(rt: &Runtime, element: NodeId) -> VmResult<bool> {
     if !any_definitions(rt) {
@@ -337,10 +386,11 @@ pub(crate) fn shadow_disabled(rt: &Runtime, element: NodeId) -> VmResult<bool> {
     let Some(data) = dom.element(element) else {
         return Ok(false);
     };
-    if !swb_dom::is_valid_custom_element_name(&data.name.local) {
+    let is = dom.is_value(element);
+    if is.is_none() && !swb_dom::is_valid_custom_element_name(&data.name.local) {
         return Ok(false);
     }
-    let Some(number) = look_up(rt, dom.node_document(element), &data.name.local) else {
+    let Some(number) = look_up(rt, dom.node_document(element), &data.name.local, is) else {
         return Ok(false);
     };
     Ok(definition(rt, number)?.disable_shadow)

@@ -191,6 +191,10 @@ mixins and settings, copied on 7 December 2026, and
 `OffscreenCanvas` with its context, `Path2D`, `CanvasPattern`,
 `TextMetrics`, `ImageBitmap`, `createImageBitmap` and `toBlob`, copied on
 23 December 2026),
+`crates/web/idl/element-internals.idl` (the HTML Living Standard, section
+"The `ElementInternals` interface", copied on 23 December 2026),
+`crates/web/idl/xpath.idl` (the DOM Living Standard, section "XPath",
+copied on 23 December 2026),
 `crates/web/idl/workers.idl` (the HTML Living Standard, section "Web
 workers": `Worker`, copied on 18 November 2026, and the worker global
 scopes, `WorkerNavigator` and `WorkerLocation`, copied on 16 December
@@ -431,8 +435,8 @@ license text is in the section of W3C High Resolution Time below.
 
 ## W3C DOM Parsing and Serialization: IDL (W3C Software and Document License)
 
-`crates/web/idl/dom-parsing.idl` contains the `DOMParser` interface and
-its type enumeration from DOM Parsing and Serialization (W3C Editor's
+`crates/web/idl/dom-parsing.idl` contains the `DOMParser` interface with
+its type enumeration and the `XMLSerializer` interface from DOM Parsing and Serialization (W3C Editor's
 Draft, https://w3c.github.io/DOM-Parsing/, copied on 2026-10-24); swb
 cut the file to this interface and renamed the enumeration. The license
 text is in the next section.

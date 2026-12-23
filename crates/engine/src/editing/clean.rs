@@ -302,6 +302,9 @@ fn clean_attributes(dom: &mut Document, node: NodeId, space: Space) {
             dom.remove_attribute(node, &name);
         }
     }
+    // The parser has taken the `is` attribute already: a definition of the
+    // page would make its element of the pasted one, and run its code.
+    dom.clear_is_value(node);
 }
 
 /// Moves the children of `node` to the place before it.

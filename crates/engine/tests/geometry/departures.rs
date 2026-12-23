@@ -149,16 +149,10 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         r"Chromium's largest box is 33554428px; swb's layout limit is 33554432px",
     ),
     (
-        r"window-metrics",
-        7,
-        r#"["function","function","function","function","undefined"]"#,
-        r"swb has no `caretPositionFromPoint`",
-    ),
-    (
         r"domrect",
         15,
-        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,elementFromPoint,elementsFromPoint"]"#,
-        r"swb has no `scrollIntoViewIfNeeded`, `onscrollsnapchange`, `onscrollsnapchanging`, `caretPositionFromPoint`, `caretRangeFromPoint`, `exitPointerLock`; `innerText` comes before the `offset*` members (the order of the IDL files)",
+        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollIntoViewIfNeeded,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,caretPositionFromPoint,caretRangeFromPoint,elementFromPoint,elementsFromPoint"]"#,
+        r"swb has no `onscrollsnapchange`, `onscrollsnapchanging`, `exitPointerLock`; `innerText` comes before the `offset*` members (the order of the IDL files)",
     ),
     (
         r"scroll-margin",

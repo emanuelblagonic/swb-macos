@@ -121,6 +121,7 @@ mod canvas_blob;
 mod canvas_offscreen;
 mod canvas_path2d;
 mod canvas_source;
+mod caret;
 mod clipboard;
 mod clock;
 mod cookie;
@@ -202,6 +203,7 @@ mod window_proxy;
 mod worker_global;
 mod workers;
 mod xhr;
+mod xpath;
 
 pub use broadcast_channel::BroadcastGroup;
 pub use clock::{ClockMode, ClockSeed, PageClock};
@@ -214,16 +216,17 @@ pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKi
 pub use fetch::WaitedFetch;
 pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};
 pub use host::{
-    AnimationCommand, AnimationInfo, AnimationState, ChosenFile, ControlSnapshot, ControlValidity,
-    ControlWrite, CssEffect, CueCause, CueClock, DialogKind, DomRect, EndOfStreamKind, EngineHost,
-    EventOrigins, FontFaceInfo, FontFaceStatus, FormDataEntry, FormDataValue, FrameHost,
-    FullscreenFire, FullscreenRejection, FullscreenSettle, ImageDraw, ImageInfo, ImagePixels,
-    KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask,
-    MseError, MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame, ObservedBox,
-    ObservedPosition, OffsetMetrics, OpenWindow, PlayRejection, PlayStart, PointerCaptureError,
-    RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest,
-    SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo,
-    SourceState, SvgTimelineCommand, Viewport, WINDOW_BIT,
+    AnimationCommand, AnimationInfo, AnimationState, CaretHit, ChosenFile, ControlSnapshot,
+    ControlValidity, ControlWrite, CssEffect, CueCause, CueClock, DialogKind, DomRect,
+    ElementVisibility, EndOfStreamKind, EngineHost, EventOrigins, FontFaceError, FontFaceInfo,
+    FontFaceStatus, FormDataEntry, FormDataValue, FrameHost, FullscreenFire, FullscreenRejection,
+    FullscreenSettle, ImageDraw, ImageInfo, ImagePixels, KeyframeInfo, LentDocuments, MediaCommand,
+    MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask, MseError, MseId, MseTarget,
+    NavigationInfo, NavigationKind, NewFrame, ObservedBox, ObservedPosition, OffsetMetrics,
+    OpenWindow, PlayRejection, PlayStart, PointerCaptureError, RangeTextMode, RetiredFrame,
+    ScriptFontFace, ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest, SelectionKey,
+    SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
+    StepError, SubmissionValue, SvgTimelineCommand, Viewport, WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};

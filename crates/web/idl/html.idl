@@ -39,8 +39,7 @@
 // 0037 section 11: no target uses them). No element
 // interface has the obsolete members (except `HTMLStyleElement.type`, which
 // scripts set to stop a sheet; M9 feature 6, with `HTMLStyleElement.disabled`;
-// `sheet` is `LinkStyle` of `cssom.idl`), `files`, `valueAsNumber`,
-// `valueAsDate`, `stepUp()`, `stepDown()`, `showPicker()`,
+// `sheet` is `LinkStyle` of `cssom.idl`), `files`, `showPicker()`,
 // `canvas.getContext`, the media playback members, `meter` and
 // `progress` values, and the factory function `Audio`. The dialog
 // methods came with M10 6d (ADR 0037). The form methods `submit()`,
@@ -179,6 +178,33 @@ partial interface Document {
 
   // user interaction
   boolean hasFocus();
+};
+
+// Members of ADR 0073 (copied on 2026-12-23). `lastModified` is always the
+// current time: swb does not read the `Last-Modified` header. The `xml*`
+// members (DOM Level 3 Core, in Chromium) are read-only.
+partial interface Document {
+  readonly attribute DOMString lastModified;
+  [CEReactions] attribute DOMString dir;
+
+  // https://html.spec.whatwg.org/multipage/obsolete.html#Document-partial
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString fgColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString linkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString vlinkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString alinkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString bgColor;
+  undefined clear();
+  undefined captureEvents();
+  undefined releaseEvents();
+
+  readonly attribute DOMString? xmlEncoding;
+  readonly attribute DOMString? xmlVersion;
+  readonly attribute boolean xmlStandalone;
+
+  // https://wicg.github.io/nav-speculation/prerendering.html: swb prerenders
+  // no page and discards none.
+  readonly attribute boolean prerendering;
+  readonly attribute boolean wasDiscarded;
 };
 Document includes GlobalEventHandlers;
 Document includes DocumentAndElementEventHandlers;
@@ -333,7 +359,7 @@ interface CustomElementRegistry {
 callback CustomElementConstructor = HTMLElement ();
 
 dictionary ElementDefinitionOptions {
-  DOMString extends;
+  DOMString? extends; // null is no value (measured in Chromium 159)
 };
 
 partial interface Window {
@@ -589,6 +615,9 @@ interface HTMLImageElement : HTMLElement {
   readonly attribute unsigned long naturalHeight;
   readonly attribute boolean complete;
   readonly attribute USVString currentSrc;
+  // CSSOM View (https://drafts.csswg.org/cssom-view/#extensions-to-the-htmlimageelement-interface).
+  readonly attribute long x;
+  readonly attribute long y;
   [CEReactions, Reflect, SwbKeywords="no-referrer no-referrer-when-downgrade same-origin origin strict-origin origin-when-cross-origin strict-origin-when-cross-origin unsafe-url"] attribute DOMString referrerPolicy;
   [CEReactions, Reflect, SwbKeywords="sync async auto", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString decoding;
   [CEReactions, Reflect, SwbKeywords="lazy eager", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString loading;
@@ -989,7 +1018,12 @@ interface HTMLInputElement : HTMLElement {
   [CEReactions, Reflect, SwbKeywords="hidden text search tel url email password date month week time datetime-local number range color checkbox radio file submit image reset button", SwbMissing="text", SwbInvalid="text"] attribute DOMString type;
   [CEReactions, Reflect="value"] attribute DOMString defaultValue;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString value;
+  attribute object? valueAsDate;
+  attribute unrestricted double valueAsNumber;
   [CEReactions, ReflectSetter] attribute unsigned long width;
+
+  undefined stepUp(optional long n = 1);
+  undefined stepDown(optional long n = 1);
 
   readonly attribute boolean willValidate;
   [SameObject] readonly attribute ValidityState validity;
@@ -1022,7 +1056,7 @@ interface HTMLButtonElement : HTMLElement {
   [CEReactions, Reflect] attribute boolean formNoValidate;
   [CEReactions, Reflect] attribute DOMString formTarget;
   [CEReactions, Reflect] attribute DOMString name;
-  [CEReactions, Reflect, SwbKeywords="submit reset button", SwbMissing="submit", SwbInvalid="submit"] attribute DOMString type;
+  [CEReactions, ReflectSetter] attribute DOMString type;
   [CEReactions, Reflect] attribute DOMString value;
 
   readonly attribute boolean willValidate;
@@ -1033,6 +1067,11 @@ interface HTMLButtonElement : HTMLElement {
   undefined setCustomValidity(DOMString error);
 
   readonly attribute NodeList labels;
+
+  // https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command
+  // (ADR 0073; html/command.rs)
+  [CEReactions, ReflectSetter] attribute DOMString command;
+  [CEReactions] attribute [SwbAnyDocument] Element? commandForElement;
 };
 
 [Exposed=Window]
@@ -1159,12 +1198,21 @@ interface HTMLOutputElement : HTMLElement {
 [Exposed=Window]
 interface HTMLProgressElement : HTMLElement {
   [HTMLConstructor] constructor();
+  [CEReactions] attribute double value;
+  [CEReactions] attribute double max;
+  readonly attribute double position;
   readonly attribute NodeList labels;
 };
 
 [Exposed=Window]
 interface HTMLMeterElement : HTMLElement {
   [HTMLConstructor] constructor();
+  [CEReactions] attribute double value;
+  [CEReactions] attribute double min;
+  [CEReactions] attribute double max;
+  [CEReactions] attribute double low;
+  [CEReactions] attribute double high;
+  [CEReactions] attribute double optimum;
   readonly attribute NodeList labels;
 };
 
@@ -1778,6 +1826,20 @@ dictionary ToggleEventInit : EventInit {
   DOMString oldState = "";
   DOMString newState = "";
   [SwbAnyDocument] Element? source = null;
+};
+
+// https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface
+// (copied on 2026-12-23, ADR 0073), with `source` as `ToggleEvent.source`.
+[Exposed=Window]
+interface CommandEvent : Event {
+  constructor(DOMString type, optional CommandEventInit eventInitDict = {});
+  readonly attribute object? source;
+  readonly attribute DOMString command;
+};
+
+dictionary CommandEventInit : EventInit {
+  [SwbAnyDocument] Element? source = null;
+  DOMString command = "";
 };
 
 [Exposed=Window]

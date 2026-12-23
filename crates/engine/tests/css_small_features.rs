@@ -161,14 +161,9 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "`CSS.registerProperty` (backlog)",
     ),
     (
-        "cv-hidden-interaction",
-        &[8],
-        "`Element.checkVisibility` is not implemented (backlog)",
-    ),
-    (
         "cv-auto-state",
         &[1],
-        "`Element.checkVisibility` is not implemented (backlog)",
+        "`checkVisibility({contentVisibilityAuto: true})`: swb lays out the skipped content of `auto` (ADR 0073)",
     ),
     (
         "cv-details-content",

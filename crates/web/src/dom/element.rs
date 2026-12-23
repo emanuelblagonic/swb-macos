@@ -94,7 +94,7 @@ impl g::element::ElementImpl for WebState {
     }
 
     fn tag_name(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        Ok(tag_name(&dom(cx.rt)?.node(this).data))
+        Ok(tag_name(dom(cx.rt)?, this))
     }
 
     /// `classList`: the one token list of the `class` attribute.
@@ -307,6 +307,39 @@ impl g::element::ElementImpl for WebState {
 
     fn set_inner_html(cx: &mut Cx<'_>, this: NodeId, value: String) -> b::Result<()> {
         markup::set_inner_html(cx, this, &value)
+    }
+
+    fn set_html_unsafe(cx: &mut Cx<'_>, this: NodeId, html: String) -> b::Result<()> {
+        super::unsafe_html::set_html(cx, this, this, &html)
+    }
+
+    fn get_html(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::GetHTMLOptions,
+    ) -> b::Result<String> {
+        super::unsafe_html::get_html(cx, this, options)
+    }
+
+    /// <https://drafts.csswg.org/css-shadow-parts/#dom-element-part>
+    fn part(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::html::token_list(cx, this, "part")
+    }
+
+    fn check_visibility(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::CheckVisibilityOptions,
+    ) -> b::Result<bool> {
+        crate::cssom_view::check_visibility(cx.rt, this, &options)
+    }
+
+    fn scroll_into_view_if_needed(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        center_if_needed: bool,
+    ) -> b::Result<()> {
+        crate::cssom_view::scroll_into_view_if_needed(cx.rt, this, center_if_needed)
     }
 
     fn outer_html(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {

@@ -643,6 +643,9 @@ pub(crate) enum PseudoClass {
     Has(Box<[RelativeSelector]>),
     Lang(Box<[Box<str>]>),
     Dir(Direction),
+    /// `:state(<ident>)`: a custom state of a custom element.
+    /// <https://drafts.csswg.org/selectors-5/#state>
+    CustomState(Box<str>),
     /// `:host` and `:host(<compound-selector>)`: the shadow host, in the
     /// context of its shadow tree.
     /// <https://drafts.csswg.org/css-scoping/#host-selector>

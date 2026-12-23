@@ -45,7 +45,8 @@ pub use container::{
 pub use cursor::{ParseError, Parser};
 pub use media::{ColorScheme, MediaEnvironment, MediaQueryList, MediaType};
 pub use parser::{
-    parse_component_values, parse_nested_rule, parse_rule, parse_style_attribute, parse_stylesheet,
+    parse_component_values, parse_descriptor_value, parse_nested_rule, parse_rule,
+    parse_style_attribute, parse_stylesheet,
 };
 pub use selector::{
     AnB, BucketKey, CaseSensitivity, DependencyKey, DependencyView, Element, ElementState,

@@ -64,8 +64,10 @@ mod resolved;
 #[cfg(debug_assertions)]
 pub(crate) mod restyle_check;
 mod script_actions;
+mod script_fonts;
 mod script_forms;
 mod script_validity;
+mod script_view;
 mod scripts;
 mod scrolling;
 mod shadow_styles;
@@ -106,6 +108,7 @@ pub(crate) use queries::{indicated, rendered_test};
 pub(crate) use script_actions::{
     LinkDownload, MAX_DOWNLOADS, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests,
 };
+pub(crate) use script_fonts::ScriptFaces;
 pub(crate) use scripts::{decode_script, script_type_is_refused};
 
 /// What the document knows of its viewport: the page sets it.
@@ -909,6 +912,14 @@ impl swb_web::EngineHost for DocumentState {
         self.script_set_custom_validity(node, message)
     }
 
+    fn set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<swb_web::SubmissionValue>,
+    ) -> swb_web::ControlWrite {
+        self.script_set_submission_value(node, value)
+    }
+
     fn control_is_invalid(&mut self, node: NodeId) -> bool {
         self.script_is_invalid(node)
     }
@@ -923,6 +934,30 @@ impl swb_web::EngineHost for DocumentState {
         self.script_set_control_value(node, value)
     }
 
+    fn control_number(&mut self, node: NodeId) -> Option<f64> {
+        self.script_control_number(node)
+    }
+
+    fn control_date(&mut self, node: NodeId) -> Option<f64> {
+        self.script_control_date(node)
+    }
+
+    fn control_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        self.script_number_text(node, x)
+    }
+
+    fn control_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        self.script_date_text(node, ms)
+    }
+
+    fn control_step(
+        &mut self,
+        node: NodeId,
+        count: f64,
+    ) -> Result<Option<String>, swb_web::StepError> {
+        self.script_control_step(node, count)
+    }
+
     fn set_control_indeterminate(&mut self, node: NodeId, value: bool) {
         self.script_set_indeterminate(node, value);
     }
@@ -932,7 +967,19 @@ impl swb_web::EngineHost for DocumentState {
     }
 
     fn take_control_snapshots(&mut self, root: NodeId) -> Vec<(NodeId, swb_web::ControlSnapshot)> {
-        self.script_control_snapshots(root, true)
+        let mut snapshots = self.script_control_snapshots(root, true);
+        let values = self
+            .forms
+            .value_mut()
+            .take_custom_values_below(&self.dom, root);
+        snapshots.extend(values.into_iter().map(|(node, value)| {
+            let snapshot = swb_web::ControlSnapshot {
+                submission: Some(value),
+                ..swb_web::ControlSnapshot::default()
+            };
+            (node, snapshot)
+        }));
+        snapshots
     }
 
     fn copy_control_snapshots(
@@ -1258,6 +1305,22 @@ impl swb_web::EngineHost for DocumentState {
 
     fn font_face_statuses(&mut self, ids: &[u32]) -> Vec<Option<swb_web::FontFaceStatus>> {
         DocumentState::font_face_statuses(self, ids)
+    }
+
+    fn script_font_face(
+        &mut self,
+        face: &swb_style::FontFace,
+        data: Option<&[u8]>,
+    ) -> Result<swb_web::ScriptFontFace, swb_web::FontFaceError> {
+        DocumentState::script_font_face(self, face, data)
+    }
+
+    fn update_script_font_face(&mut self, id: u32, face: &swb_style::FontFace) {
+        DocumentState::update_script_font_face(self, id, face);
+    }
+
+    fn attach_script_font_face(&mut self, id: u32, attach: bool) {
+        DocumentState::attach_script_font_face(self, id, attach);
     }
 
     fn font_set_loading(&mut self) -> bool {
@@ -1598,6 +1661,14 @@ impl swb_web::EngineHost for DocumentState {
 
     fn elements_from_point(&mut self, x: f64, y: f64, all: bool) -> Vec<NodeId> {
         self.script_elements_from_point(x, y, all)
+    }
+
+    fn visibility(&mut self, element: NodeId) -> swb_web::ElementVisibility {
+        self.script_visibility(element)
+    }
+
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<swb_web::CaretHit> {
+        self.script_caret_at(x, y)
     }
 
     fn content_size(&mut self, element: NodeId) -> Option<(f64, f64)> {

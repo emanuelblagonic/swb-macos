@@ -330,23 +330,34 @@ impl Page {
         }
         if self.frame_runtime(frame).is_none() {
             if let Some(doc) = self.doc_of_mut(frame)
-                && !doc.web_fonts.files_loading()
+                && !doc.web_fonts.faces_loading()
             {
                 doc.web_fonts.loading = false;
+                doc.web_fonts.take_started();
+                doc.web_fonts.take_finished();
             }
             return false;
         }
-        let settled = self
-            .run_task_in(frame, ScriptRuntime::fonts_settled)
-            .unwrap_or(true);
-        let idle = self
+        let started = self
             .doc_of_mut(frame)
-            .is_some_and(|doc| !doc.web_fonts.files_loading());
-        if settled && idle {
-            if let Some(doc) = self.doc_of_mut(frame) {
-                doc.web_fonts.loading = false;
-            }
-            self.run_task_in(frame, ScriptRuntime::fonts_done);
+            .is_some_and(|doc| doc.web_fonts.take_started());
+        if started {
+            self.run_task_in(frame, ScriptRuntime::fonts_loading);
+        }
+        self.run_task_in(frame, ScriptRuntime::fonts_settled);
+        let done = self.doc_of_mut(frame).and_then(|doc| {
+            let fonts = &mut doc.web_fonts;
+            (fonts.loading && !fonts.faces_loading()).then(|| {
+                fonts.loading = false;
+                let finished = fonts.take_finished();
+                finished
+                    .into_iter()
+                    .map(swb_text::WebFaceId::raw)
+                    .collect::<Vec<u32>>()
+            })
+        });
+        if let Some(finished) = done {
+            self.run_task_in(frame, |script| script.fonts_done(&finished));
         }
         true
     }

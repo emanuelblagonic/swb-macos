@@ -1,0 +1,38 @@
+html: "<div xmlns=\"http://www.w3.org/1999/xhtml\" id=\"h\"><p class=\"a&quot;b\">x &amp; <br />y<!--c--><img src=\"a\" /></p><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><use xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"#a\"/><foreignObject><div xmlns=\"http://www.w3.org/1999/xhtml\">d</div></foreignObject></svg></div>"
+frag: "a&lt;b<br xmlns=\"http://www.w3.org/1999/xhtml\" /><!--z-->"
+text: "a &amp; &lt;b&gt; \"q\" '   ]]&gt;"
+attr esc: "<a xmlns=\"http://www.w3.org/1999/xhtml\" x=\"&lt;&quot;'&amp;&gt;&#10;&#9;&#13; \"></a>"
+attr node: "1&amp;2"
+empty: ["<div xmlns=\"http://www.w3.org/1999/xhtml\"></div>","<br xmlns=\"http://www.w3.org/1999/xhtml\" />","<p xmlns=\"http://www.w3.org/1999/xhtml\"></p>","<script xmlns=\"http://www.w3.org/1999/xhtml\"></script>","<input xmlns=\"http://www.w3.org/1999/xhtml\" />","<x-a xmlns=\"http://www.w3.org/1999/xhtml\"></x-a>","<template xmlns=\"http://www.w3.org/1999/xhtml\"></template>","<area xmlns=\"http://www.w3.org/1999/xhtml\" />","<wbr xmlns=\"http://www.w3.org/1999/xhtml\" />"]
+template: "<template xmlns=\"http://www.w3.org/1999/xhtml\"><b>q</b></template>"
+ns3: "<r><ns1:x xmlns:ns1=\"v\" xmlns:p=\"zz\"/></r>"
+ns4: "<div xmlns=\"http://www.w3.org/1999/xhtml\"><svg xmlns=\"http://www.w3.org/2000/svg\"/></div>"
+ns5: "<a:b xmlns:a=\"u\" xmlns:ns1=\"v\" ns1:c=\"1\" a:d=\"1\"/>"
+doctype: ["<!DOCTYPE html>","<!DOCTYPE html PUBLIC \"p\" \"s\">","<!DOCTYPE html SYSTEM \"s\">","<!DOCTYPE html PUBLIC \"p\">"]
+document: "<!DOCTYPE html><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>T</title></head><body></body></html>"
+comment pi cdata: ["<!--a--b-->","<?a b?>","<?a ?>"]
+bad: THROW TypeError: Failed to execute 'serializeToString' on 'XMLSerializer': parameter 1 is not of type 'Node'.
+bad2: THROW TypeError: Failed to execute 'serializeToString' on 'XMLSerializer': 1 argument required, but only 0 present.
+create: ["XMLDocument","application/xml","r","p",2,"p:r","about:blank",undefined,"CSS1Compat","UTF-8",null,true,"[object XMLDocument]"]
+create types: ["application/xhtml+xml","image/svg+xml","application/xml",null,0,"XMLDocument"]
+create bad: THROW NamespaceError: Failed to execute 'createDocument' on 'DOMImplementation': The namespace URI provided ('') is not valid for the qualified name provided ('p:a').
+create bad2: THROW InvalidCharacterError: Failed to execute 'createDocument' on 'DOMImplementation': The qualified name provided ('1') contains the invalid character '1'.
+create few: THROW TypeError: Failed to execute 'createDocument' on 'DOMImplementation': 2 arguments required, but only 1 present.
+case: ["DIV",null,"DIV","Element","Element","<DIV ID=\"k\"/>",null,0,1,0,1,"","<DIV ID=\"k\"/>"]
+xhtml: ["Br","http://www.w3.org/1999/xhtml","HTMLUnknownElement","br","HTMLBRElement","br","<Br xmlns=\"http://www.w3.org/1999/xhtml\"></Br><br xmlns=\"http://www.w3.org/1999/xhtml\" />","<html xmlns=\"http://www.w3.org/1999/xhtml\"><Br></Br><br /></html>",null,"",null,"<html xmlns=\"http://www.w3.org/1999/xhtml\"><Br></Br><br /></html>",1,"aB",""]
+move: ["div",true,"DIV"]
+xmlns attr: "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p xmlns=\"http://www.w3.org/1999/xhtml\">a</p><p xmlns=\"zz\">a</p><svg xmlns=\"http://www.w3.org/2000/svg\"/><p xmlns:a=\"b\" a:c=\"d\">e</p></div>"
+raw: "<div xmlns=\"http://www.w3.org/1999/xhtml\"><script>a&lt;b&amp;&amp;c</script><style>a&gt;b</style><noscript>x</noscript></div>"
+null ns: ["<p xmlns=\"http://www.w3.org/1999/xhtml\"><x xmlns=\"\"><b xmlns=\"http://www.w3.org/1999/xhtml\"></b></x></p>","<x><b xmlns=\"http://www.w3.org/1999/xhtml\"></b></x>"]
+q1: "<a:b xmlns:a=\"u\"><a:c xmlns:a=\"v\"/><a:d/><a:d/></a:b>"
+q2: "<a:b xmlns:a=\"u\"><a:c xmlns:ns1=\"v\" ns1:x=\"1\"/></a:b>"
+q3: "<b xmlns=\"u\" xmlns:ns1=\"u\" ns1:x=\"1\"><c ns1:y=\"2\" ns1:y2=\"2\"/></b>"
+q4: "<b xmlns=\"u\"><c xmlns=\"w\"/><c/><e xmlns=\"\"/></b>"
+q5: "<b xmlns:p=\"u\" xmlns:q=\"u\"><p:c/><q:c/><q:c/><q:c/></b>"
+q6: "<b xmlns=\"u\" xmlns:ns1=\"http://www.w3.org/1999/xlink\" ns1:href=\"1\" xml:lang=\"1\" xmlns:ns2=\"v\" ns2:a=\"2\" xmlns:ns3=\"w\" ns3:c=\"3\"/>"
+q7: "<xml:x xmlns:e=\"\"/>"
+q8: "<x xmlns-a=\"1\"><y xmlns=\"\"/></x>"
+q9: "<x xmlns=\"u\" xmlns:p=\"v\" p:a=\"1\" p:a2=\"1\"><p:y xmlns:p=\"w\" xmlns:ns1=\"v\" ns1:a=\"1\"/></x>"
+newdoc: ["Document","application/xml",null,"about:blank","CSS1Compat","A",null,false,"[object Document]"]
+clone: ["XMLDocument","application/xml","<r xmlns=\"u\"/>"]
+proto: ["Document","constructor","serializeToString,constructor"]

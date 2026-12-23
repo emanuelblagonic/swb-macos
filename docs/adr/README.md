@@ -81,3 +81,4 @@ whole file before you rely on a section.
 | 0072 | [The HTTP cache and `link rel=preload`](0072-http-cache-and-preload.md) | 2026-12-23 | accepted |
 | 0075 | [CSS properties, second set](0075-css-properties-second-set.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0076 | [Subresource Integrity and images with CORS](0076-integrity-and-cors-images.md) | 2026-12-23 | accepted |
+| 0073 | [Members of the DOM that pages expect](0073-dom-members.md) | 2026-12-23 | accepted (amends earlier ADRs) |

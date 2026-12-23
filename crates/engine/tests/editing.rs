@@ -1207,6 +1207,7 @@ fn hostile_pastes() {
         "ok<!--><img src=x onerror='hit=1'>--><?x hit=1?><![CDATA[<script>hit=1</script>]]>",
         "<x-gadget is=x-gadget slot=s part=p nonce=n>ok</x-gadget><p is=x-gadget popover \
          accesskey=x>ok</p>",
+        "<p is=x-para>ok</p><P IS=x-para><b is=x-para>ok</b></P>",
     ];
     assert!(fragments.len() >= 25);
     on_page_thread(move || {
@@ -1224,6 +1225,8 @@ fn hostile_pastes() {
             window.made = 0;
             customElements.define('x-gadget', class extends HTMLElement {
               constructor() { super(); window.made++; } });
+            customElements.define('x-para', class extends HTMLParagraphElement {
+              constructor() { super(); window.made++; } }, {extends: 'p'});
             window.faults = (root) => {
               const out = [];
               if (window.hit !== undefined) out.push('it ran');

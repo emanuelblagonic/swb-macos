@@ -16,6 +16,7 @@ mod encoding;
 mod flat;
 mod handler_attrs;
 mod id_index;
+mod internals;
 mod iterator;
 mod journal;
 mod microsyntax;
@@ -30,6 +31,8 @@ mod top_layer;
 mod transplant;
 mod tree;
 mod work;
+mod xml;
+pub mod xpath;
 
 pub use activation::{
     ClickRole, ClickTarget, LabelMemo, click_target, swallows_invoker_click, with_invoker,
@@ -42,11 +45,12 @@ pub use custom::{
 pub use dump::dump_tree;
 pub use flat::{FlatChildren, FlatScopes};
 pub use html5ever::{LocalName, Namespace, QualName, local_name, ns};
+pub use internals::ElementInternals;
 pub use iterator::{IteratorPosition, Spot};
 pub use journal::{Change, Journal, MAX_JOURNAL_ENTRIES, MutationSink};
 pub use microsyntax::{
-    canvas_size, is_valid_float, is_valid_non_negative_integer, parse_integer,
-    parse_non_negative_integer, parse_non_negative_u32,
+    canvas_size, float_text, is_valid_float, is_valid_non_negative_integer, parse_float,
+    parse_integer, parse_non_negative_integer, parse_non_negative_u32,
 };
 pub use mutation::DomError;
 pub use parser::{
@@ -55,7 +59,7 @@ pub use parser::{
     parse_html_bytes_with, parse_html_limited, parse_html_with,
 };
 pub use ranges::{Boundary, Contents, Flow, HOST_ID_LIMIT, LiveRange, RangePiece, SelectionState};
-pub use serialize::{inner_html, outer_html};
+pub use serialize::{ShadowOptions, html_with_roots, inner_html, outer_html};
 pub use shadow::{
     AttachError, ShadowIncludingDescendants, ShadowRootInit, is_valid_shadow_host_name,
 };
@@ -77,3 +81,4 @@ pub use tree::{
     SlotAssignment, is_html_whitespace, is_svg_animation_element,
 };
 pub use work::{ArenaWork, DeadIds, WORK_PER_CHECK};
+pub use xml::{XmlDocument, to_xml};

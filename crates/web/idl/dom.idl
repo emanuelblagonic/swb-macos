@@ -24,13 +24,11 @@
 // StaticRange, Range and `Document.createRange` since M10 sub-feature 9b-1
 // (section 5 of the standard, copied on 2026-11-14; ADR 0039; the contents
 // operations since 9b-3).
-// Document has no constructor yet (`new Document()` makes an XML
-// document); its `createCDATASection` always throws (HTML documents only;
-// M20 step 2); it lacks createProcessingInstruction
-// and the other members that the roadmap backlog lists;
-// DOMImplementation has no createDocument (swb has no XML documents);
+// Document: `createCDATASection` always throws (swb has no CDATASection
+// nodes); the constructor, createProcessingInstruction,
+// DOMImplementation.createDocument and XMLDocument since ADR 0073;
 // Element has `slot`, `attachShadow`, `shadowRoot` and `assignedSlot` since
-// M10 sub-feature 5a (ADR 0036; not `getHTML`, `setHTMLUnsafe` and `part`);
+// M10 sub-feature 5a (ADR 0036); `getHTML` and `setHTMLUnsafe` (HTML §8.5) since ADR 0073;
 // the members of InnerHTML and
 // insertAdjacentHTML come from the DOM Parsing specification and sit on
 // Element (Chromium: Element has them, DocumentFragment does not);
@@ -215,6 +213,8 @@ dictionary AriaNotificationOptions {
 
 [Exposed=Window]
 interface Document : Node {
+  constructor();
+
   readonly attribute USVString URL;
   readonly attribute USVString documentURI;
   readonly attribute DOMString compatMode;
@@ -239,6 +239,7 @@ interface Document : Node {
   [NewObject] Text createTextNode(DOMString data);
   [NewObject] CDATASection createCDATASection(DOMString data);
   [NewObject] Comment createComment(DOMString data);
+  [NewObject] ProcessingInstruction createProcessingInstruction(DOMString target, DOMString data);
 
   [CEReactions, NewObject] Node importNode([SwbAnyDocument] Node node, optional boolean subtree = false);
   [CEReactions] object adoptNode([SwbAnyDocument] Node node);
@@ -256,8 +257,12 @@ interface Document : Node {
 };
 
 [Exposed=Window]
+interface XMLDocument : Document {};
+
+[Exposed=Window]
 interface DOMImplementation {
   [NewObject] DocumentType createDocumentType(DOMString name, DOMString publicId, DOMString systemId);
+  [NewObject] XMLDocument createDocument(DOMString? namespace, [LegacyNullToEmptyString] DOMString qualifiedName, optional DocumentType? doctype = null);
   [NewObject] Document createHTMLDocument(optional DOMString title);
 
   boolean hasFeature(); // useless; always returns true
@@ -296,6 +301,21 @@ interface ShadowRoot : DocumentFragment {
   attribute EventHandler onslotchange;
 
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerHTML;
+
+  // HTML §8.5 "DOM parsing and serialization APIs" (copied on 2026-12-23,
+  // https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html).
+  // `(TrustedHTML or DOMString)` is `DOMString`: swb has no Trusted Types.
+  [CEReactions] undefined setHTMLUnsafe(DOMString html);
+  DOMString getHTML(optional GetHTMLOptions options = {});
+};
+
+dictionary GetHTMLOptions {
+  boolean serializableShadowRoots = false;
+  sequence<ShadowRoot> shadowRoots = [];
+};
+
+partial interface Document {
+  static Document parseHTMLUnsafe(DOMString html);
 };
 
 enum ShadowRootMode { "open", "closed" };
@@ -413,6 +433,11 @@ interface Element : Node {
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerHTML;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString outerHTML;
   [CEReactions] undefined insertAdjacentHTML(DOMString position, DOMString text);
+  [CEReactions] undefined setHTMLUnsafe(DOMString html);
+  DOMString getHTML(optional GetHTMLOptions options = {});
+
+  // CSS Shadow Parts (https://drafts.csswg.org/css-shadow-parts/#idl).
+  [SameObject, PutForwards=value] readonly attribute DOMTokenList part;
 };
 
 // `[SwbNullIsInvalid]`: Chromium's `attachShadow(null)` throws "The provided
@@ -500,6 +525,7 @@ interface CDATASection : Text {
 [Exposed=Window]
 interface ProcessingInstruction : CharacterData {
   readonly attribute DOMString target;
+  readonly attribute object? sheet; // CSSOM LinkStyle
 };
 
 [Exposed=Window]

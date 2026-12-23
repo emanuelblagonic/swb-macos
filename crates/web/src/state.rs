@@ -78,6 +78,9 @@ pub(crate) enum Slot {
     Collection(crate::dom::DocCollection),
     /// `validity` of a form control (`ValidityState`).
     Validity,
+    /// `ElementInternals` and its `CustomStateSet`.
+    Internals,
+    CustomStates,
     /// `error` of a media element (`MediaError`).
     MediaError,
     /// `document.styleSheets` (`StyleSheetList`).
@@ -468,7 +471,7 @@ pub(crate) struct DocState {
     /// The elements that scripts set as `popoverTargetElement`, by invoker
     /// (`html/popover.rs`). Node ids do not keep nodes alive: the arena
     /// keeps every node.
-    pub(crate) popover_targets: HashMap<NodeId, NodeId>,
+    pub(crate) explicit_targets: HashMap<(NodeId, crate::html::popover::Association), NodeId>,
     /// The queued `toggle` task of each popover that has one
     /// (`html/popover.rs`): a new task replaces it.
     pub(crate) toggle_tasks: HashMap<NodeId, crate::event_loop::TaskKey>,
@@ -767,10 +770,14 @@ pub(crate) fn dom_mut(rt: &mut Runtime) -> VmResult<&mut Document> {
 /// The interface of a node's wrapper: its most derived interface among
 /// those that swb has (HTML and SVG elements: a table by tag name,
 /// `html::classes` and `svg`; elements of other namespaces `Element`; every
-/// document `HTMLDocument`).
+/// document `HTMLDocument`, but for the XML documents that scripts make).
 fn class_of(dom: &Document, node: NodeId) -> ClassId {
     match &dom.node(node).data {
-        NodeData::Document => g::HTML_DOCUMENT,
+        NodeData::Document => match dom.xml_document(node) {
+            Some(kind) if kind.plain => g::DOCUMENT,
+            Some(_) => g::XML_DOCUMENT,
+            None => g::HTML_DOCUMENT,
+        },
         NodeData::DocumentFragment => g::DOCUMENT_FRAGMENT,
         NodeData::ShadowRoot(_) => g::SHADOW_ROOT,
         NodeData::Doctype { .. } => g::DOCUMENT_TYPE,

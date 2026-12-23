@@ -79,6 +79,7 @@ pub(crate) fn is_listed(e: &ElementData) -> bool {
             &**e.local_name(),
             "button" | "fieldset" | "input" | "object" | "output" | "select" | "textarea"
         )
+        || e.is_form_associated()
 }
 
 /// True for an `input` of type `image`.

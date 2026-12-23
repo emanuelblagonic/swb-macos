@@ -1,0 +1,125 @@
+progress members: [true,true,true,true]
+<progress>: [0,1,-1]
+<progress value=0.3>: [0.3,1,0.3]
+<progress value=5 max=10>: [5,10,0.5]
+<progress value=50 max=10>: [10,10,1]
+<progress value=-1 max=10>: [0,10,0]
+<progress value=x>: [0,1,0]
+<progress value=3 max=0>: [1,1,1]
+<progress value=3 max=-2>: [1,1,1]
+<progress value=" 4abc" max=8>: [4,8,0.5]
+<progress value=1e1 max=1e2>: [10,100,0.1]
+<progress value=.5>: [0.5,1,0.5]
+<progress value=Infinity>: [0,1,0]
+<progress value="+2" max=4>: [2,4,0.5]
+<progress value=1. max=4>: [1,4,0.25]
+p set: ["<progress value=\"3\" max=\"10\"></progress>","<progress value=\"3\" max=\"10\"></progress>",10,"<progress value=\"3\" max=\"10\"></progress>",10,"<progress value=\"0\" max=\"10\"></progress>",0,"<progress value=\"1e+21\" max=\"0.1\"></progress>"]
+p nan: THROW TypeError: Failed to set the 'value' property on 'HTMLProgressElement': The provided double value is non-finite.
+p inf: THROW TypeError: Failed to set the 'max' property on 'HTMLProgressElement': The provided double value is non-finite.
+meter defaults: [0,0,1,0,1,0.5]
+<meter value=5 min=1 max=10>: [5,1,10,1,10,5.5]
+<meter value=50 min=1 max=10 low=3 high=2 optimum=100>: [10,1,10,3,3,10]
+<meter min=10 max=5>: [10,10,10,10,10,10]
+<meter min=-5 max=-1 value=-3 low=-9 high=9>: [-3,-5,-1,-5,-1,-3]
+<meter value=x min=y max=z>: [0,0,1,0,1,0.5]
+<meter value=.6 low=.2 high=.8 optimum=.9>: [0.6,0,1,0.2,0.8,0.9]
+m set: ["<meter value=\"5\" max=\"10\" min=\"2\" low=\"3\" high=\"8\" optimum=\"6\"></meter>",5]
+m bad: THROW TypeError: Failed to set the 'low' property on 'HTMLMeterElement': The provided double value is non-finite.
+-- valueAsNumber
+number 12.5 : ["12.5",12.5,null]
+number  : ["",NaN,null]
+number abc : ["",NaN,null]
+range 30 : ["30",30,null]
+date 2024-02-29 : ["2024-02-29",1709164800000,"2024-02-29T00:00:00.000Z"]
+date 0001-01-01 : ["0001-01-01",-62135596800000,"0001-01-01T00:00:00.000Z"]
+date  : ["",NaN,null]
+month 2024-03 : ["2024-03",650,"2024-03-01T00:00:00.000Z"]
+month 1969-12 : ["1969-12",-1,"1969-12-01T00:00:00.000Z"]
+week 2024-W01 : ["2024-W01",1704067200000,"2024-01-01T00:00:00.000Z"]
+week 1970-W01 : ["1970-W01",-259200000,"1969-12-29T00:00:00.000Z"]
+time 13:45 : ["13:45",49500000,"1970-01-01T13:45:00.000Z"]
+time 13:45:06.789 : ["13:45:06.789",49506789,"1970-01-01T13:45:06.789Z"]
+datetime-local 2024-02-29T10:20 : ["2024-02-29T10:20",1709202000000,null]
+datetime-local 2024-02-29T10:20:30.5 : ["2024-02-29T10:20:30.5",1709202030500,null]
+text 5 : ["5",NaN,null]
+checkbox 5 : ["5",NaN,null]
+color #ff0000 : ["#ff0000",NaN,null]
+set number 5: "5"
+set number 1e+21: "1e+21"
+set number 0.30000000000000004: "0.30000000000000004"
+set number NaN: ""
+set number Infinity: THROW TypeError: Failed to set the 'valueAsNumber' property on 'HTMLInputElement': The value provided is infinite.
+set number 0: "0"
+set number 1e-7: "1e-7"
+set range 33.7: "34"
+set range NaN: "50"
+set date 0: "1970-01-01"
+set date 1709251199999: "2024-02-29"
+set date NaN: ""
+set date 100000000000000000000: ""
+set month 650: "2024-03"
+set month -1: "1969-12"
+set month 1.5: "1970-03"
+set week 0: "1970-W01"
+set week -259200000: "1970-W01"
+set week 1709251199999: "2024-W09"
+set time 49506789: "13:45:06.789"
+set time 86400000: "00:00"
+set time -1: "23:59:59.999"
+set time 60000: "00:01"
+set datetime-local 1709202030500: "2024-02-29T10:20:30.5"
+set datetime-local 0: "1970-01-01T00:00"
+set text 5: THROW InvalidStateError: Failed to set the 'valueAsNumber' property on 'HTMLInputElement': This input element does not support Number values.
+set text NaN: THROW InvalidStateError: Failed to set the 'valueAsNumber' property on 'HTMLInputElement': This input element does not support Number values.
+set text Infinity: THROW TypeError: Failed to set the 'valueAsNumber' property on 'HTMLInputElement': The value provided is infinite.
+set hidden 5: THROW InvalidStateError: Failed to set the 'valueAsNumber' property on 'HTMLInputElement': This input element does not support Number values.
+setDate date 1709251199999: "2024-02-29"
+setDate date null: ""
+setDate date NaN: ""
+setDate month 1709251199999: "2024-02"
+setDate week 1709251199999: "2024-W09"
+setDate time 1709251199999: "23:59:59.999"
+setDate datetime-local 0: THROW InvalidStateError: Failed to set the 'valueAsDate' property on 'HTMLInputElement': This input element does not support Date values.
+setDate number 0: THROW InvalidStateError: Failed to set the 'valueAsDate' property on 'HTMLInputElement': This input element does not support Date values.
+setDate text null: THROW InvalidStateError: Failed to set the 'valueAsDate' property on 'HTMLInputElement': This input element does not support Date values.
+setDate date 5: THROW TypeError: Failed to set the 'valueAsDate' property on 'HTMLInputElement': Failed to convert value to 'object'.
+setDate date x: THROW TypeError: Failed to set the 'valueAsDate' property on 'HTMLInputElement': Failed to convert value to 'object'.
+-- step
+<input type=number> stepUp(): "1"
+<input type=number> stepDown(): "-1"
+<input type=number value=5> stepUp(3): "8"
+<input type=number value=5> stepUp(-3): "2"
+<input type=number value=5> stepDown(2): "3"
+<input type=number value=5 step=any> stepUp(): THROW InvalidStateError: Failed to execute 'stepUp' on 'HTMLInputElement': This form element does not have an allowed value step.
+<input type=number value=5.3> stepUp(): "6.3"
+<input type=number value=5.3> stepDown(): "4.3"
+<input type=number value=5 max=6> stepUp(5): "6"
+<input type=number value=5 max=5> stepUp(): "5"
+<input type=number value=7 max=5> stepUp(): "7"
+<input type=number value=7 max=5> stepDown(): "5"
+<input type=number value=1 min=0 step=3 max=10> stepUp(): "3"
+<input type=number value=1 min=0 step=3 max=10> stepDown(): "0"
+<input type=number value=9 min=0 step=3 max=10> stepUp(5): "9"
+<input type=number value=0.1 step=0.1> stepUp(2): "0.3"
+<input type=number min=5> stepUp(): "5"
+<input type=number min=5> stepDown(): "5"
+<input type=number min=5 max=4 value=1> stepUp(): "1"
+<input type=number value=1 step=0> stepUp(): "2"
+<input type=number value=1 step=2> stepUp(): "3"
+<input type=number value=5> stepUp(0): "5"
+<input type=range> stepUp(7): "57"
+<input type=range value=99> stepUp(7): "100"
+<input type=date value=2024-02-28> stepUp(): "2024-02-29"
+<input type=date value=2024-02-28 step=7> stepUp(2): "2024-03-13"
+<input type=date> stepUp(): "1970-01-02"
+<input type=month value=2024-12> stepUp(): "2025-01"
+<input type=week value=2024-W52> stepUp(): "2025-W01"
+<input type=time value=23:59> stepUp(): "23:59"
+<input type=time value=10:00> stepUp(5): "10:05"
+<input type=time value=10:00 step=1> stepUp(): "10:00:01"
+<input type=time value=10:00 step=0.5> stepUp(): "10:00:00.500"
+<input type=time value=00:00> stepDown(): "00:00"
+<input type=datetime-local value=2024-02-28T10:00> stepUp(): "2024-02-28T10:01"
+<input type=text value=5> stepUp(): THROW InvalidStateError: Failed to execute 'stepUp' on 'HTMLInputElement': This form element is not steppable.
+<input type=checkbox> stepDown(): THROW InvalidStateError: Failed to execute 'stepDown' on 'HTMLInputElement': This form element is not steppable.
+step events: 0

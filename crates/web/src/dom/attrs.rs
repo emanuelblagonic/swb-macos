@@ -57,9 +57,15 @@ pub(super) fn invalid_attribute_name(name: &str) -> Exception {
     )
 }
 
-/// The qualified name for an element in the HTML namespace is lowercased.
+/// True if the attribute names of `element` are in ASCII lowercase: an HTML
+/// element of an HTML document.
+fn lowers(dom: &swb_dom::Document, element: NodeId) -> bool {
+    dom.element(element).is_some_and(|e| e.name.ns == ns!(html)) && !dom.is_in_xml_document(element)
+}
+
+/// The qualified name for an HTML element of an HTML document is lowercased.
 fn lowered<'a>(dom: &swb_dom::Document, element: NodeId, name: &'a str) -> Cow<'a, str> {
-    let html = dom.element(element).is_some_and(|e| e.name.ns == ns!(html));
+    let html = lowers(dom, element);
     if html && name.bytes().any(|c| c.is_ascii_uppercase()) {
         Cow::Owned(name.to_ascii_lowercase())
     } else {
@@ -259,15 +265,20 @@ pub(crate) fn set_attribute(
 }
 
 /// The attribute change steps of `popover` (a showing popover whose state
-/// changed hides, with events) and of `popovertarget` (the element that a
-/// script set is forgotten).
+/// changed hides, with events) and of `popovertarget` and `commandfor` (the
+/// element that a script set is forgotten).
 fn popover_attribute_changed(rt: &mut Runtime, element: NodeId, name: &QualName) -> b::Result<()> {
+    use crate::html::popover::{
+        self,
+        Association::{Command, Popover},
+    };
     if name.ns != ns!() {
         return Ok(());
     }
     match &*name.local {
-        "popover" => crate::html::popover::attribute_changed(rt),
-        "popovertarget" => Ok(crate::html::popover::target_attribute_changed(rt, element)?),
+        "popover" => popover::attribute_changed(rt),
+        "popovertarget" => Ok(popover::target_attribute_changed(rt, element, Popover)?),
+        "commandfor" => Ok(popover::target_attribute_changed(rt, element, Command)?),
         _ => Ok(()),
     }
 }
@@ -329,13 +340,13 @@ pub(crate) fn remove_attribute(
 // ----- Attr objects -----
 
 /// The data of an `Attr` object.
-pub(super) struct AttrData {
+pub(crate) struct AttrData {
     /// The key of the document of the owner; without an owner, of the last one.
     pub(super) document: u32,
     /// The element that has the attribute, or none.
-    pub(super) owner: Option<NodeId>,
+    pub(crate) owner: Option<NodeId>,
     /// The name, with its prefix.
-    pub(super) name: QualName,
+    pub(crate) name: QualName,
     /// The value while there is no owner.
     pub(super) value: String,
     /// The node document of an `Attr` without an owner: the `Document`
@@ -380,8 +391,17 @@ fn attr_data_mut(rt: &mut Runtime, object: Gc<Object>) -> VmResult<&mut AttrData
     Ok(rt.heap_mut().generic_mut::<AttrData>(handle)?)
 }
 
+/// The value of the `Attr` `this`.
+pub(super) fn attr_value(rt: &Runtime, this: Platform) -> b::Result<String> {
+    let data = data_of(rt, this)?;
+    match data.owner {
+        Some(element) => Ok(value_of(rt, element, &data.name)?.unwrap_or_default()),
+        None => Ok(data.value.clone()),
+    }
+}
+
 /// The data of the `Attr` that a call received as an argument or `this`.
-pub(super) fn data_of(rt: &Runtime, this: Platform) -> b::Result<&AttrData> {
+pub(crate) fn data_of(rt: &Runtime, this: Platform) -> b::Result<&AttrData> {
     match this.data {
         HostData::Generic(handle) => Ok(rt
             .heap()
@@ -422,7 +442,7 @@ pub(super) fn new_attr(
 
 /// The `Attr` object of the attribute `name` of `element`: the same object
 /// at each call.
-pub(super) fn attr_object(
+pub(crate) fn attr_object(
     rt: &mut Runtime,
     realm: u32,
     element: NodeId,
@@ -725,7 +745,12 @@ pub(super) fn create_attribute(
             format!("The localName provided ('{local}') contains an invalid character."),
         ));
     }
-    let name = QualName::new(None, ns!(), LocalName::from(local.to_ascii_lowercase()));
+    let local = if dom(cx.rt)?.is_in_xml_document(this) {
+        LocalName::from(local)
+    } else {
+        LocalName::from(local.to_ascii_lowercase())
+    };
+    let name = QualName::new(None, ns!(), local);
     new_detached(cx, this, name)
 }
 
@@ -788,12 +813,7 @@ impl g::attr::AttrImpl for WebState {
     }
 
     fn value(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        let data = data_of(cx.rt, this)?;
-        let (owner, name) = (data.owner, data.name.clone());
-        match owner {
-            Some(element) => Ok(value_of(cx.rt, element, &name)?.unwrap_or_default()),
-            None => Ok(data_of(cx.rt, this)?.value.clone()),
-        }
+        attr_value(cx.rt, this)
     }
 
     fn set_value(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
@@ -951,7 +971,7 @@ impl g::named_node_map::NamedNodeMapImpl for WebState {
     fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
         let element = map_element(cx.rt, this)?;
         let dom = dom(cx.rt)?;
-        let html = dom.element(element).is_some_and(|e| e.name.ns == ns!(html));
+        let html = lowers(dom, element);
         let mut names: Vec<String> = Vec::new();
         for attr in dom.element(element).map_or(&[][..], |e| e.attributes()) {
             let name = qualified_name(&attr.name);
@@ -968,7 +988,7 @@ impl g::named_node_map::NamedNodeMapImpl for WebState {
     fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
         let element = map_element(cx.rt, this)?;
         let dom = dom(cx.rt)?;
-        let html = dom.element(element).is_some_and(|e| e.name.ns == ns!(html));
+        let html = lowers(dom, element);
         if html && name.bytes().any(|c| c.is_ascii_uppercase()) {
             return Ok(false);
         }

@@ -20,8 +20,10 @@ use swb_style::{Display, Visibility};
 
 use super::DocumentState;
 use crate::focus;
-use crate::forms::encode::{Entry, EntryValue};
-use crate::forms::{FormContext, FormRequest, Submitter, form_entries, form_submission_with};
+use crate::forms::encode::EntryValue;
+use crate::forms::{
+    FormContext, FormRequest, Submitter, entry_of, form_entries, form_submission_with,
+};
 use crate::hit_test::{download_name, link_target};
 use swb_web::{FormDataEntry, FormDataValue};
 
@@ -439,16 +441,5 @@ impl DocumentState {
             .radio_group(&self.dom, radio)
             .into_iter()
             .find(|&n| forms.checked(n).unwrap_or(false))
-    }
-}
-
-/// An engine entry from the entry of a script.
-fn entry_of(entry: FormDataEntry) -> Entry {
-    Entry {
-        name: entry.name,
-        value: match entry.value {
-            FormDataValue::Text(text) => EntryValue::Text(text),
-            FormDataValue::File(file) => EntryValue::File(file),
-        },
     }
 }

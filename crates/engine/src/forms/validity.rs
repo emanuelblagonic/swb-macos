@@ -455,7 +455,7 @@ fn parse_number(s: &str) -> Option<f64> {
 
 /// The value of an attribute or value string of the type, as a number in
 /// the unit of `step`.
-fn numeric(ty: InputType, s: &str) -> Option<f64> {
+pub(super) fn numeric(ty: InputType, s: &str) -> Option<f64> {
     match ty {
         InputType::Number => parse_number(s),
         InputType::Date(kind) => native_value(kind, s),
@@ -472,16 +472,16 @@ fn default_step(ty: InputType) -> f64 {
 }
 
 /// The range of a control: parsed `min`, `max` and `step`.
-struct Bounds {
-    min: Option<f64>,
-    max: Option<f64>,
+pub(super) struct Bounds {
+    pub(super) min: Option<f64>,
+    pub(super) max: Option<f64>,
     /// `None` for `step=any`.
-    step: Option<f64>,
+    pub(super) step: Option<f64>,
     /// The step base: `min`, else the `value` attribute, else 0.
-    base: f64,
+    pub(super) base: f64,
 }
 
-fn bounds(e: &ElementData, ty: InputType) -> Bounds {
+pub(super) fn bounds(e: &ElementData, ty: InputType) -> Bounds {
     let attr = |name: &str| e.attr(name).and_then(|v| numeric(ty, v));
     let min = attr("min");
     let max = attr("max");
@@ -514,7 +514,7 @@ struct RangeStates {
 /// True if `q`, a distance from the step base in steps, is a whole number
 /// (a tolerance for the rounding of decimal fractions; Chromium computes
 /// in decimal).
-fn is_whole(q: f64) -> bool {
+pub(super) fn is_whole(q: f64) -> bool {
     q.abs() > 9e15 || (q - q.round()).abs() <= 1e-13 * q.abs() + 1e-9
 }
 

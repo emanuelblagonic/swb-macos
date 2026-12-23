@@ -119,6 +119,23 @@ ADR 0075. All of it is the same on all systems, with values measured in Chrome 1
   `try_table` need registers too; the validator counts the types of catch clauses and
   tail calls, and stops inside a body.
 
+## 2026-12-23: Members of the DOM that pages expect
+
+- A page that calls a missing member stops. imdb.com and duolingo.com stopped at `new
+  FontFace()`, adobe.com at customized built-in elements. ADR 0073.
+- New: fonts of scripts with the events of `document.fonts`; `extends` and `is`;
+  `valueAsNumber`, `valueAsDate`, `stepUp()`; `command` and `commandfor`; `ElementInternals`,
+  form-associated custom elements and `:state()`; `getHTML()`, `setHTMLUnsafe()` and
+  `parseHTMLUnsafe()`; `part`, `checkVisibility()`, the caret at a point; XML documents,
+  `XMLSerializer` and XPath 1.0.
+- The tests are pages with Chrome's output next to them (`tests/dom_members/`). Chrome differs
+  from the standards in small points, mostly in the XML serialization; swb follows Chrome.
+- Learned: Chrome gives `document.fonts` no `length`; a throwing XPath resolver is reported and
+  the call then fails with a `NamespaceError`.
+- The review found that limits must count the finished thing: chains of operators times nesting
+  gave a tree of 64,000 levels, and the walks of string-values were not in the work budget.
+- Next: the look of the file input, then the members of `window`, `navigator` and CSSOM.
+
 ## 2026-12-23: The user's navigation wins, also without downloads
 
 `window_opener` `the_user_leaves_the_pair` failed in about one run of four.

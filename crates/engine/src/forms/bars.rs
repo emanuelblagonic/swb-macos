@@ -43,27 +43,8 @@ pub(crate) fn control(doc: &Document, node: NodeId) -> Option<Control> {
 }
 
 /// The number of an attribute; what follows the number does not count.
-/// <https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-floating-point-number-values>
 fn number(e: &ElementData, name: &str) -> Option<f64> {
-    let text = e.attr(name)?.trim_ascii_start();
-    let digits = |from: usize| {
-        let rest = text.as_bytes().get(from..).unwrap_or_default();
-        from + rest.iter().take_while(|b| b.is_ascii_digit()).count()
-    };
-    let at = |i: usize| text.as_bytes().get(i).copied();
-    let mut end = digits(usize::from(matches!(at(0), Some(b'+' | b'-'))));
-    if at(end) == Some(b'.') && digits(end + 1) > end + 1 {
-        end = digits(end + 1);
-    }
-    if matches!(at(end), Some(b'e' | b'E')) {
-        let sign = usize::from(matches!(at(end + 1), Some(b'+' | b'-')));
-        let exponent = end + 1 + sign;
-        if digits(exponent) > exponent {
-            end = digits(exponent);
-        }
-    }
-    let value = text.get(..end)?.parse::<f64>().ok()?;
-    value.is_finite().then_some(value)
+    swb_dom::parse_float(e.attr(name)?)
 }
 
 /// <https://html.spec.whatwg.org/multipage/form-elements.html#the-progress-element>

@@ -139,6 +139,22 @@ impl Document {
         count
     }
 
+    /// The nodes that [`Document::get_element_by_id`] visits at most, for a
+    /// caller with a budget.
+    pub(crate) fn id_lookup_work(&self, root: NodeId, id: &str) -> usize {
+        let ids = self.ids.borrow();
+        if ids.walked_at == self.generation && ids.walked.contains_key(&(root, id.to_owned())) {
+            return 1;
+        }
+        let in_shadow = self.node(root).data.as_shadow_root().is_some();
+        match ids.get(id) {
+            [] if ids.active && !in_shadow => 1,
+            [element] if !in_shadow => 1 + self.ancestors(*element).count(),
+            // A walk of the tree, or comparisons that walk siblings.
+            _ => self.len(),
+        }
+    }
+
     /// The first element of `id` in tree order, by a walk of the tree of
     /// `root`; the result is kept until the next change.
     fn walk_for_id(&self, root: NodeId, id: &str) -> Option<NodeId> {

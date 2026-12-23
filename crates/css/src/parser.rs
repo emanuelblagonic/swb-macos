@@ -80,6 +80,16 @@ pub fn parse_component_values(css: &str) -> Vec<ComponentValue> {
     values
 }
 
+/// Parses `css` as the value of the descriptor `name` (lowercase) that a
+/// script gives: [`parse_component_values`], and the `unicode-range` special
+/// case of a declaration. `None` for an invalid `unicode-range`.
+pub fn parse_descriptor_value(name: &str, css: &str) -> Option<Vec<ComponentValue>> {
+    if name == "unicode-range" {
+        return parse_unicode_ranges(&preprocess(css));
+    }
+    Some(parse_component_values(css))
+}
+
 /// Builds a declaration from its name and raw value: removes `!important`
 /// and surrounding whitespace, lowercases the name of a non-custom property
 /// and applies the `unicode-range` special case. Returns `None` if the value

@@ -1,7 +1,8 @@
 //! DOM "create an element" (DOM §4.9,
 //! <https://dom.spec.whatwg.org/#concept-create-element>; ADR 0035 section
 //! 4) with the synchronous custom elements flag set: `createElement` and
-//! `createElementNS` run the constructor of a defined name inside the call,
+//! `createElementNS` run the constructor of a defined name inside the call
+//! (a customized built-in element, ADR 0073, is made and upgraded there),
 //! and so does the parser (HTML "create an element for a token" with "will
 //! execute script", ADR 0035 section 8: [`parser_custom_element`]).
 //!
@@ -45,12 +46,13 @@ pub(crate) fn create_element(
     document: NodeId,
     name: QualName,
     hyphen: bool,
+    is: Option<&LocalName>,
     operation: &str,
 ) -> b::Result<NodeId> {
     if super::any_definitions(rt) {
-        return create_with_definitions(rt, document, name, hyphen, operation);
+        return create_with_definitions(rt, document, name, hyphen, is, operation);
     }
-    plain_element(rt, document, name, hyphen)
+    plain_element(rt, document, name, hyphen, is)
 }
 
 /// [`create_element`] while the agent has definitions (out of line: the
@@ -61,14 +63,32 @@ fn create_with_definitions(
     document: NodeId,
     name: QualName,
     hyphen: bool,
+    is: Option<&LocalName>,
     operation: &str,
 ) -> b::Result<NodeId> {
     if name.ns == ns!(html)
-        && let Some(number) = super::look_up(rt, dom(rt)?.node_document(document), &name.local)
+        && let Some(number) = super::look_up(rt, dom(rt)?.node_document(document), &name.local, is)
     {
+        if super::definition(rt, number)?.extends.is_some() {
+            return customized(rt, document, name, is, number);
+        }
         return construct(rt, document, name, number, Operation::Method(operation));
     }
-    plain_element(rt, document, name, hyphen)
+    plain_element(rt, document, name, hyphen, is)
+}
+
+/// Step 5 of "create an element": a customized built-in element, made with
+/// the interface of its local name and upgraded at once.
+fn customized(
+    rt: &mut Runtime,
+    document: NodeId,
+    name: QualName,
+    is: Option<&LocalName>,
+    number: u32,
+) -> b::Result<NodeId> {
+    let element = plain_element(rt, document, name, false, is)?;
+    super::upgrade::upgrade_now(rt, element, number)?;
+    Ok(element)
 }
 
 /// A new element that no definition constructs.
@@ -78,10 +98,15 @@ fn plain_element(
     document: NodeId,
     name: QualName,
     hyphen: bool,
+    is: Option<&LocalName>,
 ) -> b::Result<NodeId> {
     let data = NodeData::Element(ElementData::new_with_hyphen(name, Vec::new(), hyphen));
     let result = dom_mut(rt)?.create_node_in(document, data);
-    crate::dom::dom_result(rt, result)
+    let element = crate::dom::dom_result(rt, result)?;
+    if let Some(is) = is {
+        dom_mut(rt)?.set_is_value(element, is.clone());
+    }
+    Ok(element)
 }
 
 /// Step 6.1 of "create an element": `Construct(C)` and the checks of its
@@ -316,11 +341,20 @@ fn create_for_token_steps(
     reactions::push_queue(rt);
     // The registry defines the name (the document's set of defined names
     // follows it); a plain element is the safe answer if it does not.
-    let created = if let Some(number) = super::look_up(rt, NodeId::DOCUMENT, &name.local) {
-        construct(rt, NodeId::DOCUMENT, name, number, Operation::Parser)
+    let is = attrs
+        .iter()
+        .find(|a| a.name.ns == ns!() && *a.name.local == *"is")
+        .map(|a| LocalName::from(a.value.as_str()));
+    let number = super::look_up(rt, NodeId::DOCUMENT, &name.local, is.as_ref());
+    let created = if let Some(number) = number {
+        if super::definition(rt, number)?.extends.is_some() {
+            customized(rt, NodeId::DOCUMENT, name, is.as_ref(), number)
+        } else {
+            construct(rt, NodeId::DOCUMENT, name, number, Operation::Parser)
+        }
     } else {
         let hyphen = name.local.contains('-');
-        plain_element(rt, NodeId::DOCUMENT, name, hyphen)
+        plain_element(rt, NodeId::DOCUMENT, name, hyphen, is.as_ref())
     };
     let element = match created {
         Ok(element) => Some(element),

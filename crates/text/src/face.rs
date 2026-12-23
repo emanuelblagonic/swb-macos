@@ -225,6 +225,11 @@ impl LoadedFace {
         })
     }
 
+    /// The data of the font file.
+    pub(crate) fn shared_data(&self) -> Arc<[u8]> {
+        self.data.clone()
+    }
+
     /// Restricts the face to the code points of `range` (sorted, disjoint
     /// inclusive ranges): a web font face with a `unicode-range`.
     pub(crate) fn set_unicode_range(&mut self, range: Arc<[(u32, u32)]>) {

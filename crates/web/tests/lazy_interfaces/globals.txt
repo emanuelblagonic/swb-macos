@@ -71,8 +71,8 @@ ImageData:dwc
 CompressionStream:dwc
 DecompressionStream:dwc
 FontFace:dwc
-FontFaceSet:dwc
 Screen:dwc
+CaretPosition:dwc
 CSSStyleDeclaration:dwc
 MediaList:dwc
 StyleSheet:dwc
@@ -94,6 +94,7 @@ CSSFontFaceRule:dwc
 CSSKeyframesRule:dwc
 CSSPropertyRule:dwc
 DOMParser:dwc
+XMLSerializer:dwc
 Event:dwc
 CustomEvent:dwc
 EventTarget:dwc
@@ -101,6 +102,7 @@ AbortController:dwc
 AbortSignal:dwc
 Node:dwc
 Document:dwc
+XMLDocument:dwc
 DOMImplementation:dwc
 DocumentType:dwc
 DocumentFragment:dwc
@@ -125,6 +127,8 @@ AbstractRange:dwc
 StaticRange:dwc
 Range:dwc
 DataTransfer:dwc
+ElementInternals:dwc
+CustomStateSet:dwc
 TextDecoder:dwc
 TextEncoder:dwc
 TextDecoderStream:dwc
@@ -432,6 +436,7 @@ PopStateEvent:dwc
 Storage:dwc
 SubmitEvent:dwc
 ToggleEvent:dwc
+CommandEvent:dwc
 HashChangeEvent:dwc
 MessagePort:dwc
 MessageEvent:dwc
@@ -561,9 +566,14 @@ XMLHttpRequest:dwc
 ProgressEvent:dwc
 FormData:dwc
 FormDataEvent:dwc
+XPathResult:dwc
+XPathExpression:dwc
+XPathEvaluator:dwc
 OffscreenCanvas:dwc
 Clipboard:dwc
 ClipboardEvent:dwc
+FontFaceSet:dwc
+FontFaceSetLoadEvent:dwc
 MediaQueryList:dwc
 MediaQueryListEvent:dwc
 ScreenOrientation:dwc

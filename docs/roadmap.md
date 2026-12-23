@@ -2210,9 +2210,7 @@ findings to the area where they belong.
   Chromium's `top` baseline of the sans and serif families is 1 or 2 px
   higher (measure the baselines per font with a probe and fit a rule);
   `font` with viewport units or `rem` uses a viewport of 800 x 600 and a
-  root of 16 px. `document.fonts` has no events, no `FontFace` constructor,
-  no `FontFace.loaded` and no `has`, but has `length` and `fonts[i]`, which
-  Chromium does not (the binding generator has no `setlike`). (M18 step 4)
+  root of 16 px. (M18 step 4)
 - Canvas 2D (ADR 0051 "Departures"): rotated fills use the exact area as
   coverage, Chromium supersamples (up to 38 levels at an edge pixel); one
   cell of `color-dodge` (Chromium's approximate reciprocal); nearest-pixel
@@ -3370,8 +3368,7 @@ findings to the area where they belong.
   `checked` (`script_copy_control_state` copies it only for checkable
   types); `WebState::output_defaults` keeps the entries of removed `output`
   elements (bounded by their number). (M8 feature 9b1 and its review)
-- `engine`/`web`: `valueAsNumber`, `valueAsDate`, `stepUp()` and
-  `stepDown()`; `:in-range` and `:out-of-range`; no validation bubble for
+- `engine`/`web`: `:in-range` and `:out-of-range`; no validation bubble for
   `reportValidity()` and blocked submissions; whether a checkbox or select
   change counts as interaction for `:user-valid` (not measured). Departures:
   a URL host with a space or `%20` is valid in Chromium and invalid in swb
@@ -3620,17 +3617,16 @@ findings to the area where they belong.
 #### Shadow DOM, custom elements and the top layer
 
 - Shadow DOM, missing APIs: declarative shadow roots (`<template
-  shadowrootmode>`, html5ever's `attach_declarative_shadow`) with `getHTML`,
-  `setHTMLUnsafe`, `parseHTMLUnsafe` (probe cases `declarative-js-on`,
-  layout `declarative-js-off`; no fixture has them); `exportparts`; the
+  shadowrootmode>`, html5ever's `attach_declarative_shadow`) in the parser of
+  the page (probe cases `declarative-js-on`, layout `declarative-js-off`; no
+  fixture has them; `setHTMLUnsafe` makes them, ADR 0073); `exportparts`; the
   engine's selection and copy in flat tree order (shadow text is not
-  selected); `CommandEvent` and `commandfor` (without them GitHub's
-  `command` polyfill runs in swb and wraps `attachShadow`). (M10, ADR 0036)
+  selected). (M10, ADR 0036)
 - Shadow DOM, found in 5b: `selectstart` goes to the shadow hit node and
   stops at its root; layout dumps (`boxes.rs`) list light elements only;
   1,000 nested hosts exceed `MAX_BOX_DEPTH` (256), so the deepest content
   has no box (probe `nesting-depth`, ADR 0036 section 12). (M10 5b)
-- Shadow DOM, found in 5c-1: `Element.part` (a `DOMTokenList`) is missing;
+- Shadow DOM, found in 5c-1:
   `::slotted()` rules reach at most 256 slots of a pass-through chain
   (`MAX_SLOT_CHAIN`); `@font-face` in shadow sheets is ignored (not measured
   in Chromium). The code that orders the sheets of nested trees
@@ -3658,8 +3654,7 @@ findings to the area where they belong.
   `target` of a held event after its frame's document is gone throws a
   `TypeError`. GitHub: input events raise page-script errors from
   `createTreeWalker` and `getSelection`. (M10 5d)
-- Top layer, unimplemented: `command`, `commandfor` and `CommandEvent`
-  (GitHub's `command` polyfill keeps running); `interestfor`; the
+- Top layer, unimplemented: `interestfor`; the
   `CloseWatcher` interface (the watchers stay internal); `@starting-style`,
   `transition-behavior: allow-discrete` and the `overlay` transition (swb
   now has CSS transitions since M13, but not these); the `interactivity`
@@ -3718,12 +3713,9 @@ findings to the area where they belong.
   document (cases `x-dialog-tabindex`, `x-popover-inert-invoker`; older than
   6e). swb does not blur an element that becomes inert while it has the
   focus. (M10 6e)
-- Custom elements, missing (ADR 0035): customized built-in elements
-  (`extends`, `is`; Chromium supports them, swb throws `NotSupportedError`
-  at `define`); scoped registries (`new CustomElementRegistry()`,
-  `initialize`, `customElementRegistry`); `ElementInternals`,
-  form-associated custom elements and `:state()`; `moveBefore` and
-  `connectedMoveCallback`. GitHub uses none of them. Found in 4b: a style
+- Custom elements, missing (ADR 0035): scoped registries
+  (`new CustomElementRegistry()`, `initialize`, `customElementRegistry`);
+  `moveBefore` and `connectedMoveCallback`. GitHub uses none of them. Found in 4b: a style
   write that changes nothing (`style.color = 'notacolor'`) calls no
   attribute callback (Chromium calls it, with no mutation record);
   `customElements.upgrade(node)` of a node whose own window has the
@@ -3814,20 +3806,37 @@ findings to the area where they belong.
   `link` sheets. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
-- XML documents are missing. `DOMParser` for `text/xml`, `application/xml`,
+- DOM members (ADR 0073), still missing. Forms: the look of the file input
+  (a button and the name beside it, `::file-selector-button`; now the name is
+  on the button). Window and navigator: `visualViewport`,
+  `clientInformation`, `crossOriginIsolated`, `BarProp`, `moveTo` and
+  `resizeTo`, `stop`, `webkitRequestAnimationFrame`, `scheduler`,
+  `navigator.permissions`, `locks`, `storage.persist`, `userAgentData`,
+  `vibrate`, `getGamepads`, `mediaSession`, `wakeLock`, `geolocation`. CSSOM:
+  `CSSKeyframesRule.cssRules`, `CSSFontFaceRule.style`, `DOMQuad`. Events:
+  `TouchEvent`, `Touch`, `TouchList`. ARIA members with element references.
+  The departures of the parts that exist are in the ADR.
+- imdb.com draws its page and then replaces it with "a client-side exception
+  has occurred": it installs a replacement of `Intl.NumberFormat` (FormatJS),
+  whose `supportedLocalesOf` throws `e.has is not a function`. Find the test
+  of `Intl` that fails in swb and makes the page install it.
+- duolingo.com needs `WebAssembly`; without it the page goes to
+  `/errors/not-supported.html`. adobe.com: the first section is 400 px high
+  and white below, with and without ADR 0073.
+- HTML parser: Chrome 159 makes a processing instruction of `<?t d>` in HTML
+  and serializes it as `<?t d?>`; swb makes a comment, as Chromium 148 did.
+- There is no XML parser (ADR 0073 has the documents and the serializer).
+  `DOMParser` for `text/xml`, `application/xml`,
   `application/xhtml+xml` and `image/svg+xml` throws `NotSupportedError`
-  (Chromium returns an `XMLDocument`); `new Document()`,
-  `document.implementation.createDocument`, `XMLSerializer` and
-  `createProcessingInstruction` do not exist; `createCDATASection` always
+  (Chromium returns an `XMLDocument`); `createCDATASection` always
   throws (HTML documents only, M20 step 2). `XMLHttpRequest.responseXML` and
   `responseType` `"document"` are `null` for XML responses, and a `Document`
   as the body of `send()` is sent as its string. (M8 features 6a, 6b and
   10b)
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
-  `readyState` `complete` (Chromium: `loading`); `designMode`,
-  `setHTMLUnsafe` and `getHTML` are missing. Not in the probe. (M8 feature
-  6b)
+  `readyState` `complete` (Chromium: `loading`); `designMode` is missing.
+  Not in the probe. (M8 feature 6b)
 - DOM: html5ever, fragment case with a `table` context: after a `thead`
   start tag, later `tbody`, `tfoot` and `thead` start tags are ignored
   (`t.innerHTML = '<thead><tbody>'` gives one `thead`; Chromium gives
@@ -6286,6 +6295,13 @@ findings to the area where they belong.
     `frames.rs` `the_deserialization_of_a_message_is_no_long_task_of_its_target` (2 of 3 alone);
     `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
     `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone).
+  - macOS, 2026-12-23, beside three other builds: `node_iterator.rs`
+    `a_million_iterators_made_and_dropped_all_work`, `range.rs`
+    `many_ranges_made_and_dropped_and_many_live` and the two tests of `osm_gaps_limits.rs`
+    above (the time limit of a task; twice as fast a little later, and as fast as a build
+    from before the change); `probe_net` `module_graph_probe_cases_match_chromium`
+    (`import-call-base-inserted` #0, the order of two loads) and `network_frames`
+    (`fetch-parse` #0); these two pass alone.
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

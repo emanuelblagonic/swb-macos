@@ -94,7 +94,10 @@ pub use element::{
     CONTROL_STATES, DisabledElements, ElementStates, is_actually_disabled, query_selector_all,
 };
 pub use element_kinds::is_replaced_element;
-pub use font_face::{FontDisplay, FontFace, FontFaceSource, FontFaceStyle};
+pub use font_face::{
+    FontDisplay, FontFace, FontFaceSource, FontFaceStyle, family_name_text, font_display_name,
+    unicode_range_text,
+};
 pub use font_settings::{FontFeatureSettings, FontTag, FontVariationSettings, MAX_SETTINGS};
 pub use font_units::{FontUnitKey, FontUnitRatios, FontUnits};
 pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properties, paint_change};

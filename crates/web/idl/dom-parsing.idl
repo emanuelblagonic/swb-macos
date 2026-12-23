@@ -8,7 +8,8 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb cut this file to DOMParser (feature 6b of M8). The enumeration is
+// swb cut this file to DOMParser (feature 6b of M8) and XMLSerializer
+// (copied on 2026-12-23, ADR 0073). The enumeration is
 // named SupportedType, as in Chromium's messages (the specification calls
 // it DOMParserSupportedType). The members of InnerHTML, outerHTML and
 // insertAdjacentHTML are in dom.idl, on Element.
@@ -26,4 +27,11 @@ enum SupportedType {
   "application/xml",
   "application/xhtml+xml",
   "image/svg+xml"
+};
+
+[Exposed=Window]
+interface XMLSerializer {
+  constructor();
+
+  DOMString serializeToString(any root);
 };

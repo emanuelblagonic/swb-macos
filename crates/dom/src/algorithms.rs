@@ -154,7 +154,9 @@ impl Document {
             e.flags = 0;
             e.reset_custom_element_state();
         }
-        self.check_room(nodes, crate::mutation::data_bytes(&data))?;
+        let is = self.is_value(src).cloned();
+        let is_bytes = is.as_ref().map_or(0, |is| is.len());
+        self.check_room(nodes, crate::mutation::data_bytes(&data) + is_bytes)?;
         let (is_script, is_control) = match &data {
             NodeData::Element(e) => (
                 e.is_html_named(&html5ever::local_name!("script")),
@@ -164,6 +166,12 @@ impl Document {
             _ => (false, false),
         };
         let copy = self.push_node(data, owner);
+        if let Some(kind) = self.xml_document(src) {
+            self.xml_documents.insert(copy, kind);
+        }
+        if let Some(is) = is {
+            self.set_is_value(copy, is);
+        }
         if is_script {
             pairs.scripts.push((src, copy));
         }

@@ -133,6 +133,13 @@ pub enum EventInterface {
         /// with such a `source`: Chromium accepts it): the wrapper.
         foreign: Option<Gc<Object>>,
     },
+    /// `CommandEvent` (`command`; ADR 0073).
+    Command {
+        /// `command`.
+        command: String,
+        /// `source`, a node of the current document.
+        source: NodeId,
+    },
 }
 
 /// An event that the engine fires (DOM "fire an event"): `isTrusted` is
@@ -184,6 +191,16 @@ pub(crate) fn new_event_object(
     Ok(object)
 }
 
+/// The wrapper of a node that an event may have.
+fn wrap_optional(
+    rt: &mut Runtime,
+    realm: u32,
+    node: Option<NodeId>,
+) -> VmResult<Option<Gc<Object>>> {
+    node.map(|node| WebState::wrap_node(rt, realm, node))
+        .transpose()
+}
+
 /// Fires a trusted event at `target` in realm 0 (DOM "fire an event"; the
 /// caller runs it as a task). Returns false if the event was canceled.
 /// Call it with an open handle scope.
@@ -220,17 +237,11 @@ pub(crate) fn dispatch_trusted(
         EventInterface::Focus { related_target } => {
             let mut fields = super::ui::Fields::new(super::ui::Family::Focus);
             fields.view = Some(crate::state::window_proxy(rt)?);
-            fields.related_target = match related_target {
-                Some(node) => Some(WebState::wrap_node(rt, realm, *node)?),
-                None => None,
-            };
+            fields.related_target = wrap_optional(rt, realm, *related_target)?;
             (g::FOCUS_EVENT, Extra::Ui(Box::new(fields)))
         }
         EventInterface::Submit { submitter } => {
-            let submitter = match submitter {
-                Some(node) => Some(WebState::wrap_node(rt, realm, *node)?),
-                None => None,
-            };
+            let submitter = wrap_optional(rt, realm, *submitter)?;
             (
                 g::SUBMIT_EVENT,
                 Extra::Other(Box::new(super::misc::Other::Submit { submitter })),
@@ -265,16 +276,20 @@ pub(crate) fn dispatch_trusted(
             source,
             foreign,
         } => {
-            let source = match source {
-                Some(node) => Some(WebState::wrap_node(rt, realm, *node)?),
-                None => *foreign,
-            };
+            let source = wrap_optional(rt, realm, *source)?.or(*foreign);
             let other = super::misc::Other::Toggle {
                 old_state: old.as_str().to_owned(),
                 new_state: new.as_str().to_owned(),
                 source,
             };
             (g::TOGGLE_EVENT, Extra::Other(Box::new(other)))
+        }
+        EventInterface::Command { command, source } => {
+            let other = super::misc::Other::Command {
+                command: command.clone(),
+                source: Some(WebState::wrap_node(rt, realm, *source)?),
+            };
+            (g::COMMAND_EVENT, Extra::Other(Box::new(other)))
         }
         EventInterface::User(user) => {
             // Chromium makes a `wheel` event cancelable only when a

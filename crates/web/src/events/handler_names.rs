@@ -71,6 +71,10 @@ pub(super) const NAMES: &[Name] = &[
     h!(Object, "success"),
     h!(Object, "upgradeneeded"),
     h!(Object, "versionchange"),
+    // On `FontFaceSet` only (css-font-loading.idl).
+    h!(Object, "loading"),
+    h!(Object, "loadingdone"),
+    h!(Object, "loadingerror"),
     h!(Global, "mousedown"),
     h!(Global, "mouseenter"),
     h!(Global, "mouseleave"),

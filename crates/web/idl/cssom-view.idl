@@ -116,6 +116,32 @@ partial interface Document {
   Element? elementFromPoint(double x, double y);
   sequence<Element> elementsFromPoint(double x, double y);
   readonly attribute Element? scrollingElement;
+
+  // Without the options of the specification (`shadowRoots`).
+  CaretPosition? caretPositionFromPoint(double x, double y);
+  // Not in the specification; Chromium has it (measured, version 159).
+  [NewObject] Range? caretRangeFromPoint(optional long x = 0, optional long y = 0);
+};
+
+[Exposed=Window]
+interface CaretPosition {
+  readonly attribute Node offsetNode;
+  readonly attribute unsigned long offset;
+  [NewObject] DOMRect? getClientRect();
+};
+
+dictionary CheckVisibilityOptions {
+  boolean checkOpacity = false;
+  boolean checkVisibilityCSS = false;
+  boolean contentVisibilityAuto = false;
+  boolean opacityProperty = false;
+  boolean visibilityProperty = false;
+};
+
+partial interface Element {
+  boolean checkVisibility(optional CheckVisibilityOptions options = {});
+  // Not in the specification; Chromium has it (measured, version 159).
+  undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded = true);
 };
 
 // The `DocumentOrShadowRoot` members of CSSOM View for shadow roots (as

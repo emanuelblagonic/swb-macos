@@ -110,7 +110,7 @@ pub enum Member {
     Constructor(Operation),
     /// `stringifier;`.
     Stringifier(ExtAttrs, Place),
-    /// `iterable<V>` or `iterable<K, V>`.
+    /// `iterable<V>`, `iterable<K, V>` or `setlike<V>`.
     Iterable(Iterable),
     /// `async_iterable<V>(args)` (Web IDL §2.5.10).
     AsyncIterable(AsyncIterable),
@@ -221,6 +221,10 @@ pub struct Argument {
 /// `iterable<...>`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Iterable {
+    /// `setlike<V>` (Web IDL §2.5.12): `key` is the type of `value`, and
+    /// `@@iterator` is `values`. The generator writes the iteration only: the
+    /// IDL declares `size`, `has` and the modifying operations.
+    pub set: bool,
     /// The key type of a pair iterator.
     pub key: Option<Type>,
     /// The value type.

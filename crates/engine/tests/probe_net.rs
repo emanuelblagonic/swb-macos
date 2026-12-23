@@ -453,7 +453,7 @@ const IMAGE_DEPARTURES: &[Departure] = &[
     (
         "new-image",
         10,
-        r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,referrerPolicy,decoding,loading,fetchPriority,name,lowsrc,align,hspace,vspace,longDesc,border,decode,constructor"]"#,
+        r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,x,y,referrerPolicy,decoding,loading,fetchPriority,name,lowsrc,align,hspace,vspace,longDesc,border,decode,constructor"]"#,
         "the generator sorts the members of the IDL and lacks the non-standard members of Chromium",
     ),
     (
@@ -644,8 +644,8 @@ const MODULE_GRAPH_DEPARTURES: &[Departure] = &[
 ];
 
 const SCOPED_REGISTRIES: &str = "swb has no scoped custom element registries (no \
-     `CustomElementRegistry` constructor, no `initialize`, no `customElementRegistry`), no \
-     `ElementInternals`, `CustomStateSet` and `moveBefore` (ADR 0035 section 9; backlog)";
+     `CustomElementRegistry` constructor, no `initialize`, no `customElementRegistry`) and \
+     no `moveBefore` (ADR 0035 section 9; backlog)";
 
 const STYLE_NOOP: &str = "Chromium calls `attributeChangedCallback('style', current, current)` for a \
      write to `style` that changes nothing (an invalid value, an empty value, `removeProperty` of \
@@ -687,14 +687,8 @@ const CE_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         6,
-        r#""undefined,false,undefined,undefined,undefined,undefined""#,
+        r#""undefined,false,function,function,undefined,function""#,
         SCOPED_REGISTRIES,
-    ),
-    (
-        "define-errors",
-        10,
-        r#""DOMException NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': Customized built-in elements are not supported""#,
-        "swb has no customized built-in elements: a valid `extends` throws (ADR 0035 section 9)",
     ),
     (
         "define-read-order",
@@ -734,25 +728,18 @@ const SHADOW_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         1,
-        r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,host,innerHTML,mode,onslotchange,serializable,slotAssignment,styleSheets""#,
+        r#""activeElement,adoptedStyleSheets,clonable,constructor,delegatesFocus,elementFromPoint,elementsFromPoint,fullscreenElement,getAnimations,getHTML,host,innerHTML,mode,onslotchange,serializable,setHTMLUnsafe,slotAssignment,styleSheets""#,
         "`ShadowRoot` lacks the members that ADR \
          0036 section 9 leaves out of M10 \
-         (`getHTML`, `setHTML`, `setHTMLUnsafe`, `getSelection`, \
+         (`setHTML`, `getSelection`, \
          `pictureInPictureElement`, `pointerLockElement`, \
          `customElementRegistry`)",
     ),
     (
         "api-surface",
         3,
-        r#""attachShadow:true,shadowRoot:true,slot:true,assignedSlot:true,part:false,getHTML:false,setHTMLUnsafe:false,customElementRegistry:false""#,
-        "`Element.part`, `getHTML`, `setHTMLUnsafe` and scoped registries \
-         (`customElementRegistry`) are backlog (roadmap; ADR 0036 sections 9 and 10)",
-    ),
-    (
-        "api-surface",
-        4,
-        r#""true,true,undefined,function,0,true,true,1,0,0""#,
-        "`Document.parseHTMLUnsafe` is backlog (ADR 0036 section 10)",
+        r#""attachShadow:true,shadowRoot:true,slot:true,assignedSlot:true,part:true,getHTML:true,setHTMLUnsafe:true,customElementRegistry:false""#,
+        "scoped registries (`customElementRegistry`) are backlog (roadmap)",
     ),
     (
         "root-properties",
@@ -910,16 +897,14 @@ const TOP_LAYER_DEPARTURES: &[Departure] = &[
     (
         "api-surface",
         3,
-        r#""HTMLButtonElement:popoverTargetElement/popoverTargetAction HTMLInputElement:popoverTargetElement/popoverTargetAction""#,
-        "`command`, `commandForElement` and `interestForElement` are backlog (ADR 0037 \
-         section 11: no target uses them)",
+        r#""HTMLButtonElement:popoverTargetElement/popoverTargetAction/command/commandForElement HTMLInputElement:popoverTargetElement/popoverTargetAction""#,
+        "`interestForElement` is backlog (ADR 0037 section 11: no target uses it)",
     ),
     (
         "api-surface",
         4,
-        r#""function,undefined,undefined,constructor/newState/oldState/source,0,0,0,0,0,0,1""#,
-        "`CommandEvent` and the `CloseWatcher` interface are backlog (ADR 0037 section 11: no \
-         target uses them)",
+        r#""function,function,undefined,constructor/newState/oldState/source,0,0,0,0,0,0,1""#,
+        "the `CloseWatcher` interface is backlog (ADR 0037 section 11: no target uses it)",
     ),
     (
         "api-surface",

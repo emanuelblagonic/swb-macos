@@ -612,6 +612,11 @@ fn functional_pseudo_class(f: &Function, options: Options) -> Result<PseudoClass
         "nth-last-child" => PseudoClass::NthLastChild(Box::new(parse_nth(args, nested)?)),
         "nth-of-type" => PseudoClass::NthOfType(parse_anb_only(args)?),
         "nth-last-of-type" => PseudoClass::NthLastOfType(parse_anb_only(args)?),
+        "state" => {
+            let mut p = Parser::new(args);
+            let name = p.parse_entirely(Parser::expect_ident)?;
+            PseudoClass::CustomState(name.into())
+        }
         "lang" => PseudoClass::Lang(parse_lang(args)?),
         "dir" => {
             let mut p = Parser::new(args);

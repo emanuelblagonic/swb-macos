@@ -7,12 +7,20 @@
 //! the HTML namespace whose local name is a valid custom element name starts
 //! `undefined`; every other element starts `uncustomized`.
 //!
+//! An element can also have an `is` value (DOM §4.9, ADR 0073): the name of
+//! a customized built-in element, from the `is` attribute of the parser's
+//! token or the option of `createElement`. It never changes afterwards, also
+//! when the attribute does. An HTML element with one starts `undefined`
+//! whatever its name (measured in Chromium 159: `<p is="x-unknown">` is not
+//! `:defined`). Few elements have one, so the arena keeps them in a table
+//! beside the nodes.
+//!
 //! A change of whether a connected element is defined sets a flag of the
 //! document (`take_defined_changed`; no journal entry and no mutation
 //! record), so that the engine restyles.
 //!
-//! Each arena keeps the local names of the elements that it ever created in
-//! the state `undefined`: the upgrade candidates of a definition can only
+//! Each arena keeps the local names (or `is` values) of the elements that it
+//! ever created in the state `undefined`: the upgrade candidates of a definition can only
 //! have one of these names, so a definition of another name needs no walk.
 
 use html5ever::LocalName;
@@ -222,22 +230,74 @@ impl Document {
         }
     }
 
+    /// The `is` value of an element (DOM §4.9).
+    /// <https://dom.spec.whatwg.org/#concept-element-is-value>
+    #[inline]
+    pub fn is_value(&self, element: NodeId) -> Option<&LocalName> {
+        self.is_values.as_ref()?.get(&element)
+    }
+
+    /// Sets the `is` value of a new element (DOM "create an element"): an
+    /// HTML element without a definition becomes `undefined`.
+    pub fn set_is_value(&mut self, element: NodeId, is: LocalName) {
+        let Some(e) = self.element_mut(element) else {
+            return;
+        };
+        let html = e.is_html();
+        if html && e.custom_state == CustomElementState::Uncustomized {
+            e.custom_state = CustomElementState::Undefined;
+        }
+        if html {
+            self.note_name(&is);
+        }
+        self.text_bytes += is.len();
+        let old = self.is_values.get_or_insert_default().insert(element, is);
+        self.text_bytes = self
+            .text_bytes
+            .saturating_sub(old.map_or(0, |old| old.len()));
+    }
+
+    /// Removes the `is` value of an element that no definition has made yet:
+    /// the element is then an ordinary one, and no definition upgrades it.
+    /// For markup of another page that comes in without its custom elements.
+    pub fn clear_is_value(&mut self, element: NodeId) {
+        if self.take_is_value(element).is_some()
+            && let Some(e) = self.element_mut(element)
+            && e.custom_state == CustomElementState::Undefined
+        {
+            e.custom_state = CustomElementState::Uncustomized;
+        }
+    }
+
+    /// Takes the `is` value of an element that leaves the arena.
+    pub(crate) fn take_is_value(&mut self, element: NodeId) -> Option<LocalName> {
+        let is = self.is_values.as_mut()?.remove(&element)?;
+        self.text_bytes = self.text_bytes.saturating_sub(is.len());
+        Some(is)
+    }
+
     /// Notes that the registry of the window of [`NodeId::DOCUMENT`] defines
-    /// `local` (`customElements.define`): from now on the parser constructs
-    /// the elements with this name synchronously (ADR 0035 section 8).
-    pub fn add_defined_name(&mut self, local: LocalName) {
-        self.defined_names.get_or_insert_default().insert(local);
+    /// `name` (`customElements.define`), as a customized built-in element if
+    /// it `extends` a local name: from now on the parser constructs the
+    /// elements that it defines synchronously (ADR 0035 section 8).
+    pub fn add_defined_name(&mut self, name: LocalName, extends: Option<LocalName>) {
+        self.defined_names
+            .get_or_insert_default()
+            .insert(name, extends);
     }
 
     /// True if the registry of the window of [`NodeId::DOCUMENT`] defines
-    /// `local` ([`add_defined_name`](Self::add_defined_name)). One test of
-    /// an `Option` while nothing is defined: the parser asks for every
-    /// element.
+    /// the HTML elements `local` with this `is` value
+    /// ([`add_defined_name`](Self::add_defined_name)). One test of an
+    /// `Option` while nothing is defined: the parser asks for every element.
+    /// <https://html.spec.whatwg.org/multipage/custom-elements.html#look-up-a-custom-element-definition>
     #[inline]
-    pub fn is_defined_name(&self, local: &LocalName) -> bool {
-        self.defined_names
-            .as_ref()
-            .is_some_and(|names| names.contains(local))
+    pub fn defines_element(&self, local: &LocalName, is: Option<&LocalName>) -> bool {
+        let Some(names) = &self.defined_names else {
+            return false;
+        };
+        matches!(names.get(local), Some(None))
+            || is.is_some_and(|is| matches!(names.get(is), Some(Some(extends)) if extends == local))
     }
 
     /// Asks the parser of the document, if it runs, to pause after the
@@ -388,5 +448,54 @@ mod tests {
             doc.custom_element_state(copy),
             (CustomElementState::Undefined, 0)
         );
+    }
+
+    /// The `is` value makes an HTML element undefined, goes with clones, and
+    /// is serialized without its attribute; the attribute does not change it
+    /// (measured in Chromium 159).
+    #[test]
+    fn is_values() {
+        let mut doc = Document::new();
+        let is = LocalName::from("x-p");
+        let name = html5ever::QualName::new(None, html5ever::ns!(html), LocalName::from("p"));
+        let p = doc.create_element(name, Vec::new()).unwrap();
+        doc.set_is_value(p, is.clone());
+        assert_eq!(doc.custom_element_state(p).0, CustomElementState::Undefined);
+        assert!(doc.created_custom_name(&is) && doc.has_custom_names());
+        assert_eq!(crate::outer_html(&doc, p), "<p is=\"x-p\"></p>");
+        doc.set_attr(p, "is", "x-z").unwrap();
+        assert_eq!(doc.is_value(p), Some(&is));
+        assert_eq!(crate::outer_html(&doc, p), "<p is=\"x-z\"></p>");
+        let copy = doc.clone_node(p, NodeId::DOCUMENT, true).unwrap().root;
+        assert_eq!(doc.is_value(copy), Some(&is));
+        let bytes = doc.text_bytes();
+        let mut other = Document::new();
+        let taken = doc.take_subtree(p);
+        assert!(doc.text_bytes() < bytes && doc.is_value(p).is_none());
+        let placed = other.put_subtree(NodeId::DOCUMENT, taken).unwrap();
+        assert_eq!(other.is_value(placed.root), Some(&is));
+        other.clear_is_value(placed.root);
+        assert!(other.is_value(placed.root).is_none());
+        assert_eq!(
+            other.element(placed.root).map(|e| e.custom_state),
+            Some(CustomElementState::Uncustomized)
+        );
+    }
+
+    /// A definition is found by the local name, or by the `is` value with
+    /// the local name that it extends.
+    #[test]
+    fn definitions_of_built_ins() {
+        let mut doc = Document::new();
+        let [p, div, is, auto] = ["p", "div", "x-p", "x-a"].map(LocalName::from);
+        assert!(!doc.defines_element(&p, Some(&is)));
+        doc.add_defined_name(is.clone(), Some(p.clone()));
+        doc.add_defined_name(auto.clone(), None);
+        assert!(doc.defines_element(&p, Some(&is)));
+        assert!(!doc.defines_element(&div, Some(&is)));
+        assert!(!doc.defines_element(&p, None));
+        assert!(!doc.defines_element(&is, None));
+        assert!(doc.defines_element(&auto, Some(&is)));
+        assert!(!doc.defines_element(&p, Some(&auto)));
     }
 }

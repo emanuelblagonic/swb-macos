@@ -1,0 +1,121 @@
+undef defined: false,false,false,false
+ctor p x-p 3 1 true
+attr is  x-p
+attr a  1
+conn p before
+define: 
+after: true,false,false,true,hi,true
+ctor p  0 0 false
+attr is  x-p
+attr a  2
+attr title  t
+conn p parsed
+-- parsed done
+parsed: true,false,false,false,false
+ctor p  0 0 false
+new: p,<p is="x-p"></p>,,P,true
+ctor p  0 0 false
+ce is: true,<p is="x-p"></p>,
+ce string: false,<p></p>
+ce unk: false,<p is="x-zz"></p>,false
+ce bad: <p is="zz"></p>,false
+ce empty: <p is=""></p>,false
+ce wrong: false,<div is="x-p"></div>,false
+ce auto: false,HTMLElement,<x-p></x-p>,false
+ctor p  0 0 false
+ce upper: true
+ctor p  0 0 false
+ceNS: true,<p is="x-p"></p>
+ceNS svg: false,<p is="x-p"></p>,true
+ce null: <p></p>
+ce undef is: <p></p>,true
+ce null is: <p is="null"></p>,false
+-- set attr later
+later: false,<p is="x-p"></p>,true
+remove is: false,<p is="x-p"></p>
+-- clone
+ctor p  0 0 false
+attr a  5
+ctor p  1 0 false
+attr a  5
+clone: true,<p is="x-p" a="5"></p>
+ctor p x-p 4 2 false
+attr is  x-p
+attr a  2
+attr title  t
+clone parsed: true,<p id="parsed" is="x-p" a="2" title="t">text <b>b</b></p>
+ctor p x-p 3 1 false
+attr is  x-p
+attr a  9
+conn p in
+disc p in
+innerHTML: true,true,true
+ctor p x-p 2 0 false
+attr is  x-p
+template: false,true,<p id="tt" is="x-p"></p>
+clone detached unk: false,false,true,true,<p is="x-late"></p>
+upgrade(): false,true
+-- ctor
+mismatch: THROW TypeError: Failed to construct 'HTMLDivElement': Illegal constructor: localName does not match the HTML element interface
+mismatch HTMLElement: THROW TypeError: Failed to construct 'HTMLElement': Illegal constructor: localName does not match the HTML element interface
+REPORT Uncaught TypeError: Failed to construct 'HTMLDivElement': Illegal constructor: localName does not match the HTML element interface
+mismatch ce: HTMLParagraphElement,<p is="x-mm"></p>,false
+auto wrong: THROW TypeError: Failed to construct 'HTMLParagraphElement': Illegal constructor: autonomous custom elements must extend HTMLElement
+REPORT Uncaught TypeError: Failed to construct 'HTMLParagraphElement': Illegal constructor: autonomous custom elements must extend HTMLElement
+auto wrong ce: HTMLUnknownElement,false
+section: <section is="x-sec"></section>,SECTION
+REPORT Uncaught Error: boom
+throws: M,true,<p is="x-thr"></p>,false
+REPORT Uncaught TypeError: custom element constructors must call super() first and must not return a different object
+returns other: M,<p is="x-oth"></p>,false
+adds attr: M,<p is="x-add" q="1">x</p>,true
+-- define
+ext p2: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "p2" is an HTMLUnknownElement
+ext x-y: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "x-y" is a valid custom element name
+ext P: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "P" is an HTMLUnknownElement
+ext : THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "" is an HTMLUnknownElement
+ext svg: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "svg" is an HTMLUnknownElement
+ext font-face: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "font-face" is an HTMLUnknownElement
+ext blink: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "blink" is an HTMLUnknownElement
+ext image: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "image" is an HTMLUnknownElement
+ext nextid: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': "nextid" is an HTMLUnknownElement
+ext null: 
+getName: x-p,true
+same ctor: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': this constructor has already been used with this registry
+same name: THROW NotSupportedError: Failed to execute 'define' on 'CustomElementRegistry': the name "x-p" has already been used with this registry
+-- btn
+b conn submit
+b: true,true,<button id="btn" is="x-btn"></button>
+disc p parsed
+conn p parsed
+attr a 2 3
+attr is x-p x-zz
+attr is x-zz 
+move: <p is="x-p" id="parsed" a="3" title="t">text <b>b</b></p>
+shadow: THROW NotSupportedError: Failed to execute 'attachShadow' on 'Element': attachShadow() is disabled by disabledFeatures static field.
+disc p parsed
+adopt parsed
+conn p parsed
+disc p parsed
+adopt parsed
+conn p parsed
+adopt: true,<p is="x-p" id="parsed" a="3" title="t">text <b>b</b></p>,true,false,<p is="x-p" id="parsed" a="3" title="t">text <b>b</b></p>
+ctor p x-p 1 0 true
+attr is  x-p
+conn p 
+disc p 
+other doc: false,false,true
+ctor p  0 0 true
+conn p 
+disc p 
+ctor p  0 0 false
+adopt 
+conn p 
+frame: false,true,<p is="x-p"></p>,true,<p is="x-p"></p>,true
+nested: true
+selector: 2
+ctor p  0 0 false
+attr is  x-p
+attr title  w
+conn p w
+write: true

@@ -39,6 +39,10 @@ fn inherited(
 }
 
 impl g::html_element::HTMLElementImpl for WebState {
+    fn attach_internals(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::custom_elements::internals::attach(cx, this)
+    }
+
     fn click(cx: &mut Cx<'_>, this: NodeId) -> b::Result<()> {
         super::activation::click(cx, this)
     }
@@ -377,6 +381,14 @@ impl g::html_image_element::HTMLImageElementImpl for WebState {
 
     fn height(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
         image_size(cx, this, "height", false)
+    }
+
+    fn x(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {
+        Ok(crate::cssom_view::image_place(cx.rt, this)?.0)
+    }
+
+    fn y(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {
+        Ok(crate::cssom_view::image_place(cx.rt, this)?.1)
     }
 
     fn natural_width(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {

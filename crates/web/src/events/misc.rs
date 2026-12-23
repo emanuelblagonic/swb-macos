@@ -116,6 +116,16 @@ pub(crate) enum Other {
         new_state: String,
         source: Option<Gc<Object>>,
     },
+    /// `CommandEvent` (`html/command.rs`).
+    Command {
+        command: String,
+        source: Option<Gc<Object>>,
+    },
+    /// `FontFaceSetLoadEvent` (`font_loading/event.rs`): the frozen array of
+    /// the faces.
+    FontFaces {
+        faces: Gc<Object>,
+    },
     /// `TrackEvent` (`text_tracks.rs`): the track that the event is about.
     Track {
         track: Option<Gc<Object>>,
@@ -185,11 +195,16 @@ impl Other {
                 source: Some(object),
                 ..
             }
+            | Other::Command {
+                source: Some(object),
+                ..
+            }
             | Other::Track {
                 track: Some(object),
             }
             | Other::Clipboard { data: Some(object) } => tracer.object(*object),
             Other::FormData { form_data } => tracer.object(*form_data),
+            Other::FontFaces { faces } => tracer.object(*faces),
             Other::PopState { state, .. } => tracer.value(*state),
             Other::Message {
                 data,
@@ -225,6 +240,7 @@ impl Other {
                 pseudo_element,
                 ..
             } => property_name.capacity() + pseudo_element.capacity(),
+            Other::Command { command, .. } => command.capacity(),
             Other::Toggle {
                 old_state,
                 new_state,
@@ -235,8 +251,22 @@ impl Other {
     }
 }
 
+/// `source` of the event `this` for its getter: retargeted against the
+/// current target.
+pub(crate) fn retargeted(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    source: Option<Gc<Object>>,
+) -> b::Result<Option<Gc<Object>>> {
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    let current = this_data(cx, this)?.current_target;
+    Ok(Some(super::retarget_object(cx.rt, source, current)?))
+}
+
 /// The state of the event `this`, or `Illegal invocation`.
-fn other<'a>(cx: &'a Cx<'_>, this: Platform) -> b::Result<&'a Other> {
+pub(crate) fn other<'a>(cx: &'a Cx<'_>, this: Platform) -> b::Result<&'a Other> {
     match &this_data(cx, this)?.extra {
         Extra::Other(other) => Ok(other),
         _ => Err(VmError::type_error("Illegal invocation").into()),
@@ -252,7 +282,7 @@ fn other_mut<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut Other>
 }
 
 /// A new event of a constructor.
-fn make(
+pub(crate) fn make(
     cx: &mut Cx<'_>,
     kind: String,
     flags: (bool, bool, bool),
@@ -749,11 +779,7 @@ impl g::toggle_event::ToggleEventImpl for WebState {
             Other::Toggle { source, .. } => *source,
             _ => None,
         };
-        let Some(source) = source else {
-            return Ok(None);
-        };
-        let current = this_data(cx, this)?.current_target;
-        Ok(Some(super::retarget_object(cx.rt, source, current)?))
+        retargeted(cx, this, source)
     }
 }
 

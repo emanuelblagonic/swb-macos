@@ -49,8 +49,8 @@
 //! - The bytes of a chosen file are read when the user chooses it, not when a script reads
 //!   them (`file_list.rs`).
 
-mod file_list;
-mod form_data;
+pub(crate) mod file_list;
+pub(crate) mod form_data;
 mod reader;
 mod urls;
 

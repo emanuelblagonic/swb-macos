@@ -1,0 +1,69 @@
+own: "ariaAtomic,ariaAutoComplete,ariaBrailleLabel,ariaBrailleRoleDescription,ariaBusy,ariaChecked,ariaColCount,ariaColIndex,ariaColIndexText,ariaColSpan,ariaCurrent,ariaDescription,ariaDisabled,ariaExpanded,ariaHasPopup,ariaHidden,ariaInvalid,ariaKeyShortcuts,ariaLabel,ariaLevel,ariaLive,ariaModal,ariaMultiLine,ariaMultiSelectable,ariaOrientation,ariaPlaceholder,ariaPosInSet,ariaPressed,ariaReadOnly,ariaRelevant,ariaRequired,ariaRoleDescription,ariaRowCount,ariaRowIndex,ariaRowIndexText,ariaRowSpan,ariaSelected,ariaSetSize,ariaSort,ariaValueMax,ariaValueMin,ariaValueNow,ariaValueText,checkValidity,constructor,form,labels,reportValidity,role,setFormValue,setValidity,shadowRoot,states,validationMessage,validity,willValidate"
+attach on div: THROW NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.
+attach undefined: THROW NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to non-custom elements.
+ctor: THROW TypeError: Failed to construct 'ElementInternals': Illegal constructor
+ assoc a f
+ assoc b2 f
+ assoc out2 f
+defined
+twice: THROW NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': ElementInternals for the specified element was already attached.
+form: [true,true,true,undefined,5,["a","fs","b2","z","out2"],true,5]
+labels: [1,true,true]
+will: [true,true,""]
+fd0: "z=1"
+set value: "a=hello&z=1"
+set fd: "a=hello&p=1&q=2&z=1"
+set file: "a=File/n.txt&p=1&q=2&z=1"
+set null: "p=1&q=2&z=1"
+set undefined: "p=1&q=2&z=1"
+set num: "a=5&p=1&q=2&z=1"
+no name: "p=1&q=2&z=1"
+ disabled b2 true
+ disabled b2 false
+fieldset dis: ["a=5&z=1",true,false]
+ disabled a true
+ disabled a false
+attr dis: ["p=1&q=2&z=1",true,false,false,true]
+readonly: [false,true]
+setValidity: [false,true,"msg",true,false,false,true]
+setValidity custom: [true,"cm"]
+setValidity nomsg: THROW TypeError: Failed to execute 'setValidity' on 'ElementInternals': The second argument should not be empty if one or more flags in the first argument are true.
+setValidity empty msg: THROW TypeError: Failed to execute 'setValidity' on 'ElementInternals': The second argument should not be empty if one or more flags in the first argument are true.
+setValidity anchor: THROW NotFoundError: Failed to execute 'setValidity' on 'ElementInternals': The Element argument should be a shadow-including inclusive descendant of the target element.
+setValidity self: [true]
+ invalid false true
+ invalid false true
+check: [false,false]
+ok: [true,"",true,true]
+ reset a
+ reset b2
+ reset out2
+reset: undefined
+states: [true,0,false,true,true,false,["open"],true,false,"[object CustomStateSet]"]
+states own: "add,clear,constructor,delete,entries,forEach,has,keys,size,values"
+states add: ["--foo","a b",""]
+css state: ["rgb(0, 0, 0)","rgb(255, 0, 0)","rgb(0, 0, 0)"]
+css support: [true,false]
+aria: [null,null,"button","hi","true",false]
+ assoc b2 
+move out: [null,"a=5&z=1"]
+ assoc b2 f
+move in: [true]
+ assoc out2 
+ assoc out2 f
+form attr: [null,true]
+non fa form: THROW NotSupportedError: Failed to read the 'form' property from 'ElementInternals': The target element is not a form-associated custom element.
+non fa labels: THROW NotSupportedError: Failed to read the 'labels' property from 'ElementInternals': The target element is not a form-associated custom element.
+non fa willValidate: THROW NotSupportedError: Failed to read the 'willValidate' property from 'ElementInternals': The target element is not a form-associated custom element.
+non fa validity: THROW NotSupportedError: Failed to read the 'validity' property from 'ElementInternals': The target element is not a form-associated custom element.
+non fa validationMessage: THROW NotSupportedError: Failed to read the 'validationMessage' property from 'ElementInternals': The target element is not a form-associated custom element.
+non fa checkValidity: THROW NotSupportedError: Failed to execute 'checkValidity' on 'ElementInternals': The target element is not a form-associated custom element.
+non fa reportValidity: THROW NotSupportedError: Failed to execute 'reportValidity' on 'ElementInternals': The target element is not a form-associated custom element.
+non fa setFormValue: THROW NotSupportedError: Failed to execute 'setFormValue' on 'ElementInternals': The target element is not a form-associated custom element.
+non fa setValidity: THROW TypeError: Failed to execute 'setValidity' on 'ElementInternals': The provided value is not of type 'ValidityStateFlags'.
+non fa shadow: [null,0]
+disabled: THROW NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': ElementInternals is disabled by disabledFeature static field.
+built in: THROW NotSupportedError: Failed to execute 'attachInternals' on 'HTMLElement': Unable to attach ElementInternals to a customized built-in element.
+late: "object"
+focus label: [1,true]
+valid pseudo n: [false,false]

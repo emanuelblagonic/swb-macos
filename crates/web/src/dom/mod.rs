@@ -20,6 +20,7 @@ pub(crate) mod attr_node;
 pub(crate) mod attrs;
 mod character_data;
 mod document;
+mod document_members;
 mod element;
 pub(crate) mod element_lists;
 mod implementation;
@@ -30,6 +31,8 @@ pub(crate) mod shadow;
 pub(crate) mod string_map;
 pub(crate) mod token_list;
 pub(crate) mod tree_ops;
+mod unsafe_html;
+mod xml;
 
 use swb_dom::{DomError, NodeData, NodeId, ns};
 use swb_js::Runtime;
@@ -94,9 +97,9 @@ pub(crate) fn byte_index(text: &str, offset: u32) -> Option<usize> {
 /// DOM `nodeName`: the HTML-uppercased qualified name of an element (all
 /// documents of swb are HTML documents), `#text` and so on for the other
 /// kinds. <https://dom.spec.whatwg.org/#dom-node-nodename>
-pub(super) fn node_name(data: &NodeData) -> String {
+pub(crate) fn node_name(data: &NodeData) -> String {
     match data {
-        NodeData::Element(_) => tag_name(data),
+        NodeData::Element(e) => upper_name(e),
         NodeData::Text(_) => "#text".to_owned(),
         NodeData::Comment(_) => "#comment".to_owned(),
         NodeData::ProcessingInstruction { target, .. } => target.clone(),
@@ -106,21 +109,31 @@ pub(super) fn node_name(data: &NodeData) -> String {
     }
 }
 
-/// Element `tagName`: the qualified name, in ASCII uppercase for an
-/// element in the HTML namespace.
+/// Element `tagName`: the qualified name, in ASCII uppercase for an HTML
+/// element of an HTML document.
 /// <https://dom.spec.whatwg.org/#dom-element-tagname>
-fn tag_name(data: &NodeData) -> String {
-    let NodeData::Element(e) = data else {
-        return String::new();
-    };
-    let mut name = match &e.name.prefix {
-        Some(prefix) => format!("{prefix}:{}", e.name.local),
-        None => e.name.local.to_string(),
-    };
+fn tag_name(dom: &swb_dom::Document, element: NodeId) -> String {
+    match dom.element(element) {
+        Some(e) if dom.is_in_xml_document(element) => qualified(&e.name),
+        Some(e) => upper_name(e),
+        None => String::new(),
+    }
+}
+
+/// The qualified name, in ASCII uppercase for an HTML element.
+fn upper_name(e: &swb_dom::ElementData) -> String {
+    let mut name = qualified(&e.name);
     if e.name.ns == ns!(html) {
         name.make_ascii_uppercase();
     }
     name
+}
+
+fn qualified(name: &swb_dom::QualName) -> String {
+    match &name.prefix {
+        Some(prefix) => format!("{prefix}:{}", name.local),
+        None => name.local.to_string(),
+    }
 }
 
 /// DOM "string replace all": replaces the children of `parent` with a
@@ -184,7 +197,12 @@ impl g::node::NodeImpl for WebState {
     }
 
     fn node_name(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        Ok(node_name(&dom(cx.rt)?.node(this).data))
+        let dom = dom(cx.rt)?;
+        let data = &dom.node(this).data;
+        Ok(match data {
+            NodeData::Element(_) => tag_name(dom, this),
+            _ => node_name(data),
+        })
     }
 
     fn base_uri(cx: &mut Cx<'_>, _this: NodeId) -> b::Result<String> {

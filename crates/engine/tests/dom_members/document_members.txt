@@ -1,0 +1,35 @@
+cv a: [true,true,true,true,true,true]
+cv n: [false,false,false,false,false,false]
+cv nb: [false,false,false,false,false,false]
+cv v: [true,false,false,true,true,true]
+cv vb: [true,false,false,true,true,true]
+cv vv: [true,true,true,true,true,true]
+cv o: [true,true,true,false,false,true]
+cv ob: [true,true,true,false,false,true]
+cv c: [true,true,true,true,true,true]
+cv cb: [false,false,false,false,false,false]
+cv co: [false,false,false,false,false,false]
+cv detached: false
+getHTML: ["<b>l</b>","<template shadowrootmode=\"open\" shadowrootserializable=\"\"><i>s</i><slot></slot></template><b>l</b>","<b>l</b>"]
+getHTML closed: ["<template shadowrootmode=\"closed\" shadowrootdelegatesfocus=\"\" shadowrootclonable=\"\"><i>&amp;</i></template>","","<i>&amp;</i>","<i>&amp;</i>"]
+getHTML bad: THROW TypeError: Failed to execute 'getHTML' on 'Element': Failed to read the 'shadowRoots' property from 'GetHTMLOptions': Failed to convert value to 'ShadowRoot'.
+setHTMLUnsafe: ["<p>x</p><div id=\"z\">l</div><script>window.ran=1</script>",true,"<b>q</b>",undefined]
+shadow setHTMLUnsafe: "<u>1</u>"
+innerHTML no shadow: ["<div id=\"z\"><template shadowrootmode=\"open\"><b>q</b></template>l</div>",false]
+parseHTMLUnsafe: ["T",true,"about:blank",null,"text/html",undefined,"BackCompat","complete",1,true]
+part: [3,"foo","foo bar x","foo bar x",true,"DOMTokenList","k","<div id=\"pt\" part=\"k\"></div>"]
+img xy: [100,300,0,0,0]
+lastModified: [true,"string"]
+dir: ["","<html dir=\"rtl\"><hea","ltr","LTR",""]
+rootElement: [null,SVGSVGElement]
+pi: ["xml-foo","a=\"b\"",7,"xml-foo",5,"ProcessingInstruction",null]
+pi bad: THROW InvalidCharacterError: Failed to execute 'createProcessingInstruction' on 'Document': The target provided ('1a') is not a valid name.
+pi bad2: THROW InvalidCharacterError: Failed to execute 'createProcessingInstruction' on 'Document': The data provided ('?>') contains '?>'.
+cdata html: THROW NotSupportedError: Failed to execute 'createCDATASection' on 'Document': This operation is not supported for HTML documents.
+scrollIntoViewIfNeeded: [undefined,185,185,170,175,200]
+own: [0,1,0,1,0]
+colors: ["red","#fff","","<body text=\"red\" bgcolor=\"#fff\"><pre id="]
+xmlprops: [null,null,false,false,false,undefined,undefined,undefined]
+caretRange: [["#text","hello ",0,true],["#text","wor",0,true],["#text","ld",2,true],null,Range,["BODY",undefined,1,true]]
+caretPos: [["#text",0,"CaretPosition",17],["#text",0,"CaretPosition",17],["#text",2,"CaretPosition",17],null,["INPUT",2,"CaretPosition",17]]
+caretPos noarg: THROW TypeError: Failed to execute 'caretPositionFromPoint' on 'Document': 2 arguments required, but only 0 present.

@@ -14,7 +14,10 @@ use swb_dom::{Document, NodeId};
 use swb_web::{ControlValidity, ControlWrite};
 
 use super::DocumentState;
-use crate::forms::{ControlType, Forms, ValidityCx, detached_state, select_is_attached};
+use crate::forms::{
+    ControlType, Forms, ValidityCx, custom_is_invalid, custom_validity, detached_state,
+    select_is_attached,
+};
 
 impl DocumentState {
     /// Runs `f` with a set of states that has the control `node`, and the
@@ -46,6 +49,9 @@ impl DocumentState {
     /// (`fieldset`, `output`) has only the custom error and is never a
     /// candidate.
     pub(crate) fn script_validity(&mut self, node: NodeId) -> ControlValidity {
+        if let Some((flags, will_validate)) = custom_validity(&self.dom, node) {
+            return ControlValidity::from_flags(flags, will_validate);
+        }
         self.validity.begin_pass();
         let found =
             self.with_validity_subject(node, |forms, dom, cx| forms.validity_of(dom, node, cx));
@@ -72,6 +78,10 @@ impl DocumentState {
 
     /// `validationMessage`.
     pub(crate) fn script_validation_message(&mut self, node: NodeId) -> String {
+        if custom_validity(&self.dom, node).is_some() {
+            let internals = self.dom.internals(node);
+            return internals.map_or_else(String::new, |i| i.message.clone());
+        }
         self.validity.begin_pass();
         self.with_validity_subject(node, |forms, dom, cx| {
             forms.validation_message(dom, node, cx)
@@ -83,8 +93,27 @@ impl DocumentState {
     /// True if `node` is a candidate for constraint validation and fails
     /// it.
     pub(crate) fn script_is_invalid(&mut self, node: NodeId) -> bool {
+        if custom_is_invalid(&self.dom, node) {
+            return true;
+        }
         self.with_validity_subject(node, |forms, dom, cx| forms.is_node_invalid(dom, node, cx))
             .unwrap_or(false)
+    }
+
+    /// `ElementInternals.setFormValue(value)`.
+    pub(crate) fn script_set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<swb_web::SubmissionValue>,
+    ) -> ControlWrite {
+        // No `ensure_forms()`: an element often sets its value when it is
+        // inserted, and a rebuild for each one would be quadratic.
+        let forms = self.forms.value_mut();
+        if forms.set_custom_value(&self.dom, node, value) {
+            return ControlWrite::Done;
+        }
+        log::warn!("the values of custom elements reached their limit; the task ends");
+        ControlWrite::OverLimit
     }
 
     /// `setCustomValidity(message)`. Line breaks are normalized to LF

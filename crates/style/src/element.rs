@@ -142,6 +142,7 @@ fn is_disabled_with(
         "button" | "input" | "select" | "textarea" | "fieldset" => {
             e.has_attr("disabled") || in_disabled_fieldset()
         }
+        _ if e.is_form_associated() => e.has_attr("disabled") || in_disabled_fieldset(),
         _ => false,
     }
 }
@@ -599,7 +600,7 @@ impl<'a> DomElement<'a> {
         let disableable = matches!(
             name,
             "button" | "input" | "select" | "textarea" | "optgroup" | "option" | "fieldset"
-        );
+        ) || e.is_form_associated();
         let disabled = disableable && self.states.is_disabled(self.id);
         if disableable {
             state |= if disabled {
@@ -644,6 +645,14 @@ impl<'a> DomElement<'a> {
                 state |= self.editing_state();
             }
             _ => state |= self.editing_state(),
+        }
+        if e.is_form_associated() && !disabled && !e.has_attr("readonly") {
+            let invalid = self.doc.internals(self.id).is_some_and(|i| i.validity != 0);
+            state |= if invalid {
+                ElementState::INVALID
+            } else {
+                ElementState::VALID
+            };
         }
         state
     }
@@ -730,6 +739,10 @@ fn required_state(e: &ElementData, applies: bool) -> ElementState {
 }
 
 impl Element for DomElement<'_> {
+    fn has_custom_state(&self, name: &str) -> bool {
+        self.doc.has_custom_state(self.id, name)
+    }
+
     fn parent_element(&self) -> Option<Self> {
         self.handle(self.doc.parent_element(self.id))
     }

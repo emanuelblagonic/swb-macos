@@ -748,7 +748,9 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   not loaded draws the next family (the fallback) and `document.fonts.status`
   is `loading` from the request (measured). The text is not drawn again when
   the face arrives: the page does that.
-- **`document.fonts`** (CSS Font Loading Module Level 3): `FontFaceSet` with
+- **`document.fonts`** (amended by ADR 0073 section 1: the constructor, setters, `loaded`,
+  `has` and the events exist, and `length` and `item` are gone. CSS Font Loading Module
+  Level 3): `FontFaceSet` with
   `size`, `length` and `item` (the value iterator needs an indexed getter in
   swb's generator; Chromium has no `length`), iteration, `add`, `delete` and `clear`
   (the faces are the document's `@font-face` rules; the standard's `new FontFace()`
@@ -776,9 +778,7 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   tells the runtime when a font file arrived or failed (`Page::deliver_font_events`
   after the completions and in `pump`), which polls its waiting calls
   (`ScriptRuntime::fonts_settled`) and, once nothing waits and no file loads,
-  runs `fonts_done`. Departures: no events (`loading`, `loadingdone`,
-  `loadingerror`: the set is no `EventTarget`), no `FontFace` constructor, no
-  `FontFace.loaded`, no `FontFaceSet.has`.
+  runs `fonts_done`. Departures: see ADR 0073.
 - **`toDataURL(type, quality)`** (`HTMLCanvasElement`): the PNG of the bitmap
   (`png.rs`: the straight pixels of `getImageData`, rows without filter, zlib
   `Compression::fast`), every `type` and `quality` give a PNG (the standard for
@@ -929,9 +929,7 @@ did not cause it; the case's limit is 1,100 MiB now.
   `fontKerning`, `textRendering`, `wordSpacing`, `fontStretch`,
   `fontVariantCaps`, `lang`; `strokeText()` draws nothing (`stroke()` draws
   since M19 step 2, ADR 0052);
-  `toDataURL` gives PNG for every type; `document.fonts` has no events and no
-  `FontFace` constructor; `document.fonts.length` and `document.fonts[i]` exist
-  (Chromium has neither; the value iterator needs the indexed getter); a
+  `toDataURL` gives PNG for every type; a
   `font` string with `rem`, `rlh`, `vw`, `vh` or the like is resolved against a
   root font size of 16 px and the default viewport, not the page's root element
   and viewport (the string is parsed against the canvas element's computed

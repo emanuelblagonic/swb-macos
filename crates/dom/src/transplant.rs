@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use html5ever::local_name;
+use html5ever::{LocalName, local_name};
 
 use crate::mutation::{DomError, data_bytes};
 use crate::tree::{Document, NodeData, NodeId, ShadowRootData};
@@ -38,6 +38,10 @@ struct Entry {
     data: NodeData,
     /// The parent, in that arena; `None` for a root.
     parent: Option<NodeId>,
+    /// The `is` value of an element.
+    is: Option<LocalName>,
+    /// The internals of a custom element.
+    internals: Option<crate::ElementInternals>,
     /// For template contents and shadow roots: their element.
     attached: Attached,
 }
@@ -146,6 +150,7 @@ impl Document {
         for &(node, _) in &found {
             let data = &self.node(node).data;
             size.bytes += data_bytes(data);
+            size.bytes += self.is_value(node).map_or(0, |is| is.len());
             if matches!(data, NodeData::Element(e) if e.is_html_named(&local_name!("template"))) {
                 size.templates += 1;
             }
@@ -189,7 +194,12 @@ impl Document {
             node.element_child_count = 0;
             let data = std::mem::replace(&mut node.data, NodeData::Comment(String::new()));
             self.text_bytes = self.text_bytes.saturating_sub(data_bytes(&data));
-            subtree.push(old, data, parent, attached);
+            let is = self.take_is_value(old);
+            let internals = self.take_internals(old);
+            subtree.push(old, data, is, parent, attached);
+            if let Some(entry) = subtree.nodes.last_mut() {
+                entry.internals = internals;
+            }
             if matches!(attached, Attached::Contents(_)) {
                 self.template_hosts.remove(&old);
             }
@@ -216,7 +226,12 @@ impl Document {
         };
         for &(old, attached) in &found {
             let parent = if old == root { None } else { self.parent(old) };
-            subtree.push(old, self.node(old).data.clone(), parent, attached);
+            let is = self.is_value(old).cloned();
+            let mut data = self.node(old).data.clone();
+            if let NodeData::Element(e) = &mut data {
+                e.set_form_associated(false);
+            }
+            subtree.push(old, data, is, parent, attached);
         }
         subtree
     }
@@ -265,6 +280,12 @@ impl Document {
                     let parent = entry.parent.and_then(|p| map.get(&p).copied());
                     let own = parent.map_or(owner, |p| self.node_document(p));
                     let id = self.push_node(entry.data, own);
+                    if let Some(is) = entry.is {
+                        self.set_is_value(id, is);
+                    }
+                    if let Some(internals) = entry.internals {
+                        self.set_internals(id, internals);
+                    }
                     if let Some(parent) = parent {
                         self.link_raw(parent, id, None);
                     }
@@ -301,22 +322,26 @@ impl Subtree {
         &mut self,
         old: NodeId,
         mut data: NodeData,
+        is: Option<LocalName>,
         parent: Option<NodeId>,
         attached: Attached,
     ) {
         if let NodeData::Element(e) = &mut data {
             e.template_contents = None;
             e.parser_form = None;
-            e.flags = 0;
+            // A moved element stays form-associated.
+            e.flags &= crate::tree::flags::FORM_ASSOCIATED;
             if e.is_html_named(&local_name!("template")) {
                 self.templates += 1;
             }
         }
-        self.bytes += data_bytes(&data);
+        self.bytes += data_bytes(&data) + is.as_ref().map_or(0, |is| is.len());
         self.nodes.push(Entry {
             old,
             data,
             parent,
+            is,
+            internals: None,
             attached,
         });
     }

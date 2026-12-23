@@ -5,7 +5,8 @@
 // License; see THIRD_PARTY_NOTICES.md.
 //
 // swb left out the members that reflect element references
-// (`ariaControlsElements` and others) and ElementInternals.
+// (`ariaControlsElements` and others); ElementInternals has its own members
+// (element-internals.idl).
 
 interface mixin ARIAMixin {
   [CEReactions, Reflect] attribute DOMString? role;

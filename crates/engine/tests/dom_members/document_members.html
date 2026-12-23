@@ -1,0 +1,39 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<style>body{margin:8px;font:16px/20px Arial}.n{display:none}.v{visibility:hidden}.o{opacity:0}.c{content-visibility:hidden}.co{display:contents}</style>
+<div id=a>text</div><div id=n class=n><b id=nb>x</b></div><div id=v class=v><b id=vb>x</b><b id=vv style="visibility:visible">y</b></div><div id=o class=o><b id=ob>x</b></div><div id=c class=c><b id=cb>x</b></div><div id=co class=co>q</div>
+<div id=host></div><div id=sh2></div><div id=pt part="foo bar"></div>
+<img id=im width=30 height=20 style="position:absolute;left:100px;top:300px"><img id=im2 style="display:none"><div id=sc style="height:50px;overflow:auto;width:100px;position:relative"><p style="height:200px;margin:0">z</p><p id=deep style="height:20px;margin:0">deep</p><p style="height:200px;margin:0">z</p></div>
+<script>
+for(const e of ['a','n','nb','v','vb','vv','o','ob','c','cb','co'])t('cv '+e,()=>{const x=document.getElementById(e);return [x.checkVisibility(),x.checkVisibility({visibilityProperty:true}),x.checkVisibility({checkVisibilityCSS:true}),x.checkVisibility({opacityProperty:true}),x.checkVisibility({checkOpacity:true}),x.checkVisibility({contentVisibilityAuto:true})]});
+t('cv detached',()=>document.createElement('div').checkVisibility());
+t('getHTML',()=>{const s=host.attachShadow({mode:'open',serializable:true});s.innerHTML='<i>s</i><slot></slot>';host.innerHTML='<b>l</b>';return [host.getHTML(),host.getHTML({serializableShadowRoots:true}),host.innerHTML]});
+t('getHTML closed',()=>{const s=sh2.attachShadow({mode:'closed',delegatesFocus:true,clonable:true});s.innerHTML='<i>&amp;</i>';return [sh2.getHTML({shadowRoots:[s]}),sh2.getHTML({serializableShadowRoots:true}),s.getHTML(),s.getHTML({shadowRoots:[s]})]});
+t('getHTML bad',()=>sh2.getHTML({shadowRoots:[1]}));
+t('setHTMLUnsafe',()=>{a.setHTMLUnsafe('<p>x<div id=z><template shadowrootmode=open><b>q</b></template>l</div><script>window.ran=1<\/script>');return [a.innerHTML,!!a.querySelector('#z').shadowRoot,a.querySelector('#z').shadowRoot.innerHTML,window.ran]});
+t('shadow setHTMLUnsafe',()=>{host.shadowRoot.setHTMLUnsafe('<u>1</u>');return host.shadowRoot.innerHTML});
+t('innerHTML no shadow',()=>{a.innerHTML='<div id=z><template shadowrootmode=open><b>q</b></template>l</div>';return [a.innerHTML,!!a.firstChild.shadowRoot]});
+t('parseHTMLUnsafe',()=>{const d=Document.parseHTMLUnsafe('<title>T</title><div id=z><template shadowrootmode=open><b>q</b></template>l</div><script>window.ran2=1<\/script>');return [d.title,!!d.getElementById('z').shadowRoot,d.URL,d.defaultView,d.contentType,window.ran2,d.compatMode,d.readyState,d.scripts.length,d instanceof HTMLDocument]});
+t('part',()=>{const p=pt.part;p.add('x');const r=[p.length,p[0],p.value,pt.getAttribute('part'),p===pt.part,p.constructor.name];pt.part='k';return [...r,pt.part.value,pt.outerHTML]});
+t('img xy',()=>[im.x,im.y,im2.x,im2.y,new Image().x]);
+t('lastModified',()=>[/^\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d$/.test(document.lastModified),typeof document.lastModified]);
+t('dir',()=>{const r=[document.dir];document.dir='rtl';r.push(document.documentElement.outerHTML.slice(0,20));document.dir='LTR';r.push(document.dir,document.documentElement.getAttribute('dir'));document.dir='x';r.push(document.dir);document.documentElement.removeAttribute('dir');return r});
+t('rootElement',()=>[document.rootElement,document.implementation.createDocument('http://www.w3.org/2000/svg','svg').rootElement]);
+t('pi',()=>{const p=document.createProcessingInstruction('xml-foo','a="b"');return [p.target,p.data,p.nodeType,p.nodeName,p.length,p.constructor.name,p.sheet]});
+t('pi bad',()=>document.createProcessingInstruction('1a','b'));t('pi bad2',()=>document.createProcessingInstruction('a','?>'));t('cdata html',()=>document.createCDATASection('x'));
+t('scrollIntoViewIfNeeded',()=>{const r=[deep.scrollIntoViewIfNeeded()];r.push(sc.scrollTop);deep.scrollIntoViewIfNeeded();r.push(sc.scrollTop);sc.scrollTop=0;deep.scrollIntoViewIfNeeded(false);r.push(sc.scrollTop);sc.scrollTop=175;deep.scrollIntoViewIfNeeded();r.push(sc.scrollTop);sc.scrollTop=400;deep.scrollIntoViewIfNeeded(false);r.push(sc.scrollTop);return r});
+t('own',()=>[Element.prototype.scrollIntoViewIfNeeded.length,Element.prototype.setHTMLUnsafe.length,Element.prototype.getHTML.length,Document.parseHTMLUnsafe.length,Element.prototype.checkVisibility.length]);
+t('colors',()=>{const b=document;b.fgColor='red';b.bgColor='#fff';const r=[b.fgColor,b.bgColor,b.linkColor,b.body.outerHTML.slice(0,40)];document.body.removeAttribute('text');document.body.removeAttribute('bgcolor');return r});
+t('xmlprops',()=>[document.xmlVersion,document.xmlEncoding,document.xmlStandalone,document.prerendering,document.wasDiscarded,document.clear(),document.captureEvents(),document.releaseEvents()]);
+document.body.insertAdjacentHTML('afterbegin','<p id=ca style="margin:0;height:20px;white-space:pre">hello <b>wor</b>ld</p><input id=ci value="abcdef" style="position:absolute;left:300px;top:0;font:16px Arial;border:0;padding:0">');
+t('caretRange',()=>{const d=x=>x&&[x.startContainer.nodeName,x.startContainer.data,x.startOffset,x.collapsed];return [d(document.caretRangeFromPoint(10,18)),d(document.caretRangeFromPoint(49,18)),d(document.caretRangeFromPoint(600,18)),d(document.caretRangeFromPoint(-1,-1)),document.caretRangeFromPoint(),d(document.caretRangeFromPoint(320,8))]});
+t('caretPos',()=>{const d=x=>x&&[x.offsetNode.nodeName,x.offset,x.constructor.name,x.getClientRect()&&x.getClientRect().height];return [d(document.caretPositionFromPoint(10,18)),d(document.caretPositionFromPoint(49,18)),d(document.caretPositionFromPoint(600,18)),d(document.caretPositionFromPoint(-1,-1)),d(document.caretPositionFromPoint(320,8))]});
+t('caretPos noarg',()=>document.caretPositionFromPoint());
+done();
+</script>
