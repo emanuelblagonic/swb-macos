@@ -813,6 +813,7 @@ pub(crate) fn call(
         Err(ScriptError::Terminated(termination)) => Err(VmError::Terminated(termination)),
         Err(ScriptError::Internal(error)) => Err(VmError::Internal(error)),
         Err(error) => {
+            data_mut(rt, handle)?.threw = true;
             let site_name = format!("a listener of '{}'", name.event);
             let site = crate::errors::Site::named(&site_name);
             crate::errors::report_callback(rt, function, &site, &error)
@@ -910,6 +911,7 @@ mod tests {
         idl.extend(idl_names(include_str!("../../idl/fullscreen.idl")));
         // `Animation`.
         idl.extend(idl_names(include_str!("../../idl/web-animations.idl")));
+        idl.extend(idl_names(include_str!("../../idl/indexed-db.idl")));
         let mut table: Vec<&str> = NAMES.iter().map(|n| n.attr).collect();
         idl.sort_unstable();
         idl.dedup();

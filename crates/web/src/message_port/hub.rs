@@ -763,6 +763,11 @@ impl PortHub {
         self.registry().mailboxes.insert(tag, mailbox);
     }
 
+    /// The mailbox of the runtime `tag`; `None` for a runtime of the page.
+    pub(super) fn mailbox_of(&self, tag: RuntimeTag) -> Option<PortMailbox> {
+        self.registry().mailboxes.get(&tag).cloned()
+    }
+
     /// The runtime `tag` goes.
     pub(super) fn remove_mailbox(&self, tag: RuntimeTag) {
         let mailbox = self.registry().mailboxes.remove(&tag);

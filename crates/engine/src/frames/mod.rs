@@ -934,7 +934,7 @@ impl Frames {
         if first_party {
             StoragePartition::FirstParty
         } else {
-            StoragePartition::Top(top)
+            StoragePartition::Top(top.as_ref().into())
         }
     }
 

@@ -328,6 +328,11 @@ impl g::window::WindowImpl for WebState {
         Ok(crate::secure_context::is_secure(cx.rt)?)
     }
 
+    /// `indexedDB` (Indexed Database API): one object per window.
+    fn indexed_db(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
+        crate::indexed_db::factory_object(cx)
+    }
+
     /// `crypto` (Web Crypto §10): one object per window.
     fn crypto(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
         crate::crypto::crypto_object(cx)

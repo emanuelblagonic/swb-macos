@@ -32,6 +32,8 @@
 //! `tools/probes/workers-thread.json`). Everything else is a `DataCloneError`. `transfer` moves
 //! `ArrayBuffer`s.
 
+mod stored;
+
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -46,6 +48,8 @@ use crate::file_api::BlobData;
 use crate::generated as g;
 use crate::generated::types::StructuredSerializeOptions;
 use crate::message_port;
+
+pub(crate) use stored::{KeyAt, MAX_KEY, RecordOps};
 
 /// The deepest nesting of objects that a clone follows.
 pub(crate) const MAX_DEPTH: usize = 4096;

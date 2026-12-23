@@ -237,6 +237,8 @@ pub(crate) struct WebState {
     pub(crate) bodies: crate::fetch::network::Bodies,
     /// The `WebSocket` objects that have not ended (`web_socket.rs`).
     pub(crate) sockets: Rc<crate::live_table::LiveTable>,
+    /// The connections and transactions of `IndexedDB` (`indexed_db.rs`).
+    pub(crate) idb: crate::indexed_db::Agent,
     /// The `EventSource` objects that are not closed (`event_source.rs`).
     pub(crate) event_sources: Rc<crate::live_table::LiveTable>,
     /// The WebGL contexts of the runtime and their GPU process (`webgl/`);
@@ -353,6 +355,9 @@ pub(crate) struct DocState {
     /// The `navigator.clipboard` object, made at the first access
     /// (`clipboard.rs`).
     pub(crate) clipboard: Option<Gc<Object>>,
+    /// `indexedDB` and `navigator.storage`, made at the first access (`indexed_db.rs`).
+    pub(crate) indexed_db: Option<Gc<Object>>,
+    pub(crate) storage_manager: Option<Gc<Object>>,
     /// The `navigator.connection` object, made at the first access
     /// (`navigator.rs`).
     pub(crate) network_information: Option<Gc<Object>>,
@@ -495,6 +500,7 @@ impl HostState for WebState {
         self.sockets.trace(tracer, crate::web_socket::is_root);
         self.event_sources
             .trace(tracer, crate::event_source::is_root);
+        self.idb.trace(tracer);
         if let Some(worker) = &self.worker {
             worker.import_errors.trace(tracer);
         }
@@ -603,6 +609,8 @@ impl DocState {
             self.crypto,
             self.subtle,
             self.clipboard,
+            self.indexed_db,
+            self.storage_manager,
             self.network_information,
             self.user_activation,
             self.plugins,

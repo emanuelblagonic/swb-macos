@@ -36,7 +36,8 @@ mod user;
 
 pub use dispatch::{DispatchTarget, EventInterface, TrustedEvent};
 pub(crate) use dispatch::{
-    dispatch, dispatch_trusted, fire_at_object, fire_trusted, new_event_object,
+    Fired, dispatch, dispatch_trusted, fire_at_object, fire_bubbling, fire_trusted,
+    new_event_object,
 };
 pub(crate) use handlers::{
     Handlers, attribute_changed as handler_attribute_changed,
@@ -184,6 +185,9 @@ pub(crate) struct EventData {
     pub(crate) stop_propagation: bool,
     pub(crate) stop_immediate_propagation: bool,
     pub(crate) canceled: bool,
+    /// A listener threw ("legacyOutputDidListenersThrowFlag", which the transactions of
+    /// `IndexedDB` read).
+    pub(crate) threw: bool,
     pub(crate) in_passive_listener: bool,
     pub(crate) initialized: bool,
     pub(crate) dispatching: bool,
@@ -209,6 +213,7 @@ impl EventData {
             stop_propagation: false,
             stop_immediate_propagation: false,
             canceled: false,
+            threw: false,
             in_passive_listener: false,
             initialized: true,
             dispatching: false,

@@ -531,6 +531,7 @@ mod tests {
         let mut runtime = ScriptRuntime::for_worker(clock.clone(), "").unwrap();
         let url = Url::parse("http://a.test/w.js").unwrap();
         let origin = WorkerOrigin {
+            storage: super::super::StorageOwner::first_party(&url),
             source: crate::referrer::Initiator {
                 origin: url.origin(),
                 url: url.clone(),

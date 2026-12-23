@@ -3293,6 +3293,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "swb-idb"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "log",
+]
+
+[[package]]
 name = "swb-js"
 version = "0.1.0"
 dependencies = [
@@ -3488,6 +3496,7 @@ dependencies = [
  "swb-dom",
  "swb-glsl",
  "swb-gpu-ipc",
+ "swb-idb",
  "swb-js",
  "swb-js-text",
  "swb-net",

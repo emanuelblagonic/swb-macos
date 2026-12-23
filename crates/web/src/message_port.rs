@@ -152,6 +152,10 @@ impl PortObject {
     }
 }
 
+/// The id in a [`PortMail`] that is no port: the databases have events for the runtime
+/// (`indexed_db.rs`). The ids of ports begin with 1.
+const DATABASES: u64 = 0;
+
 /// The port objects and the budget of one runtime.
 #[derive(Debug)]
 pub(crate) struct Ports {
@@ -208,6 +212,26 @@ impl Ports {
     /// The tag of this runtime in the hub.
     pub(crate) fn tag(&self) -> RuntimeTag {
         self.tag
+    }
+
+    /// The function that wakes this runtime, from any thread, for the events of the
+    /// databases ([`receive_mail_of_thread`]).
+    pub(crate) fn database_wake(&self) -> swb_idb::Wake {
+        let mail = PortMail {
+            home: self.tag,
+            id: DATABASES,
+            due: 0.0,
+        };
+        let mailbox = self.hub.mailbox_of(self.tag);
+        let hub = Arc::downgrade(&self.hub);
+        Arc::new(move || match &mailbox {
+            Some(mailbox) => mailbox.deliver(mail),
+            None => {
+                if let Some(hub) = hub.upgrade() {
+                    hub.mail_to_page(mail);
+                }
+            }
+        })
     }
 
     /// The hub of the page.
@@ -568,6 +592,9 @@ pub(crate) fn receive_mail_of_thread(rt: &mut Runtime, mail: PortMail) -> VmResu
     let state = state_mut(rt)?;
     if state.ports.tag != mail.home {
         return Ok(());
+    }
+    if mail.id == DATABASES {
+        return crate::indexed_db::woken(rt);
     }
     let seq = state.event_loop.tasks.take_seq();
     receive_pump(rt, mail.id, due, seq)

@@ -65,6 +65,12 @@ pub(super) const NAMES: &[Name] = &[
     // `FileReader` only (xhr.idl, file-api.idl).
     h!(Global, "loadend"),
     h!(Global, "timeout"),
+    // On the objects of `IndexedDB` only (indexed-db.idl).
+    h!(Object, "blocked"),
+    h!(Object, "complete"),
+    h!(Object, "success"),
+    h!(Object, "upgradeneeded"),
+    h!(Object, "versionchange"),
     h!(Global, "mousedown"),
     h!(Global, "mouseenter"),
     h!(Global, "mouseleave"),

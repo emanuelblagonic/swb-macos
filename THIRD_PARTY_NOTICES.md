@@ -493,6 +493,21 @@ of M8) and cut to `readText()` and `writeText()`. Copyright © 2026 World Wide
 Web Consortium. https://www.w3.org/copyright/software-license-2023/ (the
 license text is in the section of W3C High Resolution Time below).
 
+## W3C Indexed Database API 3.0: IDL (W3C Software and Document License)
+
+`crates/web/idl/indexed-db.idl` contains the IDL of Indexed Database API 3.0
+(https://www.w3.org/TR/IndexedDB-3/), copied on 2026-12-23 and changed (the
+header of the file lists the changes). The license text is in the section
+of W3C High Resolution Time below. The file also has `DOMStringList` of the
+HTML Standard and `StorageManager` and `StorageEstimate` of the Storage
+Standard (https://storage.spec.whatwg.org/), under the license in the
+section of the WHATWG standards above.
+
+> This software or document includes material copied from or derived
+> from Indexed Database API 3.0, https://www.w3.org/TR/IndexedDB-3/.
+> Copyright © 2026 World Wide Web Consortium.
+> https://www.w3.org/copyright/software-license-2023/
+
 ## W3C Performance, Scheduling, Visibility, Crypto, WebDriver and DNT specifications: IDL (W3C Software and Document License)
 
 Eight files in `crates/web/idl/` (feature 8a2 of M8) contain IDL blocks, copied

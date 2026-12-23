@@ -384,21 +384,59 @@ pub(crate) fn fire_at_object(
     cancelable: bool,
     extra: Extra,
 ) -> VmResult<bool> {
+    let fired = fire_bubbling(rt, target, class, kind, (false, cancelable), extra)?;
+    Ok(!fired.canceled)
+}
+
+/// What the listeners of an event did.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Fired {
+    /// A listener canceled the event.
+    pub(crate) canceled: bool,
+    /// A listener threw.
+    pub(crate) threw: bool,
+}
+
+/// [`fire_at_object`] for an event that bubbles and can be canceled if the two `flags` say
+/// so: the objects of `IndexedDB` have parents.
+pub(crate) fn fire_bubbling(
+    rt: &mut Runtime,
+    target: Gc<Object>,
+    class: ClassId,
+    kind: &str,
+    flags: (bool, bool),
+    extra: Extra,
+) -> VmResult<Fired> {
     let init = EventInit {
-        bubbles: false,
-        cancelable,
+        bubbles: flags.0,
+        cancelable: flags.1,
         composed: false,
     };
     let mut data = EventData::new(kind.to_owned(), &init, super::now(rt), extra);
     data.is_trusted = true;
     let realm = crate::state::doc_realm(rt)?;
     let scope = rt.heap_mut().open_scope();
-    let result = new_event_object(rt, realm, class, data)
-        .and_then(|event| dispatch(rt, realm, target, event, None));
+    let result = new_event_object(rt, realm, class, data).and_then(|event| {
+        let canceled = !dispatch(rt, realm, target, event, None)?;
+        let threw = match rt.host_object(event.into()) {
+            Some((_, data)) => super::data(rt, super::event_handle(data)?)?.threw,
+            None => false,
+        };
+        Ok(Fired { canceled, threw })
+    });
     if let Err(error) = rt.heap_mut().close_scope(scope) {
         log::warn!("the handle scope of an event was not the last one: {error:?}");
     }
     result
+}
+
+/// A listener of `event` threw.
+fn note_throw(rt: &mut Runtime, event: Gc<Object>) -> VmResult<()> {
+    if let Some((_, data)) = rt.host_object(event.into()) {
+        let handle = super::event_handle(data)?;
+        super::data_mut(rt, handle)?.threw = true;
+    }
+    Ok(())
 }
 
 /// DOM "dispatch" of `event` to `target`, with the legacy target override
@@ -637,6 +675,19 @@ fn build_path(
             root_of_closed_tree: step.root_closed,
             slot_in_closed_tree: step.slot_closed,
         });
+    }
+    if let TargetKind::Constructed(data) = kind {
+        // "Get the parent" of the objects of `IndexedDB`.
+        for parent in crate::indexed_db::parents(rt, data) {
+            path.push(PathItem {
+                target: Target::Object(parent),
+                in_shadow_tree: false,
+                shadow_adjusted_target: None,
+                related_target: None,
+                root_of_closed_tree: false,
+                slot_in_closed_tree: false,
+            });
+        }
     }
     let data = super::data_mut(rt, event)?;
     data.path = path;
@@ -1003,9 +1054,13 @@ fn call_listener(
         let key = rt.key_from_str("handleEvent")?;
         let method = match rt.get_key(callback.into(), key) {
             Ok(method) => method,
-            Err(error) => return report_vm_error(rt, kind, error),
+            Err(error) => {
+                note_throw(rt, event)?;
+                return report_vm_error(rt, kind, error);
+            }
         };
         if !rt.callable(method)? {
+            note_throw(rt, event)?;
             let error = VmError::type_error("The provided callback is not callable.");
             return report_vm_error(rt, kind, error);
         }
@@ -1019,6 +1074,7 @@ fn call_listener(
         Err(ScriptError::Terminated(termination)) => Err(VmError::Terminated(termination)),
         Err(ScriptError::Internal(error)) => Err(VmError::Internal(error)),
         Err(error) => {
+            note_throw(rt, event)?;
             let name = listener_name(kind);
             crate::errors::report_callback(rt, function, &crate::errors::Site::named(&name), &error)
         }

@@ -16,7 +16,8 @@ Safari do.
 **A folder.** `~/Library/Application Support/swb` (`SWB_PROFILE` names another
 one) has one JSON file for each kind of data: `cookies.json`, `storage.json`
 (`localStorage`), `history.json`, `bookmarks.json`, `zoom.json` and
-`session.json` (the open tabs). The folder has the mode 0700 and the files 0600.
+`session.json` (the open tabs). Its folder `indexeddb` has the databases of `IndexedDB`
+(ADR 0069). Both folders have the mode 0700 and the files 0600.
 JSON needs no new dependency, and the files are small. A write goes to a new file
 that takes the place of the old one. What changed is written at most every five
 seconds and at the end.
@@ -68,7 +69,7 @@ document. The engine offers this to front ends that ask for it
   a document with a player.
 
 **Clear.** History, "Clear History and Site Data" removes the history, the last
-tabs, the zoom, the cookies and `localStorage` at once, after a question. Bookmarks
+tabs, the zoom, the cookies, `localStorage` and the databases of `IndexedDB` at once, after a question. Bookmarks
 and downloaded files stay.
 
 ## Consequences

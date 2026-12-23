@@ -36,6 +36,7 @@ swb-css.workspace = true
 swb-dom.workspace = true
 swb-glsl = { workspace = true, optional = true }
 swb-gpu-ipc = { workspace = true, optional = true }
+swb-idb.workspace = true
 swb-js.workspace = true
 swb-js-text.workspace = true
 swb-net.workspace = true

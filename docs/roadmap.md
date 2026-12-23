@@ -3951,13 +3951,20 @@ findings to the area where they belong.
 
 #### Other web APIs, viewport and timing
 
+- `IndexedDB` (ADR 0069), the rest: storage buckets, `navigator.storage.getDirectory()`,
+  `usageDetails`, `persist()`; the removal of the least used origins when the space is used
+  up; `QuotaExceededError` as an interface of its own (Chrome 159); names with lone
+  surrogates (the bindings use Rust strings); one lock for all databases, so a long
+  request holds up other tabs; a file is not written anew while writers overlap without a
+  gap; a database is read into memory whole.
+
 - GitHub, missing APIs (found in the feature 8 diagnosis; no effect on the
   first view): Resource Timing has no entries for `fetch()` (Chromium 8, swb
   0), and `PerformanceObserver` does not support the types `resource` and
   `event`; the page reads these APIs that swb lacks and falls back without
-  them: `navigation`, `document.prerendering`, `indexedDB`, `IDBKeyRange`,
+  them: `navigation`, `document.prerendering`,
   `document.wasDiscarded`, `trustedTypes`,
-  `SuppressedError`, `navigator.storage`, `locks`, `serviceWorker`,
+  `SuppressedError`, `navigator.locks`, `serviceWorker`,
   `getInstalledRelatedApps`, `Intl.ListFormat`, `Intl.Locale`,
   `PerformanceEventTiming`, `document.startViewTransition`; `window.open`,
   `stop` and `find` are missing; `screen` is not an `EventTarget`;
@@ -6212,6 +6219,8 @@ findings to the area where they belong.
     for the end of the load, and `media_element.rs`
     `a_missing_preload_reads_ahead_as_metadata_does` allows any read-ahead below 9 s (both
     6 of 6 at a load average of 90).
+  - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
+    once at a load average of 120, 3 of 3 alone).
   - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
     order of two `load` events; 2 of 6 pass at a load average of 90).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
@@ -6251,7 +6260,15 @@ findings to the area where they belong.
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
   - `probe_net` `shadow_dom_probe_cases_match_chromium`
-    (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once);
+    (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once; the
+    same day it passed alone 2 of 16 times, and 2 of 9 times without the change under
+    test, at load averages from 80 to 190; the cause is not known);
+  - `window_opener.rs` `the_user_leaves_the_pair` (tab 1 never gets to `bank.test` within
+    60 s; macOS, 2026-12-23, load average 320 to 490: alone 10 of 60 times, and 13 of 60
+    times without the change under test. The window's navigation of `w.location` may win over
+    that of the user, so look at the code, not only at the load);
+  - `frames` `ports_sent_to_the_top_level_count_for_the_frame_that_made_them` (fewer than
+    30,000 ports in 300 turns; once at the same load, 5 of 5 alone);
   - `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature

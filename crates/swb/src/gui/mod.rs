@@ -226,6 +226,7 @@ pub(crate) fn run(
             local_storage: None,
             broadcasts: swb_engine::BroadcastGroup::default(),
             windows: swb_engine::WindowGroup::default(),
+            databases: swb_engine::databases_in_memory(),
             #[cfg(target_os = "macos")]
             dialogs: native.as_ref().map(mac::Native::dialogs),
             #[cfg(not(target_os = "macos"))]

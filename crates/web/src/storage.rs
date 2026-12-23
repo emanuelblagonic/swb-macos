@@ -54,6 +54,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError};
 
@@ -104,8 +105,8 @@ pub enum StoragePartition {
     #[default]
     FirstParty,
     /// A frame under another site, or under a frame of another site: the site of
-    /// the top-level document, as text.
-    Top(Rc<str>),
+    /// the top-level document, as text. A worker takes it to its thread.
+    Top(Arc<str>),
     /// The key cannot be computed (the top level has no site, for example a
     /// `data:` document): the document has no storage.
     Unavailable,

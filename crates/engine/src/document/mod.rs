@@ -861,6 +861,11 @@ impl swb_web::EngineHost for DocumentState {
         let origin = crate::workers::WorkerOrigin {
             source: self.initiator(),
             site_for_cookies: self.site_for_cookies.clone(),
+            storage: crate::workers::StorageOwner {
+                url: swb_web::EngineHost::storage_url(self),
+                partition: self.storage_partition.clone(),
+                sandboxed: self.sandboxed_origin,
+            },
         };
         pool.start(start, origin, crate::workers::Source::Page(&self.loader), 1)
     }

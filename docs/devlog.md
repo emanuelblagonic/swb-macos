@@ -22,6 +22,25 @@ orientations of a JPEG look the same as in Chrome 159, and so do turned PNG
 and APNG files; WebP was not measured. With two Exif records in one file, Chrome takes the first
 and the decoder the last. `image-orientation: none` is not supported.
 
+## 2026-12-23: IndexedDB
+
+- Pages, frames and workers have `indexedDB` on all systems (Indexed Database API 3.0), and
+  `navigator.storage` with `estimate()`. ADR 0069.
+- The databases are a crate of their own, `swb-idb`, without JavaScript. All tabs and
+  workers share them, with `versionchange` and `blocked` between them.
+- In the macOS window the databases stay in the profile, one file each; a transaction is
+  there completely or not at all. "Clear History and Site Data" removes them. Without a
+  profile they are in memory.
+- 19 cases run in Chrome 159 and in swb, in a window and in a worker, with the same lines.
+- A review found that a worker had the first-party databases also in a frame of another site,
+  and none with a `blob:` URL; that a file of a later format was overwritten; and that a
+  version change that the disk refused lost the indexes that it had deleted. A test now lets
+  each step of the disk fail.
+- Learned: `range.lower` of an array key is a new array at each read in Chrome, while
+  `cursor.key` and `keyPath` stay the same object.
+- Missing: storage buckets, `getDirectory()`, `persist()` (gives `false`), and the removal of
+  old origins when the space is used up.
+
 ## 2026-12-23: Initial values of unknown properties, and buttons with a ratio
 
 Two pages were broken by small gaps.

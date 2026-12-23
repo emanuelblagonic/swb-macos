@@ -25,6 +25,7 @@ strategy and its reasons are in [ADR 0005](adr/0005-testing-strategy.md).
 | CSS nesting tests      | `crates/engine/tests/css_nesting.rs`: `css_nesting/page.html` writes its rules and styles into the page, `css_nesting/chrome.txt` is the answer of Chrome 159 | only to measure again: open the page in Chrome |
 | Cascade layer tests    | `crates/engine/tests/cascade_layers.rs` (M10 feature 1, ADR 0007 "Cascade layers": every case of `tools/probes/cascade-layers.json` (215 cases: the 7 `layer-*` cases of `github-css.json` as `gh-layer-*`, the order of statements, blocks, nested, dotted and anonymous layers, `@import ... layer`, layers across `style` elements, declarations in `@media` and `@supports` that do not apply, invalid preludes and CSS-wide keywords as names, `!important`, the `style` attribute, presentational hints, custom properties, `@font-face`, `revert-layer` and `revert`, and the CSSOM objects `CSSLayerBlockRule` and `CSSLayerStatementRule` with `insertRule` and `deleteRule`) against the Chromium output in `tests/data/web-cascade-layers.json` (`uv run --project tools swbtools probe --json tools/probes/cascade-layers.json > crates/engine/tests/data/web-cascade-layers.json`; run it three times and check that the outputs are equal). `cascade_layers_match_chromium` runs every row with JavaScript on; `cascade_layers_without_javascript` runs the `color`, `width` and box rows with JavaScript off, from the screenshot and the layout (no departures listed); unit tests in `swb_css` (`parser.rs`: preludes), `swb_style` (`layers.rs`: ranks; `cascade.rs`: order across sheets and media, `!important`, `revert-layer`; `cssom/sheet/tests.rs`: the rule objects) | no |
 | Window tests           | `crates/engine/tests/window_opener.rs` (ADR 0071): the pages of several tabs with a small front end: `window.open()`, `opener`, messages, names, `close()`, `Cross-Origin-Opener-Policy`; the values are those of Chrome 159 | no |
+| IndexedDB tests        | `crates/engine/tests/indexed_db.rs` and `crates/web/tests/indexed_db.rs` (ADR 0069): the cases of `engine/tests/indexed_db/cases.js` against the lines of Chrome 159 in `cases.json`; see "IndexedDB" below | no |
 | Socket tests           | `crates/engine/tests/sockets.rs` (ADR 0065): `WebSocket`, `EventSource` and `BroadcastChannel` against a server on 127.0.0.1 (`sockets/server.rs`); the values are those of Chrome 159 | no |
 | `appearance` tests     | `crates/engine/tests/appearance.rs` (M12 feature 3 review fixes: every case of `tools/probes/appearance.json` with Chromium 148's answers in `tests/data/appearance.json`: the computed value per element (`none` initially, `auto` from the user-agent sheet for controls), the compat keywords, the `CSS.supports` keyword set, `-webkit-appearance` in the CSSOM, `-moz-appearance`, the cascade) | no |
 | Flex min-content tests | M10 feature 2: `tools/probes/flex-intrinsic.json` (334 cases of flex container widths in a float in a 0 px, 100 px and 3000 px wide box, so the width is the min-content, a middle and the max-content size; directions, wrap, gaps, item properties, `flex-basis` limits, replaced and nested items, and contexts: flex item and table cell with `min-width: auto`, float, inline-block, abspos, grid tracks, `inline-flex`) and `tools/probes/github-nav.json`: `just probe --with-swb ...` shows the rows; 13 cases differ for reasons outside the feature (`min-width` and `max-width: min-content` on blocks (`width` works since M16 step 3c, `tests/layout/block-width-keywords.html`), `contain: size` items, `flex-basis: min-content`, percentage-width images, the max-content width of a column wrap container). The layout test `tests/layout/flex-min-content.html` (containers in a 0 px box and in flex items, a table cell, a grid and an inline-flex box, with Chromium's boxes) and `intrinsic-sizes.html`; unit tests in `crates/layout/src/intrinsic.rs` (`tests`); hostile case `flex-min-content-nesting` | no |
@@ -1760,6 +1761,22 @@ font glyph: the probe cases that measured it (the glyph of `bi-plus-lg` at
 every subpixel offset of its box, 23 pixels over 8 levels at each offset)
 needed the local fonts of `fixtures/js/osm-zagreb` and are not in the
 repository.
+
+### IndexedDB
+
+`crates/engine/tests/indexed_db/cases.js` has the cases of `IndexedDB` (ADR 0069): `cases` maps
+a name to an async function that notes lines, and `runCase(name)` gives the lines.
+`cases.json` has the lines of Chrome 159. The tests run the same file in a window, in a worker
+and under GC stress. After a change of a case, measure it again:
+
+1. Serve the folder from a server on `127.0.0.1` (a `file:` page has an opaque origin and no
+   `indexedDB`), with a page `run.html` that loads `cases.js` and posts
+   `{ name: await runCase(name), ... }` for all cases as JSON with an indent of 1 to the
+   server.
+2. Open the page in Chrome with `--headless` and a new `--user-data-dir`. The
+   lines were measured without `--virtual-time-budget`.
+3. Put the JSON in `cases.json`. A row in which swb follows the standard and not Chrome is
+   listed in ADR 0069 section 7 and is not in the cases.
 
 ### Probe animations and transitions
 

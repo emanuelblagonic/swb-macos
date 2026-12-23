@@ -1,0 +1,17 @@
+[package]
+name = "swb-idb"
+description = "The databases of IndexedDB without JavaScript: keys, stores, indexes, transactions, connections and the files of the profile (ADR 0069)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The checksum of each frame of a database file.
+crc32fast.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

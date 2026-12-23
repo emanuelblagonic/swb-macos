@@ -529,6 +529,8 @@ pub(crate) fn reuse_window(rt: &mut Runtime, old_key: DocKey) -> VmResult<DocKey
         crypto: old.crypto.take(),
         subtle: old.subtle.take(),
         clipboard: old.clipboard.take(),
+        indexed_db: old.indexed_db.take(),
+        storage_manager: old.storage_manager.take(),
         network_information: old.network_information.take(),
         location: old.location.take(),
         history: old.history.take(),
@@ -598,6 +600,7 @@ pub(crate) fn retire_document(
         state.workers.end_realm(realm);
         crate::web_socket::end(rt, Some(realm));
         crate::event_source::end(rt, Some(realm));
+        crate::indexed_db::end_realm(rt, realm);
     }
     Ok(())
 }

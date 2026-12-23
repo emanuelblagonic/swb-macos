@@ -49,7 +49,7 @@ const MISSING: &str = "\
     BackgroundFetchRecord BackgroundFetchRegistration \
     CSSSkewX CSSSkewY Cache CacheStorage \
     CreateMonitor CropTarget \
-    DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
+    DOMQuad DisposableStack EncodedAudioChunk \
     EncodedVideoChunk FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
     FileSystemWritableFileStream FontFace GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
@@ -61,9 +61,7 @@ const MISSING: &str = "\
     GPURenderPassEncoder GPURenderPipeline GPUSampler GPUShaderModule GPUShaderStage \
     GPUSupportedFeatures GPUSupportedLimits GPUTexture GPUTextureUsage GPUTextureView \
     GPUUncapturedErrorEvent GPUValidationError HID HIDConnectionEvent HIDDevice \
-    HIDInputReportEvent IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex \
-    IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest IDBTransaction \
-    IDBVersionChangeEvent IdleDetector ImageBitmapRenderingContext \
+    HIDInputReportEvent IdleDetector ImageBitmapRenderingContext \
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
     Observable Origin \
@@ -75,7 +73,7 @@ const MISSING: &str = "\
     ReportBody \
     ReportingObserver RestrictionTarget Scheduler SecurityPolicyViolationEvent Serial \
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
-    StorageBucketManager StorageManager Subscriber SuppressedError \
+    StorageBucketManager Subscriber SuppressedError \
     SyncManager TaskController TaskPriorityChangeEvent TaskSignal Temporal \
     TrustedHTML TrustedScript TrustedScriptURL \
     TrustedTypePolicy TrustedTypePolicyFactory URLPattern USB USBAlternateInterface \
@@ -102,7 +100,6 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
             "caches",
             "crossOriginIsolated",
             "fonts",
-            "indexedDB",
             "scheduler",
             "trustedTypes",
         ],
@@ -118,7 +115,6 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
             "mediaCapabilities",
             "permissions",
             "serial",
-            "storage",
             "storageBuckets",
             "usb",
             "userAgentData",
@@ -139,7 +135,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "swb records no resource entries",
     ),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
     (
         "timers-in-worker",

@@ -137,8 +137,11 @@ impl BlobBytes {
     }
 
     /// A blob of all of the shared vector `data`.
-    fn from_shared(data: Arc<Vec<u8>>) -> BlobBytes {
+    pub(crate) fn from_shared(data: Arc<Vec<u8>>) -> BlobBytes {
         let len = data.len();
+        if len == 0 {
+            return BlobBytes::default();
+        }
         BlobBytes {
             pieces: vec![Piece {
                 data,
@@ -151,7 +154,7 @@ impl BlobBytes {
     }
 
     /// The bytes in one vector: a copy, unless the blob is all of a vector.
-    fn shared(&self) -> Arc<Vec<u8>> {
+    pub(crate) fn shared(&self) -> Arc<Vec<u8>> {
         match &*self.pieces {
             [one] if one.start == 0 && one.end == one.data.len() => Arc::clone(&one.data),
             _ => Arc::new(self.to_vec()),

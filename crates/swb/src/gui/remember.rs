@@ -20,6 +20,8 @@ impl App {
             self.maker.fetcher.cookie_jar(),
             &mut self.page.local_storage().borrow_mut(),
         );
+        self.maker.databases = swb_engine::databases_in_folder(profile.databases());
+        self.page.set_databases(&self.maker.databases);
         self.toolbar.look.bookmarks = true;
         self.profile = Some(profile);
     }
@@ -63,6 +65,7 @@ impl App {
     /// The browser ends: everything is written.
     pub(super) fn close_profile(&mut self) {
         self.downloads.end();
+        self.maker.databases.flush();
         if let Some(profile) = &mut self.profile {
             profile.set_zooms(self.zooms.saved());
             profile.set_session(self.tabs.session(&self.page));
@@ -112,6 +115,7 @@ impl App {
         let storage = std::rc::Rc::clone(self.page.local_storage());
         let jar = self.maker.fetcher.cookie_jar();
         self.zooms = super::zoom::Zooms::default();
+        self.maker.databases.clear();
         if let Some(profile) = &mut self.profile {
             profile.clear(jar, &mut storage.borrow_mut());
             profile.save(jar, &storage.borrow(), true);

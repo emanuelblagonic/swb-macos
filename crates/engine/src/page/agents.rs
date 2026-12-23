@@ -36,7 +36,8 @@ use std::time::Duration;
 
 use swb_net::Origin;
 use swb_web::{
-    AgentShared, BroadcastGroup, DocumentKey, HEAP_LIMIT, MailTarget, SCRIPT_BUDGET, ScriptRuntime,
+    AgentShared, BroadcastGroup, Databases, DocumentKey, HEAP_LIMIT, MailTarget, SCRIPT_BUDGET,
+    ScriptRuntime,
 };
 
 use super::Page;
@@ -126,6 +127,9 @@ pub(super) struct Agents {
     pub(super) shared: Option<AgentShared>,
     /// The pages whose `BroadcastChannel`s this page reaches.
     pub(super) broadcasts: Option<BroadcastGroup>,
+    /// The databases of `IndexedDB`: those of all tabs, or the page's own, which stay from
+    /// one document to the next.
+    pub(super) databases: Option<Databases>,
     /// The long tasks of the runtimes that have gone.
     spent: Duration,
     /// True after the warning about the page's long tasks.
@@ -160,12 +164,16 @@ impl Agents {
     }
 
     /// The runtimes of the page share `shared` from now on: `wake` wakes the page's loop, and
-    /// the `BroadcastChannel`s reach the other pages.
+    /// the `BroadcastChannel`s and the databases reach the other pages.
     pub(super) fn share(&mut self, shared: AgentShared, wake: Arc<dyn Fn() + Send + Sync>) {
         shared.set_page_waker(wake);
         if let Some(group) = &self.broadcasts {
             shared.join_broadcasts(group);
         }
+        let databases = self
+            .databases
+            .get_or_insert_with(swb_web::databases_in_memory);
+        shared.set_databases(databases);
         self.shared = Some(shared);
     }
 

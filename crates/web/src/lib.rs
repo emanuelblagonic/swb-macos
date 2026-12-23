@@ -79,6 +79,9 @@
 //!   `event_source` (`EventSource`), with `live_table` (the objects by id, and
 //!   which of them the collector keeps); `broadcast_channel`
 //!   (`BroadcastChannel`, over the hub of the message ports).
+//! - Databases (ADR 0069): `indexed_db` (the objects of `IndexedDB` and their
+//!   events, `navigator.storage`; the databases are in `swb-idb`), with
+//!   `structured/stored` (records as bytes, key paths).
 //! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader
 //!   and controller, `tee`, async iteration, the queuing strategies).
 //! - Other services: `clipboard` (`navigator.clipboard`) and
@@ -150,6 +153,7 @@ mod idle_callbacks;
 mod image_data;
 mod image_events;
 mod import_scripts;
+mod indexed_db;
 mod intersection_observer;
 mod live_table;
 mod location;
@@ -216,6 +220,7 @@ pub use host::{
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};
+pub use indexed_db::{databases_in_folder, databases_in_memory};
 pub use message_port::{PortMail, PortMailbox, WorkerPort};
 pub use messaging::{Mail, MailTarget, MessageRoom, WindowMessage};
 pub use runtime::{
@@ -230,6 +235,7 @@ pub use storage::{
     TOTAL_LIMIT_BYTES,
 };
 pub use structured::Serialized;
+pub use swb_idb::Databases;
 pub use swb_js::{ConsoleLevel, ScriptError, TerminationHandle, TimeZone};
 #[cfg(feature = "webgl")]
 pub use webgl::{GpuSink, HostBudget, Recorder};

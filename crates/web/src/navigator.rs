@@ -156,6 +156,10 @@ impl g::navigator::NavigatorImpl for WebState {
         send_beacon(cx, &url, data)
     }
 
+    fn storage(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
+        crate::indexed_db::storage_manager_object(cx)
+    }
+
     fn clipboard(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
         crate::clipboard::clipboard_object(cx)
     }

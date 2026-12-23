@@ -78,6 +78,8 @@ pub(crate) enum Task {
     /// the next part of a staged body (the networking task source,
     /// `fetch/network.rs`): the tag of the body.
     BodyPart(u64),
+    /// The next event of the databases (`indexed_db.rs`).
+    IndexedDb,
     /// The next event of a `WebSocket` (`web_socket.rs`): its place in the table.
     Socket(u64),
     /// The next event of an `EventSource`, or the end of the time before its
@@ -414,6 +416,7 @@ pub(crate) fn microtask_checkpoint(rt: &mut Runtime) -> Result<(), ScriptError> 
     // section 3: one flush per task).
     #[cfg(feature = "webgl")]
     crate::webgl::end_of_task(rt);
+    crate::indexed_db::clean_up(rt);
     result?;
     note_rejections(rt).map_err(crate::runtime::task_error)
 }

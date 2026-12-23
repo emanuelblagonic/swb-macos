@@ -44,6 +44,8 @@ pub(super) struct PageMaker {
     pub(super) broadcasts: swb_engine::BroadcastGroup,
     /// The windows that the pages open know each other.
     pub(super) windows: swb_engine::WindowGroup,
+    /// The databases of `IndexedDB`, which all tabs have: in memory, or in the profile.
+    pub(super) databases: swb_engine::Databases,
     /// Shows the dialogs of scripts.
     pub(super) dialogs: Option<swb_engine::DialogHandler>,
 }
@@ -83,6 +85,7 @@ impl PageMaker {
         if super::BROWSER_UI {
             page.set_window_group(&self.windows);
         }
+        page.set_databases(&self.databases);
         match &self.local_storage {
             Some(store) => page.set_local_storage(store),
             None => self.local_storage = Some(std::rc::Rc::clone(page.local_storage())),

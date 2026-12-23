@@ -20,9 +20,9 @@ use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
     AnimationEventInit, AnimationPlaybackEventInit, CloseEventInit, DeviceMotionEventInit,
-    DeviceOrientationEventInit, FormDataEventInit, HashChangeEventInit, MessageEventInit,
-    PopStateEventInit, ProgressEventInit, StorageEventInit, SubmitEventInit, ToggleEventInit,
-    TrackEventInit, TransitionEventInit,
+    DeviceOrientationEventInit, FormDataEventInit, HashChangeEventInit, IDBVersionChangeEventInit,
+    MessageEventInit, PopStateEventInit, ProgressEventInit, StorageEventInit, SubmitEventInit,
+    ToggleEventInit, TrackEventInit, TransitionEventInit,
 };
 use crate::state::WebState;
 
@@ -96,6 +96,11 @@ pub(crate) enum Other {
         was_clean: bool,
         code: u16,
         reason: String,
+    },
+    /// `IDBVersionChangeEvent` (`indexed_db.rs`).
+    VersionChange {
+        old_version: u64,
+        new_version: Option<u64>,
     },
     /// `FormDataEvent`.
     FormData {
@@ -631,6 +636,45 @@ impl g::close_event::CloseEventImpl for WebState {
             Other::Close { reason, .. } => Ok(reason.clone()),
             _ => Ok(String::new()),
         }
+    }
+}
+
+impl g::idb_version_change_event::IDBVersionChangeEventImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        kind: String,
+        init: IDBVersionChangeEventInit,
+    ) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::VersionChange {
+            old_version: init.old_version,
+            new_version: init.new_version,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn old_version(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+        match other(cx, this)? {
+            Other::VersionChange { old_version, .. } => Ok(*old_version),
+            _ => Ok(0),
+        }
+    }
+
+    fn new_version(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<u64>> {
+        match other(cx, this)? {
+            Other::VersionChange { new_version, .. } => Ok(*new_version),
+            _ => Ok(None),
+        }
+    }
+
+    /// Chrome reports the loss of a damaged database; swb gives a new database then without
+    /// a report.
+    fn data_loss(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+        Ok("none".to_owned())
+    }
+
+    fn data_loss_message(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+        Ok(String::new())
     }
 }
 

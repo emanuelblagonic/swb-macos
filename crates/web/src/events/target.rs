@@ -64,6 +64,8 @@ pub(crate) struct TargetData {
     pub(crate) channel: Option<Box<crate::broadcast_channel::ChannelState>>,
     /// The state of an `OffscreenCanvas` (`canvas_offscreen.rs`).
     pub(crate) offscreen: Option<Box<crate::canvas_offscreen::OffscreenData>>,
+    /// The state of an `IDBRequest`, `IDBTransaction` or `IDBDatabase` (`indexed_db.rs`).
+    pub(crate) idb: Option<Box<crate::indexed_db::Target>>,
 }
 
 impl TargetData {
@@ -98,6 +100,9 @@ impl GenericData for TargetData {
         if let Some(port) = &self.port {
             port.trace(tracer);
         }
+        if let Some(idb) = &self.idb {
+            idb.trace(tracer);
+        }
         if let Some(animation) = &self.animation {
             animation.trace(tracer);
         }
@@ -122,6 +127,7 @@ impl GenericData for TargetData {
             + self.event_source.as_ref().map_or(0, |s| s.heap_size())
             + self.channel.as_ref().map_or(0, |c| c.heap_size())
             + self.offscreen.as_ref().map_or(0, |o| o.heap_size())
+            + self.idb.as_ref().map_or(0, |i| i.heap_size())
     }
 }
 

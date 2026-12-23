@@ -415,11 +415,12 @@ impl ScriptRuntime {
 
     /// True if something outside the runtime can still wake a script, or a script can
     /// reach something outside: an open `MessagePort` or `BroadcastChannel`, a `WebSocket`
-    /// or an `EventSource` that is not closed.
+    /// or an `EventSource` that is not closed, or a database.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()
-            || crate::state::state(&self.rt)
-                .is_ok_and(|app| !app.sockets.is_empty() || !app.event_sources.is_empty())
+            || crate::state::state(&self.rt).is_ok_and(|app| {
+                !app.sockets.is_empty() || !app.event_sources.is_empty() || app.idb.is_connected()
+            })
     }
 
     fn build(
@@ -932,6 +933,10 @@ impl ScriptRuntime {
                 if let Task::BodyPart(tag) = task {
                     // The body's entry waits for this task: it goes with it.
                     crate::fetch::network::forget(&mut self.rt, tag);
+                } else if task == Task::IndexedDb
+                    && let Err(error) = crate::indexed_db::forget_task(&mut self.rt)
+                {
+                    log::warn!("cannot drop an event of a database: {error:?}");
                 }
                 continue;
             };
@@ -1157,6 +1162,11 @@ impl ScriptRuntime {
                     crate::web_socket::run_task(rt, id).map_err(task_error)
                 })
             }),
+            Task::IndexedDb => self.task("an event of a database", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::indexed_db::run_task(rt).map_err(task_error)
+                })
+            }),
             Task::EventSource { id, reconnect } => self.task("an EventSource", |rt| {
                 with_listener_checkpoints(rt, |rt| {
                     crate::event_source::run_task(rt, id, reconnect).map_err(task_error)
@@ -1277,6 +1287,7 @@ impl ScriptRuntime {
             log::warn!("the handle scope of a task was not the last one: {error:?}");
         }
         self.collect_between_tasks();
+        crate::indexed_db::close_collected(&mut self.rt);
         if let Ok(state) = state_mut(&mut self.rt) {
             state.event_loop.nesting = 0;
         }
@@ -1445,6 +1456,7 @@ impl ScriptRuntime {
     fn end_connections(&mut self) {
         crate::web_socket::end(&mut self.rt, None);
         crate::event_source::end(&mut self.rt, None);
+        crate::indexed_db::end_all(&mut self.rt);
     }
 
     /// Stops the document's scripts: no task, job or callback runs again. So what waits

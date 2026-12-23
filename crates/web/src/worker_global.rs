@@ -210,6 +210,10 @@ impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
         <Self as WindowImpl>::performance(cx, this)
     }
 
+    fn indexed_db(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        <Self as WindowImpl>::indexed_db(cx, this)
+    }
+
     fn crypto(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         <Self as WindowImpl>::crypto(cx, this)
     }
@@ -355,6 +359,10 @@ impl g::worker_location::WorkerLocationImpl for WebState {
 impl g::worker_navigator::WorkerNavigatorImpl for WebState {
     fn connection(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         <Self as NavigatorImpl>::connection(cx, this)
+    }
+
+    fn storage(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        <Self as NavigatorImpl>::storage(cx, this)
     }
 
     fn device_memory(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {

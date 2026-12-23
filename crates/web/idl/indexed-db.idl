@@ -1,0 +1,244 @@
+// Source: Indexed Database API 3.0, https://www.w3.org/TR/IndexedDB-3/
+// (editor's draft https://w3c.github.io/IndexedDB/), the interfaces,
+// dictionaries and enumerations, copied on 2026-12-23. `DOMStringList` is from
+// the HTML Standard, https://html.spec.whatwg.org/multipage/
+// common-dom-interfaces.html, and `StorageManager` with `StorageEstimate` from
+// the Storage Standard, https://storage.spec.whatwg.org/ (both Copyright ©
+// WHATWG (Apple, Google, Mozilla, Microsoft); their license is at the top of
+// html.idl).
+//
+// This file includes material copied from Indexed Database API 3.0,
+// https://www.w3.org/TR/IndexedDB-3/. Copyright © 2026 World Wide Web
+// Consortium. https://www.w3.org/copyright/software-license-2023/ (W3C
+// Software and Document License; the full notice is in
+// THIRD_PARTY_NOTICES.md).
+//
+// Departures, as Chrome 159 has them (measured, ADR 0069 section 7): the order
+// of the members; `dataLoss` and `dataLossMessage` of `IDBVersionChangeEvent`;
+// `getAll()` and `getAllKeys()` take the options of `getAllRecords()` too. The
+// `any` attributes are unions in the specification (`source`), which the
+// generator does not return. `StorageManager` has no `getDirectory()` (no
+// private file system), and `estimate()` has no `usageDetails`.
+
+partial interface mixin WindowOrWorkerGlobalScope {
+  [SameObject] readonly attribute IDBFactory indexedDB;
+};
+
+enum IDBRequestReadyState { "pending", "done" };
+
+[Exposed=(Window,Worker)]
+interface IDBRequest : EventTarget {
+  readonly attribute any result;
+  readonly attribute DOMException? error;
+  readonly attribute any source;
+  readonly attribute IDBTransaction? transaction;
+  readonly attribute IDBRequestReadyState readyState;
+
+  attribute EventHandler onsuccess;
+  attribute EventHandler onerror;
+};
+
+[Exposed=(Window,Worker)]
+interface IDBOpenDBRequest : IDBRequest {
+  attribute EventHandler onblocked;
+  attribute EventHandler onupgradeneeded;
+};
+
+[Exposed=(Window,Worker)]
+interface IDBVersionChangeEvent : Event {
+  constructor(DOMString type, optional IDBVersionChangeEventInit eventInitDict = {});
+  readonly attribute unsigned long long oldVersion;
+  readonly attribute unsigned long long? newVersion;
+  readonly attribute DOMString dataLoss;
+  readonly attribute DOMString dataLossMessage;
+};
+
+dictionary IDBVersionChangeEventInit : EventInit {
+  unsigned long long oldVersion = 0;
+  unsigned long long? newVersion = null;
+};
+
+[Exposed=(Window,Worker)]
+interface IDBFactory {
+  short cmp(any first, any second);
+  Promise<sequence<IDBDatabaseInfo>> databases();
+  [NewObject] IDBOpenDBRequest deleteDatabase(DOMString name);
+  [NewObject] IDBOpenDBRequest open(DOMString name, optional [EnforceRange] unsigned long long version);
+};
+
+dictionary IDBDatabaseInfo {
+  DOMString name;
+  unsigned long long version;
+};
+
+[Exposed=(Window,Worker)]
+interface IDBDatabase : EventTarget {
+  readonly attribute DOMString name;
+  readonly attribute unsigned long long version;
+  readonly attribute DOMStringList objectStoreNames;
+
+  attribute EventHandler onabort;
+  attribute EventHandler onclose;
+  attribute EventHandler onerror;
+  attribute EventHandler onversionchange;
+
+  undefined close();
+  [NewObject] IDBObjectStore createObjectStore(DOMString name, optional IDBObjectStoreParameters options = {});
+  undefined deleteObjectStore(DOMString name);
+  [NewObject] IDBTransaction transaction((DOMString or sequence<DOMString>) storeNames, optional IDBTransactionMode mode = "readonly", optional IDBTransactionOptions options = {});
+};
+
+enum IDBTransactionDurability { "default", "strict", "relaxed" };
+
+dictionary IDBTransactionOptions {
+  IDBTransactionDurability durability = "default";
+};
+
+dictionary IDBObjectStoreParameters {
+  (DOMString or sequence<DOMString>)? keyPath = null;
+  boolean autoIncrement = false;
+};
+
+[Exposed=(Window,Worker)]
+interface IDBObjectStore {
+  attribute DOMString name;
+  readonly attribute any keyPath;
+  readonly attribute DOMStringList indexNames;
+  [SameObject] readonly attribute IDBTransaction transaction;
+  readonly attribute boolean autoIncrement;
+
+  [NewObject] IDBRequest add(any value, optional any key);
+  [NewObject] IDBRequest clear();
+  [NewObject] IDBRequest count(optional any query);
+  [NewObject] IDBIndex createIndex(DOMString name, (DOMString or sequence<DOMString>) keyPath, optional IDBIndexParameters options = {});
+  [NewObject] IDBRequest delete(any query);
+  undefined deleteIndex(DOMString name);
+  [NewObject] IDBRequest get(any query);
+  [NewObject] IDBRequest getAll(optional any queryOrOptions = null, optional [EnforceRange] unsigned long count);
+  [NewObject] IDBRequest getAllKeys(optional any queryOrOptions = null, optional [EnforceRange] unsigned long count);
+  [NewObject] IDBRequest getAllRecords(optional IDBGetAllOptions options = {});
+  [NewObject] IDBRequest getKey(any query);
+  IDBIndex index(DOMString name);
+  [NewObject] IDBRequest openCursor(optional any query = null, optional IDBCursorDirection direction = "next");
+  [NewObject] IDBRequest openKeyCursor(optional any query = null, optional IDBCursorDirection direction = "next");
+  [NewObject] IDBRequest put(any value, optional any key);
+};
+
+dictionary IDBIndexParameters {
+  boolean unique = false;
+  boolean multiEntry = false;
+};
+
+dictionary IDBGetAllOptions {
+  any query = null;
+  [EnforceRange] unsigned long count;
+  IDBCursorDirection direction = "next";
+};
+
+[Exposed=(Window,Worker)]
+interface IDBIndex {
+  attribute DOMString name;
+  [SameObject] readonly attribute IDBObjectStore objectStore;
+  readonly attribute any keyPath;
+  readonly attribute boolean multiEntry;
+  readonly attribute boolean unique;
+
+  [NewObject] IDBRequest count(optional any query);
+  [NewObject] IDBRequest get(any query);
+  [NewObject] IDBRequest getAll(optional any queryOrOptions = null, optional [EnforceRange] unsigned long count);
+  [NewObject] IDBRequest getAllKeys(optional any queryOrOptions = null, optional [EnforceRange] unsigned long count);
+  [NewObject] IDBRequest getAllRecords(optional IDBGetAllOptions options = {});
+  [NewObject] IDBRequest getKey(any query);
+  [NewObject] IDBRequest openCursor(optional any query = null, optional IDBCursorDirection direction = "next");
+  [NewObject] IDBRequest openKeyCursor(optional any query = null, optional IDBCursorDirection direction = "next");
+};
+
+[Exposed=(Window,Worker)]
+interface IDBKeyRange {
+  readonly attribute any lower;
+  readonly attribute any upper;
+  readonly attribute boolean lowerOpen;
+  readonly attribute boolean upperOpen;
+
+  [NewObject] static IDBKeyRange bound(any lower, any upper, optional boolean lowerOpen = false, optional boolean upperOpen = false);
+  [NewObject] static IDBKeyRange lowerBound(any lower, optional boolean open = false);
+  [NewObject] static IDBKeyRange only(any value);
+  [NewObject] static IDBKeyRange upperBound(any upper, optional boolean open = false);
+
+  boolean includes(any key);
+};
+
+[Exposed=(Window,Worker)]
+interface IDBRecord {
+  readonly attribute any key;
+  readonly attribute any primaryKey;
+  readonly attribute any value;
+};
+
+enum IDBCursorDirection { "next", "nextunique", "prev", "prevunique" };
+
+[Exposed=(Window,Worker)]
+interface IDBCursor {
+  readonly attribute any source;
+  readonly attribute IDBCursorDirection direction;
+  readonly attribute any key;
+  readonly attribute any primaryKey;
+  [SameObject] readonly attribute IDBRequest request;
+
+  undefined advance([EnforceRange] unsigned long count);
+  undefined continue(optional any key);
+  undefined continuePrimaryKey(any key, any primaryKey);
+  [NewObject] IDBRequest delete();
+  [NewObject] IDBRequest update(any value);
+};
+
+[Exposed=(Window,Worker)]
+interface IDBCursorWithValue : IDBCursor {
+  readonly attribute any value;
+};
+
+enum IDBTransactionMode { "readonly", "readwrite", "versionchange" };
+
+[Exposed=(Window,Worker)]
+interface IDBTransaction : EventTarget {
+  readonly attribute DOMStringList objectStoreNames;
+  readonly attribute IDBTransactionMode mode;
+  readonly attribute IDBTransactionDurability durability;
+  [SameObject] readonly attribute IDBDatabase db;
+  readonly attribute DOMException? error;
+
+  attribute EventHandler onabort;
+  attribute EventHandler oncomplete;
+  attribute EventHandler onerror;
+
+  undefined abort();
+  undefined commit();
+  IDBObjectStore objectStore(DOMString name);
+};
+
+[Exposed=(Window,Worker)]
+interface DOMStringList {
+  readonly attribute unsigned long length;
+  boolean contains(DOMString string);
+  getter DOMString? item(unsigned long index);
+};
+
+[SecureContext, Exposed=(Window,Worker)]
+interface StorageManager {
+  [NewObject] Promise<StorageEstimate> estimate();
+  [NewObject] Promise<boolean> persisted();
+  [Exposed=Window, NewObject] Promise<boolean> persist();
+};
+
+dictionary StorageEstimate {
+  unsigned long long usage;
+  unsigned long long quota;
+};
+
+partial interface Navigator {
+  [SecureContext, SameObject] readonly attribute StorageManager storage;
+};
+
+partial interface WorkerNavigator {
+  [SecureContext, SameObject] readonly attribute StorageManager storage;
+};

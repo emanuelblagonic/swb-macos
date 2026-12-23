@@ -22,7 +22,7 @@ use swb_web::{
 
 use super::network::{LocalModule, Network, Source, Waited};
 use super::script::{self, Kind, NoScript};
-use super::{Held, WorkerOrigin, WorkerPool};
+use super::{Held, StorageOwner, WorkerOrigin, WorkerPool};
 use crate::document::canvas_hooks;
 
 /// The network of a worker, which its loop and its natives use.
@@ -64,6 +64,7 @@ impl WorkerHost {
     /// (tests).
     pub fn new(url: Url, origin: Origin) -> WorkerHost {
         let origin = WorkerOrigin {
+            storage: StorageOwner::first_party(&url),
             source: crate::referrer::Initiator {
                 origin,
                 url: url.clone(),
@@ -120,6 +121,18 @@ impl EngineHost for WorkerHost {
 
     fn origin_text(&self) -> String {
         self.origin.source.origin.ascii_serialization()
+    }
+
+    fn storage_url(&self) -> String {
+        self.origin.storage.url.clone()
+    }
+
+    fn storage_partition(&self) -> swb_web::StoragePartition {
+        self.origin.storage.partition.clone()
+    }
+
+    fn sandboxed_origin(&self) -> bool {
+        self.origin.storage.sandboxed
     }
 
     fn base_url(&mut self) -> String {

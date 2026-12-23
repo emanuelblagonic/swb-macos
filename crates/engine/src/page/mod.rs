@@ -683,6 +683,13 @@ impl Page {
         self.agents.broadcasts = Some(group.clone());
     }
 
+    /// Uses `databases` for `IndexedDB`, so that the pages of all tabs have the same (ADR
+    /// 0069). Call it before the first navigation. A page without them has its own, in
+    /// memory.
+    pub fn set_databases(&mut self, databases: &swb_web::Databases) {
+        self.agents.databases = Some(databases.clone());
+    }
+
     // ----- Animation setting -----
 
     /// The animation setting (on by default).
