@@ -125,7 +125,7 @@ mod tests {
         };
         reactions
             .borrow_mut()
-            .add_definition(0, LocalName::from("x-a"), 1, info);
+            .add_definition(0, LocalName::from("x-a"), None, 1, info);
         assert!(reactions.borrow().has_definitions());
         runtime.stop_scripts();
         assert!(!reactions.borrow().has_definitions());

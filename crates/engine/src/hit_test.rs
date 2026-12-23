@@ -111,12 +111,54 @@ pub(crate) fn link_target(doc: &Document, node: NodeId, base: &Url) -> Option<Ur
     base.join(e.attr("href")?.trim()).ok()
 }
 
-/// The browsing context name that a link or form asks for (HTML "get an
+/// The value of the `download` attribute of the `a` or `area` element `node`.
+pub(crate) fn download_name(doc: &Document, node: NodeId) -> Option<String> {
+    let e = doc.element(node)?;
+    let link = e.is_html_named(&local_name!("a")) || e.is_html_named(&local_name!("area"));
+    let name = e.attr("download").filter(|_| link)?;
+    Some(name.to_owned())
+}
+
+/// How the link or form `node` navigates, with the browsing context name (HTML "get an
 /// element's target",
 /// <https://html.spec.whatwg.org/multipage/document-sequences.html#get-an-element's-target>):
 /// the `target` attribute of the element, else the `target` of the first
 /// `base` element that has one; `None` if there is none or it is empty.
-pub(crate) fn navigation_target(doc: &Document, node: NodeId) -> Option<String> {
+pub(crate) fn navigation_target(doc: &Document, node: NodeId) -> LinkTarget {
+    LinkTarget {
+        name: target_name(doc, node),
+        policy: crate::referrer::element_policy(doc, node),
+        opener: opener_rule(doc, node),
+    }
+}
+
+/// What the `rel` attribute of the link or form `node` says about the opener of a new
+/// window (HTML "get an element's noopener"): `None` if nothing.
+pub(crate) fn opener_rule(doc: &Document, node: NodeId) -> Option<bool> {
+    let rel = doc.element(node)?.attr("rel")?;
+    let has = |wanted: &str| {
+        rel.split_ascii_whitespace()
+            .any(|token| token.eq_ignore_ascii_case(wanted))
+    };
+    if has("noopener") || has("noreferrer") {
+        return Some(false);
+    }
+    has("opener").then_some(true)
+}
+
+/// How a link or form navigates.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LinkTarget {
+    /// The name of the browsing context.
+    pub(crate) name: Option<String>,
+    /// The referrer policy that the element sets.
+    pub(crate) policy: Option<swb_net::ReferrerPolicy>,
+    /// Whether a new window gets an opener, if the element says so. Else a window with a
+    /// name gets one, and `_blank` does not.
+    pub(crate) opener: Option<bool>,
+}
+
+fn target_name(doc: &Document, node: NodeId) -> Option<String> {
     let own = doc
         .element(node)
         .and_then(|e| e.attr("target"))

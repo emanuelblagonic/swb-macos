@@ -146,6 +146,9 @@ pub struct WorkerSurroundings {
     /// Whether the owner is a secure context: the worker is one then (also with a `data:` or
     /// `blob:` URL; measured in Chromium 148).
     pub(crate) secure: bool,
+    /// The key of the worker's `BroadcastChannel`s: that of the owner, but one of its own
+    /// for a `data:` URL.
+    pub(crate) broadcast_key: Arc<str>,
 }
 
 /// A new worker ([`crate::EngineHost::start_worker`]): plain data that can go to another
@@ -377,6 +380,11 @@ fn start(
     let script = script_of(cx.rt, &url)?;
     let page = state(cx.rt)?.page.clone();
     let (id, port) = worker_ends::new_pair(cx, &ports, page.worker_messages())?;
+    let broadcast_key = if url.starts_with("data:") {
+        crate::broadcast_channel::own_key()
+    } else {
+        crate::broadcast_channel::key_of(cx.rt)?
+    };
     let state = state(cx.rt)?;
     let start = WorkerStart {
         script,
@@ -399,6 +407,7 @@ fn start(
             frame: state.console_frame.get(),
             url: Arc::from(url.as_str()),
             secure: crate::secure_context::is_secure(cx.rt)?,
+            broadcast_key,
         },
         port,
         url,

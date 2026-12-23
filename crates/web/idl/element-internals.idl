@@ -1,0 +1,109 @@
+// Source: HTML Standard, sections 4.13.7 and 4.13.7.1 to 4.13.7.4,
+// https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals,
+// copied on 2026-12-23 (ADR 0173).
+//
+// Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). BSD 3-Clause
+// License; see THIRD_PARTY_NOTICES.md.
+//
+// Changes for swb:
+// - The members of `ARIAMixin` are declared here without `Reflect`: they are
+//   values of the internals, not attributes. The members with element
+//   references (`ariaControlsElements` and others) are left out, as in
+//   aria.idl.
+// - `states`: the generator writes only the iteration of
+//   `setlike<DOMString>`; the other members are declared here. `add` returns
+//   nothing (Chromium 159, measured).
+
+partial interface HTMLElement {
+  ElementInternals attachInternals();
+};
+
+[Exposed=Window]
+interface ElementInternals {
+  // Form-associated custom elements
+  readonly attribute HTMLFormElement? form;
+  readonly attribute boolean willValidate;
+  readonly attribute ValidityState validity;
+  readonly attribute DOMString validationMessage;
+  readonly attribute NodeList labels;
+
+  // Custom state pseudo-class
+  [SameObject] readonly attribute CustomStateSet states;
+
+  // Shadow root access
+  readonly attribute ShadowRoot? shadowRoot;
+
+  // Accessibility semantics
+  attribute DOMString? role;
+  attribute DOMString? ariaAtomic;
+  attribute DOMString? ariaAutoComplete;
+  attribute DOMString? ariaBusy;
+  attribute DOMString? ariaBrailleLabel;
+  attribute DOMString? ariaBrailleRoleDescription;
+  attribute DOMString? ariaChecked;
+  attribute DOMString? ariaColCount;
+  attribute DOMString? ariaColIndex;
+  attribute DOMString? ariaColSpan;
+  attribute DOMString? ariaCurrent;
+  attribute DOMString? ariaDescription;
+  attribute DOMString? ariaDisabled;
+  attribute DOMString? ariaExpanded;
+  attribute DOMString? ariaHasPopup;
+  attribute DOMString? ariaHidden;
+  attribute DOMString? ariaInvalid;
+  attribute DOMString? ariaKeyShortcuts;
+  attribute DOMString? ariaLabel;
+  attribute DOMString? ariaLevel;
+  attribute DOMString? ariaLive;
+  attribute DOMString? ariaModal;
+  attribute DOMString? ariaMultiLine;
+  attribute DOMString? ariaMultiSelectable;
+  attribute DOMString? ariaOrientation;
+  attribute DOMString? ariaPlaceholder;
+  attribute DOMString? ariaPosInSet;
+  attribute DOMString? ariaPressed;
+  attribute DOMString? ariaReadOnly;
+  attribute DOMString? ariaRelevant;
+  attribute DOMString? ariaRequired;
+  attribute DOMString? ariaRoleDescription;
+  attribute DOMString? ariaRowCount;
+  attribute DOMString? ariaRowIndex;
+  attribute DOMString? ariaRowSpan;
+  attribute DOMString? ariaSelected;
+  attribute DOMString? ariaSetSize;
+  attribute DOMString? ariaSort;
+  attribute DOMString? ariaValueMax;
+  attribute DOMString? ariaValueMin;
+  attribute DOMString? ariaValueNow;
+  attribute DOMString? ariaValueText;
+  boolean checkValidity();
+  boolean reportValidity();
+  undefined setFormValue((File or USVString or FormData)? value, optional (File or USVString or FormData)? state);
+  undefined setValidity(optional ValidityStateFlags flags = {}, optional DOMString message, optional HTMLElement anchor);
+
+  attribute DOMString? ariaColIndexText;
+  attribute DOMString? ariaRowIndexText;
+};
+
+[Exposed=Window]
+interface CustomStateSet {
+  readonly attribute unsigned long size;
+  undefined add(DOMString value);
+  undefined clear();
+  boolean delete(DOMString value);
+  boolean has(DOMString value);
+  setlike<DOMString>;
+};
+
+dictionary ValidityStateFlags {
+  boolean valueMissing = false;
+  boolean typeMismatch = false;
+  boolean patternMismatch = false;
+  boolean tooLong = false;
+  boolean tooShort = false;
+  boolean rangeUnderflow = false;
+  boolean rangeOverflow = false;
+  boolean stepMismatch = false;
+  boolean badInput = false;
+  boolean customError = false;
+};

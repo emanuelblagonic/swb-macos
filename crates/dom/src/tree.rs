@@ -116,6 +116,8 @@ pub(crate) mod flags {
     /// The element is in its document's fullscreen stack (Fullscreen
     /// "fullscreen flag"; `:fullscreen`; `top_layer/fullscreen.rs`).
     pub(crate) const FULLSCREEN: u8 = 64;
+    /// The element is a form-associated custom element (`internals.rs`).
+    pub(crate) const FORM_ASSOCIATED: u8 = 128;
 }
 
 /// True for an element in the SVG namespace that is a SMIL animation
@@ -374,7 +376,8 @@ pub struct ShadowRootData {
     pub clonable: bool,
     /// The serializable flag.
     pub serializable: bool,
-    /// The declarative flag (always false in swb: no declarative roots).
+    /// The declarative flag: `setHTMLUnsafe` or `parseHTMLUnsafe` made the
+    /// root and no `attachShadow` took it over (`shadow/declarative.rs`).
     pub declarative: bool,
     /// How many times the root moved to another document (wrapping), but
     /// for moves between a document and its template contents owner. The
@@ -551,6 +554,15 @@ impl Default for Limits {
 /// The source of arena identities ([`Document::arena_id`]).
 static NEXT_ARENA_ID: AtomicU64 = AtomicU64::new(1);
 
+/// An editing host ([`Document::editing_host`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EditingHost {
+    /// The element.
+    pub node: NodeId,
+    /// `contenteditable="plaintext-only"`: no elements come into the text.
+    pub plain: bool,
+}
+
 /// An arena of nodes: the HTML document of [`NodeId::DOCUMENT`] and the
 /// other documents and fragments that scripts create (ADR 0028 section 3).
 ///
@@ -567,6 +579,8 @@ pub struct Document {
     /// controls and `<canvas>` follow it. Set by the parser; it does not
     /// change during the life of the document.
     scripting: bool,
+    /// `document.designMode` is `on`: the whole document is editable.
+    design_mode: bool,
     /// The changes since the last drain.
     pub(crate) journal: Journal,
     /// False while changes are not recorded (the journal then becomes
@@ -601,6 +615,8 @@ pub struct Document {
     /// The quirks mode of the other documents that are not no-quirks
     /// (`DOMParser` documents without a doctype).
     other_quirks: HashMap<NodeId, QuirksMode>,
+    /// The XML documents of the arena (`xml.rs`).
+    pub(crate) xml_documents: HashMap<NodeId, crate::xml::XmlDocument>,
     /// An empty detached fragment that the markup setters give back for the
     /// next fragment parse, and the stand-in `body` context of
     /// `insertAdjacentHTML`: nodes are never freed, so a loop of `innerHTML`
@@ -628,7 +644,15 @@ pub struct Document {
     /// [`NodeId::DOCUMENT`] defines (`custom.rs`; ADR 0035 section 3): the
     /// parser constructs the elements with these names synchronously
     /// (section 8). `None` until the first definition.
-    pub(crate) defined_names: Option<std::collections::HashSet<LocalName>>,
+    /// The value is the local name that a customized built-in element
+    /// extends.
+    pub(crate) defined_names: Option<HashMap<LocalName, Option<LocalName>>>,
+    /// The `is` values of the elements that have one (`custom.rs`,
+    /// ADR 0173); `None` until the first.
+    pub(crate) is_values: Option<HashMap<NodeId, LocalName>>,
+    /// What `ElementInternals` keeps of custom elements (`internals.rs`,
+    /// ADR 0173); `None` until the first.
+    pub(crate) internals: Option<crate::internals::Internals>,
     /// The pause cell of the parser of [`NodeId::DOCUMENT`] while it parses
     /// (`parser/token_sink.rs`): the mutation sink asks the parser through
     /// it to pause after the current token ([`Document::request_parser_pause`]).
@@ -683,6 +707,7 @@ impl Document {
             nodes: vec![Node::new(NodeData::Document, NodeId::DOCUMENT)],
             quirks_mode: QuirksMode::NoQuirks,
             scripting: false,
+            design_mode: false,
             journal: Journal::default(),
             journaling: true,
             generation: 0,
@@ -696,6 +721,7 @@ impl Document {
             template_owners: HashMap::new(),
             template_hosts: HashMap::new(),
             other_quirks: HashMap::new(),
+            xml_documents: HashMap::new(),
             scratch_fragment: None,
             scratch_body: None,
             iterators: crate::iterator::NodeIterators::default(),
@@ -704,6 +730,8 @@ impl Document {
             defined_changed: false,
             smil_created: false,
             defined_names: None,
+            is_values: None,
+            internals: None,
             parser_pause: None,
             shadow: None,
             top_layer: None,
@@ -942,7 +970,56 @@ impl Document {
         std::iter::once(id)
             .chain(self.ancestors(id))
             .find_map(|node| self.own_content_editable(node))
-            .unwrap_or(false)
+            .unwrap_or(self.design_mode)
+    }
+
+    /// `document.designMode`: true if the whole document is editable.
+    pub fn design_mode(&self) -> bool {
+        self.design_mode
+    }
+
+    /// Sets [`Document::design_mode`].
+    pub fn set_design_mode(&mut self, on: bool) {
+        self.design_mode = on;
+    }
+
+    /// The editing host of `id` (an element, or a node in one): the highest
+    /// element above it, or itself, with only editable elements between; the
+    /// body in design mode. `None` if `id` is not editable.
+    /// <https://html.spec.whatwg.org/multipage/interaction.html#editing-host>
+    pub fn editing_host(&self, id: NodeId) -> Option<EditingHost> {
+        let mut host: Option<EditingHost> = None;
+        for node in std::iter::once(id).chain(self.ancestors(id)) {
+            match self.own_content_editable(node) {
+                Some(true) => {
+                    let plain = match &host {
+                        Some(inner) => inner.plain,
+                        None => self
+                            .element(node)
+                            .and_then(|e| e.attr("contenteditable"))
+                            .is_some_and(|v| v.eq_ignore_ascii_case("plaintext-only")),
+                    };
+                    host = Some(EditingHost { node, plain });
+                }
+                Some(false) => return host,
+                None => {}
+            }
+        }
+        if self.design_mode
+            && let Some(body) = self.body()
+            && (id == body || self.ancestors(id).any(|n| n == body))
+        {
+            let plain = host.is_some_and(|h| h.plain);
+            return Some(EditingHost { node: body, plain });
+        }
+        host
+    }
+
+    /// True if the element `id` is an editing host by its own
+    /// `contenteditable` attribute: it takes the focus.
+    pub fn is_editing_host(&self, id: NodeId) -> bool {
+        self.own_content_editable(id) == Some(true)
+            && self.editing_host(id).is_some_and(|h| h.node == id)
     }
 
     /// The state of the `contenteditable` attribute of an HTML element:
@@ -1136,6 +1213,12 @@ impl Document {
     /// node itself. The root of a node in a shadow tree is its shadow root.
     pub fn root(&self, id: NodeId) -> NodeId {
         self.ancestors(id).last().unwrap_or(id)
+    }
+
+    /// True if `id` is the fragment with the contents of a template: its
+    /// nodes are reachable through the template element.
+    pub fn is_template_contents(&self, id: NodeId) -> bool {
+        self.template_hosts.contains_key(&id)
     }
 
     /// True if the root of the tree that contains `id` is a document node

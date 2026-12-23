@@ -1,0 +1,65 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<form id=f><x-f id=a name=a></x-f><fieldset id=fs><x-f id=b2 name=b></x-f></fieldset><input name=z value=1></form><label id=lb for=a>L</label><x-f id=out2 form=f name=o></x-f><script>
+class F extends HTMLElement{static formAssociated=true;constructor(){super();this.i=this.attachInternals()}
+ formAssociatedCallback(f){note(' assoc',this.id,f&&f.id)} formDisabledCallback(v){note(' disabled',this.id,v)} formResetCallback(){note(' reset',this.id)} formStateRestoreCallback(...x){note(' restore')}}
+const sorted=(c)=>Object.getOwnPropertyNames(c.prototype).filter(k=>!/Elements?$/.test(k)).sort().join();
+t('own',()=>sorted(ElementInternals));
+t('attach on div',()=>document.createElement('div').attachInternals());
+t('attach undefined',()=>document.createElement('x-none').attachInternals());
+t('ctor',()=>new ElementInternals());
+customElements.define('x-f',F);
+note('defined');
+t('twice',()=>a.attachInternals());
+t('form',()=>[a.i.form===f,b2.i.form===f,out2.i.form===f,a.form,f.elements.length,[...f.elements].map(e=>e.id||e.name),f.a===a,f.length]);
+t('labels',()=>[a.i.labels.length,a.i.labels[0]===lb,lb.control===a]);
+t('will',()=>[a.i.willValidate,a.i.validity.valid,a.i.validationMessage]);
+const fd=()=>[...new FormData(f)].map(([k,v])=>k+'='+(typeof v==='string'?v:v.constructor.name+'/'+v.name)).join('&');
+t('fd0',fd);
+t('set value',()=>{a.i.setFormValue('hello');return fd()});
+t('set fd',()=>{const x=new FormData();x.append('p','1');x.append('q','2');b2.i.setFormValue(x);return fd()});
+t('set file',()=>{a.i.setFormValue(new File(['x'],'n.txt'));return fd()});
+t('set null',()=>{a.i.setFormValue(null);return fd()});
+t('set undefined',()=>{a.i.setFormValue(undefined);return fd()});
+t('set num',()=>{a.i.setFormValue(5,'state');return fd()});
+t('no name',()=>{a.removeAttribute('name');const r=fd();a.setAttribute('name','a');return r});
+t('fieldset dis',()=>{fs.disabled=true;const r=[fd(),b2.matches(':disabled'),b2.i.willValidate];fs.disabled=false;return r});
+t('attr dis',()=>{a.setAttribute('disabled','');const r=[fd(),a.matches(':disabled'),a.i.willValidate,a.matches(':enabled')];a.removeAttribute('disabled');return [...r,a.matches(':enabled')]});
+t('readonly',()=>{a.setAttribute('readonly','');const r=[a.i.willValidate,a.matches(':read-only')];a.removeAttribute('readonly');return r});
+t('setValidity',()=>{a.i.setValidity({valueMissing:true},'msg');return [a.i.validity.valid,a.i.validity.valueMissing,a.i.validationMessage,a.matches(':invalid'),f.checkValidity(),a.i.checkValidity(),f.matches(':invalid')]});
+t('setValidity custom',()=>{a.i.setValidity({customError:true},'cm');return [a.i.validity.customError,a.i.validationMessage]});
+t('setValidity nomsg',()=>a.i.setValidity({customError:true}));
+t('setValidity empty msg',()=>a.i.setValidity({customError:true},''));
+t('setValidity anchor',()=>a.i.setValidity({customError:true},'x',document.body));
+t('setValidity self',()=>{const s=a.attachShadow({mode:'open'});s.innerHTML='<input>';a.i.setValidity({customError:true},'x',s.firstChild);return [a.i.shadowRoot===s]});
+a.addEventListener('invalid',e=>note(' invalid',e.bubbles,e.cancelable));
+t('check',()=>[a.i.checkValidity(),a.i.reportValidity()]);
+t('ok',()=>{a.i.setValidity({});return [a.i.validity.valid,a.i.validationMessage,a.matches(':valid'),a.i.checkValidity()]});
+t('reset',()=>{f.reset()});
+t('states',()=>{const s=a.i.states;return [s===a.i.states,s.size,s.add('open')===s,s.has('open'),a.matches(':state(open)'),a.matches(':state(x)'),[...s],s.delete('open'),a.matches(':state(open)'),Object.prototype.toString.call(s)]});
+t('states own',()=>sorted(CustomStateSet));
+t('states add',()=>{a.i.states.add('--foo');a.i.states.add('a b');a.i.states.add('');return [...a.i.states].map(String)});
+t('css state',()=>{const st=document.createElement('style');st.textContent='x-f:state(red){color:rgb(255,0,0)}';document.head.append(st);const c0=getComputedStyle(a).color;a.i.states.add('red');const c1=getComputedStyle(a).color;a.i.states.clear();return [c0,c1,getComputedStyle(a).color]});
+t('css support',()=>[CSS.supports('selector(:state(x))'),CSS.supports('selector(:--x)')]);
+t('aria',()=>{const r=[a.i.role,a.i.ariaLabel];a.i.role='button';a.i.ariaLabel='hi';a.i.ariaChecked='true';return [...r,a.i.role,a.i.ariaLabel,a.i.ariaChecked,a.outerHTML.includes('aria')]});
+t('move out',()=>{document.body.append(b2);return [b2.i.form,fd()]});
+t('move in',()=>{f.append(b2);return [b2.i.form===f]});
+t('form attr',()=>{out2.removeAttribute('form');const r=out2.i.form;out2.setAttribute('form','f');return [r,out2.i.form===f]});
+class N extends HTMLElement{constructor(){super();this.i=this.attachInternals()}};customElements.define('x-n',N);
+const n=new N();
+for(const k of ['form','labels','willValidate','validity','validationMessage']) t('non fa '+k,()=>n.i[k]);
+for(const k of ['checkValidity','reportValidity','setFormValue','setValidity']) t('non fa '+k,()=>n.i[k]('x'));
+t('non fa shadow',()=>[n.i.shadowRoot,n.i.states.size]);
+class D extends HTMLElement{static disabledFeatures=['internals']};customElements.define('x-d',D);t('disabled',()=>new D().attachInternals());
+class P extends HTMLParagraphElement{};customElements.define('x-p',P,{extends:'p'});t('built in',()=>new P().attachInternals());
+class E extends HTMLElement{constructor(){super();}};customElements.define('x-e',E);t('late',()=>typeof new E().attachInternals());
+t('focus label',()=>{a.tabIndex=0;let c=0;a.onclick=()=>c++;lb.click();return [c,document.activeElement===a]});
+t('valid pseudo n',()=>[n.matches(':valid'),n.matches(':enabled')]);
+done();
+</script>

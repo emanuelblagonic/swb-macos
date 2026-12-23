@@ -131,11 +131,14 @@ fn many_focus_changes_end_in_time() {
         let mut page = open(&case);
         let started = std::time::Instant::now();
         let first = answer(&mut page, "run()");
-        // The task limit may end the loop: either way the page answers and the focus rule holds.
+        // The task limit may end the loop, also before the last button is hidden: either way the
+        // page answers and the focus rule holds.
         assert!(first.is_string(), "{first}");
         let after = answer(
             &mut page,
-            "(async () => { await new Promise(r => requestAnimationFrame(() => r())); \
+            "(async () => { const b = document.getElementById('b'); \
+             if (b) b.style.display = 'none'; \
+             await new Promise(r => requestAnimationFrame(() => r())); \
              await new Promise(r => requestAnimationFrame(() => r())); \
              return document.activeElement.nodeName; })()",
         );

@@ -39,6 +39,10 @@ fn inherited(
 }
 
 impl g::html_element::HTMLElementImpl for WebState {
+    fn attach_internals(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::custom_elements::internals::attach(cx, this)
+    }
+
     fn click(cx: &mut Cx<'_>, this: NodeId) -> b::Result<()> {
         super::activation::click(cx, this)
     }
@@ -161,7 +165,7 @@ impl g::html_element::HTMLElementImpl for WebState {
 
     /// `contentEditable`: the state of the `contenteditable` attribute
     /// (`true` for the empty string, `plaintext-only`, `false`), else
-    /// `inherit`. swb has no editing behavior.
+    /// `inherit`. The engine edits the content (ADR 0168).
     /// <https://html.spec.whatwg.org/multipage/interaction.html#dom-contenteditable>
     fn content_editable(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
         let value = lowercase_attribute(cx, this, "contenteditable")?;
@@ -348,7 +352,8 @@ const MAX_RENDERED_IMAGE_SIZE: f64 = 33_554_428.0;
 
 /// `img.width` or `img.height` (HTML §4.8.4.4): the rendered size of the
 /// content box of a rendered image in whole px (a layout flush), at most
-/// Chromium's limit, else the content attribute.
+/// Chromium's limit. Without a box: the content attribute if it is a number, else
+/// the natural size (measured; scripts size a canvas for a `new Image()` with it).
 fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b::Result<u32> {
     let size = crate::state::engine_laid_out(cx.rt)?.content_size(this);
     cx.rt.check_time()?;
@@ -357,13 +362,16 @@ fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b:
         // `as` saturates.
         return Ok((value + 0.5).floor().min(MAX_RENDERED_IMAGE_SIZE) as u32);
     }
-    b::reflect::get_unsigned_long::<WebState>(
-        cx,
-        this,
-        name,
-        b::reflect::UnsignedLimit::Range(0, u32::MAX),
-        None,
-    )
+    let given = attribute(cx, this, name)?.and_then(|text| swb_dom::parse_non_negative_u32(&text));
+    if let Some(value) = given {
+        return Ok(value);
+    }
+    let info = engine_mut(cx.rt)?.image_info(this);
+    Ok(if horizontal {
+        info.natural_width
+    } else {
+        info.natural_height
+    })
 }
 
 impl g::html_image_element::HTMLImageElementImpl for WebState {
@@ -373,6 +381,14 @@ impl g::html_image_element::HTMLImageElementImpl for WebState {
 
     fn height(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {
         image_size(cx, this, "height", false)
+    }
+
+    fn x(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {
+        Ok(crate::cssom_view::image_place(cx.rt, this)?.0)
+    }
+
+    fn y(cx: &mut Cx<'_>, this: NodeId) -> b::Result<i32> {
+        Ok(crate::cssom_view::image_place(cx.rt, this)?.1)
     }
 
     fn natural_width(cx: &mut Cx<'_>, this: NodeId) -> b::Result<u32> {

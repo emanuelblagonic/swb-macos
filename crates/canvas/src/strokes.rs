@@ -15,9 +15,10 @@
 use crate::Canvas;
 use crate::coverage::Shape;
 use crate::hairline;
+use crate::layer::{self, Extent};
 use crate::path::Path;
 use crate::raster::FillRule;
-use crate::stroke::{self, Mode};
+use crate::stroke::{self, LineJoin, Mode};
 
 impl Canvas {
     /// `setLineDash(segments)` ([`crate::LineStyle`]; the list's memory
@@ -28,6 +29,11 @@ impl Canvas {
 
     /// `stroke()`: the current path in the stroke style (the path stays).
     pub fn stroke(&mut self) {
+        if self.has_effects() {
+            let extent = self.stroked(self.path.extent());
+            self.with_effects(extent, true, &mut Canvas::stroke);
+            return;
+        }
         let path = std::mem::take(&mut self.path);
         self.stroke_path(&path, false);
         self.path = path;
@@ -40,6 +46,11 @@ impl Canvas {
     /// rectangle with one side of 0 is a closed line (joins at its ends, no
     /// caps), both 0 draw nothing (measured).
     pub fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
+        if self.has_effects() {
+            let extent = self.stroked(self.rect_extent(x, y, w, h));
+            self.with_effects(extent, false, &mut |c| c.stroke_rect(x, y, w, h));
+            return;
+        }
         if ![x, y, w, h].iter().all(|v| v.is_finite()) || (w == 0.0 && h == 0.0) {
             return;
         }
@@ -59,11 +70,25 @@ impl Canvas {
         self.stroke_path(&path, true);
     }
 
+    /// `extent` grown by the farthest that a stroke of the current line
+    /// styles reaches from its path (a miter or a square cap).
+    pub(crate) fn stroked(&self, extent: Option<Extent>) -> Option<Extent> {
+        let line = &self.state.line;
+        let factor = match line.join {
+            LineJoin::Miter => line.miter_limit().max(std::f64::consts::SQRT_2),
+            LineJoin::Round | LineJoin::Bevel => std::f64::consts::SQRT_2,
+        };
+        let m = self.state.transform;
+        // No unit vector gets longer than this under the matrix.
+        let scale = m.a.hypot(m.b).hypot(m.c.hypot(m.d));
+        extent.map(|e| layer::grown(e, line.width() / 2.0 * factor * scale))
+    }
+
     /// Strokes `path` (device space) with the line styles and the stroke
     /// style of the state. `rect`: the stroke of `strokeRect`, which is a
     /// hairline only below a device width of 1 (measured: a width of 1 fills
     /// the outline there, and is a hairline in `stroke()`).
-    fn stroke_path(&mut self, path: &Path, rect: bool) {
+    pub(crate) fn stroke_path(&mut self, path: &Path, rect: bool) {
         if self.bitmap.is_none() || self.budget.exhausted() {
             return;
         }

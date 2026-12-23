@@ -35,6 +35,20 @@ impl Page {
         }
     }
 
+    /// Scrolls to the position of a history entry of the same document,
+    /// smoothly if the root element has `scroll-behavior: smooth` (measured
+    /// in Chrome 159).
+    pub(super) fn restore_scroll(&mut self, p: Point) {
+        let smooth = self
+            .parts()
+            .is_some_and(|(doc, fonts)| doc.restore_smoothly(p, fonts));
+        if smooth {
+            self.request_frame();
+        } else {
+            self.scroll_to(p);
+        }
+    }
+
     /// The scroll state of element `node`. `None` if it has no box.
     pub fn element_scroll(&mut self, node: NodeId) -> Option<ElementScroll> {
         let (doc, fonts) = self.parts()?;
@@ -64,6 +78,7 @@ impl Page {
     /// if something scrolled.
     pub(super) fn user_scroll(
         &mut self,
+        input: UserInput,
         start: Option<NodeId>,
         delta: impl Fn(Size) -> (f32, f32),
         viewport: (f32, f32),
@@ -82,7 +97,16 @@ impl Page {
             };
             let (dx, dy) = delta(port);
             if let Some(to) = doc.scrollers.user_target(node, dx, dy) {
+                if input == UserInput::Key {
+                    let delta = to - doc.scrollers.offset(node);
+                    if let Some(moves) = doc.key_snap(node, delta) {
+                        return moves;
+                    }
+                }
                 let scrolled = doc.set_element_scroll(node, to);
+                if scrolled && input == UserInput::Wheel {
+                    doc.wheel_scrolled(node);
+                }
                 if scrolled {
                     self.update_hover(false);
                     self.note_scroll(Some(node));
@@ -97,9 +121,48 @@ impl Page {
         if dx == 0.0 && dy == 0.0 {
             return false;
         }
+        if input == UserInput::Key
+            && let Some(moves) = doc.key_snap(NodeId::DOCUMENT, Point::new(dx, dy))
+        {
+            return moves;
+        }
+        // A scroll that does not move the viewport stops nothing: a snap
+        // waits there while the wheel turns on the other axis.
+        doc.pending_scroll = None;
+        if !doc.viewport_can_scroll(dx, dy) {
+            return false;
+        }
         let before = self.scroll_position();
         self.scroll_by(dx, dy);
-        self.scroll_position() != before
+        let scrolled = self.scroll_position() != before;
+        if scrolled
+            && input == UserInput::Wheel
+            && let Some((doc, _)) = self.parts()
+        {
+            doc.wheel_scrolled(NodeId::DOCUMENT);
+        }
+        scrolled
+    }
+
+    /// The fingers go on the trackpad (`true`), or the gesture with its
+    /// momentum ends (`false`). Between the two the scroll containers do not
+    /// snap and fire no `scrollend`, however long the fingers rest. A front
+    /// end that does not know the gesture (a mouse wheel) does not call
+    /// this: then a pause of 100 ms ends it.
+    pub fn wheel_gesture(&mut self, running: bool) {
+        if let Some(doc) = self.doc.as_deref_mut() {
+            doc.scroll_animations.set_gesture(running);
+        }
+        if self.frames.count() > 0 {
+            for id in self.frames.tree_order().into_iter().skip(1) {
+                if let Some(doc) = self.frames.get_mut(id).and_then(|f| f.doc.as_deref_mut()) {
+                    doc.scroll_animations.set_gesture(running);
+                }
+            }
+        }
+        if !running && self.scrolls_run() {
+            self.request_frame();
+        }
     }
 
     /// Handles the mouse wheel outside the page area (over the browser's
@@ -107,7 +170,7 @@ impl Page {
     /// that the user can scroll. Returns true if it scrolled.
     pub fn wheel_page(&mut self, dx: f32, dy: f32) -> bool {
         let delta = (finite_or_zero(dx), finite_or_zero(dy));
-        self.user_scroll(None, |_| (0.0, 0.0), delta)
+        self.user_scroll(UserInput::Wheel, None, |_| (0.0, 0.0), delta)
     }
 
     /// Handles the mouse wheel at a point in viewport coordinates: scrolls
@@ -156,7 +219,7 @@ impl Page {
             return generation != self.dom_generation();
         }
         let start = self.hit_doc(x, y).map(|h| h.node);
-        let scrolled = self.user_scroll(start, |_| (dx, dy), (dx, dy));
+        let scrolled = self.user_scroll(UserInput::Wheel, start, |_| (dx, dy), (dx, dy));
         if let Some(t) = target.filter(|_| !blocking) {
             self.fire_wheel(t, point, dx, dy);
         }
@@ -213,6 +276,16 @@ impl Page {
         self.update_states(|s| s.target = target);
         target
     }
+}
+
+/// What the user scrolls with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum UserInput {
+    /// The wheel or a trackpad: the content moves by the delta, and a snap
+    /// container snaps when the gesture ends.
+    Wheel,
+    /// A key: a snap container moves to the next snap position.
+    Key,
 }
 
 /// Replaces values that are not finite by 0.

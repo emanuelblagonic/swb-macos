@@ -31,7 +31,7 @@
 // `inputMode`, `enterKeyHint`) and the
 // members of HTMLOrSVGElement without `focus` and `blur` (feature
 // 6d; `innerText` and `outerText` since 7b2; `contentEditable` and
-// `isContentEditable` since 12b, without editing behavior; the popover
+// `isContentEditable` since 12b; the popover
 // members `popover`, `showPopover`, `hidePopover` and `togglePopover` since
 // M10 6a, ADR 0037); it lacks `attachInternals`. HTMLButtonElement and
 // HTMLInputElement have PopoverTargetAttributes (M10 6a) but not the
@@ -39,8 +39,7 @@
 // 0037 section 11: no target uses them). No element
 // interface has the obsolete members (except `HTMLStyleElement.type`, which
 // scripts set to stop a sheet; M9 feature 6, with `HTMLStyleElement.disabled`;
-// `sheet` is `LinkStyle` of `cssom.idl`), `files`, `valueAsNumber`,
-// `valueAsDate`, `stepUp()`, `stepDown()`, `showPicker()`,
+// `sheet` is `LinkStyle` of `cssom.idl`), `files`, `showPicker()`,
 // `canvas.getContext`, the media playback members, `meter` and
 // `progress` values, and the factory function `Audio`. The dialog
 // methods came with M10 6d (ADR 0037). The form methods `submit()`,
@@ -156,6 +155,8 @@ partial interface Document {
 // copied on 2026-10-30 (feature 11c2 of M8). swb shows no dialog and prints
 // nothing (ADR 0028 section 4).
 partial interface Window {
+  // copied on 2026-12-22
+  WindowProxy? open(optional USVString url = "", optional DOMString target = "_blank", optional [LegacyNullToEmptyString] DOMString features = "");
   undefined alert();
   undefined alert(DOMString message);
   boolean confirm(optional DOMString message = "");
@@ -177,6 +178,33 @@ partial interface Document {
 
   // user interaction
   boolean hasFocus();
+};
+
+// Members of ADR 0173 (copied on 2026-12-23). `lastModified` is always the
+// current time: swb does not read the `Last-Modified` header. The `xml*`
+// members (DOM Level 3 Core, in Chromium) are read-only.
+partial interface Document {
+  readonly attribute DOMString lastModified;
+  [CEReactions] attribute DOMString dir;
+
+  // https://html.spec.whatwg.org/multipage/obsolete.html#Document-partial
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString fgColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString linkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString vlinkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString alinkColor;
+  [CEReactions] attribute [LegacyNullToEmptyString] DOMString bgColor;
+  undefined clear();
+  undefined captureEvents();
+  undefined releaseEvents();
+
+  readonly attribute DOMString? xmlEncoding;
+  readonly attribute DOMString? xmlVersion;
+  readonly attribute boolean xmlStandalone;
+
+  // https://wicg.github.io/nav-speculation/prerendering.html: swb prerenders
+  // no page and discards none.
+  readonly attribute boolean prerendering;
+  readonly attribute boolean wasDiscarded;
 };
 Document includes GlobalEventHandlers;
 Document includes DocumentAndElementEventHandlers;
@@ -331,7 +359,7 @@ interface CustomElementRegistry {
 callback CustomElementConstructor = HTMLElement ();
 
 dictionary ElementDefinitionOptions {
-  DOMString extends;
+  DOMString? extends; // null is no value (measured in Chromium 159)
 };
 
 partial interface Window {
@@ -587,6 +615,9 @@ interface HTMLImageElement : HTMLElement {
   readonly attribute unsigned long naturalHeight;
   readonly attribute boolean complete;
   readonly attribute USVString currentSrc;
+  // CSSOM View (https://drafts.csswg.org/cssom-view/#extensions-to-the-htmlimageelement-interface).
+  readonly attribute long x;
+  readonly attribute long y;
   [CEReactions, Reflect, SwbKeywords="no-referrer no-referrer-when-downgrade same-origin origin strict-origin origin-when-cross-origin strict-origin-when-cross-origin unsafe-url"] attribute DOMString referrerPolicy;
   [CEReactions, Reflect, SwbKeywords="sync async auto", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString decoding;
   [CEReactions, Reflect, SwbKeywords="lazy eager", SwbMissing="auto", SwbInvalid="auto"] attribute DOMString loading;
@@ -962,6 +993,7 @@ interface HTMLInputElement : HTMLElement {
   [CEReactions, Reflect] attribute DOMString dirName;
   [CEReactions, Reflect] attribute boolean disabled;
   readonly attribute HTMLFormElement? form;
+  attribute any files;
   [CEReactions, ReflectSetter] attribute USVString formAction;
   [CEReactions, Reflect, SwbKeywords="application/x-www-form-urlencoded multipart/form-data text/plain", SwbInvalid="application/x-www-form-urlencoded"] attribute DOMString formEnctype;
   [CEReactions, Reflect, SwbKeywords="get post dialog", SwbInvalid="get"] attribute DOMString formMethod;
@@ -986,7 +1018,12 @@ interface HTMLInputElement : HTMLElement {
   [CEReactions, Reflect, SwbKeywords="hidden text search tel url email password date month week time datetime-local number range color checkbox radio file submit image reset button", SwbMissing="text", SwbInvalid="text"] attribute DOMString type;
   [CEReactions, Reflect="value"] attribute DOMString defaultValue;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString value;
+  attribute object? valueAsDate;
+  attribute unrestricted double valueAsNumber;
   [CEReactions, ReflectSetter] attribute unsigned long width;
+
+  undefined stepUp(optional long n = 1);
+  undefined stepDown(optional long n = 1);
 
   readonly attribute boolean willValidate;
   [SameObject] readonly attribute ValidityState validity;
@@ -1004,6 +1041,8 @@ interface HTMLInputElement : HTMLElement {
   undefined setRangeText(DOMString replacement);
   undefined setRangeText(DOMString replacement, unsigned long start, unsigned long end, optional SelectionMode selectionMode = "preserve");
   undefined setSelectionRange(unsigned long start, unsigned long end, optional DOMString direction);
+
+  undefined showPicker();
 };
 
 [Exposed=Window]
@@ -1017,7 +1056,7 @@ interface HTMLButtonElement : HTMLElement {
   [CEReactions, Reflect] attribute boolean formNoValidate;
   [CEReactions, Reflect] attribute DOMString formTarget;
   [CEReactions, Reflect] attribute DOMString name;
-  [CEReactions, Reflect, SwbKeywords="submit reset button", SwbMissing="submit", SwbInvalid="submit"] attribute DOMString type;
+  [CEReactions, ReflectSetter] attribute DOMString type;
   [CEReactions, Reflect] attribute DOMString value;
 
   readonly attribute boolean willValidate;
@@ -1028,6 +1067,11 @@ interface HTMLButtonElement : HTMLElement {
   undefined setCustomValidity(DOMString error);
 
   readonly attribute NodeList labels;
+
+  // https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command
+  // (ADR 0173; html/command.rs)
+  [CEReactions, ReflectSetter] attribute DOMString command;
+  [CEReactions] attribute [SwbAnyDocument] Element? commandForElement;
 };
 
 [Exposed=Window]
@@ -1061,6 +1105,8 @@ interface HTMLSelectElement : HTMLElement {
   undefined setCustomValidity(DOMString error);
 
   readonly attribute NodeList labels;
+
+  undefined showPicker();
 };
 
 [Exposed=Window]
@@ -1152,12 +1198,21 @@ interface HTMLOutputElement : HTMLElement {
 [Exposed=Window]
 interface HTMLProgressElement : HTMLElement {
   [HTMLConstructor] constructor();
+  [CEReactions] attribute double value;
+  [CEReactions] attribute double max;
+  readonly attribute double position;
   readonly attribute NodeList labels;
 };
 
 [Exposed=Window]
 interface HTMLMeterElement : HTMLElement {
   [HTMLConstructor] constructor();
+  [CEReactions] attribute double value;
+  [CEReactions] attribute double min;
+  [CEReactions] attribute double max;
+  [CEReactions] attribute double low;
+  [CEReactions] attribute double high;
+  [CEReactions] attribute double optimum;
   readonly attribute NodeList labels;
 };
 
@@ -1280,9 +1335,9 @@ interface HTMLCanvasElement : HTMLElement {
   // types); see crates/web/src/html/canvas.rs.
   object? getContext(DOMString contextId, optional any options = null);
 
-  // M18 step 4: PNG only (every `type` gives a PNG, as the standard says for
-  // a type that is not supported); `quality` is ignored. No `toBlob`,
-  // `captureStream` or `transferControlToOffscreen` (ADR 0051).
+  // PNG, JPEG and WebP; another `type` gives a PNG, as the standard says.
+  // `toBlob` is in canvas.idl. No `captureStream` or
+  // `transferControlToOffscreen` (ADR 0167).
   DOMString toDataURL(optional DOMString type = "image/png", optional any quality);
 };
 
@@ -1531,7 +1586,7 @@ interface History {
 
 [Exposed=Window]
 interface Location {
-  [SwbCrossOriginSetter, LegacyUnforgeable] stringifier attribute USVString href;
+  [SwbCrossOrigin, SwbCrossOriginSetter, LegacyUnforgeable] stringifier attribute USVString href;
   [LegacyUnforgeable] readonly attribute USVString origin;
   [LegacyUnforgeable] attribute USVString protocol;
   [LegacyUnforgeable] attribute USVString host;
@@ -1541,9 +1596,9 @@ interface Location {
   [LegacyUnforgeable] attribute USVString search;
   [LegacyUnforgeable] attribute USVString hash;
 
-  [LegacyUnforgeable] undefined assign(USVString url);
+  [SwbCrossOrigin, LegacyUnforgeable] undefined assign(USVString url);
   [SwbCrossOrigin, LegacyUnforgeable] undefined replace(USVString url);
-  [LegacyUnforgeable] undefined reload();
+  [SwbCrossOrigin, LegacyUnforgeable] undefined reload();
 };
 
 [Exposed=Window]
@@ -1741,9 +1796,8 @@ partial interface Document {
 
 // The events of HTML that createEvent() names: SubmitEvent (§4.10.18.6),
 // HashChangeEvent (§7.4.6), MessageEvent (§9.3), StorageEvent (Web Storage),
-// BeforeUnloadEvent (§7.4.6.3) and DragEvent (§6.11.3). `dataTransfer`
-// uses `object` where swb has no DataTransfer. HashChangeEvent has no init
-// method, as in Chromium.
+// BeforeUnloadEvent (§7.4.6.3) and DragEvent (§6.11.3). HashChangeEvent has
+// no init method, as in Chromium.
 
 [Exposed=Window]
 interface SubmitEvent : Event {
@@ -1772,6 +1826,20 @@ dictionary ToggleEventInit : EventInit {
   DOMString oldState = "";
   DOMString newState = "";
   [SwbAnyDocument] Element? source = null;
+};
+
+// https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface
+// (copied on 2026-12-23, ADR 0173), with `source` as `ToggleEvent.source`.
+[Exposed=Window]
+interface CommandEvent : Event {
+  constructor(DOMString type, optional CommandEventInit eventInitDict = {});
+  readonly attribute object? source;
+  readonly attribute DOMString command;
+};
+
+dictionary CommandEventInit : EventInit {
+  [SwbAnyDocument] Element? source = null;
+  DOMString command = "";
 };
 
 [Exposed=Window]
@@ -1835,6 +1903,96 @@ interface MessageChannel {
   readonly attribute MessagePort port2;
 };
 
+// BroadcastChannel (HTML §9.6) and EventSource (HTML §9.2), and WebSocket and
+// CloseEvent of the WebSockets Standard (https://websockets.spec.whatwg.org/,
+// with the same licence): ADR 0165. The blocks were written down on
+// 2026-12-23 without the pages of the standards at hand; the members and
+// their types were compared with Chromium 159, whose order they have.
+[Exposed=(Window,Worker)]
+interface BroadcastChannel : EventTarget {
+  constructor(DOMString name);
+
+  readonly attribute DOMString name;
+  attribute EventHandler onmessage;
+  attribute EventHandler onmessageerror;
+
+  undefined close();
+  undefined postMessage(any message);
+};
+
+[Exposed=(Window,Worker)]
+interface EventSource : EventTarget {
+  constructor(USVString url, optional EventSourceInit eventSourceInitDict = {});
+
+  readonly attribute USVString url;
+  readonly attribute boolean withCredentials;
+
+  // ready state
+  readonly attribute unsigned short readyState;
+
+  // networking
+  attribute EventHandler onopen;
+  attribute EventHandler onmessage;
+  attribute EventHandler onerror;
+
+  const unsigned short CONNECTING = 0;
+  const unsigned short OPEN = 1;
+  const unsigned short CLOSED = 2;
+
+  undefined close();
+};
+
+dictionary EventSourceInit {
+  boolean withCredentials = false;
+};
+
+enum BinaryType { "blob", "arraybuffer" };
+
+[Exposed=(Window,Worker)]
+interface WebSocket : EventTarget {
+  constructor(USVString url, optional (DOMString or sequence<DOMString>) protocols = []);
+
+  readonly attribute USVString url;
+  readonly attribute unsigned short readyState;
+  readonly attribute unsigned long long bufferedAmount;
+
+  // networking
+  attribute EventHandler onopen;
+  attribute EventHandler onerror;
+  attribute EventHandler onclose;
+  readonly attribute DOMString extensions;
+  readonly attribute DOMString protocol;
+
+  // messaging
+  attribute EventHandler onmessage;
+  attribute BinaryType binaryType;
+
+  const unsigned short CONNECTING = 0;
+  const unsigned short OPEN = 1;
+  const unsigned short CLOSING = 2;
+  const unsigned short CLOSED = 3;
+
+  undefined close(optional [Clamp] unsigned short code, optional USVString reason);
+  // `any`: the code converts a Blob, a buffer or a string as the standard says
+  // (the generator cannot tell the buffer types apart).
+  undefined send(any data);
+};
+
+[Exposed=(Window,Worker)]
+interface CloseEvent : Event {
+  constructor(DOMString type, optional CloseEventInit eventInitDict = {});
+
+  readonly attribute boolean wasClean;
+  readonly attribute unsigned short code;
+  readonly attribute USVString reason;
+};
+
+dictionary CloseEventInit : EventInit {
+  boolean wasClean = false;
+  unsigned short code = 0;
+  USVString reason = "";
+};
+
 [Exposed=Window]
 interface StorageEvent : Event {
   constructor(DOMString type, optional StorageEventInit eventInitDict = {});
@@ -1865,9 +2023,9 @@ interface BeforeUnloadEvent : Event {
 interface DragEvent : MouseEvent {
   constructor(DOMString type, optional DragEventInit eventInitDict = {});
 
-  readonly attribute object? dataTransfer;
+  readonly attribute DataTransfer? dataTransfer;
 };
 
 dictionary DragEventInit : MouseEventInit {
-  object? dataTransfer = null;
+  DataTransfer? dataTransfer = null;
 };

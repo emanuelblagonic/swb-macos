@@ -6,8 +6,7 @@
 //! its method, the `Headers` object (guard `request`, `request-no-cors` in
 //! mode `no-cors`), the body bytes, the options as the generated
 //! enumerations, and its own `AbortSignal`, which follows the signal that
-//! the caller gave. The referrer is not sent: swb sends no `Referer`
-//! header.
+//! the caller gave. The host fills in the referrer `about:client`.
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, Value};
 
@@ -396,6 +395,7 @@ pub(crate) fn to_net_request(
     let Some(method) = swb_net::Method::parse(&data.method) else {
         return Ok(None);
     };
+    let own_origin = crate::state::engine(rt)?.origin_text();
     let mut request = swb_net::Request::get(url, swb_net::Destination::Other);
     request.method = method;
     for (name, value) in headers::list_of(rt, data.headers)? {
@@ -423,6 +423,25 @@ pub(crate) fn to_net_request(
         RequestRedirect::Error => swb_net::RedirectMode::Error,
         RequestRedirect::Manual => swb_net::RedirectMode::Manual,
     };
+    request.referrer = match swb_net::Url::parse(&data.referrer) {
+        Err(_) => swb_net::ReferrerSource::Nothing,
+        // A script names only URLs of its own origin (the constructor's step for
+        // `init["referrer"]`; swb checks it here).
+        Ok(url) if url.origin().ascii_serialization() == own_origin && url.has_host() => {
+            swb_net::ReferrerSource::Url(url)
+        }
+        Ok(_) => swb_net::ReferrerSource::Client,
+    };
+    request.referrer_policy = swb_net::ReferrerPolicy::parse(data.referrer_policy.as_str());
+    request.cache = match data.cache {
+        RequestCache::Default => swb_net::CacheMode::Default,
+        RequestCache::NoStore => swb_net::CacheMode::NoStore,
+        RequestCache::Reload => swb_net::CacheMode::Reload,
+        RequestCache::NoCache => swb_net::CacheMode::NoCache,
+        RequestCache::ForceCache => swb_net::CacheMode::ForceCache,
+        RequestCache::OnlyIfCached => swb_net::CacheMode::OnlyIfCached,
+    };
+    request.integrity = swb_net::Integrity::of_fetch(&data.integrity);
     request.exposed_to_script = true;
     Ok(Some(request))
 }

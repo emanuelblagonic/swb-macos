@@ -102,6 +102,12 @@ pub enum ScriptFetchMode {
     /// cookie jar's rules; the response may have any type except the ones
     /// that a script may not have.
     Classic,
+    /// A classic script whose element has `crossorigin`: a `cors` request with the
+    /// credentials of [`ScriptFetchMode::Module`]; else as `Classic`.
+    ClassicCors {
+        /// True for `crossorigin=use-credentials`.
+        credentials: bool,
+    },
     /// A module script (HTML "fetch a module script graph"): a `cors`
     /// request, with the credentials mode `include` if `credentials` (the
     /// element's `crossorigin` is `use-credentials`) and `same-origin`
@@ -155,7 +161,7 @@ pub(crate) const MAX_HELD_SCRIPT_BYTES: usize = 256 << 20;
 /// The fetch options of a module script fetch (ADR 0034 section 8): the
 /// engine fetches the module with `cors`, the JavaScript MIME type check
 /// and UTF-8 ([`crate::EngineHost::fetch_module`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleFetch {
     /// The credentials mode `include` (the root's
     /// `crossorigin=use-credentials`, inherited by its descendants); else
@@ -164,6 +170,8 @@ pub struct ModuleFetch {
     /// True if the fetch delays the `load` event: the fetches of a script
     /// element's graph do, those of `import()` do not.
     pub delays_load: bool,
+    /// The hashes that the element or the import map wants of the module.
+    pub integrity: Option<std::sync::Arc<swb_net::Integrity>>,
 }
 
 /// HTML "result" of a script element.
@@ -212,6 +220,8 @@ pub(crate) struct ScriptElement {
     already_started: bool,
     /// HTML "preparation-time document" is the document of the window.
     prepared_in_document: bool,
+    /// The element had `crossorigin` when it was prepared: its fetch is a CORS one.
+    cors: bool,
     result: ScriptResult,
     pub(crate) when_ready: Option<WhenReady>,
     /// The key in the module map of an external module script.
@@ -221,6 +231,9 @@ pub(crate) struct ScriptElement {
     /// The credentials mode `include` of a module script
     /// (`crossorigin=use-credentials`).
     credentials: bool,
+    /// The `integrity` attribute of an external module script when it was
+    /// prepared; without it the import map decides.
+    integrity: Option<String>,
     /// True while the graph of a module script loads (its promise has the
     /// reaction of the page).
     graph_pending: bool,
@@ -238,11 +251,13 @@ impl ScriptElement {
             ready_to_be_parser_executed: false,
             already_started: false,
             prepared_in_document: false,
+            cors: false,
             result: ScriptResult::Uninitialized,
             when_ready: None,
             module_key: None,
             inline_name: None,
             credentials: false,
+            integrity: None,
             graph_pending: false,
             loaded_graph: None,
         }
@@ -581,12 +596,14 @@ pub(crate) fn prepare(
     let classic = kind == Kind::Classic;
     let nomodule = classic && element.has_attr("nomodule");
     let event_for = !classic || event_for_allows(element);
-    // The credentials mode of a module's fetch: `crossorigin` is
+    // The credentials mode of a CORS fetch: `crossorigin` is
     // `use-credentials` (ASCII case-insensitive); other values, also an
     // invalid one, are `anonymous`.
     let credentials = element
         .attr("crossorigin")
         .is_some_and(|v| v.eq_ignore_ascii_case("use-credentials"));
+    let cors = element.has_attr("crossorigin");
+    let integrity = element.attr("integrity").map(str::to_owned);
     let scripts = scripts_mut(rt)?;
     let el = scripts.elements.entry(node).or_insert_with(|| {
         let mut el = ScriptElement::new();
@@ -624,6 +641,8 @@ pub(crate) fn prepare(
     }
     el.already_started = true;
     el.prepared_in_document = found.in_document;
+    el.cors = cors;
+    el.integrity = integrity;
     // Scripting is disabled for an element of another document (the inert
     // documents of template contents) and in a sandbox without `allow-scripts`.
     if scripting_disabled || !found.in_document || nomodule || !event_for {
@@ -632,25 +651,29 @@ pub(crate) fn prepare(
     if kind == Kind::ImportMap {
         return prepare_import_map(rt, node, found, parser);
     }
-    let module = (!classic).then_some(ScriptFetchMode::Module { credentials });
-    match (found.src.clone(), module) {
-        (Some(src), module) => prepare_external(rt, node, &src, &found, module),
-        (None, None) => prepare_inline(rt, node, found.source, parser, false),
-        (None, Some(_)) => {
+    let mode = match (classic, cors) {
+        (false, _) => ScriptFetchMode::Module { credentials },
+        (true, true) => ScriptFetchMode::ClassicCors { credentials },
+        (true, false) => ScriptFetchMode::Classic,
+    };
+    match found.src.clone() {
+        Some(src) => prepare_external(rt, node, &src, &found, mode),
+        None if classic => prepare_inline(rt, node, found.source, parser, false),
+        None => {
             let source = std::mem::take(&mut found.source);
             prepare_inline_module(rt, node, &source, (parser, credentials), &found)
         }
     }
 }
 
-/// Steps 31 and 32 of "prepare" for an element with `src`; `module` is the
-/// fetch mode of a module script.
+/// Steps 31 and 32 of "prepare" for an element with `src`; `mode` is the
+/// mode of its fetch.
 fn prepare_external(
     rt: &mut Runtime,
     node: NodeId,
     src: &str,
     found: &Found,
-    module: Option<ScriptFetchMode>,
+    mode: ScriptFetchMode,
 ) -> VmResult<Prepared> {
     // Departure from HTML, as Chromium (measured, case
     // `ignored-attributes-and-errors`): a `src` of only whitespace is an
@@ -663,12 +686,13 @@ fn prepare_external(
         queue_task(rt, Task::ScriptErrorEvent(node))?;
         return Ok(Prepared::Nothing);
     };
-    match module {
-        Some(ScriptFetchMode::Module { credentials }) => {
+    let module = matches!(mode, ScriptFetchMode::Module { .. });
+    match mode {
+        ScriptFetchMode::Module { credentials } => {
             start_module_fetch(rt, node, &url, credentials)?;
         }
-        Some(ScriptFetchMode::Classic) | None => {
-            if !engine_mut(rt)?.fetch_script(node, &url, ScriptFetchMode::Classic) {
+        ScriptFetchMode::Classic | ScriptFetchMode::ClassicCors { .. } => {
+            if !engine_mut(rt)?.fetch_script(node, &url, mode) {
                 // The fetch fails at once (a URL that the document may not
                 // load); its result comes as a task, as a fetch's would.
                 queue_task(rt, Task::ScriptFetchFailed(node))?;
@@ -680,7 +704,7 @@ fn prepare_external(
         return Ok(Prepared::Nothing);
     };
     el.from_external_file = true;
-    let (when_ready, prepared) = place_script(scripts, node, found, module.is_some());
+    let (when_ready, prepared) = place_script(scripts, node, found, module);
     if let Some(el) = scripts.elements.get_mut(&node) {
         el.when_ready = Some(when_ready);
     }
@@ -1186,18 +1210,16 @@ fn post_connection(rt: &mut Runtime, script: NodeId) -> VmResult<()> {
 }
 
 /// True if the classic script of the element `node` with the URL `url` has
-/// "muted errors": it comes from another origin and the element has no
-/// `crossorigin` attribute (HTML: the fetch was `no-cors`). swb fetches every
-/// classic script with `no-cors`, so a script with `crossorigin` counts as
-/// CORS-approved here (Chromium would block it without the header); only
+/// "muted errors": it comes from another origin and its fetch was
+/// `no-cors`. A later change of `crossorigin` counts for neither (measured). Only
 /// `http` and `https` documents and scripts are compared (a `file` URL has an
 /// opaque origin).
 fn is_muted(rt: &Runtime, node: NodeId, url: &str) -> bool {
-    let has_attribute = dom(rt)
+    let cors = scripts(rt)
         .ok()
-        .and_then(|d| d.element(node))
-        .is_some_and(|e| e.has_attr("crossorigin"));
-    if has_attribute {
+        .and_then(|scripts| scripts.elements.get(&node))
+        .is_some_and(|el| el.cors);
+    if cors {
         return false;
     }
     let (Ok(script), Ok(document)) = (url::Url::parse(url), url::Url::parse(&document_url(rt)))

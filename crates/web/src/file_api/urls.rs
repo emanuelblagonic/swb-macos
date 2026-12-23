@@ -134,6 +134,12 @@ impl BlobUrlStore {
         true
     }
 
+    /// The content and the type of the blob that `url` names, for a download.
+    pub fn content(&self, url: &str) -> Option<(Vec<u8>, String)> {
+        let (bytes, kind) = self.get(url)?;
+        Some((bytes.to_vec(), kind))
+    }
+
     /// The bytes and the type of the entry for `url`.
     pub(crate) fn get(&self, url: &str) -> Option<(BlobBytes, String)> {
         self.lock()

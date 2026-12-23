@@ -303,6 +303,9 @@ impl<'a> Refresh<'a> {
 /// part relative to the cell (`table/fragments.rs`: the row is the last
 /// part, painted over the whole cell).
 fn toggle_row_background(b: &mut BoxFragment, on: bool) -> Result<(), Unsupported> {
+    if b.slice().is_some() {
+        return Err(Unsupported("a row is in several columns"));
+    }
     let (style, node) = (Arc::clone(&b.style), b.node);
     let (width, height) = (b.border_rect.width, b.border_rect.height);
     for child in Arc::make_mut(&mut b.children).iter_mut() {

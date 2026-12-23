@@ -45,6 +45,10 @@ pub(crate) const PAINT: &[LonghandId] = &[
     LonghandId::Rotate,
     LonghandId::Scale,
     LonghandId::TransformOrigin,
+    LonghandId::BackfaceVisibility,
+    LonghandId::BackgroundBlendMode,
+    LonghandId::CaretColor,
+    LonghandId::PaintOrder,
     LonghandId::Filter,
     LonghandId::BackdropFilter,
     LonghandId::Color,
@@ -57,6 +61,7 @@ pub(crate) const PAINT: &[LonghandId] = &[
     LonghandId::OutlineStyle,
     LonghandId::OutlineWidth,
     LonghandId::OutlineOffset,
+    LonghandId::ColumnRuleColor,
     LonghandId::TextDecorationColor,
     LonghandId::TextDecorationLine,
     LonghandId::TextDecorationStyle,
@@ -105,6 +110,8 @@ pub fn copy_paint_properties(from: &ComputedStyle, to: &mut ComputedStyle) {
         id.copy_value(from, to);
     }
     to.custom_properties.clone_from(&from.custom_properties);
+    // No property: nothing paints or lays it out.
+    to.unscripted.clone_from(&from.unscripted);
 }
 
 /// Copies the inherited paint properties (and the custom properties) of
@@ -125,6 +132,7 @@ pub fn copy_inherited_paint_properties(from: &ComputedStyle, to: &mut ComputedSt
 /// touches; `None` if the change can change the layout.
 pub fn paint_change(old: &ComputedStyle, new: &ComputedStyle) -> Option<PaintDelta> {
     if old.has_transform() != new.has_transform()
+        || old.is_transform_containing_block() != new.is_transform_containing_block()
         || old.is_filter_containing_block() != new.is_filter_containing_block()
     {
         return None;

@@ -46,9 +46,11 @@
 //! - `Blob.stream()` gives chunks of 64 KiB (Chromium's sizes vary).
 //! - A blob is at most [`MAX_BLOB_BYTES`] long; a larger one throws a
 //!   `RangeError` (Chromium allocates until the browser's quota).
-//! - `File` objects of a file input cannot be made (no file picker).
+//! - The bytes of a chosen file are read when the user chooses it, not when a script reads
+//!   them (`file_list.rs`).
 
-mod form_data;
+pub(crate) mod file_list;
+pub(crate) mod form_data;
 mod reader;
 mod urls;
 
@@ -63,6 +65,9 @@ use crate::generated::types::{BlobPropertyBag, EndingType, FilePropertyBag};
 use crate::page_budget::{ByteCount, ByteShare};
 use crate::state::{WebState, state};
 
+pub(crate) use file_list::{
+    drop_old_lists, empty_file_list, file_input_value, files_of_input, set_files_of_input,
+};
 pub(crate) use form_data::{
     is_form_data, multipart_body, new_form_data, parse_multipart, submission_entries,
     urlencoded_entries,
@@ -72,7 +77,7 @@ pub use urls::BlobUrlStore;
 pub(crate) use urls::UrlGlobal;
 
 /// The longest blob: a larger one throws a `RangeError`.
-pub(crate) const MAX_BLOB_BYTES: u64 = 64 << 20;
+pub const MAX_BLOB_BYTES: u64 = 64 << 20;
 
 /// The most pieces in the list of a blob before it is flattened (see
 /// [`BlobBytes::piece_limit`]).
@@ -130,6 +135,31 @@ impl BlobBytes {
             }],
             len: len as u64,
             flat_len: 0,
+        }
+    }
+
+    /// A blob of all of the shared vector `data`.
+    pub(crate) fn from_shared(data: Arc<Vec<u8>>) -> BlobBytes {
+        let len = data.len();
+        if len == 0 {
+            return BlobBytes::default();
+        }
+        BlobBytes {
+            pieces: vec![Piece {
+                data,
+                start: 0,
+                end: len,
+            }],
+            len: len as u64,
+            flat_len: 0,
+        }
+    }
+
+    /// The bytes in one vector: a copy, unless the blob is all of a vector.
+    pub(crate) fn shared(&self) -> Arc<Vec<u8>> {
+        match &*self.pieces {
+            [one] if one.start == 0 && one.end == one.data.len() => Arc::clone(&one.data),
+            _ => Arc::new(self.to_vec()),
         }
     }
 

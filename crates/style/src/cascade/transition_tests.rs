@@ -413,9 +413,11 @@ fn a_transition_that_a_script_finished_ends_at_its_end_value() {
     assert_eq!(ids.len(), 1);
     {
         let mut animations = f.animations.borrow_mut();
-        animations.pause(ids[0]);
-        animations.set_current_time(ids[0], 950.0);
-        assert!(animations.finish(ids[0]));
+        animations.pause(ids[0]).expect("pauses");
+        animations
+            .set_current_time(ids[0], Some(950.0))
+            .expect("seeks");
+        assert!(animations.finish(ids[0]).is_ok());
     }
     f.class("a", "on x");
     assert_eq!(f.transitions("a"), []);
@@ -440,10 +442,12 @@ fn a_finished_transition_starts_one_back_when_the_old_value_returns() {
         {
             let mut animations = f.animations.borrow_mut();
             if seek {
-                animations.pause(ids[0]);
-                animations.set_current_time(ids[0], 1000.0);
+                animations.pause(ids[0]).expect("pauses");
+                animations
+                    .set_current_time(ids[0], Some(1000.0))
+                    .expect("seeks");
             } else {
-                assert!(animations.finish(ids[0]));
+                assert!(animations.finish(ids[0]).is_ok());
             }
         }
         f.class("a", "");
@@ -535,13 +539,15 @@ fn a_repeat_of_a_style_change_event_sees_the_same_completed_transitions() {
     f.tick(100.0);
     {
         let mut animations = f.animations.borrow_mut();
-        animations.pause(ids[0]);
-        animations.set_current_time(ids[0], 950.0);
+        animations.pause(ids[0]).expect("pauses");
+        animations
+            .set_current_time(ids[0], Some(950.0))
+            .expect("seeks");
     }
     f.tick(116.0);
     let before = Arc::clone(f.style("a"));
     assert!(close(before.opacity, 0.05), "{}", before.opacity);
-    f.animations.borrow_mut().finish(ids[0]);
+    f.animations.borrow_mut().finish(ids[0]).expect("finishes");
     let mut after = (**f.style("a")).clone();
     after.opacity = 0.0;
     let owner = AnimationOwner {
@@ -551,7 +557,10 @@ fn a_repeat_of_a_style_change_event_sees_the_same_completed_transitions() {
     for _ in 0..2 {
         f.animations.borrow_mut().sync_transitions(
             owner,
-            Some(&before),
+            Some(crate::animation::records::BeforeChange {
+                key: &before,
+                style: &before,
+            }),
             &after,
             false,
             swb_css::ColorScheme::Light,
@@ -574,7 +583,7 @@ fn shorthands_in_transition_property_name_their_longhands() {
 const RICH: &str = "#a { color: rgb(10 20 30); color-scheme: dark; font-family: serif; \
     font-size: 21px; font-weight: 700; font-style: italic; font-stretch: 75%; \
     font-variant-caps: small-caps; font-variant-ligatures: none; \
-    font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: red; \
+    font-variant-numeric: tabular-nums; accent-color: lime; -webkit-tap-highlight-color: red; \
     text-size-adjust: 50%; -webkit-font-smoothing: antialiased; line-break: strict; \
     interpolate-size: allow-keywords; font-variation-settings: 'wght' 300; \
     font-feature-settings: 'liga' 0; line-height: 1.7; text-align: right; \
@@ -625,6 +634,26 @@ const RICH: &str = "#a { color: rgb(10 20 30); color-scheme: dark; font-family: 
     -webkit-box-orient: vertical; corner-shape: bevel; touch-action: none; \
     perspective: 100px; perspective-origin: 3px 4px; scroll-margin: 1px 2px 3px 4px; \
     scroll-padding: 5px 6px 7px 8px; }";
+
+#[test]
+fn an_accent_color_is_inherited_and_mixes_with_colors_only() {
+    use crate::animation::interpolate::interpolate_longhand;
+    use crate::properties::LonghandId;
+    use crate::values::{Color, Rgba};
+
+    let style = |css: &str| (**Fixture::new(BOX, css).style("a")).clone();
+    let auto = style("body { accent-color: red } #a { accent-color: auto }");
+    let black = style("body { accent-color: black }");
+    let white = style("body { accent-color: white }");
+    assert_eq!(auto.accent_color, None);
+    assert_eq!(black.accent_color, Some(Color::Rgba(Rgba::BLACK)));
+    let mut out = black.clone();
+    let id = LonghandId::AccentColor;
+    interpolate_longhand(id, &auto, &white, 0.3, &mut out);
+    assert_eq!(out.accent_color, None);
+    interpolate_longhand(id, &black, &white, 0.2, &mut out);
+    assert_eq!(out.accent_color, Some(Color::Rgba(Rgba::rgb(51, 51, 51))));
+}
 
 #[test]
 fn transition_values_round_trip_and_interpolate_as_whole_styles() {

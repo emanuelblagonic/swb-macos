@@ -36,6 +36,9 @@ use crate::face::{FaceDesc, LoadedFace, MetricOverrides, normalize_ranges, range
 use crate::matching::{self, Candidate, Desired, FaceStyle};
 use crate::query::{FamilyName, FontQuery, FontStyle};
 use crate::shape::Feature;
+use crate::system_ui::SizeAdaptation;
+
+mod script;
 
 /// The most faces of one web family that font matching considers; later
 /// faces are ignored.
@@ -178,6 +181,17 @@ enum WebState {
     Failed,
 }
 
+impl WebState {
+    fn status(self) -> WebFaceStatus {
+        match self {
+            WebState::Unloaded => WebFaceStatus::Unloaded,
+            WebState::Requested => WebFaceStatus::Loading,
+            WebState::Loaded(_) => WebFaceStatus::Loaded,
+            WebState::Failed => WebFaceStatus::Error,
+        }
+    }
+}
+
 #[derive(Debug)]
 struct WebFace {
     id: WebFaceId,
@@ -185,6 +199,18 @@ struct WebFace {
     /// The normalized `unicode-range`.
     range: Arc<[(u32, u32)]>,
     state: WebState,
+    /// A script made the face (`web/script.rs`).
+    script: bool,
+    /// The order of the attachment of a script's face; `None` for a face
+    /// that is not in `document.fonts`, and for the faces of the rules.
+    attached: Option<u64>,
+}
+
+impl WebFace {
+    /// True if the face takes part in the matching.
+    fn in_set(&self) -> bool {
+        !self.script || self.attached.is_some()
+    }
 }
 
 /// A composite font: the faces of a family that the matching selected for
@@ -198,8 +224,11 @@ struct Composite {
 /// The web font state of a [`FontContext`].
 #[derive(Debug, Default)]
 pub(crate) struct WebFonts {
-    /// The current faces, in rule order.
+    /// The current faces: those of the rules in rule order, then those of
+    /// scripts.
     faces: Vec<WebFace>,
+    /// The attachments of script faces so far (their order).
+    attachments: u64,
     /// Lowercase family name to the faces of the family, in rule order.
     families: HashMap<String, Arc<[usize]>>,
     next_id: u32,
@@ -246,6 +275,22 @@ impl WebFonts {
         self.faces.iter().position(|f| f.id == id)
     }
 
+    fn new_id(&mut self) -> WebFaceId {
+        let id = WebFaceId(self.next_id);
+        self.next_id = self.next_id.wrapping_add(1);
+        id
+    }
+
+    /// The indices of the faces that take part in the matching: the faces
+    /// of the rules, then the attached faces of scripts.
+    fn in_order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.faces.len())
+            .filter(|&i| self.faces[i].in_set())
+            .collect();
+        order.sort_by_key(|&i| self.faces[i].attached);
+        order
+    }
+
     /// Drops the composite fonts (and the wishes that refer to them).
     fn clear_composites(&mut self) {
         self.composites.clear();
@@ -258,10 +303,12 @@ impl FontContext {
     /// Replaces the web font faces with `faces` (the document's
     /// `@font-face` rules, in order). A face equal to a current one keeps
     /// its id and its loading state; faces that are no longer present are
-    /// unloaded.
+    /// unloaded. The faces of scripts stay.
     pub fn set_web_fonts(&mut self, faces: Vec<WebFontFace>) {
         let mut old: HashMap<usize, Vec<usize>> = HashMap::new();
-        let old_faces = std::mem::take(&mut self.web.faces);
+        let (old_faces, scripts): (Vec<_>, Vec<_>) = std::mem::take(&mut self.web.faces)
+            .into_iter()
+            .partition(|face| !face.script);
         for (i, face) in old_faces.iter().enumerate() {
             old.entry(desc_hash(&face.desc)).or_default().push(i);
         }
@@ -282,16 +329,19 @@ impl FontContext {
                     desc,
                     range: old.range.clone(),
                     state: old.state,
+                    script: false,
+                    attached: None,
                 }
             } else {
-                let id = WebFaceId(self.web.next_id);
-                self.web.next_id = self.web.next_id.wrapping_add(1);
+                let id = self.web.new_id();
                 let range = Arc::from(normalize_ranges(desc.unicode_range.clone()));
                 WebFace {
                     id,
                     desc,
                     range,
                     state: WebState::Unloaded,
+                    script: false,
+                    attached: None,
                 }
             };
             new_faces.push(face);
@@ -303,11 +353,21 @@ impl FontContext {
                 self.unload_face(index);
             }
         }
+        new_faces.extend(scripts);
+        let kept: HashSet<WebFaceId> = new_faces.iter().map(|f| f.id).collect();
+        self.web.requests.retain(|id| kept.contains(id));
+        self.web.faces = new_faces;
+        self.index_web_families();
+        self.web.clear_composites();
+    }
+
+    /// Computes the families of the faces that take part in the matching.
+    fn index_web_families(&mut self) {
         let mut families: HashMap<String, Vec<usize>> = HashMap::new();
         let mut truncated = false;
-        for (i, face) in new_faces.iter().enumerate() {
+        for i in self.web.in_order() {
             let members = families
-                .entry(face.desc.family.trim().to_ascii_lowercase())
+                .entry(self.web.faces[i].desc.family.trim().to_ascii_lowercase())
                 .or_default();
             if members.len() < MAX_FACES_PER_FAMILY {
                 members.push(i);
@@ -320,20 +380,16 @@ impl FontContext {
                 "a web font family has more than {MAX_FACES_PER_FAMILY} faces; ignoring the rest"
             );
         }
-        let kept: HashSet<WebFaceId> = new_faces.iter().map(|f| f.id).collect();
-        self.web.requests.retain(|id| kept.contains(id));
-        self.web.faces = new_faces;
         self.web.families = families
             .into_iter()
             .map(|(name, members)| (name, Arc::from(members)))
             .collect();
-        self.web.wishes.clear();
-        self.web.clear_composites();
     }
 
     /// Removes all web font faces and resets the load count: for a new
     /// document.
     pub fn reset_web_fonts(&mut self) {
+        self.retain_script_faces(|_| false);
         self.set_web_fonts(Vec::new());
         self.web.loads = 0;
     }
@@ -439,6 +495,9 @@ impl FontContext {
         let web = &self.web.faces[index];
         loaded.set_unicode_range(web.range.clone());
         apply_descriptors(&mut loaded, &web.desc);
+        loaded.adaptation = loaded
+            .font()
+            .and_then(|font| SizeAdaptation::of_web_font(&font));
         let desc = FaceDesc {
             path,
             index: font_index,
@@ -498,21 +557,18 @@ impl FontContext {
             .cloned()
     }
 
-    /// The ids of the current web faces, in rule order.
+    /// The ids of the web faces of the document: the faces of the rules in
+    /// rule order, then the attached faces of scripts.
     pub fn web_face_ids(&self) -> Vec<WebFaceId> {
-        self.web.faces.iter().map(|f| f.id).collect()
+        let order = self.web.in_order();
+        order.into_iter().map(|i| self.web.faces[i].id).collect()
     }
 
     /// The loading state of a face, `None` if it is no longer part of the
     /// document.
     pub fn web_face_status(&self, id: WebFaceId) -> Option<WebFaceStatus> {
         let index = self.web.index_of(id)?;
-        Some(match self.web.faces[index].state {
-            WebState::Unloaded => WebFaceStatus::Unloaded,
-            WebState::Requested => WebFaceStatus::Loading,
-            WebState::Loaded(_) => WebFaceStatus::Loaded,
-            WebState::Failed => WebFaceStatus::Error,
-        })
+        Some(self.web.faces[index].state.status())
     }
 
     /// True if a face is being loaded or waits for the page to start its
@@ -765,6 +821,7 @@ impl FontContext {
             return self.placeholder_font();
         };
         let (mut variations, synthesis) = web_instance(desc, loaded, query);
+        variations.opsz = self.optical_size(index, query);
         variations.custom = self.intern_variation_set(query.variations);
         self.intern_face(index, synthesis, variations)
     }
@@ -822,6 +879,7 @@ fn web_instance(
         wdth: wdth.map(f32::to_bits),
         slnt: slnt.map(f32::to_bits),
         ital: ital.map(f32::to_bits),
+        opsz: None,
         custom: 0,
     };
     (variations, synthesis)

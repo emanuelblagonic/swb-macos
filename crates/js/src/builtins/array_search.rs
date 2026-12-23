@@ -14,6 +14,7 @@
 use swb_js_text::String16;
 
 use crate::heap::Gc;
+use crate::intl::locale::EXTENDED;
 use crate::object::Object;
 use crate::runtime::Runtime;
 use crate::value::{Equality, Value};
@@ -327,19 +328,30 @@ pub(super) fn join(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn
             units
         }
     };
-    joined(rt, object, length, &separator, false)
+    joined(rt, object, length, &separator, None)
 }
 
 /// `Array.prototype.toLocaleString()` (§23.1.3.32), with "," as the
-/// separator, as in V8. Without ECMA-402 the elements' `toLocaleString`
-/// gets no arguments (§23.1.3.32 step 6.c.i; test262); Chromium passes
-/// `locales` and `options` on (ECMA-402 §19.5.1).
+/// separator, as in V8; for the arguments see [`locale_arguments`].
 pub(super) fn to_locale_string(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let arguments = locale_arguments(rt, call);
     let (object, length) = receiver(rt, call, None)?;
     if rt.vm.join_stack.contains(&object) {
         return Ok(NativeReturn::Value(rt.vm.atoms.empty.into()));
     }
-    joined(rt, object, length, &String16::from(","), true)
+    joined(rt, object, length, &String16::from(","), Some(&arguments))
+}
+
+/// What the `toLocaleString` of the elements gets: `locales` and `options`
+/// (ECMA-402 §20.5.1), where the formats have locales beyond English
+/// (ADR 0166); else nothing, as without ECMA-402 (§23.1.3.32 step 6.c.i).
+/// The values stay alive as the arguments of `call`.
+pub(super) fn locale_arguments(rt: &Runtime, call: &NativeCall) -> Vec<Value> {
+    if EXTENDED {
+        vec![rt.arg(call, 0), rt.arg(call, 1)]
+    } else {
+        Vec::new()
+    }
 }
 
 /// The common part of `join` and `toLocaleString`: the receiver is on the
@@ -349,7 +361,7 @@ fn joined(
     object: Gc<Object>,
     length: f64,
     separator: &String16,
-    locale: bool,
+    locale: Option<&[Value]>,
 ) -> VmResult<NativeReturn> {
     rt.vm.join_stack.push(object);
     let result = join_elements(rt, object, length, separator, locale);
@@ -409,7 +421,7 @@ fn join_elements(
     object: Gc<Object>,
     length: f64,
     separator: &String16,
-    locale: bool,
+    locale: Option<&[Value]>,
 ) -> VmResult<String16> {
     let mut out = JoinText {
         text: String16::new(),
@@ -431,13 +443,13 @@ fn join_elements(
                     out.separators(rt, 1.0)?;
                 }
                 if !element.is_nullish() {
-                    let string = if locale {
+                    let string = if let Some(arguments) = locale {
                         let key = rt.heap.key_from_str("toLocaleString")?;
                         let method = rt.get_value(element, key)?;
                         if !rt.is_callable(method)? {
                             return Err(rt.not_callable(method));
                         }
-                        let result = rt.call(method, element, &[])?;
+                        let result = rt.call(method, element, arguments)?;
                         rt.to_string(result)?
                     } else {
                         rt.to_string(element)?

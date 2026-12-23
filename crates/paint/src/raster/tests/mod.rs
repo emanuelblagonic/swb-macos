@@ -566,6 +566,7 @@ const LEFT_HALF: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" he
 
 fn mask_layer(image: MaskLayerImage) -> MaskLayer {
     MaskLayer {
+        clip: None,
         image,
         luminance: false,
         composite: swb_style::CompositeOperator::SourceOver,
@@ -720,6 +721,7 @@ fn gradient_masks_tile() {
             (Color::Rgba(Rgba::BLACK), None),
             (Color::Rgba(Rgba::TRANSPARENT), None),
         ],
+        hints: Vec::new(),
         repeating: false,
     });
     let layer = |tile: Rect| {
@@ -773,6 +775,7 @@ fn gradient_masks_tile() {
                 Some(swb_style::LengthPercentage::Percent(0.5)),
             ),
         ],
+        hints: Vec::new(),
         repeating: false,
     });
     let layer = mask_layer(MaskLayerImage::Gradient {
@@ -838,6 +841,7 @@ fn gradient_layer(area: Rect, tile: Rect) -> MaskLayer {
                 (Color::Rgba(Rgba::BLACK), None),
                 (Color::Rgba(Rgba::TRANSPARENT), None),
             ],
+            hints: Vec::new(),
             repeating: false,
         }),
         current_color: Rgba::BLACK,
@@ -1446,6 +1450,8 @@ mod backdrop;
 mod blend;
 mod border;
 mod cache;
+#[cfg(target_os = "macos")]
+mod emoji;
 mod frame;
 mod gradient;
 mod radial;

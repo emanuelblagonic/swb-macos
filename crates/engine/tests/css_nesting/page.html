@@ -1,0 +1,50 @@
+<!doctype html><style id=s></style><div id=a class=a><b class=b></b></div><pre id=o></pre><script>
+var out=[];function t(css){s.textContent=css;var r=[];(function w(l,d){for(const x of l){r.push('  '.repeat(d)+x.constructor.name+' '+(x.selectorText??x.conditionText??'')+' | '+(x.style?x.style.cssText:''));if(x.cssRules)w(x.cssRules,d+1)}})(s.sheet.cssRules,0);let c='';try{c=[...s.sheet.cssRules].map(x=>x.cssText).join('\n')}catch(e){c=e}out.push('## '+css+'\n'+r.join('\n')+'\n'+c)}
+t('.a{color:red;.b{top:0}}');
+t('.a{color:red;> .b{top:0}}');
+t('.a{&:hover{top:0} left:0; .c &{top:1px}}');
+t('.a{+ .b, .c &, &{top:0}}');
+t('.a{&div{top:0} div&{top:1px} &&{top:2px}}');
+t('.a{color:red;%{x:y} top:0; .b{} left:0; right:0}');
+t('.a{@media (min-width:1px){top:0;.b{left:0} right:0}}');
+t('.a{@supports (top:0){top:0}}');
+t('.a{@layer x{top:0} @layer y; @font-face{font-family:x} @keyframes k{} @import "x"; left:0}');
+t('.a{}');
+t('.a{.b{}}');
+t('.a{color:red;.b{}}');
+t('&{top:0} & .x{top:1px} .x{& > &{top:0}}');
+t('.a::before{&:hover{top:0} @media all{top:1px}}');
+t('.a{:is(.b,&){top:0} :not(&){top:0}}');
+t('.a{::before{top:0} :hover{top:0} *{top:0}}');
+t('.a{div{color:red;p{top:0}}}');
+t('.a{@container (width>1px){top:0}}');
+t('.a{&.b,%{top:0} & > {top:0} ||b{top:0}}');
+t('.a{b:hover{top:0} color:red}');
+t('.a{:is(&,%).c{top:0}}');
+t('.a{:has(&){} &:has(> &){} }');
+t(':host{&(.a){top:0} &:hover{}}');
+
+function j(f){try{return String(f())}catch(e){return e.name+': '+e.message}}
+s.textContent='.a{color:red;.b{top:0}}';let R=s.sheet.cssRules[0];
+out.push(j(()=>R.insertRule('> i{top:0}',1)),
+j(()=>R.insertRule('left:0',0)),
+j(()=>R.insertRule('@layer x;',0)),
+j(()=>R.insertRule('@font-face{}',0)),
+j(()=>R.insertRule('%{}',0)),
+j(()=>R.insertRule('@media all{left:1px}',0)),
+j(()=>{R.cssRules[2].selectorText='& > u';return R.cssRules[2].selectorText}),
+j(()=>{R.cssRules[2].selectorText='q';return R.cssRules[2].selectorText}),R.cssText,
+j(()=>R.deleteRule(9)),
+j(()=>s.sheet.insertRule('left:0',0)),
+j(()=>s.sheet.insertRule('> a{}',0)),
+j(()=>Object.getOwnPropertyNames(CSSStyleRule.prototype).filter(n=>n!='styleMap')),
+j(()=>Object.getPrototypeOf(CSSStyleRule.prototype)===CSSGroupingRule.prototype),
+j(()=>Object.getOwnPropertyNames(CSSNestedDeclarations.prototype)),
+j(()=>Object.getPrototypeOf(CSSNestedDeclarations.prototype)===CSSRule.prototype),
+j(()=>[...R.cssRules].map(x=>x.type)),
+j(()=>[CSS.supports('selector(&)'),CSS.supports('selector(& a)'),CSS.supports('selector(> a)')]),
+j(()=>document.querySelector('&').tagName),
+j(()=>a.querySelector('& b')?.className),
+j(()=>a.matches('&')));
+s.textContent='&{--x:1} .a{--y:0;&{--y:1} --y:2} #a.z,b{&{--z:1}} b.b{--z:0} .a{b{--w:1}} ';out.push([getComputedStyle(document.documentElement).getPropertyValue('--x'),getComputedStyle(a).getPropertyValue('--y'),getComputedStyle(a.firstChild).getPropertyValue('--z'),getComputedStyle(a.firstChild).getPropertyValue('--w')].join('|'));
+o.textContent=out.join('\n');</script>

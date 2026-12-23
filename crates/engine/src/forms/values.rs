@@ -44,23 +44,12 @@ pub(super) fn sanitize(e: &ElementData, ty: InputType, value: &str) -> String {
 /// written as a number (`10.0` gives `10`; measured in Chromium).
 /// <https://html.spec.whatwg.org/multipage/input.html#range-state-(type=range)>
 fn sanitize_range(e: &ElementData, value: &str) -> String {
-    let bound = |name: &str, default: f64| {
-        e.attr(name)
-            .filter(|v| is_valid_float(v))
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(default)
-    };
-    let min = bound("min", 0.0);
-    let max = bound("max", 100.0).max(min);
+    let (min, max) = range_bounds(e);
     let parsed = is_valid_float(value)
         .then(|| value.parse::<f64>().ok())
         .flatten();
     let number = parsed.unwrap_or(min + (max - min) / 2.0);
-    let step = match e.attr("step") {
-        Some(s) if s.eq_ignore_ascii_case("any") => None,
-        Some(s) if is_valid_float(s) => s.parse::<f64>().ok().filter(|&v| v > 0.0).or(Some(1.0)),
-        _ => Some(1.0),
-    };
+    let step = range_step(e);
     let mut result = number.clamp(min, max);
     if let Some(step) = step {
         let steps = (result - min) / step;
@@ -76,8 +65,29 @@ fn sanitize_range(e: &ElementData, value: &str) -> String {
     format_range(result)
 }
 
+/// The least and the greatest value of a `type=range`.
+pub(super) fn range_bounds(e: &ElementData) -> (f64, f64) {
+    let bound = |name: &str, default: f64| {
+        e.attr(name)
+            .filter(|v| is_valid_float(v))
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(default)
+    };
+    let min = bound("min", 0.0);
+    (min, bound("max", 100.0).max(min))
+}
+
+/// The step of a `type=range`; `None` for `any`.
+pub(super) fn range_step(e: &ElementData) -> Option<f64> {
+    match e.attr("step") {
+        Some(s) if s.eq_ignore_ascii_case("any") => None,
+        Some(s) if is_valid_float(s) => s.parse::<f64>().ok().filter(|&v| v > 0.0).or(Some(1.0)),
+        _ => Some(1.0),
+    }
+}
+
 /// A range value as a number string (no `-0`).
-fn format_range(number: f64) -> String {
+pub(super) fn format_range(number: f64) -> String {
     format!("{}", if number == 0.0 { 0.0 } else { number })
 }
 
@@ -239,7 +249,7 @@ fn shortest_time(time: &str) -> String {
 /// Days since 1970-01-01 of a date of the proleptic Gregorian calendar.
 /// This and [`civil_from_days`] are Howard Hinnant's algorithms
 /// (<https://howardhinnant.github.io/date_algorithms.html>, docs/credits.md).
-fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+pub(super) fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -250,7 +260,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
 }
 
 /// The date `days` after 1970-01-01.
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
+pub(super) fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

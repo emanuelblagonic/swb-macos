@@ -281,6 +281,7 @@ fn read_all(decoder: impl Read, out: &Output<'_>) -> Result<Vec<u8>, NetError> {
                 "{coding} body is damaged after {} decoded bytes: {error}",
                 output.len()
             );
+            super::lost::note_damage();
             Ok(output)
         }
     }

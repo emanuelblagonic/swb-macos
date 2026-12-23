@@ -2,7 +2,7 @@
 //! <https://html.spec.whatwg.org/multipage/links.html#link-type-modulepreload>;
 //! ADR 0034 section 9), with JavaScript on only: one fetch of the `href` URL
 //! (a URL, not a module specifier) into the module map, with the `link`'s
-//! `crossorigin`, without descendants, parse or run. The `link` gets `load`
+//! `crossorigin` and `integrity`, without descendants, parse or run. The `link` gets `load`
 //! or `error` in a task after the fetch. The fetch does not delay the
 //! window's `load` event; a later graph that needs the module uses the entry
 //! (`module_map::preload`).
@@ -62,13 +62,14 @@ pub(crate) fn process(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
     let credentials = element
         .attr("crossorigin")
         .is_some_and(|value| value.eq_ignore_ascii_case("use-credentials"));
+    let integrity = element.attr("integrity").map(str::to_owned);
     if !destination_ok {
         return queue_task(rt, Task::LinkEvent { node, error: true });
     }
     let Some(url) = engine_mut(rt)?.parse_url(&href) else {
         return Ok(());
     };
-    module_map::preload(rt, &url, node, credentials)
+    module_map::preload(rt, &url, node, credentials, integrity.as_deref())
 }
 
 /// Processes the `modulepreload` links that the parser of `document.write`

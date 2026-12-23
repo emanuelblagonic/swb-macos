@@ -11,7 +11,7 @@
 //! has the URL of the window's document; a `createHTMLDocument` document
 //! is `about:blank`. Departure: `DOMParser` refuses the XML types with a
 //! `NotSupportedError` (swb has no XML parser; Chromium returns an
-//! `XMLDocument`), and `DOMImplementation` has no `createDocument`.
+//! `XMLDocument`).
 
 use swb_dom::{ElementData, NodeData, NodeId, QualName, local_name, ns};
 use swb_js::{GenericData, Tracer};
@@ -93,6 +93,16 @@ impl g::dom_implementation::DOMImplementationImpl for WebState {
                 system_id,
             },
         )
+    }
+
+    fn create_document(
+        cx: &mut Cx<'_>,
+        _this: Platform,
+        namespace: Option<String>,
+        qualified_name: String,
+        doctype: Option<NodeId>,
+    ) -> b::Result<NodeId> {
+        super::xml::create_document(cx, namespace, &qualified_name, doctype)
     }
 
     /// <https://dom.spec.whatwg.org/#dom-domimplementation-createhtmldocument>:

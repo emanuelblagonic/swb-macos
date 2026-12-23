@@ -14,7 +14,7 @@
 //   buffer sources, which the generator cannot tell apart): the code
 //   converts them as the standard says.
 // - `Blob.stream()` came in M22 step 5.3 (ADR 0058), in chunks of 64 KiB;
-//   `FileList`, `FileReaderSync` and `File.lastModifiedDate` (Chromium has
+//   `FileReaderSync` and `File.lastModifiedDate` (Chromium has
 //   it, deprecated) are missing; `webkitRelativePath` is `""`.
 // - `Blob.bytes()` is in the standard since 2024; Chromium has it.
 // - `URL.createObjectURL` and `revokeObjectURL` are partial interface URL
@@ -58,6 +58,12 @@ interface File : Blob {
 
 dictionary FilePropertyBag : BlobPropertyBag {
   long long lastModified;
+};
+
+[Exposed=(Window,Worker)]
+interface FileList {
+  getter File? item(unsigned long index);
+  readonly attribute unsigned long length;
 };
 
 [Exposed=(Window,Worker)]

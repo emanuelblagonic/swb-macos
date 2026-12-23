@@ -92,6 +92,13 @@ pub(crate) fn combining_class(cp: u32) -> u8 {
         .map_or(0, |entry| entry.2)
 }
 
+/// Whether the canonical decomposition of `cp` starts with a combining
+/// character (its class is not 0). Three Tibetan vowel signs have the
+/// class 0, but their parts do not.
+pub fn is_non_starter(cp: u32) -> bool {
+    matches!(cp, 0x0F73 | 0x0F75 | 0x0F81) || combining_class(cp) != 0
+}
+
 fn is_hangul_syllable(cp: u32) -> bool {
     (S_BASE..S_BASE + S_COUNT).contains(&cp)
 }

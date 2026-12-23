@@ -12,26 +12,17 @@ use swb_dom::{LocalName, is_valid_custom_element_name};
 use swb_js::{Gc, Object, Runtime, Value};
 
 use super::{
-    Callback, Definition, MAX_DEFINITIONS, MAX_NAME_BYTES, MAX_OBSERVED_BYTES, MAX_OBSERVED_NAMES,
-    MAX_WHEN_DEFINED,
+    CALLBACKS, Callback, Definition, MAX_DEFINITIONS, MAX_NAME_BYTES, MAX_OBSERVED_BYTES,
+    MAX_OBSERVED_NAMES, MAX_WHEN_DEFINED,
 };
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{CustomElementConstructor, ElementDefinitionOptions};
 use crate::state::{WebState, no_data, state, state_mut, window_object};
 
-/// The form-associated callbacks that `define` reads when `formAssociated`
-/// is true (it keeps none of them, ADR 0035 section 9).
-const FORM_CALLBACKS: [&str; 4] = [
-    "formAssociatedCallback",
-    "formResetCallback",
-    "formDisabledCallback",
-    "formStateRestoreCallback",
-];
-
 /// What `define` reads from the constructor and its prototype.
 struct Read {
-    callbacks: [Option<Gc<Object>>; 5],
+    callbacks: [Option<Gc<Object>>; CALLBACKS],
     observed: Vec<String>,
     disabled: Vec<String>,
     form_associated: bool,
@@ -78,9 +69,9 @@ impl g::custom_element_registry::CustomElementRegistryImpl for WebState {
                 "this constructor has already been used with this registry",
             ));
         }
-        // Step 5: customized built-in elements are not supported (ADR 0035
-        // section 9); the messages of an invalid value are Chromium's.
-        if let Some(extends) = &options.extends {
+        // Step 5: a customized built-in element (ADR 0173).
+        let extends = options.extends.flatten();
+        if let Some(extends) = &extends {
             if is_valid_custom_element_name(extends) {
                 return Err(not_supported(format!(
                     "\"{extends}\" is a valid custom element name"
@@ -93,9 +84,6 @@ impl g::custom_element_registry::CustomElementRegistryImpl for WebState {
                     "\"{extends}\" is an HTMLUnknownElement"
                 )));
             }
-            return Err(not_supported(
-                "Customized built-in elements are not supported",
-            ));
         }
         // Step 6.
         if registry.running {
@@ -114,7 +102,8 @@ impl g::custom_element_registry::CustomElementRegistryImpl for WebState {
         let read = read_definition(rt, constructor);
         state_mut(rt)?.doc.custom.running = false;
         let read = read?;
-        add_definition(rt, &local, constructor, &read)
+        let extends = extends.map(|e| LocalName::from(e.as_str()));
+        add_definition(rt, &local, extends.as_ref(), constructor, &read)
     }
 
     fn get(cx: &mut Cx<'_>, _this: Platform, name: String) -> b::Result<Value> {
@@ -207,8 +196,11 @@ fn read_definition(rt: &mut Runtime, constructor: Gc<Object>) -> b::Result<Read>
             "constructor prototype is not an object",
         ));
     };
-    let mut callbacks = [None; 5];
+    let mut callbacks = [None; CALLBACKS];
     for (slot, callback) in callbacks.iter_mut().zip(Callback::ALL) {
+        if callback.is_of_forms() {
+            break;
+        }
         *slot = read_callback(rt, prototype, callback.name())?;
     }
     let mut observed = Vec::new();
@@ -226,8 +218,10 @@ fn read_definition(rt: &mut Runtime, constructor: Gc<Object>) -> b::Result<Read>
     let value = b::convert::member(rt, Some(constructor), "formAssociated")?;
     let form_associated = b::convert::boolean(rt, value)?;
     if form_associated {
-        for name in FORM_CALLBACKS {
-            read_callback(rt, prototype, name)?;
+        for (slot, callback) in callbacks.iter_mut().zip(Callback::ALL) {
+            if callback.is_of_forms() {
+                *slot = read_callback(rt, prototype, callback.name())?;
+            }
         }
     }
     Ok(Read {
@@ -260,6 +254,7 @@ fn read_callback(
 fn add_definition(
     rt: &mut Runtime,
     local: &LocalName,
+    extends: Option<&LocalName>,
     constructor: Gc<Object>,
     read: &Read,
 ) -> b::Result<()> {
@@ -281,10 +276,11 @@ fn add_definition(
     );
     web.custom.definitions.push(Definition {
         name: local.clone(),
+        extends: extends.cloned(),
         constructor,
         callbacks: read.callbacks,
         observed: Rc::clone(&observed),
-        form_associated: read.form_associated,
+        form_associated: read.form_associated && extends.is_none(),
         disable_internals: read.disabled.iter().any(|f| f == "internals"),
         disable_shadow: read.disabled.iter().any(|f| f == "shadow"),
         construction_stack: Vec::new(),
@@ -296,17 +292,18 @@ fn add_definition(
     web.doc.custom.by_constructor.insert(constructor, number);
     // The parser constructs the elements of the name from now on (ADR 0035
     // section 8).
-    crate::state::dom_mut(rt)?.add_defined_name(local.clone());
+    crate::state::dom_mut(rt)?.add_defined_name(local.clone(), extends.cloned());
     let web = state_mut(rt)?;
     let mask = read
         .callbacks
         .iter()
         .enumerate()
-        .fold(0u8, |mask, (i, c)| mask | (u8::from(c.is_some()) << i));
+        .fold(0u16, |mask, (i, c)| mask | (u16::from(c.is_some()) << i));
     let key = web.doc.key;
     web.custom.reactions.borrow_mut().add_definition(
         key,
         local.clone(),
+        extends.cloned(),
         number,
         super::sink::DefInfo {
             callbacks: mask,
@@ -324,7 +321,7 @@ fn add_definition(
     // queue is pushed here too, as the glue's scope was not pushed if this
     // is the agent's first definition.
     super::reactions::push_queue(rt);
-    let enqueued = super::upgrade::upgrade_candidates(rt, number, local);
+    let enqueued = super::upgrade::upgrade_candidates(rt, number, local, extends);
     if let Ok(candidates) = &enqueued {
         log::debug!("customElements.define('{local}'): {candidates} upgrade candidates");
     }

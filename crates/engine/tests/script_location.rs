@@ -17,6 +17,8 @@ use swb_engine::{Page, Size, Url};
 use swb_net::Fetcher;
 
 mod common;
+#[cfg(target_os = "macos")]
+use common::pump_for;
 use common::{TestSite, finish_loading, new_page, on_page_thread, settle, value};
 
 const A: &str = "https://site.test/a.html";
@@ -477,4 +479,104 @@ fn a_navigation_before_the_load_event_has_finished_replaces_the_entry() {
             assert_eq!(value(&mut page, "history.length"), "3", "{search}");
         });
     }
+}
+
+/// `<meta http-equiv=refresh>` of the page itself (macOS), with and without
+/// JavaScript: the new page takes the place of the old one in the history.
+/// Some sites start with such a page.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_page_follows_its_refresh() {
+    for javascript in [true, false] {
+        on_page_thread(move || {
+            let (mut page, _) = open(
+                "<!DOCTYPE html><title>B</title>\
+                 <meta http-equiv=Refresh content='0; URL=/a.html#far'>",
+            );
+            page.set_javascript(javascript);
+            page.navigate(Url::parse(B).unwrap());
+            let mut turns = 0;
+            while !url(&page).ends_with("/a.html#far") && turns < 500 {
+                pump_for(&mut page, Duration::from_millis(10));
+                turns += 1;
+            }
+            finish_loading(&mut page, Duration::from_secs(20));
+            assert_eq!(url(&page), format!("{A}#far"));
+            assert!(page.go_back(), "the entry before the page that refreshes");
+            finish_loading(&mut page, Duration::from_secs(20));
+            assert_eq!(url(&page), A);
+            assert!(!page.can_go_back());
+        });
+    }
+}
+
+/// The header `Refresh`, as in Chromium 159: the shorter delay wins, then the element; the
+/// URL is relative to the page and not to its `base`.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_page_follows_its_refresh_header() {
+    const META: &str = "<!DOCTYPE html><meta http-equiv=refresh content='0;url=meta.html'>";
+    for (header, html, want) in [
+        ("0;url=header.html", META, "meta.html"),
+        ("x;url=header.html", META, "meta.html"),
+        ("2;url=header.html", META, "meta.html"),
+        (
+            "0;url=header.html",
+            "<!DOCTYPE html><base href=/other/>",
+            "header.html",
+        ),
+        ("0;url=header.html", "<!DOCTYPE html>x", "header.html"),
+    ] {
+        on_page_thread(move || {
+            let mut site = TestSite::default();
+            site.pages.insert(B.to_owned(), html.to_owned());
+            site.refresh.insert(B.to_owned(), header.to_owned());
+            let size = Size::new(600.0, 400.0);
+            let mut page = new_page(Arc::new(site), 2, size);
+            page.set_javascript(true);
+            page.navigate(Url::parse(B).unwrap());
+            pump_for(&mut page, Duration::from_millis(500));
+            let want = B.replace("b.html", want);
+            assert_eq!(url(&page), want, "{header} {html}");
+        });
+    }
+}
+
+/// A navigation of the user before the refresh is due ends it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_navigation_ends_the_refresh() {
+    on_page_thread(|| {
+        let (mut page, site) =
+            open("<!DOCTYPE html><meta http-equiv=refresh content='1;url=c.html'><p>b");
+        page.navigate(Url::parse(B).unwrap());
+        finish_loading(&mut page, Duration::from_secs(20));
+        page.navigate(Url::parse(A).unwrap());
+        finish_loading(&mut page, Duration::from_secs(20));
+        pump_for(&mut page, Duration::from_millis(1300));
+        assert_eq!(url(&page), A);
+        let c_loaded = |site: &TestSite| {
+            let requests = site.requests.lock().unwrap();
+            requests.iter().any(|r| r.url.path() == "/c.html")
+        };
+        assert!(!c_loaded(&site));
+        // A listener of `load` navigates: no refresh after it.
+        let (mut page, site) = open(
+            "<!DOCTYPE html><meta http-equiv=refresh content='0;url=c.html'>\
+             <body onload=\"location.href='a.html'\">",
+        );
+        page.navigate(Url::parse(B).unwrap());
+        pump_for(&mut page, Duration::from_millis(500));
+        assert_eq!(url(&page), A);
+        assert!(!c_loaded(&site));
+        // To a fragment of the page: no load, and it ends.
+        let (mut page, site) =
+            open("<!DOCTYPE html><meta http-equiv=refresh content='0;url=#x'><p id=x>b");
+        page.navigate(Url::parse(B).unwrap());
+        pump_for(&mut page, Duration::from_millis(500));
+        assert_eq!(url(&page), format!("{B}#x"));
+        let requests = site.requests.lock().unwrap();
+        let loads = requests.iter().filter(|r| r.url.path() == "/b.html");
+        assert_eq!(loads.count(), 1);
+    });
 }

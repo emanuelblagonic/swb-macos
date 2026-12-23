@@ -108,6 +108,7 @@ pub(crate) fn init_window(rt: &mut Runtime, realm: u32, secure: bool) -> Result<
     g::create_interfaces::<WebState>(rt, realm, RealmTraits::WINDOW.with_secure(secure))?;
     crate::window::install(rt, realm, window_properties)?;
     crate::cssom::install_css_namespace(rt, realm)?;
+    crate::wasm::install(rt, realm)?;
     g::init_window::<WebState>(rt, realm, crate::state::NOT_A_NODE)
 }
 
@@ -162,6 +163,8 @@ struct ThreadParts {
     /// Whether the owner is a secure context, which the worker is too (HTML "run a worker",
     /// the Secure Contexts "is a secure context" of a worker global).
     secure: bool,
+    /// The key of the `BroadcastChannel`s.
+    broadcast_key: Arc<str>,
 }
 
 impl Surroundings {
@@ -196,6 +199,7 @@ impl Surroundings {
                 url: surroundings.url,
                 stop,
                 secure: surroundings.secure,
+                broadcast_key: surroundings.broadcast_key,
             }),
             shared: AgentShared {
                 page: surroundings.page,
@@ -233,6 +237,14 @@ pub struct ScriptRuntime {
     /// the page yields to the event loop and to the frame, and the task does not count as a long
     /// task (ADR 0028 section 16, "The budget of long tasks", the amendment of 2026-12-09).
     in_animation_frame: bool,
+}
+
+impl Drop for ScriptRuntime {
+    /// The page or the worker goes: the servers get the close code of a page that has gone,
+    /// not that of an object that the collector frees.
+    fn drop(&mut self) {
+        self.end_connections();
+    }
 }
 
 /// The result of [`ScriptRuntime::start_evaluation`].
@@ -294,7 +306,7 @@ impl ScriptRuntime {
     }
 
     /// The runtime of another origin of a page: its first document belongs to
-    /// the frame `frame` (below 2^30), and it shares `shared` with the other
+    /// the frame `frame` (below 2^29), and it shares `shared` with the other
     /// runtimes of the page (ADR 0031 section 5). The page lends it no
     /// document: a task borrows them from the frame registry.
     pub fn for_frame(
@@ -402,9 +414,14 @@ impl ScriptRuntime {
         self.rt.set_time_gate(Some(gate));
     }
 
-    /// True if a `MessagePort` of the runtime can still get or send a message.
+    /// True if something outside the runtime can still wake a script, or a script can
+    /// reach something outside: an open `MessagePort` or `BroadcastChannel`, a `WebSocket`
+    /// or an `EventSource` that is not closed, or a database.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()
+            || crate::state::state(&self.rt).is_ok_and(|app| {
+                !app.sockets.is_empty() || !app.event_sources.is_empty() || app.idb.is_connected()
+            })
     }
 
     fn build(
@@ -425,6 +442,7 @@ impl ScriptRuntime {
             crate::window::define_class(rt)?;
             crate::adopted::define_class(rt)?;
             crate::streams::define_class(rt)?;
+            crate::wasm::define_classes(rt)?;
             crate::window_proxy::install_hooks(rt);
             match global {
                 FirstGlobal::Window { frame, secure } => {
@@ -474,6 +492,7 @@ impl ScriptRuntime {
             messages = MessageBudget::in_page(&budgets.messages);
             state.held_blobs = HeldBlobs::in_page(&budgets.held_blobs);
             state.mutation.join_page(&budgets.mutation_records);
+            state.wasm.budget = budgets.wasm.clone();
         }
         let hub = Arc::clone(&shared.page.port_hub);
         let ports = Rc::new(Ports::new(hub, messages, post));
@@ -486,6 +505,7 @@ impl ScriptRuntime {
             if let Some(budgets) = &budgets {
                 state.doc.timers.join_page(budgets);
             }
+            state.doc.broadcast_key = Some(thread.broadcast_key);
             worker = Some(thread.url);
             state.console_worker.clone_from(&worker);
             rt.set_termination_handle(thread.stop);
@@ -821,6 +841,36 @@ impl ScriptRuntime {
         })
     }
 
+    /// An edit of the user in editable content (ADR 0168), with its events
+    /// (`beforeinput`, `textInput`, `input`). False if nothing is editable at
+    /// the selection. A task.
+    pub fn user_edit(&mut self, edit: &crate::UserEdit) -> Result<bool, ScriptError> {
+        self.task("an edit", |rt| {
+            crate::editing::user::user_edit(rt, edit).map_err(task_error)
+        })
+    }
+
+    /// A step of a composition in editable content, with its events. False if
+    /// nothing is editable at the selection. A task.
+    pub fn user_composition(&mut self, step: &crate::CompositionStep) -> Result<bool, ScriptError> {
+        self.task("a composition", |rt| {
+            crate::editing::user::compose(rt, step).map_err(task_error)
+        })
+    }
+
+    /// The `ClipboardEvent` of a gesture of the user, with the strings that
+    /// it shows. Returns false if a listener canceled it, and the strings
+    /// that the listeners left. A task.
+    pub fn user_clipboard(
+        &mut self,
+        action: crate::ClipboardAction,
+        items: crate::TransferItems,
+    ) -> Result<(bool, crate::TransferItems), ScriptError> {
+        self.task("a clipboard event", |rt| {
+            crate::editing::user::user_clipboard(rt, action, items).map_err(task_error)
+        })
+    }
+
     /// Fires `change` at the text control `node` if its user's edit is not
     /// committed (Enter in a field, before the implicit submission). A task.
     pub fn commit_change(&mut self, node: NodeId) -> Result<(), ScriptError> {
@@ -832,8 +882,30 @@ impl ScriptRuntime {
     /// Fires `input` and `change` at the select `node` whose selected
     /// option the user changed with a key. A task.
     pub fn select_changed(&mut self, node: NodeId) -> Result<(), ScriptError> {
+        self.value_events(node, &["input", "change"])
+    }
+
+    /// Fires `kinds` (`input`, `change`) at the control `node` whose value the user
+    /// changed. A task.
+    pub fn value_events(
+        &mut self,
+        node: NodeId,
+        kinds: &[&'static str],
+    ) -> Result<(), ScriptError> {
         self.task("a change event", |rt| {
-            crate::html::activation::select_changed(rt, node).map_err(task_error)
+            crate::html::activation::fire_value_events(rt, node, kinds).map_err(task_error)
+        })
+    }
+
+    /// Fires `kinds` at the file input `node` (`input` and `change`, or `cancel`) after
+    /// the user closed the panel for files. A task.
+    pub fn files_chosen(
+        &mut self,
+        node: NodeId,
+        kinds: &[&'static str],
+    ) -> Result<(), ScriptError> {
+        self.task("a file event", |rt| {
+            crate::html::activation::files_chosen(rt, node, kinds).map_err(task_error)
         })
     }
 
@@ -894,6 +966,10 @@ impl ScriptRuntime {
                 if let Task::BodyPart(tag) = task {
                     // The body's entry waits for this task: it goes with it.
                     crate::fetch::network::forget(&mut self.rt, tag);
+                } else if task == Task::IndexedDb
+                    && let Err(error) = crate::indexed_db::forget_task(&mut self.rt)
+                {
+                    log::warn!("cannot drop an event of a database: {error:?}");
                 }
                 continue;
             };
@@ -934,6 +1010,17 @@ impl ScriptRuntime {
         }
     }
 
+    /// A message of another page for the document `document` (ADR 0171), between tasks.
+    pub fn receive_window_message(&mut self, document: DocumentKey, message: crate::WindowMessage) {
+        if self.stopped {
+            return;
+        }
+        let result = crate::messaging::receive_from_window(&mut self.rt, document.raw(), message);
+        if let Err(error) = result {
+            log::warn!("cannot queue a message of another page: {error:?}");
+        }
+    }
+
     /// The loop of this runtime hands it a mail of another thread, between tasks. A stopped
     /// runtime, and a worker that closes, run no task, so the mail goes.
     pub fn receive_port_mail(&mut self, mail: PortMail) {
@@ -971,6 +1058,14 @@ impl ScriptRuntime {
             .next_key()
     }
 
+    /// Lets the timers of the scripts wait whatever their due times, or go on: the page
+    /// runs its other tasks between two turns of the timers.
+    pub fn hold_timers(&mut self, held: bool) {
+        if let Ok(state) = state_mut(&mut self.rt) {
+            state.event_loop.tasks.hold_timers(held);
+        }
+    }
+
     /// The number of active timers.
     pub fn active_timers(&self) -> usize {
         crate::state::state(&self.rt).map_or(0, |s| s.doc.timers.len())
@@ -988,6 +1083,9 @@ impl ScriptRuntime {
             Task::PerformanceObservers => self.task("performance observers", |rt| {
                 crate::performance_observer::deliver(rt)
             }),
+            Task::PerformanceBufferFull => self.task("resourcetimingbufferfull", |rt| {
+                crate::performance::resource::fire_buffer_full(rt).map_err(task_error)
+            }),
             Task::IntersectionObservers => self.task("intersection observers", |rt| {
                 crate::intersection_observer::deliver(rt)
             }),
@@ -998,6 +1096,9 @@ impl ScriptRuntime {
             #[cfg(feature = "webgl")]
             Task::WebGlContextRestore(node) => self.task("the restore of a WebGL context", |rt| {
                 crate::webgl::restore_context(rt, node).map_err(task_error)
+            }),
+            Task::CanvasBlob(id) => self.task("a toBlob callback", |rt| {
+                crate::canvas_blob::run_blob(rt, id)
             }),
             Task::IdleTimeout(handle) => self.task("an idle callback", |rt| {
                 crate::idle_callbacks::run(rt, handle, None)
@@ -1090,6 +1191,26 @@ impl ScriptRuntime {
             Task::BodyRead(id) => self.task("a body read", |rt| {
                 with_listener_checkpoints(rt, |rt| {
                     crate::fetch::consume::run_task(rt, id).map_err(task_error)
+                })
+            }),
+            Task::WebAssembly(id) => self.task("a WebAssembly module", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::wasm::run_task(rt, id).map_err(task_error)
+                })
+            }),
+            Task::Socket(id) => self.task("an event of a WebSocket", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::web_socket::run_task(rt, id).map_err(task_error)
+                })
+            }),
+            Task::IndexedDb => self.task("an event of a database", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::indexed_db::run_task(rt).map_err(task_error)
+                })
+            }),
+            Task::EventSource { id, reconnect } => self.task("an EventSource", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::event_source::run_task(rt, id, reconnect).map_err(task_error)
                 })
             }),
             Task::FileReader {
@@ -1207,6 +1328,7 @@ impl ScriptRuntime {
             log::warn!("the handle scope of a task was not the last one: {error:?}");
         }
         self.collect_between_tasks();
+        crate::indexed_db::close_collected(&mut self.rt);
         if let Ok(state) = state_mut(&mut self.rt) {
             state.event_loop.nesting = 0;
         }
@@ -1371,11 +1493,19 @@ impl ScriptRuntime {
         }
     }
 
+    /// Closes the connections of the `WebSocket` and `EventSource` objects.
+    fn end_connections(&mut self) {
+        crate::web_socket::end(&mut self.rt, None);
+        crate::event_source::end(&mut self.rt, None);
+        crate::indexed_db::end_all(&mut self.rt);
+    }
+
     /// Stops the document's scripts: no task, job or callback runs again. So what waits
     /// for a task goes, with the bytes that it holds in the budget of other runtimes.
     fn stop(&mut self) {
         self.stopped = true;
         self.rt.clear_jobs();
+        self.end_connections();
         if let Ok(state) = state_mut(&mut self.rt) {
             state.mutation.close();
             state.custom.close();

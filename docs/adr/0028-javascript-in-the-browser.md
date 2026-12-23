@@ -138,6 +138,13 @@ engine's other work.
   argument. A page without it keeps the setting off in
   `Page::set_javascript`, whatever calls it, so no path creates a
   runtime on a small stack.)
+  (macOS port, 2026-12-22: `getrlimit` does not give the size of the main
+  thread's stack on macOS. The kernel takes the size from the executable
+  if it has one, whatever `ulimit -s` says, and the default is 8,176 KiB,
+  below the limit. `swb/build.rs` links the binary with a main stack of
+  16 MiB, as much as a page thread has, and the check asks the thread for
+  its stack with the crate `stacker` (MIT OR Apache-2.0, safe API). The
+  limit of 8 MiB does not change.)
 - A page thread for the GUI (the window thread sends input and receives
   frames) is later work. Until then a script that runs to the end of its
   time budget (section 7) freezes the window for that time.
@@ -1442,9 +1449,9 @@ queries), three equal Chromium runs each; the Rust tests are
   ancestor (Chromium; swb: the engine's fixup). `innerText` has no setter
   in swb yet, so its fixup is not done.
   `document.hasFocus()` is true for the window's document and false for the
-  others; the window gets no `focus` or `blur` event. Departure: an
-  element with `contenteditable` is not focusable (swb edits only form
-  controls). An SVG `a` with a link is focusable now (the engine's rule
+  others; the window gets no `focus` or `blur` event. Departure
+  until ADR 0168: an element with `contenteditable` is not focusable (swb
+  edited only form controls). An SVG `a` with a link is focusable now (the engine's rule
   changed).
 - **Activation.** `html/activation.rs`, called from `events/dispatch.rs`.
   A `click` event that is a `MouseEvent` (`PointerEvent` too; a plain `Event`
@@ -2874,7 +2881,7 @@ with the cases in `geometry/cases.rs` and the departures in
 - **Departures.** Chromium 148 returns a rejected promise when an argument
   of a scroll method does not convert (`scrollTo(5)`, `behavior: 'fast'`);
   swb throws the `TypeError` of the specification's IDL. `behavior:
-  'smooth'` scrolls at once (Chromium animates). An inline box without
+  'smooth'` scrolls at once (Chromium animates; since ADR 0175 swb does too). An inline box without
   borders, padding and background gets one rectangle per line in swb;
   Chromium gives the rectangles of its children (a culled inline). swb's
   layout does not snap each length to layout units (flex shares, `right:
@@ -3078,7 +3085,7 @@ and the Wikipedia test):
   editing host, and `:read-only` the others; `input` and `textarea` keep
   their own rule (a `readonly` or disabled one is read-only in a host, a
   text field in a `contenteditable=false` island is read-write); SVG and
-  MathML elements match neither. swb has no editing: no typing, no caret,
+  MathML elements match neither. Until ADR 0168 swb has no editing: no typing, no caret,
   no `designMode` (Chromium has `document.designMode`, `off`), no
   `-webkit-user-modify`, and an editing host is not focusable
   (`tabIndex` is -1 as in Chromium, but Chromium focuses a host and swb
@@ -3660,7 +3667,7 @@ tests that run the cases, `crates/web/tests/fetch.rs`):
   generator sorts operations, Chromium puts `bytes` last and has
   `targetAddressSpace`); `statusText` is the canonical phrase of the code,
   not the server's; `json()` uses the page's `JSON.parse`; swb sends no
-  `Referer` and no `Sec-Fetch-*` headers; methods other than the nine
+  `Referer` and no `Sec-Fetch-*` headers (since the macOS port, on macOS it does); methods other than the nine
   standard ones (and `patch` in lowercase) are network errors (the HTTP
   library refuses them); header values are strings, not byte strings;
   `Request.destination` is always `""` and `referrer` is not sent.
@@ -5207,7 +5214,8 @@ swb).
   handlers and timers, and 31 element kinds. swb: the engine's document
   keeps the flag (`keyboard_modality`), the page sets it at a key and at a
   mouse press that focuses, and the style system adds the text rule.
-  Departure: swb does not focus an element with `contenteditable` (M8), so
+  Departure (until ADR 0168, which makes hosts focusable): swb does not
+  focus an element with `contenteditable` (M8), so
   Chromium's cases with an editing host differ; swb focuses an empty
   `iframe` that Chromium does not.
 - **Tools.** `compare --js` leaves the `script`, `style`, `link`, `meta`,

@@ -117,22 +117,10 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         "swb parses `-apple-system` and `BlinkMacSystemFont` as `system-ui`",
     ),
     (
-        "values-longhand-transforms",
-        0,
-        r#"["none => none","translate(10px, 20px) => matrix(1, 0, 0, 1, 10, 20)","translate(10px,20px) => matrix(1, 0, 0, 1, 10, 20)","translateX(10px) => matrix(1, 0, 0, 1, 10, 0)","translate(10px) => matrix(1, 0, 0, 1, 10, 0)","rotate(45deg) => matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)","scale(2) => matrix(2, 0, 0, 2, 0, 0)","scale(1.5, 2) => matrix(1.5, 0, 0, 2, 0, 0)","matrix(1,0,0,1,0,0) => matrix(1, 0, 0, 1, 0, 0)","translate3d(1px,2px,3px) => matrix(1, 0, 0, 1, 1, 2)","translate3d(10px, 20px, 0) => matrix(1, 0, 0, 1, 10, 20)","rotate(0.5turn) => matrix(-1, 0, 0, -1, 0, 0)","skewX(10deg) => matrix(1, 0, 0.176327, 1, 0, 0)","translate(0) => matrix(1, 0, 0, 1, 0, 0)","translateX(0) => matrix(1, 0, 0, 1, 0, 0)","translate(10px) rotate(5deg) => matrix(0.996195, 0.0871557, -0.0871557, 0.996195, 10, 0)","TRANSLATE(1PX) => matrix(1, 0, 0, 1, 1, 0)","rotate(0) => matrix(1, 0, 0, 1, 0, 0)","scale3d(1,2,3) => matrix(1, 0, 0, 2, 0, 0)","matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1) => none","perspective(100px) => none","translateY(-50%) => matrix(1, 0, 0, 1, 0, 0)","rotateX(10deg) => none","rotateZ(1rad) => matrix(0.540302, 0.841471, -0.841471, 0.540302, 0, 0)","skew(10deg, 20deg) => matrix(1, 0.36397, 0.176327, 1, 0, 0)","skew(10deg) => matrix(1, 0, 0.176327, 1, 0, 0)","scaleX(-1) => matrix(-1, 0, 0, 1, 0, 0)","translate(calc(10px + 5px)) => matrix(1, 0, 0, 1, 15, 0)","rotate(90grad) => matrix(0.156434, 0.987688, -0.987688, 0.156434, 0, 0)"]"#,
-        "swb has no 3D transforms",
-    ),
-    (
-        "values-longhand-transforms",
-        2,
-        r#"["center => 200px 0px","left top => 0px 0px","top left => 0px 0px","10px 20px => 10px 20px","50% 50% 0 => 200px 0px","50% 50% => 200px 0px","right => 400px 0px","bottom => 200px 0px","0 0 => 0px 0px","center center => 200px 0px","left 10px => 0px 10px","10px 20px 5px => 10px 20px"]"#,
-        "swb's `transform-origin` has no z",
-    ),
-    (
         "values-longhand-images",
         0,
-        r#"["url(a.png) => url(\"file:///a.png\")","url(\"a.png\") => url(\"file:///a.png\")","url('a b.png') => url(\"file:///a%20b.png\")","none => none","linear-gradient(red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(to right, red 0%, blue 100%) => linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)","linear-gradient(45deg,red,blue) => linear-gradient(45deg, rgb(255, 0, 0), rgb(0, 0, 255))","radial-gradient(circle, red, blue) => radial-gradient(circle, rgb(255, 0, 0), rgb(0, 0, 255))","url(a.png), none => url(\"file:///a.png\"), none","url(data:image/png;base64,AA==) => url(\"data:image/png;base64,AA==\")","url() => none","image-set(url(a.png) 1x) => url(\"file:///a.png\")","-webkit-linear-gradient(top, red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","repeating-linear-gradient(red 0, blue 10px) => repeating-linear-gradient(rgb(255, 0, 0) 0px, rgb(0, 0, 255) 10px)","conic-gradient(red, blue) => none","linear-gradient(rgba(0,0,0,.5), #fff) => linear-gradient(rgba(0, 0, 0, 0.5), rgb(255, 255, 255))"]"#,
-        "swb has linear and radial gradients and `url()` only (no conic, `image-set()`, `-webkit-` gradient syntax, empty `url()`)",
+        r#"["url(a.png) => url(\"file:///a.png\")","url(\"a.png\") => url(\"file:///a.png\")","url('a b.png') => url(\"file:///a%20b.png\")","none => none","linear-gradient(red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(to right, red 0%, blue 100%) => linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)","linear-gradient(45deg,red,blue) => linear-gradient(45deg, rgb(255, 0, 0), rgb(0, 0, 255))","radial-gradient(circle, red, blue) => radial-gradient(circle, rgb(255, 0, 0), rgb(0, 0, 255))","url(a.png), none => url(\"file:///a.png\"), none","url(data:image/png;base64,AA==) => url(\"data:image/png;base64,AA==\")","url() => none","image-set(url(a.png) 1x) => url(\"file:///a.png\")","-webkit-linear-gradient(top, red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","repeating-linear-gradient(red 0, blue 10px) => repeating-linear-gradient(rgb(255, 0, 0) 0px, rgb(0, 0, 255) 10px)","conic-gradient(red, blue) => conic-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(rgba(0,0,0,.5), #fff) => linear-gradient(rgba(0, 0, 0, 0.5), rgb(255, 255, 255))"]"#,
+        "swb has linear, radial and conic gradients and `url()` only (no `image-set()`, `-webkit-` gradient syntax, empty `url()`)",
     ),
     (
         "values-longhand-images",
@@ -257,8 +245,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 288","::before  =>   0"," ::before => rgb(0, 128, 0) normal 288",":after => rgb(0, 0, 255) none 288","::-webkit-scrollbar => rgb(0, 128, 0) normal 288",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 288",":first-line => rgb(0, 128, 0) normal 288","::backdrop => rgb(0, 128, 0) normal 288","::part(x) => rgb(0, 128, 0) normal 288","::slotted(p) => rgb(0, 128, 0) normal 288","::details-content => rgb(0, 128, 0) normal 288"]"#,
-        "a declaration lists swb's properties (288; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 316","::before  =>   0"," ::before => rgb(0, 128, 0) normal 316",":after => rgb(0, 0, 255) none 316","::-webkit-scrollbar => rgb(0, 128, 0) normal 316",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 316",":first-line => rgb(0, 128, 0) normal 316","::backdrop => rgb(0, 128, 0) normal 316","::part(x) => rgb(0, 128, 0) normal 316","::slotted(p) => rgb(0, 128, 0) normal 316","::details-content => rgb(0, 128, 0) normal 316"]"#,
+        "a declaration lists swb's properties (316; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -269,8 +257,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["align-content,align-items,align-self",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,282,-1]"#,
-        "a declaration lists swb's properties (Chromium also `accent-color`, `-webkit-border-image`, `mask-position`, ...)",
+        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,310,-1]"#,
+        "a declaration lists swb's properties (Chromium also `-webkit-border-image`, `mask-position`, ...)",
     ),
     (
         "fixed-lengths-em",
@@ -388,5 +376,159 @@ fn layout_in_a_task_uses_the_page_fonts() {
             (in_task - f64::from(after.width)).abs() < 0.02,
             "{in_task} {after:?}"
         );
+    });
+}
+
+/// A computed style has the initial values of the properties that swb does not support (the
+/// animation library of miro.com calls `writingMode.endsWith()`); detection still says no.
+#[test]
+fn unsupported_properties_have_their_initial_values_in_computed_styles_only() {
+    on_page_thread(|| {
+        let mut page = open("<!DOCTYPE html><div id=d style='color: rgb(1, 2, 3)'>a</div>");
+        let got = answer(
+            &mut page,
+            "const c = getComputedStyle(d);
+             [c.writingMode, c['writing-mode'], c.getPropertyValue('Writing-Mode'), c.caretColor,
+              'writingMode' in c, 'writingMode' in d.style, d.style.writingMode === undefined,
+              CSS.supports('writing-mode', 'horizontal-tb'), c.anchorName === undefined].join('|')",
+        );
+        let write = answer(
+            &mut page,
+            "try { getComputedStyle(d).writingMode = 'x'; 'no error' } catch (e) { e.name }",
+        );
+        assert_eq!(write, "NoModificationAllowedError");
+        assert_eq!(
+            got,
+            "horizontal-tb|horizontal-tb|horizontal-tb|rgb(1, 2, 3)|true|false|true|false|true"
+        );
+    });
+}
+
+/// Form controls with `aspect-ratio: 2/1` and Chrome 159's sizes.
+const ASPECT_RATIO_SIZES: &[(&str, &str)] = &[
+    (
+        "<div><button class=c style='height:50px'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='height:50px;display:flex'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='width:20px'><div style='height:70px'>x</div></button></div>",
+        "20x70",
+    ),
+    (
+        "<div><button class=c style='width:20px;min-height:0'><div style='height:70px'>x</div></button></div>",
+        "20x10",
+    ),
+    (
+        "<div><button class=c style='width:20px;overflow:hidden'><div style='height:70px'>x</div></button></div>",
+        "20x10",
+    ),
+    (
+        "<div><button class=c style='width:100px;padding:10px'>x</button></div>",
+        "120x70",
+    ),
+    (
+        "<div><button class=c style='width:100px;padding:10px;box-sizing:border-box'>x</button></div>",
+        "100x50",
+    ),
+    ("<div><input class=c style='width:100px'></div>", "100x50"),
+    (
+        "<div><input class=c type=button value=x style='width:100px'></div>",
+        "100x50",
+    ),
+    (
+        "<div><input class=c type=checkbox style='width:40px'></div>",
+        "40x20",
+    ),
+    (
+        "<div><select class=c style='width:100px'><option>a</select></div>",
+        "100x50",
+    ),
+    (
+        "<div><textarea class=c style='width:100px'></textarea></div>",
+        "100x50",
+    ),
+    (
+        "<div style='position:relative'><button class=c style='position:absolute;width:100px'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div style='float:left'><button class=c style='width:100px;max-height:30px'>x</button></div>",
+        "100x30",
+    ),
+    (
+        "<div style='display:grid;grid-template-columns:200px'><button class=c>x</button></div>",
+        "200x100",
+    ),
+    (
+        "<div style='display:grid;grid-template-columns:200px;align-items:start'><button class=c>x</button></div>",
+        "200x100",
+    ),
+    (
+        "<div style='display:flex'><button class=c style='width:100px'><div style='height:100%'>x</div></button></div>",
+        "100x50",
+    ),
+    (
+        "<div style='display:flex;height:80px'><button class=c>x</button></div>",
+        "160x80",
+    ),
+    (
+        "<div style='display:flex;flex-direction:column;width:100px'><button class=c>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='width:100px;height:100%'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='width:20px;display:flex'><div style='height:70px'>x</div></button></div>",
+        "20x70",
+    ),
+    (
+        "<div><button class=c style='width:20px;display:grid'><div style='height:70px'>x</div><div style='height:70px'>x</div></button></div>",
+        "20x140",
+    ),
+    (
+        "<div><button class=c style='width:20px;display:flex;max-height:30px'><div style='height:70px'>x</div></button></div>",
+        "20x30",
+    ),
+];
+
+/// Buttons follow their `aspect-ratio` in both axes, as blocks do; other form controls take only
+/// their height from their width. The sizes are Chrome 159's (stripe.com's cards are buttons).
+#[test]
+fn form_controls_follow_their_aspect_ratio() {
+    on_page_thread(|| {
+        let mut page = open(
+            "<!DOCTYPE html><style>body { margin: 0; width: 1200px; font: 16px/20px Arial }
+             .c { box-sizing: content-box; padding: 0; border: 0; margin: 0; font: inherit;
+                  aspect-ratio: 2/1 }</style><div id=root></div>",
+        );
+        for &(html, want) in ASPECT_RATIO_SIZES {
+            let got = answer(
+                &mut page,
+                &format!(
+                    "root.innerHTML = {html:?};
+                     [document.querySelector('.c').getBoundingClientRect()]
+                         .map(r => Math.round(r.width) + 'x' + Math.round(r.height)).join()"
+                ),
+            );
+            assert_eq!(got, want, "{html}");
+        }
+        // A ratio on buttons inside buttons costs one layout each.
+        let got = answer(
+            &mut page,
+            "let at = root; root.innerHTML = '';
+             for (let i = 0; i < 60; i++) {
+                 const b = document.createElement('button');
+                 b.style.cssText = 'aspect-ratio: 2/1; display: ' + ['flex', 'block', 'grid'][i % 3];
+                 at.append(b); at = b;
+             }
+             root.offsetHeight > 0",
+        );
+        assert_eq!(got, true);
     });
 }

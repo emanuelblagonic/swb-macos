@@ -63,11 +63,13 @@ use swb_dom::{
 };
 use swb_net::Url;
 
+use crate::access::{Access, ImageKey};
+
 /// The image chosen for an `<img>` element.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SelectedImage {
-    /// The URL to load.
-    pub(crate) url: Url,
+    /// The URL to load and how, by the element's `crossorigin`.
+    pub(crate) key: ImageKey,
     /// The pixel density of the chosen candidate. The natural dimensions
     /// of the image are divided by it.
     pub(crate) density: f32,
@@ -109,6 +111,9 @@ pub(crate) fn select_images(
         if !doc.is_html_element(node, &local_name!("img")) {
             continue;
         }
+        let access = doc
+            .element(node)
+            .map_or(Access::NO_CORS, Access::of_element);
         let from_picture = doc
             .parent(node)
             .filter(|&p| doc.is_html_element(p, &local_name!("picture")))
@@ -120,7 +125,7 @@ pub(crate) fn select_images(
             });
         let selection = match from_picture {
             Some((source, chosen)) => Selection {
-                image: resolve(base, chosen),
+                image: resolve(base, chosen, access),
                 dimension_source: doc
                     .element(source)
                     .is_some_and(|s| s.has_attr("width") || s.has_attr("height"))
@@ -132,7 +137,8 @@ pub(crate) fn select_images(
                 ..Selection::default()
             },
             None => Selection {
-                image: own_source(doc, node, env, None).and_then(|chosen| resolve(base, chosen)),
+                image: own_source(doc, node, env, None)
+                    .and_then(|chosen| resolve(base, chosen, access)),
                 ..Selection::default()
             },
         };
@@ -173,7 +179,8 @@ pub(crate) fn select_auto_image(
     env: &MediaEnvironment,
     width: Option<f32>,
 ) -> Option<SelectedImage> {
-    own_source(doc, img, env, width).and_then(|chosen| resolve(base, chosen))
+    let access = Access::of_element(doc.element(img)?);
+    own_source(doc, img, env, width).and_then(|chosen| resolve(base, chosen, access))
 }
 
 /// The progress through the children of a `<picture>`. Images are visited
@@ -266,6 +273,29 @@ fn own_source<'a>(
     }
 }
 
+/// The image that a `link rel=preload as=image` with `imagesrcset` asks for
+/// (the attribute `imagesizes` is its `sizes`). `None` without `imagesrcset`:
+/// then the `href` counts.
+/// <https://html.spec.whatwg.org/multipage/links.html#create-a-link-request>
+pub(crate) fn select_preload(
+    link: &ElementData,
+    base: &Url,
+    env: &MediaEnvironment,
+) -> Option<Url> {
+    let srcset = link.attr("imagesrcset").filter(|s| !s.is_empty())?;
+    let src = link
+        .attr("href")
+        .map(|s| s.trim_matches(is_html_whitespace))
+        .filter(|s| !s.is_empty());
+    let chosen = choose(
+        &parse_srcset(srcset),
+        src,
+        || source_size(link.attr("imagesizes"), env, None),
+        env.device_pixel_ratio,
+    )?;
+    resolve(base, chosen, Access::NO_CORS).map(|image| image.key.url)
+}
+
 /// The candidate from `srcset` (and `src`) of `element`, with the source
 /// size from its `sizes` attribute.
 fn choose_from_srcset<'a>(
@@ -295,10 +325,10 @@ fn is_supported_type(value: &str) -> bool {
     essence.is_empty() || swb_paint::is_supported_image_type(essence)
 }
 
-fn resolve(base: &Url, chosen: Chosen<'_>) -> Option<SelectedImage> {
+fn resolve(base: &Url, chosen: Chosen<'_>, access: Access) -> Option<SelectedImage> {
     match base.join(chosen.url) {
         Ok(url) => Some(SelectedImage {
-            url,
+            key: ImageKey { url, access },
             density: chosen.density,
         }),
         Err(e) => {
@@ -364,6 +394,11 @@ enum Descriptor {
     Density(f32),
     /// A width in image pixels (`400w`), at least 1.
     Width(u32),
+}
+
+/// The URLs of the valid candidates of a `srcset` attribute.
+pub(crate) fn srcset_urls(input: &str) -> impl Iterator<Item = &str> {
+    parse_srcset(input).into_iter().map(|c| c.url)
 }
 
 /// An image candidate string of a `srcset` attribute.

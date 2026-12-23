@@ -32,9 +32,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use swb_js::{Gc, Object, Runtime, Tracer, VmResult};
-use swb_net::{BodyEnd, Incoming, Reservation, Taken};
+use swb_net::{BodyEnd, BodyOutcome, Incoming, Reservation, Taken};
 
 use crate::event_loop::Task;
+use crate::performance::resource::ResourceLoad;
 use crate::state::{DocKey, engine_mut, state, state_mut};
 
 /// The part of a staged body that one task shows (virtual time).
@@ -118,6 +119,8 @@ struct Entry {
     queued: bool,
     /// The body is staged (virtual time): each task shows one part.
     staged: bool,
+    /// The resource entry that the end of the body makes.
+    load: Option<ResourceLoad>,
 }
 
 /// The open bodies of a runtime: see the module comment.
@@ -166,18 +169,71 @@ pub(crate) fn new_incoming(rt: &mut Runtime) -> VmResult<Option<Arc<Incoming>>> 
 
 /// The first reader of `incoming`, a body whose thread writes it; the body
 /// joins the table.
-pub(crate) fn open(rt: &mut Runtime, incoming: Arc<Incoming>) -> VmResult<NetBody> {
+pub(crate) fn open(
+    rt: &mut Runtime,
+    incoming: Arc<Incoming>,
+    load: Option<ResourceLoad>,
+) -> VmResult<NetBody> {
     let tag = insert(rt, &incoming, false)?;
+    if let Some(entry) = state_mut(rt)?.bodies.open.get_mut(&tag) {
+        entry.load = load;
+    }
     // What came before the body joined the table set the news without a
     // look that could clear it: clear it now, so that the next part signals
     // again (its readers look at the body directly first).
     incoming.take_news();
     let cursor = incoming.open_cursor();
+    // A short body may be there already, with no wake-up to come.
+    record_ended(rt)?;
     Ok(NetBody {
         incoming,
         cursor,
         tag,
     })
+}
+
+/// Makes the resource entries of the bodies that ended.
+fn record_ended(rt: &mut Runtime) -> VmResult<()> {
+    let app = state_mut(rt)?;
+    let ended: Vec<(DocKey, ResourceLoad, Option<BodyOutcome>)> = app
+        .bodies
+        .open
+        .values_mut()
+        .filter(|entry| entry.load.is_some() && entry.incoming.is_done())
+        .filter_map(|entry| {
+            let load = entry.load.take()?;
+            Some((entry.doc, load, entry.incoming.outcome()))
+        })
+        .collect();
+    for (doc, mut load, outcome) in ended {
+        if let (Some(outcome), Some(timing)) = (outcome, load.timing.as_mut()) {
+            timing.response_end = outcome.end;
+            if let (Some(details), Some((coded, decoded))) =
+                (timing.details.as_mut(), outcome.sizes)
+            {
+                details.encoded_size = coded;
+                details.decoded_size = decoded;
+            }
+        }
+        // The entry belongs to the document that made the request.
+        let entered = crate::state::switch_if_other(rt, doc)?;
+        let recorded = crate::performance::resource::record(rt, load);
+        crate::state::leave(rt, entered);
+        recorded?;
+    }
+    Ok(())
+}
+
+/// The reader of `incoming` for an owner that looks at the body itself, outside
+/// the table (`event_source.rs`): the body is no work that the page's loops
+/// wait for.
+pub(crate) fn open_alone(incoming: Arc<Incoming>) -> NetBody {
+    let cursor = incoming.open_cursor();
+    NetBody {
+        incoming,
+        cursor,
+        tag: 0,
+    }
 }
 
 /// A body that arrived whole (virtual time, a local request, a worker's
@@ -224,6 +280,7 @@ fn insert(rt: &mut Runtime, incoming: &Arc<Incoming>, staged: bool) -> VmResult<
             waiters: Vec::new(),
             queued: false,
             staged,
+            load: None,
         },
     );
     Ok(tag)
@@ -267,6 +324,7 @@ pub(crate) fn wait(rt: &mut Runtime, tag: u64, waiter: Waiter) -> VmResult<bool>
 /// news and a waiting reader. Bodies that are done and that nobody waits
 /// for leave the table.
 pub(crate) fn poll(rt: &mut Runtime) -> VmResult<()> {
+    record_ended(rt)?;
     let mut due = Vec::new();
     {
         let bodies = &mut state_mut(rt)?.bodies;
@@ -290,6 +348,8 @@ pub(crate) fn poll(rt: &mut Runtime) -> VmResult<()> {
 /// The task of the body `tag`: a staged body shows its next part; the
 /// waiting readers get what is there.
 pub(crate) fn run_task(rt: &mut Runtime, tag: u64) -> VmResult<()> {
+    // Before the waiting readers: a `text()` that resolves sees the entry.
+    record_ended(rt)?;
     let (waiters, staged, incoming) = {
         let app = state_mut(rt)?;
         let Some(entry) = app.bodies.open.get_mut(&tag) else {

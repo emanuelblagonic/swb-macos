@@ -75,6 +75,13 @@
 //! - Network APIs: `fetch` (`fetch()`, `Headers`, `Request`,
 //!   `Response`), `xhr` (`XMLHttpRequest`) and `file_api` (`Blob`, `File`,
 //!   `FormData`, `FileReader`, Blob URLs).
+//! - Connections that stay (ADR 0165): `web_socket` (`WebSocket`) and
+//!   `event_source` (`EventSource`), with `live_table` (the objects by id, and
+//!   which of them the collector keeps); `broadcast_channel`
+//!   (`BroadcastChannel`, over the hub of the message ports).
+//! - Databases (ADR 0169): `indexed_db` (the objects of `IndexedDB` and their
+//!   events, `navigator.storage`; the databases are in `swb-idb`), with
+//!   `structured/stored` (records as bytes, key paths).
 //! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader
 //!   and controller, `tee`, async iteration, the queuing strategies).
 //! - Other services: `clipboard` (`navigator.clipboard`) and
@@ -107,7 +114,14 @@ mod animation_frames;
 mod animations;
 mod base64;
 pub mod bindings;
+mod broadcast_channel;
 mod canvas_2d;
+mod canvas_bitmap;
+mod canvas_blob;
+mod canvas_offscreen;
+mod canvas_path2d;
+mod canvas_source;
+mod caret;
 mod clipboard;
 mod clock;
 mod cookie;
@@ -123,8 +137,10 @@ mod document_write;
 mod dom;
 mod dom_matrix;
 mod domain;
+mod editing;
 mod errors;
 mod event_loop;
+mod event_source;
 mod events;
 mod fetch;
 mod file_api;
@@ -139,7 +155,9 @@ mod idle_callbacks;
 mod image_data;
 mod image_events;
 mod import_scripts;
+mod indexed_db;
 mod intersection_observer;
+mod live_table;
 mod location;
 mod matrix;
 mod media_element;
@@ -175,35 +193,49 @@ mod text_tracks;
 mod timers;
 mod tree_walker;
 mod url_api;
+mod wasm;
+mod web_socket;
 #[cfg(feature = "webgl")]
 mod webgl;
 mod webvtt;
 mod window;
+mod window_open;
 mod window_proxy;
 mod worker_global;
 mod workers;
 mod xhr;
+mod xpath;
 
+pub use broadcast_channel::BroadcastGroup;
 pub use clock::{ClockMode, ClockSeed, PageClock};
+pub use editing::data_transfer::TransferItems;
+pub use editing::user::{ClipboardAction, CompositionStep, UserEdit};
+pub use editing::{
+    EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit, SelectionStep,
+};
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
 pub use fetch::WaitedFetch;
-pub use file_api::BlobUrlStore;
+pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};
 pub use host::{
-    AnimationCommand, AnimationInfo, ControlSnapshot, ControlValidity, ControlWrite, CueCause,
-    CueClock, DomRect, EndOfStreamKind, EngineHost, EventOrigins, FontFaceInfo, FontFaceStatus,
-    FormDataEntry, FormDataValue, FrameHost, FullscreenFire, FullscreenRejection, FullscreenSettle,
-    ImageDraw, ImageInfo, ImagePixels, KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery,
-    MediaErrorInfo, MediaInfo, MediaTask, MseError, MseId, MseTarget, NavigationInfo,
-    NavigationKind, NewFrame, ObservedBox, ObservedPosition, OffsetMetrics, PlayRejection,
-    PlayStart, PointerCaptureError, PointerLockCall, PointerLockFire, PointerLockRejection,
-    PointerLockSettle, RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics, ScrollRequest,
-    SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo,
-    SourceState, SvgTimelineCommand, Viewport,
+    AnimationCommand, AnimationInfo, AnimationState, CaretHit, ChosenFile, ControlSnapshot,
+    ControlValidity, ControlWrite, CssEffect, CueCause, CueClock, DialogKind, DomRect,
+    ElementVisibility, EndOfStreamKind, EngineHost, EventOrigins, FontFaceError, FontFaceInfo,
+    FontFaceStatus, FormDataEntry, FormDataValue, FrameHost, FullscreenFire, FullscreenRejection,
+    FullscreenSettle, ImageDraw, ImageInfo, ImagePixels, KeyframeInfo, LentDocuments, MediaCommand,
+    MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask, MseError, MseId, MseTarget,
+    NavigationInfo, NavigationKind, NewFrame, ObservedBox, ObservedPosition, OffsetMetrics,
+    OpenWindow, PlayRejection, PlayStart, PointerCaptureError, PointerLockCall, PointerLockFire,
+    PointerLockRejection, PointerLockSettle, RangeTextMode, RetiredFrame, ScriptFontFace,
+    ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest, SelectionKey, SelectionRange,
+    SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState, StepError,
+    SubmissionValue, SvgTimelineCommand, Viewport, WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};
+pub use indexed_db::{databases_in_folder, databases_in_memory};
 pub use message_port::{PortMail, PortMailbox, WorkerPort};
-pub use messaging::{Mail, MailTarget};
+pub use messaging::{Mail, MailTarget, MessageRoom, WindowMessage};
+pub use performance::resource::ResourceLoad;
 pub use runtime::{
     AgentShared, ConsoleMessage, DocumentKey, EVALUATION_TIMEOUT, Evaluation, EvaluationId,
     EvaluationStart, HEAP_LIMIT, JsonForm, PageShared, SCRIPT_BUDGET, ScriptRuntime,
@@ -211,10 +243,12 @@ pub use runtime::{
 };
 pub use scripts::{FetchedScript, ModuleFetch, ScriptFetchMode, is_javascript_mime_type};
 pub use storage::{
-    AREA_COST_BYTES, AREA_QUOTA_UNITS, KEY_COST_BYTES, MAX_KEYS_PER_AREA, QuotaExceeded,
-    SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore, TOTAL_LIMIT_BYTES,
+    AREA_COST_BYTES, AREA_QUOTA_UNITS, KEY_COST_BYTES, MAX_KEYS_PER_AREA, PageStorage,
+    QuotaExceeded, SharedStorage, StorageKey, StorageKind, StoragePartition, StorageStore,
+    TOTAL_LIMIT_BYTES,
 };
 pub use structured::Serialized;
+pub use swb_idb::Databases;
 pub use swb_js::{ConsoleLevel, ScriptError, TerminationHandle, TimeZone};
 #[cfg(feature = "webgl")]
 pub use webgl::{GpuSink, HostBudget, Recorder};

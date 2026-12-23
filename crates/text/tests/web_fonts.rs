@@ -885,3 +885,72 @@ fn document_fonts_find_and_start_the_faces_of_a_query() {
     // A failed face is still found (its `load()` promise rejects).
     assert_eq!(ctx.web_faces_for(&bold, "A"), vec![ids[1]]);
 }
+
+/// The font size goes to the axis `opsz`. The widths come from Chrome 159 on macOS.
+#[cfg(target_os = "macos")]
+#[test]
+fn web_fonts_have_the_optical_size_of_the_text() {
+    let mut ctx = FontContext::for_tests();
+    ctx.set_web_fonts(vec![weighted(
+        "W",
+        "/System/Library/Fonts/SFNS.ttf",
+        (100.0, 900.0),
+    )]);
+    let families = [Named("W")];
+    let twenty = [(*b"opsz", 20.0)];
+    for (size, variations, em) in [
+        (12.0, &[][..], 13.915),
+        (20.0, &[][..], 13.563),
+        (32.0, &[][..], 12.426),
+        (32.0, &twenty[..], 13.563),
+    ] {
+        let mut q = query(&families, 400.0, FontStyle::Normal);
+        q.size = Some(size);
+        q.variations = variations;
+        let width = advance_of(&mut ctx, &q, size, "Hamburgefonstiv 0123 AVToy", &[]);
+        assert!((width / size - em).abs() < 0.01, "{size}: {}", width / size);
+    }
+}
+
+/// The faces of scripts (`new FontFace()`): they load without being in the
+/// set, take part in the matching while they are attached, and win over an
+/// equal face of a rule (the last face of a composite font is first).
+#[test]
+fn script_faces_match_while_they_are_attached() {
+    use swb_text::WebFaceStatus;
+    let mut ctx = FontContext::for_tests();
+    ctx.set_web_fonts(vec![face("W", SERIF)]);
+    let rule = ctx.web_face_ids()[0];
+    let script = ctx.add_script_face(face("w", DV));
+    let families = [Named("W")];
+    let q = query(&families, 400.0, FontStyle::Normal);
+    assert_eq!(ctx.web_face_ids(), vec![rule]);
+    assert_eq!(ctx.web_faces_for(&q, "A"), vec![rule]);
+    assert!(!ctx.web_face_in_set(script));
+    // It loads although it is not in the set.
+    ctx.request_web_faces(&[script]);
+    assert_eq!(load_requests(&mut ctx), vec![DV.to_owned()]);
+    assert_eq!(ctx.web_face_status(script), Some(WebFaceStatus::Loaded));
+    assert_ne!(selected(&mut ctx, &q), "DejaVuSans.ttf");
+    ctx.attach_script_face(script, true);
+    assert_eq!(ctx.web_face_ids(), vec![rule, script]);
+    assert_eq!(selected(&mut ctx, &q), "DejaVuSans.ttf");
+    // New rules keep it; new descriptors keep its data.
+    ctx.set_web_fonts(vec![face("Other", SERIF)]);
+    assert_eq!(selected(&mut ctx, &q), "DejaVuSans.ttf");
+    ctx.update_script_face(script, weighted("X", DV, (700.0, 700.0)));
+    assert_eq!(ctx.web_face_status(script), Some(WebFaceStatus::Loaded));
+    assert_ne!(selected(&mut ctx, &q), "DejaVuSans.ttf");
+    let other = [Named("x")];
+    let x = query(&other, 400.0, FontStyle::Normal);
+    assert_eq!(selected(&mut ctx, &x), "DejaVuSans.ttf");
+    ctx.attach_script_face(script, false);
+    assert_ne!(selected(&mut ctx, &x), "DejaVuSans.ttf");
+    assert_eq!(ctx.web_face_status(script), Some(WebFaceStatus::Loaded));
+    ctx.retain_script_faces(|_| false);
+    assert_eq!(ctx.web_face_status(script), None);
+    assert_eq!(
+        ctx.web_face_statuses(&[script.raw(), 9999]),
+        vec![None, None]
+    );
+}

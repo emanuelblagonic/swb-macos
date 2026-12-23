@@ -40,6 +40,7 @@ use swb_net::Url;
 use super::DocumentState;
 use super::derived::{base_url, document_title};
 use super::frames::{FrameAttributeSet, FrameChanges};
+use crate::access::{Access, ImageKey};
 use crate::frames::Sandbox;
 use crate::image_source::SelectedImage;
 use crate::resources::{SheetSlot, SheetSource};
@@ -67,6 +68,8 @@ enum Kind {
     Base,
     /// An HTML `title`.
     Title,
+    /// An HTML `meta`: the referrer policy.
+    Meta,
     /// An HTML `iframe`: the page makes, navigates or destroys its frame.
     IFrame,
 }
@@ -92,6 +95,7 @@ impl Kind {
             local_name!("source") => Kind::Source,
             local_name!("base") => Kind::Base,
             local_name!("title") => Kind::Title,
+            local_name!("meta") if swb_net::SENDS_REFERRER => Kind::Meta,
             local_name!("iframe") => Kind::IFrame,
             _ => return None,
         })
@@ -104,7 +108,7 @@ pub(super) struct LoadPlan {
     /// External stylesheets: owner, load serial, URL.
     pub(super) sheets: Vec<(NodeId, u64, Url)>,
     /// Video posters.
-    pub(super) posters: Vec<Url>,
+    pub(super) posters: Vec<ImageKey>,
     /// The `img` elements whose sources are selected, in tree order.
     pub(super) images: Vec<NodeId>,
 }
@@ -123,6 +127,8 @@ struct Batch {
     base: bool,
     /// True if a `title` element or its text changed.
     title: bool,
+    /// True if a `meta` element was inserted, removed or changed.
+    meta: bool,
     /// True if any node was removed.
     removal: bool,
     /// True if a removed subtree has a `style` or `link` element.
@@ -221,6 +227,10 @@ impl Batch {
         match kind {
             Kind::Base => self.base = true,
             Kind::Title => self.title = true,
+            Kind::Meta => {
+                self.meta = true;
+                return;
+            }
             Kind::IFrame => {
                 // The frames are the page's: it gets the lists, not the
                 // candidates.
@@ -300,6 +310,11 @@ impl DocumentState {
         let (dom, url) = (&self.dom, &self.base_fallback);
         self.base_url.rebuild(generation, |_| base_url(dom, url));
         self.title.rebuild(generation, |_| document_title(dom));
+        if swb_net::SENDS_REFERRER
+            && let Some(policy) = crate::referrer::meta_policy(dom)
+        {
+            self.referrer_policy = policy;
+        }
         self.frame_changes.rescan = true;
         let mut owners = Vec::new();
         let mut videos = Vec::new();
@@ -332,6 +347,11 @@ impl DocumentState {
             .into_iter()
             .map(|s| (s.owner, s))
             .collect();
+        let links: Vec<NodeId> = owners
+            .iter()
+            .copied()
+            .filter(|&n| matches!(self.dom.element(n).and_then(Kind::of), Some(Kind::Link)))
+            .collect();
         for owner in owners {
             let (slot, _) = self.wanted_sheet(owner, old.remove(&owner), &mut plan);
             if let Some(mut slot) = slot {
@@ -344,6 +364,11 @@ impl DocumentState {
         }
         let dom = &self.dom;
         self.images.by_node.retain(|&n, _| in_document(dom, n));
+        // Before the plan: a sheet of the same link takes the preload.
+        for node in links {
+            self.reconcile_preload(node, false);
+        }
+        self.retain_preloads();
         self.start_plan(plan, true);
         // After the plan: the loads it starts keep their order.
         for node in images {
@@ -472,7 +497,11 @@ impl DocumentState {
                                 _ => {}
                             }
                         }
-                        if kind == Kind::Img && matches!(&*name.local, "src" | "srcset" | "sizes") {
+                        if kind == Kind::Img
+                            && (matches!(&*name.local, "src" | "srcset" | "sizes")
+                                || &*name.local == "crossorigin"
+                                    && self.image_access_changed(element))
+                        {
                             batch.attr_images.insert(element);
                         }
                         if kind == Kind::Img && &*name.local == "loading" {
@@ -588,6 +617,18 @@ impl DocumentState {
         }
     }
 
+    /// Ends what the elements that a drain removed had.
+    fn forget_removed(&mut self, removed: Vec<NodeId>) {
+        for node in removed {
+            if !in_document(&self.dom, node) {
+                self.forget_image(node);
+                self.forget_preload(node);
+                self.media_removed(node);
+            }
+        }
+        self.clean_up_states();
+    }
+
     /// Reconciles the elements that a drain touched, in tree order, then
     /// starts their loads and invalidates.
     fn finish_batch(&mut self, mut batch: Batch) {
@@ -624,6 +665,7 @@ impl DocumentState {
         } else {
             batch.removed.iter().copied().collect()
         };
+        let mut links = Vec::new();
         for &node in &batch.candidates {
             match self.dom.element(node).and_then(Kind::of) {
                 Some(kind @ (Kind::Style | Kind::Link)) => {
@@ -648,6 +690,9 @@ impl DocumentState {
                         && self.dom.element(node).is_some_and(is_modulepreload_link)
                     {
                         self.parser_links.push(node);
+                    }
+                    if kind == Kind::Link {
+                        links.push(node);
                     }
                     let old_scope = old.as_ref().map(|s| s.scope);
                     let (slot, changed) = self.wanted_sheet(node, old, &mut plan);
@@ -678,19 +723,17 @@ impl DocumentState {
                 self.sheets.retain(|s| in_document(dom, s.owner));
                 stylist_dirty |= self.sheets.len() != before;
             }
-            for node in batch.removed {
-                if !in_document(&self.dom, node) {
-                    self.forget_image(node);
-                    self.media_removed(node);
-                }
-            }
-            self.clean_up_states();
+            self.forget_removed(batch.removed);
         }
         if !self.placed_in_order(&placed) {
             let dom = &self.dom;
             self.sheets
                 .sort_by(|a, b| tree_order_cmp(dom, a.owner, b.owner));
             stylist_dirty = true;
+        }
+        // Before the plan: a sheet of the same link takes the preload.
+        for node in links {
+            self.reconcile_preload(node, moved.contains(&node));
         }
         self.start_plan(plan, false);
         // After the plan: the loads it starts keep their order.
@@ -772,6 +815,12 @@ impl DocumentState {
         let generation = self.dom.generation();
         let dom = &self.dom;
         let mut changed = false;
+        // A policy stays when its element goes (HTML "standard metadata names", `referrer`).
+        if batch.meta
+            && let Some(policy) = crate::referrer::meta_policy(dom)
+        {
+            self.referrer_policy = policy;
+        }
         if batch.base || self.base_url.is_unbuilt() {
             let old = self.base_url.value().clone();
             let url = &self.base_fallback;
@@ -904,19 +953,22 @@ impl DocumentState {
     fn reconcile_poster(&mut self, node: NodeId, plan: &mut LoadPlan) {
         // Whether the video shows its poster depends on the attribute.
         self.media_poster_changed(node);
-        let poster = self
-            .dom
-            .element(node)
+        let element = self.dom.element(node);
+        // Chromium asks for the poster as `crossorigin` says (measured; HTML has
+        // no CORS here).
+        let access = element.map_or(Access::NO_CORS, Access::of_element);
+        let poster = element
             .and_then(|e| e.attr("poster"))
             .map(|s| s.trim_matches(is_html_whitespace))
             .filter(|s| !s.is_empty())
             .and_then(|src| self.base_url.value().join(src).ok());
         match poster {
             Some(url) => {
-                plan.posters.push(url.clone());
+                let key = ImageKey { url, access };
+                plan.posters.push(key.clone());
                 self.images
                     .by_node
-                    .insert(node, SelectedImage { url, density: 1.0 });
+                    .insert(node, SelectedImage { key, density: 1.0 });
             }
             None => {
                 self.images.by_node.remove(&node);

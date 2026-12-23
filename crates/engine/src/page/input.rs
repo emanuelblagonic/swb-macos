@@ -8,11 +8,11 @@ use swb_dom::NodeId;
 use swb_layout::{Point, Size};
 use swb_style::{Cursor, ElementStates, UserSelect};
 
-use super::Page;
 use super::events::Down;
 use super::frame_focus::KeyOutcome;
 use super::frame_input::FramePress;
 use super::rendering_update::{ObservedState, ScrollSeen};
+use super::{Page, mac_keys};
 use crate::focus;
 use crate::frames::{FrameId, MAX_DEPTH};
 use crate::hit_test::{self, HitResult};
@@ -58,6 +58,8 @@ pub(super) struct InputState {
     /// page.
     pub(super) pointer: Option<Point>,
     pub(super) press: Option<Press>,
+    /// The press on a slider (`range.rs`).
+    pub(super) slider: Option<super::range::SliderPress>,
     pub(super) hovered_link: Option<swb_net::Url>,
     pub(super) cursor: Cursor,
     /// Where sequential focus navigation starts when no element is
@@ -192,6 +194,12 @@ impl Page {
         self.input.hovered_link.as_ref()
     }
 
+    /// True if the browser may show its context menu after the last press of the
+    /// secondary button: no listener canceled `contextmenu`.
+    pub fn allows_context_menu(&self) -> bool {
+        !self.menu_canceled
+    }
+
     /// The mouse cursor for the pointer position (never `auto`).
     pub fn cursor(&self) -> Cursor {
         match self.input.cursor {
@@ -324,11 +332,12 @@ impl Page {
         }
         let point = Point::new(x, y);
         self.input.pointer = Some(point);
+        let ended = self.maker.dialogs.take_asked() && self.end_lost_press(point);
         if let Some(press) = self.input.press_frame.clone() {
             return self.move_in_pressed_frame(&press, point);
         }
         let route = self.route_for_pointer(point);
-        self.move_in_frames(&route, point, true)
+        self.move_in_frames(&route, point, true) | ended
     }
 
     /// The pointer moved to `point` as the page's own document sees it
@@ -363,6 +372,9 @@ impl Page {
     /// nearest text, as in Chromium (measured, case `input-select-drag`).
     /// Returns true if a repaint is needed.
     pub(super) fn drag_press(&mut self, point: Point) -> bool {
+        if let Some(changed) = self.drag_slider(point) {
+            return changed;
+        }
         let Some(press) = &mut self.input.press else {
             return false;
         };
@@ -376,7 +388,7 @@ impl Page {
             && let Some(mut anchor) = anchor
             && let Some(focus) = self.position_at(point, Snap::Nearest)
         {
-            let focus = focus.boundary();
+            let focus = self.drag_focus(anchor, focus.boundary());
             let current = self.doc.as_ref().map(|d| d.dom.selection_replacements());
             let made = self.input.press.as_ref().and_then(|p| p.made);
             if made.is_some() && current != made {
@@ -473,6 +485,7 @@ impl Page {
         click_count: u32,
     ) -> bool {
         self.input.modifiers = modifiers;
+        self.menu_canceled = false;
         let point = self.point_while_locked(Point::new(x, y));
         let route = self.route_through_frames(point);
         self.note_activation(route.last().frame);
@@ -517,6 +530,7 @@ impl Page {
         allowed: bool,
     ) -> bool {
         self.input.pointer = Some(point);
+        self.input.slider = None;
         // Without scripts the controls take the press here (with scripts,
         // `scripted_down` did). They give the press no selection; the focus
         // goes to the element.
@@ -550,10 +564,11 @@ impl Page {
         }
         self.input.last_press = hit.as_ref().map(|h| h.node);
         // A text control gets the caret; the page selection goes away.
-        let control = focus.filter(|&n| self.is_text_control(n));
+        let slider = focus.filter(|&n| self.is_slider(n));
+        let control = focus.filter(|&n| slider.is_none() && self.is_text_control(n));
         let (selection, anchor) = match control {
             Some(_) => (None, None),
-            None if !allowed => (None, None),
+            None if !allowed || slider.is_some() => (None, None),
             None => self.press_selection(point, modifiers, click_count),
         };
         // The offset in the text as shown before the focus changes (which
@@ -612,6 +627,12 @@ impl Page {
         if let (Some(control), Some(offset)) = (control, offset) {
             self.press_in_control(control, offset, modifiers.shift, click_count);
         }
+        if allowed && let Some(slider) = slider {
+            self.press_slider(slider, point);
+        }
+        if let Some(focus) = focus {
+            self.ask_choice(focus);
+        }
         let made = self.selection_made();
         if let Some(press) = &mut self.input.press {
             press.made = made;
@@ -638,12 +659,17 @@ impl Page {
                 let selection = self
                     .parts()
                     .and_then(|(doc, fonts)| doc.paragraph_selection(point, fonts));
+                let edited = self
+                    .caret_for_press(point, selection.map(|s| s.anchor))
+                    .and_then(|at| self.doc.as_deref()?.editable_paragraph(at));
+                let selection = edited.or(selection);
                 (selection, None)
             }
             _ => {
                 let position = self
                     .parts()
                     .and_then(|(doc, fonts)| doc.press_position(point, fonts));
+                let position = self.caret_for_press(point, position);
                 let current = self.doc.as_ref().and_then(|d| d.gesture_selection());
                 match (current, position) {
                     (Some(current), Some(position)) if modifiers.shift => (
@@ -662,7 +688,8 @@ impl Page {
     /// submits or resets the form, or changes the control. Returns true if
     /// a repaint is needed.
     pub fn mouse_up(&mut self, x: f32, y: f32, button: MouseButton) -> bool {
-        let (changed, activated) = self.release(x, y, button);
+        let middle = button == MouseButton::Middle;
+        let (changed, activated) = self.with_click(middle, |page| page.release(x, y, button));
         changed || activated
     }
 
@@ -697,6 +724,17 @@ impl Page {
         self.release_in_document(point, button)
     }
 
+    /// Ends a press whose release a dialog took: the pointer moves again, and
+    /// no release came. No click follows. Returns true if a repaint is needed.
+    fn end_lost_press(&mut self, point: Point) -> bool {
+        let in_frame = self.input.press_frame.take().is_some_and(|press| {
+            self.in_frame(press.frame, |p| p.end_press(MouseButton::Primary, point))
+                .unwrap_or(false)
+        });
+        let own = self.input.press.is_some() && self.end_press(MouseButton::Primary, point);
+        in_frame | own
+    }
+
     /// Ends the press of `button` of the page's own document without a
     /// click. Returns true if a repaint is needed.
     fn end_press(&mut self, button: MouseButton, point: Point) -> bool {
@@ -709,6 +747,7 @@ impl Page {
             return false;
         }
         self.input.press = None;
+        self.release_slider();
         self.update_states(|s| s.active = None)
     }
 
@@ -731,9 +770,12 @@ impl Page {
             .or_else(|| self.root_element());
         let dismissed = target.is_some_and(|t| self.light_dismiss_up(t, point));
         if button != MouseButton::Primary {
-            return (dismissed, false);
+            let followed = button == MouseButton::Middle
+                && target.is_some_and(|target| self.middle_click(target));
+            return (dismissed, followed);
         }
         let press = self.input.press.take();
+        self.release_slider();
         let mut changed = self.update_states(|s| s.active = None) | dismissed;
         // The release of a press on a default control of a media element.
         if self.controls_up(point) {
@@ -785,6 +827,9 @@ impl Page {
                 .is_some_and(|(doc, fonts)| !doc.selected_text(fonts).is_empty());
         let on_control = button == MouseButton::Primary && self.controls_pressed();
         let up = self.scripted_up(point, button, dragging);
+        if button == MouseButton::Primary {
+            self.release_slider();
+        }
         changed |= generation != self.dom_generation();
         let Some((target, proceed)) = up else {
             // A press on a control ended here: its picture changed.
@@ -795,7 +840,7 @@ impl Page {
         if proceed && button == MouseButton::Primary {
             changed |= self.controls_picture_click(target);
         }
-        let mut activated = false;
+        let mut activated = proceed && button == MouseButton::Middle && self.middle_click(target);
         if proceed && button == MouseButton::Primary {
             let activation = self.activation_target(target, point);
             activated = activation.is_some();
@@ -978,6 +1023,9 @@ impl Page {
         if let Some(handled) = self.control_key(key, modifiers) {
             return KeyOutcome::Handled(handled);
         }
+        if let Some(handled) = self.host_key(key, modifiers) {
+            return KeyOutcome::Handled(handled);
+        }
         let ctrl = modifiers.ctrl || modifiers.meta;
         if !ctrl
             && !modifiers.alt
@@ -1005,6 +1053,9 @@ impl Page {
                 }
                 KeyOutcome::Handled(true)
             }
+            key if mac_keys::ON && mac_keys::scroll_key(key, modifiers).is_some() => {
+                KeyOutcome::Scroll
+            }
             _ if ctrl || modifiers.alt => KeyOutcome::Handled(false),
             _ => KeyOutcome::Scroll,
         }
@@ -1023,7 +1074,12 @@ impl Page {
         match *outcome {
             KeyOutcome::Handled(handled) => handled,
             KeyOutcome::Tab => self.tab_from(frame, modifiers.shift),
-            KeyOutcome::Scroll => self.scroll_keys(frame, key, modifiers.shift),
+            KeyOutcome::Scroll => {
+                let translated = mac_keys::ON
+                    .then(|| mac_keys::scroll_key(key, modifiers))
+                    .flatten();
+                self.scroll_keys(frame, translated.as_ref().unwrap_or(key), modifiers.shift)
+            }
         }
     }
 
@@ -1209,7 +1265,12 @@ impl Page {
         let by_viewport = delta(self.view.viewport)?;
         let by_viewport = if viewport { by_viewport } else { (0.0, 0.0) };
         let start = start.or(self.focused_element()).or(self.input.last_press);
-        Some(self.user_scroll(start, |port| delta(port).unwrap_or_default(), by_viewport))
+        Some(self.user_scroll(
+            super::scroll::UserInput::Key,
+            start,
+            |port| delta(port).unwrap_or_default(),
+            by_viewport,
+        ))
     }
 
     // ----- Helpers -----

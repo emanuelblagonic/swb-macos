@@ -102,7 +102,7 @@ impl g::element::ElementImpl for WebState {
     }
 
     fn tag_name(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
-        Ok(tag_name(&dom(cx.rt)?.node(this).data))
+        Ok(tag_name(dom(cx.rt)?, this))
     }
 
     /// `classList`: the one token list of the `class` attribute.
@@ -317,6 +317,39 @@ impl g::element::ElementImpl for WebState {
         markup::set_inner_html(cx, this, &value)
     }
 
+    fn set_html_unsafe(cx: &mut Cx<'_>, this: NodeId, html: String) -> b::Result<()> {
+        super::unsafe_html::set_html(cx, this, this, &html)
+    }
+
+    fn get_html(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::GetHTMLOptions,
+    ) -> b::Result<String> {
+        super::unsafe_html::get_html(cx, this, options)
+    }
+
+    /// <https://drafts.csswg.org/css-shadow-parts/#dom-element-part>
+    fn part(cx: &mut Cx<'_>, this: NodeId) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::html::token_list(cx, this, "part")
+    }
+
+    fn check_visibility(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        options: g::types::CheckVisibilityOptions,
+    ) -> b::Result<bool> {
+        crate::cssom_view::check_visibility(cx.rt, this, &options)
+    }
+
+    fn scroll_into_view_if_needed(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        center_if_needed: bool,
+    ) -> b::Result<()> {
+        crate::cssom_view::scroll_into_view_if_needed(cx.rt, this, center_if_needed)
+    }
+
     fn outer_html(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
         markup::outer_html(cx, this)
     }
@@ -393,6 +426,16 @@ impl g::element::ElementImpl for WebState {
         this: NodeId,
     ) -> b::Result<swb_js::Gc<swb_js::Object>> {
         crate::cssom_view::get_bounding_client_rect(cx, this)
+    }
+
+    /// <https://drafts.csswg.org/web-animations-1/#dom-animatable-animate>
+    fn animate(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        keyframes: Option<swb_js::Gc<swb_js::Object>>,
+        options: crate::generated::types::UnrestrictedDoubleOrKeyframeAnimationOptions,
+    ) -> b::Result<swb_js::Gc<swb_js::Object>> {
+        crate::animations::animate(cx, this, keyframes, options)
     }
 
     /// <https://drafts.csswg.org/web-animations-1/#dom-animatable-getanimations>

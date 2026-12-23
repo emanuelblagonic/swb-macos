@@ -226,13 +226,25 @@ impl Handlers {
         }
     }
 
-    /// Reports the functions to the collector.
+    /// Reports the functions to the collector, except those of nodes
+    /// ([`Handlers::node_functions`]).
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        for entry in self.entries.values() {
-            if let Value_::Function(function) = entry.value {
+        for ((key, _), entry) in &self.entries {
+            if let Value_::Function(function) = entry.value
+                && !matches!(key, Key::Node(_))
+            {
                 tracer.object(function);
             }
         }
+    }
+
+    /// The functions of the handlers of nodes.
+    pub(crate) fn node_functions(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        let entries = self.entries.iter();
+        entries.filter_map(|((key, _), entry)| match (key, &entry.value) {
+            (Key::Node(node), Value_::Function(function)) => Some((*node, *function)),
+            _ => None,
+        })
     }
 }
 
@@ -801,6 +813,7 @@ pub(crate) fn call(
         Err(ScriptError::Terminated(termination)) => Err(VmError::Terminated(termination)),
         Err(ScriptError::Internal(error)) => Err(VmError::Internal(error)),
         Err(error) => {
+            data_mut(rt, handle)?.threw = true;
             let site_name = format!("a listener of '{}'", name.event);
             let site = crate::errors::Site::named(&site_name);
             crate::errors::report_callback(rt, function, &site, &error)
@@ -896,6 +909,12 @@ mod tests {
         idl.extend(idl_names(include_str!("../../idl/file-api.idl")));
         idl.extend(idl_names(include_str!("../../idl/media-source.idl")));
         idl.extend(idl_names(include_str!("../../idl/fullscreen.idl")));
+        // `Animation`.
+        idl.extend(idl_names(include_str!("../../idl/web-animations.idl")));
+        idl.extend(idl_names(include_str!("../../idl/indexed-db.idl")));
+        // `FontFaceSet`.
+        idl.extend(idl_names(include_str!("../../idl/css-font-loading.idl")));
+        idl.extend(idl_names(include_str!("../../idl/resource-timing.idl")));
         let mut table: Vec<&str> = NAMES.iter().map(|n| n.attr).collect();
         idl.sort_unstable();
         idl.dedup();

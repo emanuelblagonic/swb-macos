@@ -25,6 +25,8 @@ use crate::state::{engine_mut, state, state_mut};
 
 /// A script of `importScripts()` from the engine.
 pub struct ImportedScript {
+    /// The resource timing of the response.
+    pub timing: Option<Box<swb_net::Timing>>,
     /// The text.
     pub source: String,
     /// True if the script came from another origin: its errors are muted.
@@ -101,16 +103,45 @@ fn network_error(url: &str) -> Exception {
     )
 }
 
+/// The resource timing entry of an import (`initiatorType` `other`, as
+/// Chromium).
+fn record_entry(
+    rt: &mut Runtime,
+    url: &str,
+    start: f64,
+    timing: Option<Box<swb_net::Timing>>,
+) -> b::Result<()> {
+    crate::performance::resource::record(
+        rt,
+        crate::ResourceLoad {
+            name: url.to_owned(),
+            initiator: "other",
+            start,
+            render_blocking: false,
+            timing,
+        },
+    )?;
+    Ok(())
+}
+
 /// Loads the script at `url` and runs it.
 fn import_script(rt: &mut Runtime, url: &str) -> b::Result<()> {
     let script = crate::workers::script_of(rt, url)?;
+    let start = state(rt)?.doc.clock.page_now();
     let ImportedScript {
         source,
         muted,
         held,
+        timing: _,
     } = match engine_mut(rt)?.import_script(url, script) {
-        ScriptImport::Script(script) => script,
-        ScriptImport::Failed => return Err(network_error(url)),
+        ScriptImport::Script(mut script) => {
+            record_entry(rt, url, start, script.timing.take())?;
+            script
+        }
+        ScriptImport::Failed => {
+            record_entry(rt, url, start, None)?;
+            return Err(network_error(url));
+        }
         ScriptImport::Ended => {
             crate::workers::check_ended(rt)?;
             return Err(network_error(url));

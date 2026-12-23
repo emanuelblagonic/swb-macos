@@ -86,9 +86,11 @@ use crate::svg::{FrameBudget, VectorCache};
 mod backdrop;
 mod blend;
 mod border;
+mod border_image;
 mod cache;
 mod composite;
 mod composited;
+mod conic;
 mod coverage;
 mod cull;
 mod filter_cache;
@@ -99,9 +101,12 @@ mod gradient;
 mod gradient_layer;
 mod layers;
 mod masks;
+mod parallel;
 mod path;
 mod radial;
+mod ramp;
 mod region;
+mod shaded;
 mod strips;
 mod svg_clip;
 mod transform_layer;
@@ -113,13 +118,15 @@ use composited::Composited;
 pub use cull::{CullCounts, cull_counts};
 pub use frame::FrameContent;
 use geometry::{
-    AlphaMask, blit_mask, clip_mask, is_tiled, push_rounded_rect, render_size, rounded_rect_path,
-    scale_radii, shade, skia_rect, snap, snap_by_size, snap_out, solid_paint, subpixel_position,
-    to_skia_color, vector_render_size,
+    AlphaMask, blit_mask, clip_mask, push_rounded_rect, render_size, rounded_rect_path,
+    scale_radii, shade, skia_rect, solid_paint, to_skia_color, vector_render_size,
 };
+pub(crate) use geometry::{is_tiled, snap, snap_by_size, snap_out, subpixel_position};
 use gradient::GradientRef;
+pub(crate) use gradient::has_hard_stop;
+pub(crate) use gradient_layer::MAX_GRADIENT_TILES;
 #[cfg(test)]
-use gradient_layer::{MAX_GRADIENT_TILES, TilePlan};
+use gradient_layer::TilePlan;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 use region::Region;
 pub use strips::{rasterize, rasterize_in_strips, rasterize_region};
@@ -475,13 +482,10 @@ impl Rasterizer<'_> {
                 };
                 // Content fixed to the viewport in the group moves with the
                 // viewport scroll offset.
-                let fixed_visible = fixed_bounds.is_some_and(|f| {
-                    f.translate(self.fixed_origin)
-                        .intersection(&self.visible)
-                        .is_some()
-                });
-                let visible = m.is_finite()
-                    && (m.map_rect(bounds).intersection(&self.visible).is_some() || fixed_visible);
+                let fixed_visible =
+                    fixed_bounds.is_some_and(|f| self.can_show(&f.translate(self.fixed_origin)));
+                let visible =
+                    m.is_finite() && (self.can_show(&m.map_visible(bounds)) || fixed_visible);
                 if visible && self.enter_group() {
                     if m.is_translation() {
                         let saved = self.translation;
@@ -506,16 +510,38 @@ impl Rasterizer<'_> {
                 i = next;
                 continue;
             }
-            let culled = item.bounds().is_some_and(|b| {
-                b.translate(self.translation)
-                    .intersection(&self.visible)
-                    .is_none()
-            });
-            if !culled {
+            let bounds = item.bounds().map(|b| b.translate(self.translation));
+            if bounds.is_none_or(|b| self.can_show(&b)) {
                 self.item(item, fonts, images);
+            } else if self.region.is_some()
+                && matches!(
+                    item,
+                    DisplayItem::FillPath { .. } | DisplayItem::StrokePath { .. }
+                )
+                && bounds.is_some_and(|b| b.intersection(&self.visible).is_some())
+            {
+                // In the box around the parts, but in no part.
+                cull::count_culled();
             }
             i += 1;
         }
+    }
+
+    /// True if a drawing in `area` (CSS px, the coordinates that `params`
+    /// maps to device px) can change a pixel that matters: it is in the
+    /// visible area, and in a raster of parts it touches one of them.
+    fn can_show(&self, area: &Rect) -> bool {
+        area.intersection(&self.visible).is_some()
+            && self.region.as_ref().is_none_or(|region| {
+                let (s, scroll) = (self.params.scale, self.params.scroll);
+                let device = Rect::new(
+                    (area.x - scroll.x) * s,
+                    (area.y - scroll.y) * s - self.offset_y,
+                    area.width * s,
+                    area.height * s,
+                );
+                region.touches(&device.outset(REGION_SLACK + 1.0))
+            })
     }
 
     #[allow(clippy::too_many_lines)] // One arm per item.
@@ -535,7 +561,14 @@ impl Rasterizer<'_> {
                 size,
                 glyphs,
                 color,
-            } => self.text(*origin, *font, *size, glyphs, (*color, None), fonts),
+                smoothing,
+            } => self.text(
+                *origin,
+                (*font, *size, *smoothing),
+                glyphs,
+                (*color, None),
+                fonts,
+            ),
             DisplayItem::TextStroke {
                 origin,
                 font,
@@ -543,7 +576,14 @@ impl Rasterizer<'_> {
                 glyphs,
                 width,
                 color,
-            } => self.text(*origin, *font, *size, glyphs, (*color, Some(*width)), fonts),
+                smoothing,
+            } => self.text(
+                *origin,
+                (*font, *size, *smoothing),
+                glyphs,
+                (*color, Some(*width)),
+                fonts,
+            ),
             DisplayItem::Image {
                 image,
                 rect,
@@ -562,6 +602,11 @@ impl Rasterizer<'_> {
                     self.nearest_images = false;
                 }
             }
+            DisplayItem::BorderImage {
+                image,
+                pixelated,
+                current_color,
+            } => self.border_image(image, *pixelated, *current_color, images),
             DisplayItem::LinearGradient {
                 rect,
                 tile,
@@ -586,6 +631,19 @@ impl Rasterizer<'_> {
                 *tile,
                 *clip,
                 GradientRef::Radial(gradient),
+                *current_color,
+            ),
+            DisplayItem::ConicGradient {
+                rect,
+                tile,
+                clip,
+                gradient,
+                current_color,
+            } => self.gradient_layer(
+                *rect,
+                *tile,
+                *clip,
+                GradientRef::Conic(gradient),
                 *current_color,
             ),
             DisplayItem::PushClip(rect) => self.push_rect_clip(*rect),
@@ -903,6 +961,11 @@ impl Rasterizer<'_> {
         let area = visible
             .zip(device)
             .and_then(|(v, d)| snap_out(d).intersection(&v));
+        // In a raster of parts, the layer matters only if it touches one.
+        let area = area.filter(|a| {
+            let region = self.region.as_ref();
+            region.is_none_or(|r| r.touches(&a.outset(REGION_SLACK)))
+        });
         // A mask group starts only if its work fits into the budget.
         let work = match (&kind, area) {
             (LayerKind::Mask(layers), Some(a)) => self.mask_work(a, layers),
@@ -970,17 +1033,15 @@ impl Rasterizer<'_> {
             cull::count_layer_skipped();
             return;
         }
-        let mut origin = layer.origin;
+        let origin = layer.origin;
         let visible = match &layer.kind {
             LayerKind::Opacity | LayerKind::Blend(_) | LayerKind::Filter(_) => true,
             LayerKind::Mask(layers) => {
                 self.apply_mask(&mut pixmap, layer.origin, layers, images, fonts)
             }
             LayerKind::SvgClip(c) => {
-                let (result, clipped, at) =
-                    self.apply_svg_clip(pixmap, layer.origin, &c.clip, &c.transform, images);
-                (pixmap, origin) = (clipped, at);
-                match result {
+                match self.apply_svg_clip(&mut pixmap, layer.origin, &c.clip, &c.transform, images)
+                {
                     ClipResult::Applied => true,
                     ClipResult::Hidden => false,
                     // The content stays inside the layer, which is the
@@ -993,6 +1054,13 @@ impl Rasterizer<'_> {
         let Some(parent) = self.surface_rect().filter(|_| visible) else {
             return;
         };
+        let plain = !matches!(layer.kind, LayerKind::Blend(_))
+            && layer.opacity.to_bits() == 1.0f32.to_bits();
+        if plain {
+            let area = layer_rect(&pixmap, origin);
+            self.blend_layer(&pixmap, origin, &[area]);
+            return;
+        }
         let Some((pixmap, origin)) = self.crop(pixmap, origin) else {
             return;
         };
@@ -1013,15 +1081,35 @@ impl Rasterizer<'_> {
             ..PixmapPaint::default()
         };
         if let Some(mut surface) = self.surface_mut() {
-            let plain = blend_mode == tiny_skia::BlendMode::SourceOver
-                && layer.opacity.to_bits() == 1.0f32.to_bits();
-            if plain {
-                composite::blend_over(&mut surface, (x, y), &pixmap, None);
-                return;
-            }
             surface.draw_pixmap(x, y, pixmap.as_ref(), &paint, Transform::identity(), None);
         }
     }
+
+    /// Draws a layer `pixmap` at `origin` (target device px) over the
+    /// surface with source-over and opacity 1: the pixels inside `areas`
+    /// (whole device px that do not overlap), in a raster of parts only
+    /// those inside the parts.
+    fn blend_layer(&mut self, pixmap: &Pixmap, origin: (i32, i32), areas: &[Rect]) {
+        let Some(surface) = self.surface_rect() else {
+            return;
+        };
+        let pieces: Vec<Rect> = areas.iter().flat_map(|a| self.pieces(*a)).collect();
+        let (left, top) = (surface.x as i32, surface.y as i32);
+        let at = (origin.0 - left, origin.1 - top);
+        let Some(mut surface) = self.surface_mut() else {
+            return;
+        };
+        for r in pieces {
+            let limit = (
+                r.x as i32 - left,
+                r.y as i32 - top,
+                r.right() as i32 - left,
+                r.bottom() as i32 - top,
+            );
+            composite::blend_over(&mut surface, at, pixmap, Some(limit));
+        }
+    }
+
     /// The part of a layer at `origin` (target device px) inside the region
     /// of a raster of parts, with its origin: compositing is the same for
     /// each pixel. `None` if no part is inside.
@@ -1029,12 +1117,7 @@ impl Rasterizer<'_> {
         let Some(region) = &self.region else {
             return Some((pixmap, origin));
         };
-        let rect = Rect::new(
-            origin.0 as f32,
-            origin.1 as f32,
-            pixmap.width() as f32,
-            pixmap.height() as f32,
-        );
+        let rect = layer_rect(&pixmap, origin);
         if !region.touches(&rect) {
             return None;
         }
@@ -1111,8 +1194,7 @@ impl Rasterizer<'_> {
     fn text(
         &mut self,
         origin: Point,
-        font: swb_text::FontId,
-        size: f32,
+        (font, size, smoothing): (swb_text::FontId, f32, swb_text::Smoothing),
         glyphs: &[swb_layout::PositionedGlyph],
         (color, stroke): (Rgba, Option<f32>),
         fonts: &mut FontContext,
@@ -1145,6 +1227,12 @@ impl Rasterizer<'_> {
             visible.width,
             visible.height,
         );
+        if fonts.has_pictures(font) {
+            if stroke.is_none() {
+                self.pictures((font, device_size), glyphs, start, color.a, fonts);
+            }
+            return;
+        }
         let Some(mut pixmap) = self.surface_mut() else {
             return;
         };
@@ -1162,10 +1250,14 @@ impl Rasterizer<'_> {
             }
             let (pixel_x, subpixel) = subpixel_position(x);
             let mask = match stroke {
-                None => fonts.glyph_mask(font, g.id, device_size, subpixel),
-                Some(width) => {
-                    fonts.glyph_stroke_mask(font, g.id, device_size, subpixel, width * scale)
-                }
+                None => fonts.smoothed_glyph_mask(font, g.id, device_size, subpixel, smoothing),
+                Some(width) => fonts.glyph_stroke_mask(
+                    font,
+                    g.id,
+                    device_size,
+                    subpixel,
+                    (width * scale, smoothing),
+                ),
             };
             let Some(mask) = mask else {
                 continue;
@@ -1178,6 +1270,75 @@ impl Rasterizer<'_> {
                 height: mask.height,
             };
             blit_mask(&mut pixmap, &alpha, (left, top), color, clip);
+        }
+    }
+
+    /// Draws glyphs that are pictures (emoji) with the opacity `alpha`, in
+    /// squares of whole device pixels. `start` is the pen position in device
+    /// pixels.
+    fn pictures(
+        &mut self,
+        (font, device_size): (swb_text::FontId, f32),
+        glyphs: &[swb_layout::PositionedGlyph],
+        start: Point,
+        alpha: u8,
+        fonts: &mut FontContext,
+    ) {
+        let scale = self.params.scale;
+        let baseline = start.y.round();
+        for g in glyphs {
+            let (x, y) = (
+                (start.x + g.x * scale).round(),
+                baseline + (g.y * scale).round(),
+            );
+            // Before the picture is read from the font file.
+            let reach = Rect::new(
+                x - device_size,
+                y - 2.0 * device_size,
+                4.0 * device_size,
+                4.0 * device_size,
+            );
+            if self
+                .visible_area()
+                .and_then(|v| v.intersection(&reach))
+                .is_none()
+            {
+                continue;
+            }
+            let Some(glyph) = fonts.color_glyph(font, g.id, device_size) else {
+                continue;
+            };
+            let picture = &*glyph.picture;
+            let Some(pixels) =
+                tiny_skia::PixmapRef::from_bytes(&picture.data, picture.width, picture.height)
+            else {
+                continue;
+            };
+            let square = Rect::new(x, y + glyph.top, glyph.side, glyph.side);
+            let Some(area) = skia_rect(square) else {
+                continue;
+            };
+            let (sx, sy) = (
+                glyph.side / picture.width as f32,
+                glyph.side / picture.height as f32,
+            );
+            let quality = if sx == 1.0 && sy == 1.0 {
+                FilterQuality::Nearest
+            } else {
+                FilterQuality::Bilinear
+            };
+            let paint = Paint {
+                shader: Pattern::new(
+                    pixels,
+                    SpreadMode::Pad,
+                    quality,
+                    f32::from(alpha) / 255.0,
+                    Transform::from_row(sx, 0.0, 0.0, sy, square.x, square.y),
+                ),
+                anti_alias: false,
+                ..Paint::default()
+            };
+            self.draw(square, |p, t, m| p.fill_rect(area, &paint, t, m));
         }
     }
 
@@ -1254,6 +1415,18 @@ impl Rasterizer<'_> {
         } else {
             (snap(device_tile), snap(self.to_device(area)))
         };
+        // A large image is drawn in bands, without a mask where the clip is a
+        // rectangle of whole pixels (a mask of 0 and 255).
+        let in_bands = !tiled && parallel::in_bands(tile.width, tile.height);
+        let area = match self.clips.last() {
+            Some(clip) if in_bands && is_whole(*clip) => {
+                let Some(area) = area.intersection(clip) else {
+                    return;
+                };
+                area
+            }
+            _ => area,
+        };
         let pieces = self.pieces(area);
         if pieces.is_empty() {
             return;
@@ -1325,7 +1498,9 @@ impl Rasterizer<'_> {
                 continue;
             };
             self.draw(piece, |p, t, m| {
-                if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
+                if in_bands && m.is_none() {
+                    parallel::fill_in_bands(p, r, &paint, t);
+                } else if m.is_some() && paint.blend_mode == tiny_skia::BlendMode::Source {
                     let mut over = paint.clone();
                     over.blend_mode = tiny_skia::BlendMode::SourceOver;
                     p.fill_rect(r, &over, t, m);
@@ -1337,12 +1512,30 @@ impl Rasterizer<'_> {
     }
 }
 
+/// True if the edges of `r` lie between pixels.
+fn is_whole(r: Rect) -> bool {
+    [r.x, r.y, r.right(), r.bottom()]
+        .iter()
+        .all(|v| v.fract() == 0.0)
+}
+
+/// The rectangle of a layer `pixmap` at `origin`.
+fn layer_rect(pixmap: &Pixmap, origin: (i32, i32)) -> Rect {
+    Rect::new(
+        origin.0 as f32,
+        origin.1 as f32,
+        pixmap.width() as f32,
+        pixmap.height() as f32,
+    )
+}
+
 /// A rendered mask layer.
 enum LayerPixels {
     /// Transparent black everywhere.
     Transparent,
-    /// The rendered layer.
-    Pixels(Pixmap),
+    /// The rendered layer, and the coverage of its painting area if the
+    /// composite needs it.
+    Pixels(Pixmap, Option<Mask>),
     /// Not rendered: the temporary layer did not fit into the layer
     /// budget.
     OverBudget,

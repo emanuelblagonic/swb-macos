@@ -46,11 +46,13 @@ use swb_web::{
 };
 
 use super::Page;
-use super::frames::Initiator;
 use super::late::LateWait;
-use crate::document::{DocumentState, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+use crate::document::{
+    DocumentState, LinkDownload, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests,
+};
 use crate::frames::registry::RetiredElsewhere;
 use crate::frames::{AgentId, FrameId, FrameScript, FrameTarget};
+use crate::referrer::Initiator;
 use crate::resources::ScriptTarget;
 
 /// The most real time that one [`Page::pump`] spends on tasks (a frame at
@@ -148,8 +150,7 @@ impl Page {
             runtime.heap_size()
         );
         let shared = runtime.shared();
-        shared.set_page_waker(self.workers.waker());
-        self.agents.shared = Some(shared);
+        self.agents.share(shared, self.workers.waker());
         self.agents.top = self.agents.new_id();
         self.script = Some(runtime);
     }
@@ -171,6 +172,23 @@ impl Page {
     /// may wait for them); then fires `load` if it is due.
     pub(super) fn deliver_scripts(&mut self, sheets_changed: bool) {
         self.deliver_scripts_in(FrameId::TOP, sheets_changed);
+    }
+
+    /// Gives the script runtime of `frame` the resource timing records of
+    /// the loads of its document, before their events.
+    pub(super) fn deliver_resource_entries(&mut self, frame: FrameId) {
+        let entries = match self.doc_of_mut(frame) {
+            Some(doc) => doc.take_resource_entries(),
+            None => return,
+        };
+        if entries.is_empty() || self.frame_runtime(frame).is_none() {
+            return;
+        }
+        self.run_task_in(frame, |runtime| {
+            for load in entries {
+                runtime.add_resource_entry(load);
+            }
+        });
     }
 
     /// [`Page::deliver_scripts`] for the document of `frame`.
@@ -217,11 +235,11 @@ impl Page {
         if self.frame_runtime(frame).is_none() {
             return;
         }
-        for (id, result, kind, reservation) in arrived {
+        for (id, result, kind, reservation, timing, followed) in arrived {
             // The body keeps its bytes in the document's budget until the
             // page has read them.
             self.run_task_in(frame, |runtime| {
-                runtime.api_fetch_completed(id, result, kind, reservation);
+                runtime.api_fetch_completed(id, result, kind, reservation, timing, followed);
             });
         }
     }
@@ -329,23 +347,34 @@ impl Page {
         }
         if self.frame_runtime(frame).is_none() {
             if let Some(doc) = self.doc_of_mut(frame)
-                && !doc.web_fonts.files_loading()
+                && !doc.web_fonts.faces_loading()
             {
                 doc.web_fonts.loading = false;
+                doc.web_fonts.take_started();
+                doc.web_fonts.take_finished();
             }
             return false;
         }
-        let settled = self
-            .run_task_in(frame, ScriptRuntime::fonts_settled)
-            .unwrap_or(true);
-        let idle = self
+        let started = self
             .doc_of_mut(frame)
-            .is_some_and(|doc| !doc.web_fonts.files_loading());
-        if settled && idle {
-            if let Some(doc) = self.doc_of_mut(frame) {
-                doc.web_fonts.loading = false;
-            }
-            self.run_task_in(frame, ScriptRuntime::fonts_done);
+            .is_some_and(|doc| doc.web_fonts.take_started());
+        if started {
+            self.run_task_in(frame, ScriptRuntime::fonts_loading);
+        }
+        self.run_task_in(frame, ScriptRuntime::fonts_settled);
+        let done = self.doc_of_mut(frame).and_then(|doc| {
+            let fonts = &mut doc.web_fonts;
+            (fonts.loading && !fonts.faces_loading()).then(|| {
+                fonts.loading = false;
+                let finished = fonts.take_finished();
+                finished
+                    .into_iter()
+                    .map(swb_text::WebFaceId::raw)
+                    .collect::<Vec<u32>>()
+            })
+        });
+        if let Some(finished) = done {
+            self.run_task_in(frame, |script| script.fonts_done(&finished));
         }
         true
     }
@@ -391,6 +420,12 @@ impl Page {
             .is_some_and(ScriptRuntime::document_loaded)
         {
             self.frames.top_mut().load_fired = true;
+            // What the document loads from now on follows the normal rules.
+            self.loader.set_cache_mode(swb_net::CacheMode::Default);
+            self.note_page_refresh();
+            if let Some(doc) = &mut self.doc {
+                doc.allow_prefetches();
+            }
         }
         if let Some(runtime) = &self.script {
             log::debug!(
@@ -541,6 +576,7 @@ impl Page {
             log::error!("the script runtime lost the document state");
             self.lent = false;
             self.fonts = FontContext::system();
+            self.fonts.set_device_scale(self.view.scale);
         }
         for &id in &returned {
             self.update_frames(id);
@@ -643,6 +679,9 @@ impl Page {
             if !self.agents.others.is_empty() {
                 self.forget_frame_everywhere(id);
             }
+            if let Some(seat) = &self.seat {
+                seat.forget_frame(id);
+            }
         }
         // A parent before its children (measured, case `agents-removal`).
         for retired in after_task.retired_elsewhere.into_iter().rev() {
@@ -654,10 +693,19 @@ impl Page {
             }
         }
         self.made_in_task.clear();
+        for window in after_task.windows {
+            self.script_opens_window(window);
+        }
         for (id, navigation) in after_task.navigations {
+            if id.number() & swb_web::WINDOW_BIT != 0 {
+                self.navigate_other_window(id.number(), navigation);
+                continue;
+            }
             log::info!("a script navigates {id}: {}", navigation.url);
             if id == FrameId::TOP {
-                self.location_navigate(navigation.url, navigation.replace);
+                if self.location_navigate(navigation.url, navigation.replace) {
+                    self.check_file_source(navigation.source);
+                }
             } else {
                 // The origin is that of the asking document when it asked; the URL is
                 // that of its document now.
@@ -706,6 +754,24 @@ impl Page {
         });
     }
 
+    /// Saves the files of the links with `download` that scripts of the document of
+    /// `source` clicked. Returns the navigation that the task asked for up to the last
+    /// one: a link that navigates instead, or an earlier request.
+    fn save_links(
+        &mut self,
+        source: FrameId,
+        links: Vec<LinkDownload>,
+    ) -> Option<ScriptNavigation> {
+        let mut navigation = None;
+        for mut link in links {
+            navigation = link.earlier.take().or(navigation);
+            if let Some(link) = self.save_link(source, link) {
+                navigation = Some(ScriptNavigation::Link(link.url, link.target));
+            }
+        }
+        navigation
+    }
+
     /// Does what the scripts of a frame document asked for in the task (see
     /// [`Page::act_on_script_requests`]). A frame has no session history of its
     /// own (ADR 0031 section 2): a change of its URL is in the document, and
@@ -722,11 +788,24 @@ impl Page {
         let ScriptRequests {
             navigation,
             scroll_into_view,
+            reveal_caret,
+            clipboard,
             state_changes,
+            downloads,
+            picker,
             traversals,
         } = doc.take_script_requests();
+        if let Some(node) = picker {
+            self.show_picker(id, node);
+        }
         if let Some(node) = scroll_into_view {
             self.in_frame(id, |p| p.scroll_into_view(node));
+        }
+        if clipboard.is_some() {
+            self.clipboard_text = clipboard;
+        }
+        if reveal_caret {
+            self.in_frame(id, Page::reveal_requested_caret);
         }
         for change in state_changes {
             if change.fragment_from.is_some()
@@ -740,7 +819,7 @@ impl Page {
                 });
             }
         }
-        match navigation {
+        match navigation.or(self.save_links(id, downloads)) {
             Some(ScriptNavigation::Link(url, target)) => {
                 self.navigate_as_asked(super::frame_navigate::FrameNavigation {
                     source: id,
@@ -748,6 +827,8 @@ impl Page {
                     post: None,
                     target,
                     by_script: true,
+                    by_user: false,
+                    click: self.current_click(),
                 });
             }
             Some(ScriptNavigation::Form(request)) => {
@@ -759,6 +840,8 @@ impl Page {
                         post: request.post,
                         target: request.target,
                         by_script: true,
+                        by_user: false,
+                        click: self.current_click(),
                     });
                 } else {
                     log::info!("{id}: the sandbox has no `allow-forms`: not submitting");
@@ -848,27 +931,44 @@ impl Page {
         if let Some(node) = requests.scroll_into_view {
             self.scroll_into_view(node);
         }
+        if requests.clipboard.is_some() {
+            self.clipboard_text = requests.clipboard;
+        }
+        if requests.reveal_caret {
+            self.reveal_requested_caret();
+        }
         if self.doc.as_deref().is_some_and(|d| !d.scrolled.is_empty()) {
             self.update_hover(false);
             self.note_scroll(None);
         }
-        match requests.navigation {
+        if let Some(node) = requests.picker {
+            self.show_picker(FrameId::TOP, node);
+        }
+        let link = self.save_links(FrameId::TOP, requests.downloads);
+        let navigation = requests.navigation.or(link);
+        match navigation.filter(|_| !self.user_navigates()) {
             Some(ScriptNavigation::Link(url, target)) => {
-                self.navigate_from_input(url, None, target);
+                self.navigate_from_document(url, None, target, false);
             }
             Some(ScriptNavigation::Form(request)) => {
                 log::info!("a script submits a form: {}", request.url);
-                self.navigate_from_input(request.url, request.post, request.target);
+                self.navigate_from_document(request.url, request.post, request.target, false);
             }
-            Some(ScriptNavigation::Location { url, replace, .. }) => {
-                self.location_navigate(url, replace);
+            Some(ScriptNavigation::Location {
+                url,
+                replace,
+                caller,
+            }) => {
+                if self.location_navigate(url, replace) {
+                    self.check_file_source(FrameId::from_number(caller));
+                }
             }
-            Some(ScriptNavigation::Reload) => self.reload(),
+            Some(ScriptNavigation::Reload) => self.load_again(),
             None => {}
         }
         for delta in requests.traversals {
             match delta {
-                0 => self.reload(),
+                0 => self.load_again(),
                 delta if self.traversals.len() < MAX_PENDING_TRAVERSALS => {
                     self.traversals.push_back(delta as isize);
                 }
@@ -952,7 +1052,7 @@ impl Page {
         if !self.lent {
             changed |= self.release_media_held();
         }
-        changed |= self.run_frame_refreshes();
+        changed |= self.run_refreshes();
         changed |= self.check_frame_loads();
         // The removal of a frame may leave nothing that delays the load.
         let removed = std::mem::take(&mut self.frame_destroyed);
@@ -963,6 +1063,7 @@ impl Page {
         changed |= self.run_traversal();
         changed |= self.run_frame();
         changed |= self.release_lazy_without_frames();
+        self.note_window_url();
         // Step 4 of the event loop: idle callbacks, if nothing else ran.
         if !changed {
             changed |= self.run_idle();
@@ -973,12 +1074,29 @@ impl Page {
         }
     }
 
+    /// [`Page::pump`] while the timers of the scripts wait: for a page that the user does
+    /// not see, whose timers are slow, when messages or the network have news for it.
+    pub fn pump_without_timers(&mut self) -> Pump {
+        for runtime in self.all_runtimes_mut() {
+            runtime.hold_timers(true);
+        }
+        let pump = self.pump();
+        for runtime in self.all_runtimes_mut() {
+            runtime.hold_timers(false);
+        }
+        Pump {
+            next: self.next_task_instant(),
+            ..pump
+        }
+    }
+
     /// Runs the tasks that are due now (at most [`PUMP_BUDGET`]). Returns
     /// how many ran.
     pub(super) fn run_due_tasks(&mut self) -> usize {
         if !self.lent {
             // What other threads left since the last turn; they woke the loop.
             self.hand_over_mail();
+            self.take_window_mail();
             self.poll_bodies();
             // What the GPU process reported (ADR 0060 section 5).
             #[cfg(feature = "webgl")]
@@ -1111,15 +1229,17 @@ impl Page {
 
     /// The page time of the next task of the document.
     pub(super) fn next_task_time(&self) -> Option<f64> {
-        if !self.traversals.is_empty() || !self.frame_navigations.is_empty() {
+        if !self.traversals.is_empty()
+            || !self.frame_navigations.is_empty()
+            || self.has_window_mail()
+        {
             return Some(self.clock.now());
         }
         // A completion that a slow replay made late comes due like a timer
         // (`late.rs`).
         let late = self.late_next_due();
-        // The declarative refreshes of frame documents (also with
-        // JavaScript off).
-        let refresh = self.next_frame_refresh();
+        // The declarative refreshes (also with JavaScript off).
+        let refresh = self.next_refresh();
         // The suspend of an idle media pipeline (ADR 0047 section 6; also
         // with JavaScript off).
         let media = self.media_next_due();
@@ -1202,6 +1322,7 @@ impl Page {
             || self.media_pending()
             || self.has_late()
             || self.has_mail()
+            || self.has_window_mail()
         {
             return false;
         }
@@ -1210,7 +1331,7 @@ impl Page {
             .next_task_of_all()
             .into_iter()
             .chain(self.frame_work_due())
-            .chain(self.next_frame_refresh())
+            .chain(self.next_refresh())
             .chain(self.media_next_due())
             .any(|time| time <= horizon)
             || self.idle_work_before(horizon)
@@ -1320,6 +1441,9 @@ impl Page {
             }
             if let Some(due) = self.gpu_due() {
                 until = until.min(due);
+            }
+            if self.late_waits_for_the_count() {
+                until = until.min(Instant::now() + super::late::LATE_POLL);
             }
             let wait = until.saturating_duration_since(Instant::now());
             if let Some(completion) = self.loader.recv_timeout(wait) {

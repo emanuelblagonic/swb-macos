@@ -71,7 +71,7 @@ impl DocumentState {
         now_ms: f64,
         f: impl FnOnce(&mut crate::media::Media, &Cx<'_>) -> R,
     ) -> R {
-        let initiator = Some(self.origin());
+        let initiator = self.initiator();
         let site_for_cookies = self.site_for_cookies.clone();
         let env = self.media_environment();
         let file_document = self.url.scheme() == "file";

@@ -1,0 +1,131 @@
+string(1 div 3): "0.333333"
+string(2 div 3): "0.666667"
+string(123456789): "1.23457e+8"
+string(1234567.891): "1.23457e+6"
+string(123456789012345678): "1.23457e+17"
+string(0.000001): "0.000001"
+string(0.00001): "0.00001"
+string(0.0001): "0.0001"
+string(0.00000123456789): "0.00000123457"
+string(1000000000000000000000): "1.00000e+21"
+string(100000000000000000000): "1.00000e+20"
+string(999999999999999999999): "1.00000e+21"
+string(1234567890123456789012): "1.23457e+21"
+string(0.1): "0.1"
+string(100): "100"
+string(-1.50): "-1.5"
+string(1 div 7 * 1000000): "142857"
+string(12345.678901234567): "12345.7"
+string(.5): "0.5"
+string(5.): "5"
+string(4.35): "4.35"
+string(0.1+0.7): "0.8"
+string(1 div 1000000): "0.000001"
+string(i[3]/preceding-sibling::i): "1"
+(i[3]/preceding-sibling::i)[1]: ["I1"]
+i[3]/preceding-sibling::i[1]: ["I2"]
+number(i[3]/preceding-sibling::i): 1
+i[3]/ancestor::*[1]: ["r"]
+(//i)[last()-1]: ["I3"]
+//i[last()]: ["I3","I4"]
+i|b/i|b: ["I1","I2","I3","I4","B4"]
+b/i|i: ["I4","I1","I2","I3"]
+(b/i|i)[1]: ["I1"]
+r: []
+//i[.=2 or .=3]: ["I2","I3"]
+i[position()=last()]: ["I3"]
+i[last()]/text(): ["#text3"]
+sum(//i): 10
+//*[self::i][3]: ["I3"]
+//i[count(preceding-sibling::i)=1]: ["I2"]
+string(.): "1234"
+b//i: ["I4"]
+.//i[position()=1]/..: ["r","B4"]
+id("r")/b: ["B4"]
+id("r")//i: ["I1","I2","I3","I4"]
+(//b)/i: ["I4"]
+//b/i | //zzz: ["I4"]
+i[1] = i[2]: false
+i < 2: true
+i > 2: true
+3 > i: true
+i != 1: true
+i = //b/i: false
+true() > false(): true
+i > true(): false
+"a" = true(): true
+- - 1: 1
+i[1]+i[2]: 3
+i mod 2: 1
+text: []
+text(): []
+comment: []
+node: []
+and: []
+or or or: false
+* and *: true
+mod mod mod: NaN
+div: []
+i[mod]: []
+child::text(): []
+self::node(): ["r"]
+ i : ["I1","I2","I3"]
+i[.="1"]: ["I1"]
+i [ . = "1" ] : ["I1"]
+i[.='1']: ["I1"]
+i[text()=1]: ["I1"]
+//@id: ["idout","idr"]
+@ID: ["idr"]
+i[1]/node(): ["#text1"]
+normalize-space( ): THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'normalize-space( )' is not a valid XPath expression.
+normalize-space(" a "): " a "
+é: []
+i[1]/@*: []
+string-length(""): 0
+boolean(0 div 0): false
+/child::html: ["HTML"]
+xml:lang: THROW NamespaceError: Failed to execute 'evaluate' on 'Document': The string 'xml:lang' contains unresolvable namespaces.
+*:i: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string '*:i' is not a valid XPath expression.
+*:*: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string '*:*' is not a valid XPath expression.
+i[position() < 3][2]: ["I2"]
+//i[1][.=4]: ["I4"]
+i[$a]: []
+i.b: []
+i-b: []
+i -b: -3
+1-1: 0
+1 -1: 0
+function(1): THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'function(1)' is not a valid XPath expression.
+string (1): "1"
+/ html: ["HTML"]
+//  i: ["I1","I2","I3","I4"]
+.. / div: ["r"]
+i[1: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'i[1' is not a valid XPath expression.
+i]: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'i]' is not a valid XPath expression.
+(): THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string '()' is not a valid XPath expression.
+i[]: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'i[]' is not a valid XPath expression.
+i[1]2: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'i[1]2' is not a valid XPath expression.
+concat('a','b','c','d'): "abcd"
+i,b: THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'i,b' is not a valid XPath expression.
+1 = 1 = 1: true
+1 < 2 < 1: false
+2 > 1 > 0: true
+/ | i: THROW TypeError: Cannot read properties of null (reading 'length')
+/*: ["HTML"]
+/*/*: ["HEADt","BODY"]
+/ + 1: NaN
+id(): THROW SyntaxError: Failed to execute 'evaluate' on 'Document': The string 'id()' is not a valid XPath expression.
+last: []
+node()[1]: ["I1"]
+text()[2]: []
+ancestor-or-self::*[1]: ["r"]
+ancestor-or-self::*[last()]: ["HTML"]
+following-sibling::*: ["SCRIPT"]
+attribute::*: ["idr"]
+attribute::node(): ["idr"]
+attribute::text(): []
+@node(): ["idr"]
+@*[name()="id"]: ["idr"]
+name(@id): "id"
+string(@id): "r"
+@id="r": true

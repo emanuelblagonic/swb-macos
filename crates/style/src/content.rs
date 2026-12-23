@@ -9,9 +9,8 @@ use crate::values::{Content, ContentItem};
 ///
 /// `attr()` is already replaced by the attribute value in the computed
 /// style, and `counter()` and `counters()` by their text in the styles of
-/// a [`crate::StyleMap`] (see `counters.rs`). `open-quote` and
-/// `close-quote` produce English double quotes (the `quotes` property and
-/// quote nesting are not supported). Images, and counters in a style that
+/// a [`crate::StyleMap`] (see `counters.rs`), which also sets the nesting
+/// levels of the quotation marks. Images, and counters in a style that
 /// is not part of a style map, produce no text.
 pub fn content_text(style: &ComputedStyle) -> Option<String> {
     let Content::Items(items) = &style.content else {
@@ -21,8 +20,9 @@ pub fn content_text(style: &ComputedStyle) -> Option<String> {
     for item in items.iter() {
         match item {
             ContentItem::String(s) => text.push_str(s),
-            ContentItem::OpenQuote => text.push('\u{201C}'),
-            ContentItem::CloseQuote => text.push('\u{201D}'),
+            ContentItem::Quote { kind, level } => {
+                text.push_str(style.rare_inherited().quotes.mark(*kind, *level));
+            }
             ContentItem::Counter { .. } | ContentItem::Image(_) => {}
         }
     }
@@ -42,7 +42,10 @@ mod tests {
         style.content = Content::None;
         assert_eq!(content_text(&style), None);
         style.content = Content::Items(Arc::from([
-            ContentItem::OpenQuote,
+            ContentItem::Quote {
+                kind: crate::values::QuoteKind::Open,
+                level: Some(0),
+            },
             ContentItem::String("a".into()),
             ContentItem::Counter {
                 name: "x".into(),
@@ -50,7 +53,10 @@ mod tests {
                 style: crate::values::ListStyleType::Decimal,
             },
             ContentItem::String("b".into()),
-            ContentItem::CloseQuote,
+            ContentItem::Quote {
+                kind: crate::values::QuoteKind::Close,
+                level: Some(0),
+            },
         ]));
         assert_eq!(content_text(&style).as_deref(), Some("\u{201C}ab\u{201D}"));
     }

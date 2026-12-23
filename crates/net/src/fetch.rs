@@ -6,11 +6,14 @@ use std::sync::Arc;
 
 use url::Url;
 
+use crate::cache::HttpCache;
 use crate::cookies::CookieJar;
 use crate::error::NetError;
+use crate::referrer::ReferrerPolicy;
 use crate::request::{Method, Request};
 use crate::response::Response;
 use crate::slow::SlowRules;
+use crate::websocket::SocketDialer;
 
 /// The maximum number of redirects for one request.
 ///
@@ -59,6 +62,20 @@ pub trait Fetcher: Send + Sync {
     fn slow_rules(&self) -> Option<&SlowRules> {
         None
     }
+
+    /// Returns what opens the WebSocket connections, if the fetcher has a
+    /// network (ADR 0165). `None` (the default, and a replay): every
+    /// connection fails at once. A fetcher that wraps another one passes the
+    /// dialer of the inner fetcher.
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        None
+    }
+
+    /// Returns the HTTP cache of the fetcher, if it has one. A fetcher that
+    /// wraps another one passes the cache of the inner fetcher.
+    fn http_cache(&self) -> Option<&HttpCache> {
+        None
+    }
 }
 
 /// A response whose body is read incrementally ([`Fetcher::fetch_stream`]).
@@ -97,6 +114,14 @@ impl<F: Fetcher + ?Sized> Fetcher for Arc<F> {
     fn slow_rules(&self) -> Option<&SlowRules> {
         (**self).slow_rules()
     }
+
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        (**self).socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&HttpCache> {
+        (**self).http_cache()
+    }
 }
 
 impl<F: Fetcher + ?Sized> Fetcher for Box<F> {
@@ -114,6 +139,14 @@ impl<F: Fetcher + ?Sized> Fetcher for Box<F> {
 
     fn slow_rules(&self) -> Option<&SlowRules> {
         (**self).slow_rules()
+    }
+
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        (**self).socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&HttpCache> {
+        (**self).http_cache()
     }
 }
 
@@ -139,6 +172,27 @@ pub fn fetch_following_redirects(
 ) -> Result<Response, NetError> {
     crate::cors_fetch::fetch_request(fetcher, request, &crate::cors::PreflightCache::new())
         .map(|fetched| fetched.response)
+}
+
+/// [`fetch_following_redirects`] with a body that the caller reads
+/// ([`Fetcher::fetch_stream`]).
+pub fn fetch_stream_following_redirects(
+    fetcher: &dyn Fetcher,
+    request: Request,
+) -> Result<StreamResponse, NetError> {
+    if let Some(response) = crate::builtin::fetch(&request) {
+        return response.map(StreamResponse::buffered);
+    }
+    let cache = crate::cors::PreflightCache::new();
+    let (fetched, body) =
+        crate::cors_fetch::fetch_request_with(fetcher, request, &cache, &|request| {
+            let streamed = fetcher.fetch_stream(request)?;
+            Ok((streamed.head, streamed.body))
+        })?;
+    Ok(StreamResponse {
+        head: fetched.response,
+        body,
+    })
 }
 
 /// Returns the redirect target of `response`, or `None` if it is not a
@@ -195,9 +249,16 @@ pub(crate) fn check_redirect_scheme(
     })
 }
 
-/// Changes `request` so that it fetches `location` after a redirect with
-/// `status`.
-pub(crate) fn redirect_request(request: &mut Request, status: u16, location: Url) {
+/// Changes `request` so that it fetches `location` after the redirect
+/// `response`.
+pub(crate) fn redirect_request(request: &mut Request, response: &Response, location: Url) {
+    let status = response.status;
+    request.fix_referrer();
+    request.note_redirect();
+    // Referrer Policy, "set request's referrer policy on redirect".
+    if let Some(policy) = ReferrerPolicy::of_response(&response.headers) {
+        request.referrer_policy = Some(policy);
+    }
     let to_get = (matches!(status, 301 | 302) && request.method == Method::Post)
         || (status == 303 && !matches!(request.method, Method::Get | Method::Head));
     if to_get {

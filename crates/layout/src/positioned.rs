@@ -50,12 +50,13 @@
 //! ([`transform_matrix`]).
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_style::{
-    Alignment, ComputedStyle, FlexWrap, LengthPercentageOrAuto, Position, PseudoKind,
+    Alignment, ComputedStyle, FlexWrap, LengthPercentageOrAuto, Matrix4, Position, PseudoKind,
     Size as StyleSize, TransformFunction,
 };
 
@@ -68,6 +69,7 @@ use crate::block::{
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, InlineItem,
 };
+use crate::columns::{Moved, Slice, place_absolute};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Matrix, Point, Rect, Size, clamp_length};
 
@@ -198,6 +200,36 @@ pub fn has_transform(fragment: &BoxFragment) -> bool {
     fragment.style.has_transform() && !fragment.is_inline
 }
 
+/// True if the box paints and contains as a transformed box does: it has a
+/// transform, a `perspective` or `transform-style: preserve-3d`.
+pub fn makes_transform_context(fragment: &BoxFragment) -> bool {
+    fragment.style.is_transform_containing_block() && !fragment.is_inline
+}
+
+/// True if the 3D transforms of the children of the box go on in the space
+/// of the box: the used value of its `transform-style` is `preserve-3d`
+/// (CSS Transforms 2 §4.1). The properties that paint the box as a group
+/// flatten it (measured in Chrome 159, except that paint containment does
+/// not flatten there).
+pub fn preserves_3d(fragment: &BoxFragment) -> bool {
+    let style = &fragment.style;
+    style.has_preserve_3d()
+        && !fragment.is_inline
+        && !fragment.is_root
+        && !(style.clips_x()
+            || style.clips_y()
+            || style.opacity < 1.0
+            || style.has_blend_mode()
+            || style.isolation == swb_style::Isolation::Isolate
+            || style.has_filter_effect()
+            || style.has_backdrop_filter()
+            || style.will_change_makes_stacking_context()
+            || style.has_mask()
+            || style.clip_path.is_shape()
+            || style.has_paint_containment()
+            || clip_property_area(fragment, Rect::default()).is_some())
+}
+
 /// True if the box is the containing block of its absolutely positioned
 /// descendants: positioned (CSS 2.2 §10.1), transformed (CSS Transforms 1
 /// §1), or with layout or paint containment (`contain`,
@@ -220,7 +252,7 @@ pub fn is_absolute_containing_block(fragment: &BoxFragment) -> bool {
 /// `visible`; not for inline boxes and not for the root element; measured
 /// in Chromium 148, `ct-containing-block`).
 pub fn is_fixed_containing_block(fragment: &BoxFragment) -> bool {
-    has_transform(fragment)
+    makes_transform_context(fragment)
         || (fragment.style.is_filter_containing_block() && !fragment.is_inline && !fragment.is_root)
         || ((fragment.style.has_layout_containment() || fragment.style.has_paint_containment())
             && !fragment.is_inline
@@ -261,7 +293,7 @@ pub fn clip_property_area(fragment: &BoxFragment, border_rect: Rect) -> Option<R
 /// function does not check for it (callers start in the root's context).
 pub fn forms_stacking_context(fragment: &BoxFragment) -> bool {
     let style = &fragment.style;
-    has_transform(fragment)
+    makes_transform_context(fragment)
         || matches!(style.position, Position::Fixed | Position::Sticky)
         || (style.z_index_applies() && style.z_index != swb_style::ZIndex::Auto)
         || style.opacity < 1.0
@@ -279,6 +311,20 @@ pub fn forms_stacking_context(fragment: &BoxFragment) -> bool {
 fn own_padding_box(fragment: &BoxFragment) -> Rect {
     let r = fragment.border_rect;
     Rect::new(0.0, 0.0, r.width, r.height).inset(&fragment.border)
+}
+
+/// The padding box of the box of a fragment, relative to the border-box origin
+/// of the fragment: for a box in several columns, that of the whole box as
+/// if its pieces were below each other.
+fn whole_padding_box(fragment: &BoxFragment) -> Rect {
+    let Some(slice) = fragment.slice() else {
+        return own_padding_box(fragment);
+    };
+    let r = fragment.border_rect;
+    let (border, _) = slice.whole_edges(&fragment.border, &fragment.padding);
+    slice
+        .whole(Rect::new(0.0, 0.0, r.width, r.height))
+        .inset(&border)
 }
 
 /// The content box of a fragment, relative to its own border-box origin.
@@ -356,6 +402,10 @@ struct Scope<'m> {
     /// enclosing block container, and that container's border-box origin
     /// in the coordinates of the fragment being visited.
     inline: Option<(&'m InlineContainingBlocks, Point)>,
+    /// The pieces of the containing blocks, if they are in several columns:
+    /// `absolute` and `fixed` are then the padding boxes of the whole boxes,
+    /// as if the pieces were below each other.
+    slices: (Option<&'m Slice>, Option<&'m Slice>),
 }
 
 impl Scope<'_> {
@@ -366,6 +416,7 @@ impl Scope<'_> {
             absolute: self.absolute.translate(back),
             fixed: self.fixed.translate(back),
             inline: self.inline.map(|(m, o)| (m, o + back)),
+            slices: self.slices,
         }
     }
 }
@@ -389,6 +440,7 @@ pub(crate) fn place_out_of_flow(
     ctx.layouts.clear();
     let pass = OutOfFlow {
         boxes: out_of_flow_boxes(root_box),
+        moved: RefCell::default(),
     };
     let icb = Rect::new(
         -root.border_rect.x,
@@ -400,9 +452,11 @@ pub(crate) fn place_out_of_flow(
         absolute: icb,
         fixed: icb,
         inline: None,
+        slices: (None, None),
     };
     // No scroll container is above the root, so "placed" is not needed.
     let _ = pass.visit(ctx, root, scope);
+    Moved::insert(pass.moved.into_inner(), root);
 }
 
 /// The absolutely positioned boxes of a box tree, by box number.
@@ -481,6 +535,8 @@ fn out_of_flow_boxes(root: &IndependentBox) -> HashMap<usize, &IndependentBox> {
 /// The state of the out-of-flow pass.
 struct OutOfFlow<'t> {
     boxes: HashMap<usize, &'t IndependentBox>,
+    /// The pieces that go into another column than their placeholders.
+    moved: RefCell<Vec<Moved>>,
 }
 
 impl OutOfFlow<'_> {
@@ -489,19 +545,23 @@ impl OutOfFlow<'_> {
     /// (the scrollable overflow of the scroll containers above can grow).
     fn visit(&self, ctx: &mut LayoutContext<'_>, f: &mut BoxFragment, outer: Scope<'_>) -> bool {
         let mut scope = outer;
+        let slice = f.slice().cloned();
         if f.is_inline {
             if f.style.position != Position::Static
                 && let Some((cbs, origin)) = outer.inline
                 && let Some(rect) = cbs.get(f)
             {
                 scope.absolute = rect.translate(origin);
+                scope.slices.0 = None;
             }
         } else {
             if is_absolute_containing_block(f) {
-                scope.absolute = own_padding_box(f);
+                scope.absolute = whole_padding_box(f);
+                scope.slices.0 = slice.as_ref();
             }
             if is_fixed_containing_block(f) {
-                scope.fixed = own_padding_box(f);
+                scope.fixed = whole_padding_box(f);
+                scope.slices.1 = slice.as_ref();
             }
         }
         // An anonymous block is part of the inline content of its parent.
@@ -567,6 +627,7 @@ impl OutOfFlow<'_> {
                 && let Some(rect) = around
             {
                 inner.absolute = rect;
+                inner.slices.0 = None;
             }
             placed |= self.visit(ctx, b, inner.translated(at));
             around = None;
@@ -583,7 +644,8 @@ impl OutOfFlow<'_> {
     }
 
     /// Lays out the box of placeholder `p` (at `at` in `parent`) and its
-    /// out-of-flow descendants. `None` if the box is not known.
+    /// out-of-flow descendants. Returns its fragment; `None` if the box is
+    /// not known, or if it is in another column.
     fn lay_out(
         &self,
         ctx: &mut LayoutContext<'_>,
@@ -599,10 +661,10 @@ impl OutOfFlow<'_> {
             return None;
         };
         let style = &ib.base.style;
-        let cb = if style.position == Position::Fixed {
-            scope.fixed
+        let (cb, slice) = if style.position == Position::Fixed {
+            (scope.fixed, scope.slices.1)
         } else {
-            scope.absolute
+            (scope.absolute, scope.slices.0)
         };
         // `justify-self: auto` takes the parent's `justify-items` (not in
         // inline layout); `align-self: auto` the parent's `align-items` in
@@ -636,11 +698,28 @@ impl OutOfFlow<'_> {
                 StaticPosition::aligned(rect, justify, align)
             }
         };
-        let mut fragment = layout_absolute(ctx, ib, cb, position);
-        let origin = fragment.border_rect.origin();
-        // The caller reports this box as placed, whatever the result.
-        let _ = self.visit(ctx, &mut fragment, scope.translated(origin));
-        Some(fragment)
+        let place = |ctx: &mut LayoutContext<'_>| layout_absolute(ctx, ib, cb, position);
+        let visited = |ctx: &mut LayoutContext<'_>, mut fragment: BoxFragment| {
+            let origin = fragment.border_rect.origin();
+            // The caller reports this box as placed, whatever the result.
+            let _ = self.visit(ctx, &mut fragment, scope.translated(origin));
+            fragment
+        };
+        let Some(slice) = slice else {
+            let fragment = place(ctx);
+            return Some(visited(ctx, fragment));
+        };
+        let mut here = None;
+        for (index, piece) in place_absolute(ctx, slice, cb, place) {
+            let piece = visited(ctx, piece);
+            if index == slice.index {
+                here = Some(piece);
+            } else {
+                let moved = Moved::new(slice, cb, index, piece);
+                self.moved.borrow_mut().push(moved);
+            }
+        }
+        here
     }
 }
 
@@ -657,6 +736,12 @@ struct StaticContext<'s> {
 }
 
 // ----- Static positions -----
+
+/// True if `text-align` moves the static position of a box that was
+/// inline-level also when no content is before it on its line, as in Chrome.
+/// Only on macOS so far: the page snapshots of the other systems have the old
+/// position (docs/macos-port.md).
+pub(crate) const ALIGN_STATIC_POSITIONS: bool = cfg!(target_os = "macos");
 
 /// The static position of an absolutely positioned box: a point and the
 /// edges of its margin box that are there.
@@ -912,6 +997,7 @@ pub(crate) fn lay_out_top_layer(
         absolute: icb,
         fixed: icb,
         inline: None,
+        slices: (None, None),
     };
     boxes
         .iter()
@@ -924,9 +1010,11 @@ pub(crate) fn lay_out_top_layer(
                 ctx.layouts.clear();
                 let pass = OutOfFlow {
                     boxes: out_of_flow_boxes(ib),
+                    moved: RefCell::default(),
                 };
                 let at = fragment.border_rect.origin();
                 let _ = pass.visit(ctx, &mut fragment, scope.translated(at));
+                Moved::insert(pass.moved.into_inner(), &mut fragment);
             }
             fragment
         })
@@ -1356,6 +1444,13 @@ pub struct Ancestry {
     /// True if an ancestor has a transform: fixed boxes are positioned
     /// relative to it, not to the viewport.
     transformed: bool,
+    /// The `perspective` of the parent box, and the point that the eye is
+    /// in front of.
+    perspective: Option<(f32, Point)>,
+    /// If the parent box preserves its 3D space ([`preserves_3d`]): the
+    /// transform from the parent's coordinates to those around the 3D
+    /// rendering context (CSS Transforms 2 §4.1).
+    space: Option<Arc<Matrix4>>,
     viewport: Size,
     /// The nearest sticky ancestor below the containing block of sticky
     /// descendants (see [`StickyConstraints::shift_box`]).
@@ -1375,6 +1470,8 @@ impl Ancestry {
             absolute_scrollport: None,
             fixed_scrollport: None,
             transformed: false,
+            perspective: None,
+            space: None,
             viewport,
             sticky_box: None,
             sticky_containing_block: None,
@@ -1427,6 +1524,9 @@ impl Ancestry {
     /// fixed to the viewport, its sticky offset, and its transform.
     pub fn group_transforms(&self, b: &BoxFragment, rect: Rect) -> Vec<GroupTransform> {
         let style = &b.style;
+        if let Some(m) = self.plane(b, rect) {
+            return vec![GroupTransform::Matrix(project(&m, rect))];
+        }
         if !matches!(style.position, Position::Fixed | Position::Sticky) && !style.has_transform() {
             return Vec::new();
         }
@@ -1437,10 +1537,75 @@ impl Ancestry {
         if b.style.position == Position::Sticky {
             groups.push(GroupTransform::Sticky(Arc::new(self.sticky(b, rect))));
         }
-        if let Some(m) = transform_matrix(b, rect) {
+        if self.perspective.is_some() && has_transform(b) {
+            let m = self.own_space(b, rect);
+            groups.push(GroupTransform::Matrix(project(&m, rect)));
+        } else if let Some(m) = transform_matrix(b, rect) {
             groups.push(GroupTransform::Matrix(m));
         }
         groups
+    }
+
+    /// The transform of the box `b` at `rect` with the perspective of its
+    /// parent, to the coordinates of the parent.
+    fn own_space(&self, b: &BoxFragment, rect: Rect) -> Matrix4 {
+        let own = if has_transform(b) {
+            style_matrix(&b.style, rect)
+        } else {
+            Matrix4::IDENTITY
+        };
+        match self.perspective {
+            Some((distance, eye)) => Matrix4::perspective(Some(f64::from(distance)))
+                .around(f64::from(eye.x), f64::from(eye.y), 0.0)
+                .multiply(&own),
+            None => own,
+        }
+    }
+
+    /// True if `b`, a child box, is a plane of its own in the 3D rendering
+    /// context of its parent: it has a transform, goes on with the space or
+    /// hides its back. The other children are in the plane of the parent.
+    /// (A sticky box is too, a departure.)
+    pub fn is_plane(&self, b: &BoxFragment) -> bool {
+        self.space.is_some()
+            && !b.is_inline
+            && b.style.position != Position::Sticky
+            && (has_transform(b) || preserves_3d(b) || b.style.hides_back())
+    }
+
+    /// For a plane of a 3D rendering context ([`Ancestry::is_plane`]), the
+    /// transform to the coordinates around the context. The transform
+    /// group of such a box replaces those of the boxes up to the context.
+    fn plane(&self, b: &BoxFragment, rect: Rect) -> Option<Matrix4> {
+        let space = self.space.as_ref().filter(|_| self.is_plane(b))?;
+        Some(space.multiply(&self.own_space(b, rect)))
+    }
+
+    /// The place of the box `b` at `rect` in the 3D rendering context: how
+    /// near its centre is, in px in front of the plane around the context.
+    /// The first box of the context has a place too.
+    pub fn depth(&self, b: &BoxFragment, rect: Rect) -> f64 {
+        let m = self
+            .plane(b, rect)
+            .unwrap_or_else(|| self.own_space(b, rect));
+        let [_, _, z, w] = m.apply(
+            f64::from(rect.x + rect.width / 2.0),
+            f64::from(rect.y + rect.height / 2.0),
+        );
+        let depth = z / w;
+        if depth.is_finite() { depth } else { 0.0 }
+    }
+
+    /// True if `b` has `backface-visibility: hidden` and its back is to the
+    /// viewer (CSS Transforms 2 §6): the box and the content that is not in
+    /// a 3D space of its own is not painted and not hit.
+    pub fn is_turned_away(&self, b: &BoxFragment, rect: Rect) -> bool {
+        b.style.hides_back()
+            && (has_transform(b) || self.space.is_some())
+            && self
+                .plane(b, rect)
+                .unwrap_or_else(|| self.own_space(b, rect))
+                .shows_back()
     }
 
     /// The ancestry of the children of `b`, whose border box is at `rect`.
@@ -1462,6 +1627,8 @@ impl Ancestry {
         // positioned descendants.
         let unchanged = !b.children.iter().any(|c| matches!(c, Fragment::Box(_)))
             || (b.is_inline
+                && self.perspective.is_none()
+                && self.space.is_none()
                 && groups.is_empty()
                 && !scroll_container
                 && (b.style.position == Position::Static
@@ -1470,6 +1637,17 @@ impl Ancestry {
             return Cow::Borrowed(self);
         }
         let mut inner = self.clone();
+        // An anonymous box is not in the way between a box and its children.
+        if b.node.is_some() {
+            inner.perspective = b.style.perspective().filter(|_| !b.is_inline).map(|d| {
+                let (x, y) = b.style.perspective_origin(rect.width, rect.height);
+                (d, rect.origin() + Point::new(x, y))
+            });
+            inner.space = preserves_3d(b).then(|| {
+                let space = self.plane(b, rect);
+                Arc::new(space.unwrap_or_else(|| self.own_space(b, rect)))
+            });
+        }
         let own = |r: Rect| {
             r.translate(Point::new(
                 rect.x - b.border_rect.x,
@@ -1544,7 +1722,9 @@ impl Ancestry {
 /// transform group of the display list).
 #[derive(Clone, Debug, PartialEq)]
 pub enum GroupTransform {
-    /// A 2D affine transform (CSS `transform`).
+    /// The projection of a CSS transform to the plane of the page. For a
+    /// plane of a 3D rendering context ([`Ancestry::is_plane`]) it holds
+    /// the transforms of the boxes up to the context too.
     Matrix(Matrix),
     /// A box fixed to the viewport (`position: fixed`): it moves with the
     /// viewport scroll offset. This replaces the translations of the
@@ -1580,14 +1760,69 @@ impl GroupTransform {
 /// `transform-origin`, apply the transform functions from left to right,
 /// translate back (CSS Transforms 1 §6,
 /// <https://www.w3.org/TR/css-transforms-1/#transform-rendering>).
-/// Percentages refer to the border box. `None` if the box has no
+/// Percentages refer to the border box; each piece of a box in several
+/// columns is transformed about its own (as Chrome 159 paints it; its
+/// `getClientRects` differ from what it paints). `None` if the box has no
 /// transform. A transform with infinite or NaN entries maps everything to
 /// one point, so that the box is not visible.
 pub fn transform_matrix(fragment: &BoxFragment, border_rect: Rect) -> Option<Matrix> {
     if !has_transform(fragment) {
         return None;
     }
+    if fragment.style.has_3d_functions() {
+        let m = style_matrix(&fragment.style, border_rect);
+        return Some(project(&m, border_rect));
+    }
     Some(style_transform(&fragment.style, border_rect))
+}
+
+/// The 4 x 4 matrix of the transform of `style`, as [`style_transform`]
+/// makes the 2D one.
+fn style_matrix(style: &ComputedStyle, reference: Rect) -> Matrix4 {
+    let size = (reference.width, reference.height);
+    let mut m = Matrix4::IDENTITY;
+    if let Some(t) = &style.translate {
+        let (x, y) = (t.x.resolve(size.0), t.y.resolve(size.1));
+        m = Matrix4::translate(f64::from(x), f64::from(y), f64::from(t.z));
+    }
+    if let Some(r) = &style.rotate {
+        m = m.multiply(&Matrix4::rotate(r.axis.map(f64::from), f64::from(r.angle)));
+    }
+    if let Some(s) = &style.scale {
+        m = m.multiply(&Matrix4::scale(
+            f64::from(s.x),
+            f64::from(s.y),
+            f64::from(s.z),
+        ));
+    }
+    for function in style.transform.iter() {
+        if let Some(f) = function.matrix(Some(size)) {
+            m = m.multiply(&f);
+        }
+    }
+    let origin = &style.transform_origin;
+    m.around(
+        f64::from(reference.x + origin.x.resolve(size.0)),
+        f64::from(reference.y + origin.y.resolve(size.1)),
+        f64::from(origin.z),
+    )
+}
+
+/// The projection of `m` to the plane of the page. A transform with
+/// infinite or NaN entries maps everything to the corner of `rect`, so that
+/// the box is not visible.
+fn project(m: &Matrix4, rect: Rect) -> Matrix {
+    let m = &m.0;
+    let flat = Matrix::projective(
+        [m[0], m[1], m[3]],
+        [m[4], m[5], m[7]],
+        [m[12], m[13], m[15]],
+    );
+    if flat.is_finite() {
+        flat
+    } else {
+        Matrix::new(0.0, 0.0, 0.0, 0.0, rect.x, rect.y)
+    }
 }
 
 /// The matrix of the `transform` and `transform-origin` of `style` for the
@@ -1617,6 +1852,17 @@ pub(crate) fn style_transform(style: &ComputedStyle, reference: Rect) -> Matrix 
     }
     for function in style.transform.iter() {
         let f = match function {
+            // The 2D part of a 3D function (SVG elements have no other).
+            TransformFunction::Translate3d(..)
+            | TransformFunction::Scale3d(_)
+            | TransformFunction::Rotate3d(..)
+            | TransformFunction::Perspective(_)
+            | TransformFunction::Matrix3d(_) => function
+                .matrix(Some((reference.width, reference.height)))
+                .map_or(Matrix::IDENTITY, |m| {
+                    let m = m.0.map(|v| v as f32);
+                    Matrix::new(m[0], m[1], m[4], m[5], m[12], m[13])
+                }),
             TransformFunction::Matrix(m) => Matrix::new(m[0], m[1], m[2], m[3], m[4], m[5]),
             TransformFunction::Translate(x, y) => {
                 Matrix::translate(x.resolve(reference.width), y.resolve(reference.height))
@@ -1636,10 +1882,9 @@ pub(crate) fn style_transform(style: &ComputedStyle, reference: Rect) -> Matrix 
             ),
             // An animated pair with a percentage (ADR 0044 section 4).
             TransformFunction::Interpolated(pair) => {
-                let v = pair
-                    .matrix(reference.width, reference.height)
-                    .map(|v| v as f32);
-                Matrix::new(v[0], v[1], v[2], v[3], v[4], v[5])
+                let m = pair.matrix(reference.width, reference.height);
+                let m = m.0.map(|v| v as f32);
+                Matrix::new(m[0], m[1], m[4], m[5], m[12], m[13])
             }
         };
         m = m.multiply(&f);

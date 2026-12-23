@@ -257,6 +257,8 @@ pub struct Runtime {
     pub(crate) vm: Vm,
     pub(crate) budget: RecursionBudget,
     console: Option<ConsoleSink>,
+    /// The groups, counters and timers of `console`.
+    pub(crate) console_state: crate::builtins::console::ConsoleState,
     /// Compile `import()` and `import.meta` although no module hooks are
     /// set (the check of [`Runtime::lazy_check`], which runs nothing).
     force_imports: bool,
@@ -311,12 +313,14 @@ impl Runtime {
             native_caller: None,
             terminating: None,
             lazy_functions: config.lazy_functions,
+            collator_cache: None,
         };
         let mut runtime = Runtime {
             heap,
             vm,
             budget: config.recursion_budget,
             console: None,
+            console_state: crate::builtins::console::ConsoleState::default(),
             force_imports: false,
         };
         runtime.create_realm().map_err(finish_error)?;

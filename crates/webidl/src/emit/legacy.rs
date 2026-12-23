@@ -425,11 +425,21 @@ impl Gen<'_> {
                 "    b::iterable::define_value_iterator::<H>(rt, realm, interface.prototype)?;\n",
             );
         }
-        if iterable.is_some_and(|it| it.key.is_some()) {
+        if let Some(it) = iterable.filter(|it| it.key.is_some()) {
+            let default = if it.set { "values" } else { "entries" };
+            let kept = |name: &str| {
+                if name == default {
+                    format!("let {name} = ")
+                } else {
+                    String::new()
+                }
+            };
             let _ = writeln!(
                 last,
-                "    b::iterable::iterator_prototype::<H>(rt, realm, super::{}, iterator_next::<H>)?;\n    let entries = rt.define_method(realm, interface.prototype, \"entries\", 0, op_entries::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"forEach\", 1, op_for_each::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"keys\", 0, op_keys::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"values\", 0, op_values::<H>, swb_js::Attributes::MEMBER)?;\n    b::iterable::define_pair_iterator(rt, interface.prototype, entries)?;",
-                iterator_constant(&iface.name)
+                "    b::iterable::iterator_prototype::<H>(rt, realm, super::{}, iterator_next::<H>)?;\n    {}rt.define_method(realm, interface.prototype, \"entries\", 0, op_entries::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"forEach\", 1, op_for_each::<H>, swb_js::Attributes::MEMBER)?;\n    rt.define_method(realm, interface.prototype, \"keys\", 0, op_keys::<H>, swb_js::Attributes::MEMBER)?;\n    {}rt.define_method(realm, interface.prototype, \"values\", 0, op_values::<H>, swb_js::Attributes::MEMBER)?;\n    b::iterable::define_pair_iterator(rt, interface.prototype, {default})?;",
+                iterator_constant(&iface.name),
+                kept("entries"),
+                kept("values"),
             );
         }
         if value_iterator || self.model.declares_indexed_getter(iface) {

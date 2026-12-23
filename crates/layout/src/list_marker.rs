@@ -16,6 +16,7 @@ use crate::box_tree::Marker;
 use crate::fonts;
 use crate::fragment::{Fragment, TextFragment};
 use crate::geom::Rect;
+use crate::list_symbol;
 
 /// The width of the marker of `disclosure-open` and `disclosure-closed`
 /// (the symbol and the space after it) in em, measured in Chromium 148:
@@ -88,6 +89,9 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
         style.list_style_type,
         swb_style::ListStyleType::DisclosureOpen | swb_style::ListStyleType::DisclosureClosed
     );
+    if let Some(shaped) = shape_symbol(ctx, marker) {
+        return shaped;
+    }
     let options = swb_text::ShapeOptions::default();
     let mut shaped = ShapedMarker {
         fragments: Vec::new(),
@@ -131,6 +135,7 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
             carets: Arc::from([]),
             line_top: 0.0,
             line_height: metrics.ascent + metrics.descent,
+            symbol: None,
             ellipsized: false,
         });
         shaped.width += glyph_run.advance;
@@ -139,6 +144,47 @@ pub(crate) fn shape_marker(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Shap
         shaped.width = DISCLOSURE_WIDTH * style.font_size;
     }
     shaped
+}
+
+/// A marker that is drawn as a shape ([`list_symbol`]). Its line has the
+/// metrics of the marker's own font.
+fn shape_symbol(ctx: &mut LayoutContext<'_>, marker: &Marker) -> Option<ShapedMarker> {
+    let style = &marker.base.style;
+    // A marker with its own `content` is text, also when that is a bullet.
+    if !ctx.fonts.mac_rules() || style.content != swb_style::Content::Normal {
+        return None;
+    }
+    let font = fonts::primary_font(ctx.fonts, style);
+    let metrics = fonts::line_metrics(ctx.fonts, font, style.font_size);
+    let (symbol, width) = list_symbol::symbol(
+        style.list_style_type,
+        &marker.text,
+        &metrics,
+        style.font_size,
+        marker.outside,
+    )?;
+    let (above, below) = crate::inline::text_extent(style, metrics);
+    let height = metrics.ascent + metrics.descent;
+    Some(ShapedMarker {
+        fragments: vec![TextFragment {
+            node: marker.base.node.unwrap_or(swb_dom::NodeId::DOCUMENT),
+            style: Arc::clone(style),
+            rect: Rect::new(0.0, -metrics.ascent, width, height),
+            baseline: metrics.ascent,
+            font,
+            font_size: style.font_size,
+            glyphs: Arc::from([]),
+            symbol: Some(symbol),
+            text: Arc::from(marker.text.as_str()),
+            carets: Arc::from([]),
+            line_top: 0.0,
+            line_height: height,
+            ellipsized: false,
+        }],
+        width,
+        above,
+        below,
+    })
 }
 
 /// The fragments of pending markers aligned with a baseline at

@@ -1,6 +1,7 @@
 //! Value types for CSS properties: specified values (as parsed) and computed
 //! values (as stored in [`crate::ComputedStyle`]).
 
+mod border_image;
 mod color;
 pub(crate) mod color_mix;
 mod effects;
@@ -8,9 +9,12 @@ pub use color_mix::{ColorId, reset_color_table_warnings};
 mod filter;
 mod font_variant;
 mod grid;
+#[macro_use]
 mod keywords;
+mod conic;
 mod length;
 mod mask;
+pub(crate) mod matrix4;
 mod radial;
 mod shape;
 mod svg;
@@ -18,8 +22,10 @@ mod transform;
 
 use std::sync::Arc;
 
+pub use border_image::{BorderImageSide, BorderImageSlice, SliceEdge};
 pub use color::{Color, Rgba};
 pub(crate) use color::{named_color, system_color};
+pub use conic::{ConicGradient, ConicItem, ConicPosition};
 pub use effects::{BoxShadow, CornerShape, Rotate, Scale, TextShadow, Translate};
 pub use filter::{DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS};
 pub use font_variant::{FeatureSetting, FontVariantLigatures, FontVariantNumeric};
@@ -37,6 +43,7 @@ pub use length::{
     take_container_units_read,
 };
 pub use mask::{CompositeOperator, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode};
+pub use matrix4::Matrix4;
 pub use radial::{GradientItem, RadialExtent, RadialGradient, RadialShape, RadialSize};
 pub use shape::{
     BasicShape, GeometryBox, Inset, MAX_PATH_DATA_BYTES, MAX_RELATIVE_SHAPE_POINTS,
@@ -167,6 +174,8 @@ pub enum Image {
     LinearGradient(Arc<LinearGradient>),
     /// A radial gradient.
     RadialGradient(Arc<RadialGradient>),
+    /// A conic gradient.
+    ConicGradient(Arc<ConicGradient>),
 }
 
 /// A computed `linear-gradient()`.
@@ -178,6 +187,9 @@ pub struct LinearGradient {
     /// at computed-value time when given as percentages; `None` means
     /// "distribute evenly").
     pub stops: Vec<(Color, Option<LengthPercentage>)>,
+    /// The transition hints: the index of the color stop before each one,
+    /// and its position. In order, at most one for each pair of stops.
+    pub hints: Vec<(usize, LengthPercentage)>,
     /// True for `repeating-linear-gradient()`.
     pub repeating: bool,
 }
@@ -385,10 +397,61 @@ pub enum ContentItem {
         /// The counter style.
         style: ListStyleType,
     },
-    /// `open-quote`.
-    OpenQuote,
-    /// `close-quote`.
-    CloseQuote,
+    /// A quotation mark, or only its effect on the nesting.
+    Quote {
+        /// The keyword.
+        kind: QuoteKind,
+        /// The nesting level of the mark, from the style map
+        /// (`counters.rs`); `None` for a `close-quote` without an open one.
+        level: Option<u32>,
+    },
+}
+
+keyword_enum! {
+    /// The quote keywords of `content`.
+    QuoteKind {
+        Open = "open-quote",
+        Close = "close-quote",
+        NoOpen = "no-open-quote",
+        NoClose = "no-close-quote",
+    }
+    default Open
+}
+
+/// `quotes` (CSS Generated Content 3 §3.1,
+/// <https://drafts.csswg.org/css-content-3/#quotes>).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub enum Quotes {
+    /// The marks of the language; swb has the English ones only.
+    #[default]
+    Auto,
+    /// No marks.
+    None,
+    /// The opening and closing mark of each level; deeper levels use the
+    /// last pair.
+    Pairs(Arc<[[Arc<str>; 2]]>),
+}
+
+impl Quotes {
+    /// The mark for `kind` at `level`.
+    pub(crate) fn mark(&self, kind: QuoteKind, level: Option<u32>) -> &str {
+        const ENGLISH: [[&str; 2]; 2] = [["\u{201C}", "\u{201D}"], ["\u{2018}", "\u{2019}"]];
+        let side = match kind {
+            QuoteKind::Open => 0,
+            QuoteKind::Close => 1,
+            QuoteKind::NoOpen | QuoteKind::NoClose => return "",
+        };
+        let Some(level) = level.map(|l| l as usize) else {
+            return "";
+        };
+        match self {
+            Quotes::None => "",
+            Quotes::Auto => ENGLISH[level.min(1)][side],
+            Quotes::Pairs(pairs) => pairs
+                .get(level.min(pairs.len().saturating_sub(1)))
+                .map_or("", |pair| &pair[side]),
+        }
+    }
 }
 
 /// The computed `counter-reset`, `counter-increment` or `counter-set`:

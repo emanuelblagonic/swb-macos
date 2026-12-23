@@ -1,0 +1,309 @@
+# The macOS port
+
+The port of swb to macOS on Apple silicon (`aarch64-apple-darwin`), on the
+branch `macos`. Measured on macOS 26.4 with Rust 1.99.
+
+## State
+
+| Part | State |
+|------|-------|
+| Release build | works, with and without `media`; not with `webgl` |
+| Window | opens, loads and shows pages |
+| System fonts | work (Core Text, ADR 0006 "Update (2026-12-22)") |
+| JavaScript, headless | works |
+| JavaScript in the window | works; on by default in the application, off by default on the command line, as on Linux |
+| Application (`swb.app`) | works, for the machine that built it |
+| Emoji | in color, with the sizes of Chrome |
+| Keyboard | the keys of macOS (README "Use") |
+| Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
+| History, bookmarks, downloads, cookies and logins that stay | work (ADR 0164) |
+| `alert()`, `confirm()`, `prompt()` | ask the user; the third button from the second dialog on stops them |
+| `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
+| `Sec-Fetch-*` headers | sent on macOS only |
+| `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0165) |
+| Sign-in windows (`window.open`, `opener`, messages between tabs) | work (ADR 0171); no real provider was tried |
+| `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0169) |
+| WebAssembly | works in pages and workers, with an interpreter (ADR 0170); 2 to 12 times the time of V8 |
+| HTTP cache | in the window only (ADR 0172) |
+| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0044, ADR 0175, ADR 0177) |
+| `<select>` | its list opens as a menu of macOS |
+| `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0168); no drag and drop of text, no spell check |
+| `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
+| Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
+| WebGL | not possible now, see "Decisions" |
+
+## Build and run
+
+```sh
+cargo build --release -p swb --target aarch64-apple-darwin
+target/aarch64-apple-darwin/release/swb --js https://senko.net/
+```
+
+As an application, for a double click in the Finder:
+
+```sh
+just app        # or tools/macos/bundle.sh; makes out/macos/swb.app
+```
+
+It installs nothing. Drag `swb.app` to the Applications folder to keep it.
+
+For sound and video, build FFmpeg once before `just app`:
+
+```sh
+just ffmpeg     # or tools/ffmpeg/build.sh; downloads 12 MB from ffmpeg.org
+```
+
+The script checks the pinned size and SHA-256 of the download and writes only
+to `out/ffmpeg/`. `just app` turns on the feature `media` when it finds this
+build.
+
+Homebrew is not needed. `just check` does not run on macOS: the GPU crates use
+Linux APIs. `just check-macos text layout` (or `tools/macos/check.sh`) checks the
+crates that you change: format, clippy, licenses and their tests. `just
+check-macos all` takes every crate that builds on macOS.
+
+The tests of the crate `swb` build without its GPU dev-dependencies on
+macOS; the tests of the GPU process need the feature `webgl` and Linux.
+
+## Decisions
+
+- **Font binding**: the crate `core-text` 20.1, not `objc2-core-text`
+  (needs `unsafe`) and not a newer `core-text` (second copies of
+  `core-graphics` and `core-foundation`). Upgrade it together with winit.
+- **Font rules**: those of Chrome on macOS, measured with text widths, not
+  the Linux families. Pages look as their authors on a Mac see them.
+- **Descriptions from the font files**: Core Text finds the files; the
+  shared code of `swb-text` reads weights, styles and names from them.
+- **No page text to Core Text**: a font name of a page could make macOS open
+  a font download dialog and block the browser. Only installed names go to
+  Core Text; the names of the fonts that macOS does not list (Times,
+  Courier, rare scripts) come from the system's font files (ADR 0006).
+- **Line height**: Times, Helvetica and Courier get Chrome's taller ascent
+  (15 % of ascent plus descent), on macOS only (ADR 0006).
+- **System font**: its optical size and tracking follow the font size, as in
+  Chrome, on macOS only (`text/src/system_ui.rs`, ADR 0006).
+- **Font smoothing**: text is as thick as in Chrome on macOS, where the system
+  makes it 15 to 30 % heavier (`text/src/smoothing.rs`, ADR 0006).
+  `-webkit-font-smoothing: antialiased` gives plain text. It depends on
+  `FontContext::mac_rules`, so tests with the bundled fonts keep their pixels.
+- **Positioned boxes on a line**: `text-align` moves a box without offsets that
+  starts a line, as in Chrome, on macOS only
+  (`positioned::ALIGN_STATIC_POSITIONS`). apple.com centers its video so. A line
+  next to a float whose position is not known yet, and right-to-left lines,
+  still differ.
+- **Refresh**: a page follows its own `<meta http-equiv=refresh>` on macOS only
+  (`page/frame_load.rs`, `REFRESHES_PAGES`). A delay of at most 1 s replaces the
+  history entry, a longer one adds one, as in Chrome. The header `Refresh`
+  counts too, also in frames, on macOS only: the shorter delay wins, then the
+  element.
+- **Device pixels**: on a Retina screen, line metrics, half leading and
+  border widths round to device pixels, as in Chrome, on macOS only
+  (`FontContext::set_device_scale`, `LengthContext::device_scale`; ADR 0006,
+  ADR 0007). Other systems keep whole CSS pixels at every scale.
+- **List symbols**: `disc`, `circle` and `square` are drawn as shapes with
+  Chrome's size and place (`layout/src/list_symbol.rs`). A marker with its
+  own `content` stays text.
+- **Form controls**: text fields, text areas and selects have Chrome's sizes
+  on macOS (`layout/src/control.rs`), and the arrow of a select is thinner.
+- **Rules of layout by the font context**: list symbols and the sizes of
+  controls follow macOS only with the system fonts
+  (`FontContext::mac_rules`), so the layout tests, which use the bundled
+  fonts, expect the same numbers on every system.
+- **Emoji**: read from the file one by one, not loaded whole (190 MB); ADR
+  0006.
+- **PingFang**: left out, because its outlines are in the undocumented
+  `hvgl` table. Hiragino Sans GB and Heiti TC take its place.
+- **`fontconfig_bundled` tests**: not compiled on macOS, because system mode
+  does not use fontconfig there.
+- **Application**: a script packs the release binary, `Info.plist` and the
+  icon (`tools/macos/`). The signature is ad hoc: other machines refuse the
+  application. The icon file is made from `icon.svg` (Chrome's screenshot,
+  `sips`, `iconutil`).
+- **JavaScript in the application**: on, because the Finder passes no options
+  and the application is for browsing (`crates/swb/src/bundle.rs`).
+- **Keys**: Command takes the place of Ctrl for the browser's shortcuts. The
+  page translates the editing and scrolling keys of macOS after their events
+  (`crates/engine/src/page/mac_keys.rs`), so scripts see the pressed key.
+  Ctrl keeps its meaning from Linux in the page (Ctrl+A selects all), so that
+  the tests hold on both systems.
+- **Dead keys** come through winit's input method events, which are on only
+  on macOS.
+- **WebGL**: not possible now. It needs EGL and OpenGL ES; macOS has neither,
+  and ADR 0060 excludes ANGLE. A Metal or OpenGL backend is a project of its
+  own and needs a decision.
+- **Sound**: Core Audio behind the C functions of the PipeWire output, in
+  `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
+  (2026-12-22)").
+- **Window**: frames go to the window server in shared memory, and large
+  images are drawn on several threads (ADR 0162).
+- **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
+  Linux behaves as before (ADR 0163). What follows a web specification
+  (`window.open`, `document.hidden`) is in the engine for all systems, but
+  opens windows only where the shell takes them.
+- **Profile**: JSON files in `~/Library/Application Support/swb`, cookies not
+  encrypted (ADR 0164).
+- **Search**: DuckDuckGo (ADR 0163).
+- **Sliders, `<progress>`, `<meter>`**: drawn by swb on macOS, with sizes and
+  colors measured in Chrome 159 (`forms/bars.rs`, `page/range.rs`). The steps
+  of the page keys (a tenth of the range) and the order of `change` and
+  `click` at the release were not measured. User-agent rules that only macOS
+  has are in `ua-macos.css`.
+- **`accent-color`**: all systems parse it; only macOS draws with it.
+- **Dialogs of pages**: a system alert that stops the whole application, not
+  only its tab, because all tabs run on one thread. The title names the
+  origin that asks, also when its tab is not the one in front. "Block
+  Dialogs" holds until the tab goes to another site or the user goes to an
+  address, back, forward or reloads. Elsewhere,
+  and headless, they are dismissed as before.
+- **`Referer`**: on macOS only (`swb_net::SENDS_REFERRER`), because it changes
+  what sites see. Remove the constant to have it on Linux as well.
+- **`Sec-Fetch-*` and `Upgrade-Insecure-Requests`**: on macOS only, for the same
+  reason (`swb_net::SENDS_FETCH_METADATA`). facebook.com refuses navigations
+  without them.
+- **CSS nesting** is on all systems: it is a new feature by the specification, and the
+  rules that it reads were dropped before.
+- **Languages of `Intl`**: `DateTimeFormat`, `NumberFormat`,
+  `RelativeTimeFormat`, `DurationFormat` and the `toLocaleString` methods have
+  77 locales on macOS only (`swb_js`: `intl::locale::EXTENDED`), because
+  results of existing calls must not change on Linux. The same constant
+  gates what else would change there:
+  - `localeCompare` uses its `locales` and `options`;
+  - `Array.prototype.toLocaleString` and the one of typed arrays pass `locales`
+    and `options` to the elements;
+  - English numbers with a currency code and no digit have no space (`USDNaN`,
+    `-USD∞`; Linux writes `USD NaN`);
+  - English compound units without a name of their own use the short forms of
+    their parts (`5 MB/s`; Linux writes `5 megabyte-per-second`).
+
+  Set the constant to `true` to have all of it there. On all systems: the other
+  constructors with all locales, and the new options of the existing ones
+  (`notation`, the rounding options, `formatRange`, and `dayPeriod` of
+  `DateTimeFormat`, which had no effect before) (ADR 0166).
+- **HTTP cache**: only the window on macOS has one (`make_fetcher` in
+  `crates/swb/src/main.rs` calls `NetworkFetcher::with_cache`), in memory and in
+  `cache/` of the profile. All other uses (Linux, headless, replay, recording) load
+  each file each time, so measurements and tests count the same requests as before.
+  Preload links work on all systems, and there `<script crossorigin>` needs the CORS
+  header of the server, as the standard says (ADR 0172).
+- **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
+- **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
+  (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
+  has no effect on such a binary, so its limit is not a check on macOS.
+- **Stack check**: the crate `stacker` asks the thread for its real stack.
+  The limit of 8 MiB stays. Reading the size from the Mach-O header of the
+  executable needs no crate, but more code, and it tells what was asked for,
+  not what the thread has.
+
+## How JavaScript in the window was checked
+
+The window ran with `--js --remote-port 0`; requests of the automation server
+are handled in the window's event loop, on the main thread. A local page
+counted three clicks and its timer, ran a microtask, and recursed through
+plain calls, `map`, proxies, `toString` and nested parentheses until the
+engine's `RangeError`, without a crash; 5,000 nested JSON arrays and 20,000
+nested groups of a regular expression parsed. The same
+with `ulimit -s 4096`. Wikipedia's scripts ran without a console message.
+The pictures come from `page.screenshot`, not from the screen.
+
+No automatic test guards the link setting. By hand, this must print `stacksize 16777216`:
+
+```sh
+otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
+```
+
+## Not checked
+
+- Linux: the build, clippy and the tests. The changes were only read for
+  their effect there. Run `just check` on Linux before a merge.
+- The signature of the FFmpeg download: the machine had no `gpg`
+  in its `PATH`. The pinned SHA-256 was checked.
+- A listener: swb played with sound to the built-in device at 3 % volume, but
+  the check is what Core Audio took, not what was heard. Other output devices
+  were not tried. The sanitizers ran only over the sound output alone, by
+  hand (`just media-asan` is for Linux).
+- A green run of the whole engine suite with media: 1,609 tests passed and 5
+  failed in a loaded run. Three of the 5 passed alone; the other two also
+  depend on the load (roadmap, "Load-sensitive tests"). Without media, all
+  1,467 passed.
+- The hostile-page set, the Python tools and the security advisories of
+  cargo-deny (its checks of licenses, bans and sources pass).
+
+## Open problems
+
+Found on the way and not fixed:
+
+- **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
+  border widths still snap to whole CSS pixels. The outline of a `circle`
+  list symbol is up to half a device pixel off. With an explicit
+  `line-height`, 21 of 240 measured lines with superscripts or subscripts
+  differ by one device pixel.
+- **Controls.** The parts of sliders and progress bars cannot be styled
+  (`::-webkit-slider-thumb`, `::-webkit-progress-bar` and the like). A
+  progress bar without a value stands still.
+  Number and date fields have the width of a text field and no buttons, and
+  `type=color` shows its value as text.
+- **Keyboard.** The text that an input method composes (Pinyin, Japanese)
+  shows only when it is finished. A dead key gives scripts no `keydown`. In
+  a read-only text field, Command with the left and right arrows moves in the
+  history, not in the field.
+- **System font.** `font-stretch` does not reach its width axis (Chrome:
+  75 % makes text 10 to 14 % narrower). `ch` does not follow the font size
+  (Chrome: 0.630em at 12 px, 0.606em at 28 px; swb uses 0.606em).
+- **`font-kerning: none`** has no effect, in any font.
+- **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
+  to 900. swb clamps 400 to 3.2, so its text is always black.
+- **`@import` in style sheets** is not loaded, on any platform: its rules do not
+  exist.
+- **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
+  platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
+  SVG text draws no emoji.
+- **Tabs.** `storage`
+  events do not go from tab to tab. All tabs run on one thread. The find bar
+  marks only the current match. The page does not see the keys that the menu
+  bar takes, except those of find, reload and "select all".
+- **`Referer`, the rest.** Requests that a style sheet makes (fonts, images)
+  name the document, not the sheet. The `Origin` header does not depend on the
+  policy. `document.referrer` does not follow a policy that a redirect sets
+  (the header does), and a worker does not take the policy of its script's
+  response. `new Request(url, {referrer})` keeps a referrer of another origin
+  in its property; the request does not send it.
+- **`Sec-Fetch-*`, the rest.** A request that a style sheet makes counts as one of the
+  document, not of the sheet. Navigations of a frame and
+  the first one of a new tab never say `Sec-Fetch-User`.
+- **Fallback in serif text** uses the sans-serif order (ADR 0006).
+- **Fallback before Times.** When the page's font exists but lacks a
+  character and the list names no other font, Chrome takes the character
+  from Times, swb from the fallback order.
+- **`-apple-system`** is the system font in swb (the style crate maps it to
+  `system-ui`, on all platforms), but Times in the measured Chrome.
+- **Cost of the first fallback.** The first character that the fallback
+  order does not have, and the first `local()`, read all installed fonts'
+  tables (0.5 s). A character that no font has is looked for in all faces,
+  about 0.5 ms for each different character.
+- **Leak in `core-text` 20.1.** Each lookup of a family leaves about 3 KB.
+  The family cache of the font context limits it to one lookup per name.
+
+## Next steps
+
+The work stopped on 2026-12-23 with nothing half done. Candidates for the next round:
+
+1. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
+   on Linux.
+2. A person uses the browser for some days: sign-in with a real account, files,
+   sound, menus. No automatic check covers these.
+3. What pages miss most: `@import` in style sheets, `<mask>` and text in
+   `<clipPath>` of SVG, `visualViewport`, synchronous requests and
+   `document.open()` after the load, `@scope`, an XML parser, number, date and
+   color fields.
+4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
+   video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
+   (`navigator.credentials`), `AudioContext`, service workers with `caches` and
+   push, `Notification`, `geolocation`, `navigator.locks`, `SharedWorker`,
+   `SharedArrayBuffer`, view transitions, `CSS.highlights`, `navigation`,
+   `scheduler`, `trustedTypes`, `cookieStore`, speech, `TouchEvent`,
+   picture-in-picture, WebGPU.
+5. Safety and distribution: every tab runs in one process on one thread, cookies
+   are not encrypted, there is no sandbox and no signature of a developer, so
+   other Macs refuse the application.
+6. Large projects: WebGL over Metal, a compiler for JavaScript and WebAssembly,
+   vertical and right-to-left text.

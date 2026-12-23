@@ -856,7 +856,14 @@ fn a_retired_document_drops_the_bodies_that_it_shows() {
             redirected: false,
         };
         rt.with_document(key, |rt| {
-            rt.api_fetch_completed(1, Ok(response), swb_net::ResponseKind::Basic, None);
+            rt.api_fetch_completed(
+                1,
+                Ok(response),
+                swb_net::ResponseKind::Basic,
+                None,
+                None,
+                false,
+            );
         })
         .unwrap();
         assert_eq!(second(&mut rt, key, "r.status"), expected("200"));

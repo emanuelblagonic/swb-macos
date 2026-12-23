@@ -38,13 +38,13 @@ const SWB_VALUES: &[Departure] = &[
     (
         "navigation-departures",
         2,
-        r#"["undefined","undefined","undefined","undefined"]"#,
-        "no `eventCounts`, `memory`, `interactionCount` and `onresourcetimingbufferfull` (Event Timing and Chromium's own members)",
+        r#"["undefined","undefined","undefined","object"]"#,
+        "no `eventCounts`, `memory` and `interactionCount` (Event Timing and Chromium's own members)",
     ),
     (
         "navigation-departures",
         3,
-        r#""[\"mark\",\"measure\",\"navigation\"]""#,
+        r#""[\"mark\",\"measure\",\"navigation\",\"resource\"]""#,
         "swb supports the entry types that it makes",
     ),
     (

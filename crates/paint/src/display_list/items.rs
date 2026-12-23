@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::border_image::BorderImage;
 use crate::hit_path::HitWork;
 use swb_dom::NodeId;
 use swb_layout::svg::{ClipPath, StrokeStyle, SvgPath};
@@ -15,7 +16,7 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{BorderStyle, FillRule, Rgba, StrokeLinejoin};
-use swb_text::FontId;
+use swb_text::{FontId, Smoothing};
 
 use crate::group_bounds::transform_ends;
 use crate::mask::MaskLayer;
@@ -50,6 +51,15 @@ pub enum DisplayItem {
         /// Outer corner radii.
         radii: Radii,
     },
+    /// Draw a border image (`border-image`), instead of the border styles.
+    BorderImage {
+        /// The image with its used values.
+        image: Arc<BorderImage>,
+        /// `image-rendering: pixelated` or `crisp-edges`.
+        pixelated: bool,
+        /// The current color for `currentColor` stops.
+        current_color: Rgba,
+    },
     /// Draw glyphs.
     Text {
         /// Pen position of the first glyph on the baseline.
@@ -62,6 +72,8 @@ pub enum DisplayItem {
         glyphs: Arc<[PositionedGlyph]>,
         /// The color.
         color: Rgba,
+        /// The font smoothing.
+        smoothing: Smoothing,
     },
     /// Stroke the outlines of glyphs (`-webkit-text-stroke`): the stroke is
     /// centered on the outline. It paints over the fill of the same text.
@@ -78,6 +90,8 @@ pub enum DisplayItem {
         width: f32,
         /// The color.
         color: Rgba,
+        /// The font smoothing.
+        smoothing: Smoothing,
     },
     /// Draw an image scaled into `rect`, tiled as `tile` describes.
     Image {
@@ -123,6 +137,19 @@ pub enum DisplayItem {
         clip: Rect,
         /// The gradient.
         gradient: Arc<swb_style::RadialGradient>,
+        /// The current color for `currentColor` stops.
+        current_color: Rgba,
+    },
+    /// [`DisplayItem::LinearGradient`] for a conic gradient.
+    ConicGradient {
+        /// The area to fill with tiles.
+        rect: Rect,
+        /// The size and origin of one tile (the box of the gradient).
+        tile: Rect,
+        /// The area to paint.
+        clip: Rect,
+        /// The gradient.
+        gradient: Arc<swb_style::ConicGradient>,
         /// The current color for `currentColor` stops.
         current_color: Rgba,
     },
@@ -360,9 +387,11 @@ impl DisplayItem {
             | DisplayItem::Border { rect, .. }
             | DisplayItem::BackdropFilter { rect, .. }
             | DisplayItem::Frame { rect, .. } => Some(*rect),
+            DisplayItem::BorderImage { image, .. } => Some(image.area),
             DisplayItem::Image { rect, clip, .. }
             | DisplayItem::LinearGradient { rect, clip, .. }
-            | DisplayItem::RadialGradient { rect, clip, .. } => rect.intersection(clip),
+            | DisplayItem::RadialGradient { rect, clip, .. }
+            | DisplayItem::ConicGradient { rect, clip, .. } => rect.intersection(clip),
             DisplayItem::Text {
                 origin,
                 size,
@@ -511,11 +540,28 @@ pub enum ImageRef {
     Url(Arc<str>),
 }
 
+/// The caret of editable content.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CaretRect {
+    /// The node of the fragment that shows it.
+    pub node: NodeId,
+    /// For a fragment of a text: its first node offset. `None` for the box
+    /// of an element.
+    pub from: Option<u32>,
+    /// The caret, relative to the fragment.
+    pub rect: Rect,
+}
+
 /// The text selection, for painting the highlight.
 pub trait Highlights {
     /// The selected range of node offsets of text node `node` (the end can
     /// be `u32::MAX`), or `None` if no part of it is selected.
     fn selected(&self, node: NodeId) -> Option<(u32, u32)>;
+
+    /// The caret of the focused editable content.
+    fn caret(&self) -> Option<CaretRect> {
+        None
+    }
 }
 
 /// No selection.
@@ -682,7 +728,7 @@ impl DisplayList {
                     ..
                 } => {
                     let m = transform.resolve_with(&matrix, scroll, &mut sticky);
-                    let p = m.invert().map(|inverse| inverse.apply(point));
+                    let p = m.invert().and_then(|inverse| inverse.apply_visible(point));
                     // A group whose bounds the point misses has no region
                     // there: skip it (and its nested groups).
                     let near = inside(hit_bounds, p)

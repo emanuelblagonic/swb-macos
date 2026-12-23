@@ -1,22 +1,23 @@
 //! `Intl.DateTimeFormat` (ECMA-402 §11,
 //! <https://tc39.es/ecma402/#datetimeformat-objects>): the constructor with
 //! the options of `weekday`, `era`, `year`, `month`, `day`, `hour`,
-//! `minute`, `second`, `fractionalSecondDigits`, `timeZoneName`, `hour12`,
+//! `dayPeriod`, `minute`, `second`, `fractionalSecondDigits`, `timeZoneName`, `hour12`,
 //! `hourCycle`, `timeZone`, `dateStyle` and `timeStyle`; `format` (a bound
-//! getter), `formatToParts`, `resolvedOptions` and `supportedLocalesOf`;
+//! getter), `formatToParts`, `formatRange`, `resolvedOptions` and `supportedLocalesOf`;
 //! and the arguments of `Date.prototype.toLocaleString`,
 //! `toLocaleDateString` and `toLocaleTimeString` (§20.4). The formatting is
 //! in `crate::intl::datetime`.
 
 use super::intl::{
     Options, constructor_on, is_type_sequence, new_object, parts_array, plain_object,
-    resolve_locale, set, set_text, string_value, supported_locales_of, this_format, to_text,
+    range_parts_array, resolve_locale, set, set_text, string_value, supported_locales_of,
+    this_format, to_text,
 };
 use crate::date::time_value::time_clip;
 use crate::date::{TimeZone, canonical_case};
 use crate::heap::Gc;
 use crate::intl::datetime::{
-    Components, DateTimeFormat, HourCycle, Request, Style, Width, ZoneName,
+    Components, DateTimeFormat, HourCycle, Part as DatePart, Request, Style, Width, ZoneName,
 };
 use crate::intl::{IntlData, canonical_zone};
 use crate::object::Object;
@@ -44,6 +45,15 @@ pub(super) fn install(rt: &mut Runtime, realm: u32, intl: Gc<Object>) -> VmResul
     super::method(rt, realm, proto, "resolvedOptions", 0, resolved_options)?;
     super::method(rt, realm, proto, "formatToParts", 1, format_to_parts)?;
     super::getter(rt, realm, proto, "format", format_getter)?;
+    super::method(rt, realm, proto, "formatRange", 2, format_range)?;
+    super::method(
+        rt,
+        realm,
+        proto,
+        "formatRangeToParts",
+        2,
+        format_range_to_parts,
+    )?;
     super::to_string_tag(rt, proto, "Intl.DateTimeFormat")
 }
 
@@ -237,10 +247,8 @@ fn parse_offset(text: &str) -> Option<Offset> {
 }
 
 /// The component options in the order of the specification (§11.1.2
-/// steps 28 to 36): the components, and whether `dayPeriod` was given. It
-/// has no effect and does not count as a time field for the defaults (ADR
-/// 0027 section 10), but it conflicts with a style.
-fn read_components(rt: &mut Runtime, options: &Options) -> VmResult<(Components, bool)> {
+/// steps 28 to 36).
+fn read_components(rt: &mut Runtime, options: &Options) -> VmResult<Components> {
     let mut c = Components {
         weekday: width(options.string(rt, "weekday", &NAMES)?),
         era: width(options.string(rt, "era", &NAMES)?),
@@ -249,7 +257,7 @@ fn read_components(rt: &mut Runtime, options: &Options) -> VmResult<(Components,
         day: width(options.string(rt, "day", &DIGITS)?),
         ..Components::default()
     };
-    let day_period = options.string(rt, "dayPeriod", &NAMES)?.is_some();
+    c.day_period = width(options.string(rt, "dayPeriod", &NAMES)?);
     c.hour = width(options.string(rt, "hour", &DIGITS)?);
     c.minute = width(options.string(rt, "minute", &DIGITS)?);
     c.second = width(options.string(rt, "second", &DIGITS)?);
@@ -277,7 +285,7 @@ fn read_components(rt: &mut Runtime, options: &Options) -> VmResult<(Components,
             "shortGeneric" => ZoneName::ShortGeneric,
             _ => ZoneName::LongGeneric,
         });
-    Ok((c, day_period))
+    Ok(c)
 }
 
 /// The checks and the defaults of `ToDateTimeOptions` (§11.1.1): a style
@@ -285,7 +293,6 @@ fn read_components(rt: &mut Runtime, options: &Options) -> VmResult<(Components,
 /// kind that the call needs, the defaults are added.
 fn check_and_default(
     c: &mut Components,
-    day_period: bool,
     styles: (Option<Style>, Option<Style>),
     required: Required,
     defaults: Defaults,
@@ -293,8 +300,11 @@ fn check_and_default(
     let (date_style, time_style) = styles;
     let date_fields =
         c.weekday.is_some() || c.year.is_some() || c.month.is_some() || c.day.is_some();
-    let time_fields =
-        c.hour.is_some() || c.minute.is_some() || c.second.is_some() || c.fraction.is_some();
+    let time_fields = c.day_period.is_some()
+        || c.hour.is_some()
+        || c.minute.is_some()
+        || c.second.is_some()
+        || c.fraction.is_some();
     if date_style.is_some() || time_style.is_some() {
         if required == Required::Date && time_style.is_some() {
             return Err(VmError::type_error("Invalid option : timeStyle"));
@@ -302,7 +312,7 @@ fn check_and_default(
         if required == Required::Time && date_style.is_some() {
             return Err(VmError::type_error("Invalid option : dateStyle"));
         }
-        if date_fields || time_fields || day_period || c.era.is_some() || c.zone_name.is_some() {
+        if date_fields || time_fields || c.era.is_some() || c.zone_name.is_some() {
             return Err(VmError::type_error("Invalid option : option"));
         }
         return Ok(());
@@ -336,7 +346,7 @@ pub(super) fn create(
     defaults: Defaults,
     site: &'static str,
 ) -> VmResult<DateTimeFormat> {
-    let locale = resolve_locale(rt, locales)?;
+    let mut locale = resolve_locale(rt, locales)?;
     let null_message = format!("{site} called on null or undefined");
     let options = Options::new(rt, options, site, &null_message)?;
     options.string(rt, "localeMatcher", &["lookup", "best fit"])?;
@@ -347,23 +357,28 @@ pub(super) fn create(
             "Invalid calendar : {calendar}"
         )));
     }
-    options.numbering_system(rt)?;
+    let numbering = options.numbering_system(rt)?;
     let hour12 = options.boolean(rt, "hour12")?;
     let hour_cycle = options.string(rt, "hourCycle", &["h11", "h12", "h23", "h24"])?;
     // The time zone is checked right after it is read (§11.1.2).
     let zone_value = options.get(rt, "timeZone")?;
     let (zone, zone_id) = resolve_zone(rt, zone_value)?;
-    let (mut components, day_period) = read_components(rt, &options)?;
+    let mut components = read_components(rt, &options)?;
     options.string(rt, "formatMatcher", &["basic", "best fit"])?;
     let date_style = style(options.string(rt, "dateStyle", &STYLES)?);
     let time_style = style(options.string(rt, "timeStyle", &STYLES)?);
     check_and_default(
         &mut components,
-        day_period,
         (date_style, time_style),
         required,
         defaults,
     )?;
+    // The keyword `hc` is out of use with either option (§11.1.2 step 13).
+    let cycle = hour12.is_none()
+        && hour_cycle
+            .as_ref()
+            .is_none_or(|own| locale.hour_cycle.as_ref() == Some(own));
+    locale.settle(numbering.as_deref(), true, cycle);
     let request = Request {
         components,
         date_style,
@@ -481,6 +496,44 @@ fn format_to_parts(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn
     Ok(NativeReturn::Value(parts_array(rt, call.realm(), &parts)?))
 }
 
+/// The parts of `formatRange` and `formatRangeToParts` (§11.4.5, §11.4.6).
+fn range_parts(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    name: &str,
+) -> VmResult<Vec<(DatePart, &'static str)>> {
+    let (_, format) = this_datetime(rt, call, name, name)?;
+    let (start, end) = (rt.arg(call, 0), rt.arg(call, 1));
+    if start.is_undefined() || end.is_undefined() {
+        return Err(VmError::type_error("Invalid time value"));
+    }
+    let start = rt.to_number(start)?;
+    let end = rt.to_number(end)?;
+    let (start, end) = (time_clip(start), time_clip(end));
+    if start.is_nan() || end.is_nan() {
+        return Err(VmError::range_error("Invalid time value"));
+    }
+    Ok(format.format_range(start as i64, end as i64))
+}
+
+/// `Intl.DateTimeFormat.prototype.formatRange(startDate, endDate)`.
+fn format_range(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let parts = range_parts(rt, call, "Intl.DateTimeFormat.prototype.formatRange")?;
+    let text: String = parts.into_iter().map(|(part, _)| part.text).collect();
+    Ok(NativeReturn::Value(string_value(rt, &text)?))
+}
+
+/// `Intl.DateTimeFormat.prototype.formatRangeToParts(startDate, endDate)`.
+fn format_range_to_parts(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let name = "Intl.DateTimeFormat.prototype.formatRangeToParts";
+    let parts: Vec<_> = range_parts(rt, call, name)?
+        .into_iter()
+        .map(|(part, source)| (part.kind.name(), part.text, source))
+        .collect();
+    let array = range_parts_array(rt, call.realm(), &parts)?;
+    Ok(NativeReturn::Value(array))
+}
+
 /// `Intl.DateTimeFormat.prototype.resolvedOptions()` (§11.4.5).
 fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
     let (_, f) = this_datetime(
@@ -492,7 +545,7 @@ fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeRetur
     let object = plain_object(rt, call.realm())?;
     set_text(rt, object, "locale", &f.locale.tag)?;
     set_text(rt, object, "calendar", "gregory")?;
-    set_text(rt, object, "numberingSystem", "latn")?;
+    set_text(rt, object, "numberingSystem", f.locale.system)?;
     set_text(rt, object, "timeZone", &f.zone_id)?;
     if let Some(cycle) = f.hour_cycle {
         set_text(rt, object, "hourCycle", cycle.name())?;
@@ -505,6 +558,7 @@ fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeRetur
         ("year", c.year),
         ("month", c.month),
         ("day", c.day),
+        ("dayPeriod", c.day_period),
         ("hour", c.hour),
         ("minute", c.minute),
         ("second", c.second),

@@ -122,3 +122,39 @@ fn two_links_of_a_pagination_join_with_a_seam_at_the_square_corners() {
     assert_eq!(at(25, 1), (112, 146, 255));
     assert_eq!(at(25, 15), (112, 146, 255));
 }
+
+/// `border-radius` clips an image at its content edge, whatever `object-fit` says, as in
+/// Chrome 159 (on macOS: `content_radii` of the display list).
+#[cfg(target_os = "macos")]
+#[test]
+fn border_radius_clips_an_image() {
+    let image = "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'>\
+                 <rect width='80' height='80' fill='#c80000'/></svg>"
+        .replace('#', "%23");
+    let img = |style: &str| {
+        format!(
+            "<img src=\"data:image/svg+xml,{image}\" style='position:absolute;top:0;width:60px;height:60px;{style}'>"
+        )
+    };
+    let shot = screenshot(
+        "rounded-image",
+        &[
+            img("left:0;border-radius:50%"),
+            img("left:70px;border-radius:100%;object-fit:cover"),
+            img("left:140px"),
+            img("left:210px;border-radius:20px;padding:10px;background:#0000ff"),
+        ]
+        .concat(),
+    );
+    let (red, white) = ((200, 0, 0), (255, 255, 255));
+    for left in [0, 70] {
+        assert_eq!(color(&shot, left + 3, 3), white, "corner at {left}");
+        assert_eq!(color(&shot, left + 56, 56), white, "corner at {left}");
+        assert_eq!(color(&shot, left + 30, 1), red, "edge at {left}");
+        assert_eq!(color(&shot, left + 30, 30), red, "center at {left}");
+    }
+    assert_eq!(color(&shot, 141, 1), red);
+    // The padding takes 10 px of the radius: the background shows at the corner.
+    assert_eq!(color(&shot, 221, 11), (0, 0, 255));
+    assert_eq!(color(&shot, 225, 40), red);
+}

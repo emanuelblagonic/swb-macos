@@ -48,23 +48,30 @@ impl BackgroundAreas {
         }
     }
 
-    /// Areas whose content box is the padding box: the canvas, a table and
-    /// the parts of a table (they have no `background-clip: content-box`).
-    pub(crate) fn flat(border: Rect, padding: Rect, painting: PaintingArea) -> Self {
+    /// Areas of a box whose boxes the caller gives: the canvas (those of
+    /// the root element), a table (those of its grid) and the rows, row
+    /// groups and columns of a table (one area: they have no border and no
+    /// padding of their own).
+    pub(crate) fn given(
+        border: Rect,
+        padding: Rect,
+        content: Rect,
+        painting: PaintingArea,
+    ) -> Self {
         BackgroundAreas {
             border,
             padding,
-            content: padding,
+            content,
             painting,
         }
     }
 
-    /// The positioning area of `background-origin`. `content-box` is
-    /// painted as `padding-box` (not supported yet).
+    /// The positioning area of `background-origin`.
     pub(crate) fn area(&self, which: BackgroundBox) -> Rect {
         match which {
             BackgroundBox::BorderBox | BackgroundBox::Text => self.border,
-            _ => self.padding,
+            BackgroundBox::PaddingBox => self.padding,
+            BackgroundBox::ContentBox => self.content,
         }
     }
 
@@ -268,6 +275,12 @@ pub(crate) fn object_rect(
     )
 }
 
+/// The size of an image in an area of the size of `area`: its natural size,
+/// with the area as the default object size.
+pub(crate) fn concrete_size(area: Rect, natural: &NaturalSize) -> (f32, f32) {
+    tile_size(&BackgroundSize::Auto, area, natural)
+}
+
 fn offset(p: &PositionComponent, free: f32) -> f32 {
     let v = p.offset.resolve(free);
     if p.from_end { free - v } else { v }
@@ -361,8 +374,7 @@ mod tests {
         let (rect, content) = a.clip_shape(BackgroundBox::ContentBox, radii);
         assert_eq!(rect, a.content);
         assert_eq!(content, [(18.0, 18.0), (18.0, 0.0), (0.0, 0.0), (0.0, 0.0)]);
-        // The origin of `content-box` is still the padding box.
-        assert_eq!(a.area(BackgroundBox::ContentBox), a.padding);
+        assert_eq!(a.area(BackgroundBox::ContentBox), a.content);
         assert_eq!(a.painting_area(BackgroundBox::ContentBox), a.content);
     }
 

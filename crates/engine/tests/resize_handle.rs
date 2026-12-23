@@ -61,7 +61,9 @@ fn dark_pixels(shot: &swb_engine::Pixmap, left: u32, at_left: bool) -> Vec<(u32,
         for i in 0..17u32 {
             let i = if at_left { i + 1 } else { i + 102 };
             let c = color(shot, left + i, 10 + j);
-            if c != (255, 255, 255) {
+            // The round corner of a field on macOS.
+            let corner = cfg!(target_os = "macos") && j == 68 && matches!(i, 1 | 118);
+            if c != (255, 255, 255) && !(corner && c.0 > 150) {
                 assert!(c.0 == c.1 && c.1 == c.2, "{c:?}");
                 found.push((i, j, c.0));
             }

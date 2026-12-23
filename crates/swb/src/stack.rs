@@ -8,7 +8,9 @@
 //!   on a thread that swb creates with [`PAGE_STACK`] bytes.
 //! - The GUI runs the page on the main thread, whose stack limit comes
 //!   from the process (`ulimit -s`). [`main_stack_is_enough`] reads it.
-//!   Below [`MIN_MAIN_STACK`], the GUI keeps JavaScript off.
+//!   Below [`MIN_MAIN_STACK`], the GUI keeps JavaScript off. On macOS the
+//!   size comes from the executable (`build.rs` sets it), not from the
+//!   limit of the process.
 
 use std::thread;
 
@@ -21,6 +23,14 @@ pub(crate) const PAGE_STACK: usize = 16 * 1024 * 1024;
 /// JavaScript.
 pub(crate) const MIN_MAIN_STACK: u64 = 8 * 1024 * 1024;
 
+/// How to change the stack limit, for the warning. On macOS the limit is a
+/// property of the executable.
+pub(crate) const LIMIT_HINT: &str = if cfg!(target_os = "macos") {
+    ""
+} else {
+    " (see `ulimit -s`)"
+};
+
 /// True if a stack limit (`None` is no limit) is enough for JavaScript on
 /// the main thread.
 pub(crate) fn limit_is_enough(limit: Option<u64>) -> bool {
@@ -29,10 +39,25 @@ pub(crate) fn limit_is_enough(limit: Option<u64>) -> bool {
 
 /// The stack limit of the process in bytes, or `None` if there is no limit
 /// (or the platform has no such limit).
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn main_stack_limit() -> Option<u64> {
     use rustix::process::{Resource, getrlimit};
     getrlimit(Resource::Stack).current
+}
+
+/// What is left of the stack of the calling thread in bytes; the caller is
+/// the main thread. At the start of the GUI, that is its size without a few
+/// KiB.
+///
+/// macOS gives the main thread the size that the executable asks for, and
+/// `getrlimit` still answers with the limit of the shell (measured on macOS
+/// 26: a limit of 4 MiB or 32 MiB changes nothing for an executable that
+/// asks for 16 MiB). So this asks the thread itself.
+#[cfg(target_os = "macos")]
+#[allow(clippy::unnecessary_wraps)] // The signature of the other platforms.
+pub(crate) fn main_stack_limit() -> Option<u64> {
+    // An unknown size must not count as "no limit".
+    Some(stacker::remaining_stack().map_or(0, |bytes| bytes as u64))
 }
 
 /// The stack limit of the process (not known on this platform).
@@ -41,7 +66,8 @@ pub(crate) fn main_stack_limit() -> Option<u64> {
     None
 }
 
-/// True if the main thread's stack can run JavaScript.
+/// True if the main thread's stack can run JavaScript. Call it on the main
+/// thread.
 pub(crate) fn main_stack_is_enough() -> bool {
     limit_is_enough(main_stack_limit())
 }
@@ -73,6 +99,27 @@ mod tests {
         assert!(limit_is_enough(Some(u64::MAX)));
         assert!(!limit_is_enough(Some(8 * 1024 * 1024 - 1)));
         assert!(!limit_is_enough(Some(0)));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_reads_the_stack_of_the_thread() {
+        let read = |bytes: usize| {
+            thread::Builder::new()
+                .stack_size(bytes)
+                .spawn(main_stack_limit)
+                .expect("thread")
+                .join()
+                .expect("no panic")
+        };
+        let mib = 1024 * 1024;
+        let small = read(4 * mib).expect("a size");
+        assert!(
+            (3 * mib as u64..=5 * mib as u64).contains(&small),
+            "{small}"
+        );
+        assert!(!limit_is_enough(Some(small)));
+        assert!(limit_is_enough(read(PAGE_STACK)));
     }
 
     #[test]

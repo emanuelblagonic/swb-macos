@@ -1156,7 +1156,10 @@ fn runs_of_strings_and_counters_become_one_string() {
         items,
         [
             ContentItem::String("3".into()),
-            ContentItem::OpenQuote,
+            ContentItem::Quote {
+                kind: crate::values::QuoteKind::Open,
+                level: Some(0),
+            },
             ContentItem::String("x3".into()),
         ]
     );

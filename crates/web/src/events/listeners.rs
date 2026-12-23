@@ -192,11 +192,15 @@ impl Listeners {
 
     /// Reports the callbacks to the collector.
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
-        for list in self.by_type.values() {
-            for listener in list.slots.iter().flatten() {
-                tracer.object(listener.callback);
-            }
+        for callback in self.callbacks() {
+            tracer.object(callback);
         }
+    }
+
+    /// The callbacks of the listeners.
+    pub(crate) fn callbacks(&self) -> impl Iterator<Item = Gc<Object>> {
+        let lists = self.by_type.values();
+        lists.flat_map(|list| list.slots.iter().flatten().map(|l| l.callback))
     }
 
     /// The bytes that the list owns (approximate).

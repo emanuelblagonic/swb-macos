@@ -22,6 +22,7 @@ webgl = ["dep:swb-gpu-ipc", "dep:swb-glsl"]
 aes.workspace = true
 cbc.workspace = true
 encoding_rs.workspace = true
+flate2.workspace = true
 ghash.workspace = true
 hmac.workspace = true
 sha1.workspace = true
@@ -35,9 +36,11 @@ swb-css.workspace = true
 swb-dom.workspace = true
 swb-glsl = { workspace = true, optional = true }
 swb-gpu-ipc = { workspace = true, optional = true }
+swb-idb.workspace = true
 swb-js.workspace = true
 swb-js-text.workspace = true
 swb-net.workspace = true
 swb-style.workspace = true
 swb-text.workspace = true
+swb-wasm.workspace = true
 url.workspace = true

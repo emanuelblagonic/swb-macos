@@ -41,6 +41,9 @@ pub enum DispatchTarget {
     Node(NodeId),
     /// The window.
     Window,
+    /// The animation with this id, if a script has its object (`finish`,
+    /// `cancel`, `remove`).
+    Animation(u64),
 }
 
 /// The interface and the attributes of an event that the engine fires.
@@ -80,10 +83,23 @@ pub enum EventInterface {
         /// `newURL`.
         new_url: String,
     },
+    /// `ClipboardEvent` (`copy`, `cut`, `paste` and the events before them).
+    Clipboard {
+        /// The `DataTransfer` object.
+        data: Gc<Object>,
+    },
     /// `FormDataEvent` (`formdata`).
     FormData {
         /// `formData`.
         form_data: Gc<Object>,
+    },
+    /// `AnimationPlaybackEvent` (`finish`, `cancel` and `remove` of an
+    /// animation), with times in ms.
+    AnimationPlayback {
+        /// `currentTime`.
+        current_time: Option<f64>,
+        /// `timelineTime`, on the document's timeline.
+        timeline_time: Option<f64>,
     },
     /// `AnimationEvent` (`animationstart`, `animationiteration`,
     /// `animationend`, `animationcancel`; ADR 0044 section 6).
@@ -116,6 +132,13 @@ pub enum EventInterface {
         /// `source` when it is an element of another document (`showPopover`
         /// with such a `source`: Chromium accepts it): the wrapper.
         foreign: Option<Gc<Object>>,
+    },
+    /// `CommandEvent` (`command`; ADR 0173).
+    Command {
+        /// `command`.
+        command: String,
+        /// `source`, a node of the current document.
+        source: NodeId,
     },
 }
 
@@ -168,6 +191,16 @@ pub(crate) fn new_event_object(
     Ok(object)
 }
 
+/// The wrapper of a node that an event may have.
+fn wrap_optional(
+    rt: &mut Runtime,
+    realm: u32,
+    node: Option<NodeId>,
+) -> VmResult<Option<Gc<Object>>> {
+    node.map(|node| WebState::wrap_node(rt, realm, node))
+        .transpose()
+}
+
 /// Fires a trusted event at `target` in realm 0 (DOM "fire an event"; the
 /// caller runs it as a task). Returns false if the event was canceled.
 /// Call it with an open handle scope.
@@ -186,6 +219,7 @@ pub(crate) fn dispatch_trusted(
     let target_object = match target {
         DispatchTarget::Node(node) => WebState::wrap_node(rt, realm, node)?,
         DispatchTarget::Window => crate::state::window_proxy(rt)?,
+        DispatchTarget::Animation(id) => return fire_playback(rt, id, event),
     };
     let mut init = EventInit {
         bubbles: event.bubbles,
@@ -203,17 +237,11 @@ pub(crate) fn dispatch_trusted(
         EventInterface::Focus { related_target } => {
             let mut fields = super::ui::Fields::new(super::ui::Family::Focus);
             fields.view = Some(crate::state::window_proxy(rt)?);
-            fields.related_target = match related_target {
-                Some(node) => Some(WebState::wrap_node(rt, realm, *node)?),
-                None => None,
-            };
+            fields.related_target = wrap_optional(rt, realm, *related_target)?;
             (g::FOCUS_EVENT, Extra::Ui(Box::new(fields)))
         }
         EventInterface::Submit { submitter } => {
-            let submitter = match submitter {
-                Some(node) => Some(WebState::wrap_node(rt, realm, *node)?),
-                None => None,
-            };
+            let submitter = wrap_optional(rt, realm, *submitter)?;
             (
                 g::SUBMIT_EVENT,
                 Extra::Other(Box::new(super::misc::Other::Submit { submitter })),
@@ -234,6 +262,8 @@ pub(crate) fn dispatch_trusted(
             )
         }
         EventInterface::HashChange { .. }
+        | EventInterface::Clipboard { .. }
+        | EventInterface::AnimationPlayback { .. }
         | EventInterface::Animation { .. }
         | EventInterface::Transition { .. } => plain_parts(&event.interface),
         EventInterface::FormData { form_data } => (
@@ -246,16 +276,20 @@ pub(crate) fn dispatch_trusted(
             source,
             foreign,
         } => {
-            let source = match source {
-                Some(node) => Some(WebState::wrap_node(rt, realm, *node)?),
-                None => *foreign,
-            };
+            let source = wrap_optional(rt, realm, *source)?.or(*foreign);
             let other = super::misc::Other::Toggle {
                 old_state: old.as_str().to_owned(),
                 new_state: new.as_str().to_owned(),
                 source,
             };
             (g::TOGGLE_EVENT, Extra::Other(Box::new(other)))
+        }
+        EventInterface::Command { command, source } => {
+            let other = super::misc::Other::Command {
+                command: command.clone(),
+                source: Some(WebState::wrap_node(rt, realm, *source)?),
+            };
+            (g::COMMAND_EVENT, Extra::Other(Box::new(other)))
         }
         EventInterface::User(user) => {
             // Chromium makes a `wheel` event cancelable only when a
@@ -279,9 +313,32 @@ pub(crate) fn dispatch_trusted(
     dispatch(rt, realm, target_object, object, target_override)
 }
 
-/// The interface and the data of a trusted `HashChangeEvent`,
-/// `AnimationEvent` or `TransitionEvent` (no script value in them); `Event`
-/// for the others.
+/// [`dispatch_trusted`] of an `AnimationPlaybackEvent` at the animation
+/// `id`; nothing happens if no script has its object.
+fn fire_playback(rt: &mut Runtime, id: u64, event: &TrustedEvent) -> VmResult<bool> {
+    let EventInterface::AnimationPlayback {
+        current_time,
+        timeline_time,
+    } = event.interface
+    else {
+        return Ok(true);
+    };
+    let Some(target) = crate::animations::object_of(rt, id)? else {
+        return Ok(true);
+    };
+    let other = super::misc::Other::AnimationPlayback {
+        current_time,
+        timeline_time: crate::animations::event_timeline_time(rt, target, timeline_time)?,
+    };
+    let extra = Extra::Other(Box::new(other));
+    let class = g::ANIMATION_PLAYBACK_EVENT;
+    fire_at_object(rt, target, class, &event.kind, event.cancelable, extra)
+}
+
+/// The interface and the data of a trusted `HashChangeEvent`, `ClipboardEvent`,
+/// `AnimationEvent` or `TransitionEvent` (nothing to make in the realm); `Event`
+/// for the others (an `AnimationPlaybackEvent` has its own target,
+/// [`fire_playback`]).
 fn plain_parts(interface: &EventInterface) -> (ClassId, Extra) {
     let (class, other) = match interface {
         EventInterface::HashChange { old_url, new_url } => (
@@ -290,6 +347,10 @@ fn plain_parts(interface: &EventInterface) -> (ClassId, Extra) {
                 old_url: old_url.clone(),
                 new_url: new_url.clone(),
             },
+        ),
+        EventInterface::Clipboard { data } => (
+            g::CLIPBOARD_EVENT,
+            super::misc::Other::Clipboard { data: Some(*data) },
         ),
         EventInterface::Animation {
             animation_name,
@@ -348,21 +409,59 @@ pub(crate) fn fire_at_object(
     cancelable: bool,
     extra: Extra,
 ) -> VmResult<bool> {
+    let fired = fire_bubbling(rt, target, class, kind, (false, cancelable), extra)?;
+    Ok(!fired.canceled)
+}
+
+/// What the listeners of an event did.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Fired {
+    /// A listener canceled the event.
+    pub(crate) canceled: bool,
+    /// A listener threw.
+    pub(crate) threw: bool,
+}
+
+/// [`fire_at_object`] for an event that bubbles and can be canceled if the two `flags` say
+/// so: the objects of `IndexedDB` have parents.
+pub(crate) fn fire_bubbling(
+    rt: &mut Runtime,
+    target: Gc<Object>,
+    class: ClassId,
+    kind: &str,
+    flags: (bool, bool),
+    extra: Extra,
+) -> VmResult<Fired> {
     let init = EventInit {
-        bubbles: false,
-        cancelable,
+        bubbles: flags.0,
+        cancelable: flags.1,
         composed: false,
     };
     let mut data = EventData::new(kind.to_owned(), &init, super::now(rt), extra);
     data.is_trusted = true;
     let realm = crate::state::doc_realm(rt)?;
     let scope = rt.heap_mut().open_scope();
-    let result = new_event_object(rt, realm, class, data)
-        .and_then(|event| dispatch(rt, realm, target, event, None));
+    let result = new_event_object(rt, realm, class, data).and_then(|event| {
+        let canceled = !dispatch(rt, realm, target, event, None)?;
+        let threw = match rt.host_object(event.into()) {
+            Some((_, data)) => super::data(rt, super::event_handle(data)?)?.threw,
+            None => false,
+        };
+        Ok(Fired { canceled, threw })
+    });
     if let Err(error) = rt.heap_mut().close_scope(scope) {
         log::warn!("the handle scope of an event was not the last one: {error:?}");
     }
     result
+}
+
+/// A listener of `event` threw.
+fn note_throw(rt: &mut Runtime, event: Gc<Object>) -> VmResult<()> {
+    if let Some((_, data)) = rt.host_object(event.into()) {
+        let handle = super::event_handle(data)?;
+        super::data_mut(rt, handle)?.threw = true;
+    }
+    Ok(())
 }
 
 /// DOM "dispatch" of `event` to `target`, with the legacy target override
@@ -601,6 +700,19 @@ fn build_path(
             root_of_closed_tree: step.root_closed,
             slot_in_closed_tree: step.slot_closed,
         });
+    }
+    if let TargetKind::Constructed(data) = kind {
+        // "Get the parent" of the objects of `IndexedDB`.
+        for parent in crate::indexed_db::parents(rt, data) {
+            path.push(PathItem {
+                target: Target::Object(parent),
+                in_shadow_tree: false,
+                shadow_adjusted_target: None,
+                related_target: None,
+                root_of_closed_tree: false,
+                slot_in_closed_tree: false,
+            });
+        }
     }
     let data = super::data_mut(rt, event)?;
     data.path = path;
@@ -967,9 +1079,13 @@ fn call_listener(
         let key = rt.key_from_str("handleEvent")?;
         let method = match rt.get_key(callback.into(), key) {
             Ok(method) => method,
-            Err(error) => return report_vm_error(rt, kind, error),
+            Err(error) => {
+                note_throw(rt, event)?;
+                return report_vm_error(rt, kind, error);
+            }
         };
         if !rt.callable(method)? {
+            note_throw(rt, event)?;
             let error = VmError::type_error("The provided callback is not callable.");
             return report_vm_error(rt, kind, error);
         }
@@ -983,6 +1099,7 @@ fn call_listener(
         Err(ScriptError::Terminated(termination)) => Err(VmError::Terminated(termination)),
         Err(ScriptError::Internal(error)) => Err(VmError::Internal(error)),
         Err(error) => {
+            note_throw(rt, event)?;
             let name = listener_name(kind);
             crate::errors::report_callback(rt, function, &crate::errors::Site::named(&name), &error)
         }

@@ -24,8 +24,8 @@ pub enum MaskImage {
     /// SVG `<mask>` element (`url(#id)`, not supported). It paints as an
     /// image that failed to load: transparent black.
     Failed,
-    /// A valid image that swb cannot draw (radial and conic gradients,
-    /// `-webkit-gradient()`). It is opaque in the whole mask painting area,
+    /// A valid image that swb cannot draw (`-webkit-gradient()`,
+    /// `-webkit-radial-gradient()`). It is opaque in the whole mask painting area,
     /// so the element is visible there, unmasked.
     Unsupported,
 }

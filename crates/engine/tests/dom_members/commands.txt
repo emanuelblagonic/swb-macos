@@ -1,0 +1,100 @@
+members: [true,true]
+input: false
+command show-modal: "show-modal"
+command SHOW-MODAL: "show-modal"
+command close: "close"
+command request-close: "request-close"
+command show-popover: "show-popover"
+command hide-popover: "hide-popover"
+command toggle-popover: "toggle-popover"
+command --custom: "--custom"
+command --: "--"
+command -x: ""
+command bogus: ""
+command : ""
+command toggle-fullscreen: ""
+command play-pause: ""
+no attr: ""
+set: "<button id=\"b\" commandfor=\"d\" command=\"--Foo\">b</button>"
+for: [true]
+set for: ["<button id=\"b\" commandfor=\"\" command=\"--Foo\">b</button>",true]
+set for null: ["<button id=\"b\" command=\"--Foo\">b</button>",null]
+set for bad: THROW TypeError: Failed to set the 'commandForElement' property on 'HTMLButtonElement': Failed to convert value to 'Element'.
+ctor: ["--x",true,"command",true,false,false,"source,command,constructor"]
+ctor def: ["",null]
+oncommand: [true,true,true]
+ doc
+ ev d CommandEvent show-modal b bub=false canc=true comp=true trust=true open=false/false
+show-modal -> d: [true,true,false,""]
+ doc
+ ev d CommandEvent show-modal b bub=false canc=true comp=true trust=true open=true/false
+show-modal -> d: [true,true,false,""]
+ doc
+ ev d CommandEvent close b bub=false canc=true comp=true trust=true open=true/false
+close -> d: [false,false,false,"rv"]
+ doc
+ ev d CommandEvent close b bub=false canc=true comp=true trust=true open=false/false
+close -> d: [false,false,false,"rv"]
+ doc
+ ev d CommandEvent show-modal b bub=false canc=true comp=true trust=true open=false/false
+show-modal -> d: [true,true,false,"rv"]
+ doc
+ ev d CommandEvent request-close b bub=false canc=true comp=true trust=true open=true/false
+request-close -> d: [false,false,false,"rv"]
+ doc
+ ev pop CommandEvent show-popover b bub=false canc=true comp=true trust=true open=false/false
+show-popover -> pop: [false,false,true,"rv"]
+ doc
+ ev pop CommandEvent show-popover b bub=false canc=true comp=true trust=true open=false/true
+show-popover -> pop: [false,false,true,"rv"]
+ doc
+ ev pop CommandEvent hide-popover b bub=false canc=true comp=true trust=true open=false/true
+hide-popover -> pop: [false,false,false,"rv"]
+ doc
+ ev pop CommandEvent hide-popover b bub=false canc=true comp=true trust=true open=false/false
+hide-popover -> pop: [false,false,false,"rv"]
+ doc
+ ev pop CommandEvent toggle-popover b bub=false canc=true comp=true trust=true open=false/false
+toggle-popover -> pop: [false,false,true,"rv"]
+ doc
+ ev pop CommandEvent toggle-popover b bub=false canc=true comp=true trust=true open=false/true
+toggle-popover -> pop: [false,false,false,"rv"]
+ doc
+ ev other CommandEvent --x b bub=false canc=true comp=true trust=true open=false/false
+--x -> other: [false,false,false,"rv"]
+show-modal -> other: [false,false,false,"rv"]
+ doc
+ ev other CommandEvent show-popover b bub=false canc=true comp=true trust=true open=false/false
+show-popover -> other: [false,false,false,"rv"]
+bogus -> other: [false,false,false,"rv"]
+ doc
+ ev d CommandEvent --x b bub=false canc=true comp=true trust=true open=false/false
+--x -> d: [false,false,false,"rv"]
+ doc
+ ev d CommandEvent show-modal b bub=false canc=true comp=true trust=true open=false/false
+Show-Modal -> d: [true,true,false,"rv"]
+ doc
+ ev d CommandEvent close b bub=false canc=true comp=true trust=true open=true/false
+CLOSE -> d: [false,false,false,"rv"]
+ doc
+ ev d CommandEvent show-modal b bub=false canc=true comp=true trust=true open=false/false
+canceled: false
+disabled: false
+ doc
+ ev d CommandEvent show-modal b bub=false canc=true comp=true trust=true open=false/false
+both: [true,false]
+form button: [false,"button"]
+form custom: "button"
+form only for: [false,"button"]
+submit
+form type submit: false
+form type reset: false
+ doc
+ ev d CommandEvent show-modal sb bub=false canc=true comp=true trust=true open=false/false
+form type button: true
+missing target: null
+detached: false
+ doc
+ ev other CommandEvent --h b bub=false canc=true comp=true trust=true open=false/false
+ attr command
+handler attr: undefined

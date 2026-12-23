@@ -41,10 +41,16 @@
 //! requests in flight (each holds its response body, counted in the page's
 //! budgets).
 
+use std::time::Duration;
+
 use swb_net::{ClientId, Completion, Late, RequestId};
 
 use super::Page;
 use crate::frames::FrameId;
+
+/// How long the loops wait for a completion while late completions wait for the
+/// loader's count of requests ([`Page::late_waits_for_the_count`]).
+pub(super) const LATE_POLL: Duration = Duration::from_millis(2);
 
 /// The late completions of the page, by due time.
 #[derive(Debug, Default)]
@@ -210,6 +216,15 @@ impl Page {
         }
     }
 
+    /// True if [`Page::late_wait`] can change without a completion: a worker of
+    /// the loader sends a completion first and counts it as sent after, so the
+    /// page can read the last completion and still see its request in the
+    /// count. The loop must look again soon then, not wait for a completion
+    /// that never comes.
+    pub(super) fn late_waits_for_the_count(&self) -> bool {
+        self.clock.is_virtual() && !self.late.waiting.is_empty()
+    }
+
     /// [`Page::frames_busy`] without the frames that wait for a late
     /// completion (their own document or a subresource of it). At the call
     /// of [`Page::late_wait`] every request of the loader has completed, so
@@ -264,6 +279,8 @@ mod tests {
             kind: swb_net::ResponseKind::Basic,
             reservation: None,
             late: Some(Late::After(Duration::ZERO)),
+            timing: None,
+            followed: false,
         }
     }
 

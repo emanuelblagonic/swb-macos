@@ -230,6 +230,14 @@ impl Fetcher for RouteFetcher {
     fn slow_rules(&self) -> Option<&SlowRules> {
         self.inner.slow_rules()
     }
+
+    fn socket_dialer(&self) -> Option<&crate::SocketDialer> {
+        self.inner.socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&crate::HttpCache> {
+        self.inner.http_cache()
+    }
 }
 
 #[cfg(test)]

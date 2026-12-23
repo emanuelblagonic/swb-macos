@@ -447,8 +447,9 @@ plays a live MP3 stream without stutter. Owner listened in the GUI on
   2, 4, 6, 7, 9 met with departures. `playing` after 238 ms with the
   burst (limit 315), 1,024 ms without (1,920); 0 gaps in three 10-minute
   GUI runs; 0.33 % of a core over 30 minutes (Chromium 1.28 %). Known
-  miss: no `WebSocket` for pages, so the page's "now playing" data does
-  not load and its Socket.IO client logs a timeout (backlog).
+  miss then: no `WebSocket` for pages, so the page's "now playing" data did
+  not load and its Socket.IO client logged a timeout (`WebSocket` came on
+  2026-12-23, ADR 0165; the live page is not looked at yet).
 
 Details: devlog, 2026-12-03 to 2026-12-04. Works list: [milestone
 records](milestone-records.md#m16).
@@ -596,7 +597,7 @@ Accepted 2026-12-20.
   web platform tests (4,634 pass; 437 before).
 - Not in M22: the rest of `crypto.subtle`, `SharedWorker`, service
   workers, `SharedArrayBuffer`, `OffscreenCanvas`, WebAssembly, byte
-  streams, `CompressionStream`, streams as request bodies.
+  streams, streams as request bodies.
 - Exit: `crates/automation/tests/m22_exit.rs`. Items 1 to 8 met (2, 4,
   5, 6 with departures); item 9 met by the owner's try (git.kernel.org,
   YouTube playback, videojs.org live). Hostile set 845 cases, 68 new:
@@ -1503,7 +1504,7 @@ findings to the area where they belong.
 - Text: `white-space: break-spaces` does not wrap; with `text-align: right |
   center`, trailing `pre-wrap` spaces that fit are left out of the line
   width. (M3)
-- Floats: `shape-outside`; right-to-left; fragmentation. Collapsed spaces
+- Floats: `shape-outside` (also not parsed); right-to-left. Collapsed spaces
   lose their soft wrap opportunity before a float (only an empty span's 0×0
   box differs). A float inside an inline box paints its positioned
   descendants before that box (Chromium: after). An abspos box after a
@@ -1524,7 +1525,8 @@ findings to the area where they belong.
   inline boxes use the next containing block; text selection in transformed,
   stuck sticky and scrolled fixed boxes uses layout positions; rotated,
   skewed and scaled text is a resampled layer (glyph outlines would keep it
-  sharp); 3D transforms, `perspective`, `transform-box`; `will-change` and
+  sharp); planes of a 3D context that cross are not split, the scrollable
+  overflow leaves out the perspective (ADR 0175); `transform-box`; `will-change` and
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
@@ -1573,9 +1575,9 @@ findings to the area where they belong.
 
 #### Scrolling, columns and visibility
 
-- Scrolling: wheel-gesture latching; `overscroll-behavior`, smooth
-  scrolling, snapping; classic scrollbars that take space,
-  `scrollbar-gutter`, dragging the indicators; `background-attachment:
+- Scrolling: wheel-gesture latching; `overscroll-behavior`; classic
+  scrollbars that take space (then `scrollbar-gutter` gets an effect and
+  `scrollbar-color` a track), dragging the indicators; `background-attachment:
   local`; table cells as scroll containers; keyboard-focusable scrollers;
   element offsets in history; autoscroll while drag-selecting;
   right-to-left, vertical writing modes and the start-edge overflow of
@@ -1590,11 +1592,18 @@ findings to the area where they belong.
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
   offset 0, none for changes below or inside the viewport, none with
   `overflow-anchor: none` on `html` or `body`). (M9 feature 8)
-- Layout: multi-column layout (`column-width`, `column-count`, column
-  balancing). On Wikipedia, after "unpin" of the table of contents, Chromium
-  sets the references (`.mw-references-wrap`, `column-width: 30em`) in 2
-  columns and swb in 1, so the page is 271 px longer. The default layout at
-  1280 px is 1 column in both. `implementer-hard`. (M8 feature 12)
+- Multi-column layout (ADR 0177; the departures from Chrome are in it):
+  lines beside a float do not reflow after a break; insets of absolutely
+  positioned boxes do not reach a row of columns before a spanner;
+  `break-inside: avoid` on boxes higher than a column and chains of `avoid`
+  break in another place on hard pages; no `box-decoration-break: clone`,
+  no repeated table headers, no `column-height` and `column-wrap`; the
+  hostile-page set has no page with columns yet (the unit test
+  `hostile_columns_end` has). Not measured: the scores of the page fixtures
+  with columns, and the cost of pages without columns. A collapsed table of
+  60,000 rows in 10,000 columns of 1 px takes 15 s (`columns/table.rs` walks
+  all rows and borders for each column). When the steps are used up, a spanner
+  that stays in the columns takes no height and lies over the next box.
 - `content-visibility: auto`: does not skip off-screen boxes (no relevance,
   no remembered `contain-intrinsic-size: auto`, no
   `contentvisibilityautostatechange`). Chromium computes relevance after the
@@ -1634,8 +1643,10 @@ findings to the area where they belong.
 
 #### Selectors, parsing and the cascade
 
-- CSS nesting is not supported (GitHub does not use it; 3 of 4 probe cases
-  of `github-css.json` differ). (M10)
+- CSS Nesting (done in the macOS port, `css/src/selector/nesting.rs`), the rest:
+  `@scope` and `@starting-style` are dropped, also inside style rules;
+  `CSSStyleRule.styleMap`; a selector that grows beyond 16,384 parts when `&` is
+  resolved drops its rule with a warning.
 - Selector parsing: `CSS.supports('selector(...)')` parses `:is()` and
   `:where()` as forgiving lists, so `selector(:is(.a, :bogus))` gives true
   (Chromium false); `:lang(en)` serializes as `:lang("en")` (Chromium
@@ -1649,7 +1660,7 @@ findings to the area where they belong.
   them to a probe file before a change. (M8 6b review)
 - `style`: swb's parsers differ from Chromium's. Chromium accepts and swb
   rejects: hashless colors in quirks mode, `display: math`, `tab-size:
-  <length>`, `fill: context-fill`, `subgrid`, 3D transforms. swb accepts and
+  <length>`, `fill: context-fill`, `subgrid`. swb accepts and
   Chromium rejects: `width: fit-content(10px)`, `position: -webkit-sticky`,
   `text-align: match-parent`. `font-tech()` is false in `@supports`. (M8
   CSSOM probe in feature 7a1)
@@ -1744,12 +1755,12 @@ findings to the area where they belong.
   or `color()` are kept as 8-bit sRGB; swb has no `lh`, `rlh`, `cap` and
   `ic` units. (M10 7b) The M13 note agrees: the page does not need
   `CSS.registerProperty`. (M13 feature 1)
-- Gradients: the linear gradient ignores transition hints, and its computed
-  value keeps no specified direction (`90deg` prints as `to right`);
-  `currentcolor` in a gradient stays `currentcolor` in `getComputedStyle`;
-  `in <color space>` (CSS Images 4) for linear and radial gradients;
-  `-webkit-radial-gradient()` and `conic-gradient()` are valid and paint
-  nothing (Chromium paints both). (M19 step 3)
+- Gradients: the computed value of a linear gradient keeps no specified
+  direction (`90deg` prints as `to right`); `currentcolor` in a gradient stays `currentcolor` in `getComputedStyle`;
+  `in <color space>` (CSS Images 4) for linear, radial and conic gradients
+  (a gradient with it is invalid, so a page's `@supports` fallback applies);
+  `-webkit-radial-gradient()` is valid and paints nothing (Chromium paints
+  it). (M19 step 3)
 - `ch` and `ex`: media and container queries keep 0.5 em; `font-size-adjust`
   and `zoom` are not supported; a script that reads `getComputedStyle`
   before the first layout sees 0.5 em for a font that is not measured yet;
@@ -1784,13 +1795,13 @@ findings to the area where they belong.
   `css-videojs-6.json`). (M13 feature 2b, feature 6)
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
-  keywords (`historical-forms` computes to `normal`). Also no `caret-color`,
-  `column-rule-color`, `text-emphasis-color`, `accent-color`, `stop-color`,
+  keywords (`historical-forms` computes to `normal`). Also no
+  `text-emphasis-color`, `stop-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
   the initial style; a gradient with a `currentcolor` mix is written
-  unresolved. `getComputedStyle` lists 243 names, Chromium 456. No
+  unresolved. `getComputedStyle` lists 311 names, Chromium 456. No
   `isolation` property (a page cannot isolate a blend group; Chromium
   "auto"). None is on a target page. (M13 feature 2b, M10 7b, M12 feature 3
   and 4)
@@ -1822,13 +1833,15 @@ findings to the area where they belong.
   gives `scrollLeft` 800 where Chromium gives -20 (the positive `scrollLeft`
   of RTL containers may be an older difference). (M8 12a review)
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
-- `scrollbar-color`: does not exist. videojs.org sets `* { scrollbar-color:
-  var(--color-manila-dark) transparent }`, and the two `kbd` elements of the
-  search button have `transition: all`, so Chromium starts a
-  `scrollbar-color` transition at each change of the inherited value (a
-  departure of the exit test). It needs an inherited typed property (`auto |
-  <color>{2}`), its computed value, the CSSOM, the interpolation of the
-  color pair and the scrollbar paint (about 10 files). (M13 feature 6)
+- `scrollbar-color` (ADR 0175) changes in the middle of a transition;
+  Chromium interpolates the two colors. videojs.org sets it on `*`, and the
+  two `kbd` elements of the search button have `transition: all`.
+- Left of ADR 0175: `zoom` on elements (a factor of all lengths in the
+  computed values); `text-emphasis`; `shape-outside`;
+  the quotation marks of the languages for `quotes: auto`;
+  the interpolation of `border-image`; the middle that
+  `-webkit-border-image` always fills. Snapping after a real trackpad
+  gesture is not tried by hand. (macOS, 2026-12-23)
 
 #### Counters, containment and element rules
 
@@ -1933,19 +1946,31 @@ findings to the area where they belong.
   in `css-animations-3c.json`). The row `finish-and-start-time` gives the
   events of two elements in either order between Chromium runs; in swb they
   tie and go by composite order (a departure in the test). (M13 feature 3c)
-- Web Animations constructors: the playback events of `Animation` (`finish`,
-  `cancel`, `remove`, `onfinish`, `oncancel`), `Element.animate()`, and the
-  constructors of `Animation`, `KeyframeEffect` and `DocumentTimeline` do
-  not exist (they throw; ADR 0044 section 7). M22's YouTube exit test logs
-  one console error for the missing `KeyframeEffect` constructor. (M13
-  feature 3c)
+- Web Animations from scripts exist since 2026-12-23 (ADR 0044 section 24,
+  with the departures). Open: `animation-composition` (it parses and has no effect; the
+  effect stack can do it now); `rangeStart` and `rangeEnd`, with scroll and
+  view timelines; an animation whose target moves to another document;
+  sums and interpolation of `clip-path`, `clip` and `aspect-ratio`; a read of
+  `playState` after a change of `animation-play-state` does not compute the
+  style first (Chrome does); the end of a CSS animation starts a transition
+  from its last value when the property has a `transition` (Chrome 159 starts
+  none).
+- Lost animations (`web/src/animations/reach.rs`), from the review: tests with `WeakRef` and
+  `FinalizationRegistry` for objects that the late phase of the collector holds back; every
+  collection walks the nodes of all static `NodeList`s also on pages without animations
+  (`dom/lists.rs`); an adoption into another document walks all targets of scripts to their roots;
+  queued `select` and dialog `close` events do not hold a detached tree.
+- stripe.com shows its page since 2026-12-23. Open there: the "Sign in" button
+  is white without its text, React reports hydration errors (#418, #425, #422:
+  the page does not match the HTML of the server; the cause is not known). The button
+  is a mask with `<text>`: text in SVG `<mask>` and `<clipPath>` does not cut the
+  shape.
 - `interpolate-size: allow-keywords`: no interpolation (ADR 0044 section 20:
   keep the keyword, the length and the progress, resolve in layout; a
   reversal needs a nested mix or the kept triple; its frames need layout).
   For the player's menus. (M13 feature 5)
 - Transition replay: `play()` after `cancel()` does not replay a transition
-  (the record goes at the cancel); `getKeyframes()` of a `CSSTransition` is
-  empty. (M13 feature 5)
+  (the record goes at the cancel). (M13 feature 5)
 - Transitions of inserted children: a child inserted during its parent's
   transition starts its own at the next script read in headless mode
   (Chromium: the next frame); `inherited_due` is not cleared by a full
@@ -2045,8 +2070,8 @@ findings to the area where they belong.
   for `size-adjust: 50%` on a 100 px font with x-height 0.5em, swb gives 500
   px). (M4)
 - `font-optical-sizing: auto`: Chromium sets the `opsz` axis from the font
-  size; swb does not set `opsz` (neither target page has a font with that
-  axis). (M4)
+  size; swb does so on macOS only (the system font and web fonts, ADR 0006),
+  and has no `font-optical-sizing: none`. (M4)
 - `letter-spacing` other than 0 turns off optional ligatures in Chromium
   (`liga` and the like; `'liga' 1` in `font-feature-settings` turns them on
   again): `tools/probes/web-fonts-2.json` case `ffs-shaping` measured 602.02
@@ -2083,17 +2108,29 @@ findings to the area where they belong.
   fallback font (0.64 px too wide); clusters that no font covers fully;
   floats inside a word cut by `overflow-wrap`; letter-spacing is applied to
   cursive scripts, and optional ligatures stay on with letter-spacing;
-  `break-spaces` breaks after the space run, not after every space;
-  multi-column layout (only the block formatting context of multicol
-  containers exists). (M3)
+  `break-spaces` breaks after the space run, not after every space. (M3)
 - Text: `FcFontSort` for named families with old fontconfig; bounded caches
   for languages and features. (M0 review; the space after fallback
   characters is in the M3 text item)
 
 ### Paint, images, SVG and Canvas
 
+#### Canvas 2D
+
+- Left after ADR 0167: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
+  `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image or a video (draws
+  nothing); WebP with loss. `textBaseline` `top` and `middle` use other metrics than
+  Chromium (1 to 2 px: Chromium takes the OS/2 typographic ascent).
+
 #### Borders, outlines and shadows
 
+- An inline box on several lines paints its background image and its rounded
+  corners on each line; Chrome slices them (`box-decoration-break: slice`).
+  On Wikipedia, a link with the icon of external links shows it at the end
+  of each line. The clip of pieces in columns (`columns.rs` in the display
+  list builder, ADR 0177) can serve here too. (multi-column layout)
+- The look of dotted, dashed, `groove` and `ridge` borders differs from
+  Chrome's by some pixels (dot positions, shades). (multi-column layout)
 - Dashes of `dashed` and `dotted` borders and outlines: Chromium 148 draws
   dashes of 12 px with gaps of 6 px at width 6, swb 18 and 18
   (`tools/probes/outline-radius.json`, `ref-border-dashed-black`: 1,392
@@ -2127,8 +2164,7 @@ findings to the area where they belong.
 
 #### Backgrounds, gradients and clipping
 
-- Backgrounds: `background-origin: content-box` is painted as `padding-box`
-  (`BackgroundAreas::area`), and `background-repeat: space` and `round` as
+- Backgrounds: `background-repeat: space` and `round` are painted as
   `repeat`, for all images. `background-attachment: fixed`: two older notes
   say it is ignored or painted as `scroll`; the M19 note says that fixed
   boxes below the first screen of a full-page screenshot are painted, where
@@ -2172,8 +2208,17 @@ findings to the area where they belong.
   parse without `Wide` colors); Chromium interpolates it in Oklab (CSS Color
   4 section 12). Not checked which gradients of the target pages this
   changes. (M13 feature 2b, ADR 0046)
-- Paint: `conic-gradient()` (also repeating) is accepted but paints nothing.
-  (M8 feature 12c)
+- Conic gradients: the pixels exactly on the start angle (a diagonal of the
+  box) take the first color, in Chrome the last one; `calc()` of an angle is
+  only read in a conic gradient, and `calc(10deg/0)` computes to 0 (in
+  Chrome a very large angle).
+- Gradients: the specified serialization differs from Chrome's where Chrome
+  rewrites the text: a stop with two positions is written as two stops in
+  Chrome (`red 0deg 10deg`), `calc(400grad)` is computed, `at center` is
+  left out, `calc(0deg/0)` is written `calc(NaN * 1deg)`.
+- Backgrounds and masks of an inline box over several lines: Chrome slices
+  one box over the lines (`box-decoration-break: slice`); swb starts again on
+  each line.
 - `style`/paint: `clip-path: shape()`; `clip-path` in transitions and
   animations. A wrapped inline box with `clip-path` is clipped per fragment;
   the reference box should be the union of the fragments. `rect()` and
@@ -2185,8 +2230,7 @@ findings to the area where they belong.
   transparent link box can make the rasterizer allocate a layer that paints
   nothing (bounded by the extent; output unchanged). (M8 feature 12b)
 - Masks: SVG `<mask>` references (they hide the box, as a missing target
-  does in Chromium); radial and conic gradients as masks (shown unmasked);
-  `-webkit-mask-box-image`; `mask-clip: text` (painted as `border-box`);
+  does in Chromium); `-webkit-mask-box-image`; `mask-clip: text` (painted as `border-box`);
   masks of inline boxes split over lines (each fragment uses its own
   positioning area); CORS mode for mask images; `mask-repeat: space | round`
   (painted as `repeat`). (M3)
@@ -2218,6 +2262,18 @@ findings to the area where they belong.
   lower than in Chromium (60 px text: Chromium's underline at y + 69, swb's
   at y + 75). (M13 feature 2c)
 
+#### SVG masks and text in clip paths
+
+- Inline SVG has no `<mask>` element and no `mask` on SVG elements, and a
+  `<clipPath>` ignores `<text>`; Chrome 159 clips and masks by glyphs. On
+  stripe.com the "Sign in" button is a white box for this, and speedtest.net
+  uses both. Needs, in `crates/layout/src/svg`: a mask definition like
+  `ClipDef` (`maskUnits`, `maskContentUnits`, the region, `mask-type`), its
+  content as draw items (text as in `text.rs`), glyph outlines as
+  `ClipShape` paths for a text in a clip path, and in paint a group like
+  `PushSvgClip` whose coverage is the luminance of the content
+  (`mask::coverage` has it). Also `mask: url(#id)` on HTML boxes.
+
 #### Images and decoders
 
 - AVIF: image decodes run on the page thread for all formats. A decode on
@@ -2247,6 +2303,8 @@ findings to the area where they belong.
   cut frame. (M20 step 4b)
 - A truncated animated WebP: Chromium shows a transparent image of the
   canvas size, swb a broken image. (M20 step 4b)
+- The Exif orientation of raster images inside an SVG image (usvg does not
+  turn them; Chromium not measured), and `image-orientation: none`.
 - SVG `<image href="a.gif">` inside an inline SVG: Chromium's answer is not
   known (probe case `svg-image` did not finish its load); swb shows the
   first frame. (M20 step 4b)
@@ -2281,7 +2339,9 @@ findings to the area where they belong.
 - `<img>` and video posters with `border-radius`: `replaced_image` clips to
   the content rectangle, not by the radius, so they are not clipped by it;
   the video's content is. The same clip would fix `<img>`; check it with a
-  probe first. (M14 feature 7a; M13 feature 2c)
+  probe first. (M14 feature 7a; M13 feature 2c) Done for `<img>` on macOS
+  (`content_radii`, 2026-12-23, compared with Chrome); other systems are left
+  as they were by the rule of the port.
 - `createImageBitmap` does not exist (ADR 0051 lists it as missing);
   `OffscreenCanvas` is in the backlog. (M12 "Not in M12")
 
@@ -2327,9 +2387,7 @@ findings to the area where they belong.
   Chromium's `top` baseline of the sans and serif families is 1 or 2 px
   higher (measure the baselines per font with a probe and fit a rule);
   `font` with viewport units or `rem` uses a viewport of 800 x 600 and a
-  root of 16 px. `document.fonts` has no events, no `FontFace` constructor,
-  no `FontFace.loaded` and no `has`, but has `length` and `fonts[i]`, which
-  Chromium does not (the binding generator has no `setlike`). (M18 step 4)
+  root of 16 px. (M18 step 4)
 - Canvas 2D (ADR 0051 "Departures"): rotated fills use the exact area as
   coverage, Chromium supersamples (up to 38 levels at an edge pixel); one
   cell of `color-dodge` (Chromium's approximate reciprocal); nearest-pixel
@@ -2349,9 +2407,7 @@ findings to the area where they belong.
   anti-aliased below one pixel is measured at 0.5 and 1.2 only; the choice
   of `medium` or `high` for a scale up on one axis and down on the other is
   not measured; rotated image edges; SVG `<img>`, `<video>`, `ImageBitmap`
-  and `OffscreenCanvas` sources draw nothing or do not exist; images are
-  fetched without CORS, so a cross-origin image with `crossorigin` taints
-  the canvas (Chromium does not when the server allows it); a canvas drawn
+  and `OffscreenCanvas` sources draw nothing or do not exist; a canvas drawn
   into itself copies the whole bitmap (the source rectangle and 2 px
   would do). (M18 step 2b)
 - Canvas 2D gradient dither: the pattern is anchored at the canvas's device
@@ -2816,18 +2872,25 @@ findings to the area where they belong.
   when the system's `tzdata.zi` is newer than 2026b. Measure the zone with a
   Chromium that has the new rules, then remove the skip. (M10 5c-2,
   2026-11-12)
-- `Intl`: `toLocaleString` of arrays and typed arrays passes no `locales`
-  and `options` to the elements (ECMA-402 section 19.5.1); `formatRange` and
-  `formatRangeToParts`; compact and scientific notation and the rounding
-  options of `NumberFormat`; `dayPeriod`; generic zone names
-  (`shortGeneric`, `longGeneric`); `PluralRules`, `Collator` (Wikipedia's
-  table sort), `Locale`, `ListFormat`, `DisplayNames`, `Segmenter`; locales
-  other than `en`, `en-US` and `en-GB`. `Intl.DateTimeFormat`,
-  `NumberFormat` and `RelativeTimeFormat` exist (M9 feature 3, M10). The
+- Left from the reviews of ADR 0166: a tag with more than about 25 variants is a
+  `RangeError` a little earlier than in Chromium (the limit counts the language, script and
+  region too); `Segments.prototype.containing` that goes backwards through a long text
+  without line feeds is slow when the text is not ASCII (220 calls in 1.1 million
+  characters: 3.2 s); `Reflect.construct` of an `Intl` constructor with a `newTarget` of
+  another realm without a prototype object takes the prototype of the wrong realm.
+- `Intl` (ADR 0166): calendars other than the Gregorian one (the default of
+  `fa`, `th` and `ar-SA`); the locales `ak`, `am`, `kok`, `ml`, `pa`, `sd`, `te`
+  and `uz` in the formats; the generic zone names in English
+  (`shortGeneric`, `longGeneric`); the default locale from the system's
+  settings, together with `navigator.language` and `Accept-Language`;
+  `toLocaleLowerCase` and `toLocaleUpperCase` with `tr`, `az` and `lt`; the
+  symbols of another numbering system in a locale without them (`en` with
+  `arab`); locales beyond English in the formats on Linux
+  (`intl::locale::EXTENDED`). The
   `TypeError` messages for a primitive receiver of the `format` getter and
-  of `formatToParts` are not measured. Language tags: extensions, keywords
-  and variants are not sorted, `-true` values are kept, aliases
-  (`en-us-posix`) are not replaced. Zone names that differed before `Intl`
+  of `formatToParts` are not measured. Language tags: on Linux the older
+  functions do not sort extensions, keywords and variants and do not replace
+  aliases (`en-us-posix`). Zone names that differed before `Intl`
   too: `Australia/Lord_Howe` at 1970 (swb "Lord Howe Standard Time",
   Chromium "Australian Eastern Standard Time"), the short name of
   `Europe/Dublin` at 1970 (swb `GMT`, Chromium `GMT+1`). (M9 feature 3)
@@ -2842,8 +2905,8 @@ findings to the area where they belong.
   string; `js_text::number` parses without the copy. (M7 4)
 - `localeCompare`: a small table of alphabet positions for the extended
   Cyrillic letters (Ђ, Ѓ, Ї and others; ICU puts Ђ after д) and for other
-  scripts, which now go by code point. `locales` and `options`
-  (`sensitivity`, `numeric`) need `Intl.Collator`. (M7 5d)
+  scripts, which go by code point when the call has no `locales` and
+  `options` (with them, `Intl.Collator` has the order of CLDR). (M7 5d)
 - `encodeURI` checks the room for the worst case of the rest of its input,
   so near the length limit it throws "Invalid string length" up to about 36
   KiB early (M7 5b).
@@ -3360,10 +3423,8 @@ findings to the area where they belong.
   element focuses the hidden element; after a navigation starts and the user
   stops it, the old page's cancelled images stay "loading" and do not load
   until a reload. (M1 maintenance)
-- `web`: `click()` on `input type=file` does nothing; `contenteditable`
-  elements are not focusable; Chromium-only handler names (`onsearch` and
-  others) are not defined; the members of event types that swb has not
-  (`Storage`, `DataTransfer`) are `object` or null; the members of
+- `web`: `click()` on `input type=file` does nothing; Chromium-only handler
+  names (`onsearch` and others) are not defined; the members of
   `PointerEvent` are in the generator's order; an element that stops being
   rendered (`display: none`) keeps the focus until the engine's next fixup;
   the handler table grows with the document. (M8 feature 6d1) An empty
@@ -3378,8 +3439,7 @@ findings to the area where they belong.
   before a `focus()` later in the same task, so its focusability check sees
   the old styles. Chromium sees the new ones. (M8 7a1 review, also before
   7a1)
-- GitHub, found in 9 and 9a: no `document.execCommand` or
-  `queryCommandSupported` (GitHub's clipboard fallback); the tooltip
+- GitHub, found in 9 and 9a: the tooltip
   "success" that Chromium opens after Escape closes the check-status dialog
   does not open in swb; camelCase members of `getComputedStyle` for
   properties without a computed value (`boxShadow`) are `undefined`; the
@@ -3510,8 +3570,7 @@ findings to the area where they belong.
   `checked` (`script_copy_control_state` copies it only for checkable
   types); `WebState::output_defaults` keeps the entries of removed `output`
   elements (bounded by their number). (M8 feature 9b1 and its review)
-- `engine`/`web`: `valueAsNumber`, `valueAsDate`, `stepUp()` and
-  `stepDown()`; `:in-range` and `:out-of-range`; no validation bubble for
+- `engine`/`web`: `:in-range` and `:out-of-range`; no validation bubble for
   `reportValidity()` and blocked submissions; whether a checkbox or select
   change counts as interaction for `:user-valid` (not measured). Departures:
   a URL host with a space or `%20` is valid in Chromium and invalid in swb
@@ -3569,8 +3628,7 @@ findings to the area where they belong.
   by no name); `f.focus()` while the frame holds the focus changes nothing
   (Chromium's top window gets `focus` and `blur`); `location.href =
   'http://a b/'` throws `SyntaxError` (Chromium navigates to an error page);
-  the texts of `null[w]` and `new Event('x', w)`. `DOMException.stack`,
-  `console.dir`, `console.table`, `Location.valueOf` and
+  the texts of `null[w]` and `new Event('x', w)`. `Location.valueOf` and
   `Location.ancestorOrigins` do not exist. The natives `top`, `parent`,
   `length` and `closed` cost 40 instructions more. A set of `src` or
   `srcdoc` after a write to `location` in the same task loses to the write
@@ -3619,8 +3677,7 @@ findings to the area where they belong.
   Chromium's does not see it. `document.hasStorageAccess` does not exist.
   (M9 feature 14a)
 - Traversal and BBC's consent dialog (feature 15; ADR 0028 "Feature 15a",
-  ADR 0031 "Done (feature 15)"): `createProcessingInstruction` exists only
-  in IDL (a case of `node_iterator`); Tab does not enter a frame that a
+  ADR 0031 "Done (feature 15)"): Tab does not enter a frame that a
   script focused with `iframe.focus()`: the top document's focused element
   is then the `iframe`, and `Page::focused_frame`
   (`crates/engine/src/page/frame_focus.rs`) takes that for a focus in the
@@ -3703,7 +3760,7 @@ findings to the area where they belong.
   navigate the source frame (one tab; Chromium opens a new tab). (M9 feature
   11)
 - Frames, found in 10a: `meta refresh` of top-level documents (swb has it
-  for frame documents only); memory per frame document is about 0.3 MiB for
+  on macOS, `REFRESHES_PAGES`; elsewhere for frame documents only); memory per frame document is about 0.3 MiB for
   an `about:blank` frame (1,000 frames about 300 MiB, cause not measured; a
   shared UA rule index may help). On Ars Technica with JavaScript on, the
   script `7808f320344b6831.js` creates the safeframe `#admrl-sf__test`,
@@ -3760,17 +3817,16 @@ findings to the area where they belong.
 #### Shadow DOM, custom elements and the top layer
 
 - Shadow DOM, missing APIs: declarative shadow roots (`<template
-  shadowrootmode>`, html5ever's `attach_declarative_shadow`) with `getHTML`,
-  `setHTMLUnsafe`, `parseHTMLUnsafe` (probe cases `declarative-js-on`,
-  layout `declarative-js-off`; no fixture has them); `exportparts`; the
+  shadowrootmode>`, html5ever's `attach_declarative_shadow`) in the parser of
+  the page (probe cases `declarative-js-on`, layout `declarative-js-off`; no
+  fixture has them; `setHTMLUnsafe` makes them, ADR 0173); `exportparts`; the
   engine's selection and copy in flat tree order (shadow text is not
-  selected); `CommandEvent` and `commandfor` (without them GitHub's
-  `command` polyfill runs in swb and wraps `attachShadow`). (M10, ADR 0036)
+  selected). (M10, ADR 0036)
 - Shadow DOM, found in 5b: `selectstart` goes to the shadow hit node and
   stops at its root; layout dumps (`boxes.rs`) list light elements only;
   1,000 nested hosts exceed `MAX_BOX_DEPTH` (256), so the deepest content
   has no box (probe `nesting-depth`, ADR 0036 section 12). (M10 5b)
-- Shadow DOM, found in 5c-1: `Element.part` (a `DOMTokenList`) is missing;
+- Shadow DOM, found in 5c-1:
   `::slotted()` rules reach at most 256 slots of a pass-through chain
   (`MAX_SLOT_CHAIN`); `@font-face` in shadow sheets is ignored (not measured
   in Chromium). The code that orders the sheets of nested trees
@@ -3798,8 +3854,7 @@ findings to the area where they belong.
   `target` of a held event after its frame's document is gone throws a
   `TypeError`. GitHub: input events raise page-script errors from
   `createTreeWalker` and `getSelection`. (M10 5d)
-- Top layer, unimplemented: `command`, `commandfor` and `CommandEvent`
-  (GitHub's `command` polyfill keeps running); `interestfor`; the
+- Top layer, unimplemented: `interestfor`; the
   `CloseWatcher` interface (the watchers stay internal); `@starting-style`,
   `transition-behavior: allow-discrete` and the `overlay` transition (swb
   now has CSS transitions since M13, but not these); the `interactivity`
@@ -3858,12 +3913,9 @@ findings to the area where they belong.
   document (cases `x-dialog-tabindex`, `x-popover-inert-invoker`; older than
   6e). swb does not blur an element that becomes inert while it has the
   focus. (M10 6e)
-- Custom elements, missing (ADR 0035): customized built-in elements
-  (`extends`, `is`; Chromium supports them, swb throws `NotSupportedError`
-  at `define`); scoped registries (`new CustomElementRegistry()`,
-  `initialize`, `customElementRegistry`); `ElementInternals`,
-  form-associated custom elements and `:state()`; `moveBefore` and
-  `connectedMoveCallback`. GitHub uses none of them. Found in 4b: a style
+- Custom elements, missing (ADR 0035): scoped registries
+  (`new CustomElementRegistry()`, `initialize`, `customElementRegistry`);
+  `moveBefore` and `connectedMoveCallback`. GitHub uses none of them. Found in 4b: a style
   write that changes nothing (`style.color = 'notacolor'`) calls no
   attribute callback (Chromium calls it, with no mutation record);
   `customElements.upgrade(node)` of a node whose own window has the
@@ -3882,8 +3934,7 @@ findings to the area where they belong.
   completions against the parser. (M22 step 5.3)
 - A CDATA section directly inside `foreignObject` becomes a comment in
   Chromium and text in swb (as the HTML Standard says; no target page has
-  it). `document.createProcessingInstruction()` does not exist. (M20
-  step 2)
+  it). (M20 step 2)
 - Custom parser details: Chromium runs the reactions of the adoption
   agency's first move inside the token, swb after it (html5ever cannot stop
   inside a token); the content that the parser would put into an element
@@ -3904,8 +3955,7 @@ findings to the area where they belong.
   document's URL (handlers share the number 0; give them one number per
   document); `modulepreload` with an `as` other than `script`: Chromium
   requests the URL and fires `error`, swb fires `error` without a request;
-  classic scripts have no CORS fetch: `crossorigin` only removes the muting
-  (Chromium: a CORS fetch for classic scripts); the `type` of a script
+  the `type` of a script
   element is compared without HTML's stripping of ASCII whitespace for
   `module` and `importmap`; `toggleAttribute` and the `Attr` setters do not
   run the processing of a `modulepreload` link. A module that threw reports
@@ -3955,20 +4005,34 @@ findings to the area where they belong.
   `link` sheets. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
-- XML documents are missing. `DOMParser` for `text/xml`, `application/xml`,
+- DOM members (ADR 0173), still missing. Forms: the look of the file input
+  (a button and the name beside it, `::file-selector-button`; now the name is
+  on the button). Window and navigator: `visualViewport`,
+  `clientInformation`, `crossOriginIsolated`, `BarProp`, `moveTo` and
+  `resizeTo`, `stop`, `webkitRequestAnimationFrame`, `scheduler`,
+  `navigator.permissions`, `locks`, `storage.persist`, `userAgentData`,
+  `vibrate`, `getGamepads`, `mediaSession`, `wakeLock`, `geolocation`. CSSOM:
+  `CSSKeyframesRule.cssRules`, `CSSFontFaceRule.style`, `DOMQuad`. Events:
+  `TouchEvent`, `Touch`, `TouchList`. ARIA members with element references.
+  The departures of the parts that exist are in the ADR.
+- Real sites on 2026-12-23 (30 pages, headless, macOS): duolingo.com and imdb.com
+  show their pages now. imdb.com first runs a check of its server, so a picture
+  after 4 s can be empty. adobe.com: the first section is 400 px high and white
+  below. google.com asks for a captcha.
+- HTML parser: Chrome 159 makes a processing instruction of `<?t d>` in HTML
+  and serializes it as `<?t d?>`; swb makes a comment, as Chromium 148 did.
+- There is no XML parser (ADR 0173 has the documents and the serializer).
+  `DOMParser` for `text/xml`, `application/xml`,
   `application/xhtml+xml` and `image/svg+xml` throws `NotSupportedError`
-  (Chromium returns an `XMLDocument`); `new Document()`,
-  `document.implementation.createDocument`, `XMLSerializer` and
-  `createProcessingInstruction` do not exist; `createCDATASection` always
+  (Chromium returns an `XMLDocument`); `createCDATASection` always
   throws (HTML documents only, M20 step 2). `XMLHttpRequest.responseXML` and
   `responseType` `"document"` are `null` for XML responses, and a `Document`
   as the body of `send()` is sent as its string. (M8 features 6a, 6b and
   10b)
 - `web`: `p::-webkit-foo` throws `SyntaxError` (Chromium accepts unknown
   prefixed pseudo-elements); `createHTMLDocument` documents report
-  `readyState` `complete` (Chromium: `loading`); `designMode`,
-  `setHTMLUnsafe` and `getHTML` are missing. Not in the probe. (M8 feature
-  6b)
+  `readyState` `complete` (Chromium: `loading`).
+  Not in the probe. (M8 feature 6b)
 - DOM: html5ever, fragment case with a `table` context: after a `thead`
   start tag, later `tbody`, `tfoot` and `thead` start tags are ignored
   (`t.innerHTML = '<thead><tbody>'` gives one `thead`; Chromium gives
@@ -3999,9 +4063,18 @@ findings to the area where they belong.
   kept results reach the heap limit (the page stops; no crash). A shared
   list (`Rc<[NodeId]>`) or Chromium's cache per name would remove the copy.
   (M20 step 6c)
-- `web`: `DOMException`s that the bindings throw have no own `stack`
-  (Chromium: an own string `stack` whose first line is `Name: message`).
-  (M8)
+- `web`: the `stack` of a `DOMException` is a data property; Chromium has
+  an accessor whose first line follows a later change of `name`. Its text is
+  built when the exception is made, which is slow for thousands of them; a
+  rejected pending `play()` has none. (ADR 0178)
+- Resource Timing (ADR 0178): no entry for the script of a dedicated worker
+  in its owner, for module scripts in workers, for media elements, `@import`
+  and favicons; no `serverTiming` and `navigationId`. The buffer-full counts
+  (`droppedEntriesCount`) are not compared with Chromium. With no listener of
+  `resourcetimingbufferfull`, an entry over the limit is dropped at once.
+  A document with one linked sheet of another origin without CORS has no
+  entries for what any style sheet loads: swb does not know which sheet asks
+  (Chrome 159 hides only the loads of that sheet).
 - `web`: overload resolution selects the overload before it converts the
   earlier arguments (Web IDL: after). Observable only for an overload whose
   distinguishing argument is not the first; the IDL files have overloads now
@@ -4091,13 +4164,18 @@ findings to the area where they belong.
 
 #### Other web APIs, viewport and timing
 
+- `IndexedDB` (ADR 0169), the rest: storage buckets, `navigator.storage.getDirectory()`,
+  `usageDetails`, `persist()`; the removal of the least used origins when the space is used
+  up; `QuotaExceededError` as an interface of its own (Chrome 159); names with lone
+  surrogates (the bindings use Rust strings); one lock for all databases, so a long
+  request holds up other tabs; a file is not written anew while writers overlap without a
+  gap; a database is read into memory whole.
+
 - GitHub, missing APIs (found in the feature 8 diagnosis; no effect on the
-  first view): Resource Timing has no entries for `fetch()` (Chromium 8, swb
-  0), and `PerformanceObserver` does not support the types `resource` and
-  `event`; the page reads these APIs that swb lacks and falls back without
-  them: `navigation`, `document.prerendering`, `indexedDB`, `IDBKeyRange`,
-  `BroadcastChannel`, `document.wasDiscarded`, `trustedTypes`,
-  `SuppressedError`, `navigator.storage`, `locks`, `serviceWorker`,
+  first view): `PerformanceObserver` does not support the type `event`; the page reads these APIs that swb lacks and falls back without
+  them: `navigation`, `document.prerendering`,
+  `document.wasDiscarded`, `trustedTypes`,
+  `SuppressedError`, `navigator.locks`, `serviceWorker`,
   `getInstalledRelatedApps`, `Intl.ListFormat`, `Intl.Locale`,
   `PerformanceEventTiming`, `document.startViewTransition`; `window.open`,
   `stop` and `find` are missing; `screen` is not an `EventTarget`;
@@ -4110,27 +4188,20 @@ findings to the area where they belong.
   recalculations in 96 ms and 11 layouts in 26 ms: an incremental restyle
   would save most of it. The pixels that remain: the avatars (image
   resampling), `text-overflow: ellipsis` in the commit message column, glyph
-  edges. (M10 feature 8) Resource timing in general: `PerformanceObserver`
-  and the timeline have no `resource` entries at all (pages, workers,
-  `fetch` and `XMLHttpRequest`). Tests count requests in their fetcher
-  instead; `plog.py moments` request times have no swb counterpart. (M22
-  step 3.1, M20 step 6b, M15 step 6b)
-- `web`: no `window.visualViewport` (Chromium has it). `behavior: 'smooth'`
-  is instant (Chromium animates). There is no `scrollIntoViewIfNeeded`
-  (Chromium only, used by some sites), `caretPositionFromPoint` or
-  `caretRangeFromPoint`; `Screen` has no `onchange` or `isExtended`;
+  edges.
+  (M10 feature 8)
+- `web`: no `window.visualViewport` (Chromium has it). `Screen` has no `onchange` or `isExtended`;
   `screen` is the viewport, also in the GUI. The table's `clientWidth` and
   `clientHeight` are not the wrapper box's (Chromium includes the caption).
   (M8 feature 7b1 and its review) `screen.orientation.lock` is missing too
   (the probe rows read it and `visualViewport`; the test defines a stand-in
   for `visualViewport`). (M15 step 5)
 - Interfaces that YouTube's scripts test for and swb lacks: `AudioContext`,
-  `ClipboardItem` (also no `onclipboardchange`), `CompressionStream`,
-  `DecompressionStream`, `DOMError`, `GeolocationPositionError`,
+  `ClipboardItem` (also no `onclipboardchange`), `DOMError`, `GeolocationPositionError`,
   `IDBKeyRange`, `MediaMetadata`, `Notification`, `OfflineAudioContext`,
   `OffscreenCanvas`, `Path2D`, `PressureObserver`, `Profiler`,
   `ReadableStreamBYOBReader`, `SharedWorker`, `SuppressedError`,
-  `WebAssembly`, `WebGL2RenderingContext` (M23 adds the last one).
+  `WebGL2RenderingContext` (M23 adds the last one).
   (M20 step 1; M22 step 4 for `ClipboardItem`)
 - `navigator.deviceMemory` is the constant 32, the value of the machine that
   captured the YouTube fixture (the replayed `next` bodies hold it). A
@@ -4140,8 +4211,8 @@ findings to the area where they belong.
 - `navigator.plugins` and `mimeTypes` are empty, as in Chromium's headless
   shell; headful Chrome lists five PDF plugins. Pages that check
   `plugins.length` can take swb for a headless browser. (M9)
-- Message ports, found in feature 9: no `BroadcastChannel` and no
-  `MessageEvent.userActivation`; the port registry is per runtime (the
+- Message ports, found in feature 9: no `MessageEvent.userActivation`; the
+  port registry is per runtime (the
   frames work makes it page-level, with `Task::PortMessage` going to the
   owner's runtime); `initMessageEvent` with a `source` that is another kind
   of `EventTarget` is not measured; a hanging task count keeps a port alive
@@ -4166,10 +4237,13 @@ findings to the area where they belong.
   constant); Chromium runs idle callbacks only when the compositor is quiet,
   swb in the first gap after the load (check on a target whether a page's
   idle work comes earlier than in Chromium). (M8 feature 8a2 and review)
+- `layout`: a `<select>` and a stretched text field do not take their width
+  from their height through an `aspect-ratio` (Chrome: 100x50 for a height of
+  50 px and 2/1); `<input type=color>` keeps its height of 27 px in Chrome;
+  percentage heights of the children of a `<button>` in block layout do not
+  resolve against its definite height. (macOS, 2026-12-23, review)
 - `web`/`style`: `DOMQuad` and Chromium's `SVGMatrix`, `SVGPoint`,
-  `SVGTransform` interfaces are missing. `transform-style` and
-  `backface-visibility` (with `-webkit-`) could be inert properties in the
-  same record. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
+  `SVGTransform` interfaces are missing. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
   `calc(3s)`), timing functions do not accept `linear()`, and matrix strings
   do not accept `calc()`; names in `transition-property` are lower-cased
   only for the properties that swb knows (Chromium knows more). An explicit
@@ -4220,6 +4294,23 @@ findings to the area where they belong.
   would raise the bound. The SVG geometry properties `x`, `y`, `cx`, `cy`,
   `r`, `rx`, `ry` are not CSS properties in swb (`style.setProperty('x',
   '1')` changes nothing). (M8 feature 9a)
+
+### WebAssembly
+
+- The core 2.0 with vectors, tail calls and exceptions, and the JavaScript API in
+  windows and workers, are done (ADR 0170). Left, in the order of their use by
+  sites as far as known: threads and shared memories (need `SharedArrayBuffer` and
+  cross-origin isolation), the types of the garbage collection proposal, the stack
+  switching for promises (`WebAssembly.Suspending`, `promising()`), memories with
+  64-bit addresses, more than one memory, `Memory.prototype.toResizableBuffer()` and
+  `toFixedLengthBuffer()`, the import of string built-ins.
+- Speed: the interpreter needs 2 to 12 times the time of V8 11.3. A compiler to machine
+  code needs `unsafe` code and an ADR of its own. (ADR 0170)
+- A call between a script and WebAssembly code costs about 0.1 µs, twice a call
+  between two scripts. (ADR 0170)
+- `Error.prototype.stack` has no lines for the functions of a module (Chromium:
+  `wasm://wasm/…:wasm-function[1]:0x20`). (ADR 0170)
+- A streaming compilation starts when the whole body is here. (ADR 0170)
 
 ### Workers, streams and Web Crypto
 
@@ -5109,15 +5200,13 @@ findings to the area where they belong.
 
 ### Network and loading
 
-- `WebSocket` for pages (owner, 2026-12-03: not in M16). The 1.fm page's
-  Socket.IO client uses one in Chromium for its "now playing" data; swb has
-  none (only the automation server speaks the protocol), so the client
-  falls back to HTTP long polling. An ADR first: the handshake through the
-  loader (cookies, CORS-free origin check, proxies), frames and masking,
-  `binaryType`, close codes, limits on message size and count, the events
-  in the event loop, and the replay tool (which intercepts HTTP only).
-  Chromium's console on the 1.fm replay has `websocket error` lines (its
-  `WebSocket` is refused); swb has none. (M16 steps 1b, 2d, 3c)
+- `WebSocket` for pages is done (ADR 0165). Left: `permessage-deflate`, SOCKS
+  and HTTPS proxies for sockets, a race of IPv6 and IPv4 addresses, mixed
+  content by the ancestors of a frame (no check of mixed content exists for
+  other requests), `WebSocketStream`, a look at the "now playing" data of the
+  live 1.fm page.
+- `fetch()` and the loads of a page do not block the bad ports of the Fetch
+  standard; a `WebSocket` does. (ADR 0165)
 - A document in a sandbox that comes from http(s) makes Blob URLs
   `blob:http://...` instead of `blob:null/...`, so it cannot make a worker
   of its own Blob (`SecurityError`). A `srcdoc` document is right. Older
@@ -5129,16 +5218,15 @@ findings to the area where they belong.
 - Mixed content: an `http:` frame in an `https:` page loads in swb;
   Chromium blocks it. (M22 step 4)
 - A top-level navigation of an insecure page to `about:blank` gives a
-  secure document (the URL has no ancestor, and no creator is asked). swb
-  has no `window.open`, so no script of the insecure page can reach it;
-  Chromium not measured. `foo.localhost` is secure in swb, as the
+  document with the page's origin; its `isSecureContext` is that of the page (ADR
+  0171); Chromium not measured. `foo.localhost` is secure in swb, as the
   specification allows; Chromium not measured. (M22 step 4 review)
 - `engine`: a script or a link can navigate the top-level document to a
   `data:` URL (`is_loadable`); Chromium blocks such navigations. (M8 8a1
   review)
 - `net`/`web`/`engine`: `statusText` comes from the server (swb gives the
   canonical phrase of the code); `Referer` and `Sec-Fetch-*` request
-  headers, and the semantics of `Request.destination`, `referrer`, `cache`
+  headers on Linux (macOS only now), and the semantics of `Request.destination`, `referrer`, `cache`
   and `keepalive`; the HTTP library refuses methods outside the nine
   standard ones and lowercase `patch` (network errors; Chromium sends them);
   Chromium's console line "Failed to load resource: net::ERR_FAILED" after a
@@ -5169,7 +5257,7 @@ findings to the area where they belong.
   as a stream: done in M22 step 5.3) Origin and Referer: swb sends no
   `Origin` header on a same-origin request of mode `cors` (the descendants
   of a module, on pages too); Chromium does (M22 step 3.6). Media requests
-  carry no `Referer` and no `Origin` (`Request` has no referrer field);
+  carry no `Origin`;
   `crossorigin` sets the mode and the credentials (M14 feature 4).
 - `net`/`web`/`engine`: measure the three jar rules of 8b (creation time on
   replace, `Partitioned` needs `Secure`, `__Host-` with `Domain=<IP>`) and
@@ -5183,12 +5271,13 @@ findings to the area where they belong.
   its review) Other cookie gaps (M2): persistence; `Priority` and `__Http-`
   prefixes; Lax+POST; the redirect-tainted `Origin`; raw bytes in cookie
   values (now re-encoded as UTF-8); Chromium's 30-day protection in global
-  eviction. The `Sec-Fetch-*` and `Referer` headers are in the
+  eviction. The `Sec-Fetch-*` and `Referer` headers on Linux are in the
   request-header item.
 - Referrer, storage and cookies of frames (rows in
   `crates/engine/tests/frames/storage.rs`, ADR 0031 "Done (feature 14b)"):
   the `referrerpolicy` attribute of `iframe` and the `Referrer-Policy`
-  header are not read (Chromium's values: cases `referrer-policy*`);
+  header are read only on macOS (`swb_net::SENDS_REFERRER`; Chromium's values:
+  cases `referrer-policy*`);
   `document.referrer` of a top-level document that a frame opens
   (`target=_top`, a form, `window.open`) is empty (Chromium: the frame's
   URL); a window that `window.open` in a frame makes did not report to its
@@ -5230,7 +5319,6 @@ findings to the area where they belong.
   of a retired `Storage` object differs for `delete S.k` and
   `JSON.stringify(S)`; a lone surrogate in a value is U+FFFD in the event
   (Chromium keeps it), because the store holds UTF-8. Older than 14b:
-  `target=_blank` gives the new window an `opener` (Chromium: none);
   `history.back()` to an earlier document of a frame does not run that
   document again; a `<meta http-equiv=refresh>` in a frame with a later
   script is not followed. (M9 feature 14b)
@@ -5241,10 +5329,10 @@ findings to the area where they belong.
   same-origin frame cannot read its parent's Blob URLs (not measured);
   synchronous XHR (a departure); more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
-  events of `rel=preload` and `modulepreload`; `sizes=auto` images fire no
+  events of `modulepreload` (those of `rel=preload`: done, ADR 0172); `sizes=auto` images fire no
   event, and another source after a viewport change fires no `load`; style
   sheet events in document order and after the script that waited for the
-  sheet (Chromium); `File` from a file input (no picker), `FileList`,
+  sheet (Chromium); `FileList`: done, 2026-12-23;
   `FileReaderSync`; `statusText` from the server also for XHR; the parse
   does not yield to the network between inline scripts, so a fast image
   fires its event after `DOMContentLoaded`; `currentSrc` of `<picture>`
@@ -5260,7 +5348,19 @@ findings to the area where they belong.
   step 4)
 - Engine: a `link` that is removed and inserted again in another drain
   fetches its sheet again; a small cache of sheet text by URL (as Chromium's
-  memory cache) would avoid it. (M8)
+  memory cache) would avoid it. With the HTTP cache (macOS) a fresh sheet
+  comes from there. (M8)
+- Subresource Integrity and CORS images, the rest (ADR 0176): Ed25519 signatures
+  (`ed25519-...`; swb refuses such files); `mask-image` and `shape-outside` of another
+  origin need CORS by the standards; an image with an error status fails although its body is
+  an image (Chrome shows it).
+- HTTP cache and preload, the rest (ADR 0172): `stale-while-revalidate`;
+  `Range` requests answered from a stored response (Chrome does); preloads from
+  `Link:` headers; `rel=prefetch` in frame documents; a preload link whose
+  `media` begins to match when the window changes; Chrome also requests a
+  preload link that the script removes at once; the favicon does not use the
+  cache; the cache on Linux (needs a profile there). Web fonts load
+  without CORS, so their preloads need no `crossorigin` as in Chrome.
 - Engine: `traverse_to_post` cancels the loader's requests without clearing
   the old document's request map or forgetting its loading images;
   `start_navigation` does not forget cancelled images. Harmless while the
@@ -5285,6 +5385,33 @@ findings to the area where they belong.
 
 ### GUI and input
 
+- Editable content (ADR 0168), missing: a blinking caret (text
+  fields lack it too), a second caret place at the end of a line that wraps,
+  drag and drop of text, `DataTransfer.items` and `files` (images that are
+  pasted), HTML on the clipboard after a copy, the underline of a composed text
+  and the place of the accent menu (`set_ime_cursor_area`), compositions with
+  their events in text fields (they get the result), `textInput` in text
+  fields, spell checking, the commands of Chrome that no standard names
+  (`findString`, `transpose`, `fontSizeDelta` and others), `types` of
+  `DataTransfer` as one array, `line-break: after-white-space`, `white-space: normal`
+  on the text of a `<p>` that a deletion joins to a `pre-wrap` block (its line breaks in
+  the markup show then).
+- `drawImage` of an `img` of another document (a same-origin frame) throws a `TypeError`;
+  Chrome draws it.
+- `document.hasFocus()` stays true after a script removed the frame that had the focus; in
+  Chrome 159 it is false until the next focus (12 cases of frames that take the focus and
+  go: all else is the same, also that a frame of another origin may take it while the user
+  types, as the player of Vimeo does on v1.quilljs.com).
+- A key in editable content waits for the layout of the whole document, as a change by
+  a script does: about 0.25 s in release with 100 000 elements (the editor's part is a few
+  milliseconds). It needs incremental layout (ADR 0168).
+- A scroll of the viewport moves the kept pixels (ADR 0044 section 23).
+  Still full rasters: a scroll that is no whole number of device px (scales
+  such as 1.25), and one whose damage covers more than three quarters of the
+  viewport (a fixed box that fills the viewport, a large rotated group that
+  its edge cuts). A step takes 1 to 2 ms at least at scale 2, because the
+  kept pixels are copied; the window gets every row after a scroll.
+  `wheel-burst` on the YouTube page is not measured again. (macOS port)
 - Pointer lock in the GUI (ADR 0062 section 8): no sensitivity or
   acceleration setting (swb's motion is unaccelerated, Chromium's is
   accelerated); a grab that the system ends without a focus change is
@@ -5294,11 +5421,6 @@ findings to the area where they belong.
   size and the sign of a mouse look (Xvfb's XTEST pointer is absolute);
   `gui-voxel` compares the window with the GUI's frame only in the pause
   menu, where the world stands still, not in play. (M23 step 8a)
-
-- A scroll draws the whole page: in `wheel-burst` on the YouTube page 11 of
-  15 frames are full rasters (render median 29 ms), 6 frames a second. A
-  scroll could move the old pixels and draw the exposed strip. (M20
-  step 7a)
 - GUI frames: any DOM change draws one frame, also one that changes no pixel
   (`Page::frame_outdated` looks at the undrained DOM generation, not at the
   new display list); a timer that only changes a hidden element draws each
@@ -5359,7 +5481,7 @@ findings to the area where they belong.
   scrolls first when all `wheel` listeners on the path are passive (ADR
   0028). (M13 feature 6)
 - Engine: the keys of a `select` fire no `input`
-  and `change`; there are no `toggle`, `textInput` and composition events. A
+  and `change`; there is no `toggle` event. A
   drag fires no `click` (Chromium fires it at the common ancestor). The
   `offsetX` and `offsetY` of the user's events are relative to the border
   box, not the padding edge, and ignore transforms. `Page::mouse_move`
@@ -5386,6 +5508,18 @@ findings to the area where they belong.
   beyond the viewport; `::selection` styles; `text-transform` in the copied
   text; the tint of selected images (Chromium turns white into the selection
   color; the blend is not a plain alpha overlay). (M1)
+
+- Windows (ADR 0171): a message of `postMessage()` belongs to the frame, not to the document
+  that was there at the call: a page that commits in the same turn gets a `"*"` message of
+  the page before it.
+- Windows of tabs (ADR 0171), what is missing: the whole window for pages of one origin
+  (`popup.document.write()`, `opener.callback()`: one runtime for two pages); `MessagePort`s
+  and streams in messages to another tab (one port hub for all pages); the copy of
+  `sessionStorage` for a new window; `pagehide` and `unload` when a tab closes; windows with
+  `width` and `height`; `length` and the frames of another window; the
+  `Cross-Origin-Opener-Policy` of redirects and its reports; `open(url, name)` with the name of
+  the page's own window, which opens another one; windows that a sandbox opens without
+  `allow-popups-to-escape-sandbox`. (macOS port)
 
 ### Performance
 
@@ -6346,13 +6480,77 @@ findings to the area where they belong.
     differs"; twice); `network_frames`, `osm_zagreb`, `bbc.rs` and
     `probe_net` module graph (M16 step 2c, load average about 16);
     `media_element.rs`; `rts_game.rs`.
-  - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
-    ms run after a lazy image; a wait for an idle page would remove the
-    race).
-  - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
-    or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; a test that waits for the
-    abort's rejection instead of 30 ms of quiet would close it) and
+  - Fixed on 2026-12-23 (two tests of `slow_replay.rs`,
+    `aborted_stalled_requests_release_their_responses` and
+    `an_abort_controller_cancels_a_late_fetch`): the page read the last
+    completion before the worker counted it as sent and then waited for ever
+    (`Page::late_waits_for_the_count`; 5 of 6 runs on the Mac failed), and
+    the second asked for idleness before the
+    answer had to be there.
+  - Fixed on 2026-12-23: `frame_outdated.rs` `images_and_lazy_images_arrive_later` waits
+    for the end of the load, and `media_element.rs`
+    `a_missing_preload_reads_ahead_as_metadata_does` allows any read-ahead below 9 s (both
+    6 of 6 at a load average of 90).
+  - `script_processing.rs` `probe_cases` (`errors-inline-positions` #0, a wait of 400 ms) and
+    `swb-js` `date_hostile` `long_strings_to_parse` (a time limit): once each on macOS at load
+    averages of 200 to 400; both pass alone.
+  - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; once, macOS, all
+    test binaries at once; 3 of 3 alone).
+  - `media_live.rs` `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered`
+    (`buffered` and `seekable` are read one after the other while the demux thread moves
+    both; macOS, twice under load; 27 of 28 alone).
+  - `race_game.rs` and `rts_game.rs` (automation; the state after fewer frames; macOS, load
+    averages of 60 to 150; both pass alone); `date_hostile` `long_strings_to_parse` at the
+    same time (3 of 3 alone later).
+  - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
+    once at a load average of 120, 3 of 3 alone), and
+    `mse_lifecycle_matches_chromium` (`end-of-stream` #2, the ready state; once on macOS
+    beside other builds, 3 of 3 alone).
+  - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
+    order of two `load` events; 2 of 6 pass at a load average of 90).
+  - macOS, 2026-12-23, beside the builds of other agents (load averages of 50 to 400):
+    `fetch_network.rs` `an_endless_body_read_by_text_stops_at_the_budget` (3 of 3 alone);
+    `frames.rs` `the_deserialization_of_a_message_is_no_long_task_of_its_target` (2 of 3 alone);
+    `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
+    `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone)
+    The merge of 2026-12-23 at a load average of 20 to 28: the same two, and
+    `media_source` `mse_playback_matches_chromium` (`gap-tolerance #0`, `readyState` 1 for 2),
+    3 of 3 alone.
+  - macOS, 2026-12-23, beside three other builds: `node_iterator.rs`
+    `a_million_iterators_made_and_dropped_all_work`, `range.rs`
+    `many_ranges_made_and_dropped_and_many_live` and the two tests of `osm_gaps_limits.rs`
+    above (the time limit of a task; twice as fast a little later, and as fast as a build
+    from before the change); `probe_net` `module_graph_probe_cases_match_chromium`
+    (`import-call-base-inserted` #0, the order of two loads) and `network_frames`
+    (`fetch-parse` #0); these two pass alone.
+  - macOS, 2026-12-23, six test programs at once: `rts_game`
+    `the_strategy_game_matches_chromium_but_the_departures` (16 frames instead of 20) and
+    `language_hostile.rs` `locale_compare_of_long_strings` (3.6 s, limit 3 s; 1.5 s alone);
+    both pass alone. A second run: `language_hostile.rs`
+    `long_digit_strings_parse_in_bounded_memory_and_time` (a deadline; 3 of 3 alone) and the
+    two `import-call-base` cases of `probe_net` below (1 of 3 passes at a low load).
+  - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
+    once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
+  - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
+    beside four other test programs; 2 of 2 alone);
+    `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,
+    macOS, beside other test programs and a build; 3 of 3 alone);
+    the `swb-net` test `a_failed_resource_still_serves_its_cache` (once), macOS;
+    `frames` `a_port_message_near_the_limit_leaves_the_top_level_running` (once, macOS,
+    load average 25; passes alone); `frames` `the_bytes_of_waiting_events_count` (once,
+    macOS, load average 50; passes alone);
+    `language_hostile` `costly_number_conversions_in_loops_end_at_the_deadline` and
+    `long_digit_strings_parse_in_bounded_memory_and_time`, `swb-style`
+    `hostile_class_toggles_among_20000_siblings`, `media_fetch`
+    `the_requests_and_states_of_a_load_match_chromium`, and `rts_game` (each once, macOS,
+    load average 100; pass alone; the first again at load average 150, 3 of 3 alone).
+  - `swb-js` `locale_compare_of_long_strings`, `a_million_iterators…` and `swb-web`
+    `an_element_with_many_attributes…`, `many_ranges_made…` (time limits of 1 to 3 s; macOS,
+    load average up to 98; they pass on a quieter machine).
+  - `swb-web` `thousands_of_workers_with_large_messages…` (time limit; macOS, load average
+    32) and `script_animations.rs` `the_most_animations_of_a_page` (100,010 animations in
+    one task; macOS, load average 60 to 90): once each, 3 of 3 alone.
+  - `slow_replay.rs`
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone).
@@ -6369,11 +6567,36 @@ findings to the area where they belong.
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
+  - `probe_net` `shadow_dom_probe_cases_match_chromium` (`walks-in-shadow` #2; macOS,
+    2026-12-23, 2 of 16 times alone at load averages from 80 to 190). The reading of the
+    system's certificates in `NetworkFetcher::new()` took most of the 0.2 s of the case; it
+    is lazy now, and the case passes;
+  - `frames` `ports_sent_to_the_top_level_count_for_the_frame_that_made_them` (fewer than
+    30,000 ports in 300 turns; once at the same load, 5 of 5 alone);
+  - `frames` `agents::the_budget_of_runtimes` ("no evaluation"; once, macOS, load average 180;
+    3 of 3 alone);
   - `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature
     7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
-    alone) and M18 steps 2b and 4; M14 feature 4).
+    alone) and M18 steps 2b and 4; M14 feature 4; often on macOS (four of
+    four times alone in a media build during a backup, 2026-12-22; three of
+    three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
+    where `dep.js` arrives after `load`; both cases failed in runs of older
+    commits too)).
+  - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
+    `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
+    `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,
+    2026-12-23, beside builds with a load average of 40 to 90; each 3 of 3 alone).
+  - `media_playback.rs`
+    `removal_play_after_a_seek_to_the_end_autoplay_and_pause_during_a_seek_match_chromium`
+    (macOS, 2026-12-23, all test binaries at once: a position of 0.5 s instead
+    of 1.25 s; passes alone).
+  - `media_frame_loop.rs` `a_video_outside_the_viewport_converts_no_frames`
+    (11 frames in one second of real time instead of at least 12, beside
+    other tests on macOS; 3 of 3 alone, 2026-12-22).
+  - `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page`
+    (failed once on macOS in a loaded run, then passed alone 3 of 3 times).
   - `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does`:
     failed once in the `just check-media-no-asan` of M16 step 3c, 2 of 20
     times alone, and 5 of 30 times on the base commit f7546af: the
@@ -6383,7 +6606,10 @@ findings to the area where they belong.
     blocks. (M16 step 3a)
   - `swb-net` `media::tests::a_failed_resource_still_serves_its_cache` (an
     assertion on the bytes, `crates/net/src/media/tests.rs:862`; failed once
-    in the M19 step 5b check; passed alone 3 of 3).
+    in the M19 step 5b check; passed alone 3 of 3; on macOS at a load average
+    of 200 it fails in about 1 of 9 runs, with or without the HTTP cache. Cause: a
+    reader at the live edge also gets the 3392 bytes of the partial block. Fix:
+    the test allows 196,608 to 200,000 bytes).
   - `race_frames.rs` (3 of 5 tests failed in the full check of M19 step 4b:
     the race never started, `Game.screen.race` undefined; passed alone 3 of
     3; four copies at once fail the same 3 tests in about 14 s, also at
@@ -6401,17 +6627,10 @@ findings to the area where they belong.
     fixture and passed in 52 later runs; the JS runs use real-time timers,
     so a rare failure may come back. Its message names the difference
     (`StyleMap::first_difference`). (M11 feature 5)
-  - `crates/automation/tests/focus_fixup.rs`
-    `many_focus_changes_end_in_time` (a 5 s time limit): failed in the full
-    check of M23 step 4c at a load average of about 35 (the owner's video
-    encoding), and alone 2 of 3 times under the same load. The change of
-    that step was the crate `swb-glsl`, which `swb-automation` does not
-    use. It failed again in the orchestrator's check of step 4c (load
-    average about 40) and passed alone 3 of 3 on the quiet machine. In the
-    same check `crates/engine/tests/event_loop.rs`
-    `timers_fire_through_the_pump_in_real_time` failed (real-time timers
-    pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
-    use `swb-glsl` either. (M23 step 4c)
+  - Fixed on 2026-12-23: `crates/automation/tests/focus_fixup.rs`
+    `many_focus_changes_end_in_time`. Under load the time limit of 5 s stopped the loop
+    between `focus()` and the hiding of the button, and then the button has the focus.
+    The test hides it before it asks.
   - `crates/automation/tests/real_input.rs` `probe_cases`, case
     `javascript-link-targets`: gave `click@p` before `ran-s` once under the
     load of `just check`: the task of the `javascript:` URL of one click ran

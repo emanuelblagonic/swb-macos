@@ -18,13 +18,15 @@ mod sandbox;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_layout::Size;
-use swb_net::{ClientId, Origin, RequestId, Url, same_site};
+use swb_net::{ClientId, DownloadSlot, Origin, RequestId, Url, same_site};
 use swb_web::DocumentKey;
 
 use crate::document::DocumentState;
+use crate::document::frames::DueRefresh;
 
 pub(crate) use budget::Charge;
 pub use budget::{MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_NODES, MAX_SOURCE_BYTES, MAX_STYLE_BYTES};
@@ -56,6 +58,13 @@ pub const DEFAULT_FRAME_VIEWPORT: Size = Size {
     height: 150.0,
 };
 
+/// True if a document in `sandbox` may open a window. It needs
+/// `allow-popups-to-escape-sandbox` too: a new window cannot have the flags of the frame
+/// that opened it yet, and a window without them would be a way out of the sandbox.
+pub(crate) fn may_open_windows(sandbox: Sandbox) -> bool {
+    sandbox.popups_allowed() && sandbox.popups_escape()
+}
+
 /// Identifies a frame of a page. A stale id (of a destroyed frame) finds
 /// nothing, not another frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -86,7 +95,7 @@ impl FrameId {
     }
 
     /// The number of the frame in the script runtime ([`swb_web::FrameHost`]):
-    /// below 2^30, and unique over the life of the arena, because a slot whose
+    /// below 2^29 ([`swb_web::WINDOW_BIT`]), and unique over the life of the arena, because a slot whose
     /// generation reaches [`MAX_GENERATION`] is not used again.
     pub fn number(self) -> u32 {
         (self.generation << INDEX_BITS) | self.index
@@ -107,7 +116,7 @@ impl FrameId {
 const INDEX_BITS: u32 = 10;
 
 /// The first generation that a slot does not get; see [`FrameId::number`].
-const MAX_GENERATION: u32 = 1 << (30 - INDEX_BITS);
+const MAX_GENERATION: u32 = 1 << (29 - INDEX_BITS);
 
 impl std::fmt::Display for FrameId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -170,8 +179,13 @@ pub(crate) enum FrameTarget {
 /// The navigation of a frame whose document has not arrived.
 #[derive(Clone, Debug)]
 pub(crate) enum PendingNavigation {
-    /// The request of the document is running.
-    Request { url: Url, request: RequestId },
+    /// The request of the document is running. `download` takes the response if
+    /// it is a file.
+    Request {
+        url: Url,
+        request: RequestId,
+        download: Option<Arc<DownloadSlot>>,
+    },
     /// A document without a request (`about:blank`, `about:srcdoc`); it
     /// commits in the next turn of the event loop (HTML queues it as a
     /// navigation task).
@@ -207,7 +221,7 @@ pub(crate) struct Frame {
     pub(crate) storage_site: Option<Rc<str>>,
     /// The URL of the document that started the navigation that waits for its document,
     /// for `document.referrer`; `None`: the parent's (ADR 0031 "Done (feature 14b)").
-    pub(crate) pending_source: Option<Url>,
+    pub(crate) pending_source: Option<crate::referrer::Initiator>,
     /// The runtime of the current document and its key there, once it has a
     /// realm (ADR 0031 section 5).
     pub(crate) script: Option<FrameScript>,
@@ -270,8 +284,8 @@ pub(crate) struct Frame {
     pub(crate) navigations: VecDeque<f64>,
     /// True after the warning about dropped navigations of the frame.
     pub(crate) navigation_warned: bool,
-    /// The page time and URL of the declarative refresh of the document.
-    pub(crate) refresh: Option<(f64, Url)>,
+    /// The declarative refresh of the document.
+    pub(crate) refresh: Option<DueRefresh>,
     /// What the current document costs the page's budget for frame
     /// documents.
     pub(crate) charge: Charge,
@@ -421,6 +435,8 @@ pub(crate) struct ActivationLog {
     latest: Cell<u64>,
     /// The activations up to this number are consumed.
     consumed: Cell<u64>,
+    /// The activations up to this number brought another window to the front.
+    focused: Cell<u64>,
 }
 
 impl ActivationLog {
@@ -439,6 +455,17 @@ impl ActivationLog {
     /// Consumes the transient activation of every window.
     pub(crate) fn consume(&self) {
         self.consumed.set(self.latest.get());
+    }
+
+    /// True if the activation `seq` did not bring another window to the front yet; from now
+    /// on it did. The activation stays for the rest (`focus()` in Chrome 159 leaves
+    /// `navigator.userActivation.isActive` true).
+    pub(crate) fn take_focus(&self, seq: u64) -> bool {
+        let free = seq > self.focused.get();
+        if free {
+            self.focused.set(seq);
+        }
+        free
     }
 
     /// True if the activation `seq` is consumed.
@@ -501,6 +528,12 @@ impl Frames {
         })
     }
 
+    /// [`ActivationLog::take_focus`] with the last activation of `frame`.
+    pub(crate) fn take_focus(&self, frame: FrameId) -> bool {
+        self.get(frame)
+            .is_some_and(|f| self.activations.take_focus(f.activation_seq))
+    }
+
     /// A tree with the top-level frame only.
     pub(crate) fn new() -> Frames {
         Frames {
@@ -530,6 +563,7 @@ impl Frames {
         let top = self.top_mut();
         top.children.clear();
         top.load_fired = false;
+        top.refresh = None;
         top.script = None;
         self.count_warned = false;
         self.depth_warned = false;
@@ -900,7 +934,7 @@ impl Frames {
         if first_party {
             StoragePartition::FirstParty
         } else {
-            StoragePartition::Top(top)
+            StoragePartition::Top(top.as_ref().into())
         }
     }
 

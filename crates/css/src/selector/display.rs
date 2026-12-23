@@ -124,6 +124,7 @@ impl Writer {
         match component {
             Component::Combinator(_) => {}
             Component::Universal => out.push('*'),
+            Component::Nesting => out.push('&'),
             Component::LocalName(name) => serialize_identifier(self.name(name), out),
             Component::Id(id) => {
                 out.push('#');
@@ -192,6 +193,7 @@ impl Writer {
             PseudoClass::NthLastOfType(_) => "nth-last-of-type(",
             PseudoClass::Lang(_) => "lang(",
             PseudoClass::Dir(_) => "dir(",
+            PseudoClass::CustomState(_) => "state(",
             PseudoClass::Host(None) => "host",
             PseudoClass::Host(Some(_)) => "host(",
             PseudoClass::HostContext(_) => "host-context(",
@@ -233,6 +235,7 @@ impl Writer {
             }
             PseudoClass::Dir(Direction::Ltr) => out.push_str("ltr"),
             PseudoClass::Dir(Direction::Rtl) => out.push_str("rtl"),
+            PseudoClass::CustomState(name) => serialize_identifier(name, out),
             PseudoClass::Host(Some(arg)) | PseudoClass::HostContext(arg) => {
                 self.selector(arg, out);
             }

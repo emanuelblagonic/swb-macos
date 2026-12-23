@@ -144,7 +144,7 @@ impl Rasterizer<'_> {
         // The work of a transform layer of this size.
         let covered = self.visible_area().map_or(0, |visible| {
             to_device
-                .map_rect(&bounds)
+                .map_visible(&bounds)
                 .intersection(&visible)
                 .map_or(0, |r| (r.width as u64).saturating_mul(r.height as u64))
         });
@@ -278,8 +278,12 @@ impl Rasterizer<'_> {
 /// group) for the device scale `s` and the group's transform `m`: `s` times
 /// the group's largest scale factor rounded up to a power of two (1 for
 /// scales up to 1, at most [`MAX_GROUP_SCALE`]). `None` for a transform
-/// that is not finite or has no scale.
+/// that is not finite, has no scale, or has a perspective (its scale
+/// depends on the place).
 fn group_layer_scale(s: f32, m: &Matrix) -> Option<f32> {
+    if !m.is_affine() {
+        return None;
+    }
     let scale = m.max_scale();
     if !(scale.is_finite() && scale > 0.0 && s.is_finite() && s > 0.0) {
         return None;

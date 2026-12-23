@@ -19,7 +19,17 @@ use common::{check_cases, run};
 #[test]
 fn chromium_cases() {
     let script = include_str!("data/binary_cases.js");
-    let expected = include_str!("data/binary_cases.expected");
+    // `Infinity - Infinity` is a NaN with the sign bit on x86 and without it on
+    // ARM, in Chromium too (measured on a Mac).
+    let expected = if cfg!(target_arch = "aarch64") {
+        let case = "Infinity - Infinity); return hex(d); })() => ok ";
+        include_str!("data/binary_cases.expected").replace(
+            &format!("{case}\"fff8000000000000\""),
+            &format!("{case}\"7ff8000000000000\""),
+        )
+    } else {
+        include_str!("data/binary_cases.expected").to_owned()
+    };
     for stress in [false, true] {
         let actual = run(script, stress);
         let failures: Vec<String> = actual

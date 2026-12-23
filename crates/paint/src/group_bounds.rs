@@ -167,7 +167,7 @@ fn close(item: &mut DisplayItem, areas: Areas, sticky: &mut StickyCache) -> Area
                     *bounds = areas.paint.unwrap_or_default();
                     *hit_bounds = areas.hit.unwrap_or_default();
                     *fixed_bounds = areas.fixed_hit;
-                    moved(&|r| m.map_rect(&r))
+                    moved(&|r| m.map_visible(&r))
                 }
                 GroupTransform::Sticky(constraints) => {
                     *bounds = areas.paint.unwrap_or_default();

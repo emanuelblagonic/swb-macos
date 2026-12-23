@@ -13,6 +13,8 @@
 //! <https://dom.spec.whatwg.org/#concept-shadow-including-tree-order>
 //! They are iterative: a script can nest 100,000 shadow trees.
 
+mod declarative;
+
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -53,6 +55,9 @@ pub enum AttachError {
     /// The element is a shadow host already.
     #[error("NotSupportedError: the element hosts a shadow root already")]
     Exists,
+    /// The element has a declarative shadow root of the other mode.
+    #[error("NotSupportedError: the declarative shadow root has another mode")]
+    Mode,
     /// A limit of the arena.
     #[error(transparent)]
     Limit(#[from] DomError),
@@ -164,9 +169,11 @@ impl Document {
         if disabled {
             return Err(AttachError::Disabled);
         }
-        // Step 4 (swb has no declarative roots).
+        // Step 4.
         if element.is_shadow_host() {
-            return Err(AttachError::Exists);
+            return self
+                .reuse_declarative(host, init.mode)?
+                .ok_or(AttachError::Exists);
         }
         self.check_room(1, 0)?;
         let data = ShadowRootData {

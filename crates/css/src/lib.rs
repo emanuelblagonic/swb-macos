@@ -44,19 +44,22 @@ pub use container::{
 };
 pub use cursor::{ParseError, Parser};
 pub use media::{ColorScheme, MediaEnvironment, MediaQueryList, MediaType};
-pub use parser::{parse_component_values, parse_rule, parse_style_attribute, parse_stylesheet};
+pub use parser::{
+    parse_component_values, parse_descriptor_value, parse_nested_rule, parse_rule,
+    parse_style_attribute, parse_stylesheet,
+};
 pub use selector::{
     AnB, BucketKey, CaseSensitivity, DependencyKey, DependencyView, Element, ElementState,
-    HostRelation, MATCH_BUDGET, MatchingContext, PseudoElement, QuirksMode, Selector, SelectorList,
-    ShadowPseudoKind, Specificity, StateReach, matches, matches_any, matches_in_tree, matches_part,
-    matches_slotted, matches_with_scope,
+    HostRelation, MATCH_BUDGET, MatchingContext, NestingParent, PseudoElement, QuirksMode,
+    Selector, SelectorList, ShadowPseudoKind, Specificity, StateReach, matches, matches_any,
+    matches_in_tree, matches_part, matches_slotted, matches_with_scope,
 };
 pub use serialize::{serialize_component_values, serialize_identifier, serialize_string};
 pub use sizes::{allows_auto, source_size};
 pub use stylesheet::{
     ContainerRule, CssRule, Declaration, FontFaceRule, ImportLayer, ImportRule, Keyframe,
-    KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule, PropertyRule,
-    StyleRule, Stylesheet, SupportsRule,
+    KeyframesRule, LayerBlockRule, LayerName, LayerStatementRule, MediaRule,
+    NestedDeclarationsRule, PropertyRule, StyleRule, Stylesheet, SupportsRule,
 };
 pub use supports::SupportsCondition;
 pub use tokenizer::{Number, Token, tokenize};

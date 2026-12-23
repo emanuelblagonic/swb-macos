@@ -36,6 +36,7 @@ mod block;
 mod box_tree;
 mod canvas;
 mod collapsed_margin;
+mod columns;
 #[cfg(test)]
 mod containment_tests;
 mod control;
@@ -51,6 +52,9 @@ mod line_clamp;
 #[cfg(test)]
 mod line_clamp_tests;
 mod list_marker;
+mod list_symbol;
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests;
 mod media;
 mod paint_restyle;
 mod positioned;
@@ -59,6 +63,7 @@ mod scroll;
 mod shape;
 #[cfg(test)]
 mod small_features_tests;
+mod snap;
 mod source_map;
 #[cfg(test)]
 mod static_css_tests;
@@ -77,7 +82,10 @@ use swb_style::{ComputedStyle, Overflow, StyleMap};
 use swb_text::FontContext;
 
 pub use box_tree::transform_text;
-pub use control::{Control, ControlKind, FormControls, MAX_SELECT_OPTIONS, NoFormControls};
+pub use columns::{Fragmentation, Slice, SlicePiece};
+pub use control::{
+    Control, ControlKind, FormControls, MAX_SELECT_OPTIONS, MeterLevel, NoFormControls,
+};
 pub use fonts::font_unit_ratios;
 pub use fragment::{
     BoxContent, BoxFragment, CanvasBackground, Caret, CellPaint, CollapsedEdge, ControlContent,
@@ -86,6 +94,7 @@ pub use fragment::{
     TextFragment,
 };
 pub use geom::{Edges, KAPPA, Matrix, Point, Rect, Size};
+pub use list_symbol::{ListSymbol, ListSymbolShape};
 pub use media::{
     MediaHit, THUMB_BAND, THUMB_SIZE, VolumeSlider, media_hit, media_time_text, time_label,
     timeline_fraction, volume_fraction, volume_slider,
@@ -94,7 +103,7 @@ pub use paint_restyle::Unsupported;
 pub use positioned::{
     Ancestry, GroupTransform, Placeholder, StickyCache, StickyConstraints, clip_property_area,
     forms_stacking_context, has_transform, is_absolute_containing_block, is_fixed_containing_block,
-    transform_matrix,
+    makes_transform_context, preserves_3d, transform_matrix,
 };
 pub use replaced::{DEFAULT_OBJECT_SIZE, NaturalSize};
 pub use scroll::{
@@ -103,6 +112,7 @@ pub use scroll::{
 pub use shape::{
     CornerRadii, ShapeGeometry, box_geometry, has_rounded_corner, rounded_path, shape_geometry,
 };
+pub use snap::{SnapArea, SnapContainer, is_snap_container, snap_containers};
 
 use block::ContainingBlock;
 use box_tree::{BuildContext, InlineFormattingContext};
@@ -191,6 +201,14 @@ pub(crate) struct LayoutContext<'a> {
     /// are being computed (see `intrinsic.rs`): a replaced child with a
     /// percentage `height` resolves it against this height.
     pub(crate) intrinsic_height_base: Option<f32>,
+    /// The multi-column container whose content is being laid out: then
+    /// the boxes keep what the slicer needs ([`columns::FlowInfo`]).
+    pub(crate) columns: Option<columns::ColumnContext>,
+    /// True while the content sizes of a column are computed: the boxes that
+    /// span the columns do not count.
+    pub(crate) skip_spanners: bool,
+    /// The work that columns can still do.
+    pub(crate) column_budget: columns::ColumnBudget,
 }
 
 /// True once a spent float work budget was logged: the warning appears
@@ -215,6 +233,9 @@ impl<'a> LayoutContext<'a> {
             float_budget: floats::WORK_BUDGET,
             float_budget_spent: false,
             intrinsic_height_base: None,
+            columns: None,
+            skip_spanners: false,
+            column_budget: columns::ColumnBudget::default(),
         }
     }
 
@@ -390,6 +411,11 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .document_element()
             .and_then(|root| input.styles.get(root))
             .is_some_and(|s| s.scrollbar_width == swb_style::ScrollbarWidth::None),
+        viewport_scrollbar_colors: input
+            .document
+            .document_element()
+            .and_then(|root| input.styles.get(root))
+            .and_then(|s| s.scrollbar_colors()),
         viewport: input.viewport,
     }
 }

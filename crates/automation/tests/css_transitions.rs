@@ -47,14 +47,6 @@ const WAITS: &[(&str, Option<usize>, &str)] = &[
 /// The rows where swb departs from Chromium on purpose: (case, query
 /// index, part of Chromium's value, swb's part; every occurrence).
 const SWB_ROWS: &[(&str, usize, &str, &str)] = &[
-    // `getKeyframes()` of a CSS transition is empty (Chromium: the start
-    // and end keyframes; ADR 0044 section 20, backlog).
-    (
-        "api-after-end-and-cancel",
-        0,
-        "0 2 [object CSSTransition]",
-        "0 0 [object CSSTransition]",
-    ),
     // `cancel()` releases the record of a transition: `play()` on the held
     // wrapper does not replay it (Chromium replays it from 0 while the
     // style keeps the end value; ADR 0044 section 20, backlog). So the

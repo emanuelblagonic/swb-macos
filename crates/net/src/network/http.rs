@@ -7,9 +7,10 @@
 //! calls the client once per redirect hop, so every hop sends and stores
 //! cookies.
 
-use std::io::{self, Read as _};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::io::{self, Read};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 use log::{debug, warn};
 use ureq::RequestExt as _;
@@ -20,18 +21,21 @@ use ureq::unversioned::transport::{Connector as _, DefaultConnector};
 use url::Url;
 
 use super::icy::IcyConnector;
-use super::lost::{LostConnectionConnector, is_lost_connection};
+use super::lost::{LostConnectionConnector, ReportsLost, is_lost_connection, note_damage, watch};
 use super::{MAX_BODY_SIZE, USER_AGENT, decode};
 use crate::cookies::CookieJar;
 use crate::error::NetError;
 use crate::fetch::StreamResponse;
+use crate::fetch_metadata;
 use crate::headers::Headers;
 use crate::request::{Destination, Request};
 use crate::response::Response;
 use crate::site;
+use crate::timing;
+use crate::websocket::SocketDialer;
 
 /// The time to open the connection, including the TLS handshake.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The time for the whole request, including the response body. A streamed
 /// body ([`HttpClient::fetch_stream`]) has no such limit; it has this time
@@ -55,25 +59,36 @@ const ACCEPT_IMAGE: &str = "image/avif,image/webp,image/apng,image/svg+xml,image
 const ACCEPT_OTHER: &str = "*/*";
 
 /// The content codings that [`decode`] supports.
-const ACCEPT_ENCODING: &str = "gzip, deflate, br";
+pub(crate) const ACCEPT_ENCODING: &str = "gzip, deflate, br";
 
-const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
+pub(crate) const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
 
 /// `ureq` agents with the browser's settings, and the cookie jar.
 #[derive(Debug)]
 pub(crate) struct HttpClient {
-    /// The agents of [`HttpClient::fetch`]: `ureq` as it is.
-    pages: Agents,
+    /// The agents of [`HttpClient::fetch`]: `ureq` as it is, except for the body of a
+    /// file to save ([`ReportsLost`]).
+    pages: LazyAgents,
     /// The agents of [`HttpClient::fetch_stream`]: their transport marks a
     /// connection that was lost after the response began (`lost.rs`), so
     /// that a stream does not take it for the end of its body. A page never
     /// sees that mark: it keeps what `ureq` does (M16 step 3b1 fix), also
     /// when a body without a length, or a chunked one, ends with a reset.
-    streams: Agents,
+    streams: LazyAgents,
     cookies: CookieJar,
+    /// Opens the WebSocket connections, with the same proxy.
+    sockets: SocketDialer,
     /// The time limit of a request (a stream: of its head); tests make it
     /// short.
     request_timeout: Duration,
+}
+
+/// The result of [`HttpClient::fetch`].
+pub(super) struct Whole {
+    pub(super) response: Response,
+    /// False if the body may be only a part of the resource: the connection
+    /// was lost, the coded data is damaged, or a download has the body.
+    pub(super) complete: bool,
 }
 
 /// The four `ureq` agents of one kind of request.
@@ -111,6 +126,35 @@ impl Agents {
     }
 }
 
+/// [`Agents`] that the first request makes: they need the certificates of the
+/// system, which take up to a few tenths of a second to read on macOS, and a
+/// fetcher that loads only `data:` or `file:` URLs needs neither.
+#[derive(Debug)]
+struct LazyAgents {
+    proxy: Option<ureq::Proxy>,
+    request_timeout: Duration,
+    marked: bool,
+    agents: OnceLock<Agents>,
+}
+
+impl LazyAgents {
+    fn new(proxy: Option<ureq::Proxy>, request_timeout: Duration, marked: bool) -> LazyAgents {
+        LazyAgents {
+            proxy,
+            request_timeout,
+            marked,
+            agents: OnceLock::new(),
+        }
+    }
+
+    /// See [`Agents::for_request`].
+    fn for_request(&self, request: &Request, pooled: bool) -> &ureq::Agent {
+        self.agents
+            .get_or_init(|| Agents::new(self.proxy.clone(), self.request_timeout, self.marked))
+            .for_request(request, pooled)
+    }
+}
+
 impl HttpClient {
     /// Creates a client that uses the proxy settings from the environment.
     pub(crate) fn new() -> Self {
@@ -138,8 +182,9 @@ impl HttpClient {
 
     fn with_proxy_and_timeout(proxy: Option<ureq::Proxy>, request_timeout: Duration) -> Self {
         HttpClient {
-            pages: Agents::new(proxy.clone(), request_timeout, false),
-            streams: Agents::new(proxy, request_timeout, true),
+            pages: LazyAgents::new(proxy.clone(), request_timeout, false),
+            streams: LazyAgents::new(proxy.clone(), request_timeout, true),
+            sockets: SocketDialer::new(proxy),
             cookies: CookieJar::new(),
             request_timeout,
         }
@@ -148,6 +193,11 @@ impl HttpClient {
     /// Returns the cookie jar.
     pub(crate) fn cookie_jar(&self) -> &CookieJar {
         &self.cookies
+    }
+
+    /// Returns the dialer of the WebSocket connections.
+    pub(crate) fn socket_dialer(&self) -> &SocketDialer {
+        &self.sockets
     }
 
     /// Performs one HTTP request. Does not follow redirects.
@@ -159,18 +209,50 @@ impl HttpClient {
     /// server, a keep-alive timeout) is retried on a new connection, as
     /// browsers do; every other method (`POST`, `PATCH`, ...) always
     /// opens a new connection and is never retried.
-    pub(crate) fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+    ///
+    /// A request with a [`DownloadSlot`](crate::DownloadSlot) (a navigation)
+    /// that turns out to be a file ends with its head: the slot has the open body,
+    /// without a time limit.
+    pub(crate) fn fetch(&self, request: &Request) -> Result<Whole, NetError> {
+        if let Some(slot) = &request.download {
+            let mut streamed = self.stream(request, Timing::Document)?;
+            // A 304 confirms a stored response: it has no file.
+            if streamed.head.status != 304 && slot.takes(&streamed.head) {
+                let head = streamed.head.clone();
+                streamed.body = Box::new(ReportsLost(streamed.body));
+                slot.put(streamed);
+                return Ok(Whole {
+                    response: head,
+                    complete: false,
+                });
+            }
+            return whole_response(request, streamed, self.request_timeout);
+        }
         let (status, headers, mut body) = self.send(request, Timing::Agent)?;
         let account = |bytes: usize| account(request, bytes);
-        let raw = read_body(&request.url, &mut body, &account)?;
-        let body = decode::decode_body(raw, &headers, MAX_BODY_SIZE, &account)?;
-        Ok(Response {
-            url: request.url.clone(),
-            status,
-            headers,
-            body,
-            redirected: false,
+        let (body, complete) = watch(|| {
+            let raw = read_body(&request.url, &mut body, &account)?;
+            note_coded(raw.len() as u64);
+            decode::decode_body(raw, &headers, MAX_BODY_SIZE, &account)
+        });
+        Ok(Whole {
+            response: Response {
+                url: request.url.clone(),
+                status,
+                headers,
+                body: body?,
+                redirected: false,
+            },
+            complete,
         })
+    }
+
+    /// The headers that `request` sends now, with its cookies.
+    pub(super) fn headers_of(&self, request: &Request) -> Headers {
+        let cookie = (request.sends_credentials())
+            .then(|| self.cookies.cookie_header(request))
+            .flatten();
+        request_headers(request, cookie)
     }
 
     /// Like [`HttpClient::fetch`], but the body is a reader over the open
@@ -190,8 +272,15 @@ impl HttpClient {
     /// feature 4).
     pub(crate) fn fetch_stream(&self, request: &Request) -> Result<StreamResponse, NetError> {
         let body_time = (!from_start(request)).then_some(self.request_timeout);
-        let (status, headers, body) = self.send(request, Timing::Stream { body: body_time })?;
+        self.stream(request, Timing::Stream { body: body_time })
+    }
+
+    fn stream(&self, request: &Request, timing: Timing) -> Result<StreamResponse, NetError> {
+        let (status, headers, body) = self.send(request, timing)?;
         let reader = body.into_with_config().limit(u64::MAX).reader();
+        let coded = Arc::new(AtomicU64::new(0));
+        timing::note(|wire| wire.coded = Some(Arc::clone(&coded)));
+        let reader = Counted { reader, coded };
         // A media request asks for `identity`; a `fetch()` body (M22 step 6)
         // is decoded as it arrives.
         let reader = decode::stream_decoder(Box::new(reader), &headers)?;
@@ -226,7 +315,7 @@ impl HttpClient {
             0
         };
         let agents = match timing {
-            Timing::Agent => &self.pages,
+            Timing::Agent | Timing::Document => &self.pages,
             Timing::Stream { .. } => &self.streams,
         };
         let agent = agents.for_request(request, retries > 0);
@@ -251,6 +340,15 @@ impl HttpClient {
         };
         let response = result.map_err(|error| map_error(error, &request.url))?;
         let (parts, body) = response.into_parts();
+        let protocol = if parts.version == http::Version::HTTP_10 {
+            "http/1.0"
+        } else {
+            "http/1.1"
+        };
+        timing::note(|wire| {
+            wire.protocol = Some(protocol);
+            wire.head = Some(Instant::now());
+        });
         let headers = convert_headers(&parts.headers);
         if credentials {
             self.cookies.store_response_cookies(request, &headers);
@@ -267,12 +365,12 @@ impl HttpClient {
     ) -> Result<http::Response<ureq::Body>, ureq::Error> {
         match timing {
             Timing::Agent => agent.run(http_request),
-            Timing::Stream { body } => http_request
+            Timing::Document | Timing::Stream { .. } => http_request
                 .with_agent(agent)
                 .configure()
                 .timeout_global(None)
                 .timeout_recv_response(Some(self.request_timeout))
-                .timeout_recv_body(body)
+                .timeout_recv_body(timing.body())
                 .run(),
         }
     }
@@ -283,9 +381,22 @@ impl HttpClient {
 enum Timing {
     /// The agent's: [`REQUEST_TIMEOUT`] for the whole request.
     Agent,
+    /// A navigation: the connections of the page's requests, the limit of
+    /// [`REQUEST_TIMEOUT`] for the response head, none for the body.
+    Document,
     /// A streamed body: the response head has the request time limit, the
     /// body this total time (none: no limit).
     Stream { body: Option<Duration> },
+}
+
+impl Timing {
+    /// The limit for the whole body.
+    fn body(self) -> Option<Duration> {
+        match self {
+            Timing::Stream { body } => body,
+            Timing::Agent | Timing::Document => None,
+        }
+    }
 }
 
 /// True when `request` asks for the resource from its first byte: no
@@ -340,7 +451,7 @@ fn is_stale_connection(error: &io::Error) -> bool {
 /// Creates a `ureq` agent with the browser's settings.
 /// With `pooled` false, no connection is kept for a later request.
 /// With `marked` true, the transport marks a connection that was lost after
-/// the response began (`lost.rs`): the agents of streams.
+/// the response began (`lost.rs`) for every reader: the agents of streams.
 fn build_agent(
     proxy: Option<ureq::Proxy>,
     pooled: bool,
@@ -373,11 +484,15 @@ fn build_agent(
             config,
             DefaultConnector::new()
                 .chain(IcyConnector)
-                .chain(LostConnectionConnector),
+                .chain(LostConnectionConnector { always: true }),
             DefaultResolver::default(),
         )
     } else {
-        ureq::Agent::with_parts(config, DefaultConnector::new(), DefaultResolver::default())
+        ureq::Agent::with_parts(
+            config,
+            DefaultConnector::new().chain(LostConnectionConnector { always: false }),
+            DefaultResolver::default(),
+        )
     }
 }
 
@@ -402,6 +517,31 @@ fn native_root_certs() -> RootCerts {
             RootCerts::new_with_certs(&certs)
         })
         .clone()
+}
+
+/// The TLS settings of the connections that do not go through `ureq`
+/// (WebSocket), once per process: those that `ureq` makes from the settings
+/// of [`build_agent`], with the same root certificates.
+pub(crate) fn socket_tls() -> Result<Arc<rustls::ClientConfig>, rustls::Error> {
+    static TLS: OnceLock<Result<Arc<rustls::ClientConfig>, rustls::Error>> = OnceLock::new();
+    TLS.get_or_init(|| {
+        let mut roots = rustls::RootCertStore::empty();
+        if let RootCerts::Specific(certs) = native_root_certs() {
+            roots.add_parsable_certificates(
+                certs
+                    .iter()
+                    .map(|cert| rustls::pki_types::CertificateDer::from(cert.der())),
+            );
+        }
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        Ok(Arc::new(
+            rustls::ClientConfig::builder_with_provider(provider)
+                .with_protocol_versions(rustls::ALL_VERSIONS)?
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        ))
+    })
+    .clone()
 }
 
 /// Converts the request to an `http` crate request without the body.
@@ -441,13 +581,13 @@ fn build_request(request: &Request, cookie: Option<String>) -> Result<http::Requ
 /// again on every redirect hop, also to other sites.
 ///
 /// <https://fetch.spec.whatwg.org/#forbidden-request-header>
-const COMPUTED_HEADERS: [&str; 2] = ["cookie", "origin"];
+const COMPUTED_HEADERS: [&str; 3] = ["cookie", "origin", "referer"];
 
 /// Returns the headers to send: the default headers, then the headers of
 /// the request. A request header replaces the default header with the same
-/// name, except the [`COMPUTED_HEADERS`]: the defaults include `Origin`
-/// (see [`origin_header`]) and `Cookie` (from the jar), and `Cookie` and
-/// `Origin` in the request are dropped. `ureq` adds `Host` and, for a
+/// name, except the [`COMPUTED_HEADERS`] and those of `fetch_metadata`: the defaults include `Origin`
+/// (see [`origin_header`]), `Referer` and `Cookie` (from the jar), and those
+/// in the request are dropped. `ureq` adds `Host` and, for a
 /// request with a body, `Content-Length`.
 fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
     let defaults = [
@@ -459,11 +599,14 @@ fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
         ),
         ("accept-language", Some(ACCEPT_LANGUAGE.to_owned())),
         ("origin", request.origin_header()),
+        ("referer", request.referrer_header()),
         ("cookie", cookie),
     ];
-    let is_computed = |name: &str| COMPUTED_HEADERS.contains(&name);
+    let is_computed =
+        |name: &str| COMPUTED_HEADERS.contains(&name) || fetch_metadata::is_forbidden(name);
     let mut headers: Headers = defaults
         .into_iter()
+        .chain(fetch_metadata::headers(request))
         .filter_map(|(name, value)| Some((name, value?)))
         .filter(|(name, _)| is_computed(name) || !request.headers.contains(name))
         .collect();
@@ -501,6 +644,26 @@ fn accept(destination: Destination) -> &'static str {
     }
 }
 
+/// Notes the bytes of a body as sent.
+fn note_coded(bytes: u64) {
+    let coded = Arc::new(AtomicU64::new(bytes));
+    timing::note(|wire| wire.coded = Some(coded));
+}
+
+/// A body whose bytes are counted as they come (`crate::timing`).
+struct Counted<R> {
+    reader: R,
+    coded: Arc<AtomicU64>,
+}
+
+impl<R: Read> Read for Counted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.reader.read(buf)?;
+        self.coded.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
+    }
+}
+
 /// Reads a response body. A body that ends early (connection closed before
 /// `Content-Length` bytes) is returned as far as it was received, as
 /// browsers display partial pages and images.
@@ -535,12 +698,99 @@ fn read_body(
                 NetError::BodyTooLarge { .. } => Err(error),
                 _ if !raw.is_empty() => {
                     warn!("{url}: body truncated after {} bytes: {error}", raw.len());
+                    note_damage();
                     Ok(raw)
                 }
                 _ => Err(error),
             }
         }
     }
+}
+
+/// Reads the body of a streamed response of `request` as [`HttpClient::fetch`]
+/// does: at most [`MAX_BODY_SIZE`] bytes in at most `time`; a body that breaks off
+/// is a short body.
+///
+/// A read of the connection cannot be interrupted, so a thread reads. If the server
+/// stops sending, the thread stays until the connection closes, but the request
+/// ends.
+fn whole_response(
+    request: &Request,
+    streamed: StreamResponse,
+    time: Duration,
+) -> Result<Whole, NetError> {
+    let StreamResponse {
+        head: mut response,
+        mut body,
+    } = streamed;
+    let damaged = Arc::new(AtomicBool::new(false));
+    let damage = Arc::clone(&damaged);
+    let (sender, receiver) = mpsc::sync_channel::<io::Result<Vec<u8>>>(4);
+    std::thread::Builder::new()
+        .name("swb-document".to_owned())
+        .spawn(move || {
+            loop {
+                let mut chunk = vec![0; decode::CHUNK_SIZE];
+                let (read, whole) = watch(|| body.read(&mut chunk));
+                if !whole {
+                    damage.store(true, Ordering::Release);
+                }
+                let part = match read {
+                    Ok(0) => return,
+                    Ok(n) => {
+                        chunk.truncate(n);
+                        Ok(chunk)
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => Err(error),
+                };
+                let failed = part.is_err();
+                if sender.send(part).is_err() || failed {
+                    return;
+                }
+            }
+        })
+        .map_err(NetError::Io)?;
+    let end = Instant::now() + time;
+    let error = loop {
+        let left = end.saturating_duration_since(Instant::now());
+        match receiver.recv_timeout(left) {
+            Ok(Ok(part)) => {
+                response.body.extend_from_slice(&part);
+                account(request, response.body.len())?;
+                if response.body.len() as u64 > MAX_BODY_SIZE {
+                    return Err(NetError::BodyTooLarge {
+                        limit: MAX_BODY_SIZE,
+                    });
+                }
+            }
+            Ok(Err(error)) => match error.downcast::<ureq::Error>() {
+                Ok(error) => break map_error(error, &request.url),
+                Err(error) => break map_io_error(error),
+            },
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                break NetError::Timeout("the response body".to_owned());
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Ok(Whole {
+                    response,
+                    complete: !damaged.load(Ordering::Acquire),
+                });
+            }
+        }
+    };
+    let length = response.body.len();
+    if length == 0 {
+        return Err(error);
+    }
+    warn!(
+        "{}: body truncated after {length} bytes: {error}",
+        request.url
+    );
+    Ok(Whole {
+        response,
+        complete: false,
+    })
 }
 
 /// Converts the response headers.

@@ -137,7 +137,9 @@ pub(crate) fn rule_bytes(rule: &CssRule) -> usize {
     RULE_BYTES
         + match rule {
             CssRule::Style(style) => {
-                selectors_bytes(&style.selectors) + declarations_bytes(&style.declarations)
+                selectors_bytes(&style.selectors)
+                    + declarations_bytes(&style.declarations)
+                    + rules_bytes(&style.rules)
             }
             CssRule::Media(media) => {
                 media.media.to_string().len().saturating_mul(16) + rules_bytes(&media.rules)
@@ -158,6 +160,7 @@ pub(crate) fn rule_bytes(rule: &CssRule) -> usize {
                 container.condition.to_string().len().saturating_mul(16)
                     + rules_bytes(&container.rules)
             }
+            CssRule::NestedDeclarations(rule) => declarations_bytes(&rule.declarations),
             CssRule::FontFace(face) => declarations_bytes(&face.declarations),
             CssRule::Property(rule) => rule.name.len() + declarations_bytes(&rule.declarations),
             CssRule::Keyframes(keyframes) => {

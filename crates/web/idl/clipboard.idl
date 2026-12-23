@@ -9,9 +9,9 @@
 //
 // swb cut this file to `readText()` and `writeText()` and the `clipboard`
 // attribute of Navigator (feature 11c2 of M8). It lacks `read()`, `write()`,
-// `ClipboardItem`, `ClipboardEvent` and the `onclipboardchange` handler
-// (backlog). `[SecureContext]` hides `navigator.clipboard` and `Clipboard`
-// on an insecure origin, as in Chromium (M22 step 4, ADR 0059). swb has no
+// `ClipboardItem` and the `onclipboardchange` handler (backlog).
+// `ClipboardEvent` was copied on 2026-12-23 (ADR 0168). `[SecureContext]`
+// hides `navigator.clipboard` and `Clipboard` on an insecure origin, as in Chromium (M22 step 4, ADR 0059). swb has no
 // system clipboard and no permission prompt, so both methods reject with
 // `NotAllowedError`, the answer of Chromium without the permission.
 
@@ -23,4 +23,14 @@ interface Clipboard : EventTarget {
 
 partial interface Navigator {
   [SecureContext, SameObject] readonly attribute Clipboard clipboard;
+};
+
+[Exposed=Window]
+interface ClipboardEvent : Event {
+  constructor(DOMString type, optional ClipboardEventInit eventInitDict = {});
+  readonly attribute DataTransfer? clipboardData;
+};
+
+dictionary ClipboardEventInit : EventInit {
+  DataTransfer? clipboardData = null;
 };

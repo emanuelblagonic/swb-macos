@@ -19,26 +19,44 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb cut and changed this file for features 3b and 3c of M13 (ADR 0044
-// section 7). No `animate()`, no constructors of `Animation`,
-// `KeyframeEffect`, `AnimationTimeline` and `DocumentTimeline` (the
-// interfaces exist for `instanceof`), no `reverse()`,
-// `updatePlaybackRate()`, `persist()`, `commitStyles()`, `onfinish`,
-// `oncancel`, `onremove`, `updateTiming()`, `setKeyframes()`,
-// `AnimationTimeline.duration`. `id`, `timeline` and `effect` are
-// read-only; the enums are `DOMString`; `EffectTiming.duration` is a number
-// (CSS animations always have one). `CSSTransition` exists for
-// `instanceof` (no instance before feature 5).
+// The members of the "Web Animations from script" work (ADR 0044 section 24)
+// were copied on 2026-12-23, with `overallProgress` and the `duration` of
+// `AnimationTimeline` of Web Animations Level 2, W3C Editor's Draft,
+// https://drafts.csswg.org/web-animations-2/.
+//
+// swb cut and changed this file (ADR 0044 sections 7 and 24). No scroll and
+// view timelines, no `rangeStart` and `rangeEnd`, no group effects, no
+// `iterationComposite` (Chrome 159 has none). No `CSSNumericValue`. The
+// members are in the order of Chrome 159. `KeyframeEffect.target` is `any`:
+// the target can be an element of another document, and the setter converts
+// to `Element?` by hand.
+
+enum FillMode { "none", "forwards", "backwards", "both", "auto" };
+enum PlaybackDirection { "normal", "reverse", "alternate", "alternate-reverse" };
+enum CompositeOperation { "replace", "add", "accumulate" };
+enum AnimationPlayState { "idle", "running", "paused", "finished" };
+enum AnimationReplaceState { "active", "removed", "persisted" };
 
 dictionary EffectTiming {
   double delay = 0;
+  PlaybackDirection direction = "normal";
+  (unrestricted double or DOMString) duration = "auto";
+  DOMString easing = "linear";
   double endDelay = 0;
-  DOMString fill = "auto";
+  FillMode fill = "auto";
   double iterationStart = 0.0;
   unrestricted double iterations = 1.0;
-  unrestricted double duration = 0;
-  DOMString direction = "normal";
-  DOMString easing = "linear";
+};
+
+dictionary OptionalEffectTiming {
+  double delay;
+  PlaybackDirection direction;
+  (unrestricted double or DOMString) duration;
+  DOMString easing;
+  double endDelay;
+  FillMode fill;
+  double iterationStart;
+  unrestricted double iterations;
 };
 
 dictionary ComputedEffectTiming : EffectTiming {
@@ -49,45 +67,87 @@ dictionary ComputedEffectTiming : EffectTiming {
   unrestricted double? currentIteration = null;
 };
 
+dictionary KeyframeEffectOptions : EffectTiming {
+  CompositeOperation composite = "replace";
+  CSSOMString? pseudoElement = null;
+};
+
+dictionary KeyframeAnimationOptions : KeyframeEffectOptions {
+  DOMString id = "";
+  AnimationTimeline? timeline;
+};
+
 [Exposed=Window]
 interface AnimationEffect {
   EffectTiming getTiming();
   ComputedEffectTiming getComputedTiming();
+  undefined updateTiming(optional OptionalEffectTiming timing = {});
 };
 
 [Exposed=Window]
 interface KeyframeEffect : AnimationEffect {
-  readonly attribute Element? target;
-  readonly attribute CSSOMString? pseudoElement;
-  readonly attribute DOMString composite;
+  constructor([SwbAnyDocument] Element? target, object? keyframes, optional (unrestricted double or KeyframeEffectOptions) options = {});
+  constructor(KeyframeEffect source);
+  attribute any target;
+  attribute CSSOMString? pseudoElement;
+  attribute CompositeOperation composite;
   sequence<object> getKeyframes();
+  undefined setKeyframes(object? keyframes);
 };
 
 [Exposed=Window]
 interface AnimationTimeline {
   readonly attribute double? currentTime;
+  readonly attribute double? duration;
+};
+
+dictionary DocumentTimelineOptions {
+  double originTime = 0;
 };
 
 [Exposed=Window]
 interface DocumentTimeline : AnimationTimeline {
+  constructor(optional DocumentTimelineOptions options = {});
 };
 
 [Exposed=Window]
 interface Animation : EventTarget {
-  readonly attribute DOMString id;
-  [SameObject] readonly attribute AnimationEffect? effect;
-  readonly attribute AnimationTimeline? timeline;
+  constructor(optional AnimationEffect? effect = null, optional AnimationTimeline? timeline);
+  attribute AnimationEffect? effect;
+  attribute AnimationTimeline? timeline;
   attribute double? startTime;
   attribute double? currentTime;
-  readonly attribute DOMString playState;
-  readonly attribute DOMString replaceState;
+  attribute double playbackRate;
+  readonly attribute AnimationPlayState playState;
+  readonly attribute AnimationReplaceState replaceState;
   readonly attribute boolean pending;
-  readonly attribute Promise<Animation> ready;
+  attribute DOMString id;
+  attribute EventHandler onfinish;
+  attribute EventHandler oncancel;
+  attribute EventHandler onremove;
   readonly attribute Promise<Animation> finished;
+  readonly attribute Promise<Animation> ready;
   undefined cancel();
+  [CEReactions] undefined commitStyles();
   undefined finish();
-  undefined play();
   undefined pause();
+  undefined persist();
+  undefined play();
+  undefined reverse();
+  undefined updatePlaybackRate(double playbackRate);
+  readonly attribute double? overallProgress;
+};
+
+[Exposed=Window]
+interface AnimationPlaybackEvent : Event {
+  constructor(DOMString type, optional AnimationPlaybackEventInit eventInitDict = {});
+  readonly attribute double? currentTime;
+  readonly attribute double? timelineTime;
+};
+
+dictionary AnimationPlaybackEventInit : EventInit {
+  double? currentTime = null;
+  double? timelineTime = null;
 };
 
 [Exposed=Window]
@@ -119,6 +179,7 @@ dictionary GetAnimationsOptions {
 };
 
 partial interface Element {
+  Animation animate(object? keyframes, optional (unrestricted double or KeyframeAnimationOptions) options = {});
   sequence<Animation> getAnimations(optional GetAnimationsOptions options = {});
 };
 

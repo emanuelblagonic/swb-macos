@@ -22,6 +22,8 @@ pub(crate) enum Ser {
     Length,
     /// A color.
     Color,
+    /// Colors with spaces between them.
+    Colors,
     /// `font-family`.
     FontFamily,
     /// `transform-origin`, `object-position`: two keywords in x, y order.
@@ -37,6 +39,9 @@ pub(crate) enum Ser {
     Counter(i32),
     /// `font-feature-settings`.
     FontFeatures,
+    /// `border-image-slice`, `-width`, `-outset`: the shortest form of the
+    /// sides, `fill` last.
+    BorderImageSides,
     /// A corner radius.
     Radius,
     /// `grid-template-areas`.
@@ -78,6 +83,9 @@ pub(crate) enum Ser {
     /// An animation or transition longhand (its name):
     /// `animation/properties.rs`, `animation/transition_properties.rs`.
     Animation(&'static str),
+    /// A longhand of the rare records whose specified value has the text of
+    /// its computed value (`properties/rare.rs`).
+    Rare(&'static str),
 }
 
 /// A longhand of a declaration block.
@@ -88,7 +96,7 @@ pub(crate) struct Longhand {
     /// How the value is written.
     pub(crate) ser: Ser,
     /// False for longhands that only a shorthand sets (swb does not parse
-    /// them on their own: `border-image-*` from `border`, the spacings of
+    /// them on their own: the spacings of
     /// `border-spacing`).
     pub(crate) settable: bool,
 }
@@ -124,7 +132,7 @@ pub(crate) enum Kind {
     /// `font-variant`: ligatures, caps and numeric (Chromium's has three
     /// more longhands that swb does not store).
     FontVariant,
-    /// `border-image` (only `initial` and the other CSS-wide keywords).
+    /// `border-image`.
     BorderImage,
     /// Kept as written: the longhands read as empty strings, as for a
     /// value with `var()` (`grid`, `grid-template`, `mask`).
@@ -224,11 +232,6 @@ const EXTRA_LONGHANDS: &[(&str, Ser)] = &[
 const SHORTHAND_ONLY: &[(&str, Ser)] = &[
     ("-webkit-border-horizontal-spacing", Ser::Length),
     ("-webkit-border-vertical-spacing", Ser::Length),
-    ("border-image-source", Ser::Plain),
-    ("border-image-slice", Ser::Plain),
-    ("border-image-width", Ser::Plain),
-    ("border-image-outset", Ser::Plain),
-    ("border-image-repeat", Ser::Plain),
 ];
 
 /// Legacy and prefixed names: (alias, standard name).
@@ -273,6 +276,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("grid-gap", "gap"),
     ("-webkit-flex", "flex"),
     ("-webkit-flex-flow", "flex-flow"),
+    ("-webkit-border-image", "border-image"),
     ("-webkit-border-radius", "border-radius"),
     ("-moz-border-radius", "border-radius"),
     ("-webkit-mask", "mask"),
@@ -291,6 +295,24 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-text-size-adjust", "text-size-adjust"),
     ("-webkit-background-clip", "background-clip"),
     ("-webkit-perspective", "perspective"),
+    ("-webkit-backface-visibility", "backface-visibility"),
+    ("-webkit-print-color-adjust", "print-color-adjust"),
+    ("-webkit-columns", "columns"),
+    ("-webkit-column-count", "column-count"),
+    ("-webkit-column-width", "column-width"),
+    ("-webkit-column-gap", "column-gap"),
+    ("-webkit-column-span", "column-span"),
+    ("-webkit-column-rule", "column-rule"),
+    ("-webkit-column-rule-width", "column-rule-width"),
+    ("-webkit-column-rule-style", "column-rule-style"),
+    ("-webkit-column-rule-color", "column-rule-color"),
+    ("-webkit-column-break-before", "break-before"),
+    ("-webkit-column-break-after", "break-after"),
+    ("-webkit-column-break-inside", "break-inside"),
+    ("page-break-before", "break-before"),
+    ("page-break-after", "break-after"),
+    ("page-break-inside", "break-inside"),
+    ("-webkit-transform-style", "transform-style"),
     ("-webkit-perspective-origin", "perspective-origin"),
     ("-webkit-animation", "animation"),
     ("-webkit-animation-name", "animation-name"),
@@ -749,6 +771,15 @@ const SHORTHANDS: &[Shorthand] = &[
     ),
     sh("gap", &["row-gap", "column-gap"], Kind::Pair),
     sh("columns", &["column-width", "column-count"], Kind::AnyOrder),
+    sh(
+        "column-rule",
+        &[
+            "column-rule-width",
+            "column-rule-style",
+            "column-rule-color",
+        ],
+        Kind::AnyOrder,
+    ),
     sh("overflow", &["overflow-x", "overflow-y"], Kind::Pair),
     sh(
         "contain-intrinsic-size",
@@ -839,9 +870,14 @@ fn ser_of(name: &'static str) -> Ser {
         | "transition-delay"
         | "transition-timing-function"
         | "transition-behavior" => Ser::Animation(name),
+        "scroll-behavior" | "scroll-snap-type" | "scroll-snap-align" | "scroll-snap-stop"
+        | "scrollbar-gutter" | "paint-order" | "quotes" => Ser::Rare(name),
+        "scrollbar-color" => Ser::Colors,
         "color"
+        | "caret-color"
         | "background-color"
         | "outline-color"
+        | "column-rule-color"
         | "-webkit-text-stroke-color"
         | "-webkit-text-fill-color"
         | "-webkit-tap-highlight-color"
@@ -882,6 +918,10 @@ fn ser_of(name: &'static str) -> Ser {
         }
         "grid-auto-flow" => Ser::GridAutoFlow,
         "content" => Ser::Content,
+        "border-image-slice" | "border-image-width" | "border-image-outset" => {
+            Ser::BorderImageSides
+        }
+        "border-image-repeat" => Ser::Rare("border-image-repeat"),
         "font-size"
         | "text-indent"
         | "letter-spacing"
@@ -917,6 +957,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "border-bottom-width"
         | "border-left-width"
         | "outline-width"
+        | "column-rule-width"
         | "-webkit-text-stroke-width"
         | "outline-offset"
         | "background-position-x"
@@ -1013,7 +1054,6 @@ fn build() -> Table {
     ));
     let shorthands: &'static [Shorthand] = Box::leak(shorthands.into_boxed_slice());
     for (i, s) in shorthands.iter().enumerate() {
-        // `border-image` only resets with `border`: swb does not parse it.
         if is_known_property(s.name) {
             names.insert(s.name, Property::Shorthand(i));
         }
@@ -1102,9 +1142,20 @@ pub(crate) fn camel_case(name: &str) -> String {
 /// letter. `None` if swb does not support the property. `cssFloat` is an
 /// attribute of the prototype; the named property is `float`.
 pub fn property_of_attribute(attribute: &str) -> Option<String> {
-    let table = &*TABLE;
+    dashed_name(attribute).filter(|name| TABLE.lookup(name).is_some())
+}
+
+/// [`property_of_attribute`] for a computed style, which also has the
+/// properties that swb does not support, with their initial values.
+pub fn computed_property_of_attribute(attribute: &str) -> Option<String> {
+    use super::resolved::{canonical_name, initial};
+    dashed_name(attribute).filter(|name| canonical_name(name).is_some() || initial::knows(name))
+}
+
+/// The dashed name of a dashed, camel-cased or webkit-cased attribute.
+fn dashed_name(attribute: &str) -> Option<String> {
     if attribute.contains('-') {
-        return table.lookup(attribute).map(|_| attribute.to_owned());
+        return Some(attribute.to_owned());
     }
     if attribute.bytes().any(|b| !b.is_ascii_alphanumeric()) {
         return None;
@@ -1118,7 +1169,7 @@ pub fn property_of_attribute(attribute: &str) -> Option<String> {
     } else {
         push_dashed(attribute, &mut dashed);
     }
-    table.lookup(&dashed).map(|_| dashed)
+    Some(dashed)
 }
 
 fn push_dashed(camel: &str, out: &mut String) {
@@ -1173,7 +1224,7 @@ mod tests {
             ("marginInlineStart", Some("margin-inline-start")),
             ("gridGap", Some("grid-gap")),
             ("all", Some("all")),
-            ("borderImage", None),
+            ("borderImage", Some("border-image")),
             ("BACKGROUND", None),
             ("--x", None),
         ];

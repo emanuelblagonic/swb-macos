@@ -1,0 +1,40 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<button id=b command=show-modal commandfor=d>b</button><dialog id=d>x</dialog><div id=pop popover>p</div><div id=other>o</div><input id=inp><form id=fm onsubmit="note('submit');return false"><button id=sb command=show-modal commandfor=d></button><button id=sb2 command=--x></button><button id=sb3 commandfor=d></button></form><script>
+t('members',()=>['command','commandForElement'].map(k=>k in HTMLButtonElement.prototype));
+t('input',()=>'command' in HTMLInputElement.prototype);
+const cm=(v)=>t('command '+v,()=>{b.setAttribute('command',v);return b.command});
+['show-modal','SHOW-MODAL','close','request-close','show-popover','hide-popover','toggle-popover','--custom','--','-x','bogus','','toggle-fullscreen','play-pause'].forEach(cm);
+t('no attr',()=>{b.removeAttribute('command');return b.command});
+t('set',()=>{b.command='--Foo';return b.outerHTML});
+t('for',()=>[b.commandForElement===d]);
+t('set for',()=>{b.commandForElement=other;return [b.outerHTML,b.commandForElement===other]});
+t('set for null',()=>{b.commandForElement=null;return [b.outerHTML,b.commandForElement]});
+t('set for bad',()=>{b.commandForElement=5});
+t('ctor',()=>{const e=new CommandEvent('command',{command:'--x',source:b,bubbles:true});return [e.command,e.source===b,e.type,e.bubbles,e.cancelable,e.isTrusted,own(CommandEvent)]});
+t('ctor def',()=>{const e=new CommandEvent('x');return [e.command,e.source]});
+t('oncommand',()=>['oncommand' in window,'oncommand' in document,'oncommand' in HTMLElement.prototype]);
+const lis=(e,n)=>{e.addEventListener('command',ev=>note(' ev',n,ev.constructor.name,ev.command,ev.source&&ev.source.id,'bub='+ev.bubbles,'canc='+ev.cancelable,'comp='+ev.composed,'trust='+ev.isTrusted,'open='+!!d.open+'/'+pop.matches(':popover-open')));};
+[d,pop,other].forEach(e=>lis(e,e.id));document.addEventListener('command',()=>note(' doc'),true);
+const go=(c,tg,n)=>t(c+' -> '+tg.id,()=>{b.setAttribute('command',c);b.setAttribute('commandfor',tg.id);b.click();return [!!d.open,d.matches(':modal'),pop.matches(':popover-open'),d.returnValue]});
+go('show-modal',d);go('show-modal',d);b.value='rv';go('close',d);go('close',d);b.removeAttribute('value');go('show-modal',d);go('request-close',d);go('show-popover',pop);go('show-popover',pop);go('hide-popover',pop);go('hide-popover',pop);go('toggle-popover',pop);go('toggle-popover',pop);go('--x',other);go('show-modal',other);go('show-popover',other);go('bogus',other);go('--x',d);go('Show-Modal',d);go('CLOSE',d);
+t('canceled',()=>{d.addEventListener('command',e=>e.preventDefault(),{once:true});b.setAttribute('command','show-modal');b.setAttribute('commandfor','d');b.click();return d.open});
+t('disabled',()=>{b.disabled=true;b.click();b.disabled=false;return d.open});
+t('both',()=>{b.setAttribute('popovertarget','pop');b.click();const r=[d.open,pop.matches(':popover-open')];b.removeAttribute('popovertarget');d.close();pop.hidePopover();return r});
+t('form button',()=>{sb.click();const r=d.open;d.close();return [r,sb.type]});
+t('form custom',()=>{sb2.click();return sb2.type});
+t('form only for',()=>{sb3.click();return [d.open,sb3.type]});
+t('form type submit',()=>{sb.setAttribute('type','submit');sb.click();const r=d.open;d.close();return r});
+t('form type reset',()=>{sb.setAttribute('type','reset');sb.click();const r=d.open;d.close();return r});
+t('form type button',()=>{sb.setAttribute('type','button');sb.click();const r=d.open;d.close();return r});
+t('missing target',()=>{b.setAttribute('commandfor','nope');b.click();return b.commandForElement});
+t('detached',()=>{const q=document.createElement('button');q.command='--z';q.commandForElement=other;q.click();return q.commandForElement===other});
+t('handler attr',()=>{other.setAttribute('oncommand',"note(' attr',event.type)");b.setAttribute('command','--h');b.setAttribute('commandfor','other');b.click()});
+done();
+</script>

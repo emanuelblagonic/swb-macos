@@ -10,17 +10,20 @@ use tiny_skia::{
     GradientStop, IntSize, LinearGradient, Paint, Pixmap, Shader, SpreadMode, Transform,
 };
 
-use super::radial::radial_tile;
+use super::ramp::hint_points;
+use super::shaded::PointShader;
 use super::{solid_paint, to_skia_color};
 
 /// A gradient to draw: the shared drawing code (tiles, clips, masks) takes
-/// either kind.
+/// each kind.
 #[derive(Clone, Copy)]
 pub(super) enum GradientRef<'a> {
     /// `linear-gradient()`: tiny-skia's shader.
     Linear(&'a swb_style::LinearGradient),
     /// `radial-gradient()`: the pixels of `radial.rs`.
     Radial(&'a swb_style::RadialGradient),
+    /// `conic-gradient()`: the pixels of `conic.rs`.
+    Conic(&'a swb_style::ConicGradient),
 }
 
 impl GradientRef<'_> {
@@ -29,7 +32,14 @@ impl GradientRef<'_> {
     pub(super) fn tile(self, current: Rgba, tile: Rect, size: IntSize) -> Option<Pixmap> {
         match self {
             GradientRef::Linear(g) => gradient_tile(g, current, tile, size),
-            GradientRef::Radial(g) => radial_tile(g, current, tile, size),
+            GradientRef::Radial(_) | GradientRef::Conic(_) => {
+                let shader = PointShader::new(self, current, tile.width, tile.height)?;
+                let step = (
+                    f64::from(tile.width) / f64::from(size.width()),
+                    f64::from(tile.height) / f64::from(size.height()),
+                );
+                shader.render((size.width(), size.height()), (0.0, 0.0), step)
+            }
         }
     }
 }
@@ -57,19 +67,21 @@ pub(super) fn gradient_line(rect: Rect, angle_deg: f32) -> (Point, Point, f32) {
 /// before an earlier one is moved up to it, and the stops without a
 /// position between two with one are spread evenly. They are not limited
 /// to 0..1.
-pub(super) fn stop_positions(gradient: &swb_style::LinearGradient, line_len: f32) -> Vec<f32> {
+pub(super) fn stop_positions(
+    gradient: &swb_style::LinearGradient,
+    line_len: f32,
+) -> (Vec<f32>, Vec<(usize, f32)>) {
+    let fraction = |p: &swb_style::LengthPercentage| {
+        if line_len > 0.0 {
+            p.resolve(line_len) / line_len
+        } else {
+            0.0
+        }
+    };
     let mut positions: Vec<Option<f32>> = gradient
         .stops
         .iter()
-        .map(|(_, pos)| {
-            pos.as_ref().map(|p| {
-                if line_len > 0.0 {
-                    p.resolve(line_len) / line_len
-                } else {
-                    0.0
-                }
-            })
-        })
+        .map(|(_, pos)| pos.as_ref().map(fraction))
         .collect();
     if let Some(first) = positions.first_mut() {
         first.get_or_insert(0.0);
@@ -77,13 +89,23 @@ pub(super) fn stop_positions(gradient: &swb_style::LinearGradient, line_len: f32
     if let Some(last) = positions.last_mut() {
         last.get_or_insert(1.0);
     }
+    // A position before an earlier stop or hint moves up to it.
     let mut highest = f32::NEG_INFINITY;
-    for p in positions.iter_mut().flatten() {
-        highest = highest.max(*p);
-        *p = highest;
+    let mut given_hints = gradient.hints.iter().peekable();
+    let mut hints = Vec::with_capacity(gradient.hints.len());
+    for (i, slot) in positions.iter_mut().enumerate() {
+        if let Some(p) = slot {
+            highest = highest.max(*p);
+            *p = highest;
+        }
+        if let Some((_, hint)) = given_hints.next_if(|(before, _)| *before == i) {
+            highest = highest.max(fraction(hint));
+            hints.push((i, highest));
+        }
     }
     let given: Vec<Option<f64>> = positions.iter().map(|p| p.map(f64::from)).collect();
-    spread(&given).into_iter().map(|p| p as f32).collect()
+    let stops = spread(&given).into_iter().map(|p| p as f32).collect();
+    (stops, hints)
 }
 
 /// The positions of all stops: a run of stops without a position is spread
@@ -117,6 +139,22 @@ pub(super) fn spread(given: &[Option<f64>]) -> Vec<f64> {
     out
 }
 
+/// True if a color of `gradient` in the box `rect` changes within a
+/// twentieth of a px (a hard stop; a repeating gradient has one between its
+/// copies): the color of a pixel there depends on the rounding of its
+/// position.
+pub(crate) fn has_hard_stop(gradient: &swb_style::LinearGradient, rect: Rect) -> bool {
+    let (_, _, line_len) = gradient_line(rect, gradient.angle_deg);
+    let (stops, hints) = stop_positions(gradient, line_len);
+    let near = |a: f32, b: f32| (b - a) * line_len < 0.05;
+    gradient.repeating
+        || stops.windows(2).any(|w| near(w[0], w[1]))
+        // A hint at a stop makes a step there.
+        || hints.iter().any(|&(i, hint)| {
+            matches!(stops.get(i..=i + 1), Some(&[a, b]) if near(a, hint) || near(hint, b))
+        })
+}
+
 /// The color of a gradient that has no shader ([`gradient_shader`] gives
 /// `None`): the last stop of a repeating gradient whose stops are at one
 /// position (Chromium 148 paints the last color, where CSS Images 3
@@ -145,7 +183,7 @@ pub(super) fn gradient_shader(
     (start, end): (Point, Point),
     transform: Transform,
 ) -> Option<Shader<'static>> {
-    let positions = stop_positions(gradient, line_len);
+    let (positions, hints) = stop_positions(gradient, line_len);
     let first = *positions.first()?;
     let last = *positions.last()?;
     let span = last - first;
@@ -155,17 +193,26 @@ pub(super) fn gradient_shader(
     }
     // Stops at one position make a step: a shorter line is enough.
     let span = span.max(1e-6);
-    let stops: Vec<(f32, tiny_skia::Color)> = gradient
-        .stops
-        .iter()
-        .zip(&positions)
-        .map(|((color, _), &t)| {
-            (
-                ((t - first) / span).clamp(0.0, 1.0),
-                to_skia_color(color.resolve(current)),
-            )
-        })
-        .collect();
+    let along = |t: f32| ((t - first) / span).clamp(0.0, 1.0);
+    let mut hints = hints.into_iter().peekable();
+    let mut stops: Vec<(f32, tiny_skia::Color)> = Vec::with_capacity(positions.len());
+    for (i, ((color, _), &t)) in gradient.stops.iter().zip(&positions).enumerate() {
+        let color = color.resolve(current);
+        stops.push((along(t), to_skia_color(color)));
+        let Some((_, hint)) = hints.next_if(|&(before, _)| before == i) else {
+            continue;
+        };
+        let (Some((next, _)), Some(&end)) = (gradient.stops.get(i + 1), positions.get(i + 1))
+        else {
+            continue;
+        };
+        hint_stops(
+            (color, t),
+            (next.resolve(current), end),
+            hint,
+            &mut |at, color| stops.push((along(at), color)),
+        );
+    }
     let stops: Vec<GradientStop> = premultiplied_stops(stops)
         .into_iter()
         .map(|(t, color)| GradientStop::new(t, color))
@@ -182,6 +229,48 @@ pub(super) fn gradient_shader(
         )
     };
     LinearGradient::new(at(first), at(first + span), stops, spread, transform)
+}
+
+/// The stops that stand for a transition hint at `hint` between the stops
+/// `from` and `to` (color and position): the points of [`hint_points`], with
+/// their colors mixed in premultiplied space. A hint at an end makes a step.
+fn hint_stops(
+    from: (Rgba, f32),
+    to: (Rgba, f32),
+    hint: f32,
+    push: &mut dyn FnMut(f32, tiny_skia::Color),
+) {
+    let width = to.1 - from.1;
+    if hint <= from.1 {
+        push(from.1, to_skia_color(to.0));
+        return;
+    }
+    if hint >= to.1 {
+        push(to.1, to_skia_color(from.0));
+        return;
+    }
+    for (x, mix) in hint_points(f64::from((hint - from.1) / width)) {
+        let mix = mix as f32;
+        let (a0, a1) = (f32::from(from.0.a) / 255.0, f32::from(to.0.a) / 255.0);
+        let alpha = a0 + (a1 - a0) * mix;
+        let channel = |c0: u8, c1: u8| {
+            let (c0, c1) = (f32::from(c0) / 255.0, f32::from(c1) / 255.0);
+            if alpha > 0.0 {
+                ((c0 * a0 * (1.0 - mix) + c1 * a1 * mix) / alpha).clamp(0.0, 1.0)
+            } else {
+                c0
+            }
+        };
+        let color = tiny_skia::Color::from_rgba(
+            channel(from.0.r, to.0.r),
+            channel(from.0.g, to.0.g),
+            channel(from.0.b, to.0.b),
+            alpha.clamp(0.0, 1.0),
+        );
+        if let Some(color) = color {
+            push(from.1 + width * x as f32, color);
+        }
+    }
 }
 
 /// The most stops that [`premultiplied_stops`] adds to the two that each

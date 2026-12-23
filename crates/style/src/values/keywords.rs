@@ -1208,6 +1208,216 @@ keyword_enum! {
     default None
 }
 
+keyword_enum! {
+    /// The `backface-visibility` property (CSS Transforms 2 §6,
+    /// <https://drafts.csswg.org/css-transforms-2/#backface-visibility-property>).
+    BackfaceVisibility {
+        Visible = "visible",
+        Hidden = "hidden",
+    }
+    default Visible
+}
+
+keyword_enum! {
+    /// The `transform-style` property (CSS Transforms 2 §4,
+    /// <https://drafts.csswg.org/css-transforms-2/#transform-style-property>).
+    TransformStyle {
+        Flat = "flat",
+        Preserve3d = "preserve-3d",
+    }
+    default Flat
+}
+
+keyword_enum! {
+    /// The `scroll-behavior` property (CSS Overflow 3 §3.4,
+    /// <https://drafts.csswg.org/css-overflow-3/#smooth-scrolling>).
+    ScrollBehavior {
+        Auto = "auto",
+        Smooth = "smooth",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// The axis of `scroll-snap-type` (CSS Scroll Snap 1 §4.1,
+    /// <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
+    SnapAxis {
+        X = "x",
+        Y = "y",
+        Block = "block",
+        Inline = "inline",
+        Both = "both",
+    }
+    default Both
+}
+
+keyword_enum! {
+    /// One value of `scroll-snap-align` (CSS Scroll Snap 1 §5.1).
+    SnapAlign {
+        None = "none",
+        Start = "start",
+        End = "end",
+        Center = "center",
+    }
+    default None
+}
+
+keyword_enum! {
+    /// The `scroll-snap-stop` property (CSS Scroll Snap 1 §5.2).
+    SnapStop {
+        Normal = "normal",
+        Always = "always",
+    }
+    default Normal
+}
+
+keyword_enum! {
+    /// One axis of `border-image-repeat`.
+    BorderImageRepeat {
+        Stretch = "stretch",
+        Repeat = "repeat",
+        Round = "round",
+        Space = "space",
+    }
+    default Stretch
+}
+
+keyword_enum! {
+    /// `text-align-last`.
+    TextAlignLast {
+        Auto = "auto",
+        Start = "start",
+        End = "end",
+        Left = "left",
+        Right = "right",
+        Center = "center",
+        Justify = "justify",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `scrollbar-gutter`. The scroll indicators of swb lie over the
+    /// content, so it has no effect (CSS Overflow 3 §3.1).
+    ScrollbarGutter {
+        Auto = "auto",
+        Stable = "stable",
+        StableBothEdges = "stable both-edges",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `paint-order`, in its shortest form: the parts that are not named
+    /// follow in the order fill, stroke, markers.
+    PaintOrder {
+        Normal = "normal",
+        Fill = "fill",
+        FillMarkers = "fill markers",
+        Stroke = "stroke",
+        StrokeMarkers = "stroke markers",
+        Markers = "markers",
+        MarkersStroke = "markers stroke",
+    }
+    default Normal
+}
+
+impl PaintOrder {
+    /// True if the stroke paints before the fill.
+    pub fn stroke_first(self) -> bool {
+        matches!(
+            self,
+            PaintOrder::Stroke | PaintOrder::StrokeMarkers | PaintOrder::MarkersStroke
+        )
+    }
+}
+
+keyword_enum! {
+    /// `break-before` and `break-after`. Only column breaks have an effect:
+    /// swb does not print.
+    BreakBetween {
+        Auto = "auto",
+        Avoid = "avoid",
+        AvoidPage = "avoid-page",
+        Page = "page",
+        Left = "left",
+        Right = "right",
+        Recto = "recto",
+        Verso = "verso",
+        AvoidColumn = "avoid-column",
+        Column = "column",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `column-fill` (CSS Multicol 1 §7.1).
+    ColumnFill {
+        Balance = "balance",
+        Auto = "auto",
+    }
+    default Balance
+}
+
+keyword_enum! {
+    /// `column-span` (CSS Multicol 1 §6.1).
+    ColumnSpan {
+        None = "none",
+        All = "all",
+    }
+    default None
+}
+
+keyword_enum! {
+    /// `break-inside`. `avoid-page` has no effect.
+    BreakInside {
+        Auto = "auto",
+        Avoid = "avoid",
+        AvoidPage = "avoid-page",
+        AvoidColumn = "avoid-column",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `print-color-adjust` (no effect: swb does not print).
+    PrintColorAdjust {
+        Economy = "economy",
+        Exact = "exact",
+    }
+    default Economy
+}
+
+keyword_enum! {
+    /// `text-rendering` (no effect: swb always kerns and shapes).
+    TextRendering {
+        Auto = "auto",
+        OptimizeSpeed = "optimizespeed",
+        OptimizeLegibility = "optimizelegibility",
+        GeometricPrecision = "geometricprecision",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `font-optical-sizing` (no effect).
+    FontOpticalSizing {
+        Auto = "auto",
+        None = "none",
+    }
+    default Auto
+}
+
+keyword_enum! {
+    /// `forced-color-adjust` (no effect: swb has no forced colors).
+    ForcedColorAdjust {
+        Auto = "auto",
+        None = "none",
+        PreserveParentColor = "preserve-parent-color",
+    }
+    default Auto
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

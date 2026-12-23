@@ -39,12 +39,15 @@ swb-style.workspace = true
 swb-text.workspace = true
 swb-web.workspace = true
 thiserror.workspace = true
+unicode-normalization.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
 # The local server of the tests of `fetch()` bodies in parts (M22 step 6).
 swb-net = { workspace = true, features = ["test-server"] }
+# The local server of the tests of `WebSocket` (tests/sockets.rs).
+tungstenite.workspace = true
 sha2.workspace = true
 similar.workspace = true
 

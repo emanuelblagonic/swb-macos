@@ -10,15 +10,18 @@
 //! Unknown and unsupported properties are dropped (logged at trace level:
 //! real pages have hundreds of them).
 
+pub(crate) mod border_image;
 pub(crate) mod clip_path;
 pub(crate) mod compute;
 pub(crate) mod effects;
 pub(crate) mod filter;
 pub(crate) mod ids;
 pub(crate) mod inert;
+pub(crate) mod legacy_break;
 pub(crate) mod longhand;
 pub(crate) mod mask;
 pub(crate) mod path_data;
+pub(crate) mod rare;
 pub(crate) mod set;
 pub(crate) mod shorthand;
 pub(crate) mod specified;
@@ -306,6 +309,9 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-text-size-adjust" => L::TextSizeAdjust,
         "-webkit-background-clip" => L::BackgroundClip,
         "-webkit-perspective" => L::Perspective,
+        "-webkit-backface-visibility" => L::BackfaceVisibility,
+        "-webkit-print-color-adjust" => L::PrintColorAdjust,
+        "-webkit-transform-style" => L::TransformStyle,
         "-webkit-perspective-origin" => L::PerspectiveOrigin,
         "-webkit-animation-name" => L::AnimationName,
         "-webkit-animation-duration" => L::AnimationDuration,
@@ -315,6 +321,24 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-animation-direction" => L::AnimationDirection,
         "-webkit-animation-fill-mode" => L::AnimationFillMode,
         "-webkit-animation-play-state" => L::AnimationPlayState,
+        _ => return column_alias(name),
+    })
+}
+
+/// The older names of the properties of columns and breaks.
+fn column_alias(name: &str) -> Option<LonghandId> {
+    use LonghandId as L;
+    Some(match name {
+        "-webkit-column-count" => L::ColumnCount,
+        "-webkit-column-width" => L::ColumnWidth,
+        "-webkit-column-gap" => L::ColumnGap,
+        "-webkit-column-span" => L::ColumnSpan,
+        "-webkit-column-rule-width" => L::ColumnRuleWidth,
+        "-webkit-column-rule-style" => L::ColumnRuleStyle,
+        "-webkit-column-rule-color" => L::ColumnRuleColor,
+        "-webkit-column-break-before" | "page-break-before" => L::BreakBefore,
+        "-webkit-column-break-after" | "page-break-after" => L::BreakAfter,
+        "-webkit-column-break-inside" | "page-break-inside" => L::BreakInside,
         _ => return None,
     })
 }
@@ -458,8 +482,11 @@ pub(crate) fn parse_declaration(
         );
         return true;
     }
+    let Some(value) = legacy_break::translate(name, value) else {
+        return false;
+    };
     let mut values = Vec::new();
-    if parse_property_value(property, value, &cx, &mut values).is_err() {
+    if parse_property_value(property, &value, &cx, &mut values).is_err() {
         trace!("invalid value for `{name}`");
         return false;
     }
@@ -971,7 +998,8 @@ mod tests {
             )
         );
         assert_eq!(s.background_clip[0], BackgroundBox::Text);
-        let s = style("background-image: conic-gradient(red, blue), image-set('a.png' 1x)");
+        let s =
+            style("background-image: -webkit-radial-gradient(red, blue), image-set('a.png' 1x)");
         assert_eq!(s.background_image[0], None);
         assert_eq!(s.background_image[1], Some(Image::Url("a.png".into())));
     }
@@ -1323,7 +1351,7 @@ mod tests {
                 style: ListStyleType::UpperRoman
             }
         );
-        assert_eq!(items[3], ContentItem::OpenQuote);
+        assert!(matches!(items[3], ContentItem::Quote { .. }));
         assert_eq!(style("content: none").content, Content::None);
         assert_eq!(style("content: normal").content, Content::Normal);
         assert_eq!(
@@ -1623,7 +1651,8 @@ mod tests {
             s.transform_origin,
             TransformOrigin {
                 x: LengthPercentage::Percent(1.0),
-                y: LengthPercentage::Px(20.0)
+                y: LengthPercentage::Px(20.0),
+                z: 0.0
             }
         );
         assert_eq!(
@@ -1638,7 +1667,10 @@ mod tests {
         assert!(style("-webkit-transform: scale(2)").has_transform());
         assert!(!style("transform: none").has_transform());
         assert!(style("transform: translateZ(0)").has_transform());
-        assert!(!valid("transform", "rotateY(10deg)"));
+        assert!(!style("transform: translateZ(0)").transform[0].is_3d());
+        assert!(style("transform: rotateY(10deg)").transform[0].is_3d());
+        let s = style("-webkit-transform-style: preserve-3d; -webkit-backface-visibility: hidden");
+        assert!(s.is_transform_containing_block() && s.hides_back());
     }
 
     #[test]
@@ -1737,7 +1769,9 @@ mod tests {
         ));
         let (ok, out) = parse("border", "var(--b) solid");
         assert!(ok);
-        assert_eq!(out.len(), 12);
+        // The 12 longhands of the edges and the 5 of `border-image`, which
+        // `border` resets.
+        assert_eq!(out.len(), 17);
         assert!(
             matches!(&out[0], PropertyDeclaration::WithVariables(LonghandId::BorderTopWidth, u) if u.property == PropertyId::Shorthand(ShorthandId::Border))
         );

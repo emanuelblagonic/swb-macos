@@ -42,6 +42,7 @@ MODULES = (
     "tree_walker",
     "range",
     "selection",
+    "editing",
     "custom_elements",
     "shadow_dom",
     "top_layer",

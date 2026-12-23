@@ -48,12 +48,6 @@ const DEPARTURES: &[(&str, &str, usize, &str)] = &[
     ),
     (
         "rg-size-repeat-position",
-        "#z13[1]",
-        75,
-        "`background-origin: content-box` is painted as `padding-box` (backlog)",
-    ),
-    (
-        "rg-size-repeat-position",
         "#z14[1]",
         12,
         "the dashes of a dashed border start elsewhere: swb shows the layer in a gap where Chromium has a dash",

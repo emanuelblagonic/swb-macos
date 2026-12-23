@@ -251,6 +251,14 @@ pub(crate) fn finite(v: f64) -> f64 {
 
 // ----- Parsing -----
 
+/// The easing function that a script gives as `text`; `None` if it is not
+/// valid.
+pub fn easing_of_text(text: &str) -> Option<Easing> {
+    Parser::new(&swb_css::parse_component_values(text))
+        .parse_entirely(parse_easing)
+        .ok()
+}
+
 /// Consumes an `<easing-function>`.
 pub fn parse_easing(p: &mut Parser<'_>) -> ParseResult<Easing> {
     p.try_parse(|p| {

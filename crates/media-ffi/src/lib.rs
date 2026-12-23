@@ -9,7 +9,9 @@
 //! is empty and its build script does nothing, so the default build needs
 //! no C library. With the feature `pipewire` it compiles `csrc/pipewire.c`
 //! and links libpipewire (found with `pkg-config`), and the module
-//! `pipewire` gives the output stream of ADR 0047 section 8.
+//! `pipewire` gives the output stream of ADR 0047 section 8. On macOS the
+//! same feature compiles `csrc/coreaudio.c` instead: the same functions over
+//! Core Audio.
 //!
 //! Rules (ADR 0047 section 4): every `unsafe` block has a `SAFETY` comment
 //! and one unsafe operation; each C handle is owned by one Rust value whose

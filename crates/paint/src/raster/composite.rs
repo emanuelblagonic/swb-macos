@@ -17,6 +17,8 @@
 
 use tiny_skia::{Pixmap, PixmapMut};
 
+use super::parallel;
+
 /// Draws `src` over `dst` with its top-left pixel at `at`, with source-over
 /// and opacity 1, inside `limit` (`x0, y0, x1, y1` in px of `dst`; the clip
 /// rectangle of whole pixels, which a mask of 0 and 255 stands for): the
@@ -63,16 +65,18 @@ pub(super) fn blend_over(
     };
     let src_pixels = src.data().as_chunks::<4>().0;
     let dst_pixels = dst.data_mut().as_chunks_mut::<4>().0;
-    for row in 0..rows {
+    let Some(lines) = dst_pixels.get_mut(dy * dst_width..(dy + rows) * dst_width) else {
+        return;
+    };
+    parallel::for_rows(lines, dst_width, width * rows, |row, line| {
         let from = (sy + row) * src_width + sx;
-        let to = (dy + row) * dst_width + dx;
-        if let (Some(line), Some(out)) = (
+        if let (Some(from), Some(out)) = (
             src_pixels.get(from..from + width),
-            dst_pixels.get_mut(to..to + width),
+            line.get_mut(dx..dx + width),
         ) {
-            blend_row(line, out);
+            blend_row(from, out);
         }
-    }
+    });
 }
 
 /// Source-over of a row of premultiplied pixels (see [`blend_over`]).

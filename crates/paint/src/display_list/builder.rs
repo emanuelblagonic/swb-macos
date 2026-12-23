@@ -11,21 +11,24 @@ use swb_dom::NodeId;
 use swb_layout::svg::{ClipPath, SvgPath};
 use swb_layout::{
     Ancestry, BoxContent, BoxFragment, CollapsedEdge, Fragment, FragmentTree, GroupTransform,
-    Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment, clip_property_area,
-    forms_stacking_context, has_rounded_corner, has_transform, is_absolute_containing_block,
-    is_fixed_containing_block, rounded_path,
+    ListSymbol, ListSymbolShape, Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment,
+    clip_property_area, forms_stacking_context, has_rounded_corner, is_absolute_containing_block,
+    is_fixed_containing_block, makes_transform_context, preserves_3d, rounded_path,
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
-    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, Image, Position, Rgba,
-    TextDecorationLine, Visibility, ZIndex,
+    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, FontSmoothing, Image,
+    MixBlendMode, Position, Rgba, TextDecorationLine, Visibility, ZIndex,
 };
 
+use swb_text::Smoothing;
+
 use super::items::{
-    DisplayItem, DisplayList, Highlights, ImageRef, ImageSizes, Radii, SELECTION_BACKGROUND,
-    SELECTION_TEXT, Scrolling,
+    CaretRect, DisplayItem, DisplayList, Highlights, ImageRef, ImageSizes, Radii,
+    SELECTION_BACKGROUND, SELECTION_TEXT, Scrolling,
 };
 use crate::background::{BackgroundAreas, PaintingArea};
+use crate::border_image::BorderImage;
 use crate::group_bounds::finish_groups;
 use crate::mask::{self, MaskBoxes, MaskLayer};
 use crate::resize_handle::resize_handle;
@@ -33,6 +36,7 @@ use crate::rope::ItemRope;
 use crate::scroll_indicator::element_scroll_indicators;
 use crate::{background, box_shadow, control, corner_shape, media};
 
+mod columns;
 mod groups;
 mod layers;
 mod text_clip;
@@ -52,6 +56,8 @@ pub fn build_display_list(
         list: ItemRope::default(),
         images,
         highlights,
+        caret: highlights.caret(),
+        planes: Vec::new(),
         contexts: Vec::new(),
         tree_order: positioned_tree_order(tree.roots()),
         backdrop_roots: backdrop_roots(tree),
@@ -77,10 +83,11 @@ pub fn build_display_list(
         // Backgrounds 3 §2.11.1,
         // <https://www.w3.org/TR/css-backgrounds-3/#root-background>); the
         // canvas is the painting area.
-        let (border, padding) = tree.root.as_ref().map_or((canvas, canvas), |root| {
-            (root.border_rect, root.padding_rect())
-        });
-        let areas = BackgroundAreas::flat(border, padding, PaintingArea::Canvas(canvas));
+        let (border, padding, content) =
+            tree.root.as_ref().map_or((canvas, canvas, canvas), |root| {
+                (root.border_rect, root.padding_rect(), root.content_rect())
+            });
+        let areas = BackgroundAreas::given(border, padding, content, PaintingArea::Canvas(canvas));
         let start = builder.list.len();
         builder.background(bg, &areas, [(0.0, 0.0); 4], None);
         builder.canvas_source = Some(canvas_background.source);
@@ -141,11 +148,12 @@ enum PaintKind {
 
 fn paint_kind(b: &BoxFragment) -> PaintKind {
     let style = &b.style;
-    // A transformed box counts as positioned (CSS Transforms 1 §3). So
+    // A transformed box counts as positioned (CSS Transforms 1 §3; also
+    // one with a `perspective` or a 3D space, measured in Chrome 159). So
     // does a flex or grid item with an integer `z-index`: it paints in
     // z-index order although it is static.
     if style.position != Position::Static
-        || has_transform(b)
+        || makes_transform_context(b)
         || (style.flex_or_grid_item && style.z_index != ZIndex::Auto)
     {
         PaintKind::Positioned
@@ -186,11 +194,34 @@ struct Deferred {
     /// phases find them in another order.
     order: u32,
     items: ItemRope,
+    /// For a box in the 3D space of the stacking context, its planes and
+    /// those of the boxes in its own space, in paint order; `items` is
+    /// empty then.
+    planes: Vec<Plane>,
     /// The number of clips that the items repeat around the box: they
     /// start with a `PushViewportClip` (for a box fixed to the viewport)
     /// and the `PushClip`s of the clips that apply to the box, and end with
     /// as many `PopClip`s.
     clips: usize,
+}
+
+/// What a box paints in its own plane of a 3D rendering context (CSS
+/// Transforms 2 §4.1).
+struct Plane {
+    /// How near the plane is ([`Ancestry::depth`]).
+    depth: f64,
+    /// The items with the transform group of the plane, in the coordinates
+    /// around the context.
+    items: ItemRope,
+}
+
+/// Sorts the planes of a 3D rendering context for painting: the farthest
+/// first, planes at one depth in paint order (measured in Chrome 159).
+/// Whole planes, by their centres: planes that cross are not split, a
+/// departure.
+fn sort_planes(planes: &mut [Plane]) {
+    // Rounding errors do not decide between planes at one place.
+    planes.sort_by_cached_key(|p| (p.depth * 1024.0).round() as i64);
 }
 
 /// The index in tree order (pre-order) of each positioned or transformed
@@ -206,7 +237,9 @@ fn positioned_tree_order<'a>(
         for child in b.children.iter() {
             if let Fragment::Box(cb) = child {
                 *next = next.saturating_add(1);
-                if paint_kind(cb) == PaintKind::Positioned {
+                // A box that hides its back can be a plane in a 3D space,
+                // which paints as a positioned box does.
+                if paint_kind(cb) == PaintKind::Positioned || cb.style.hides_back() {
                     order.insert(std::ptr::from_ref(cb), *next);
                 }
                 visit(cb, next, order);
@@ -315,9 +348,14 @@ struct Builder<'a> {
     list: ItemRope,
     images: &'a dyn ImageSizes,
     highlights: &'a dyn Highlights,
+    /// The caret of editable content.
+    caret: Option<CaretRect>,
     /// One entry per open stacking context: its positioned descendants, in
     /// the order the paint phases find them.
     contexts: Vec<Vec<Deferred>>,
+    /// The planes of the box in a 3D space that [`Builder::box_contents`]
+    /// painted last, for its place in the stacking context.
+    planes: Vec<Plane>,
     /// The tree order of the positioned boxes (see
     /// [`positioned_tree_order`]).
     tree_order: HashMap<*const BoxFragment, u32>,
@@ -385,9 +423,10 @@ impl Builder<'_> {
         let origin = self.scroll.origin_of(b, origin);
         let style = &b.style;
         let positioned = style.position != Position::Static;
-        // Only positioned and transformed boxes, and flex and grid items
-        // with a `z-index`, come here (`walk`).
-        debug_assert!(positioned || has_transform(b) || style.z_index_applies());
+        let plane = ancestry.is_plane(b);
+        // Only positioned and transformed boxes, planes, and flex and grid
+        // items with a `z-index`, come here (`walk`).
+        debug_assert!(positioned || makes_transform_context(b) || plane || style.z_index_applies());
         // A positioned or transformed box is painted after the normal-flow
         // content of the enclosing stacking context, in z-index order
         // (`auto` as 0; a transformed box counts as positioned, CSS
@@ -397,7 +436,7 @@ impl Builder<'_> {
             ZIndex::Integer(z) if style.z_index_applies() => z,
             _ => 0,
         };
-        let context = forms_stacking_context(b);
+        let context = plane || forms_stacking_context(b);
         // The clips between the stacking context and the box still apply,
         // if they belong to the box's containing block chain; the `clip`
         // properties of ancestors also apply to fixed boxes (Chromium). A
@@ -405,7 +444,9 @@ impl Builder<'_> {
         // `clip` properties.
         let viewport_fixed = ancestry.is_viewport_fixed(b);
         let depth = self.contexts.len();
+        // (The parent of a plane has no clip.)
         let applies = |i: usize, c: &OpenClip| match style.position {
+            _ if plane => false,
             _ if viewport_fixed => c.property,
             Position::Absolute => i < self.absolute_clips && c.context_depth == depth,
             Position::Fixed => (i < self.fixed_clips || c.property) && c.context_depth == depth,
@@ -431,6 +472,7 @@ impl Builder<'_> {
                 z,
                 order,
                 items: ItemRope::default(),
+                planes: Vec::new(),
                 // The viewport clip and the repeated clips.
                 clips: clips.len() + usize::from(viewport_fixed),
             });
@@ -457,7 +499,22 @@ impl Builder<'_> {
             .and_then(|(slot, context)| context.get_mut(slot))
         {
             deferred.items = self.list.split_off(start);
+            deferred.planes = std::mem::take(&mut self.planes);
         }
+    }
+
+    /// Takes the planes of the boxes in the 3D space of the open stacking
+    /// context: those with a negative `z-index`, and the others, in paint
+    /// order.
+    fn take_planes(&mut self) -> (Vec<Plane>, Vec<Plane>) {
+        let mut boxes: Vec<Deferred> = self.contexts.last_mut().map_or_else(Vec::new, |c| {
+            c.extract_if(.., |d| !d.planes.is_empty()).collect()
+        });
+        boxes.sort_by_key(|d| (d.z, d.order));
+        let split = boxes.partition_point(|d| d.z < 0);
+        let front = boxes.split_off(split);
+        let planes = |v: Vec<Deferred>| v.into_iter().flat_map(|d| d.planes).collect();
+        (planes(boxes), planes(front))
     }
 
     /// Paints a box of the top layer (ADR 0037 section 8): a stacking
@@ -497,7 +554,23 @@ impl Builder<'_> {
         stacking_context: bool,
     ) {
         let rect = b.border_rect.translate(origin);
+        // A box of a 3D rendering context: a plane in the space of its
+        // parent, or one whose children are planes, or both.
+        let (plane, space) = (ancestry.is_plane(b), preserves_3d(b));
+        let turned_away = ancestry.is_turned_away(b, rect);
+        if turned_away && !space {
+            return;
+        }
         let groups = ancestry.group_transforms(b, rect);
+        // The groups around the context (a fixed or sticky box); the planes
+        // are inside them, each with its whole transform.
+        let around = match groups.last() {
+            Some(GroupTransform::Matrix(_)) if plane || space => groups.len() - 1,
+            _ if plane || space => groups.len(),
+            _ => 0,
+        };
+        let context_groups = self.open_transforms(groups.get(..around).unwrap_or(&[]), false);
+        let plane_start = self.list.len();
         // A blend must apply to the transformed box: its group encloses the
         // transform layer, which is transparent around the box.
         let early = blends_outside_transform(b, &groups).then(|| self.push_opacity(b));
@@ -509,7 +582,7 @@ impl Builder<'_> {
                 })
             })
         });
-        let transforms = self.open_transforms(&groups, composited);
+        let transforms = self.open_transforms(groups.get(around..).unwrap_or(&[]), composited);
         let group = self.open_group(b, origin, stacking_context, early);
         let is_root = group.outer_depth == 0;
         // The clips of a stacking context root belong to the context: its
@@ -547,6 +620,11 @@ impl Builder<'_> {
         if clipped {
             self.pop_clip();
         }
+        let (behind, before) = if space {
+            self.take_planes()
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let positioned = if group.context {
             self.paint_deferred(negative_z_at, mask::needs_positioned_area(&b.style))
         } else {
@@ -565,6 +643,26 @@ impl Builder<'_> {
         self.close_transforms(transforms);
         if group.hoisted {
             self.list.push(DisplayItem::PopOpacity);
+        }
+        if plane || space {
+            let items = self.list.split_off(plane_start);
+            let mut planes = behind;
+            if !turned_away {
+                planes.push(Plane {
+                    depth: ancestry.depth(b, rect),
+                    items,
+                });
+            }
+            planes.extend(before);
+            if plane {
+                self.planes = planes;
+                return;
+            }
+            sort_planes(&mut planes);
+            for p in planes {
+                self.list.append(p.items);
+            }
+            self.close_transforms(context_groups);
         }
     }
 
@@ -627,6 +725,7 @@ impl Builder<'_> {
                 Fragment::Box(cb) => cb,
             };
             let kind = match paint_kind(cb) {
+                _ if ancestry.is_plane(cb) => PaintKind::Positioned,
                 PaintKind::Block if items => PaintKind::Atomic,
                 kind => kind,
             };
@@ -665,6 +764,7 @@ impl Builder<'_> {
         let rect = b.border_rect.translate(origin);
         let inner = ancestry.enter(b, rect, &[], Point::default());
         self.walk(b, rect.origin(), &own, Phase::Foreground, true, &inner);
+        self.box_caret(b, rect.origin());
         let positioned = if group.context {
             self.paint_deferred(negative_z_at, mask::needs_positioned_area(&b.style))
         } else {
@@ -730,7 +830,7 @@ impl Builder<'_> {
     }
 
     /// What a box paints after its content: the collapsed borders of a
-    /// table and the caret of a form control. `origin` is its border-box
+    /// table and the caret. `origin` is its border-box
     /// origin.
     fn box_foreground_end(&mut self, b: &BoxFragment, origin: Point) {
         if let BoxContent::Table(table) = &b.content
@@ -742,6 +842,21 @@ impl Builder<'_> {
             && b.style.visibility == Visibility::Visible
         {
             self.list.extend(control::caret(c, &b.style, origin));
+        }
+        self.box_caret(b, origin);
+    }
+
+    /// The caret of editable content, if it is relative to the box `b`: next
+    /// to an object, at a line break, in an empty block.
+    fn box_caret(&mut self, b: &BoxFragment, origin: Point) {
+        if let Some(caret) = &self.caret
+            && caret.from.is_none()
+            && b.node == Some(caret.node)
+            && b.pseudo.is_none()
+            && b.style.visibility == Visibility::Visible
+        {
+            let item = caret_item(caret, &b.style, origin);
+            self.list.push(item);
         }
     }
 
@@ -763,8 +878,12 @@ impl Builder<'_> {
         {
             self.list.push(DisplayItem::HitRegion { rect, node });
         }
-        let mut areas = BackgroundAreas::of(b, origin);
-        let mut border_rect = rect;
+        // The box that is painted: for a piece of a box in several columns
+        // the whole box, cut at the edges of the piece.
+        let whole = columns::whole_box(b);
+        let painted = whole.as_ref().unwrap_or(b);
+        let mut areas = BackgroundAreas::of(painted, origin);
+        let mut border_rect = areas.border;
         let mut paint_border = true;
         match &b.content {
             // Cells paint the backgrounds of rows and row groups.
@@ -776,7 +895,8 @@ impl Builder<'_> {
                 for part in &cell.backgrounds {
                     let area = part.area.translate(rect.origin());
                     let clip = part.clip.translate(rect.origin());
-                    let part_areas = BackgroundAreas::flat(area, area, PaintingArea::Cell(clip));
+                    let part_areas =
+                        BackgroundAreas::given(area, area, area, PaintingArea::Cell(clip));
                     self.background(&part.style, &part_areas, [(0.0, 0.0); 4], None);
                 }
                 if cell.hidden {
@@ -788,8 +908,9 @@ impl Builder<'_> {
             // captions; collapsed borders are painted after the cells.
             BoxContent::Table(table) => {
                 border_rect = table.grid.translate(rect.origin());
-                let padding = border_rect.inset(&b.border);
-                areas = BackgroundAreas::flat(border_rect, padding, PaintingArea::Own);
+                let padding = border_rect.inset(&painted.border);
+                let content = padding.inset(&painted.padding);
+                areas = BackgroundAreas::given(border_rect, padding, content, PaintingArea::Own);
                 paint_border = table.collapsed.is_none();
             }
             BoxContent::None
@@ -809,20 +930,56 @@ impl Builder<'_> {
         // Controls with the native look draw their own background and
         // border.
         let native = matches!(&b.content, BoxContent::Control(c) if c.native);
-        self.outer_shadows(b, border_rect, radii, native);
+        let cut = whole.is_some().then(|| columns::cut(b, rect)).flatten();
+        if let Some(area) = cut {
+            self.list.push(DisplayItem::PushClip(area));
+        }
+        self.outer_shadows(painted, border_rect, radii, native);
         if !paints_canvas && !native {
             self.box_background(b, origin, &areas, radii);
         }
-        self.inner_shadows(b, border_rect, radii, native);
-        if paint_border && !native {
-            self.border(b, border_rect, radii);
+        self.inner_shadows(painted, border_rect, radii, native);
+        let paint_border = paint_border && !native;
+        // Each piece of a box in several columns has the whole border image
+        // (measured in Chrome 159).
+        let image_per_piece = cut.is_some() && !matches!(b.content, BoxContent::Table(_));
+        let image_rect = if image_per_piece { rect } else { border_rect };
+        let image = paint_border
+            .then(|| self.border_image(painted, image_rect))
+            .flatten();
+        if paint_border && image.is_none() {
+            self.border(painted, border_rect, radii);
         }
+        if cut.is_some() {
+            self.list.push(DisplayItem::PopClip);
+        }
+        self.list.extend(image);
+        self.column_rules(b, rect.origin());
+        self.box_content(b, origin);
+    }
+
+    /// The content of a control with the native look and of a replaced
+    /// element.
+    fn box_content(&mut self, b: &BoxFragment, origin: Point) {
+        let style = &b.style;
+        let rect = b.border_rect.translate(origin);
         if let BoxContent::Control(c) = &b.content {
-            self.list.extend(control::native_look(c, style, rect));
+            let content = b.content_rect().translate(origin);
+            self.list
+                .extend(control::native_look(c, style, rect, content));
         }
         let content = b.content_rect().translate(origin);
         match &b.content {
-            BoxContent::Image(node) => self.replaced_image(*node, style, content),
+            BoxContent::Image(node) => {
+                let rounded = content_radii(b, origin, content);
+                if rounded.is_some() {
+                    self.list.push(clip_item(content, rounded));
+                }
+                self.replaced_image(*node, style, content);
+                if rounded.is_some() {
+                    self.list.push(unclip_item(rounded));
+                }
+            }
             BoxContent::Media(m) => self.media_content(b, origin, m, content),
             BoxContent::Svg(svg) => {
                 crate::inline_svg::paint(&mut self.list, svg, style, content, self.scale);
@@ -1168,10 +1325,13 @@ impl Builder<'_> {
             pieces.push(Piece {
                 clip: color_clip,
                 round,
+                blend: MixBlendMode::Normal,
                 item,
             });
         }
         // Layers are painted bottom (last) to top (first).
+        let blend_modes = &style.rare().background_blend_mode;
+        let mut blended = false;
         for (i, image) in style.background_image.iter().enumerate().rev() {
             let (Some(image), Some(&origin), Some(&clip)) = (
                 image,
@@ -1184,33 +1344,33 @@ impl Builder<'_> {
             let clip_area = areas.painting_area(clip);
             let item = match image {
                 Image::Url(url) => self.image_layer(style, i, url, positioning, clip_area),
-                Image::LinearGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::LinearGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
-                }
-                Image::RadialGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::RadialGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
+                gradient => {
+                    Self::gradient_image_layer(style, areas, i, gradient, positioning, clip_area)
                 }
             };
             if let Some(item) = item {
+                blended |= layer_value(blend_modes, i).is_some_and(|m| *m != MixBlendMode::Normal);
                 let round = own.then(|| areas.clip_shape(clip, radii)).and_then(rounded);
-                pieces.push(Piece { clip, round, item });
+                pieces.push(Piece {
+                    clip,
+                    round,
+                    blend: layer_value(blend_modes, i).copied().unwrap_or_default(),
+                    item,
+                });
             }
         }
+        // The layers blend with the background below them, not with what is
+        // below the box (Compositing 1 §8.1): the background is one group.
+        if blended {
+            self.list.push(layers::blend_group(
+                MixBlendMode::Normal,
+                areas.painting_area(BackgroundBox::BorderBox),
+            ));
+        }
         self.emit_pieces(&mut pieces, text, areas.border, kinds);
+        if blended {
+            self.list.push(DisplayItem::PopOpacity);
+        }
         self.pieces = pieces;
     }
 
@@ -1242,6 +1402,43 @@ impl Builder<'_> {
         })
     }
 
+    /// The item of background layer `i`, a gradient.
+    fn gradient_image_layer(
+        style: &ComputedStyle,
+        areas: &BackgroundAreas,
+        i: usize,
+        image: &Image,
+        positioning: Rect,
+        clip: Rect,
+    ) -> Option<DisplayItem> {
+        let current_color = style.color;
+        let item = |rect: Rect, tile: Rect| match image {
+            Image::LinearGradient(gradient) => Some(DisplayItem::LinearGradient {
+                rect,
+                tile,
+                clip,
+                gradient: Arc::clone(gradient),
+                current_color,
+            }),
+            Image::RadialGradient(gradient) => Some(DisplayItem::RadialGradient {
+                rect,
+                tile,
+                clip,
+                gradient: Arc::clone(gradient),
+                current_color,
+            }),
+            Image::ConicGradient(gradient) => Some(DisplayItem::ConicGradient {
+                rect,
+                tile,
+                clip,
+                gradient: Arc::clone(gradient),
+                current_color,
+            }),
+            Image::Url(_) => None,
+        };
+        Self::gradient_layer(style, areas, i, item, positioning, clip)
+    }
+
     /// The item of layer `i` of the background images, a gradient. One
     /// gradient fills the positioning area (the whole canvas for the
     /// canvas) when the layer has the default size, position and repeat;
@@ -1252,7 +1449,7 @@ impl Builder<'_> {
         style: &ComputedStyle,
         areas: &BackgroundAreas,
         i: usize,
-        item: impl Fn(Rect, Rect) -> DisplayItem,
+        item: impl Fn(Rect, Rect) -> Option<DisplayItem>,
         positioning: Rect,
         clip: Rect,
     ) -> Option<DisplayItem> {
@@ -1286,20 +1483,24 @@ impl Builder<'_> {
             _ => None,
         };
         let Some(tiling) = tiling else {
-            return Some(item(rect, rect));
+            return item(rect, rect);
         };
         // The default layer: one tile that is the positioning area, painted
         // as one gradient.
         let t = tiling.tile;
-        let plain = tiling.single && same_rect(&t, &positioning);
-        Some(if plain {
+        // With `no-repeat` one tile is all there is, also where the canvas
+        // is larger than it: the canvas then shows only the tile.
+        let covered =
+            !matches!(areas.painting, PaintingArea::Canvas(_)) || same_rect(&t.union(&rect), &t);
+        let plain = tiling.single && covered && same_rect(&t, &positioning);
+        if plain {
             // The gradient's box is the positioning area, also where the
             // clip is smaller (`content-box`).
             let own = matches!(areas.painting, PaintingArea::Own);
             item(rect, if own { t } else { rect })
         } else {
             item(tiling.area, t)
-        })
+        }
     }
 
     /// Paints the borders of a table with collapsing borders. `origin` is
@@ -1330,6 +1531,19 @@ impl Builder<'_> {
                 radii: [(0.0, 0.0); 4],
             });
         }
+    }
+
+    /// The border image of a box, if it has one that can be drawn.
+    fn border_image(&self, b: &BoxFragment, rect: Rect) -> Option<DisplayItem> {
+        let s = &b.style;
+        s.rare().border_image_source.as_ref()?;
+        let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
+        let image = BorderImage::new(s, rect, widths, |i| self.images.size(i))?;
+        Some(DisplayItem::BorderImage {
+            image: Arc::new(image),
+            pixelated: s.image_rendering.nearest(),
+            current_color: s.color,
+        })
     }
 
     fn border(&mut self, b: &BoxFragment, rect: Rect, radii: Radii) {
@@ -1385,10 +1599,24 @@ impl Builder<'_> {
             self.list
                 .push(DisplayItem::HitRegion { rect, node: t.node });
         }
+        let baseline = Point::new(rect.x, rect.y + t.baseline);
+        // Shadows, decorations and `background-clip: text` do not affect the
+        // symbol (measured in Chrome 159).
+        if let Some(symbol) = &t.symbol {
+            let color = style.text_fill_color.resolve(style.color);
+            self.list.push(symbol_item(symbol, baseline, color));
+            return;
+        }
+        let caret = self
+            .caret
+            .filter(|c| c.node == t.node && c.from.is_some())
+            .filter(|c| c.from == t.node_range().map(|r| r.0));
+        if let Some(caret) = &caret {
+            self.list.push(caret_item(caret, style, rect.origin()));
+        }
         if t.glyphs.is_empty() {
             return;
         }
-        let baseline = Point::new(rect.x, rect.y + t.baseline);
         // The highlight fills the line box, as in Chromium.
         let selected = self
             .highlights
@@ -1436,23 +1664,34 @@ impl Builder<'_> {
         if color.is_none() {
             self.text_shadows(t, baseline);
         }
-        self.list.push(DisplayItem::Text {
+        let fill = color.unwrap_or_else(|| style.text_fill_color.resolve(style.color));
+        let text = DisplayItem::Text {
             origin: baseline,
             font: t.font,
             size: t.font_size,
             glyphs: Arc::clone(&t.glyphs),
-            color: color.unwrap_or_else(|| style.text_fill_color.resolve(style.color)),
-        });
+            color: fill,
+            smoothing: text_smoothing(style, fill),
+        };
         let stroke = style.text_stroke_color.resolve(style.color);
         if color.is_none() && style.text_stroke_width > 0.0 && !stroke.is_transparent() {
-            self.list.push(DisplayItem::TextStroke {
+            let stroke = DisplayItem::TextStroke {
                 origin: baseline,
                 font: t.font,
                 size: t.font_size,
                 glyphs: Arc::clone(&t.glyphs),
                 width: style.text_stroke_width,
                 color: stroke,
-            });
+                smoothing: text_smoothing(style, stroke),
+            };
+            let items = if style.rare_inherited().paint_order.stroke_first() {
+                [stroke, text]
+            } else {
+                [text, stroke]
+            };
+            self.list.extend(items);
+        } else {
+            self.list.push(text);
         }
         for d in decorations {
             if d.lines.contains(TextDecorationLine::LINE_THROUGH) {
@@ -1496,6 +1735,7 @@ impl Builder<'_> {
                 size: t.font_size,
                 glyphs: Arc::clone(&t.glyphs),
                 color,
+                smoothing: text_smoothing(style, color),
             });
             if blurred {
                 self.list.push(DisplayItem::PopFilter);
@@ -1509,6 +1749,52 @@ impl Builder<'_> {
             radii: [(0.0, 0.0); 4],
             color,
         });
+    }
+}
+
+/// The font smoothing of text in `color` (`-webkit-font-smoothing`).
+fn text_smoothing(style: &ComputedStyle, color: Rgba) -> Smoothing {
+    match style.font_smoothing {
+        FontSmoothing::Auto | FontSmoothing::SubpixelAntialiased => {
+            Smoothing::for_color(color.r, color.g, color.b)
+        }
+        FontSmoothing::None | FontSmoothing::Antialiased => Smoothing::NONE,
+    }
+}
+
+/// Draws a list symbol whose pen position is `origin`. The rasterizer moves
+/// the outline of a circle to whole device pixels, so it is half a device pixel
+/// to the right and down of Chrome's.
+fn symbol_item(symbol: &ListSymbol, origin: Point, color: Rgba) -> DisplayItem {
+    let rect = symbol.rect.translate(origin);
+    let circle = |rect: Rect| [(rect.width / 2.0, rect.height / 2.0); 4];
+    match symbol.shape {
+        ListSymbolShape::Square => DisplayItem::Rect {
+            rect,
+            radii: [(0.0, 0.0); 4],
+            color,
+        },
+        ListSymbolShape::Disc => DisplayItem::Rect {
+            rect,
+            radii: circle(rect),
+            color,
+        },
+        ListSymbolShape::Circle => {
+            let half = symbol.stroke / 2.0;
+            let outer = Rect::new(
+                rect.x - half,
+                rect.y - half,
+                rect.width + symbol.stroke,
+                rect.height + symbol.stroke,
+            );
+            DisplayItem::Border {
+                rect: outer,
+                widths: [symbol.stroke; 4],
+                colors: [color; 4],
+                styles: [BorderStyle::Solid; 4],
+                radii: circle(outer),
+            }
+        }
     }
 }
 
@@ -1625,6 +1911,25 @@ fn clip_item(rect: Rect, radii: Option<Radii>) -> DisplayItem {
         .unwrap_or(DisplayItem::PushClip(rect))
 }
 
+/// The corner radii of the content edge of an image, which clip it
+/// (<https://www.w3.org/TR/css-backgrounds-3/#corner-clipping>). `None` without
+/// round corners there, with `overflow: visible`, and on other systems than
+/// macOS, whose pictures nobody has compared yet.
+fn content_radii(b: &BoxFragment, origin: Point, content: Rect) -> Option<Radii> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let border = b.border_rect.translate(origin);
+    let padding = padding_radii(b, origin)?;
+    let padding_box = b.padding_rect().translate(origin);
+    let radii = if padding_box == content {
+        padding
+    } else {
+        background::inner_radii(resolve_radii(&b.style, border), border, content)
+    };
+    Some(radii).filter(|r| rounded_clip(content, r).is_some())
+}
+
 /// The item that ends the clip that [`clip_item`] started.
 fn unclip_item(radii: Option<Radii>) -> DisplayItem {
     // `Builder::push_overflow_clip` keeps radii only if `rounded_clip`
@@ -1735,4 +2040,13 @@ pub(crate) fn resolve_radii(style: &ComputedStyle, rect: Rect) -> Radii {
         }
     }
     radii
+}
+
+/// The caret of editable content in a fragment at `origin`.
+fn caret_item(caret: &CaretRect, style: &ComputedStyle, origin: Point) -> DisplayItem {
+    DisplayItem::Rect {
+        rect: caret.rect.translate(origin),
+        radii: [(0.0, 0.0); 4],
+        color: style.caret_color(),
+    }
 }

@@ -239,7 +239,14 @@ fn select_in(html: &str, dpr: f32) -> Vec<(String, String, f32, bool)> {
         .filter_map(|(node, selection)| {
             let id = doc.element(node)?.attr("id")?.to_owned();
             let (file, density) = selection.image.map_or((String::new(), 0.0), |image| {
-                let file = image.url.path().rsplit('/').next().unwrap_or("").to_owned();
+                let file = image
+                    .key
+                    .url
+                    .path()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .to_owned();
                 (file, image.density)
             });
             Some((id, file, density, selection.dimension_source.is_some()))
@@ -401,7 +408,7 @@ fn lazy_auto_sizes_wait_for_the_width() {
     let by_id = |id: &str| doc.element_by_id(id).unwrap();
     let file = |id: &str, width: Option<f32>| {
         let image = select_auto_image(&doc, &base, by_id(id), &env, width).unwrap();
-        let name = image.url.path().rsplit('/').next().unwrap().to_owned();
+        let name = image.key.url.path().rsplit('/').next().unwrap().to_owned();
         (name, image.density)
     };
     // The width gives the density of each candidate: the first one with a

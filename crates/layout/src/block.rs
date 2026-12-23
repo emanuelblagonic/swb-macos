@@ -30,10 +30,11 @@ use crate::floats::{
     EPSILON, FloatBox, Opportunity, PendingFloat, PlacedFloat, Side, move_fragment,
 };
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
-use crate::geom::{Edges, Point, Rect};
+use crate::geom::{Edges, Point, Rect, clamp_length};
+use crate::inline::text_align_offset;
 use crate::intrinsic::keyword_width;
 use crate::list_marker::{PendingMarker, markers_at_baseline, shift_markers};
-use crate::positioned::{StaticParent, placeholder};
+use crate::positioned::{ALIGN_STATIC_POSITIONS, StaticParent, placeholder};
 use crate::{LayoutContext, LayoutKey, inline};
 
 /// The containing block of a box: the content box of its parent.
@@ -237,6 +238,8 @@ pub(crate) fn clamp_height(
 pub(crate) struct SizeLimits {
     min: f32,
     max: f32,
+    /// A definite size still grows to the content (see [`Self::grow`]).
+    grows: bool,
 }
 
 impl SizeLimits {
@@ -244,6 +247,7 @@ impl SizeLimits {
     pub(crate) const NONE: SizeLimits = SizeLimits {
         min: 0.0,
         max: f32::INFINITY,
+        grows: false,
     };
 
     /// Limits from a minimum and a maximum; the minimum wins.
@@ -251,6 +255,24 @@ impl SizeLimits {
         SizeLimits {
             min,
             max: max.max(min),
+            grows: false,
+        }
+    }
+
+    /// The same limits for a box whose definite height comes from its
+    /// `aspect-ratio` and grows to its content (`grows`, see
+    /// `aspect::grows_to_content`).
+    pub(crate) fn growing(self, grows: bool) -> Self {
+        SizeLimits { grows, ..self }
+    }
+
+    /// The size of a flex container with the definite size `definite` whose
+    /// content is `content` high: `definite`, or more if it grows.
+    pub(crate) fn grow(self, definite: f32, content: f32) -> f32 {
+        if self.grows {
+            definite.max(self.clamp(content))
+        } else {
+            definite
         }
     }
 
@@ -380,6 +402,11 @@ pub(crate) struct ChildrenLayout {
     /// height. A scroll container adds its padding to it for its
     /// scrollable overflow (see `scroll.rs`).
     pub(crate) inflow: crate::geom::Size,
+    /// The line boxes, for a container with inline content in columns
+    /// (ADR 0177).
+    pub(crate) lines: Vec<crate::columns::LineBox>,
+    /// What a multi-column container adds.
+    pub(crate) columns: Option<crate::columns::ColumnsResult>,
 }
 
 /// The first and last baselines of a box, relative to some origin.
@@ -464,6 +491,8 @@ pub(crate) fn layout_block_container<'a>(
                     last: lines.last_baseline,
                 },
                 inflow,
+                lines: lines.lines,
+                columns: None,
             }
         }
         BlockContainer::Blocks(children) => {
@@ -726,6 +755,8 @@ impl ChildCursor {
             collapsed_through: self.all_collapsed_through,
             baselines: self.baselines,
             inflow: inflow.finish(self.y + trailing),
+            lines: Vec::new(),
+            columns: None,
         }
     }
 }
@@ -749,6 +780,8 @@ fn layout_block_children<'a>(
     flow: Flow,
 ) -> ChildrenLayout {
     let mut fragments = Vec::with_capacity(children.len());
+    // No in-flow child so far.
+    let mut first_line = true;
     let mut c = ChildCursor::new(flow, options);
     let container = Container {
         cb,
@@ -797,7 +830,13 @@ fn layout_block_children<'a>(
                     container_style,
                 )
             }
-            BlockLevelBox::Independent(ib) => place_independent(ctx, ib, &mut c, container),
+            BlockLevelBox::Independent(ib) => {
+                if let Some(spanner) = place_spanner(ctx, ib, &mut c, container) {
+                    fragments.push(Fragment::Box(spanner));
+                    continue;
+                }
+                place_independent(ctx, ib, &mut c, container)
+            }
             BlockLevelBox::Float(ib) => {
                 let mut fragment = place_block_level_float(ctx, ib, cb, &c, flow, fragments.len());
                 fragment.in_positioned_inline = in_positioned_inline;
@@ -807,14 +846,22 @@ fn layout_block_children<'a>(
             }
             BlockLevelBox::AbsolutelyPositioned(ib) => {
                 // The static-position rectangle: the content box's width.
-                let at = Point::new(0.0, c.y + c.pending.solve());
-                let extent = crate::geom::Size::new(cb.width, 0.0);
-                fragments.push(placeholder(ctx, ib, at, StaticParent::Flow, extent));
+                let y = c.y + c.pending.solve();
+                let on_line = ib.base.style.original_display.is_inline_level();
+                let (x, width, parent) = if ALIGN_STATIC_POSITIONS && on_line {
+                    let x = empty_line_start(ctx, container, &c, y, first_line);
+                    (x, 0.0, StaticParent::Inline)
+                } else {
+                    (0.0, cb.width, StaticParent::Flow)
+                };
+                let extent = crate::geom::Size::new(width, 0.0);
+                fragments.push(placeholder(ctx, ib, Point::new(x, y), parent, extent));
                 continue;
             }
             // Box construction never nests these.
             BlockLevelBox::InInline(_) => continue,
         };
+        first_line = false;
         let index = fragments.len() + inline_boxes.map_or(0, Vec::len);
         let (mut fragment, baselines) = c.position(ctx, result, index, cb);
         if !clamp_done && ctx.bfc().clamp.is_some_and(|clamp| clamp.is_done()) {
@@ -1080,6 +1127,31 @@ fn place_block_level_float(
     fragment
 }
 
+/// The place on an empty line at `y` where content would start, with the
+/// `text-align` of the container and, on its first line, the `text-indent`.
+fn empty_line_start(
+    ctx: &mut LayoutContext<'_>,
+    container: Container<'_>,
+    c: &ChildCursor,
+    y: f32,
+    first: bool,
+) -> f32 {
+    let (start, width) = (container.flow.x, container.cb.width);
+    let (left, right) = match c.content_y {
+        Some(content_y) => ctx
+            .bfc()
+            .exclusions
+            .range_at(content_y + y, start, start + width),
+        None => (start, start + width),
+    };
+    let indent = if first {
+        clamp_length(container.style.text_indent.resolve(width))
+    } else {
+        0.0
+    };
+    left - start + indent + text_align_offset(container.style, right - left)
+}
+
 /// Places pending markers that found no line box in a line box at the top
 /// of a list item's content box, if `own` (the list item's marker) is
 /// among them. The line box then is the first line box of the content:
@@ -1309,7 +1381,8 @@ fn end_block_box(
         && height == 0.0
         && children.collapsed_through;
     let position = end_block_position(ctx, end, start, collapsed_through, &mut children.fragments);
-    let fragment = finish_fragment(
+    let flow = children.take_flow(ctx.columns.is_some());
+    let mut fragment = finish_fragment(
         base,
         Rect::new(
             end.margin_left,
@@ -1321,6 +1394,9 @@ fn end_block_box(
         children.fragments,
         children.baselines.offset(edges.sum().top),
     );
+    if let Some(flow) = flow {
+        fragment.record_flow(flow, end.specified_height.is_some() && !end.grows);
+    }
     BlockResult {
         laid_out: LaidOutBlock {
             fragment,
@@ -1427,6 +1503,7 @@ pub(crate) fn finish_fragment(
         is_root: false,
         hidden: None,
         ellipsized: false,
+        fragmentation: None,
     }
 }
 
@@ -1503,10 +1580,11 @@ pub(crate) fn layout_sized(
         }
         _ => None,
     };
+    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
     if let IndependentContents::Grid(children) = &ib.contents {
         let contained = contained_grid_height(style, cb, edge_sum.vertical());
-        let content_height = content_height.or(ratio_height).or(contained);
-        return crate::grid::layout(ctx, &ib.base, children, content_width, content_height, cb);
+        let height = (content_height.or(ratio_height).or(contained), grows);
+        return crate::grid::layout(ctx, &ib.base, children, content_width, height, cb);
     }
     let specified_height = content_height
         .or_else(|| {
@@ -1526,7 +1604,7 @@ pub(crate) fn layout_sized(
     // apply (flex layout uses them too).
     let limits = match content_height {
         Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical()),
+        None => SizeLimits::of_height(style, cb.height, edge_sum.vertical()).growing(grows),
     };
     // The list item's own marker waits for a line box in its content.
     let mut markers: Vec<PendingMarker<'_>> = ib
@@ -1546,7 +1624,7 @@ pub(crate) fn layout_sized(
         children.content_height
     };
     let mut content = specified_height.unwrap_or(natural_height);
-    if ratio_height.is_some() && crate::aspect::grows_to_content(style) {
+    if grows {
         content = content.max(children.content_height);
     }
     let height = limits.clamp(content);
@@ -1557,6 +1635,7 @@ pub(crate) fn layout_sized(
     } else {
         children.baselines.offset(edge_sum.top)
     };
+    let flow = children.take_flow(ctx.columns.is_some());
     let mut fragment = finish_fragment(
         base,
         Rect::new(
@@ -1569,6 +1648,9 @@ pub(crate) fn layout_sized(
         children.fragments,
         baselines,
     );
+    if let Some(flow) = flow {
+        fragment.record_flow(flow, specified_height.is_some() && !grows);
+    }
     if let IndependentContents::Replaced(r) = &ib.contents {
         fragment.content = match (r.media, &r.svg) {
             (Some(media), _) => BoxContent::Media(Arc::new(crate::media::content(
@@ -1604,6 +1686,11 @@ pub(crate) fn layout_contents<'a>(
 ) -> ChildrenLayout {
     let style = &ib.base.style;
     match &ib.contents {
+        IndependentContents::Flow(container) if crate::columns::is_multicol(style) => {
+            crate::columns::layout(ctx, style, cb, limits, |ctx, column| {
+                layout_flow_root(ctx, container, style, column, markers)
+            })
+        }
         IndependentContents::Flow(container) => {
             layout_flow_root(ctx, container, style, cb, markers)
         }
@@ -1630,6 +1717,8 @@ pub(crate) fn layout_contents<'a>(
                     last: layout.first_baseline,
                 },
                 inflow,
+                lines: Vec::new(),
+                columns: None,
             }
         }
         // Tables and grids size their own box (`layout_sized` calls their
@@ -1646,6 +1735,8 @@ pub(crate) fn layout_contents<'a>(
             collapsed_through: true,
             baselines: Baselines::default(),
             inflow: crate::geom::Size::default(),
+            lines: Vec::new(),
+            columns: None,
         },
     }
 }
@@ -1723,6 +1814,42 @@ fn layout_independent_in(
         fragment,
         margins: own_margins(style, cb),
     }
+}
+
+/// Lays out `ib` if it spans the columns of the multi-column container
+/// around it (`column-span: all`, CSS Multicol 1 §6.1). In the strip
+/// of the columns, it goes below the content and the floats before it and
+/// takes no height. The margins before it end there: they do not collapse
+/// with those after it.
+fn place_spanner(
+    ctx: &mut LayoutContext<'_>,
+    ib: &IndependentBox,
+    c: &mut ChildCursor,
+    container: Container<'_>,
+) -> Option<BoxFragment> {
+    let width = ctx
+        .columns
+        .filter(|columns| columns.takes_spanner(ctx.bfc_depth, &ib.base.style, container.style))?
+        .width;
+    if c.content_y.is_none() {
+        let strut = c.start_margin.adjoin(c.pending);
+        c.content_y = Some(ctx.bfc().resolve(strut));
+    }
+    c.at_start = false;
+    c.all_collapsed_through = false;
+    c.y += std::mem::take(&mut c.pending).solve();
+    if let Some(content_y) = c.content_y {
+        c.y = cleared_position(ctx, Clear::Both, content_y + c.y) - content_y;
+    }
+    // The spanner is not in the fragmentation of the columns.
+    let columns = ctx.columns.take();
+    let height = container.cb.height;
+    let cb = ContainingBlock { width, height };
+    let mut fragment = layout_independent_block_level(ctx, ib, cb).fragment;
+    ctx.columns = columns;
+    fragment.border_rect.y = c.y;
+    fragment.mark_spanner();
+    Some(fragment)
 }
 
 /// The work budget units that each box and line box laid out costs when a

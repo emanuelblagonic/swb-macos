@@ -9,10 +9,13 @@
 //! <https://html.spec.whatwg.org/multipage/input.html#dom-input-value>
 
 use swb_dom::NodeId;
+use swb_js::Value;
 
 use super::element::action_url;
+use super::popover::Association;
 use super::{attribute, set_attribute};
 use crate::bindings::{self as b, Cx, Exception};
+use crate::event_loop::page_now;
 use crate::generated as g;
 use crate::state::{WebState, dom, engine_mut};
 
@@ -120,11 +123,84 @@ fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str) -> b::Result<u32> {
     )
 }
 
+/// `showPicker()` of an `input` or `select`.
+/// <https://html.spec.whatwg.org/multipage/input.html#dom-input-showpicker>
+pub(super) fn show_picker(cx: &mut Cx<'_>, this: NodeId, interface: &str) -> b::Result<()> {
+    let error = |name, why: &str| {
+        Err(Exception::dom(
+            name,
+            format!("{interface}::showPicker() {why}."),
+        ))
+    };
+    let ty = attribute(cx, this, "type")?.map(|ty| ty.to_ascii_lowercase());
+    let free = interface == "HTMLInputElement" && matches!(ty.as_deref(), Some("file" | "color"));
+    if !free && crate::frames::is_cross_origin_with_top(cx.rt)? {
+        return Err(Exception::dom(
+            "SecurityError",
+            "showPicker() called from cross-origin iframe.",
+        ));
+    }
+    if swb_style::is_actually_disabled(dom(cx.rt)?, this) {
+        return error("InvalidStateError", "cannot be used on immutable controls");
+    }
+    let now = page_now(cx.rt);
+    if !engine_mut(cx.rt)?.user_activation(now).1 {
+        return error("NotAllowedError", "requires user activation");
+    }
+    engine_mut(cx.rt)?.request_picker(this);
+    Ok(())
+}
+
 impl g::html_input_element::HTMLInputElementImpl for WebState {
+    fn files(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Value> {
+        let files = crate::file_api::files_of_input(cx, this)?;
+        Ok(files.map_or(Value::Null, Value::Object))
+    }
+
+    fn set_files(cx: &mut Cx<'_>, this: NodeId, files: Value) -> b::Result<()> {
+        crate::file_api::set_files_of_input(cx, this, files)
+    }
+
+    /// Only file inputs have a picker of swb; the others follow the rules and show nothing.
+    fn show_picker(cx: &mut Cx<'_>, this: NodeId) -> b::Result<()> {
+        show_picker(cx, this, "HTMLInputElement")
+    }
+
+    fn value_as_number(cx: &mut Cx<'_>, this: NodeId) -> b::Result<f64> {
+        super::numbers::value_as_number(cx, this)
+    }
+
+    fn set_value_as_number(cx: &mut Cx<'_>, this: NodeId, value: f64) -> b::Result<()> {
+        super::numbers::set_value_as_number(cx, this, value)
+    }
+
+    fn value_as_date(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+    ) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
+        super::numbers::value_as_date(cx, this)
+    }
+
+    fn set_value_as_date(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        value: Option<swb_js::Gc<swb_js::Object>>,
+    ) -> b::Result<()> {
+        super::numbers::set_value_as_date(cx, this, value)
+    }
+
+    fn step_up(cx: &mut Cx<'_>, this: NodeId, n: i32) -> b::Result<()> {
+        super::numbers::step(cx, this, f64::from(n))
+    }
+
+    fn step_down(cx: &mut Cx<'_>, this: NodeId, n: i32) -> b::Result<()> {
+        super::numbers::step(cx, this, -f64::from(n))
+    }
+
     super::validation::constraint_validation_members!();
 
     fn popover_target_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
-        super::popover::target_element(cx, this)
+        super::popover::target_element(cx, this, Association::Popover)
     }
 
     fn set_popover_target_element(
@@ -132,7 +208,7 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
         this: NodeId,
         value: Option<b::NodeRef>,
     ) -> b::Result<()> {
-        super::popover::set_target_element(cx, this, value)
+        super::popover::set_target_element(cx, this, Association::Popover, value)
     }
 
     fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<swb_js::Gc<swb_js::Object>>> {
@@ -270,7 +346,7 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
             ValueMode::DefaultOn => {
                 Ok(attribute(cx, this, "value")?.unwrap_or_else(|| "on".to_owned()))
             }
-            ValueMode::Filename => Ok(String::new()),
+            ValueMode::Filename => Ok(crate::file_api::file_input_value(cx.rt, this)?),
         }
     }
 
@@ -278,7 +354,10 @@ impl g::html_input_element::HTMLInputElementImpl for WebState {
         match value_mode(cx, this)? {
             ValueMode::Value => super::write_control_value(cx, this, &value),
             ValueMode::Default | ValueMode::DefaultOn => set_attribute(cx, this, "value", &value),
-            ValueMode::Filename if value.is_empty() => Ok(()),
+            ValueMode::Filename if value.is_empty() => {
+                engine_mut(cx.rt)?.set_control_files(this, std::rc::Rc::default());
+                Ok(())
+            }
             ValueMode::Filename => Err(Exception::dom(
                 "InvalidStateError",
                 "This input element accepts a filename, which may only be programmatically set to the empty string.",

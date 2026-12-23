@@ -33,11 +33,13 @@
 mod adopted_sheets;
 mod animations;
 mod api_fetches;
+pub(crate) mod canvas_hooks;
 mod canvases;
 mod changes;
 mod cssom;
 mod derived;
 mod element_events;
+mod find;
 mod fonts_api;
 mod frame_damage;
 pub(crate) mod frames;
@@ -57,14 +59,19 @@ mod paint_stamp;
 mod pipeline;
 pub(crate) mod pointer_capture;
 pub(crate) mod pointer_lock;
+pub(crate) mod preload;
 mod queries;
 mod resolved;
+mod resource_entries;
 #[cfg(debug_assertions)]
 pub(crate) mod restyle_check;
 mod script_actions;
+mod script_fonts;
 mod script_forms;
 mod script_validity;
+mod script_view;
 mod scripts;
+mod scrolling;
 mod shadow_styles;
 mod smil;
 #[cfg(test)]
@@ -100,7 +107,10 @@ pub(crate) use paint_stamp::PaintStamp;
 pub(crate) use pipeline::Rendering;
 pub use queries::ElementScroll;
 pub(crate) use queries::{indicated, rendered_test};
-pub(crate) use script_actions::{MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests};
+pub(crate) use script_actions::{
+    LinkDownload, MAX_DOWNLOADS, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests,
+};
+pub(crate) use script_fonts::ScriptFaces;
 pub(crate) use scripts::{decode_script, script_type_is_refused};
 
 /// What the document knows of its viewport: the page sets it.
@@ -114,6 +124,18 @@ pub(crate) struct View {
     pub(crate) indicators: bool,
     /// `prefers-color-scheme` (light unless an embedder sets it).
     pub(crate) color_scheme: swb_css::ColorScheme,
+}
+
+impl View {
+    /// A view without scroll indicators, in the light color scheme.
+    pub(crate) fn plain(viewport: Size, scale: f32) -> View {
+        View {
+            viewport,
+            scale,
+            indicators: false,
+            color_scheme: swb_css::ColorScheme::Light,
+        }
+    }
 }
 
 /// The layout products that a pending targeted restyle may put back
@@ -136,6 +158,8 @@ pub(crate) enum ScrollTarget {
 
 /// What a new document starts with.
 pub(crate) struct DocumentInit {
+    /// The policy of the requests; the constructor already starts some.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// The DOM: complete (parsed without pauses), or new and empty with
     /// `parser` set.
     pub(crate) dom: Document,
@@ -152,8 +176,10 @@ pub(crate) struct DocumentInit {
     pub(crate) images: Images,
     /// The page's loader.
     pub(crate) loader: Rc<Loader>,
+    /// The page clock.
+    pub(crate) clock: swb_web::PageClock,
     /// The page's Web Storage.
-    pub(crate) storage: swb_web::SharedStorage,
+    pub(crate) storage: swb_web::PageStorage,
     /// The viewport.
     pub(crate) view: View,
     /// Where to scroll after the first layout.
@@ -244,6 +270,10 @@ pub struct DocumentState {
     /// The parser while a parse in steps goes on.
     pub(crate) parser: Option<HtmlParser>,
     pub(crate) loader: Rc<Loader>,
+    /// The page clock, for the start times of the loads.
+    clock: swb_web::PageClock,
+    /// The loads that have no resource timing entry yet.
+    resources: resource_entries::Resources,
     /// The loader client of the document: its requests carry it, and the
     /// page hands their completions to this document.
     pub(crate) client: ClientId,
@@ -280,12 +310,14 @@ pub struct DocumentState {
     /// The `iframe` elements that the drain saw change, for the page.
     pub(crate) frame_changes: frames::FrameChanges,
     /// The page's Web Storage (`localStorage`, `sessionStorage`).
-    storage: swb_web::SharedStorage,
+    storage: swb_web::PageStorage,
     /// The running requests of the document's subresources.
     pub(crate) requests: Requests,
     /// The fetches of the scripts of script elements: the queue beyond the
     /// limit and the arrived scripts that wait for the runtime.
     pub(crate) script_fetches: ScriptFetches,
+    /// The preloads, and the downloads that requests share.
+    pub(crate) preloads: preload::Preloads,
     /// The `fetch()` calls of scripts (they do not delay the load event).
     pub(crate) api_fetches: ApiFetches,
     /// What starts the workers of the page; `None` for a document without a page.
@@ -311,6 +343,12 @@ pub struct DocumentState {
     pub(crate) base_fallback: Url,
     /// See [`DocumentInit::style_budget`].
     pub(crate) style_budget: Option<Arc<ByteBudget>>,
+    /// The policy of the response, or of the creator of a document without one.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
+    /// The value of the response's `Refresh` header.
+    pub(crate) refresh_header: Option<String>,
+    /// The dialogs of the page; `None` if a sandbox forbids them.
+    pub(crate) dialogs: Option<Rc<crate::dialogs::Dialogs>>,
     /// See [`DocumentInit::body_budget`].
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
     pub(crate) encoding: &'static Encoding,
@@ -361,6 +399,8 @@ pub struct DocumentState {
     pub(crate) pending_scroll: Option<ScrollTarget>,
     /// The scroll containers and their scroll offsets.
     pub(crate) scrollers: Scrollers,
+    /// The scrolls that run (`scroll-behavior: smooth`, snapping).
+    pub(crate) scroll_animations: crate::scroll_animation::ScrollAnimations,
     /// The element states that selectors see (hover, focus, form control
     /// states, ...).
     pub(crate) states: ElementStates,
@@ -406,6 +446,11 @@ pub struct DocumentState {
     /// `display_list` shows (ADR 0039 section 3: a script's change of the
     /// selection rebuilds the list).
     pub(crate) display_selection: (u64, Option<LiveRange>),
+    /// The caret of editable content that [`DocumentState::display_list`]
+    /// shows.
+    pub(crate) display_caret: Option<crate::editing::CaretPoint>,
+    /// The editor of editable content (ADR 0168).
+    pub(crate) editor: crate::editing::Editor,
     pub(crate) stylist: Option<Stylist>,
     /// The CSS animations of the document and its timeline (ADR 0044
     /// section 1). A cell: the style passes update the records while they
@@ -438,6 +483,10 @@ pub struct DocumentState {
     /// drain that made `styles` dirty until the next style computation
     /// (ADR 0042 section 3).
     pub(crate) stale_styles: Option<StyleMap>,
+    /// The owners of animations whose values changed since `stale_styles`
+    /// and that a read of a single style took from the animations: the next
+    /// targeted restyle restyles them.
+    pub(crate) owed_marks: std::collections::BTreeSet<NodeId>,
     /// The DOM changes since `stale_styles` were computed.
     pub(crate) dom_changes: swb_style::DomChanges,
     /// True if something other than a recorded DOM change made the styles
@@ -563,6 +612,8 @@ impl DocumentState {
             dom: init.dom,
             parser: init.parser,
             loader: init.loader,
+            clock: init.clock,
+            resources: resource_entries::Resources::default(),
             workers: None,
             client: init.client,
             origin_override: init.origin,
@@ -580,6 +631,7 @@ impl DocumentState {
             storage: init.storage,
             requests: Requests::default(),
             script_fetches: ScriptFetches::default(),
+            preloads: preload::Preloads::default(),
             api_fetches: ApiFetches::default(),
             element_events: element_events::ElementEvents::default(),
             media: crate::media::Media::new(init.media),
@@ -589,6 +641,9 @@ impl DocumentState {
             base_url: Derived::new(base_fallback.clone()),
             base_fallback,
             style_budget: init.style_budget,
+            dialogs: None,
+            referrer_policy: init.referrer_policy,
+            refresh_header: None,
             body_budget: init.body_budget,
             url,
             encoding: init.encoding,
@@ -612,6 +667,7 @@ impl DocumentState {
             scroll: Point::default(),
             pending_scroll: init.scroll_target,
             scrollers: Scrollers::default(),
+            scroll_animations: crate::scroll_animation::ScrollAnimations::default(),
             states: ElementStates::default(),
             keyboard_modality: true,
             frame_focus: None,
@@ -624,6 +680,8 @@ impl DocumentState {
             fullscreen_allowed: !init.frame,
             display_fullscreen: false,
             display_selection: (0, None),
+            display_caret: None,
+            editor: crate::editing::Editor::default(),
             stylist: None,
             animations: RefCell::new(init.animations.records()),
             animations_enabled: init.animations.enabled,
@@ -634,6 +692,7 @@ impl DocumentState {
             list_composited: std::collections::HashSet::new(),
             styles: None,
             stale_styles: None,
+            owed_marks: std::collections::BTreeSet::new(),
             dom_changes: swb_style::DomChanges::default(),
             styles_full: false,
             kept_layout: None,
@@ -761,8 +820,8 @@ impl swb_web::EngineHost for DocumentState {
         self.referrer.clone()
     }
 
-    fn storage(&self) -> Option<swb_web::SharedStorage> {
-        Some(Rc::clone(&self.storage))
+    fn storage(&self, kind: swb_web::StorageKind) -> Option<swb_web::SharedStorage> {
+        Some(Rc::clone(self.storage.store(kind)))
     }
 
     fn parse_step(&mut self) -> Option<(ParseStep, Option<TextPosition>)> {
@@ -805,6 +864,22 @@ impl swb_web::EngineHost for DocumentState {
         Some(Arc::clone(self.loader.body_wake()))
     }
 
+    fn open_socket(&mut self, mut request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        if self.retired {
+            return None;
+        }
+        self.initiator().sign(&mut request.http);
+        request
+            .http
+            .site_for_cookies
+            .clone_from(&self.site_for_cookies);
+        self.loader.open_socket(request)
+    }
+
+    fn is_live(&self) -> bool {
+        self.loader.is_live()
+    }
+
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
     }
@@ -816,8 +891,13 @@ impl swb_web::EngineHost for DocumentState {
             return Arc::new(swb_web::NoWorker);
         };
         let origin = crate::workers::WorkerOrigin {
-            origin: self.origin(),
+            source: self.initiator(),
             site_for_cookies: self.site_for_cookies.clone(),
+            storage: crate::workers::StorageOwner {
+                url: swb_web::EngineHost::storage_url(self),
+                partition: self.storage_partition.clone(),
+                sandboxed: self.sandboxed_origin,
+            },
         };
         pool.start(start, origin, crate::workers::Source::Page(&self.loader), 1)
     }
@@ -846,6 +926,14 @@ impl swb_web::EngineHost for DocumentState {
         self.script_set_custom_validity(node, message)
     }
 
+    fn set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<swb_web::SubmissionValue>,
+    ) -> swb_web::ControlWrite {
+        self.script_set_submission_value(node, value)
+    }
+
     fn control_is_invalid(&mut self, node: NodeId) -> bool {
         self.script_is_invalid(node)
     }
@@ -860,6 +948,30 @@ impl swb_web::EngineHost for DocumentState {
         self.script_set_control_value(node, value)
     }
 
+    fn control_number(&mut self, node: NodeId) -> Option<f64> {
+        self.script_control_number(node)
+    }
+
+    fn control_date(&mut self, node: NodeId) -> Option<f64> {
+        self.script_control_date(node)
+    }
+
+    fn control_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        self.script_number_text(node, x)
+    }
+
+    fn control_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        self.script_date_text(node, ms)
+    }
+
+    fn control_step(
+        &mut self,
+        node: NodeId,
+        count: f64,
+    ) -> Result<Option<String>, swb_web::StepError> {
+        self.script_control_step(node, count)
+    }
+
     fn set_control_indeterminate(&mut self, node: NodeId, value: bool) {
         self.script_set_indeterminate(node, value);
     }
@@ -869,7 +981,19 @@ impl swb_web::EngineHost for DocumentState {
     }
 
     fn take_control_snapshots(&mut self, root: NodeId) -> Vec<(NodeId, swb_web::ControlSnapshot)> {
-        self.script_control_snapshots(root, true)
+        let mut snapshots = self.script_control_snapshots(root, true);
+        let values = self
+            .forms
+            .value_mut()
+            .take_custom_values_below(&self.dom, root);
+        snapshots.extend(values.into_iter().map(|(node, value)| {
+            let snapshot = swb_web::ControlSnapshot {
+                submission: Some(value),
+                ..swb_web::ControlSnapshot::default()
+            };
+            (node, snapshot)
+        }));
+        snapshots
     }
 
     fn copy_control_snapshots(
@@ -923,6 +1047,19 @@ impl swb_web::EngineHost for DocumentState {
 
     fn input_type_changed(&mut self, node: NodeId, old_value: Option<String>) {
         self.script_input_type_changed(node, old_value);
+    }
+
+    fn control_files(&mut self, node: NodeId) -> Option<Rc<[swb_web::ChosenFile]>> {
+        let files = || self.forms.value().files(node);
+        self.is_file_input(node).then(files)
+    }
+
+    fn set_control_files(&mut self, node: NodeId, files: Rc<[swb_web::ChosenFile]>) {
+        self.script_set_files(node, files);
+    }
+
+    fn request_picker(&mut self, node: NodeId) {
+        self.script_requests.picker = Some(node);
     }
 
     fn control_checked(&mut self, node: NodeId) -> Option<bool> {
@@ -979,6 +1116,18 @@ impl swb_web::EngineHost for DocumentState {
 
     fn user_activation(&self, now: f64) -> (bool, bool) {
         self.activation_state(now)
+    }
+
+    fn may_open_window(&mut self, now: f64) -> bool {
+        self.script_may_open_window(now)
+    }
+
+    fn may_focus_window(&mut self, now: f64) -> bool {
+        self.activation_state(now).1 && self.activations.take_focus(self.activation_seq)
+    }
+
+    fn page_hidden(&self) -> bool {
+        self.media.window_hidden()
     }
 
     fn fullscreen_enabled(&self) -> bool {
@@ -1066,6 +1215,21 @@ impl swb_web::EngineHost for DocumentState {
         self.script_request_hyperlink(node)
     }
 
+    fn blob_download(&self, node: NodeId) -> Option<String> {
+        self.script_blob_download(node)
+    }
+
+    fn show_dialog(&mut self, kind: swb_web::DialogKind<'_>, message: &str) -> Option<String> {
+        let top = self.frame_id == crate::frames::FrameId::TOP;
+        self.dialogs
+            .as_ref()?
+            .ask(top, &self.origin(), kind, message)
+    }
+
+    fn save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
+        self.script_save_blob(node, content);
+    }
+
     fn invalid_controls(&mut self, form: NodeId) -> Vec<NodeId> {
         self.script_invalid_controls(form)
     }
@@ -1099,6 +1263,35 @@ impl swb_web::EngineHost for DocumentState {
         opaque: bool,
     ) -> Option<Rc<RefCell<swb_canvas::Canvas>>> {
         Some(self.canvases.create(node, size, opaque))
+    }
+
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        Some(self.canvases.budget())
+    }
+
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+    ) -> Option<swb_canvas::FilterState> {
+        DocumentState::canvas_filter(self, value, element)
+    }
+
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        canvas_hooks::svg_path(data)
+    }
+
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        canvas_hooks::decode_image(data)
+    }
+
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        canvas_hooks::encode_image(pixels, mime, quality)
     }
 
     fn blank_canvas_png(&mut self, (width, height): (u32, u32)) -> Option<Vec<u8>> {
@@ -1143,6 +1336,22 @@ impl swb_web::EngineHost for DocumentState {
 
     fn font_face_statuses(&mut self, ids: &[u32]) -> Vec<Option<swb_web::FontFaceStatus>> {
         DocumentState::font_face_statuses(self, ids)
+    }
+
+    fn script_font_face(
+        &mut self,
+        face: &swb_style::FontFace,
+        data: Option<&[u8]>,
+    ) -> Result<swb_web::ScriptFontFace, swb_web::FontFaceError> {
+        DocumentState::script_font_face(self, face, data)
+    }
+
+    fn update_script_font_face(&mut self, id: u32, face: &swb_style::FontFace) {
+        DocumentState::update_script_font_face(self, id, face);
+    }
+
+    fn attach_script_font_face(&mut self, id: u32, attach: bool) {
+        DocumentState::attach_script_font_face(self, id, attach);
     }
 
     fn font_set_loading(&mut self) -> bool {
@@ -1358,12 +1567,61 @@ impl swb_web::EngineHost for DocumentState {
         self.animation_info(id)
     }
 
-    fn animation_command(&mut self, id: u64, command: swb_web::AnimationCommand) -> bool {
+    fn create_animation(
+        &mut self,
+        effect: Option<swb_style::animation::ScriptEffect>,
+        timeline: bool,
+    ) -> Option<u64> {
+        DocumentState::create_animation(self, effect, timeline)
+    }
+
+    fn animation_command(
+        &mut self,
+        id: u64,
+        command: swb_web::AnimationCommand,
+    ) -> Result<(), swb_style::animation::AnimationError> {
         DocumentState::animation_command(self, id, command)
     }
 
-    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<(&'static str, bool)>> {
+    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<swb_web::AnimationState>> {
         DocumentState::animation_states(self, ids)
+    }
+
+    fn parse_keyframes(
+        &mut self,
+        keyframes: &[swb_style::animation::ScriptKeyframe],
+    ) -> swb_style::animation::ParsedKeyframes {
+        DocumentState::parse_keyframes(self, keyframes)
+    }
+
+    fn css_effect(&mut self, id: u64) -> Option<swb_web::CssEffect> {
+        DocumentState::css_effect(self, id)
+    }
+
+    fn committed_styles(&mut self, id: u64) -> Option<Vec<(String, String)>> {
+        DocumentState::committed_styles(self, id)
+    }
+
+    fn rested_animations(&mut self) -> Vec<u64> {
+        self.animations.get_mut().take_rested()
+    }
+
+    fn animation_search_due(&self) -> bool {
+        self.animations.borrow().search_due()
+    }
+
+    fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
+        let mut found = self.animations.get_mut().unobserved_candidates();
+        found.retain(|&(_, node)| !self.dom.is_connected(node));
+        found
+    }
+
+    fn animations_searched(&mut self) {
+        self.animations.get_mut().searched();
+    }
+
+    fn forget_animation_targets(&mut self, root: NodeId) {
+        DocumentState::forget_animation_targets(self, root);
     }
 
     fn animation_timeline(&mut self) -> Option<(f64, f64)> {
@@ -1407,8 +1665,9 @@ impl swb_web::EngineHost for DocumentState {
         element: NodeId,
         block: swb_web::ScrollAlign,
         inline: swb_web::ScrollAlign,
+        motion: swb_web::ScrollMotion,
     ) {
-        self.script_scroll_into_view(element, block, inline);
+        self.script_scroll_into_view(element, block, inline, motion);
     }
 
     fn scrolling_element(&mut self) -> Option<NodeId> {
@@ -1435,6 +1694,14 @@ impl swb_web::EngineHost for DocumentState {
         self.script_elements_from_point(x, y, all)
     }
 
+    fn visibility(&mut self, element: NodeId) -> swb_web::ElementVisibility {
+        self.script_visibility(element)
+    }
+
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<swb_web::CaretHit> {
+        self.script_caret_at(x, y)
+    }
+
     fn content_size(&mut self, element: NodeId) -> Option<(f64, f64)> {
         self.script_content_size(element)
     }
@@ -1453,6 +1720,63 @@ impl swb_web::EngineHost for DocumentState {
 
     fn selection_text(&mut self) -> String {
         self.script_selection_text()
+    }
+
+    fn edit_target(&mut self) -> Option<swb_web::EditTarget> {
+        self.editing_target()
+    }
+
+    fn edit_ranges(&mut self, kind: swb_web::EditKind) -> Vec<LiveRange> {
+        self.target_ranges(kind)
+    }
+
+    fn run_edit(&mut self, kind: swb_web::EditKind, value: &str) -> swb_web::EditOutcome {
+        self.edit(kind, value)
+    }
+
+    fn edit_enabled(&mut self, kind: swb_web::EditKind) -> bool {
+        self.edit_is_enabled(kind)
+    }
+
+    fn edit_state(&mut self, kind: swb_web::EditKind) -> swb_web::EditState {
+        self.state_of_edit(kind)
+    }
+
+    fn edit_settings(&self) -> swb_web::EditSettings {
+        self.editing_settings()
+    }
+
+    fn set_edit_settings(&mut self, settings: swb_web::EditSettings) {
+        self.set_editing_settings(settings);
+    }
+
+    fn select_everything(&mut self) {
+        self.process_changes();
+        if self.select_all_in_control() {
+            return;
+        }
+        self.with_lent_fonts(DocumentState::select_all);
+    }
+
+    fn move_selection(&mut self, extend: bool, forward: bool, step: swb_web::SelectionStep) {
+        self.step_selection(extend, forward, step);
+    }
+
+    fn enter_editing_host(&mut self, node: NodeId) {
+        self.enter_host(node);
+    }
+
+    fn write_clipboard(&mut self, text: String) -> bool {
+        self.script_requests.clipboard = Some(text);
+        true
+    }
+
+    fn select_composition(&mut self) {
+        self.select_composed_text();
+    }
+
+    fn note_composition(&mut self, running: bool) {
+        self.note_composed_text(running);
     }
 
     fn visual_range(&mut self, range: LiveRange) -> LiveRange {
@@ -1584,6 +1908,7 @@ impl DocumentState {
         self.loader.cancel_client(self.client);
         self.requests = Requests::default();
         self.script_fetches = ScriptFetches::default();
+        self.preloads = preload::Preloads::default();
         self.api_fetches = ApiFetches::default();
         self.element_events = element_events::ElementEvents::default();
         // The pipelines close: a retired document loads nothing.
@@ -1592,6 +1917,7 @@ impl DocumentState {
         self.stylist = None;
         self.styles = None;
         self.stale_styles = None;
+        self.owed_marks.clear();
         self.dom_changes.clear();
         self.kept_layout = None;
         self.fragments = None;
@@ -1609,6 +1935,7 @@ impl DocumentState {
         self.parser_links = Vec::new();
         self.script_requests = ScriptRequests::default();
         self.scrolled = Vec::new();
+        self.scroll_animations = crate::scroll_animation::ScrollAnimations::default();
     }
 
     /// Unloads the document's web font faces, while the page's font context
@@ -1834,10 +2161,12 @@ impl DocumentState {
     }
 
     /// True while the parse or subresource loads go on (not the module
-    /// fetches of `import()`, which do not delay the `load` event).
+    /// fetches of `import()` and the preloads, which do not delay the `load`
+    /// event).
     pub fn is_loading(&self) -> bool {
         self.parser.is_some()
-            || self.requests.pending.len() > self.script_fetches.quiet_in_flight
+            || self.requests.pending.len()
+                > self.script_fetches.quiet_in_flight + self.preloads.in_flight()
             || !self.script_fetches.is_empty()
     }
 

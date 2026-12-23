@@ -90,8 +90,8 @@ pub fn define_indexed_iterator<H: Host>(
     rt.define_value_with_key(prototype, key, values, Attributes::HIDDEN)
 }
 
-/// `@@iterator` of a pair iterator: the `entries` function, not
-/// enumerable.
+/// `@@iterator` of a pair iterator: the `entries` function (`values` for
+/// `setlike`), not enumerable.
 pub fn define_pair_iterator(
     rt: &mut Runtime,
     prototype: Gc<Object>,

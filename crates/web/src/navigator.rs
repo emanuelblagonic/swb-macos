@@ -137,7 +137,7 @@ fn send_beacon(cx: &mut Cx<'_>, url: &str, data: swb_js::Value) -> b::Result<boo
         }
         request.body = Some(extracted.bytes);
     }
-    let Some(id) = crate::fetch::start_request(cx.rt, request)? else {
+    let Some(id) = crate::fetch::start_request(cx.rt, request, "beacon")? else {
         return Ok(false);
     };
     let state = state_mut(cx.rt)?;
@@ -154,6 +154,10 @@ impl g::navigator::NavigatorImpl for WebState {
         data: swb_js::Value,
     ) -> b::Result<bool> {
         send_beacon(cx, &url, data)
+    }
+
+    fn storage(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
+        crate::indexed_db::storage_manager_object(cx)
     }
 
     fn clipboard(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {

@@ -8,42 +8,47 @@ use swb_dom::{ClickRole, ClickTarget, Document, LabelMemo, NodeId, local_name, n
 use swb_layout::{FragmentRef, Point};
 use swb_style::{PseudoKind, is_actually_disabled};
 
-use super::Page;
+use super::{Page, mac_keys};
+use crate::document::LinkDownload;
 use crate::edit::TextEdit;
 use crate::forms::{
     ButtonType, ControlType, FormContext, Forms, InputType, Submitter, blocking_fields,
-    default_button, form_submission, labeled_control, option_label, value_offset,
+    default_button, form_submission, labeled_control, number_characters, option_label,
 };
 use crate::hit_test::{link_around, navigation_target};
 use crate::input::{Key, Modifiers};
-use crate::selection;
 
 impl Page {
     // ----- Public API -----
 
     /// True if the focused element is a text field or a text area that
-    /// can be edited (not read-only or disabled). The focused element is
-    /// that of the frame that has the focus, if one has it.
+    /// can be edited (not read-only or disabled), or if the caret is in the
+    /// editing host that has the focus. The focused element is that of the
+    /// frame that has the focus, if one has it.
     pub fn has_editable_focus(&mut self) -> bool {
-        self.in_focused_document(|p| p.editable_focus().is_some())
+        self.in_focused_document(|p| p.has_editable_control() || p.focused_host().is_some())
     }
 
-    /// Inserts text at the caret of the focused text control (typed or
-    /// composed text), replacing its selection. Line breaks become spaces
-    /// in text fields. Returns false if no editable control has the focus.
-    /// With scripts, `beforeinput` and `input` (`inputType` `insertText`)
-    /// surround the edit.
+    /// True if the focused element is a text control that can be edited.
+    pub(super) fn has_editable_control(&self) -> bool {
+        self.editable_focus().is_some()
+    }
+
+    /// Inserts text at the caret of the focused text control or editing host
+    /// (typed or composed text), replacing its selection. Line breaks become
+    /// spaces in text fields. Returns false if nothing editable has the
+    /// focus. With scripts, `beforeinput` and `input` (`inputType`
+    /// `insertText`) surround the edit.
     pub fn insert_text(&mut self, text: &str) -> bool {
-        self.in_focused_document(|p| p.insert_text_as(text, "insertText"))
+        self.in_focused_document(|p| {
+            if p.focused_host().is_some() {
+                return p.user_edit(&swb_web::UserEdit::new(swb_web::EditKind::InsertText, text));
+            }
+            p.insert_text_as(text, "insertText")
+        })
     }
 
-    /// Inserts pasted text (`inputType` `insertFromPaste`); otherwise as
-    /// [`Page::insert_text`].
-    pub fn paste_text(&mut self, text: &str) -> bool {
-        self.in_focused_document(|p| p.insert_text_as(text, "insertFromPaste"))
-    }
-
-    fn insert_text_as(&mut self, text: &str, input_type: &str) -> bool {
+    pub(super) fn insert_text_as(&mut self, text: &str, input_type: &str) -> bool {
         let Some(node) = self.editable_focus() else {
             return false;
         };
@@ -84,9 +89,19 @@ impl Page {
     /// Cuts the selection of the focused editable text control: returns
     /// the selected text and deletes it. Empty without a selection (and
     /// for password fields, which cannot be copied). With scripts,
-    /// `beforeinput` and `input` (`deleteByCut`) surround the deletion.
+    /// `cut` goes first, and `beforeinput` and `input` (`deleteByCut`)
+    /// surround the deletion. In an editing host: its selected text.
     pub fn cut_selection(&mut self) -> String {
-        self.in_focused_document(Page::cut_selection_in_document)
+        self.in_focused_document(|p| {
+            let cut = swb_web::ClipboardAction::Cut;
+            if let Some(replaced) = p.fire_clipboard(cut, Vec::new()) {
+                return replaced;
+            }
+            if p.focused_host().is_some() {
+                return p.cut_in_host();
+            }
+            p.cut_selection_in_document()
+        })
     }
 
     fn cut_selection_in_document(&mut self) -> String {
@@ -148,7 +163,7 @@ impl Page {
     }
 
     /// The document and its form controls, for user input.
-    fn dom_and_forms(&mut self) -> Option<(&Document, &mut Forms)> {
+    pub(super) fn dom_and_forms(&mut self) -> Option<(&Document, &mut Forms)> {
         let doc = self.doc.as_deref_mut()?;
         Some((&doc.dom, doc.forms.value_mut()))
     }
@@ -159,18 +174,18 @@ impl Page {
     }
 
     /// The type of control `node`.
-    fn control_type(&self, node: NodeId) -> Option<ControlType> {
+    pub(super) fn control_type(&self, node: NodeId) -> Option<ControlType> {
         self.forms()?.control_type(node)
     }
 
     /// True if control `node` is disabled.
-    fn is_disabled(&self, node: NodeId) -> bool {
+    pub(super) fn is_disabled(&self, node: NodeId) -> bool {
         self.forms().is_some_and(|f| f.is_disabled(node))
     }
 
     /// The focused text control, if it can be edited.
     fn editable_focus(&self) -> Option<NodeId> {
-        let node = self.focused_element()?;
+        let node = self.focused_element().filter(|&n| !self.is_slider(n))?;
         let e = self.document()?.element(node)?;
         self.forms()?.get(node)?.is_editable(e).then_some(node)
     }
@@ -223,7 +238,8 @@ impl Page {
     /// Keyboard focus selects the whole text of a text field (not of a
     /// text area), as in Chromium.
     pub(super) fn select_field_text(&mut self, node: NodeId) {
-        if let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node))
+        if !self.is_slider(node)
+            && let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node))
             && let ControlType::Input(t) = state.ty
             && t.is_text()
         {
@@ -241,19 +257,7 @@ impl Page {
         let Some(doc) = self.doc.as_deref() else {
             return 0;
         };
-        let document_point = Point::new(point.x + doc.scroll.x, point.y + doc.scroll.y);
-        let shown = doc
-            .fragments
-            .as_ref()
-            .and_then(|tree| {
-                selection::control_offset_at(tree, doc.scroll_offsets(), node, document_point)
-            })
-            .unwrap_or(0) as usize;
-        let Some(state) = doc.forms.value().get(node) else {
-            return 0;
-        };
-        let password = state.ty == ControlType::Input(InputType::Password);
-        value_offset(state.edit.text(), shown, password)
+        doc.control_offset_at(node, point)
     }
 
     /// A press in text control `node` at `offset` in its value: places the
@@ -380,7 +384,8 @@ impl Page {
         }
         match self.control_type(n) {
             Some(_) if self.is_disabled(n) => ClickRole::Blocked,
-            Some(ControlType::Input(InputType::File | InputType::Color)) => ClickRole::Blocked,
+            Some(ControlType::Input(InputType::File)) => ClickRole::Toggle,
+            Some(ControlType::Input(InputType::Color)) => ClickRole::Blocked,
             Some(t) if t.is_checkable() => ClickRole::Toggle,
             Some(t) if self.acts_as_button(n, t) => ClickRole::Button,
             Some(ControlType::Input(InputType::Hidden)) => ClickRole::Plain,
@@ -531,6 +536,21 @@ impl Page {
             return false;
         };
         let target = navigation_target(doc.dom(), element);
+        if let Some(name) = crate::hit_test::download_name(doc.dom(), element) {
+            let content = (link.scheme() == "blob")
+                .then(|| self.script.as_ref()?.blob_urls().content(link.as_str()))
+                .flatten();
+            let download = LinkDownload {
+                url: link.clone(),
+                name,
+                target: target.clone(),
+                content,
+                earlier: None,
+            };
+            if self.save_link(self.active_frame, download).is_none() {
+                return true;
+            }
+        }
         self.navigate_from_input(link, None, target)
     }
 
@@ -583,6 +603,7 @@ impl Page {
                 }
                 changed
             }
+            ControlType::Input(InputType::File) => self.ask_files(self.active_frame, node),
             t if t.is_submit_button() => owner
                 .is_some_and(|form| self.submit_form(form, Submitter::Button { node, coordinate })),
             ControlType::Input(InputType::Reset) | ControlType::Button(ButtonType::Reset) => {
@@ -605,11 +626,21 @@ impl Page {
     pub(super) fn control_key(&mut self, key: &Key, modifiers: Modifiers) -> Option<bool> {
         let node = self.focused_element()?;
         let ty = self.control_type(node)?;
+        let translated;
+        let (key, modifiers) = if mac_keys::ON && ty.is_text() {
+            translated = mac_keys::editing_key(key, modifiers);
+            (&translated.0, translated.1)
+        } else {
+            (key, modifiers)
+        };
         if modifiers.alt {
             return None;
         }
+        let button = ty.is_button() || ty == ControlType::Input(InputType::File);
         match ty {
+            _ if self.is_slider(node) => return self.slider_key(node, key, modifiers),
             t if t.is_text() => return self.text_key(node, t, key, modifiers),
+            ControlType::Select if self.choice_key(node, key, modifiers) => return Some(true),
             ControlType::Select => return self.select_key(node, key, modifiers),
             ControlType::Input(InputType::Radio)
                 if matches!(
@@ -624,7 +655,7 @@ impl Page {
             // clicks buttons and submits the form of a checkbox or radio
             // button.
             // With scripts, Space clicks when the key goes up (key_up).
-            _ if key.is_char(' ') && (ty.is_checkable() || ty.is_button()) => {
+            _ if key.is_char(' ') && (ty.is_checkable() || button) => {
                 if self.script_input() {
                     self.input.space_down = Some(node);
                 } else {
@@ -634,7 +665,7 @@ impl Page {
             _ if key == &Key::Enter && ty.is_checkable() => {
                 self.implicit_submission(node);
             }
-            _ if key == &Key::Enter && ty.is_button() => {
+            _ if key == &Key::Enter && button => {
                 if self.script_input() {
                     self.simulate_click(node);
                 } else {
@@ -664,6 +695,15 @@ impl Page {
                 return Some(true);
             }
             self.implicit_submission(node);
+            return Some(true);
+        }
+        if editable && let Some(redo) = undo_key(key, modifiers) {
+            let kind = if redo {
+                swb_web::EditKind::Redo
+            } else {
+                swb_web::EditKind::Undo
+            };
+            self.user_edit(&swb_web::UserEdit::new(kind, ""));
             return Some(true);
         }
         let field = FieldKind {
@@ -836,7 +876,7 @@ impl Page {
     /// at most one field that blocks implicit submission. Returns true if
     /// a submission started.
     /// <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission>
-    fn implicit_submission(&mut self, control: NodeId) -> bool {
+    pub(super) fn implicit_submission(&mut self, control: NodeId) -> bool {
         let scripted = self.script_input();
         if scripted {
             // The line break commits the edit (`change`) before the
@@ -943,7 +983,7 @@ impl Page {
 
     /// Updates the style states and the layout after a control's value,
     /// checkedness or selected option changed.
-    fn control_changed(&mut self) {
+    pub(super) fn control_changed(&mut self) {
         if let Some(doc) = self.doc.as_deref() {
             let states = Arc::new(doc.forms.value().element_states(
                 doc.dom(),
@@ -953,6 +993,16 @@ impl Page {
             self.update_states(|s| s.controls = states);
         }
         self.invalidate_layout();
+    }
+}
+
+/// True for the key of redo, false for the key of undo.
+fn undo_key(key: &Key, modifiers: Modifiers) -> Option<bool> {
+    let command = (modifiers.ctrl || modifiers.meta) && !modifiers.alt;
+    match key {
+        Key::Character(c) if command && c.eq_ignore_ascii_case("z") => Some(modifiers.shift),
+        Key::Character(c) if modifiers.ctrl && command && c.eq_ignore_ascii_case("y") => Some(true),
+        _ => None,
     }
 }
 
@@ -999,6 +1049,7 @@ fn edit_key(
     modifiers: Modifiers,
 ) -> Option<bool> {
     let ctrl = modifiers.ctrl || modifiers.meta;
+    let line = mac_keys::deletes_line(modifiers);
     match key {
         Key::Character(c) if !ctrl => {
             if field.editable {
@@ -1012,7 +1063,7 @@ fn edit_key(
         }
         key if ctrl && key.is_char('a') => edit.select_all(),
         Key::Backspace | Key::Delete if field.editable => {
-            return Some(delete(edit, field, key == &Key::Backspace, ctrl));
+            return Some(delete(edit, field, key == &Key::Backspace, ctrl, line));
         }
         Key::Enter if field.multiline && field.editable => return Some(edit.insert("\n")),
         // A field that cannot be edited uses these keys without a change.
@@ -1041,6 +1092,7 @@ fn input_plan(
         return None;
     }
     let ctrl = modifiers.ctrl || modifiers.meta;
+    let line = mac_keys::deletes_line(modifiers);
     match key {
         Key::Character(c) if !ctrl => {
             let text = if field.number {
@@ -1050,6 +1102,8 @@ fn input_plan(
             };
             (!text.is_empty()).then_some(("insertText", Some(text)))
         }
+        Key::Backspace if line => Some(("deleteSoftLineBackward", None)),
+        Key::Delete if line => Some(("deleteSoftLineForward", None)),
         Key::Backspace if ctrl => Some(("deleteWordBackward", None)),
         Key::Backspace => Some(("deleteContentBackward", None)),
         Key::Delete if ctrl => Some(("deleteWordForward", None)),
@@ -1060,10 +1114,16 @@ fn input_plan(
 }
 
 /// Backspace (`backspace` is true) or Delete: deletes the selection, else
-/// the previous or next character (with Ctrl, word). Returns whether the
-/// text changed.
-fn delete(edit: &mut TextEdit, field: FieldKind, backspace: bool, ctrl: bool) -> bool {
-    if ctrl && edit.selection().is_empty() {
+/// the previous or next character (with Ctrl, word; with `line`, the text
+/// up to the start or end of the line). Returns whether the text changed.
+fn delete(edit: &mut TextEdit, field: FieldKind, backspace: bool, ctrl: bool, line: bool) -> bool {
+    if line && edit.selection().is_empty() {
+        if backspace {
+            edit.home(true);
+        } else {
+            edit.end(true);
+        }
+    } else if ctrl && edit.selection().is_empty() {
         if backspace {
             field.word_left(edit, true);
         } else {
@@ -1114,14 +1174,6 @@ fn is_interactive(e: &swb_dom::ElementData) -> bool {
         "img" | "object" => e.has_attr("usemap"),
         _ => false,
     }
-}
-
-/// The characters of `text` that a number field accepts (as Chromium):
-/// digits, signs, the decimal point and exponents.
-fn number_characters(text: &str) -> String {
-    text.chars()
-        .filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
-        .collect()
 }
 
 #[cfg(test)]

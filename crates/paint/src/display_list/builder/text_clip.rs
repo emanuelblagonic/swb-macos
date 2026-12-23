@@ -184,12 +184,15 @@ fn collect_fragment(
             });
         }
     }
+    // The shapes are as thick as black text (measured in Chrome).
+    let smoothing = super::text_smoothing(style, Rgba::BLACK);
     found.push(DisplayItem::Text {
         origin: baseline,
         font: t.font,
         size: t.font_size,
         glyphs: Arc::clone(&t.glyphs),
         color: Rgba::WHITE,
+        smoothing,
     });
     if stroked {
         found.push(DisplayItem::TextStroke {
@@ -199,6 +202,7 @@ fn collect_fragment(
             glyphs: Arc::clone(&t.glyphs),
             width: style.text_stroke_width,
             color: Rgba::WHITE,
+            smoothing,
         });
     }
 }

@@ -7,8 +7,13 @@ use std::sync::Arc;
 use url::{Origin, Url};
 
 use crate::budget::Reservation;
+use crate::download::DownloadSlot;
+use crate::fetch_metadata::SiteDistance;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
+use crate::integrity::Integrity;
+use crate::loader::Share;
+use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
 
 /// The HTTP request method.
 ///
@@ -172,6 +177,27 @@ impl CredentialsMode {
             CredentialsMode::Include => "include",
         }
     }
+}
+
+/// How a request uses the HTTP cache of its fetcher, if there is one
+/// ([`HttpCache`](crate::HttpCache)).
+///
+/// <https://fetch.spec.whatwg.org/#concept-request-cache-mode>
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum CacheMode {
+    /// A fresh response answers; a stale one is validated.
+    #[default]
+    Default,
+    /// The cache is neither read nor written.
+    NoStore,
+    /// The server answers, and the response is stored.
+    Reload,
+    /// The stored response is validated, also if it is fresh.
+    NoCache,
+    /// The stored response answers, also if it is stale.
+    ForceCache,
+    /// As `ForceCache`; without a stored response the request fails.
+    OnlyIfCached,
 }
 
 /// What a request does with a redirect response.
@@ -345,10 +371,45 @@ pub struct Request {
     ///
     /// <https://fetch.spec.whatwg.org/#request-use-cors-preflight-flag>
     pub use_cors_preflight: bool,
+    /// True for the request of an `EventSource`: the browser, not a script, set
+    /// its `Cache-Control` and `Last-Event-ID` headers, so they ask for no CORS
+    /// preflight (HTML §9.2.2: the request has no "unsafe-request flag"). The
+    /// constructors set false.
+    pub event_stream: bool,
     /// The body of a script's `fetch()` that arrives in parts (M22 step 6,
     /// [`Incoming`]): the loader delivers the response at its head and
     /// writes the body there. `None` reads the whole body first.
     pub incoming: Option<Arc<Incoming>>,
+    /// Where the `Referer` header comes from.
+    pub referrer: ReferrerSource,
+    /// How much of it the server gets; `None`: the policy of the client.
+    pub referrer_policy: Option<ReferrerPolicy>,
+    /// True if the user started the navigation: with the address bar, or with a click
+    /// or a key in the document that navigates (`Sec-Fetch-User`). The constructors set
+    /// false.
+    pub user_activated: bool,
+    /// The farthest of the URLs before the current one, after redirects
+    /// (`Sec-Fetch-Site`).
+    pub redirect_distance: SiteDistance,
+    /// Takes the open response of a navigation if it is a file to save
+    /// ([`DownloadSlot`]); the response that the loader delivers then has an
+    /// empty body. Only the network fetcher does this.
+    pub download: Option<Arc<DownloadSlot>>,
+    /// The part of the request in a download that it shares with others
+    /// ([`SharedDownload`](crate::SharedDownload)); only the loader looks at
+    /// it.
+    pub share: Option<Share>,
+    /// How the request uses the HTTP cache.
+    pub cache: CacheMode,
+    /// The part of the HTTP cache that the request uses: the site of its
+    /// top-level document, and for a document of another site its own site
+    /// too. A request with [`Destination::Document`] needs none: it makes the
+    /// top-level document. `None`: the request does not use the cache.
+    pub partition: Option<Arc<str>>,
+    /// The hashes that the page wants of the body. [`Loader`](crate::Loader) checks
+    /// them and fails the request with [`NetError::Integrity`](crate::NetError);
+    /// the fetchers do not look at them.
+    pub integrity: Option<Arc<Integrity>>,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -379,7 +440,17 @@ impl Request {
             exposed_to_script: false,
             reservation: None,
             use_cors_preflight: false,
+            event_stream: false,
             incoming: None,
+            referrer: ReferrerSource::Client,
+            referrer_policy: None,
+            user_activated: false,
+            redirect_distance: SiteDistance::default(),
+            download: None,
+            share: None,
+            cache: CacheMode::Default,
+            partition: None,
+            integrity: None,
         }
     }
 
@@ -402,6 +473,43 @@ impl Request {
     pub fn with_initiator(mut self, initiator: Option<Origin>) -> Self {
         self.initiator = initiator;
         self
+    }
+
+    /// Fills in the client, the document or worker at `source` with the policy `policy`,
+    /// where the request names no other referrer. `None`: the client has no URL to tell.
+    pub fn set_client(&mut self, source: Option<Url>, policy: ReferrerPolicy) {
+        if self.referrer == ReferrerSource::Client {
+            self.referrer = source.map_or(ReferrerSource::Nothing, ReferrerSource::Url);
+        }
+        self.referrer_policy.get_or_insert(policy);
+    }
+
+    /// Before a redirect: the value that the request had at this URL is all that later
+    /// hops can send, also if a response loosens the policy (Fetch "main fetch", where
+    /// the referrer of the request becomes the determined one).
+    pub(crate) fn fix_referrer(&mut self) {
+        if matches!(self.referrer, ReferrerSource::Url(_)) {
+            self.referrer = self
+                .referrer_header()
+                .and_then(|value| Url::parse(&value).ok())
+                .map_or(ReferrerSource::Nothing, ReferrerSource::Url);
+        }
+    }
+
+    /// Before a redirect: keeps how far the current URL is from the initiator.
+    pub(crate) fn note_redirect(&mut self) {
+        let here = SiteDistance::between(self.initiator.as_ref(), &self.url);
+        self.redirect_distance = self.redirect_distance.max(here);
+    }
+
+    /// The value of the `Referer` header for the current URL.
+    pub(crate) fn referrer_header(&self) -> Option<String> {
+        match &self.referrer {
+            ReferrerSource::Url(source) if crate::SENDS_REFERRER => {
+                referrer_for(source, self.referrer_policy.unwrap_or_default(), &self.url)
+            }
+            _ => None,
+        }
     }
 
     /// Sets [`Request::site_for_cookies`].

@@ -24,8 +24,8 @@ interface IntersectionObserver {
   readonly attribute FrozenArray<double> thresholds;
   readonly attribute long delay;
   readonly attribute boolean trackVisibility;
-  undefined observe(Element target);
-  undefined unobserve(Element target);
+  undefined observe([SwbAnyDocument] Element target);
+  undefined unobserve([SwbAnyDocument] Element target);
   undefined disconnect();
   sequence<IntersectionObserverEntry> takeRecords();
 };

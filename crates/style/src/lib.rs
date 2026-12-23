@@ -87,18 +87,22 @@ pub use color_scheme::{parse_meta_color_scheme, used_color_scheme};
 pub use computed::ComputedStyle;
 pub use container::{ContainerLog, ContainerSizes};
 pub use content::content_text;
-pub use cssom::{CanvasFont, parse_canvas_font};
+pub use cssom::{CanvasFont, parse_canvas_filter, parse_canvas_font};
 pub use custom::CustomProperties;
 pub use dom_changes::DomChanges;
 pub use element::{
     CONTROL_STATES, DisabledElements, ElementStates, is_actually_disabled, query_selector_all,
 };
 pub use element_kinds::is_replaced_element;
-pub use font_face::{FontDisplay, FontFace, FontFaceSource, FontFaceStyle};
+pub use font_face::{
+    FontDisplay, FontFace, FontFaceSource, FontFaceStyle, family_name_text, font_display_name,
+    unicode_range_text,
+};
 pub use font_settings::{FontFeatureSettings, FontTag, FontVariationSettings, MAX_SETTINGS};
 pub use font_units::{FontUnitKey, FontUnitRatios, FontUnits};
 pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properties, paint_change};
 pub use properties::inert::InertStyle;
+pub use properties::rare::{RareInherited, RareStyle, SnapType};
 pub use query::{Matcher, parse_selectors};
 pub use style_map::{InstanceId, PseudoKind, StyleMap};
 pub use stylist::{SCOPE_BYTES, SCOPE_RULE_BYTES, Stylist};

@@ -4,6 +4,615 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: the original's M23 steps 5b3 to 8a, and the comparison
+
+- Merged senko/swb up to aeb34522: WebGL renderbuffers, blits, queries and syncs,
+  the speed of Canvas 2D, pointer lock, key events of modifier keys. The ADRs of the port moved
+  to 0162 and up, because both sides had an ADR 0062.
+- Pointer lock on macOS: the raw motion is in logical px and follows the zoom. A
+  review found four cases where the lock met parts that only the port has; fixed: the
+  notice comes before the find bar and the downloads, a click under a lock always goes to
+  the page, another tab, a list or a panel of the system ends the lock, and a dialog gives
+  the mouse back. The cursor moves into the page before a lock.
+- `docs/port-differences.md` compares the port with the original. The regular expression of
+  `media_gui.py` reads the frame log of the port again. `just check-macos` checks crates on
+  macOS. The application carries the licenses of its parts.
+
+## 2026-12-23: the plural of numbers with an exponent
+
+- `Intl.NumberFormat` chose the words by the digits of the mantissa: `1E4 bit`. The library
+  `formatjs` tests just this (`1E4 bits`) and replaces `Intl.NumberFormat` by its own if it
+  is wrong; that one failed on imdb.com ("a client-side exception has occurred"). The words
+  follow the whole number now.
+- 3,080 texts with units, currencies and plural rules in five languages were compared with
+  Chrome 159; 29 differ, nearly all of them the French plural of numbers with a negative
+  exponent.
+
+## 2026-12-23: conic gradients, masks of rounded boxes
+
+- `conic-gradient()` and `repeating-conic-gradient()` work as backgrounds, border
+  images and masks; the computed value is Chrome's. The canvas keeps its own
+  conic gradient: it interpolates without premultiplying and dithers.
+- Radial and conic gradients mask. A mask layer of a box with round corners is
+  now clipped to the rounded painting area: gradient borders
+  (`mask-composite: exclude`) had square inner corners.
+- Chrome draws the curve of a transition hint as straight pieces through nine
+  points (7/13 to 12/13 of the way to a late hint, the mirror image for an
+  early one), measured on conic gradients to a quarter of a level. The radial
+  gradient uses the same rule now and matches Chrome closer; the linear
+  gradient used to ignore hints and draws them the same way.
+- `background-origin: content-box` uses the content box, also for the canvas and
+  tables. A `no-repeat` canvas gradient no longer fills the whole canvas.
+- A mask layer composites only inside its `mask-clip` area (measured): a
+  `content-box` layer with `subtract` shows the frame. `none` layers and images
+  of size zero do not take part.
+- Next: SVG `<mask>` and text in `<clipPath>` (roadmap, needs layout).
+
+## 2026-12-23: multi-column layout
+
+- `columns`, `column-count`, `column-width`, `column-fill`, `column-gap`, `column-rule`,
+  `column-span`, and in columns `break-*`, `orphans` and `widows` (ADR 0177), on all systems.
+- The content is laid out once in one long column, and the finished fragments are cut. A box
+  in several columns is several fragments with one node, as an inline box on several lines, so
+  most readers of the layout needed no change.
+- 406 pages with the numbers of Chrome 159 are the tests; the list of departures in the test
+  gives the reason for each that differs. The references of Wikipedia break at the same entries as
+  in Chrome.
+- Balancing ends after at most 42 walks over the content. 5,000 references cost no more than
+  in one column.
+- Of 400 random pages made from the constructs of real pages, 1 breaks in another place than in
+  Chrome; of 304 made to be hard, 72 (most with `break-inside: avoid` on boxes higher than a
+  column). Those stay as departures.
+- Learned: pieces of an absolutely positioned box must go into the piece of the containing
+  block in their column. As siblings in the first column they were painted below the later
+  pieces; the rectangles were right, only the picture and `elementFromPoint` showed it.
+
+## 2026-12-23: Resource Timing and `DOMException.stack`
+
+- `performance` has entries of type `resource` for pages and workers, with the buffer of 250,
+  `resourcetimingbufferfull` and buffered observers (ADR 0178). The loader decides what
+  `Timing-Allow-Origin` lets out.
+- A `DOMException` that a binding throws has a `stack`; `new DOMException()` has none, as
+  Chrome 159 (measured).
+- Not done: the worker script's own entry, module scripts in workers, media loads.
+
+## 2026-12-23: editable content
+
+- `contenteditable`, `designMode`, `execCommand` and `queryCommand*` work on all
+  systems (ADR 0168): the caret with the keys of macOS, typing, Enter, lists,
+  formatting, links, undo for each host, cut, copy and paste with markup, dead keys
+  as compositions, `Selection.modify`. The page gets `beforeinput` with target
+  ranges, `input`, the clipboard events and the mutation records in the order of
+  Chrome.
+- The rules come from measurements in Chrome 159: 921 cases of markup, keys and
+  commands are the tests; 92 of them differ on purpose, each with its reason. The
+  draft of `execCommand` was of little use, because Chrome does not follow it.
+- An edit is one call of the engine without scripts, on the change functions that
+  scripts use. Undo keeps the inverse of each change; a change that no longer fits
+  after a script is left out.
+- A key reads only the paragraph of the caret, not the document: 3 ms with the layout in a
+  paragraph of 4,000 words, 11 ms in one of 4,000 lines (release). In a document of 100,000
+  elements it takes about 0.25 s, all of it the layout, as after a change by a script.
+- A paste keeps only the elements, attributes, URL schemes and CSS properties on
+  lists; the review found that a list of forbidden names let an SVG animation of
+  `href` through.
+- Commands on a large selection were quadratic (bold on 8,000 spans: 2 s in a debug
+  build), because each step asked for the index of a node; now 5 ms.
+- A deletion over three or more paragraphs left those between, and a preserved line
+  break (`pre`, `pre-wrap`, `pre-line`: chat inputs) was never deleted. `delete_across`
+  is new: it cuts the text at both ends, removes what is between, and moves the rest only
+  if it comes from another block. The test `deletions_keep_the_other_content` makes random
+  content and checks that the content outside the selection and its lines stay; it needs
+  no measurement and found faults that 700 measured cases did not show.
+- That test finds only faults in content that it makes. It first had no images, no line
+  breaks before blocks that are not editable and no selection ends between blocks, and
+  missed two faults that a review found (a caret in a removed element, a block after
+  the selection deleted). Now it has them, types a letter after each deletion and goes
+  back and forth in the history. It then also found a lost line break after a join in an inline
+  element, and text that went to the wrong end of a link with several lines.
+- Tried by hand: ProseMirror, Lexical, Slate, Quill 1 and Trix.
+- Text fields: `execCommand` works in them, Cmd+Z too; the rest is as before.
+- Missing: see the roadmap ("GUI and input").
+
+## 2026-12-23: CSS properties, second set
+
+ADR 0175. All of it is the same on all systems, with values measured in Chrome 159.
+
+- `scroll-behavior`, smooth `scrollTo()` and its relatives, `scrollend`, and scroll snapping
+  with `scroll-padding` and `scroll-margin`.
+- 3D transforms: all functions, `perspective`, `transform-style: preserve-3d`,
+  `backface-visibility`, with hit testing and interpolation.
+- `border-image`, `background-blend-mode`, `caret-color`, `scrollbar-color`,
+  `text-align-last`, `quotes` with nested marks, `paint-order` on text.
+- Kept without an effect: `scrollbar-gutter`, `break-*`, `page-break-*`, `orphans`, `widows`,
+  `print-color-adjust`, `text-rendering`, `font-optical-sizing`, `forced-color-adjust`.
+- Rare properties live in two shared records now; a page without them pays two empty pointers
+  per style.
+- Learned: Chrome snaps to an area larger than the port at every position in which the area
+  covers the port, and it moves a scroll by a delta only in the direction of the delta. After
+  the wheel the nearest position wins, whatever the direction was.
+- Left: multi-column layout (with `column-rule` and `column-span`), `zoom`, `text-emphasis`,
+  `shape-outside`, `image-orientation: none`.
+
+## 2026-12-23: Subresource Integrity, and images with CORS
+
+- `integrity` is checked (ADR 0176): scripts, style sheets, their preloads, modules, import
+  maps and `fetch()`, in pages and workers. A file with another hash does not run and gives
+  `error`, or a `TypeError` for `fetch()`.
+- `crossorigin` of an image, a poster or a style sheet makes a CORS request. A page can read an
+  image of another origin back from a canvas if its server allows it, and the rules
+  of a style sheet too. Without the header, the image or the sheet fails, as in Chrome.
+- The images of a document have the mode of their request in their key. An image that came
+  without CORS stays unclean, whatever the page does with the same URL.
+- Compared with Chrome 159 on two origins of a local server.
+- `width` and `height` of an image without a box are its natural size, not 0. The world
+  map of stripe.com, which reads its dots back from a canvas, needs both.
+- Not done from the same plan: Resource Timing (measured, not written),
+  `DOMException.stack`, and text in SVG `<mask>` and `<clipPath>`.
+
+## 2026-12-23: WebAssembly
+
+- Pages and workers have `WebAssembly` (ADR 0170): `validate`, `compile`,
+  `instantiate`, their streaming forms, `Module`, `Instance`, `Memory`, `Table`,
+  `Global`, `Tag`, `Exception` and the errors. A `Module` goes through
+  `postMessage()` and `structuredClone()`.
+- The new crate `swb-wasm` decodes, validates and interprets: the version 2.0 with
+  vectors, tail calls and exceptions. No `unsafe` code, no machine code. The
+  API is in `crates/web/src/wasm/`; the bytes of a memory move between the interpreter
+  and the `ArrayBuffer` without a copy.
+- Compared with Chrome 159 on about 360 expressions, with their errors; the
+  differences are in a list in the test. The interpreter agreed with V8 11.3 on
+  about 27,000 random modules.
+- Speed: 3 to 14 times that of swb's JavaScript for the same work. V8 11.3 needs
+  between a half and a twelfth of the time. A module of 24 MB is validated in about
+  24 ms; a function compiles at its first call.
+- Limits: 1 GiB for a memory, 2 GiB for a page. The time limit of scripts and
+  `Worker.terminate()` end endless WebAssembly code; deep recursion through both
+  sides is a `RangeError`.
+- Missing: threads, garbage-collected types, 64-bit and multiple memories, the stack
+  switching for promises (roadmap, "WebAssembly").
+- duolingo.com no longer sends swb to its page "not supported" (WebAssembly and
+  `Element.animate()` were missing). It shows only its cookie dialog; a script stops
+  at `new FontFace()`, which is an illegal constructor in swb.
+- Review fixes: a collection could free a global made for a number import before the
+  instance had it; long `memory.fill` and copies without a loop ran past the time
+  limit; exceptions count in the memory budget with their values;
+  `instantiate(module, imports)` runs in the call, as in Chrome; the handlers of
+  `try_table` need registers too; the validator counts the types of catch clauses and
+  tail calls, and stops inside a body.
+
+## 2026-12-23: Members of the DOM that pages expect
+
+- A page that calls a missing member stops. imdb.com and duolingo.com stopped at `new
+  FontFace()`, adobe.com at customized built-in elements. ADR 0173.
+- New: fonts of scripts with the events of `document.fonts`; `extends` and `is`;
+  `valueAsNumber`, `valueAsDate`, `stepUp()`; `command` and `commandfor`; `ElementInternals`,
+  form-associated custom elements and `:state()`; `getHTML()`, `setHTMLUnsafe()` and
+  `parseHTMLUnsafe()`; `part`, `checkVisibility()`, the caret at a point; XML documents,
+  `XMLSerializer` and XPath 1.0.
+- The tests are pages with Chrome's output next to them (`tests/dom_members/`). Chrome differs
+  from the standards in small points, mostly in the XML serialization; swb follows Chrome.
+- Learned: Chrome gives `document.fonts` no `length`; a throwing XPath resolver is reported and
+  the call then fails with a `NamespaceError`.
+- The review found that limits must count the finished thing: chains of operators times nesting
+  gave a tree of 64,000 levels, and the walks of string-values were not in the work budget.
+- Next: the look of the file input, then the members of `window`, `navigator` and CSSOM.
+
+## 2026-12-23: The user's navigation wins, also without downloads
+
+`window_opener` `the_user_leaves_the_pair` failed in about one run of four.
+`PendingNavigation::by_user` was set only for a front end that saves files,
+so with new windows but without downloads the page that opened a window
+could still replace the navigation of the user while the request ran. The
+window of swb turns both on. The flag is now set with either.
+
+## 2026-12-23: Photos stand upright
+
+A phone saves a photo as its sensor lies and writes the turn into the Exif
+data. swb ignored it, so such photos lay on their side. `decode_raster`
+turns and mirrors the pixels now; the natural size, backgrounds and
+`drawImage()` follow, and the frames of animated images turn too. All eight
+orientations of a JPEG look the same as in Chrome 159, and so do turned PNG
+and APNG files; WebP was not measured. With two Exif records in one file, Chrome takes the first
+and the decoder the last. `image-orientation: none` is not supported.
+
+## 2026-12-23: IndexedDB
+
+- Pages, frames and workers have `indexedDB` on all systems (Indexed Database API 3.0), and
+  `navigator.storage` with `estimate()`. ADR 0169.
+- The databases are a crate of their own, `swb-idb`, without JavaScript. All tabs and
+  workers share them, with `versionchange` and `blocked` between them.
+- In the macOS window the databases stay in the profile, one file each; a transaction is
+  there completely or not at all. "Clear History and Site Data" removes them. Without a
+  profile they are in memory.
+- 19 cases run in Chrome 159 and in swb, in a window and in a worker, with the same lines.
+- A review found that a worker had the first-party databases also in a frame of another site,
+  and none with a `blob:` URL; that a file of a later format was overwritten; and that a
+  version change that the disk refused lost the indexes that it had deleted. A test now lets
+  each step of the disk fail.
+- Learned: `range.lower` of an array key is a new array at each read in Chrome, while
+  `cursor.key` and `keyPath` stay the same object.
+- Missing: storage buckets, `getDirectory()`, `persist()` (gives `false`), and the removal of
+  old origins when the space is used up.
+
+## 2026-12-23: Initial values of unknown properties, and buttons with a ratio
+
+Two pages were broken by small gaps.
+
+- miro.com stayed invisible: its animation library calls
+  `getComputedStyle(body).writingMode.endsWith("rl")`, and swb had no
+  `writingMode`. A comparison with Chrome 159 found 335 names that a
+  computed style of swb lacks. For 102 of them `getComputedStyle` gives the
+  initial value now, which is what swb lays out and paints
+  (`cssom/resolved/initial.rs`). `CSS.supports()`, `@supports` and the
+  `style` attribute still say no.
+- The cards of stripe.com are `<button>`s with an `aspect-ratio`, which swb
+  ignored on form controls. Buttons follow it in both axes now, other
+  controls in their height (measured in Chrome 159, 23 cases in
+  `computed_style.rs`). Flex and grid containers with a ratio grow to their
+  content as blocks do; before, the content ran out of them.
+
+Found and planned: images are never fetched with CORS (so `getImageData` fails for them), there
+are no Resource Timing entries for subresources, and text in an SVG mask is
+not drawn.
+
+## 2026-12-23: the HTTP cache, and preload links
+
+- `link rel=preload` loads its file and fires `load` or `error`, and the use of the file takes
+  the same download, on all systems (ADR 0172). samsung.com has its styles now: it turns
+  its preloads into style sheets in `onload`.
+- The window on macOS has an HTTP cache by RFC 9111, in memory (128 MiB) and in the profile
+  (512 MiB, less on a full disk), with the cache modes of `fetch()`. Command+R validates the
+  document, Shift+Command+R goes around the cache, back and forward ask for nothing. Linux
+  and headless runs have no cache.
+- Measured in the window (debug build, loaded machine): samsung.com/hr first 90 requests to
+  the server and 1.5 to 2.1 s, then 5 and 1.0 s; after a restart of the browser 6 and 1.3 s.
+  The article "Croatia" of Wikipedia: 43 and 1.4 to 1.6 s, then 4 and 0.4 to 0.5 s. An idle
+  page with this cache used no CPU time in 10 s.
+- The certificates of the system are read at the first request, not when the fetcher is made
+  (0.18 s on a loaded machine), so the start of the window does not wait for them.
+- `<script crossorigin>` is a CORS request with the right credentials, as in Chrome: without
+  `Access-Control-Allow-Origin` it fails with `error`.
+- Learned from Chrome 159: a preload is used once; no preload delays the window's `load`;
+  two `fetch()` calls of one URL never share a download, two scripts do; a reload validates
+  only the document.
+
+## 2026-12-23: animations of scripts
+
+- `Element.animate()`, the constructors `Animation`, `KeyframeEffect`,
+  `DocumentTimeline` and `AnimationPlaybackEvent`, all methods of `Animation`
+  (`reverse()`, `updatePlaybackRate()`, `commitStyles()`, `persist()` and the
+  others), `updateTiming()`, `setKeyframes()`, and the events `finish`, `cancel`
+  and `remove` (all systems; ADR 0044 section 24). stripe.com shows its page; it
+  replaced itself with an error page before.
+- The animations of scripts use the records, the time and the frames of CSS
+  animations. Animated properties have an effect stack now, with `add` and
+  `accumulate`. Two CSS animations of one property with implicit keyframes give
+  Chrome's value (a correction).
+- 55 test cases give the same values in Chrome 159 and swb
+  (`engine/tests/script_animations`).
+- Review fixes: effects of scripts take no part in transitions (`cancel()` on an
+  element with a `transition` faded from the animated value), a read of a style
+  after a DOM change and `animate()` gives the new value, and the animations of
+  lost elements that fill or have no end are freed.
+- Learned: headless Chrome with a virtual time budget draws no regular frames.
+  Cases with `requestAnimationFrame` or `finish` events need real time.
+- Learned: Chrome decides in `finish()` whether an animation has a `finish`
+  listener. A listener that is added later in the same task gets no event.
+
+## 2026-12-23: windows that know each other
+
+- `window.open()` returns the new window, and the page there has its `opener`, so sign-ins with
+  a window (Google, Apple, PayPal) can end: messages in both directions, `closed`,
+  `close()`, `focus()`, `location`, names, `rel=opener`, `Cross-Origin-Opener-Policy` (ADR 0171).
+- The pages of two tabs keep their own runtimes. Each sees the other as a window of another
+  origin, through a hub of the front end (`engine/src/windows.rs`). For a window of the same
+  origin a script can also read the `Location` and the name, and reload it.
+- A review found that every frame of a page could navigate the windows that the page opened,
+  and every frame of a window its opener. The frame that asks counts now, as measured, also for
+  `close()`. The user's own way to another site cuts the pair.
+- A tab behind the active one gets messages at once, but its timers stay slow. A window that
+  closes itself shows the tab that opened it.
+- Only front ends with tabs have the hub (macOS); elsewhere everything is as before.
+- Missing: `popup.document`, `opener.callback()`, `MessagePort`s between tabs, the copy of
+  `sessionStorage` (roadmap, "GUI and input").
+- Checked in the real window with local pages: a sign-in in a window ended 53 ms after
+  `window.open()`, the tab closed, and `focus()` showed the opener. Not checked: the sign-in
+  of a real provider.
+- Learned from Chrome 159: `open(url, '')` opens a window, `open('', name)` makes the
+  caller the opener of the window that it finds, and a window may navigate the frame that opened it but not the page around it.
+
+## 2026-12-23: review fixes of the 2D canvas
+
+- A source without a bitmap and a huge size (`createImageBitmap`, `createPattern`) aborted
+  swb; `transferToImageBitmap` allocated past the limits.
+- A shadow or filter layer is now the window of the shape, not the whole canvas: 300 shadowed
+  labels no longer use up the work of a task. 60 frames of 60 shadowed rectangles (blur 8) on
+  1920 x 1080 take 0.43 s in a release build.
+- Nested `addPath` no longer copies points; patterns of one image share their charge; a full
+  canvas budget collects before it fails; `toDataURL('image/jpeg')` of a canvas without a
+  context is a JPEG; the font box of `measureText` is the one of line boxes on macOS.
+
+## 2026-12-23: the rest of the 2D canvas
+
+- `measureText` (all of `TextMetrics`), `strokeText`, `letterSpacing` and the other text
+  styles, `Path2D`, `roundRect`, `createPattern`, shadows, `filter`, `toBlob` (PNG, JPEG,
+  WebP), `createImageBitmap`, `ImageBitmap` and `OffscreenCanvas` (windows and workers).
+  ADR 0167. Values from Chrome are in `engine/tests/canvas_api.rs`.
+- `toDataURL('image/jpeg')` now gives a JPEG (before: a PNG).
+- Not done: `ImageBitmap` over `postMessage`, `transferControlToOffscreen`, `drawImage` of
+  SVG images and videos.
+
+## 2026-12-23: lists of selects, and files for file inputs
+
+- A press on a drop-down `select` opens its list as a menu of macOS, with groups, lines
+  and check marks; so do Space, the arrows up and down, and `showPicker()`. Before, only the
+  keyboard changed a select, without a list. The engine gives the lines and the place
+  (`Page::take_choice_request`), the front end the choice (`Page::give_choice`). The
+  menu takes the release of the button, so the window sends it to the page after the
+  choice.
+- `<input type=file>` works on macOS: a click, a key, `input.click()` and `showPicker()`
+  open the panel for files, `input.files`, `FormData` and a submission have the files, and
+  `input`, `change` or `cancel` follow. Before, a click did nothing, so no site could take
+  an image or an attachment.
+- The engine asks and the front end answers (`Page::take_file_request`,
+  `Page::give_files`). The interfaces and `input.files = list` exist on all systems; the
+  Linux window has no panel, so the click still does nothing there.
+- The bytes are read when the user chooses (Chromium: when a script reads them), so files
+  have limits: 64 MB for one, 256 MB for a document. The user reads it if they are larger.
+  Inputs outside the document lose their files for new ones, the oldest first: pages
+  make such an input for each upload and forget it.
+- The answer of the user consumes the activation, so a page cannot open one panel after
+  the other.
+- Missing: files dropped on a page or pasted, `webkitdirectory`, `capture`, larger files,
+  and the look of Chromium (the button, then the name; here the name is on the button).
+  List boxes (`size` > 1) still look like drop-downs.
+- Checked in the real window: the list of a select with keys that a temporary piece of
+  code posted, and that the panel for files opens. Not checked: a choice in that panel.
+
+## 2026-12-23: `WebSocket`, `EventSource` and `BroadcastChannel`
+
+- Pages and workers have the three interfaces on all systems (ADR 0165). The
+  connections of sockets are in `swb-net`: a thread for the handshake, one pump
+  thread for all open sockets, limits for both directions. A page that is slower
+  than its server stops the reading.
+- `EventSource` reads its stream as the body of a `fetch()` request.
+- `BroadcastChannel` is an entry of the port hub; the tabs of the window form a
+  group, so a message reaches the other tabs.
+- A replay gives a socket a failed connection at once. An open socket does not stop
+  the virtual clock.
+- Not checked: the 1.fm fixtures are not on the Mac. The tests that use them
+  (`engineio_polling.rs`, `onefm.rs`) have new expected values, because a replayed
+  `WebSocket` now fails where none existed; they must run on the Linux machine.
+- Learned: `closed` and `open` are members of the window, so a test script must not
+  use them as counters.
+
+
+## 2026-12-23: nested CSS rules, and the headers of Fetch Metadata
+
+- CSS Nesting 1 (all systems): style rules in style rules, `&`, conditional rules and
+  layers in style rules, declarations after nested rules (`CSSNestedDeclarations`), and
+  their CSSOM. The answers for 24 sheets and the changes by scripts are those of Chrome 159
+  (`engine/tests/css_nesting`). jsfiddle.net had almost no styles without it.
+- The parser keeps `&`. The stylist replaces it: with the compounds of the parent when `&` is
+  in the leftmost compound and the parent has one selector (`.a .b { &:hover }` becomes
+  `.a .b:hover`, which the lookup tables and the ancestor filter understand), else with
+  `:is(parent)`. The size of the result is bounded.
+- Requests carry `Sec-Fetch-Site`, `-Mode`, `-User`, `-Dest` and
+  `Upgrade-Insecure-Requests` on macOS (`net/src/fetch_metadata.rs`). facebook.com answered
+  400 without them; microsoft.com and adobe.com refused swb too.
+
+## 2026-12-23: macOS, the weight of text and static positions
+
+- Text on macOS has the weight that it has in Chrome (`text/src/smoothing.rs`).
+  The outline grows by 0.58 % of the font size, at most by 0.3 px, and moves up by
+  the same amount; then one of four curves, selected by the color of the text,
+  changes the coverage. On a Retina screen the ink differs from Chrome's by less
+  than 2 % (before: up to 29 %).
+- A positioned box without offsets at the start of a line follows `text-align`,
+  on macOS (`ALIGN_STATIC_POSITIONS`). The video of apple.com stood half outside
+  the page.
+- `ResizeObserver` and `IntersectionObserver` take elements of other documents of
+  the page (all systems). They threw a `TypeError`, which stopped airbnb.com. Such
+  an element gives no entries yet; in Chromium it does.
+- A rule whose selector ends in several classes is filed under the rarest of them
+  when the first one has many rules already (`RuleMap::rarest_class`, all
+  systems). Airbnb writes `.dir.x` for all its rules and puts `dir` on every element,
+  so each element tried all rules, and a script reached its time limit. Now the page
+  loads.
+- `console` has all methods of the Console Standard (all systems). Scripts of
+  a news site ended at `console.group()`.
+- A page follows its own `<meta http-equiv=refresh>` on macOS
+  (`REFRESHES_PAGES`); before, only the documents of frames did. One site was an
+  empty page.
+- Learned: a font of rectangles, whose edges are at known fractions of a pixel,
+  separates the growth of an outline from the curve that follows it. Real letters
+  mix both.
+- Learned: pictures of pages at the `load` event miss the images with
+  `loading=lazy`; take them with `--settle-ms`.
+- Found: stripe.com replaces itself with an error page, because
+  `Element.animate` does not exist.
+
+## 2026-12-23: `Intl` for all languages
+
+- `Intl.Segmenter`, `Locale`, `Collator`, `PluralRules`, `ListFormat`,
+  `DisplayNames`, `DurationFormat` and `supportedValuesOf` exist, with ICU4X
+  2.3 (ADR 0166). x.com, Spotify and Notion stopped without them.
+- On macOS the dates, numbers and relative times are in 77 locales, from a
+  pack of CLDR data. There `localeCompare` and the `toLocaleString` of arrays
+  use their locales and options too; on Linux they ignore them as before.
+- `NumberFormat` has compact, scientific and engineering notation, all
+  rounding options and `formatRange`; `DateTimeFormat` has `dayPeriod`, the
+  hour cycle of the locale and `formatRange`.
+- The shell `swb-js` grows by 5.6 MB (5.0 to 10.7 MB). `localeCompare` without
+  arguments is as fast as before; sorting with a `Collator` is three times faster.
+- Learned: CLDR changes between two releases in many small places. The package
+  was one release newer than Chrome; samples of each pattern measured in Chrome
+  corrected it better than any rule.
+- Learned: a parser that keeps its lists sorted is quadratic: a language tag
+  with 100,000 variants took 10 s.
+- Learned: `icu_collator` is quadratic after an equal start without a boundary
+  (16 s for 200,000 units). swb skips the equal start itself; random texts
+  against the crate found the two mistakes in the first version.
+- `Intl` is created at its first read: its constructors made the heap of a new
+  page larger than the goal in `lazy_interfaces.rs`.
+
+## 2026-12-23: macOS, dialogs, the referrer and form controls
+
+- `alert()`, `confirm()` and `prompt()` ask the user in the window on macOS
+  (`Page::set_dialogs`). The time that the user takes does not count against
+  the limit of a script. A sandbox without `allow-modals` gets none.
+- Requests carry `Referer`, on macOS only (`swb_net::SENDS_REFERRER`). The
+  policy comes from the element (`referrerpolicy`, `rel=noreferrer`), `fetch()`,
+  `<meta name=referrer>` or the header `Referrer-Policy`, and a redirect can
+  change it. `document.referrer` of a page follows the same rules.
+- Sliders, `<progress>` and `<meter>` have the look of Chrome on macOS, and the
+  mouse and the keys move a slider. Fields have round corners there.
+- `accent-color` is parsed on all systems and colors the controls on macOS.
+- Web fonts with the axis `opsz` get the optical size of the text on macOS, so
+  the headings of MDN are as wide as in Chrome.
+- `CompressionStream` and `DecompressionStream` (`streams/deflate.rs`: raw
+  DEFLATE of `flate2`, the frames of zlib and gzip in swb). The live examples of
+  MDN need them.
+- `border-radius` clips images on macOS.
+- The obsolete members that reflect attributes (`html-obsolete.idl`) and
+  `ARIAMixin` (`aria.idl`) exist. MDN marks the current section with
+  `ariaCurrent`.
+- Two tests of `slow_replay.rs` that failed "under load" had a real race: a
+  worker sends its completion before it counts it as sent, and a page that woke
+  between the two waited for ever (virtual time only).
+- Learned: a decoder of DEFLATE can read the whole input and hold output back, so
+  only a call that gives nothing ends its loop.
+- Learned: the referrer of a request must be fixed before each redirect, or a
+  later response with `unsafe-url` gets the full URL that the first policy hid.
+- Learned: the constructor of a document without scripts already starts its
+  loads, so what its requests need must be in `DocumentInit`, not set later.
+
+## 2026-12-22: macOS, the profile and downloads
+
+- The window on macOS keeps cookies, `localStorage`, history, bookmarks, zoom and
+  the last tabs in a folder (ADR 0164). The address field suggests pages from
+  the history and the bookmarks.
+- Responses that swb cannot show and links with `download` are saved to
+  `~/Downloads`; the body goes from the network to the disk.
+- On macOS, HTTP 204 and 205 leave the page as it is, and the page goes on loading
+  while a navigation waits for its response.
+- The address bar does not show a user name or a password, and shows the end of a
+  long host, so that `https://bank.test@evil.test` looks like what it is.
+- Learned: pages make a blob URL, click a link to it and revoke it in the same
+  task, so its content must be read at the click.
+
+## 2026-12-22: scrolling moves pixels
+
+- A scroll of the viewport moves the pixels of the last frame and draws the
+  exposed strips, fixed and sticky boxes and what the viewport's edge cuts
+  (ADR 0044 section 23). A wheel step at scale 2 takes 3.2 ms instead of
+  5.1 ms on the Wikipedia article and 7.4 ms instead of 21.8 ms on the GitHub
+  page; the BBC page stays at 1.8 ms.
+- Rounded borders composite only their four bands, and region rasters skip
+  layers outside the parts, so full rasters are faster as well (GitHub 21.8 to
+  10.3 ms).
+- Learned: tiny-skia gives a path that leaves the pixmap other coverage on
+  its curves, so cut curves are damage; and coordinates must be rounded at the
+  old offset and then moved, or lines of text jump by a pixel at scale 1.25.
+
+## 2026-12-22: macOS, tabs and the browser UI
+
+- The window on macOS has tabs in the title bar, a menu bar, a context menu,
+  find in page, zoom, search from the address field and dark mode (ADR 0163).
+  Links that ask for a new window and `window.open` make tabs.
+- The automation methods `window.*` drive the window and take its picture.
+- Learned: `AppKit` moves a window for presses in a transparent title bar even
+  when winit's view gets them; the view must say that it does not want that.
+
+## 2026-12-22: macOS, faster frames
+
+- Frames go to the window server in shared memory (`crates/macos`, ADR 0162),
+  and large images and layers are drawn on several threads. The YouTube watch
+  page went from 12 to 15 frames a second to 59 on a Retina screen.
+- Learned: with a fixed division of the rows, the main thread waited longer for
+  the threads that start late than it drew. A queue of small bands fixed it.
+
+## 2026-12-22: macOS port, sound output
+
+- The audio output of media builds runs on Core Audio on macOS
+  (`media-ffi/csrc/coreaudio.c`), behind the C functions that the PipeWire
+  output has (ADR 0047). `tools/ffmpeg/build.sh` builds FFmpeg 9.0.2 on macOS
+  in 52 s.
+- MP4, WebM, YouTube and the radio of target 10 play on macOS. YouTube shows
+  only 12 to 15 frames a second on a Retina screen (macos-port.md, "Open
+  problems").
+- swb names macOS in its user agent string there (ADR 0030).
+- Twelve public pages (Wikipedia, GitHub, BBC, OpenStreetMap, Apple and
+  others) loaded with JavaScript in 1.5 to 6 s with at most 340 MB and
+  without a panic.
+- Learned: Core Audio reports neither the start of the sound nor the loss of
+  the device, so the output counts its cycles.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
+## 2026-12-22: macOS port, device pixels, controls, emoji
+
+- On Retina screens, line metrics and border widths round to device pixels
+  on macOS, as in Chrome. The line boxes of 21 families at 20 sizes are equal
+  to Chrome's at both scales.
+- `disc`, `circle` and `square` are drawn as shapes on macOS
+  (`layout/src/list_symbol.rs`), and text fields and selects have Chrome's
+  sizes there.
+- Emoji are drawn in color on macOS (`text/src/color_bitmap.rs`), with the
+  pictures read one by one from the 190 MB font file, and dingbats come from
+  Zapf Dingbats (ADR 0006).
+- The tests of the crate `swb` build on macOS. A test of `canvas_text.rs`
+  waits for its image now: the first `data:` fetch of the test's site loads
+  the root certificates, about 200 ms on macOS.
+- Learned: Chrome on macOS sizes a text field with the width of `x` and the
+  ascent of the font, not with its average and maximum widths.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
+## 2026-12-22: macOS port, application and keys
+
+- `just app` packs swb as `out/macos/swb.app` (`tools/macos/`), which starts
+  with a double click and has JavaScript on.
+- The window uses Command for its shortcuts on macOS, and text fields and
+  scrolling follow the keys of macOS (`page/mac_keys.rs`). Option writes
+  characters such as `@`; before, the page dropped them.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
+## 2026-12-22: macOS port, size of the system font
+
+- `system-ui` text has the width of Chrome: the optical size axis and the
+  tracking of San Francisco follow the font size (`text/src/system_ui.rs`,
+  ADR 0006 "Update (2026-12-22)"). `FontQuery` has a new field `size`.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
+## 2026-12-22: macOS port, line height
+
+- Times, Helvetica and Courier have the line height of Chrome on macOS: 15 %
+  more, added to the ascent (`FontMetrics::line_ascent`, ADR 0006 "Update
+  (2026-12-22)"). Times and Helvetica are the default fonts, so this changes
+  most pages without fonts of their own.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
+## 2026-12-22: macOS port, JavaScript in the window
+
+- The `swb` binary has a main stack of 16 MiB on macOS, and the check asks the
+  thread for its real stack (`stack.rs`, ADR 0028 section 2). JavaScript works
+  in the window.
+- Learned: on macOS the size in the executable decides, and `getrlimit` does
+  not show it.
+- Next: [macos-port.md](macos-port.md), "Next steps".
+
+## 2026-12-22: macOS port, system fonts
+
+- On the branch `macos`: the release build of `swb` for Apple silicon works
+  without code changes, and the window opens. State, decisions and open
+  problems: [macos-port.md](macos-port.md).
+- System fonts come from Core Text (`text/src/source/coretext.rs`, ADR 0006
+  "Update (2026-12-22)"). Chrome on the same machine gives the same text
+  widths for the common families.
+- Learned: Apple's Chinese system font has no outlines in a documented
+  format, and some of Apple's fonts do not mark their italic faces.
+- Next: JavaScript in the window, which the stack limit of macOS turns off.
+
 ## 2026-12-23: M23 step 8a, the voxel page with its own pointer lock
 
 - Step 8 has two parts: 8a runs on llvmpipe without times; 8b measures

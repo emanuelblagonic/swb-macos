@@ -15,8 +15,11 @@
 //! (measured with Chromium 148):
 //!
 //! - A layer whose image has not loaded, failed to load, or refers to an
-//!   SVG `<mask>` element is transparent black, as the specification says
-//!   for failed images (with one layer, the box is hidden).
+//!   SVG `<mask>` element, a `none` layer and an image of size zero draw
+//!   nothing and do not take part in the composite (with one layer, the box
+//!   is hidden).
+//! - A layer composites only inside its `mask-clip` area; outside it the
+//!   result of the layers below stays.
 //! - With `no-clip`, the mask painting area is the bounding box of the
 //!   border box, the outline and the descendants that have their own layer
 //!   in Chromium (positioned ones, and ones with opacity or a mask) with
@@ -30,13 +33,14 @@ use std::sync::Arc;
 
 use swb_layout::{BoxFragment, Matrix, NaturalSize, Point, Rect, StickyCache};
 use swb_style::{
-    BackgroundBox, BorderStyle, CompositeOperator, ComputedStyle, Image, LinearGradient,
-    MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode, RadialGradient, Rgba,
+    BackgroundBox, BorderStyle, CompositeOperator, ComputedStyle, ConicGradient, Image,
+    LinearGradient, MAX_MASK_LAYERS, MaskClip, MaskImage, MaskMode, RadialGradient, Rgba,
 };
 
 use crate::background;
 use crate::display_list::{
-    DisplayItem, ImageRef, ImageSizes, UNBOUNDED, layer_value, with_descendants,
+    DisplayItem, ImageRef, ImageSizes, Radii, UNBOUNDED, layer_value, resolve_radii,
+    with_descendants,
 };
 use crate::group_bounds::union_areas;
 use crate::image::mul_255;
@@ -53,6 +57,11 @@ pub struct MaskLayer {
     /// How the layer combines with the layers below it (ignored for the
     /// bottom layer).
     pub composite: CompositeOperator,
+    /// The mask painting area that `mask-clip` selects, with its corner
+    /// radii (the inner radii, as for backgrounds). The layer draws and
+    /// composites only inside it; outside, the result of the layers below
+    /// stays. `None` for `no-clip`.
+    pub clip: Option<(Rect, Radii)>,
 }
 
 /// The image of a mask layer.
@@ -94,6 +103,17 @@ pub enum MaskLayerImage {
         /// The size and origin of one tile.
         tile: Rect,
     },
+    /// A conic gradient; each tile contains the whole gradient.
+    ConicGradient {
+        /// The gradient.
+        gradient: Arc<ConicGradient>,
+        /// The current color for `currentColor` stops.
+        current_color: Rgba,
+        /// The area the tiles cover, inside the mask painting area.
+        area: Rect,
+        /// The size and origin of one tile.
+        tile: Rect,
+    },
     /// Shapes that the rasterizer draws in opaque white, for
     /// `background-clip: text` (ADR 0046): the glyphs of the box's text,
     /// their strokes and decoration lines, as `Text`, `TextStroke` and
@@ -117,6 +137,7 @@ impl MaskLayer {
             | MaskLayerImage::Image { area, .. }
             | MaskLayerImage::Gradient { area, .. }
             | MaskLayerImage::RadialGradient { area, .. }
+            | MaskLayerImage::ConicGradient { area, .. }
             | MaskLayerImage::Content { area, .. } => *area,
         };
         (area.width > 0.0 && area.height > 0.0).then_some(area)
@@ -132,6 +153,8 @@ pub(crate) struct MaskBoxes {
     /// The mask painting area of `no-clip`: the border box, the outline
     /// and the descendants with their own layer.
     ink: Rect,
+    /// The corner radii of the border box.
+    radii: Radii,
 }
 
 impl MaskBoxes {
@@ -139,6 +162,10 @@ impl MaskBoxes {
     /// `layered` is the area of its descendants with their own layer (see
     /// [`needs_positioned_area`]).
     pub(crate) fn of(b: &BoxFragment, origin: Point, layered: Option<Rect>) -> Self {
+        // The mask covers the whole box; a piece shows its part of it.
+        // (Chrome 159 does not mask a box in several columns at all.)
+        let whole = b.slice().map(|slice| slice.whole_box(b));
+        let b = whole.as_ref().unwrap_or(b);
         let border = b.border_rect.translate(origin);
         let style = &b.style;
         // An outline extends `width + offset` outside the border box;
@@ -152,6 +179,7 @@ impl MaskBoxes {
         };
         MaskBoxes {
             border,
+            radii: resolve_radii(style, border),
             padding: b.padding_rect().translate(origin),
             content: b.content_rect().translate(origin),
             ink: [outline, layered]
@@ -176,6 +204,16 @@ impl MaskBoxes {
             MaskClip::ContentBox => self.content,
             MaskClip::NoClip => self.ink,
         }
+    }
+
+    /// The painting area that `clip` selects with its corner radii, or
+    /// `None` for `no-clip`.
+    fn clip_area(&self, clip: MaskClip) -> Option<(Rect, Radii)> {
+        (clip != MaskClip::NoClip).then(|| {
+            let area = self.painting_area(clip);
+            let radii = background::inner_radii(self.radii, self.border, area);
+            (area, radii)
+        })
     }
 }
 
@@ -230,7 +268,7 @@ impl ClippedInk {
     fn feed(&mut self, item: &DisplayItem) {
         match item {
             DisplayItem::PushClip(rect) => {
-                let rect = self.matrix.map_rect(rect);
+                let rect = self.matrix.map_visible(rect);
                 let clip = match self.clips.last() {
                     None => Some(rect),
                     Some(outer) => outer.and_then(|c| c.intersection(&rect)),
@@ -251,7 +289,7 @@ impl ClippedInk {
             }
             _ => {
                 let ink = item.ink_bounds().and_then(|b| {
-                    let b = self.matrix.map_rect(&b);
+                    let b = self.matrix.map_visible(&b);
                     match self.clips.last() {
                         None => Some(b),
                         Some(clip) => clip.and_then(|c| b.intersection(&c)),
@@ -336,13 +374,30 @@ pub(crate) fn layers(
         .take(MAX_MASK_LAYERS)
         .enumerate()
         .map(|(i, image)| MaskLayer {
-            image: layer_image(style, i, image, boxes, images),
+            image: without_empty_tiles(layer_image(style, i, image, boxes, images)),
             luminance: layer_value(&style.mask_mode, i) == Some(&MaskMode::Luminance),
             composite: layer_value(&style.mask_composite, i)
                 .copied()
                 .unwrap_or_default(),
+            clip: layer_value(&style.mask_clip, i).and_then(|&clip| boxes.clip_area(clip)),
         })
         .collect()
+}
+
+/// `Empty` for an image of size zero: Chromium leaves such a layer out of
+/// the composite, as `none` and an image that failed.
+fn without_empty_tiles(image: MaskLayerImage) -> MaskLayerImage {
+    match image {
+        MaskLayerImage::Image { tile, .. }
+        | MaskLayerImage::Gradient { tile, .. }
+        | MaskLayerImage::RadialGradient { tile, .. }
+        | MaskLayerImage::ConicGradient { tile, .. }
+            if tile.width <= 0.0 || tile.height <= 0.0 =>
+        {
+            MaskLayerImage::Empty
+        }
+        image => image,
+    }
 }
 
 /// The image of layer `i`, positioned and tiled.
@@ -404,6 +459,16 @@ fn layer_image(
                 tile,
             }
         }
+        MaskImage::Image(Image::ConicGradient(gradient)) => {
+            let (tile, area) =
+                background::tile(&layer, positioning, painting, &NaturalSize::default());
+            MaskLayerImage::ConicGradient {
+                gradient: Arc::clone(gradient),
+                current_color: style.color,
+                area,
+                tile,
+            }
+        }
     }
 }
 
@@ -429,21 +494,36 @@ pub(crate) fn coverage(premultiplied_rgba: &[u8], luminance: bool) -> Vec<u8> {
         .collect()
 }
 
-/// Composites a layer (`source`, `None` for transparent black) onto the
-/// result of the layers below it (`destination`).
-pub(crate) fn composite(op: CompositeOperator, source: Option<&[u8]>, destination: &mut [u8]) {
-    match source {
-        Some(source) => {
-            for (d, &s) in destination.iter_mut().zip(source) {
-                *d = composite_value(op, s, *d);
-            }
-        }
-        None => {
-            for d in destination.iter_mut() {
-                *d = composite_value(op, 0, *d);
-            }
-        }
+/// Composites a layer (`source`) onto the result of the layers below it
+/// (`destination`). `clip` is the coverage of the layer's painting area,
+/// which `source` already includes: the operator applies inside it, and
+/// outside it the destination stays (measured in Chromium; this makes
+/// `subtract` with a `content-box` layer show the frame). It is only needed
+/// if [`clears_without_source`].
+pub(crate) fn composite(
+    op: CompositeOperator,
+    source: &[u8],
+    clip: Option<&[u8]>,
+    destination: &mut [u8],
+) {
+    let clip = clip.filter(|_| clears_without_source(op));
+    for (i, (d, &s)) in destination.iter_mut().zip(source).enumerate() {
+        let value = composite_value(op, s, *d);
+        let kept = clip
+            .and_then(|c| c.get(i))
+            .map_or(0, |&c| mul_255(u32::from(*d), 255 - u32::from(c)));
+        *d = (u32::from(value) + kept).min(255) as u8;
     }
+}
+
+/// True for the operators that give nothing where the source is transparent,
+/// whatever the destination is.
+pub(crate) fn clears_without_source(op: CompositeOperator) -> bool {
+    use CompositeOperator as C;
+    matches!(
+        op,
+        C::SourceOut | C::SourceIn | C::DestinationIn | C::Clear | C::Copy | C::DestinationAtop
+    )
 }
 
 /// Composites one coverage value (0 to 255) of a layer (`source`) onto
@@ -480,6 +560,21 @@ mod tests {
     }
 
     #[test]
+    fn composite_stays_inside_the_painting_area() {
+        use CompositeOperator as Op;
+        // A source that covers nothing, outside and inside the painting
+        // area of the layer.
+        for op in [Op::SourceOut, Op::SourceIn, Op::Clear, Op::Copy] {
+            let mut destination = [255, 255];
+            composite(op, &[0, 0], Some(&[0, 255]), &mut destination);
+            assert_eq!(destination, [255, 0], "{op:?}");
+        }
+        let mut destination = [255, 255];
+        composite(Op::Xor, &[0, 0], Some(&[0, 255]), &mut destination);
+        assert_eq!(destination, [255, 255]);
+    }
+
+    #[test]
     fn operators_on_coverage() {
         use CompositeOperator as Op;
         // (operator, [s=255 d=255, s=255 d=0, s=0 d=255, s=128 d=128])
@@ -504,13 +599,13 @@ mod tests {
     #[test]
     fn transparent_source() {
         let mut d = [255, 100, 0];
-        composite(CompositeOperator::SourceIn, None, &mut d);
+        composite(CompositeOperator::SourceIn, &[0; 3], None, &mut d);
         assert_eq!(d, [0, 0, 0]);
         let mut d = [255, 100, 0];
-        composite(CompositeOperator::SourceOver, None, &mut d);
+        composite(CompositeOperator::SourceOver, &[0; 3], None, &mut d);
         assert_eq!(d, [255, 100, 0]);
         let mut d = [255, 100, 0];
-        composite(CompositeOperator::Xor, Some(&[255, 255, 255]), &mut d);
+        composite(CompositeOperator::Xor, &[255; 3], None, &mut d);
         assert_eq!(d, [0, 155, 255]);
     }
 }

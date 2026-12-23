@@ -8,6 +8,11 @@
 //!   entries (two modules, as in Chromium) but one request while it is in
 //!   flight (Chromium's memory cache answers the second; measured, case
 //!   `graph-shared`).
+//! - **Integrity** (HTML "resolving a module integrity metadata"; ADR 0176). A
+//!   fetch has the `integrity` attribute of its element, also an empty one, else
+//!   what the import map says about the URL with its fragment. Who finds an
+//!   entry gets it without another check (HTML, and Chromium, measured), but two
+//!   entries with other wishes do not share a request.
 //! - **Parse on first use.** Fetched text is parsed when a graph needs it:
 //!   at once when a load waits for the entry, else at the first request
 //!   (deliberate departure from HTML, which parses at the fetch).
@@ -27,10 +32,12 @@
 //! document's state.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use swb_dom::NodeId;
 use swb_js::{Gc, Module, Object, Runtime, ScriptError, SourceLocation, ThrowKind, Tracer, Value};
 use swb_js::{VmError, VmResult};
+use swb_net::Integrity;
 
 use super::import_map::ImportMap;
 use super::{FetchedScript, MAX_HELD_SCRIPT_BYTES, WhenReady, scripts, scripts_mut};
@@ -152,6 +159,9 @@ pub(crate) enum Lookup {
     Later,
 }
 
+/// What two entries must have in common to share a fetch.
+type FetchKey = (String, Option<Arc<Integrity>>);
+
 /// The module map of a document.
 #[derive(Debug, Default)]
 pub(crate) struct ModuleMap {
@@ -160,9 +170,9 @@ pub(crate) struct ModuleMap {
     infos: Vec<ModuleInfo>,
     /// The URL (without the fragment) and the entries of each fetch in
     /// flight, by fetch id.
-    fetches: HashMap<u64, (String, Vec<String>)>,
-    /// The fetch in flight of each URL without its fragment.
-    in_flight: HashMap<String, u64>,
+    fetches: HashMap<u64, (FetchKey, Vec<String>)>,
+    /// The fetch in flight of each URL without its fragment, and its integrity.
+    in_flight: HashMap<FetchKey, u64>,
     /// The fetches in flight that do not delay the `load` event (`import()`
     /// started them, and no script element has joined them).
     quiet_fetches: HashSet<u64>,
@@ -403,13 +413,24 @@ fn without_fragment(url: &str) -> &str {
 
 /// Requests the module at `url` (absolute, with its fragment) for
 /// `waiter`: the answer of the map now, or `Later` (the waiter waits for
-/// the entry's fetch). A new URL starts a fetch with `options`; text that
-/// waits is parsed now.
+/// the entry's fetch). A new URL starts a fetch with `options` and the
+/// integrity of the import map; text that waits is parsed now.
 pub(crate) fn request(
     rt: &mut Runtime,
     url: &str,
     waiter: Waiter,
     options: Options,
+) -> VmResult<Lookup> {
+    request_with(rt, url, waiter, options, None)
+}
+
+/// [`request`] for an element with the attribute `integrity`, if it has one.
+pub(crate) fn request_with(
+    rt: &mut Runtime,
+    url: &str,
+    waiter: Waiter,
+    options: Options,
+    integrity: Option<&str>,
 ) -> VmResult<Lookup> {
     /// What the entry of the URL has.
     enum Found {
@@ -428,7 +449,7 @@ pub(crate) fn request(
         }
     };
     match found {
-        Found::Missing => start_entry(rt, url, waiter, options),
+        Found::Missing => start_entry(rt, url, waiter, options, integrity),
         Found::Fetching => {
             if let Some(entry) = map_mut(rt)?.entries.get_mut(url) {
                 entry.waiters.push(waiter);
@@ -455,6 +476,7 @@ pub(crate) fn preload(
     url: &str,
     node: NodeId,
     credentials: bool,
+    integrity: Option<&str>,
 ) -> VmResult<()> {
     let options = Options {
         credentials,
@@ -472,7 +494,7 @@ pub(crate) fn preload(
     };
     let failed = match state {
         Some(failed) => failed,
-        None => match start_entry(rt, url, Waiter::Preload(node), options)? {
+        None => match start_entry(rt, url, Waiter::Preload(node), options, integrity)? {
             Lookup::Later => return Ok(()),
             Lookup::Now(result) => result.is_err(),
         },
@@ -560,8 +582,15 @@ fn result_of(state: &EntryState) -> Result<Module, Value> {
 }
 
 /// A new entry for `url` and its fetch (shared with a fetch in flight of
-/// the same URL without the fragment).
-fn start_entry(rt: &mut Runtime, url: &str, waiter: Waiter, options: Options) -> VmResult<Lookup> {
+/// the same URL without the fragment and the same integrity). `attribute`: the
+/// element's `integrity`.
+fn start_entry(
+    rt: &mut Runtime,
+    url: &str,
+    waiter: Waiter,
+    options: Options,
+    attribute: Option<&str>,
+) -> VmResult<Lookup> {
     if map(rt)?.entries.len() >= MAX_MODULE_ENTRIES {
         let map = map_mut(rt)?;
         if !std::mem::replace(&mut map.limit_warned, true) {
@@ -578,7 +607,11 @@ fn start_entry(rt: &mut Runtime, url: &str, waiter: Waiter, options: Options) ->
         return Ok(Lookup::Now(Err(error)));
     }
     let base = without_fragment(url).to_owned();
-    if let Some(&id) = map(rt)?.in_flight.get(&base) {
+    let integrity = attribute
+        .or_else(|| map(rt).ok()?.import_map.integrity(url))
+        .and_then(Integrity::of_element);
+    let fetch_key = (base.clone(), integrity.clone());
+    if let Some(&id) = map(rt)?.in_flight.get(&fetch_key) {
         let map = map_mut(rt)?;
         map.entries.insert(
             url.to_owned(),
@@ -599,7 +632,11 @@ fn start_entry(rt: &mut Runtime, url: &str, waiter: Waiter, options: Options) ->
     let map = map_mut(rt)?;
     let id = map.next_fetch;
     map.next_fetch += 1;
-    let fetch = swb_web_fetch(options);
+    let fetch = crate::ModuleFetch {
+        credentials: options.credentials,
+        delays_load: !options.quiet,
+        integrity,
+    };
     // A worker's module can be a Blob URL: its bytes are in the agent's store.
     let script = if base.starts_with("blob:") && crate::worker_global::is_worker(rt) {
         crate::workers::script_of(rt, &base)?
@@ -629,20 +666,13 @@ fn start_entry(rt: &mut Runtime, url: &str, waiter: Waiter, options: Options) ->
             options,
         },
     );
-    map.fetches.insert(id, (base.clone(), vec![url.to_owned()]));
-    map.in_flight.insert(base, id);
+    map.fetches
+        .insert(id, (fetch_key.clone(), vec![url.to_owned()]));
+    map.in_flight.insert(fetch_key, id);
     if options.quiet {
         map.quiet_fetches.insert(id);
     }
     Ok(Lookup::Later)
-}
-
-/// The engine's options of a module fetch.
-fn swb_web_fetch(options: Options) -> crate::ModuleFetch {
-    crate::ModuleFetch {
-        credentials: options.credentials,
-        delays_load: !options.quiet,
-    }
 }
 
 /// A new error of a failed fetch of `url` (the map knows it as one).
@@ -769,10 +799,10 @@ pub(crate) fn fetched(
     mut script: Option<FetchedScript>,
 ) -> VmResult<Vec<(NodeId, WhenReady)>> {
     let map = map_mut(rt)?;
-    let Some((base, keys)) = map.fetches.remove(&id) else {
+    let Some((fetch_key, keys)) = map.fetches.remove(&id) else {
         return Ok(Vec::new());
     };
-    map.in_flight.remove(&base);
+    map.in_flight.remove(&fetch_key);
     map.quiet_fetches.remove(&id);
     let held = script.as_ref().map_or(0, |s| s.source.len());
     let scripts = scripts(rt)?;

@@ -251,15 +251,3 @@ impl g::validity_state::ValidityStateImpl for WebState {
         Ok(flags(cx, this)?.is_valid())
     }
 }
-
-impl g::html_meter_element::HTMLMeterElementImpl for WebState {
-    fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Gc<Object>> {
-        lists::element_list(cx, this, ElementList::Labels)
-    }
-}
-
-impl g::html_progress_element::HTMLProgressElementImpl for WebState {
-    fn labels(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Gc<Object>> {
-        lists::element_list(cx, this, ElementList::Labels)
-    }
-}

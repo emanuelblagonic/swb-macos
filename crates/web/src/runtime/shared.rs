@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use swb_js::TerminationHandle;
 
@@ -30,6 +30,8 @@ pub struct PageShared {
     pub(super) port_hub: Arc<PortHub>,
     /// The `Worker` objects of all runtimes of the page ([`crate::workers::MAX_WORKER_OBJECTS`]).
     pub(super) worker_objects: ByteCount,
+    /// The databases of `IndexedDB`. Without any, the page makes its own at the first use.
+    pub(super) databases: Arc<OnceLock<swb_idb::Databases>>,
 }
 
 impl PageShared {
@@ -41,6 +43,11 @@ impl PageShared {
     /// The number of the `Worker` objects of all runtimes of the page.
     pub(crate) fn worker_objects(&self) -> &ByteCount {
         &self.worker_objects
+    }
+
+    /// The databases of the page.
+    pub(crate) fn databases(&self) -> &swb_idb::Databases {
+        crate::indexed_db::databases_of(&self.databases)
     }
 
     /// The bytes of Blobs that the workers of the page hold.
@@ -80,6 +87,20 @@ impl AgentShared {
     /// sets it once, before it starts a worker.
     pub fn set_page_waker(&self, wake: Arc<dyn Fn() + Send + Sync>) {
         self.page.port_hub.set_page_waker(wake);
+    }
+
+    /// The `BroadcastChannel`s of the page reach those of the pages in `group`. The page
+    /// calls it once, before its scripts run.
+    pub fn join_broadcasts(&self, group: &crate::BroadcastGroup) {
+        group.join(&self.page.port_hub);
+    }
+
+    /// The page uses `databases`, which other pages have too. The page calls it once,
+    /// before its scripts run.
+    pub fn set_databases(&self, databases: &swb_idb::Databases) {
+        if self.page.databases.set(databases.clone()).is_err() {
+            log::debug!("the page has its databases already");
+        }
     }
 
     /// The console messages of all runtimes of the page (at most the last

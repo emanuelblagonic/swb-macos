@@ -29,6 +29,12 @@
 //! generated bindings (`[SwbCrossOrigin]`), which acts on its `this`, so that
 //! `w.focus.call(other)` behaves as measured. The table holds at most 16
 //! functions per realm and 256 realms, and they stay for the life of the runtime.
+//!
+//! *Windows of other tabs* (ADR 0171). `window.opener` and the result of `window.open()`
+//! are such proxies too, whatever the origins: the page of another tab has a runtime of
+//! its own. Where the origins are equal, other browsers give the whole `Window`. swb
+//! gives what the registry can answer: the `Location` to read, `assign`, `reload`,
+//! the `name`, and `opener = null` ([`shared_value`]).
 
 use swb_js::{
     ClassId, Gc, Object, Property, PropertyDescriptor, PropertyKey, Runtime, Value, VmError,
@@ -39,6 +45,7 @@ use crate::bindings::exception::throw_with_prefix;
 use crate::bindings::{self as b, Exception};
 use crate::generated as g;
 use crate::state::{self, WebState, state, state_mut};
+use crate::url_api::get as get_url;
 
 /// The bit of a frame id that names the `Location` of the frame. Frame numbers
 /// stay below it (`FrameHost`).
@@ -151,6 +158,9 @@ fn location_is_current(rt: &Runtime, location: Gc<Object>, frame: u32) -> bool {
         .get(&frame)
         .and_then(|&proxy| rt.window_proxy_companion(proxy))
         == Some(location)
+        // The table can have the proxy of a closed tab.
+        && (frame & crate::WINDOW_BIT == 0
+            || crate::frames::frame_alive(rt, frame).unwrap_or(false))
 }
 
 /// True if what `object` stands for is still there.
@@ -240,6 +250,7 @@ fn prefix(rt: &Runtime, object: Gc<Object>, key: PropertyKey, write: bool) -> St
 }
 
 fn read_error(rt: &mut Runtime, object: Gc<Object>, key: PropertyKey) -> VmError {
+    warn_of_other_page(rt, object, key);
     let prefix = prefix(rt, object, key, false);
     security_error(rt, object, &prefix)
 }
@@ -257,6 +268,24 @@ fn note_access(rt: &Runtime, object: Remote, action: &str, key: PropertyKey) {
         log::debug!(
             "a script: {action} {text} of a cross-origin {}",
             object.interface()
+        );
+    }
+}
+
+/// One warning per runtime: a script uses a member that it could use in other browsers.
+fn warn_of_other_page(rt: &mut Runtime, object: Gc<Object>, key: PropertyKey) {
+    let Some(Remote::Window(frame) | Remote::Location(frame)) = remote(rt, object) else {
+        return;
+    };
+    if !matches!(crate::frames::same_origin_window(rt, frame), Ok(Some(_))) {
+        return;
+    }
+    let text = key_text(rt, key).unwrap_or_default();
+    if let Ok(state) = state_mut(rt)
+        && !std::mem::replace(&mut state.other_page_warned, true)
+    {
+        log::warn!(
+            "a script uses {text:?} of a window of its origin in another tab, which swb does not give (ADR 0171)"
         );
     }
 }
@@ -290,6 +319,78 @@ fn member(rt: &Runtime, object: Remote, key: PropertyKey) -> Option<Member> {
     }
 }
 
+/// The value of `key` of a window of another tab, or of its `Location`, for a script of its
+/// origin (module comment): what a cross-origin object does not have.
+fn shared_value(rt: &mut Runtime, object: Gc<Object>, key: PropertyKey) -> VmResult<Option<Value>> {
+    let Some(kind) = remote(rt, object) else {
+        return Ok(None);
+    };
+    let (Remote::Window(frame) | Remote::Location(frame)) = kind;
+    let to_primitive = key == rt.to_primitive_key();
+    if !to_primitive && matches!(key, PropertyKey::Symbol(_)) {
+        return Ok(None);
+    }
+    let Some((url, name)) = crate::frames::same_origin_window(rt, frame)? else {
+        return Ok(None);
+    };
+    if to_primitive {
+        // For `location + ''`. (A `Location` has `undefined` here and uses its `valueOf`
+        // and `toString`.)
+        return match kind {
+            Remote::Location(_) => function(rt, object, "toString").map(Some),
+            Remote::Window(_) => Ok(None),
+        };
+    }
+    let Some(key) = rt.key_to_string(key) else {
+        return Ok(None);
+    };
+    let text = match (kind, key.as_str()) {
+        (Remote::Window(_), "name") => name,
+        (Remote::Location(_), "href") => url.as_str().to_owned(),
+        (Remote::Location(_), "origin") => get_url::origin(&url),
+        (Remote::Location(_), "protocol") => get_url::protocol(&url),
+        (Remote::Location(_), "host") => get_url::host(&url),
+        (Remote::Location(_), "hostname") => get_url::hostname(&url),
+        (Remote::Location(_), "port") => get_url::port(&url),
+        (Remote::Location(_), "pathname") => url.path().to_owned(),
+        (Remote::Location(_), "search") => get_url::search(&url),
+        (Remote::Location(_), "hash") => get_url::hash(&url),
+        (Remote::Location(_), "assign") => return function(rt, object, "assign").map(Some),
+        (Remote::Location(_), "reload") => return function(rt, object, "reload").map(Some),
+        (Remote::Location(_), "toString") => return function(rt, object, "toString").map(Some),
+        _ => return Ok(None),
+    };
+    Ok(Some(rt.string_value(&text)?))
+}
+
+/// The window of another tab that the cross-origin `Location` `location` belongs to, if a
+/// script of this runtime may use it as one of its origin.
+fn shared_location(rt: &Runtime, location: Gc<Object>) -> b::Result<(u32, url::Url)> {
+    if let Some(Remote::Location(frame)) = remote(rt, location)
+        && let Some((url, _)) = crate::frames::same_origin_window(rt, frame)?
+    {
+        return Ok((frame, url));
+    }
+    Err(Exception::Blocked(location))
+}
+
+/// `href` and `toString()` of the cross-origin `Location` `location`.
+pub(crate) fn remote_href(rt: &Runtime, location: Gc<Object>) -> b::Result<String> {
+    Ok(shared_location(rt, location)?.1.into())
+}
+
+/// `assign()` of the cross-origin `Location` `location`.
+pub(crate) fn assign(rt: &mut Runtime, location: Gc<Object>, url: &str) -> b::Result<()> {
+    shared_location(rt, location)?;
+    navigate(rt, location, url, false)
+}
+
+/// `reload()` of the cross-origin `Location` `location`.
+pub(crate) fn reload(rt: &Runtime, location: Gc<Object>) -> b::Result<()> {
+    let (frame, _) = shared_location(rt, location)?;
+    Ok(crate::frames::reload_window(rt, frame)?)
+}
+
 /// The child frame named by `key` of the frame of a `Window`: not for an empty
 /// name (measured).
 fn named_child(rt: &mut Runtime, frame: u32, key: PropertyKey) -> VmResult<Option<Gc<Object>>> {
@@ -309,8 +410,10 @@ fn function(rt: &mut Runtime, object: Gc<Object>, name: &'static str) -> VmResul
     if let Some(&known) = state(rt)?.cross_origin_functions.get(&(realm, name)) {
         return Ok(known.into());
     }
-    let native = g::window::cross_origin_native::<WebState>(name)
-        .or_else(|| g::location::cross_origin_native::<WebState>(name));
+    // The stringifier is the getter of `href`.
+    let member = if name == "toString" { "get href" } else { name };
+    let native = g::window::cross_origin_native::<WebState>(member)
+        .or_else(|| g::location::cross_origin_native::<WebState>(member));
     let Some((length, native)) = native else {
         return Err(blocked(rt, object));
     };
@@ -327,13 +430,13 @@ fn attribute(rt: &mut Runtime, proxy: Gc<Object>, frame: u32, name: &str) -> VmR
     Ok(match name {
         "window" | "self" | "frames" => or_null(self_window(rt, proxy)?),
         "location" => location_of(rt, proxy)?.into(),
-        "closed" => Value::Bool(!crate::frames::frame_alive(rt, frame)?),
+        "closed" => Value::Bool(crate::frames::remote_closed(rt, frame)?),
         "length" => {
             Value::Int(i32::try_from(crate::frames::child_count_of_frame(rt, frame)?).unwrap_or(0))
         }
         "top" => or_null(crate::frames::top_of_remote(rt, proxy, frame)?),
         "parent" => or_null(crate::frames::parent_of_remote(rt, proxy, frame)?),
-        "opener" => crate::frames::opener(),
+        "opener" => crate::frames::opener_of(rt, frame)?,
         _ => return Err(blocked(rt, proxy)),
     })
 }
@@ -488,6 +591,9 @@ fn get_own_property(
     {
         return Ok(Some(data_property(child.into())));
     }
+    if let (None | Some(Member::Href), Some(value)) = (found, shared_value(rt, object, key)?) {
+        return Ok(Some(data_property(value)));
+    }
     Ok(Some(match found {
         Some(Member::Method(name)) => data_property(function(rt, object, name)?),
         Some(Member::Attribute(name, getter)) => {
@@ -542,6 +648,7 @@ fn has(rt: &mut Runtime, object: Gc<Object>, key: PropertyKey) -> VmResult<bool>
     match member(rt, kind, key) {
         Some(Member::Then) => Err(blocked(rt, object)),
         Some(_) => Ok(true),
+        None if shared_value(rt, object, key)?.is_some() => Ok(true),
         None if rt.cross_origin_symbol_keys().contains(&key) => Ok(true),
         None => Err(blocked(rt, object)),
     }
@@ -572,7 +679,10 @@ fn get(rt: &mut Runtime, object: Gc<Object>, key: PropertyKey, _: Value) -> VmRe
         }
         (Some(Member::Then), _) => Ok(Value::Undefined),
         (None, _) if rt.cross_origin_symbol_keys().contains(&key) => Ok(Value::Undefined),
-        _ => Err(read_error(rt, object, key)),
+        _ => match shared_value(rt, object, key)? {
+            Some(value) => Ok(value),
+            None => Err(read_error(rt, object, key)),
+        },
     }
 }
 
@@ -597,6 +707,14 @@ fn set(
         }
         (Some(Member::Href), Remote::Location(_)) => {
             set_href(rt, object, value)?;
+            Ok(true)
+        }
+        // A common guard after `window.open()`.
+        (Some(Member::Attribute("opener", _)), Remote::Window(frame))
+            if matches!(value, Value::Null)
+                && crate::frames::same_origin_window(rt, frame)?.is_some() =>
+        {
+            crate::frames::disown(rt, frame)?;
             Ok(true)
         }
         _ => Err(write_error(rt, object, key)),

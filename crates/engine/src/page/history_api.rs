@@ -78,15 +78,19 @@ impl Page {
     }
 
     /// `location.href = url`, `assign()` and `replace()` to another
-    /// document: a navigation that the document starts.
-    pub(super) fn location_navigate(&mut self, url: Url, replace: bool) {
+    /// document: a navigation that the document starts. Returns false if none started.
+    pub(super) fn location_navigate(&mut self, url: Url, replace: bool) -> bool {
         if !is_loadable(&url) {
             log::info!("ignoring a location change to the scheme {}:", url.scheme());
-            return;
+            return false;
         }
         if !self.may_load_subresource(&url) {
             log::warn!("not allowed to load local resource {url}");
-            return;
+            return false;
+        }
+        if self.user_navigates() {
+            log::info!("ignoring a location change: the user goes to another page");
+            return false;
         }
         // A navigation to the URL of the document is a reload that keeps
         // the entry's state (Chromium, measured: `location.href =
@@ -100,8 +104,15 @@ impl Page {
         } else {
             HistoryHandling::Push
         };
-        let initiator = self.document_origin();
+        let initiator = self.document_initiator();
         self.start_navigation(url, None, handling, None, initiator);
+        true
+    }
+
+    /// The pending navigation is the user's choice, and they did nothing in the
+    /// document since (see `PendingNavigation::by_user`).
+    pub(super) fn user_navigates(&self) -> bool {
+        self.pending.as_ref().is_some_and(|p| p.by_user)
     }
 
     /// Fires `popstate` with `state` and `hashchange` for a navigation

@@ -351,7 +351,7 @@ the document.
 
 ### 5. Out of scope
 
-- `Selection.modify` (absent; departure in the API row), `Range.expand`,
+- `Selection.modify` (there since ADR 0168), `Range.expand`,
   `ShadowRoot.getSelection`, `caretRangeFromPoint` and
   `caretPositionFromPoint` (GitHub's code view tests for them; backlog).
 - `document.execCommand` (backlog of 9a).
@@ -545,7 +545,8 @@ What 9b-2 did differently from section 3, or added after new measurements
   controls (select all), as Chromium's `toString`. The display list is
   rebuilt when the selection generation changed and the visible selection
   differs.
-- **Departures** (rows in the tests): `getComposedRanges`, `modify`,
+- **Departures** (rows in the tests): `getComposedRanges`, `modify` (there
+  since ADR 0168),
   `ShadowRoot.getSelection` are absent; `deleteFromDocument` comes with
   `deleteContents` (9b-3); a selection from the document into a shadow tree
   collapses at the focus; a user's selection in a shadow tree reports the

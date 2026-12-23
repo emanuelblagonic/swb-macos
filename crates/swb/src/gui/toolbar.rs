@@ -12,8 +12,17 @@ use swb_text::{
     FamilyName, FontContext, FontId, FontQuery, FontStyle, GenericFamily, ShapeOptions,
 };
 
-/// Height of the toolbar in CSS px.
-pub(crate) const TOOLBAR_HEIGHT: f32 = 40.0;
+use super::downloads::DownloadList;
+use super::find::FindBar;
+use super::suggest::Suggestions;
+use super::{BROWSER_UI, chrome};
+
+/// Height of the toolbar in CSS px; with the browser UI of macOS, with the tabs.
+pub(crate) const TOOLBAR_HEIGHT: f32 = if BROWSER_UI {
+    chrome::STRIP_HEIGHT + chrome::BAR_HEIGHT
+} else {
+    40.0
+};
 const BUTTON: f32 = 28.0;
 const UI_FONT_SIZE: f32 = 14.0;
 const FIELD_PADDING: f32 = 10.0;
@@ -34,6 +43,15 @@ pub(crate) enum ToolbarHit {
     JavaScript,
     /// The address field; the value is the x position inside the text.
     Address(f32),
+    /// The tab with this index.
+    Tab(usize),
+    /// The close button of the tab with this index.
+    CloseTab(usize),
+    NewTab,
+    /// The empty part of the title bar.
+    TitleBar,
+    /// The bookmark star.
+    Star,
 }
 
 /// State that the toolbar shows, besides the address field.
@@ -54,6 +72,14 @@ pub(crate) struct ToolbarState {
 pub(crate) struct Toolbar {
     pub(crate) address: TextEdit,
     pub(crate) focused: bool,
+    /// The open find bar (macOS).
+    pub(super) find: Option<FindBar>,
+    /// The list under the address field, while the field has the focus.
+    pub(super) suggestions: Option<Suggestions>,
+    /// The list of the downloads if it is open.
+    pub(super) downloads: Option<DownloadList>,
+    /// The rest of the browser UI of macOS.
+    pub(crate) look: chrome::Look,
 }
 
 fn button_rect(index: usize) -> Rect {
@@ -71,8 +97,38 @@ fn field_rect(width: f32) -> Rect {
 }
 
 impl Toolbar {
+    /// The field of the browser that has the keyboard focus.
+    pub(crate) fn field(&mut self) -> Option<&mut TextEdit> {
+        if self.focused {
+            return Some(&mut self.address);
+        }
+        let find = self.find.as_mut().filter(|find| find.focused);
+        find.map(|find| &mut find.text)
+    }
+
+    /// True if the find bar has the keyboard focus.
+    pub(crate) fn find_focused(&self) -> bool {
+        !self.focused && self.find.as_ref().is_some_and(|find| find.focused)
+    }
+
+    /// True if a field of the browser has the keyboard focus, not the page.
+    pub(crate) fn has_focus(&self) -> bool {
+        self.focused || self.find_focused()
+    }
+
+    /// The focus goes to the page.
+    pub(crate) fn blur(&mut self) {
+        self.focused = false;
+        if let Some(find) = &mut self.find {
+            find.focused = false;
+        }
+    }
+
     /// What is at (x, y), in CSS px of the window.
-    pub(crate) fn hit(x: f32, y: f32, width: f32) -> Option<ToolbarHit> {
+    pub(crate) fn hit(&self, x: f32, y: f32, width: f32) -> Option<ToolbarHit> {
+        if BROWSER_UI {
+            return chrome::hit(&self.look, x, y, width);
+        }
         let p = Point::new(x, y);
         if button_rect(0).contains(p) {
             return Some(ToolbarHit::Back);
@@ -94,19 +150,30 @@ impl Toolbar {
     /// The x position relative to the start of the address text, for a
     /// window x position `x` (CSS px), also outside the field.
     pub(crate) fn text_x(x: f32, width: f32) -> f32 {
+        if BROWSER_UI {
+            return chrome::text_x(x, width);
+        }
         x - field_rect(width).x - FIELD_PADDING
     }
 
     /// Moves the cursor of the address field to the character nearest to
-    /// `x` (relative to the start of the text).
-    pub(crate) fn place_cursor(&mut self, fonts: &mut FontContext, x: f32, select: bool) {
-        let line = shape_line(fonts, self.address.text(), UI_FONT_SIZE);
-        let pos = line
-            .boundaries
-            .iter()
-            .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
-            .map_or(0, |b| b.0);
-        self.address.move_to(pos, select);
+    /// `x` (relative to the start of the text), in a window `width` CSS px wide.
+    pub(crate) fn place_cursor(
+        &mut self,
+        fonts: &mut FontContext,
+        x: f32,
+        width: f32,
+        select: bool,
+    ) {
+        let (line, x) = if BROWSER_UI {
+            let line = shape_line(fonts, self.address.text(), chrome::TEXT_SIZE);
+            let shift = chrome::text_shift(line.x_at(self.address.cursor()), width);
+            (line, x + shift)
+        } else {
+            let line = shape_line(fonts, self.address.text(), UI_FONT_SIZE);
+            (line, x)
+        };
+        self.address.move_to(line.offset_at(x), select);
     }
 
     /// Builds the display list of the toolbar and the status bubble.
@@ -116,6 +183,9 @@ impl Toolbar {
         width: f32,
         state: &ToolbarState,
     ) -> DisplayList {
+        if BROWSER_UI {
+            return chrome::display_list(self, fonts, width, state);
+        }
         let mut items = Vec::new();
         items.push(rect(Rect::new(0.0, 0.0, width, TOOLBAR_HEIGHT), BACKGROUND));
         items.push(rect(
@@ -336,7 +406,7 @@ fn status_bubble(
     r
 }
 
-fn rect(rect: Rect, color: Rgba) -> DisplayItem {
+pub(super) fn rect(rect: Rect, color: Rgba) -> DisplayItem {
     DisplayItem::Rect {
         rect,
         radii: [(0.0, 0.0); 4],
@@ -345,23 +415,31 @@ fn rect(rect: Rect, color: Rgba) -> DisplayItem {
 }
 
 /// A shaped line of UI text.
-struct UiLine {
+pub(super) struct UiLine {
     runs: Vec<(FontId, f32, Arc<[PositionedGlyph]>)>,
     size: f32,
-    width: f32,
+    pub(super) width: f32,
     /// (byte offset, x) for every character boundary, including the end.
-    boundaries: Vec<(usize, f32)>,
+    pub(super) boundaries: Vec<(usize, f32)>,
 }
 
 impl UiLine {
-    fn x_at(&self, offset: usize) -> f32 {
+    /// The offset of the character boundary nearest to `x`.
+    pub(super) fn offset_at(&self, x: f32) -> usize {
+        self.boundaries
+            .iter()
+            .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
+            .map_or(0, |b| b.0)
+    }
+
+    pub(super) fn x_at(&self, offset: usize) -> f32 {
         self.boundaries
             .iter()
             .find(|b| b.0 >= offset)
             .map_or(self.width, |b| b.1)
     }
 
-    fn push_items(&self, items: &mut Vec<DisplayItem>, origin: Point, color: Rgba) {
+    pub(super) fn push_items(&self, items: &mut Vec<DisplayItem>, origin: Point, color: Rgba) {
         for (font, x, glyphs) in &self.runs {
             items.push(DisplayItem::Text {
                 origin: Point::new(origin.x + x, origin.y),
@@ -369,19 +447,25 @@ impl UiLine {
                 size: self.size,
                 glyphs: Arc::clone(glyphs),
                 color,
+                smoothing: swb_text::Smoothing::for_color(color.r, color.g, color.b),
             });
         }
     }
 }
 
-fn shape_line(fonts: &mut FontContext, text: &str, size: f32) -> UiLine {
-    let families = [FamilyName::Generic(GenericFamily::SansSerif)];
+pub(super) fn shape_line(fonts: &mut FontContext, text: &str, size: f32) -> UiLine {
+    let families = [FamilyName::Generic(if BROWSER_UI {
+        GenericFamily::SystemUi
+    } else {
+        GenericFamily::SansSerif
+    })];
     let query = FontQuery {
         families: &families,
         weight: 400.0,
         style: FontStyle::Normal,
         stretch: 100.0,
         variations: &[],
+        size: Some(size),
         language: None,
     };
     let options = ShapeOptions::default();

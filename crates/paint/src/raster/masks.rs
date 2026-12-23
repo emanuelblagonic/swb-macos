@@ -2,15 +2,17 @@
 //! a mask, and the multiplication of a group's layer by the mask layers. The
 //! name differs from `crate::mask`, which has the mask layers themselves.
 
-use swb_layout::Rect;
+use swb_layout::{Point, Rect, has_rounded_corner};
+use swb_style::CompositeOperator;
 use swb_text::FontContext;
 
-use crate::display_list::DisplayItem;
+use crate::display_list::{DisplayItem, Radii};
 
+use super::geometry::{rounded_rect_path, scale_radii};
 use super::gradient::GradientRef;
 use super::{
     ImageSource, IntSize, Layer, LayerKind, LayerPixels, Mask, MaskLayer, MaskLayerImage, Pixmap,
-    ROW_COST_PIXELS, Rasterizer, Rgba, mask,
+    ROW_COST_PIXELS, Rasterizer, Rgba, Transform, mask,
 };
 
 impl Rasterizer<'_> {
@@ -37,24 +39,29 @@ impl Rasterizer<'_> {
             self.budget.skipped.layers = true;
             return false;
         }
-        let mut result: Option<Vec<u8>> = None;
-        for layer in layers.iter().rev() {
-            let source = match self.mask_layer_pixels(layer, origin, size, images, fonts) {
-                LayerPixels::Transparent => None,
-                LayerPixels::Pixels(p) => Some(mask::coverage(p.data(), layer.luminance)),
-                LayerPixels::OverBudget => return false,
+        let mut values = vec![0; pixmap.data().len() / 4];
+        for (i, layer) in layers.iter().enumerate().rev() {
+            // The bottom layer's operator is ignored.
+            let op = if i + 1 == layers.len() {
+                CompositeOperator::SourceOver
+            } else {
+                layer.composite
             };
-            result = Some(match result {
-                None => source.unwrap_or_else(|| vec![0; pixmap.data().len() / 4]),
-                Some(mut destination) => {
-                    mask::composite(layer.composite, source.as_deref(), &mut destination);
-                    destination
+            let clears = mask::clears_without_source(op);
+            match self.mask_layer_pixels(layer, clears, origin, size, images, fonts) {
+                // No image: the layer does not take part.
+                LayerPixels::Transparent => {}
+                LayerPixels::Pixels(p, clip) => {
+                    let source = mask::coverage(p.data(), layer.luminance);
+                    let clip = clip.as_ref().map(Mask::data);
+                    mask::composite(op, &source, clip, &mut values);
                 }
-            });
+                LayerPixels::OverBudget => return false,
+            }
         }
-        let Some(values) = result.filter(|v| v.iter().any(|&a| a != 0)) else {
+        if values.iter().all(|&a| a == 0) {
             return false;
-        };
+        }
         let Some(coverage) = Mask::from_vec(values, size) else {
             return false;
         };
@@ -63,10 +70,12 @@ impl Rasterizer<'_> {
     }
 
     /// Renders a mask layer into a layer of `size` at `origin` (target
-    /// device px).
+    /// device px). With `needs_clip`, also gives the coverage of the
+    /// layer's painting area.
     fn mask_layer_pixels(
         &mut self,
         layer: &MaskLayer,
+        needs_clip: bool,
         origin: (i32, i32),
         size: IntSize,
         images: &dyn ImageSource,
@@ -115,6 +124,12 @@ impl Rasterizer<'_> {
                 area,
                 tile,
             } => self.gradient_tiles(GradientRef::Radial(gradient), *current_color, *area, *tile),
+            MaskLayerImage::ConicGradient {
+                gradient,
+                current_color,
+                area,
+                tile,
+            } => self.gradient_tiles(GradientRef::Conic(gradient), *current_color, *area, *tile),
             MaskLayerImage::Content { items, .. } => {
                 for item in items.iter() {
                     self.item(item, fonts, images);
@@ -122,11 +137,46 @@ impl Rasterizer<'_> {
             }
         }
         self.mask = None;
-        let Some(pixmap) = self.layers.pop().and_then(|l| l.pixmap) else {
+        let clip = layer
+            .clip
+            .filter(|(_, radii)| needs_clip || has_rounded_corner(radii))
+            .and_then(|(rect, radii)| self.clip_coverage(rect, radii, origin, size));
+        let Some(mut pixmap) = self.layers.pop().and_then(|l| l.pixmap) else {
             return LayerPixels::OverBudget;
         };
         self.release(&pixmap);
-        LayerPixels::Pixels(pixmap)
+        // A square painting area already clips the images.
+        if let (Some(coverage), Some((_, radii))) = (&clip, &layer.clip)
+            && has_rounded_corner(radii)
+        {
+            pixmap.apply_mask(coverage);
+        }
+        LayerPixels::Pixels(pixmap, clip.filter(|_| needs_clip))
+    }
+
+    /// The coverage of the rounded rectangle `rect` (list coordinates) in a
+    /// layer of `size` at `origin`; `None` if it cannot be made.
+    fn clip_coverage(
+        &self,
+        rect: Rect,
+        radii: Radii,
+        origin: (i32, i32),
+        size: IntSize,
+    ) -> Option<Mask> {
+        let device = self
+            .to_device(rect)
+            .translate(Point::new(-origin.0 as f32, -origin.1 as f32));
+        let mut coverage = Mask::new(size.width(), size.height())?;
+        // An empty area has no path: it covers nothing.
+        if let Some(path) = rounded_rect_path(device, &scale_radii(&radii, self.params.scale)) {
+            coverage.fill_path(
+                &path,
+                tiny_skia::FillRule::Winding,
+                true,
+                Transform::identity(),
+            );
+        }
+        Some(coverage)
     }
 
     /// Adds `pixels` to the mask work of this strip (see
@@ -155,6 +205,11 @@ impl Rasterizer<'_> {
                         area: layer_area,
                         tile,
                         ..
+                    }
+                    | MaskLayerImage::ConicGradient {
+                        area: layer_area,
+                        tile,
+                        ..
                     } => area
                         .intersection(&self.to_device(*layer_area))
                         .map_or(0, |visible| {
@@ -163,7 +218,16 @@ impl Rasterizer<'_> {
                     MaskLayerImage::Content { items, .. } => content_work(items),
                     _ => 0,
                 };
-                pixels.saturating_add(rows).saturating_add(tiles)
+                // The coverage of the painting area is one more layer.
+                let clip = layer.clip.map_or(0, |(_, radii)| {
+                    let used =
+                        has_rounded_corner(&radii) || mask::clears_without_source(layer.composite);
+                    if used { pixels } else { 0 }
+                });
+                pixels
+                    .saturating_add(rows)
+                    .saturating_add(tiles)
+                    .saturating_add(clip)
             })
             .fold(0, u64::saturating_add)
     }

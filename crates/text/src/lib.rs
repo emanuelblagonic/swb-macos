@@ -8,14 +8,16 @@
 //! line break opportunities for line layout (UAX #14 as tailored by
 //! Chromium).
 //!
-//! Fonts come from fontconfig ([`FontContext::system`]), with Chromium's
-//! rules so that both browsers pick the same fonts, or from one directory
+//! Fonts come from fontconfig, on macOS from Core Text
+//! ([`FontContext::system`]), with Chromium's rules so that both browsers
+//! pick the same fonts, or from one directory
 //! ([`FontContext::from_directory`], [`FontContext::for_tests`]) for
 //! deterministic tests. See `docs/adr/0006-text-stack.md`.
 //!
 //! Units: sizes and all returned lengths are pixels. Vertical offsets use y
 //! down.
 
+mod color_bitmap;
 mod context;
 mod decode;
 mod error;
@@ -28,10 +30,13 @@ mod metrics;
 mod query;
 mod raster;
 mod shape;
+mod smoothing;
 mod source;
+mod system_ui;
 mod unit_ratios;
 mod web;
 
+pub use color_bitmap::{ColorGlyph, Picture};
 pub use context::{FontContext, FontInfo, Synthesis};
 pub use decode::decode_web_font;
 pub use error::TextError;
@@ -41,6 +46,7 @@ pub use metrics::FontMetrics;
 pub use query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamilyMap};
 pub use raster::{GlyphMask, OutlineSegment};
 pub use shape::{Direction, Feature, ShapeOptions, ShapedGlyph, ShapedRun, context_around};
+pub use smoothing::Smoothing;
 pub use unit_ratios::UnitRatios;
 pub use web::{
     MAX_FACES_PER_FAMILY, WebFaceId, WebFaceStatus, WebFontFace, WebFontSet, WebFontStyle,

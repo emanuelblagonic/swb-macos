@@ -35,6 +35,22 @@ pub(crate) struct PageBudgets {
     pub(crate) timer_units: ByteCount,
     /// [`crate::timers::MAX_CODE_BYTES`], of workers.
     pub(crate) timer_code: ByteCount,
+    /// The memories and tables of WebAssembly.
+    pub(crate) wasm: WasmBudget,
+}
+
+/// The bytes that the memories, tables and instances of WebAssembly of a runtime, or of a
+/// group of runtimes, can use (ADR 0170 section 7).
+const MAX_WASM_BYTES: usize = 2 << 30;
+
+/// A budget of [`MAX_WASM_BYTES`]; a clone is the same budget.
+#[derive(Clone, Debug)]
+pub(crate) struct WasmBudget(pub(crate) swb_wasm::Budget);
+
+impl Default for WasmBudget {
+    fn default() -> WasmBudget {
+        WasmBudget(swb_wasm::Budget::new(MAX_WASM_BYTES))
+    }
 }
 
 /// Takes `n` from a budget of `limit` whose use `count` is, if it fits.

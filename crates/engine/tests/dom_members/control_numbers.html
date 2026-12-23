@@ -1,0 +1,35 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<div id=box></div><script>
+const el=(h)=>{box.innerHTML=h;return box.firstElementChild};
+t('progress members',()=>['value','max','position','labels'].map(k=>k in HTMLProgressElement.prototype));
+const pr=(h)=>t(h,()=>{const p=el(h);return [p.value,p.max,p.position]});
+for(const h of ['<progress>','<progress value=0.3>','<progress value=5 max=10>','<progress value=50 max=10>','<progress value=-1 max=10>','<progress value=x>','<progress value=3 max=0>','<progress value=3 max=-2>','<progress value=" 4abc" max=8>','<progress value=1e1 max=1e2>','<progress value=.5>','<progress value=Infinity>','<progress value="+2" max=4>','<progress value=1. max=4>']) pr(h);
+t('p set',()=>{const p=el('<progress>');p.value=3;p.max=10;const r=[p.outerHTML];p.max=0;r.push(p.outerHTML,p.max);p.max=-3;r.push(p.outerHTML,p.max);p.value=-2;r.push(p.outerHTML,p.value);p.value=1e21;p.max=0.1;r.push(p.outerHTML);return r});
+t('p nan',()=>{el('<progress>').value='x'});
+t('p inf',()=>{el('<progress>').max=Infinity});
+t('meter defaults',()=>{const m=el('<meter>');return [m.value,m.min,m.max,m.low,m.high,m.optimum]});
+const me=(h)=>t(h,()=>{const m=el(h);return [m.value,m.min,m.max,m.low,m.high,m.optimum]});
+for(const h of ['<meter value=5 min=1 max=10>','<meter value=50 min=1 max=10 low=3 high=2 optimum=100>','<meter min=10 max=5>','<meter min=-5 max=-1 value=-3 low=-9 high=9>','<meter value=x min=y max=z>','<meter value=.6 low=.2 high=.8 optimum=.9>']) me(h);
+t('m set',()=>{const m=el('<meter>');m.value=5;m.max=10;m.min=2;m.low=3;m.high=8;m.optimum=6;return [m.outerHTML,m.value]});
+t('m bad',()=>{el('<meter>').low='q'});
+note('-- valueAsNumber');
+const van=(ty,v,x='')=>t(ty+' '+v+' '+x,()=>{const i=el('<input type='+ty+' '+x+'>');i.value=v;const d=i.valueAsDate;return [i.value,i.valueAsNumber,d&&d.toISOString()]});
+van('number','12.5');van('number','');van('number','abc');van('range','30');van('date','2024-02-29');van('date','0001-01-01');van('date','');van('month','2024-03');van('month','1969-12');van('week','2024-W01');van('week','1970-W01');van('time','13:45');van('time','13:45:06.789');van('datetime-local','2024-02-29T10:20');van('datetime-local','2024-02-29T10:20:30.5');van('text','5');van('checkbox','5');van('color','#ff0000');
+const sn=(ty,n)=>t('set '+ty+' '+n,()=>{const i=el('<input type='+ty+'>');i.valueAsNumber=n;return i.value});
+sn('number',5);sn('number',1e21);sn('number',0.1+0.2);sn('number',NaN);sn('number',Infinity);sn('number',-0);sn('number',1e-7);sn('range',33.7);sn('range',NaN);sn('date',0);sn('date',1709251199999);sn('date',NaN);sn('date',1e20);sn('month',650);sn('month',-1);sn('month',1.5);sn('week',0);sn('week',-259200000);sn('week',1709251199999);sn('time',49506789);sn('time',86400000);sn('time',-1);sn('time',60000);sn('datetime-local',1709202030500);sn('datetime-local',0);sn('text',5);sn('text',NaN);sn('text',Infinity);sn('hidden',5);
+const sd=(ty,d)=>t('setDate '+ty+' '+(d&&d.getTime?d.getTime():d),()=>{const i=el('<input type='+ty+' value=x>');i.valueAsDate=d;return i.value});
+sd('date',new Date(1709251199999));sd('date',null);sd('date',new Date(NaN));sd('month',new Date(1709251199999));sd('week',new Date(1709251199999));sd('time',new Date(1709251199999));sd('datetime-local',new Date(0));sd('number',new Date(0));sd('text',null);sd('date',5);sd('date','x');
+note('-- step');
+const st=(h,f,...a)=>t(h+' '+f+'('+a.join()+')',()=>{const i=el(h);i[f](...a);return i.value});
+st('<input type=number>','stepUp');st('<input type=number>','stepDown');st('<input type=number value=5>','stepUp',3);st('<input type=number value=5>','stepUp',-3);st('<input type=number value=5>','stepDown',2);st('<input type=number value=5 step=any>','stepUp');st('<input type=number value=5.3>','stepUp');st('<input type=number value=5.3>','stepDown');st('<input type=number value=5 max=6>','stepUp',5);st('<input type=number value=5 max=5>','stepUp');st('<input type=number value=7 max=5>','stepUp');st('<input type=number value=7 max=5>','stepDown');st('<input type=number value=1 min=0 step=3 max=10>','stepUp');st('<input type=number value=1 min=0 step=3 max=10>','stepDown');st('<input type=number value=9 min=0 step=3 max=10>','stepUp',5);st('<input type=number value=0.1 step=0.1>','stepUp',2);st('<input type=number min=5>','stepUp');st('<input type=number min=5>','stepDown');st('<input type=number min=5 max=4 value=1>','stepUp');st('<input type=number value=1 step=0>','stepUp');st('<input type=number value=1 step=2>','stepUp');st('<input type=number value=5>','stepUp',0);
+st('<input type=range>','stepUp',7);st('<input type=range value=99>','stepUp',7);st('<input type=date value=2024-02-28>','stepUp');st('<input type=date value=2024-02-28 step=7>','stepUp',2);st('<input type=date>','stepUp');st('<input type=month value=2024-12>','stepUp');st('<input type=week value=2024-W52>','stepUp');st('<input type=time value=23:59>','stepUp');st('<input type=time value=10:00>','stepUp',5);st('<input type=time value=10:00 step=1>','stepUp');st('<input type=time value=10:00 step=0.5>','stepUp');st('<input type=time value=00:00>','stepDown');st('<input type=datetime-local value=2024-02-28T10:00>','stepUp');st('<input type=text value=5>','stepUp');st('<input type=checkbox>','stepDown');
+t('step events',()=>{const i=el('<input type=number value=1>');let n=0;i.oninput=i.onchange=()=>n++;i.stepUp();return n});
+done();
+</script>

@@ -245,15 +245,24 @@ pub(super) fn navigation_members(cx: &mut Cx<'_>, object: Gc<Object>) -> b::Resu
 }
 
 impl g::performance_resource_timing::PerformanceResourceTimingImpl for WebState {
-    fn initiator_type(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+    fn initiator_type(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.initiator.to_owned());
+        }
         Ok("navigation".to_owned())
     }
 
-    fn delivery_type(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+    fn delivery_type(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.delivery_type.to_owned());
+        }
         Ok(String::new())
     }
 
-    fn next_hop_protocol(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+    fn next_hop_protocol(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.protocol.to_owned());
+        }
         Ok(String::new())
     }
 
@@ -261,43 +270,73 @@ impl g::performance_resource_timing::PerformanceResourceTimingImpl for WebState 
         Ok(0.0)
     }
 
-    fn redirect_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn redirect_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.redirect_start);
+        }
         Ok(0.0)
     }
 
-    fn redirect_end(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn redirect_end(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.redirect_end);
+        }
         Ok(0.0)
     }
 
-    fn fetch_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn fetch_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.fetch_start);
+        }
         Ok(0.0)
     }
 
-    fn domain_lookup_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn domain_lookup_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.connection);
+        }
         Ok(0.0)
     }
 
-    fn domain_lookup_end(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn domain_lookup_end(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.connection);
+        }
         Ok(0.0)
     }
 
-    fn connect_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn connect_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.connection);
+        }
         Ok(0.0)
     }
 
-    fn connect_end(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn connect_end(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.connection);
+        }
         Ok(0.0)
     }
 
-    fn secure_connection_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn secure_connection_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.secure_connection_start);
+        }
         Ok(0.0)
     }
 
-    fn request_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn request_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.connection);
+        }
         Ok(0.0)
     }
 
-    fn final_response_headers_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn final_response_headers_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.response_start);
+        }
         Ok(0.0)
     }
 
@@ -305,42 +344,71 @@ impl g::performance_resource_timing::PerformanceResourceTimingImpl for WebState 
         Ok(0.0)
     }
 
-    fn response_start(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn response_start(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.response_start);
+        }
         Ok(0.0)
     }
 
-    fn response_end(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<f64> {
+    fn response_end(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.response_end);
+        }
         Ok(0.0)
     }
 
-    fn transfer_size(cx: &mut Cx<'_>, _this: Platform) -> b::Result<u64> {
+    fn transfer_size(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.transfer_size);
+        }
         Ok(engine(cx.rt)?.navigation_info().body_bytes)
     }
 
-    fn encoded_body_size(cx: &mut Cx<'_>, _this: Platform) -> b::Result<u64> {
+    fn encoded_body_size(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.encoded_size);
+        }
         Ok(engine(cx.rt)?.navigation_info().body_bytes)
     }
 
-    fn decoded_body_size(cx: &mut Cx<'_>, _this: Platform) -> b::Result<u64> {
+    fn decoded_body_size(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.decoded_size);
+        }
         Ok(engine(cx.rt)?.navigation_info().body_bytes)
     }
 
-    fn response_status(cx: &mut Cx<'_>, _this: Platform) -> b::Result<u16> {
+    fn response_status(cx: &mut Cx<'_>, this: Platform) -> b::Result<u16> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.status);
+        }
         Ok(engine(cx.rt)?.navigation_info().status)
     }
 
     fn render_blocking_status(
-        _cx: &mut Cx<'_>,
-        _this: Platform,
+        cx: &mut Cx<'_>,
+        this: Platform,
     ) -> b::Result<RenderBlockingStatusType> {
+        if let Some(r) = super::resource::of(cx.rt, this)
+            && r.render_blocking
+        {
+            return Ok(RenderBlockingStatusType::Blocking);
+        }
         Ok(RenderBlockingStatusType::NonBlocking)
     }
 
-    fn content_type(cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+    fn content_type(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.content_type.clone());
+        }
         Ok(engine(cx.rt)?.content_type().to_owned())
     }
 
-    fn content_encoding(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+    fn content_encoding(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        if let Some(r) = super::resource::of(cx.rt, this) {
+            return Ok(r.content_encoding.clone());
+        }
         Ok(String::new())
     }
 

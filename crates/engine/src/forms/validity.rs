@@ -410,8 +410,7 @@ fn value_missing(s: &Subject<'_>) -> bool {
     }
     match ty {
         ControlType::Input(InputType::Checkbox) => !s.state.checked,
-        // swb has no file chooser: a file input never has a file.
-        ControlType::Input(InputType::File) => true,
+        ControlType::Input(InputType::File) => s.state.files.is_empty(),
         ControlType::Select => super::select::select_is_missing(s.doc, s.node, s.state),
         t if t.is_text() => s.is_mutable() && s.value().is_empty(),
         _ => false,
@@ -456,7 +455,7 @@ fn parse_number(s: &str) -> Option<f64> {
 
 /// The value of an attribute or value string of the type, as a number in
 /// the unit of `step`.
-fn numeric(ty: InputType, s: &str) -> Option<f64> {
+pub(super) fn numeric(ty: InputType, s: &str) -> Option<f64> {
     match ty {
         InputType::Number => parse_number(s),
         InputType::Date(kind) => native_value(kind, s),
@@ -473,16 +472,16 @@ fn default_step(ty: InputType) -> f64 {
 }
 
 /// The range of a control: parsed `min`, `max` and `step`.
-struct Bounds {
-    min: Option<f64>,
-    max: Option<f64>,
+pub(super) struct Bounds {
+    pub(super) min: Option<f64>,
+    pub(super) max: Option<f64>,
     /// `None` for `step=any`.
-    step: Option<f64>,
+    pub(super) step: Option<f64>,
     /// The step base: `min`, else the `value` attribute, else 0.
-    base: f64,
+    pub(super) base: f64,
 }
 
-fn bounds(e: &ElementData, ty: InputType) -> Bounds {
+pub(super) fn bounds(e: &ElementData, ty: InputType) -> Bounds {
     let attr = |name: &str| e.attr(name).and_then(|v| numeric(ty, v));
     let min = attr("min");
     let max = attr("max");
@@ -515,7 +514,7 @@ struct RangeStates {
 /// True if `q`, a distance from the step base in steps, is a whole number
 /// (a tolerance for the rounding of decimal fractions; Chromium computes
 /// in decimal).
-fn is_whole(q: f64) -> bool {
+pub(super) fn is_whole(q: f64) -> bool {
     q.abs() > 9e15 || (q - q.round()).abs() <= 1e-13 * q.abs() + 1e-9
 }
 

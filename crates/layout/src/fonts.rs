@@ -17,6 +17,9 @@ pub(crate) struct LineMetrics {
     pub(crate) line_gap: f32,
     /// The x-height.
     pub(crate) x_height: f32,
+    /// Device pixels per CSS px, for the rounding of the leading (always 1
+    /// on systems other than macOS).
+    pub(crate) device_scale: f32,
 }
 
 impl LineMetrics {
@@ -59,6 +62,7 @@ pub(crate) fn query<'a>(style: &'a ComputedStyle, families: &'a [FamilyName<'a>]
         style.font_style,
         style.font_stretch,
         &style.font_variation_settings,
+        Some(style.font_size),
     )
 }
 
@@ -68,6 +72,7 @@ fn query_for<'a>(
     style: swb_style::FontStyle,
     stretch: f32,
     variations: &'a [([u8; 4], f32)],
+    size: Option<f32>,
 ) -> FontQuery<'a> {
     FontQuery {
         families,
@@ -79,6 +84,7 @@ fn query_for<'a>(
         },
         stretch,
         variations,
+        size,
         language: None,
     }
 }
@@ -89,7 +95,7 @@ fn query_for<'a>(
 /// loaded is not available.
 pub fn font_unit_ratios(fonts: &mut FontContext, key: &FontUnitKey) -> FontUnitRatios {
     let families = family_names(&key.families);
-    let query = query_for(&families, key.weight, key.style, key.stretch, &[]);
+    let query = query_for(&families, key.weight, key.style, key.stretch, &[], None);
     let ratios = fonts.unit_ratios(&query);
     FontUnitRatios {
         ex: ratios.ex,
@@ -121,15 +127,16 @@ pub(crate) fn positioned_glyphs(run: &swb_text::ShapedRun) -> Vec<PositionedGlyp
         .collect()
 }
 
-/// Metrics of `font` at `size`, rounded the way Blink rounds them on Linux
+/// Metrics of `font` at `size`, rounded the way Blink rounds them
 /// (`SimpleFontData::PlatformInit`): ascent, descent and line gap are
-/// rounded to whole pixels.
+/// rounded to whole pixels (on macOS to device pixels).
 pub(crate) fn line_metrics(fonts: &FontContext, font: FontId, size: f32) -> LineMetrics {
     let m = fonts.metrics(font, size);
     LineMetrics {
-        ascent: m.ascent.round(),
-        descent: m.descent.round(),
-        line_gap: m.line_gap.round(),
+        ascent: m.line_ascent(),
+        descent: m.line_descent(),
+        line_gap: m.rounded_line_gap(),
         x_height: m.x_height,
+        device_scale: m.device_scale,
     }
 }

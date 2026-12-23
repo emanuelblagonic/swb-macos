@@ -73,16 +73,24 @@ fn reference_box(
     origin: Point,
     which: GeometryBox,
 ) -> (Rect, Option<CornerRadii>) {
-    let border = b.border_rect.translate(origin);
+    let mut border = b.border_rect.translate(origin);
+    let mut edges = (b.border, b.padding);
+    if let Some(slice) = b.slice() {
+        // Each piece of a box in several columns is clipped by the shape in
+        // the size of the whole box, placed at the top of the piece
+        // (measured in Chrome 159).
+        border.height = slice.total();
+        edges = slice.whole_edges(&b.border, &b.padding);
+    }
     let outer = resolve_radii(&b.style, border);
     let (rect, radii) = match which {
         GeometryBox::BorderBox | GeometryBox::StrokeBox | GeometryBox::ViewBox => (border, outer),
-        GeometryBox::PaddingBox => (border.inset(&b.border), shrink(outer, &b.border)),
+        GeometryBox::PaddingBox => (border.inset(&edges.0), shrink(outer, &edges.0)),
         GeometryBox::ContentBox | GeometryBox::FillBox => {
-            let padding = border.inset(&b.border);
+            let padding = border.inset(&edges.0);
             (
-                padding.inset(&b.padding),
-                shrink(shrink(outer, &b.border), &b.padding),
+                padding.inset(&edges.1),
+                shrink(shrink(outer, &edges.0), &edges.1),
             )
         }
         GeometryBox::MarginBox => margin_box(b, border, outer),

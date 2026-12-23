@@ -143,7 +143,9 @@ pub fn version_lines() -> Vec<String> {
             configure.join(" ")
         ));
     }
-    #[cfg(feature = "pipewire")]
+    #[cfg(all(feature = "pipewire", target_os = "macos"))]
+    lines.extend(["Core Audio (the audio output of macOS, linked dynamically)".to_owned()]);
+    #[cfg(all(feature = "pipewire", not(target_os = "macos")))]
     lines.push(format!(
         "PipeWire (MIT; the system's libpipewire, linked dynamically; headers {})",
         swb_media_ffi::pipewire::HEADERS_VERSION

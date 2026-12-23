@@ -1,17 +1,18 @@
 //! The fill and stroke styles of the 2D context: the `fillStyle` and
-//! `strokeStyle` members (colors and `CanvasGradient` objects) and the
+//! `strokeStyle` members (colors, `CanvasGradient` and `CanvasPattern` objects) and the
 //! `CanvasGradient` interface (HTML "the 2D rendering context",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#fill-and-stroke-styles>).
 
 use std::rc::Rc;
 
-use swb_canvas::{FillStyle, Gradient, GradientRef};
+use swb_canvas::{FillStyle, Gradient, GradientRef, PatternRef};
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer, Value, VmResult};
 use swb_js_text::Str16;
 use swb_style::Color;
 
-use super::{ContextData, GRADIENTS_PRUNE, data_of, with_canvas};
+use super::pattern::pattern_of;
+use super::{ContextData, GRADIENTS_PRUNE, data_of, this_context, with_canvas};
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::state::{WebState, engine_mut};
@@ -29,7 +30,7 @@ struct GradientData {
     gradient: Rc<Gradient>,
     /// The canvas element that made it (`currentcolor` in a stop is its
     /// color).
-    element: NodeId,
+    element: Option<NodeId>,
 }
 
 impl GenericData for GradientData {
@@ -46,10 +47,14 @@ impl GenericData for GradientData {
 
 /// The fill style of a parsed color: `currentcolor` (alone or in a mix) is
 /// the canvas element's `color` now (black if it has no style).
-fn fill_of(rt: &mut Runtime, element: NodeId, color: Color) -> VmResult<FillStyle> {
-    let current = match color {
-        Color::Rgba(_) => swb_style::Rgba::BLACK,
-        _ => engine_mut(rt)?
+pub(super) fn fill_of(
+    rt: &mut Runtime,
+    element: Option<NodeId>,
+    color: Color,
+) -> VmResult<FillStyle> {
+    let current = match (color, element) {
+        (Color::Rgba(_), _) | (_, None) => swb_style::Rgba::BLACK,
+        (_, Some(element)) => engine_mut(rt)?
             .computed_style(element, None)
             .map_or(swb_style::Rgba::BLACK, |s| s.color),
     };
@@ -58,6 +63,7 @@ fn fill_of(rt: &mut Runtime, element: NodeId, color: Color) -> VmResult<FillStyl
         color: [rgba.r, rgba.g, rgba.b, rgba.a],
         text: text.map(Rc::from),
         gradient: None,
+        pattern: None,
     })
 }
 
@@ -148,12 +154,18 @@ pub(super) fn set_style(
         Context::Setter("CanvasRenderingContext2D", which.name()),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let this = this_context(rt, call)?;
             let value = rt.arg(call, 0);
             if let Value::Object(object) = value
                 && rt.implements(value, g::CANVAS_GRADIENT)
             {
                 set_gradient_style(rt, this, object, which)?;
+                return Ok(Value::Undefined);
+            }
+            if let Value::Object(object) = value
+                && rt.implements(value, g::CANVAS_PATTERN)
+            {
+                set_pattern_style(rt, this, object, which)?;
                 return Ok(Value::Undefined);
             }
             let color = match style_value(rt, value) {
@@ -199,10 +211,15 @@ pub(super) fn get_style(
         Context::Getter("CanvasRenderingContext2D", which.name()),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let this = this_context(rt, call)?;
             let fill = with_canvas(rt, this, |canvas| which.style(canvas.state()).clone())?;
             if let Some(gradient) = &fill.gradient
                 && let Some(object) = data_of(rt, this)?.gradients.get(&gradient.id())
+            {
+                return Ok(Value::Object(*object));
+            }
+            if let Some(pattern) = &fill.pattern
+                && let Some(object) = data_of(rt, this)?.patterns.get(&pattern.id())
             {
                 return Ok(Value::Object(*object));
             }
@@ -245,6 +262,7 @@ fn set_gradient_style(
     with_canvas(rt, this, |canvas| {
         let fill = which.style_mut(canvas.state_mut());
         fill.gradient = Some(reference);
+        fill.pattern = None;
         fill.text = None;
     })?;
     remember_gradient(rt, this, id, object)
@@ -271,6 +289,57 @@ fn remember_gradient(
     let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
     data.gradients.retain(|id, _| live.contains(id));
     data.gradients_limit = (data.gradients.len() * 2).max(GRADIENTS_PRUNE);
+    Ok(())
+}
+
+/// `fillStyle = pattern` (or `strokeStyle`). A pattern of another origin's
+/// image makes the canvas not origin-clean (HTML).
+fn set_pattern_style(
+    rt: &mut Runtime,
+    this: Platform,
+    object: Gc<Object>,
+    which: Which,
+) -> b::Result<()> {
+    let Some(pattern) = pattern_of(rt, object) else {
+        return Err(b::glue::illegal_invocation());
+    };
+    let reference = PatternRef(pattern);
+    let id = reference.id();
+    let clean = reference.0.origin_clean();
+    with_canvas(rt, this, |canvas| {
+        if !clean {
+            canvas.taint();
+        }
+        let fill = which.style_mut(canvas.state_mut());
+        fill.pattern = Some(reference);
+        fill.gradient = None;
+        fill.text = None;
+    })?;
+    remember_pattern(rt, this, id, object)
+}
+
+/// Records `object` as the object of the pattern `id` (see
+/// [`remember_gradient`]).
+fn remember_pattern(
+    rt: &mut Runtime,
+    this: Platform,
+    id: usize,
+    object: Gc<Object>,
+) -> b::Result<()> {
+    let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
+    data.patterns.insert(id, object);
+    if data.patterns.len() < data.patterns_limit {
+        return Ok(());
+    }
+    prune_patterns(rt, this)
+}
+
+/// Drops the objects of the patterns that no state holds any more.
+pub(super) fn prune_patterns(rt: &mut Runtime, this: Platform) -> b::Result<()> {
+    let live = with_canvas(rt, this, |canvas| canvas.pattern_ids())?;
+    let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
+    data.patterns.retain(|id, _| live.contains(id));
+    data.patterns_limit = (data.patterns.len() * 2).max(GRADIENTS_PRUNE);
     Ok(())
 }
 

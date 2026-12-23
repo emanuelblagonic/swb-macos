@@ -15,6 +15,7 @@ workspace = true
 brotli-decompressor.workspace = true
 flate2.workspace = true
 harfrust.workspace = true
+image.workspace = true
 log.workspace = true
 skrifa.workspace = true
 thiserror.workspace = true
@@ -26,3 +27,7 @@ wuff.workspace = true
 
 [target.'cfg(all(unix, not(any(target_vendor = "apple", target_os = "android"))))'.dependencies]
 fontconfig.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true
+core-text.workspace = true

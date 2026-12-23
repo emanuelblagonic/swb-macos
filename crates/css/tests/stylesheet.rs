@@ -138,6 +138,7 @@ fn rule_counts() {
             CssRule::LayerBlock(_) => "layer",
             CssRule::LayerStatement(_) => "layer-statement",
             CssRule::Container(_) => "container",
+            CssRule::NestedDeclarations(_) => "declarations",
             CssRule::Property(_) => "property",
         })
         .collect();
@@ -229,12 +230,12 @@ fn declarations() {
     assert!(content[2].is_function("attr"));
 
     let nested = find(&sheet, ".nested");
-    let names: Vec<&str> = nested
-        .declarations
-        .iter()
-        .map(|d| d.name.as_str())
-        .collect();
-    assert_eq!(names, vec!["color", "margin"]);
+    let names = |d: &[Declaration]| d.iter().map(|d| d.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&nested.declarations), ["color"]);
+    let Some(CssRule::NestedDeclarations(after)) = nested.rules.last() else {
+        panic!("expected the declarations after the nested rule");
+    };
+    assert_eq!(names(&after.declarations), ["margin"]);
 
     let broken = find(&sheet, ".broken");
     let names: Vec<&str> = broken

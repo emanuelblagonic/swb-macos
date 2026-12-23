@@ -372,20 +372,40 @@ pub(crate) fn toggle_task(
 
 // ----- Invokers -----
 
-/// HTML "get the `popovertarget`-associated element" of `invoker`: the
-/// element that a script set (`popoverTargetElement`) if it is a descendant
+/// An attribute that names an element by its id or, set by a script, holds
+/// an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Association {
+    /// `popovertarget`, `popoverTargetElement`.
+    Popover,
+    /// `commandfor`, `commandForElement`.
+    Command,
+}
+
+impl Association {
+    fn attribute(self) -> &'static str {
+        match self {
+            Association::Popover => "popovertarget",
+            Association::Command => "commandfor",
+        }
+    }
+}
+
+/// HTML "get the attr-associated element" of `invoker`: the
+/// element that a script set if it is a descendant
 /// of one of the invoker's shadow-including ancestors, else the element of
 /// the id in the invoker's tree.
 /// <https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#attr-associated-element>
-pub(crate) fn associated_target(rt: &Runtime, invoker: NodeId) -> VmResult<Option<NodeId>> {
+pub(crate) fn associated(
+    rt: &Runtime,
+    invoker: NodeId,
+    by: Association,
+) -> VmResult<Option<NodeId>> {
     let doc = dom(rt)?;
-    if !doc
-        .element(invoker)
-        .is_some_and(|e| e.has_attr("popovertarget"))
-    {
+    let Some(id) = doc.element(invoker).and_then(|e| e.attr(by.attribute())) else {
         return Ok(None);
-    }
-    if let Some(&target) = state(rt)?.doc.popover_targets.get(&invoker) {
+    };
+    if let Some(&target) = state(rt)?.doc.explicit_targets.get(&(invoker, by)) {
         // The target is a descendant of one of the invoker's
         // shadow-including ancestors if the root of its tree is one of them.
         let root = doc.root(target);
@@ -395,7 +415,10 @@ pub(crate) fn associated_target(rt: &Runtime, invoker: NodeId) -> VmResult<Optio
             && doc.is_shadow_including_inclusive_ancestor(root, invoker);
         return Ok(reachable.then_some(target));
     }
-    Ok(swb_dom::popover_target_by_id(doc, invoker))
+    if id.is_empty() {
+        return Ok(None);
+    }
+    Ok(doc.get_element_by_id(doc.root(invoker), id))
 }
 
 /// HTML "popover target element" of `invoker` for its activation: the
@@ -412,7 +435,7 @@ pub(crate) fn invoker_target(rt: &Runtime, invoker: NodeId) -> VmResult<Option<N
     if swb_dom::invoker_acts_on_form(doc, invoker) && super::form_owner(doc, invoker).is_some() {
         return Ok(None);
     }
-    let target = associated_target(rt, invoker)?;
+    let target = associated(rt, invoker, Association::Popover)?;
     Ok(target.filter(|&t| dom(rt).is_ok_and(|d| d.popover_state(t).is_some())))
 }
 
@@ -438,14 +461,18 @@ pub(crate) fn activate(rt: &mut Runtime, invoker: NodeId, event_target: NodeId) 
     Ok(())
 }
 
-// ----- popoverTargetElement -----
+// ----- popoverTargetElement and commandForElement -----
 
-/// The getter of `popoverTargetElement`.
-pub(crate) fn target_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<NodeId>> {
-    Ok(associated_target(cx.rt, this)?)
+/// The getter of `popoverTargetElement` or `commandForElement`.
+pub(crate) fn target_element(
+    cx: &mut Cx<'_>,
+    this: NodeId,
+    by: Association,
+) -> b::Result<Option<NodeId>> {
+    Ok(associated(cx.rt, this, by)?)
 }
 
-/// The setter of `popoverTargetElement`: `null` removes the attribute; an
+/// The setter of `popoverTargetElement` or `commandForElement`: `null` removes the attribute; an
 /// element sets it to the empty string and is kept (HTML "attr-associated
 /// element" reflection). An element of another document is accepted and the
 /// getter then gives `null`, as in Chromium (measured, `popover-target-arenas`):
@@ -454,20 +481,21 @@ pub(crate) fn target_element(cx: &mut Cx<'_>, this: NodeId) -> b::Result<Option<
 pub(crate) fn set_target_element(
     cx: &mut Cx<'_>,
     this: NodeId,
+    by: Association,
     value: Option<b::NodeRef>,
 ) -> b::Result<()> {
     match value {
-        None => super::remove_attribute(cx, this, "popovertarget"),
+        None => super::remove_attribute(cx, this, by.attribute()),
         Some(target) => {
             let here = target.here(cx.rt);
-            super::set_attribute(cx, this, "popovertarget", "")?;
-            let targets = &mut state_mut(cx.rt)?.doc.popover_targets;
+            super::set_attribute(cx, this, by.attribute(), "")?;
+            let targets = &mut state_mut(cx.rt)?.doc.explicit_targets;
             match here {
                 Some(target) => {
-                    targets.insert(this, target);
+                    targets.insert((this, by), target);
                 }
                 None => {
-                    targets.remove(&this);
+                    targets.remove(&(this, by));
                 }
             }
             Ok(())
@@ -486,14 +514,14 @@ pub(crate) fn move_targets(
     to: &mut crate::state::DocState,
     pairs: &[(NodeId, NodeId)],
 ) {
-    if from.popover_targets.is_empty() {
+    if from.explicit_targets.is_empty() {
         return;
     }
     let new_ids: std::collections::HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
-    from.popover_targets.retain(|invoker, target| {
+    from.explicit_targets.retain(|(invoker, by), target| {
         match (new_ids.get(invoker), new_ids.get(target)) {
             (Some(&invoker), Some(&target)) => {
-                to.popover_targets.insert(invoker, target);
+                to.explicit_targets.insert((invoker, *by), target);
                 false
             }
             (None, None) => true,
@@ -502,12 +530,16 @@ pub(crate) fn move_targets(
     });
 }
 
-/// A change of the `popovertarget` content attribute of `element` forgets
-/// the element that a script set.
-pub(crate) fn target_attribute_changed(rt: &mut Runtime, element: NodeId) -> VmResult<()> {
-    let targets = &mut state_mut(rt)?.doc.popover_targets;
+/// A change of the attribute of `element` forgets the element that a script
+/// set.
+pub(crate) fn target_attribute_changed(
+    rt: &mut Runtime,
+    element: NodeId,
+    by: Association,
+) -> VmResult<()> {
+    let targets = &mut state_mut(rt)?.doc.explicit_targets;
     if !targets.is_empty() {
-        targets.remove(&element);
+        targets.remove(&(element, by));
     }
     Ok(())
 }

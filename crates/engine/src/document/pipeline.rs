@@ -26,6 +26,7 @@ use swb_style::Stylist;
 use swb_text::FontContext;
 
 use super::{DocumentState, ScrollTarget};
+use crate::access::ImageKey;
 use crate::forms::{ControlType, InputType, LayoutControls, display_offset};
 use crate::frames::paint::FrameSource;
 use crate::frames::{FrameId, Frames};
@@ -304,7 +305,8 @@ impl DocumentState {
         // The owners of animations whose values can have changed (ADR 0044
         // section 3) are restyled with the change. A fallback to a full
         // restyle restyles them anyway.
-        let marked = self.animations.borrow_mut().take_marked();
+        let mut marked = self.animations.borrow_mut().take_marked();
+        marked.extend(std::mem::take(&mut self.owed_marks));
         let none = swb_style::DomChanges::default();
         let dom = match path {
             RestylePath::State => &none,
@@ -370,7 +372,7 @@ impl DocumentState {
         self.check_targeted_restyle(map);
         for url in image_urls {
             if let Ok(url) = Url::parse(&url) {
-                self.start_image(url);
+                self.start_image(ImageKey::no_cors(url), None);
             }
         }
         Some(if path == RestylePath::Dom && !layout_free {
@@ -590,10 +592,21 @@ impl DocumentState {
         self.refresh_smil(false);
         // Animated values that can have changed: the targeted restyle of
         // their owners (a seek by a script, the timeline).
-        if self.styles.is_some() && self.animations.borrow().has_marked() {
-            let outer = std::mem::replace(&mut self.in_query, true);
-            self.update_style();
-            self.in_query = outer;
+        if self.animations.borrow().has_marked() {
+            if self.styles.is_some() {
+                let outer = std::mem::replace(&mut self.in_query, true);
+                self.update_style();
+                self.in_query = outer;
+            } else {
+                // No current styles: the next pass has the new values (it
+                // restyles the marked elements if it starts from the stale
+                // map), and the styles of single elements are old.
+                let marked = self.animations.get_mut().take_marked();
+                if self.stale_styles.is_some() {
+                    self.owed_marks.extend(marked);
+                }
+                self.clear_element_styles();
+            }
         }
         if !self.styles_stale
             && let Some(style) = self.styles.as_ref().and_then(|s| s.get(node))
@@ -805,7 +818,7 @@ impl DocumentState {
             // Scrolling by the user cancels it.
             match self.pending_scroll.clone() {
                 Some(ScrollTarget::Fragment(fragment)) => {
-                    self.reveal_fragment(&fragment);
+                    self.reveal_fragment(&fragment, swb_web::ScrollMotion::Instant);
                 }
                 Some(ScrollTarget::Position(position)) => self.scroll = position,
                 None => {}
@@ -814,6 +827,7 @@ impl DocumentState {
             if !self.is_loading() {
                 self.pending_scroll = None;
             }
+            self.snap_after_layout();
         }
     }
 
@@ -979,6 +993,10 @@ impl DocumentState {
                 self.display_list = None;
             }
         }
+        let caret = self.caret_point();
+        if caret != self.display_caret {
+            self.display_list = None;
+        }
         // The groups of the animations of `transform` and `opacity` that
         // start or stop running are composited or no longer (ADR 0044
         // section 19).
@@ -1000,6 +1018,7 @@ impl DocumentState {
         }
         let page = self.visible_selection();
         self.display_selection = (generation, page);
+        self.display_caret = caret;
         let control = self.control_selection();
         if page.is_some() {
             // Built before the borrows below.
@@ -1045,10 +1064,19 @@ impl DocumentState {
             scale: self.view.scale,
             composited: Some(&self.list_composited),
         };
-        if page.is_some() || control.is_some() {
+        let caret = self
+            .display_caret
+            .and_then(|point| self.caret_mark(fragments, point))
+            .map(|mark| swb_paint::CaretRect {
+                node: mark.node,
+                from: mark.from,
+                rect: mark.local,
+            });
+        if page.is_some() || control.is_some() || caret.is_some() {
             let highlight = Highlight {
                 page,
                 control,
+                caret,
                 order,
                 doc: &self.dom,
             };
@@ -1187,6 +1215,7 @@ impl DocumentState {
         let started = Instant::now();
         // A full restyle restyles every owner of an animation.
         self.animations.borrow_mut().take_marked();
+        self.owed_marks.clear();
         let styles = swb_style::compute_styles_animated(
             &self.dom,
             stylist,
@@ -1216,7 +1245,7 @@ impl DocumentState {
         self.clear_element_styles();
         for url in image_urls {
             if let Ok(url) = Url::parse(&url) {
-                self.start_image(url);
+                self.start_image(ImageKey::no_cors(url), None);
             }
         }
         if self.frame && self.update_canvas_text() {

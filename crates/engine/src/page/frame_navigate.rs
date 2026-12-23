@@ -6,9 +6,10 @@
 //! the document's own frame (`_self`, no target), the parent (`_parent`), the
 //! top level (`_top`), or the frame that has the name.
 //!
-//! swb has one tab, so a `_blank` target or a name that no frame has opens
-//! nothing new: the navigation goes to the frame of the document that asked
-//! (Chromium opens a new tab and leaves the frame as it is), and a sandboxed
+//! A `_blank` target or a name that no frame has opens a new window if the
+//! front end has tabs (`new_window.rs`). Without tabs nothing new opens: the
+//! navigation goes to the frame of the document that asked
+//! (Chromium opens a new tab and leaves the frame as it is). A sandboxed
 //! frame without
 //! `allow-popups` does nothing (measured). A name is compared exactly; the
 //! keywords without ASCII case (measured). The rule that a document may
@@ -18,12 +19,13 @@
 //! entry in the session history (ADR 0031 section 2); one to a fragment of the
 //! frame's own document scrolls it.
 
-use swb_net::{Origin, Url};
+use swb_net::Url;
 
-use super::frames::Initiator;
 use super::{HistoryHandling, Page, is_loadable, strip_fragment};
 use crate::frames::{FrameId, FrameTarget, Sandbox};
 use crate::history::PostData;
+use crate::hit_test::LinkTarget;
+use crate::referrer::Initiator;
 
 /// A navigation that a link or form asked for.
 #[derive(Clone, Debug)]
@@ -34,10 +36,15 @@ pub(super) struct FrameNavigation {
     /// The body of a `POST` submission.
     pub(super) post: Option<PostData>,
     /// The `target` that the link or form asks for.
-    pub(super) target: Option<String>,
+    pub(super) target: LinkTarget,
     /// True for the request of a script (`a.click()`, `form.submit()`): the
     /// `by-user-activation` token of a sandbox does not count.
     pub(super) by_script: bool,
+    /// True if the user asked, not a script of the page's own document, whose
+    /// requests have `by_script` false too.
+    pub(super) by_user: bool,
+    /// The user's click that follows the link, if one runs.
+    pub(super) click: Option<super::new_window::Click>,
 }
 
 /// The browsing context that a navigation goes to.
@@ -60,12 +67,30 @@ impl Page {
         &mut self,
         url: Url,
         post: Option<PostData>,
-        target: Option<String>,
+        target: LinkTarget,
+    ) -> bool {
+        self.navigate_from_document(url, post, target, true)
+    }
+
+    /// [`Page::navigate_from_input`], also for a script of the page's own
+    /// document (`by_user` false).
+    pub(super) fn navigate_from_document(
+        &mut self,
+        url: Url,
+        post: Option<PostData>,
+        target: LinkTarget,
+        by_user: bool,
     ) -> bool {
         // A modified click on a `javascript:` link is for a new browsing context,
         // and runs nothing here (measured, ADR 0028).
         let modifiers = self.input.modifiers;
-        if url.scheme() == "javascript" && (modifiers.ctrl || modifiers.shift || modifiers.meta) {
+        let middle = matches!(
+            self.current_click(),
+            Some(super::new_window::Click::NewWindow { .. })
+        );
+        if url.scheme() == "javascript"
+            && (modifiers.ctrl || modifiers.shift || modifiers.meta || middle)
+        {
             return false;
         }
         let navigation = FrameNavigation {
@@ -74,6 +99,8 @@ impl Page {
             post,
             target,
             by_script: false,
+            by_user,
+            click: self.current_click(),
         };
         if self.active_frame == FrameId::TOP {
             return self.navigate_as_asked(navigation);
@@ -100,7 +127,19 @@ impl Page {
             post,
             target,
             by_script,
+            by_user,
+            click,
         } = navigation;
+        if let Some(opened) =
+            self.navigate_new_window(source, (&url, post.as_ref()), &target, (click, by_script))
+        {
+            return opened;
+        }
+        let LinkTarget {
+            name: target,
+            policy,
+            opener: _,
+        } = target;
         let allows = if by_script {
             Sandbox::script_top_navigation_allowed
         } else {
@@ -112,9 +151,20 @@ impl Page {
         let Chosen::Frame(chosen) = self.choose_navigable(source, target.as_deref(), allows) else {
             return false;
         };
-        let initiator = self.initiator_of(source);
+        let initiator = self
+            .initiator_of(source)
+            .map(|initiator| initiator.with_policy(policy));
         if chosen == FrameId::TOP {
-            return self.navigate_top_as(&url, post, initiator.map(|i| i.origin));
+            let started = self.navigate_top_as(&url, post, initiator);
+            if started {
+                self.check_file_source(source);
+            }
+            return started;
+        }
+        if by_user {
+            // What the user asks for in a frame is no part of the reload or the
+            // traversal of the page, whose `load` may never come.
+            self.loader.set_cache_mode(swb_net::CacheMode::Default);
         }
         self.navigate_frame_as(chosen, url, post, initiator)
     }
@@ -161,7 +211,7 @@ impl Page {
 
     /// True if the `target` of a link asks for a new browsing context: `_blank`,
     /// or a name that no frame has.
-    fn names_new_context(&self, target: Option<&str>) -> bool {
+    pub(super) fn names_new_context(&self, target: Option<&str>) -> bool {
         let name = target.map_or("", str::trim);
         let own = ["", "_self", "_top", "_parent"]
             .iter()
@@ -180,10 +230,10 @@ impl Page {
         &mut self,
         url: &Url,
         post: Option<PostData>,
-        initiator: Option<Origin>,
+        initiator: Option<Initiator>,
     ) -> bool {
         let Some(post) = post else {
-            return self.follow_link(url.clone());
+            return self.follow_link_as(url.clone(), initiator);
         };
         if !is_loadable(url) || !self.may_load_subresource(url) {
             log::warn!("not allowed to submit a form to {url}");
@@ -297,8 +347,8 @@ impl Page {
         }
     }
 
-    /// A link or form of `source` asks for a new browsing context: swb has
-    /// one tab, so the navigation goes to `source`. A sandbox without
+    /// A link or form of `source` asks for a new browsing context in
+    /// a front end without tabs: the navigation goes to `source`. A sandbox without
     /// `allow-popups` opens nothing (measured, case `input-target-sb-blank`).
     fn new_context_for(&self, source: FrameId) -> Chosen {
         if self.sandbox_of(source).popups_allowed() {
@@ -306,6 +356,18 @@ impl Page {
         } else {
             log::info!("{source}: the sandbox has no `allow-popups`: not navigating");
             Chosen::Refused
+        }
+    }
+
+    /// The document of `source` started the pending navigation of the page: it saves
+    /// no file if the sandbox of `source` forbids it, or if the frame is gone.
+    pub(super) fn check_file_source(&mut self, source: FrameId) {
+        let allowed = source == FrameId::TOP
+            || self
+                .frame_sandbox(source)
+                .is_some_and(Sandbox::downloads_allowed);
+        if !allowed {
+            self.forbid_file();
         }
     }
 

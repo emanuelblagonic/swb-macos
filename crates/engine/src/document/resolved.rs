@@ -387,20 +387,30 @@ fn visit(
     );
     let edges = |e: &swb_layout::Edges| [e.top, e.right, e.bottom, e.left];
     let style = &b.style;
+    // A box in several columns has the used values of the whole box
+    // (measured in Chrome 159).
+    let slice = b.slice();
+    let (border, padding) = slice.map_or((b.border, b.padding), |s| {
+        s.whole_edges(&b.border, &b.padding)
+    });
+    let whole = slice.map_or(rect, |s| s.whole(rect));
     if let Some(node) = b.node {
         index
             .entry((node, b.pseudo))
-            .or_insert_with(|| used_box(b, rect, viewport, stack));
+            .or_insert_with(|| match slice {
+                Some(slice) => used_box(&slice.whole_box(b), whole, viewport, stack),
+                None => used_box(b, rect, viewport, stack),
+            });
     }
     stack.push(Frame {
-        rect,
-        padding: edges(&b.padding),
-        border: edges(&b.border),
+        rect: whole,
+        padding: edges(&padding),
+        border: edges(&border),
         is_inline: b.is_inline,
         display: style.display,
         row: style.flex_direction.is_row(),
         positioned: style.position != Position::Static,
-        transformed: style.has_transform() || style.is_filter_containing_block(),
+        transformed: style.is_transform_containing_block() || style.is_filter_containing_block(),
         scroll_container: style.overflow_x.is_scroll_container()
             || style.overflow_y.is_scroll_container(),
     });

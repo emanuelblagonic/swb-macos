@@ -54,6 +54,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError};
 
@@ -104,8 +105,8 @@ pub enum StoragePartition {
     #[default]
     FirstParty,
     /// A frame under another site, or under a frame of another site: the site of
-    /// the top-level document, as text.
-    Top(Rc<str>),
+    /// the top-level document, as text. A worker takes it to its thread.
+    Top(Arc<str>),
     /// The key cannot be computed (the top level has no site, for example a
     /// `data:` document): the document has no storage.
     Unavailable,
@@ -135,6 +136,18 @@ impl StorageKey {
         }
     }
 
+    /// The key as text, for a file that keeps the storage.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The key that [`StorageKey::text`] gave.
+    pub fn from_text(text: &str) -> StorageKey {
+        StorageKey {
+            text: Rc::from(text),
+        }
+    }
+
     /// The bytes of the key.
     fn len(&self) -> usize {
         self.text.len()
@@ -149,10 +162,47 @@ pub struct StorageStore {
     session: HashMap<StorageKey, Area>,
     /// The cost of all areas in bytes ([`TOTAL_LIMIT_BYTES`]).
     total: usize,
+    /// Grows with every change of an area of `localStorage`.
+    revision: u64,
 }
 
 /// The handle of a [`StorageStore`] that the page and its documents share.
 pub type SharedStorage = Rc<RefCell<StorageStore>>;
+
+/// The stores of a page: one for both kinds, unless the page shares its
+/// `localStorage` with the other pages of the browser (tabs).
+#[derive(Clone, Debug)]
+pub struct PageStorage {
+    /// The store with the areas of `localStorage`.
+    pub local: SharedStorage,
+    /// The store with the areas of `sessionStorage`.
+    pub session: SharedStorage,
+}
+
+impl PageStorage {
+    /// The stores of a page of its own.
+    pub fn new() -> PageStorage {
+        let store = StorageStore::shared();
+        PageStorage {
+            local: Rc::clone(&store),
+            session: store,
+        }
+    }
+
+    /// The store that has the areas of `kind`.
+    pub fn store(&self, kind: StorageKind) -> &SharedStorage {
+        match kind {
+            StorageKind::Local => &self.local,
+            StorageKind::Session => &self.session,
+        }
+    }
+}
+
+impl Default for PageStorage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// One area: the keys and values of a storage key in one kind.
 #[derive(Debug, Default)]
@@ -213,6 +263,41 @@ impl StorageStore {
         match kind {
             StorageKind::Local => &mut self.local,
             StorageKind::Session => &mut self.session,
+        }
+    }
+
+    /// A number that grows with every change of `localStorage`, for a browser that
+    /// saves it.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn changed(&mut self, kind: StorageKind) {
+        if kind == StorageKind::Local {
+            self.revision += 1;
+        }
+    }
+
+    /// The areas of `kind` with their entries in order.
+    pub fn areas(
+        &self,
+        kind: StorageKind,
+    ) -> impl Iterator<Item = (&StorageKey, impl Iterator<Item = (&str, &str)>)> {
+        let areas = match kind {
+            StorageKind::Local => &self.local,
+            StorageKind::Session => &self.session,
+        };
+        areas.iter().map(|(key, area)| {
+            let entries = area.entries.iter().map(|(k, v)| (&**k, v.as_str()));
+            (key, entries)
+        })
+    }
+
+    /// Removes all areas of `kind`.
+    pub fn clear_kind(&mut self, kind: StorageKind) {
+        let keys: Vec<StorageKey> = self.areas_mut(kind).keys().cloned().collect();
+        for key in &keys {
+            self.clear(kind, key);
         }
     }
 
@@ -285,6 +370,7 @@ impl StorageStore {
             return Err(QuotaExceeded);
         }
         self.total = self.total - self.total.min(shrink_bytes) + grow_bytes;
+        self.changed(kind);
         let area = self.areas_mut(kind).entry(area_key.clone()).or_default();
         area.units = area.units - area.units.min(shrink) + grow;
         if let Some(index) = area.index.get(key).copied() {
@@ -326,6 +412,7 @@ impl StorageStore {
             freed_bytes += area_bytes(area_key);
         }
         self.total = self.total.saturating_sub(freed_bytes);
+        self.changed(kind);
         true
     }
 
@@ -340,6 +427,7 @@ impl StorageStore {
             .map(|(key, value)| entry_bytes(key, value))
             .sum();
         self.total = self.total.saturating_sub(cost + area_bytes(area_key));
+        self.changed(kind);
         !area.entries.is_empty()
     }
 }
@@ -419,8 +507,8 @@ fn area_of(rt: &Runtime, this: Platform) -> b::Result<(StorageKind, Rc<StorageKe
 
 /// The store of the document: the page's, or the runtime's own when the
 /// engine has none.
-fn store(rt: &mut Runtime) -> b::Result<SharedStorage> {
-    if let Some(shared) = engine(rt)?.storage() {
+fn store(rt: &mut Runtime, kind: StorageKind) -> b::Result<SharedStorage> {
+    if let Some(shared) = engine(rt)?.storage(kind) {
         return Ok(shared);
     }
     let state = state_mut(rt)?;
@@ -480,13 +568,13 @@ pub(crate) fn storage_object(cx: &mut Cx<'_>, kind: StorageKind) -> b::Result<Gc
 impl g::storage::StorageImpl for WebState {
     fn length(cx: &mut Cx<'_>, this: Platform) -> b::Result<u32> {
         let (kind, key) = area_of(cx.rt, this)?;
-        let len = store(cx.rt)?.borrow().len(kind, &key);
+        let len = store(cx.rt, kind)?.borrow().len(kind, &key);
         Ok(u32::try_from(len).unwrap_or(u32::MAX))
     }
 
     fn clear(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let (kind, key) = area_of(cx.rt, this)?;
-        let changed = store(cx.rt)?.borrow_mut().clear(kind, &key);
+        let changed = store(cx.rt, kind)?.borrow_mut().clear(kind, &key);
         if changed {
             crate::storage_events::queue(cx.rt, kind, &key, crate::storage_events::Change::Clear)?;
         }
@@ -495,18 +583,18 @@ impl g::storage::StorageImpl for WebState {
 
     fn get_item(cx: &mut Cx<'_>, this: Platform, key: String) -> b::Result<Option<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt)?.borrow().get(kind, &area, &key))
+        Ok(store(cx.rt, kind)?.borrow().get(kind, &area, &key))
     }
 
     fn key(cx: &mut Cx<'_>, this: Platform, index: u32) -> b::Result<Option<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
         let index = usize::try_from(index).unwrap_or(usize::MAX);
-        Ok(store(cx.rt)?.borrow().key(kind, &area, index))
+        Ok(store(cx.rt, kind)?.borrow().key(kind, &area, index))
     }
 
     fn remove_item(cx: &mut Cx<'_>, this: Platform, key: String) -> b::Result<()> {
         let (kind, area) = area_of(cx.rt, this)?;
-        let store = store(cx.rt)?;
+        let store = store(cx.rt, kind)?;
         // The old value is for the event, which only another document of the runtime
         // can get.
         let old = crate::storage_events::has_peers(cx.rt)?
@@ -522,7 +610,7 @@ impl g::storage::StorageImpl for WebState {
 
     fn set_item(cx: &mut Cx<'_>, this: Platform, key: String, value: String) -> b::Result<()> {
         let (kind, area) = area_of(cx.rt, this)?;
-        let store = store(cx.rt)?;
+        let store = store(cx.rt, kind)?;
         let peers = crate::storage_events::has_peers(cx.rt)?;
         let old = peers
             .then(|| store.borrow().get(kind, &area, &key))
@@ -551,12 +639,12 @@ impl g::storage::StorageImpl for WebState {
 
     fn supported_names(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<String>> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt)?.borrow().keys(kind, &area))
+        Ok(store(cx.rt, kind)?.borrow().keys(kind, &area))
     }
 
     fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
         let (kind, area) = area_of(cx.rt, this)?;
-        Ok(store(cx.rt)?.borrow().contains(kind, &area, name))
+        Ok(store(cx.rt, kind)?.borrow().contains(kind, &area, name))
     }
 }
 

@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use swb_css::{ComponentValue, Declaration, FontFaceRule, ParseError, Parser};
+use swb_css::{ComponentValue, FontFaceRule, ParseError, Parser};
 
 use crate::font_settings::{
     FontFeatureSettings, FontVariationSettings, parse_feature_settings, parse_variation_settings,
@@ -21,6 +21,10 @@ use crate::parse::{ParserContext, parse_angle};
 use crate::properties::CssWideKeyword;
 use crate::properties::longhand::{parse_font_stretch, parse_weight_number};
 use crate::values::{GenericFamily, LengthContext};
+
+mod script;
+
+pub use script::{family_name_text, font_display_name, unicode_range_text};
 
 /// An `@font-face` rule with valid `font-family` and `src` descriptors.
 #[derive(Clone, Debug, PartialEq)]
@@ -115,7 +119,31 @@ impl FontFace {
     pub(crate) fn parse(rule: &FontFaceRule, cx: &ParserContext) -> Option<FontFace> {
         let mut family = None;
         let mut sources = None;
-        let mut face = FontFace {
+        let mut face = FontFace::initial();
+        for declaration in &rule.declarations {
+            let value = &declaration.value;
+            let valid = match declaration.name.as_str() {
+                "font-family" => entirely(value, parse_family_name)
+                    .map(|f| family = Some(f))
+                    .is_some(),
+                "src" => parse_sources(value, cx)
+                    .map(|s| sources = Some(s))
+                    .is_some(),
+                name => apply(name, value, &mut face),
+            };
+            if !valid {
+                log::debug!("ignored invalid @font-face descriptor {}", declaration.name);
+            }
+        }
+        face.family = family?;
+        face.sources = sources?;
+        Some(face)
+    }
+
+    /// A face without family and sources, with the initial value of every
+    /// descriptor.
+    fn initial() -> FontFace {
+        FontFace {
             family: Arc::from(""),
             sources: Vec::new(),
             weight: None,
@@ -129,29 +157,15 @@ impl FontFace {
             line_gap_override: None,
             variation_settings: Arc::from([]),
             feature_settings: Arc::from([]),
-        };
-        for declaration in &rule.declarations {
-            apply(declaration, cx, &mut face, &mut family, &mut sources);
         }
-        face.family = family?;
-        face.sources = sources?;
-        Some(face)
     }
 }
 
-/// Parses one descriptor declaration into `face`. Invalid values are
-/// ignored; unknown descriptors too.
-fn apply(
-    declaration: &Declaration,
-    cx: &ParserContext,
-    face: &mut FontFace,
-    family: &mut Option<Arc<str>>,
-    sources: &mut Option<Vec<FontFaceSource>>,
-) {
-    let value = &declaration.value;
-    let parsed = match declaration.name.as_str() {
-        "font-family" => entirely(value, parse_family_name).map(|f| *family = Some(f)),
-        "src" => parse_sources(value, cx).map(|s| *sources = Some(s)),
+/// Parses the value of the descriptor `name` (any but `font-family` and
+/// `src`) into `face`. False, without a change, for an invalid value; true
+/// for an unknown descriptor.
+fn apply(name: &str, value: &[ComponentValue], face: &mut FontFace) -> bool {
+    let parsed = match name {
         "font-weight" => entirely(value, |p| parse_weight(p).ok()).map(|w| face.weight = w),
         "font-stretch" | "font-width" => {
             entirely(value, |p| parse_stretch(p).ok()).map(|s| face.stretch = s)
@@ -176,9 +190,7 @@ fn apply(
         }
         _ => Some(()),
     };
-    if parsed.is_none() {
-        log::debug!("ignored invalid @font-face descriptor {}", declaration.name);
-    }
+    parsed.is_some()
 }
 
 /// Runs `parse` on the whole value; `None` if it fails or leaves input.

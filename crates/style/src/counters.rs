@@ -107,7 +107,7 @@ use crate::ComputedStyle;
 use crate::counter_style::counter_text;
 use crate::element_kinds;
 use crate::style_map::{PseudoKind, StyleMap};
-use crate::values::{Content, ContentItem, CounterList, Display, ListStyleType};
+use crate::values::{Content, ContentItem, CounterList, Display, ListStyleType, QuoteKind};
 
 /// The maximum length in bytes of the text of all `counter()` and
 /// `counters()` items of a document (a `counters()` with a long separator
@@ -135,9 +135,13 @@ const LIST_ITEM_INDEX: usize = 0;
 /// Resolves the counters of the document: replaces `counter()` and
 /// `counters()` in the `content` of the pseudo-elements in `map` with
 /// their text and stores the ordinal value of each list item.
-pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) {
+///
+/// It also sets the nesting levels of the quotation marks (CSS Generated
+/// Content 3 §3.2, <https://drafts.csswg.org/css-content-3/#quote-values>).
+/// Returns true if a level changed.
+pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) -> bool {
     let Some(root) = doc.document_element() else {
-        return;
+        return false;
     };
     let mut pass = Pass {
         doc,
@@ -168,6 +172,7 @@ pub(crate) fn resolve(doc: &Document, map: &mut StyleMap) {
         }
     }
     map.note_counters(pass.counters.wrote_text, pass.counters.text_left == 0);
+    pass.counters.quotes_changed
 }
 
 /// A step of a walk over the elements, with data `T` (the depth in the
@@ -451,6 +456,10 @@ struct Counters {
     text_left: usize,
     /// True once a `counter()` or `counters()` was replaced with text.
     wrote_text: bool,
+    /// The number of open quotation marks.
+    quotes: u32,
+    /// True once a quotation mark got another level.
+    quotes_changed: bool,
 }
 
 /// The combined directives of a combination of counter lists, with name
@@ -473,6 +482,8 @@ impl Counters {
             cache: HashMap::new(),
             text_left: MAX_COUNTER_TEXT,
             wrote_text: false,
+            quotes: 0,
+            quotes_changed: false,
         };
         let index = counters.intern(&Arc::from(LIST_ITEM));
         debug_assert_eq!(index, LIST_ITEM_INDEX);
@@ -610,6 +621,48 @@ impl Counters {
         }
     }
 
+    /// Sets the levels of the quotation marks in the `content` of a
+    /// pseudo-element style.
+    fn resolve_quotes(&mut self, style: &mut Arc<ComputedStyle>) {
+        let Content::Items(items) = &style.content else {
+            return;
+        };
+        let mut changed = false;
+        let mut levels = Vec::new();
+        for item in items.iter() {
+            let ContentItem::Quote { kind, level } = item else {
+                continue;
+            };
+            let now = match kind {
+                QuoteKind::Open | QuoteKind::NoOpen => {
+                    self.quotes = self.quotes.saturating_add(1);
+                    Some(self.quotes - 1)
+                }
+                QuoteKind::Close | QuoteKind::NoClose => {
+                    let level = self.quotes.checked_sub(1);
+                    self.quotes = level.unwrap_or(0);
+                    level
+                }
+            };
+            changed |= now != *level;
+            levels.push(now);
+        }
+        if !changed {
+            return;
+        }
+        self.quotes_changed = true;
+        let mut levels = levels.into_iter();
+        let items = items.iter().map(|item| match item {
+            ContentItem::Quote { kind, .. } => ContentItem::Quote {
+                kind: *kind,
+                level: levels.next().flatten(),
+            },
+            other => other.clone(),
+        });
+        let items: Arc<[ContentItem]> = items.collect();
+        Arc::make_mut(style).content = Content::Items(items);
+    }
+
     /// Replaces `counter()` and `counters()` in the `content` of a
     /// pseudo-element style with their text. Each run of counters and
     /// short strings becomes one string, so that a long `content` value
@@ -617,6 +670,7 @@ impl Counters {
     /// shared. Once the counter text of the document has reached its
     /// limit, counters give no text.
     fn resolve_content(&mut self, style: &mut Arc<ComputedStyle>) {
+        self.resolve_quotes(style);
         let Content::Items(items) = &style.content else {
             return;
         };

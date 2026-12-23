@@ -13,23 +13,26 @@
 //! layout; after a DOM change, the styles of the element and its
 //! ancestors only (feature 7a, [`DocumentState::query_element_style`]).
 
+use crate::hit_test::LinkTarget;
 use swb_dom::NodeId;
 use swb_net::Url;
 use swb_style::{Display, Visibility};
 
 use super::DocumentState;
 use crate::focus;
-use crate::forms::encode::{Entry, EntryValue};
-use crate::forms::{FormContext, FormRequest, Submitter, form_entries, form_submission_with};
-use crate::hit_test::link_target;
+use crate::forms::encode::EntryValue;
+use crate::forms::{
+    FormContext, FormRequest, Submitter, entry_of, form_entries, form_submission_with,
+};
+use crate::hit_test::{download_name, link_target};
 use swb_web::{FormDataEntry, FormDataValue};
 
 /// A navigation that a script asked for.
 #[derive(Clone, Debug)]
 pub(crate) enum ScriptNavigation {
     /// Follow a hyperlink (a fragment of this document scrolls), into the
-    /// browsing context that `target` names (`None`: this one).
-    Link(Url, Option<String>),
+    /// browsing context that `target` names (without a name: this one).
+    Link(Url, LinkTarget),
     /// Submit a form.
     Form(FormRequest),
     /// `location.href = url`, `assign()` (`replace` false) and `replace()`
@@ -55,16 +58,43 @@ pub(crate) struct ScriptRequests {
     /// in Chromium) or when the task ends, whichever comes first, so that a
     /// loop of `focus()` calls does not lay out at each call.
     pub(crate) scroll_into_view: Option<NodeId>,
+    /// An edit or a movement of the caret in editable content: the caret
+    /// scrolls into view when the task ends.
+    pub(crate) reveal_caret: bool,
+    /// The text that `document.execCommand('copy')` puts on the clipboard.
+    pub(crate) clipboard: Option<String>,
     /// The changes of the session history that scripts made
     /// (`pushState()`, `replaceState()`, navigations to a fragment), in
     /// order; the page applies them before it acts on `navigation` and
     /// `traversal`.
     pub(crate) state_changes: Vec<super::history_api::StateChange>,
+    /// The links with `download` that scripts clicked.
+    pub(crate) downloads: Vec<LinkDownload>,
+    /// The control that shows its picker: one for a task.
+    pub(crate) picker: Option<NodeId>,
     /// The `history.go()`, `back()` and `forward()` calls of the task, in
     /// order (0 reloads; it is in the list at most once). At most
     /// [`MAX_PENDING_TRAVERSALS`]: later calls are dropped.
     pub(crate) traversals: Vec<i32>,
 }
+
+/// A link with a `download` attribute to follow.
+#[derive(Clone, Debug)]
+pub(crate) struct LinkDownload {
+    pub(crate) url: Url,
+    /// The value of the attribute: the name of the file, or empty.
+    pub(crate) name: String,
+    /// The browsing context for a link that navigates after all.
+    pub(crate) target: LinkTarget,
+    /// The bytes and the MIME type of a blob.
+    pub(crate) content: Option<(Vec<u8>, String)>,
+    /// The navigation that the task asked for before this click: it counts unless
+    /// this link navigates.
+    pub(crate) earlier: Option<ScriptNavigation>,
+}
+
+/// The most downloads of one task, and of one page without a new click.
+pub(crate) const MAX_DOWNLOADS: usize = 10;
 
 /// The most traversals of the session history that are waiting (in a task's
 /// requests, and in the page's queue): a script that calls `back()`,
@@ -74,6 +104,18 @@ pub(crate) struct ScriptRequests {
 pub(crate) const MAX_PENDING_TRAVERSALS: usize = 64;
 
 impl DocumentState {
+    /// `window.open()`: a window opens if the user activated the page, and uses the
+    /// activation up (HTML "consume user activation"), so a script opens at most one
+    /// for each activation.
+    pub(crate) fn script_may_open_window(&mut self, now: f64) -> bool {
+        if self.retired || !self.activation_state(now).1 {
+            log::info!("window.open() without a click or a key: not opening a window");
+            return false;
+        }
+        self.activations.consume();
+        true
+    }
+
     /// The requests that scripts made since the last call.
     pub(crate) fn take_script_requests(&mut self) -> ScriptRequests {
         std::mem::take(&mut self.script_requests)
@@ -250,8 +292,51 @@ impl DocumentState {
             return false;
         };
         let target = crate::hit_test::navigation_target(&self.dom, node);
+        if let Some(name) = download_name(&self.dom, node) {
+            self.note_download(LinkDownload {
+                url,
+                name,
+                target,
+                content: None,
+                earlier: None,
+            });
+            return true;
+        }
         self.script_requests.navigation = Some(ScriptNavigation::Link(url, target));
         true
+    }
+
+    /// See `swb_web::Host::blob_download`.
+    pub(crate) fn script_blob_download(&self, node: NodeId) -> Option<String> {
+        download_name(&self.dom, node)?;
+        let url = link_target(&self.dom, node, self.base_url.value())?;
+        (url.scheme() == "blob").then(|| url.into())
+    }
+
+    /// See `swb_web::Host::save_blob`.
+    pub(crate) fn script_save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
+        let Some(url) = link_target(&self.dom, node, self.base_url.value()) else {
+            return;
+        };
+        self.note_download(LinkDownload {
+            url,
+            name: download_name(&self.dom, node).unwrap_or_default(),
+            target: crate::hit_test::navigation_target(&self.dom, node),
+            content: Some(content),
+            earlier: None,
+        });
+    }
+
+    fn note_download(&mut self, mut download: LinkDownload) {
+        if self.script_requests.downloads.len() < MAX_DOWNLOADS {
+            download.earlier = self.script_requests.navigation.take();
+            self.script_requests.downloads.push(download);
+        } else {
+            log::warn!(
+                "too many downloads in one task: not saving {}",
+                download.url
+            );
+        }
     }
 
     /// The invalid controls of `form`.
@@ -328,15 +413,7 @@ impl DocumentState {
                 name: entry.name,
                 value: match entry.value {
                     EntryValue::Text(text) => FormDataValue::Text(text),
-                    EntryValue::File {
-                        filename,
-                        content_type,
-                        data,
-                    } => FormDataValue::File {
-                        filename,
-                        content_type,
-                        data,
-                    },
+                    EntryValue::File(file) => FormDataValue::File(file),
                 },
             })
             .collect()
@@ -364,24 +441,5 @@ impl DocumentState {
             .radio_group(&self.dom, radio)
             .into_iter()
             .find(|&n| forms.checked(n).unwrap_or(false))
-    }
-}
-
-/// An engine entry from the entry of a script.
-fn entry_of(entry: FormDataEntry) -> Entry {
-    Entry {
-        name: entry.name,
-        value: match entry.value {
-            FormDataValue::Text(text) => EntryValue::Text(text),
-            FormDataValue::File {
-                filename,
-                content_type,
-                data,
-            } => EntryValue::File {
-                filename,
-                content_type,
-                data,
-            },
-        },
     }
 }

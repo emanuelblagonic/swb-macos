@@ -29,13 +29,53 @@ use std::sync::Arc;
 use swb_css::ComponentValue;
 
 use super::keyframes::{AnimatedProperty, PropertyKeyframes};
+use super::properties::Composition;
 use crate::ComputedStyle;
-use crate::properties::LonghandId;
+use crate::properties::{LonghandId, rare};
 use crate::values::{
     BackgroundSize, ComputedCalc, ContentVisibility, CornerRadius, Display, FlexBasis, Gap,
     LengthPercentage, LengthPercentageOrAuto, LineHeight, MaxSize, Overlay, PositionComponent,
     Size, SvgPaint, VerticalAlign, Visibility, ZIndex,
 };
+
+/// How two values combine (CSS Values 4 §3): the value between them at a
+/// progress, or their sum (the composite operations `add` and
+/// `accumulate`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Blend {
+    /// The value at this progress from the first to the second.
+    Between(f64),
+    /// The second value added to the first.
+    Sum,
+}
+
+impl Blend {
+    /// The combination of two numbers.
+    fn of(self, a: f64, b: f64) -> f64 {
+        match self {
+            Blend::Between(p) => a + (b - a) * p,
+            Blend::Sum => a + b,
+        }
+    }
+
+    /// The combination of two numbers whose neutral value is 1 (`scale()`,
+    /// `brightness()`): accumulation adds the differences from 1 (CSS
+    /// Transforms 2 §12.2, Filter Effects 1 §12).
+    fn of_factors(self, a: f64, b: f64) -> f64 {
+        match self {
+            Blend::Between(_) => self.of(a, b),
+            Blend::Sum => a + b - 1.0,
+        }
+    }
+
+    /// The weights of the two values.
+    fn weights(self) -> (f64, f64) {
+        match self {
+            Blend::Between(p) => (1.0 - p, p),
+            Blend::Sum => (1.0, 1.0),
+        }
+    }
+}
 
 /// Sets the value of the longhand of `keyframes` in `out` to the value
 /// between `from` and `to` at `progress`. Returns false for a custom
@@ -75,7 +115,13 @@ pub fn interpolate_custom(
     progress: f64,
 ) -> Option<Arc<[ComponentValue]>> {
     if let (Some(registration), Some(a), Some(b)) = (custom.registration(name), from, to)
-        && let Some(value) = custom::interpolate(&registration.syntax, a, b, current, progress)
+        && let Some(value) = custom::interpolate(
+            &registration.syntax,
+            a,
+            b,
+            current,
+            Blend::Between(progress),
+        )
     {
         return Some(value);
     }
@@ -95,7 +141,7 @@ pub(crate) fn is_interpolable(id: LonghandId, a: &ComputedStyle, b: &ComputedSty
         return false;
     }
     let mut scratch = b.clone();
-    interpolate_typed(id, a, b, 0.5, &mut scratch)
+    interpolate_typed(id, a, b, Blend::Between(0.5), &mut scratch)
 }
 
 /// True if a transition can interpolate the custom property `name` from
@@ -109,7 +155,7 @@ pub(crate) fn custom_is_interpolable(
 ) -> bool {
     match (custom.registration(name), a, b) {
         (Some(registration), Some(a), Some(b)) => {
-            custom::interpolate(&registration.syntax, a, b, current, 0.5).is_some()
+            custom::interpolate(&registration.syntax, a, b, current, Blend::Between(0.5)).is_some()
         }
         _ => false,
     }
@@ -124,9 +170,80 @@ pub(crate) fn interpolate_longhand(
     p: f64,
     out: &mut ComputedStyle,
 ) {
-    if !interpolate_typed(id, from, to, p, out) {
+    if !interpolate_typed(id, from, to, Blend::Between(p), out) {
         discrete(id, from, to, p, out);
     }
+}
+
+/// Sets longhand `id` of `out` to the value of `value` combined with the
+/// underlying value of `under` by `composite` (Web Animations 1 §5.3.3,
+/// <https://drafts.csswg.org/web-animations-1/#effect-composition>). Returns
+/// false, with no change, when the value replaces the underlying one: the
+/// operation is `replace`, or the pair does not add (keywords, `auto`).
+///
+/// `add` puts lists of functions and shadows after those of the underlying
+/// value; `accumulate` adds them item by item. All other values have one
+/// sum for both (measured in Chrome 159).
+pub(crate) fn compose_longhand(
+    id: LonghandId,
+    composite: Composition,
+    under: &ComputedStyle,
+    value: &ComputedStyle,
+    out: &mut ComputedStyle,
+) -> bool {
+    use LonghandId as L;
+    if composite == Composition::Replace {
+        return false;
+    }
+    if composite == Composition::Add {
+        match id {
+            L::Transform => {
+                out.transform = joined(&under.transform, &value.transform);
+                return true;
+            }
+            L::BoxShadow => {
+                out.box_shadow = joined(&under.box_shadow, &value.box_shadow);
+                return true;
+            }
+            L::TextShadow => {
+                out.text_shadow = joined(&under.text_shadow, &value.text_shadow);
+                return true;
+            }
+            L::Filter => {
+                out.filter = effects::joined_filters(&under.filter, &value.filter);
+                return true;
+            }
+            L::BackdropFilter => {
+                out.backdrop_filter =
+                    effects::joined_filters(&under.backdrop_filter, &value.backdrop_filter);
+                return true;
+            }
+            _ => {}
+        }
+    }
+    interpolate_typed(id, under, value, Blend::Sum, out)
+}
+
+/// The items of `a`, then those of `b`.
+fn joined<T: Clone>(a: &Arc<[T]>, b: &Arc<[T]>) -> Arc<[T]> {
+    if a.is_empty() {
+        return Arc::clone(b);
+    }
+    a.iter().chain(b.iter()).cloned().collect()
+}
+
+/// The value `value` of the custom property `name` added to the underlying
+/// value `under`, if its registered syntax adds the pair; else `None` (the
+/// value replaces the underlying one).
+pub(crate) fn compose_custom(
+    custom: &crate::CustomProperties,
+    name: &str,
+    under: &Arc<[ComponentValue]>,
+    value: &Arc<[ComponentValue]>,
+    current: crate::values::Rgba,
+) -> Option<Arc<[ComponentValue]>> {
+    let registration = custom.registration(name)?;
+    custom::interpolate(&registration.syntax, under, value, current, Blend::Sum)
 }
 
 /// The discrete step: the first value below progress 0.5, else the second.
@@ -147,7 +264,7 @@ fn interpolate_typed(
     id: LonghandId,
     a: &ComputedStyle,
     b: &ComputedStyle,
-    p: f64,
+    p: Blend,
     s: &mut ComputedStyle,
 ) -> bool {
     use LonghandId as L;
@@ -160,7 +277,13 @@ fn interpolate_typed(
     }
     macro_rules! number {
         ($field:ident, $lo:expr, $hi:expr) => {{
-            s.$field = lerp(a.$field, b.$field, p).clamp($lo, $hi);
+            // A sum can be out of the range: it is a keyframe value or an
+            // underlying value, and the value between two is clamped
+            // (measured in Chrome 159: 0.2, with 0.9 added at 50%, is 0.65).
+            s.$field = match (p, lerp(a.$field, b.$field, p)) {
+                (Blend::Between(_), value) => value.clamp($lo, $hi),
+                (Blend::Sum, value) => value,
+            };
             true
         }};
     }
@@ -197,6 +320,14 @@ fn interpolate_typed(
         L::Color => {
             s.color = color::mix_color_property(a, b, p);
             s.color_exact = None;
+            true
+        }
+        L::AccentColor => {
+            // `auto` does not mix with a color.
+            let (Some(from), Some(to)) = (a.accent_color, b.accent_color) else {
+                return false;
+            };
+            s.accent_color = Some(color::mix(from, to, current, p));
             true
         }
         L::TapHighlightColor => color!(tap_highlight_color),
@@ -259,6 +390,24 @@ fn interpolate_typed(
             p,
         ),
         L::OutlineWidth => border_width(&mut s.outline_width, a.outline_width, b.outline_width, p),
+        L::ColumnRuleWidth => {
+            let mut width = 0.0;
+            border_width(
+                &mut width,
+                a.rare().column_rule_width,
+                b.rare().column_rule_width,
+                p,
+            );
+            rare::update(&mut s.rare, |r| r.column_rule_width = width);
+            true
+        }
+        L::ColumnRuleColor => {
+            let (x, y) = (a.rare().column_rule_color, b.rare().column_rule_color);
+            rare::update(&mut s.rare, |r| {
+                r.column_rule_color = color::mix(x, y, current, p);
+            });
+            true
+        }
         L::TextIndent => length!(text_indent, false),
         L::PaddingTop => length!(padding_top, true),
         L::PaddingRight => length!(padding_right, true),
@@ -345,7 +494,8 @@ fn interpolate_typed(
         L::TransformOrigin => {
             let x = lp(&a.transform_origin.x, &b.transform_origin.x, p, false);
             let y = lp(&a.transform_origin.y, &b.transform_origin.y, p, false);
-            s.transform_origin = crate::values::TransformOrigin { x, y };
+            let z = lerp(a.transform_origin.z, b.transform_origin.z, p);
+            s.transform_origin = crate::values::TransformOrigin { x, y, z };
             true
         }
         L::ObjectPosition => {
@@ -361,10 +511,17 @@ fn interpolate_typed(
         L::BackgroundSize => option!(background_size, sizes),
         L::MaskSize => option!(mask_size, sizes),
         L::Visibility => {
+            // Keywords do not add.
+            let Blend::Between(p) = p else {
+                return false;
+            };
             s.visibility = visibility(a.visibility, b.visibility, p);
             true
         }
         L::Display => {
+            let Blend::Between(p) = p else {
+                return false;
+            };
             let none = |d: Display| d == Display::None;
             if none(a.display) == none(b.display) {
                 false
@@ -374,6 +531,9 @@ fn interpolate_typed(
             }
         }
         L::ContentVisibility => {
+            let Blend::Between(p) = p else {
+                return false;
+            };
             let hidden = |v: ContentVisibility| v == ContentVisibility::Hidden;
             if hidden(a.content_visibility) == hidden(b.content_visibility) {
                 false
@@ -384,6 +544,9 @@ fn interpolate_typed(
             }
         }
         L::Overlay => {
+            let Blend::Between(p) = p else {
+                return false;
+            };
             let none = |v: Overlay| v == Overlay::None;
             if none(a.overlay) == none(b.overlay) {
                 false
@@ -392,7 +555,10 @@ fn interpolate_typed(
                 true
             }
         }
-        L::Transform => option!(transform, transform::interpolate_lists),
+        L::Transform => option!(transform, |x, y, p| match p {
+            Blend::Between(p) => transform::interpolate_lists(x, y, p),
+            Blend::Sum => Some(transform::accumulate_lists(x, y)),
+        }),
         // `none` to `none` stays `none` for the individual transforms.
         L::Translate => {
             s.translate = (a.translate.is_some() || b.translate.is_some())
@@ -427,10 +593,9 @@ fn interpolate_typed(
 
 // ----- Numbers -----
 
-/// `a + (b − a) × p` in `f64`, as a finite `f32`.
-pub(crate) fn lerp(a: f32, b: f32, p: f64) -> f32 {
-    let (a, b) = (f64::from(a), f64::from(b));
-    to_f32(a + (b - a) * p)
+/// `a + (b − a) × p` or `a + b` in `f64`, as a finite `f32`.
+fn lerp(a: f32, b: f32, p: Blend) -> f32 {
+    to_f32(p.of(f64::from(a), f64::from(b)))
 }
 
 /// `v` as a finite `f32`: saturated at the largest `f32`, NaN as 0. A
@@ -458,12 +623,12 @@ fn round_integer(v: f32) -> i32 {
 }
 
 /// A border or outline width: not negative, snapped as at compute time.
-fn border_width(out: &mut f32, a: f32, b: f32, p: f64) -> bool {
+fn border_width(out: &mut f32, a: f32, b: f32, p: Blend) -> bool {
     *out = crate::properties::compute::snap_border_width(lerp(a, b, p).max(0.0));
     true
 }
 
-fn z_index(a: ZIndex, b: ZIndex, p: f64) -> Option<ZIndex> {
+fn z_index(a: ZIndex, b: ZIndex, p: Blend) -> Option<ZIndex> {
     match (a, b) {
         (ZIndex::Integer(x), ZIndex::Integer(y)) => {
             Some(ZIndex::Integer(round_integer(lerp(x as f32, y as f32, p))))
@@ -472,7 +637,7 @@ fn z_index(a: ZIndex, b: ZIndex, p: f64) -> Option<ZIndex> {
     }
 }
 
-fn line_height(a: LineHeight, b: LineHeight, p: f64) -> Option<LineHeight> {
+fn line_height(a: LineHeight, b: LineHeight, p: Blend) -> Option<LineHeight> {
     match (a, b) {
         (LineHeight::Number(x), LineHeight::Number(y)) => {
             Some(LineHeight::Number(lerp(x, y, p).max(0.0)))
@@ -525,13 +690,18 @@ fn calc_parts(c: &ComputedCalc) -> Option<(f64, f64)> {
 /// section 4). A non-negative property clamps the result: a length or
 /// percentage at 0, a mix with `max(0px, …)`. A value with `min()` or
 /// `max()` interpolates as the weighted sum of the two expressions.
-fn lp(a: &LengthPercentage, b: &LengthPercentage, p: f64, non_negative: bool) -> LengthPercentage {
+fn lp(
+    a: &LengthPercentage,
+    b: &LengthPercentage,
+    p: Blend,
+    non_negative: bool,
+) -> LengthPercentage {
     let has_pct = a.has_percentage() || b.has_percentage();
     let has_px =
         !matches!(a, LengthPercentage::Percent(_)) || !matches!(b, LengthPercentage::Percent(_));
     let value = if let (Some((pa, ca)), Some((pb, cb))) = (linear_parts(a), linear_parts(b)) {
-        let px = to_f32(pa + (pb - pa) * p);
-        let pct = to_fraction(ca + (cb - ca) * p);
+        let px = to_f32(p.of(pa, pb));
+        let pct = to_fraction(p.of(ca, cb));
         if !has_pct {
             LengthPercentage::Px(px)
         } else if has_px {
@@ -549,9 +719,10 @@ fn lp(a: &LengthPercentage, b: &LengthPercentage, p: f64, non_negative: bool) ->
                 Box::new(calc_of(v)),
             )
         };
+        let (wa, wb) = p.weights();
         LengthPercentage::Calc(Arc::new(ComputedCalc::Sum(vec![
-            weight(1.0 - p, a),
-            weight(p, b),
+            weight(wa, a),
+            weight(wb, b),
         ])))
     };
     if non_negative {
@@ -585,7 +756,7 @@ fn clamp_non_negative(v: LengthPercentage) -> LengthPercentage {
 fn lp_or_auto(
     a: &LengthPercentageOrAuto,
     b: &LengthPercentageOrAuto,
-    p: f64,
+    p: Blend,
     non_negative: bool,
 ) -> Option<LengthPercentageOrAuto> {
     match (a, b) {
@@ -602,7 +773,7 @@ fn lp_or_auto(
     }
 }
 
-fn size(a: &Size, b: &Size, p: f64) -> Option<Size> {
+fn size(a: &Size, b: &Size, p: Blend) -> Option<Size> {
     match (a, b) {
         (Size::LengthPercentage(x), Size::LengthPercentage(y)) => {
             Some(Size::LengthPercentage(lp(x, y, p, true)))
@@ -611,7 +782,7 @@ fn size(a: &Size, b: &Size, p: f64) -> Option<Size> {
     }
 }
 
-fn max_size(a: &MaxSize, b: &MaxSize, p: f64) -> Option<MaxSize> {
+fn max_size(a: &MaxSize, b: &MaxSize, p: Blend) -> Option<MaxSize> {
     match (a, b) {
         (MaxSize::LengthPercentage(x), MaxSize::LengthPercentage(y)) => {
             Some(MaxSize::LengthPercentage(lp(x, y, p, true)))
@@ -620,7 +791,7 @@ fn max_size(a: &MaxSize, b: &MaxSize, p: f64) -> Option<MaxSize> {
     }
 }
 
-fn gap(a: &Gap, b: &Gap, p: f64) -> Option<Gap> {
+fn gap(a: &Gap, b: &Gap, p: Blend) -> Option<Gap> {
     match (a, b) {
         (Gap::LengthPercentage(x), Gap::LengthPercentage(y)) => {
             Some(Gap::LengthPercentage(lp(x, y, p, true)))
@@ -629,7 +800,7 @@ fn gap(a: &Gap, b: &Gap, p: f64) -> Option<Gap> {
     }
 }
 
-fn radius(a: &CornerRadius, b: &CornerRadius, p: f64) -> CornerRadius {
+fn radius(a: &CornerRadius, b: &CornerRadius, p: Blend) -> CornerRadius {
     CornerRadius {
         horizontal: lp(&a.horizontal, &b.horizontal, p, true),
         vertical: lp(&a.vertical, &b.vertical, p, true),
@@ -658,7 +829,7 @@ fn from_start(v: &PositionComponent) -> LengthPercentage {
     }
 }
 
-fn position(a: &PositionComponent, b: &PositionComponent, p: f64) -> PositionComponent {
+fn position(a: &PositionComponent, b: &PositionComponent, p: Blend) -> PositionComponent {
     if a.from_end == b.from_end {
         return PositionComponent {
             offset: lp(&a.offset, &b.offset, p, false),
@@ -702,7 +873,7 @@ fn repeated<T>(a: &[T], b: &[T], f: impl Fn(&T, &T) -> Option<T>) -> Option<Arc<
 fn positions(
     a: &Arc<[PositionComponent]>,
     b: &Arc<[PositionComponent]>,
-    p: f64,
+    p: Blend,
 ) -> Option<Arc<[PositionComponent]>> {
     repeated(a, b, |x, y| Some(position(x, y, p)))
 }
@@ -710,14 +881,14 @@ fn positions(
 fn sizes(
     a: &Arc<[BackgroundSize]>,
     b: &Arc<[BackgroundSize]>,
-    p: f64,
+    p: Blend,
 ) -> Option<Arc<[BackgroundSize]>> {
     repeated(a, b, |x, y| background_size(x, y, p))
 }
 
 /// One layer of `background-size`: per component as lengths; `auto`
 /// matches only `auto`; `cover` and `contain` only themselves.
-fn background_size(a: &BackgroundSize, b: &BackgroundSize, p: f64) -> Option<BackgroundSize> {
+fn background_size(a: &BackgroundSize, b: &BackgroundSize, p: Blend) -> Option<BackgroundSize> {
     use BackgroundSize as B;
     let explicit = |v: &BackgroundSize| match v {
         B::Explicit(w, h) => Some((w.clone(), h.clone())),
@@ -746,7 +917,7 @@ fn background_size(a: &BackgroundSize, b: &BackgroundSize, p: f64) -> Option<Bac
 
 // ----- Colors and paints -----
 
-fn paint(a: &SvgPaint, b: &SvgPaint, current: crate::values::Rgba, p: f64) -> Option<SvgPaint> {
+fn paint(a: &SvgPaint, b: &SvgPaint, current: crate::values::Rgba, p: Blend) -> Option<SvgPaint> {
     match (a, b) {
         (SvgPaint::Color(x), SvgPaint::Color(y)) => {
             Some(SvgPaint::Color(color::mix(*x, *y, current, p)))

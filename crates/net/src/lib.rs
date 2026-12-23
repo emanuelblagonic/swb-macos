@@ -24,26 +24,33 @@
 //! [`CookieJar`] stores cookies. Each [`NetworkFetcher`] has one jar for
 //! all its HTTP requests (see ADR 0012).
 //!
+//! [`Loader::open_socket`] opens a WebSocket connection ([`Socket`]).
+//!
 //! The fixture directory format is documented in [`fixture`].
 
 mod budget;
 mod builtin;
+mod cache;
 mod cookies;
 mod cors;
 mod cors_fetch;
 mod data_url;
+mod download;
 mod error;
 mod escape;
 mod fetch;
+mod fetch_metadata;
 mod file_types;
 pub mod fixture;
 mod headers;
 mod incoming;
+mod integrity;
 mod loader;
 pub mod media;
 mod mime;
 mod network;
 mod range;
+mod referrer;
 mod request;
 mod response;
 mod route;
@@ -53,30 +60,39 @@ mod slow;
 pub mod test_server;
 #[cfg(test)]
 mod test_util;
+mod timing;
+mod websocket;
 
 pub use budget::{ByteBudget, MediaLease, Reservation};
+pub use cache::{HttpCache, Limits as CacheLimits};
 pub use cookies::{Cookie, CookieJar, SameSite, TimeSource};
 pub use cors::{
     CorsFailure, ResponseKind, console_message, filter_response, is_cors_safelisted_header,
 };
 pub use data_url::{decode as decode_data_url, percent_decode};
+pub use download::{DownloadSlot, file_name, is_attachment};
 pub use error::{CorsError, NetError};
 pub use escape::escape_html;
-pub use fetch::{Fetcher, StreamResponse, fetch_following_redirects};
+pub use fetch::{
+    Fetcher, StreamResponse, fetch_following_redirects, fetch_stream_following_redirects,
+};
+pub use fetch_metadata::{SENDS_FETCH_METADATA, SiteDistance};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
-pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
+pub use incoming::{BodyEnd, BodyOutcome, BodyWake, Incoming, Taken};
+pub use integrity::Integrity;
 pub use loader::{
-    API_WORKERS, ClientId, Completion, CompletionSink, Loader, LoaderHandle, NO_CLIENT, RequestId,
-    WAKE_CLIENT,
+    API_WORKERS, ClientId, Completion, CompletionSink, KEPT_PREFIX, Loader, LoaderHandle,
+    NO_CLIENT, RequestId, Share, SharedDownload, WAKE_CLIENT,
 };
 pub use media::{
     MediaHandle, MediaOptions, MediaResource, MediaStats, OwnerNotify, ReadAhead,
     STREAM_WINDOW_SECONDS,
 };
 pub use network::{NetworkFetcher, USER_AGENT};
+pub use referrer::{ReferrerPolicy, ReferrerSource, SENDS_REFERRER, referrer_for};
 pub use request::{
-    CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
+    CacheMode, CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
 };
 pub use response::{ContentType, Response};
 pub use route::{ReplayRoute, RouteError, RouteFetcher};
@@ -84,4 +100,6 @@ pub use site::{
     is_downgrade, is_potentially_trustworthy, is_top_level_domain, same_site, site_text,
 };
 pub use slow::{Claim, Late, SlowFetcher, SlowRule, SlowRuleError, SlowRules};
+pub use timing::{BodyInfo, CacheUse, Timing, TimingDetails};
 pub use url::{Origin, Url};
+pub use websocket::{Socket, SocketDialer, SocketEnd, SocketEvent, SocketMessage, SocketRequest};

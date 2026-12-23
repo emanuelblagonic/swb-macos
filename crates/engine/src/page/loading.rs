@@ -21,11 +21,13 @@ use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
 use swb_dom::{Document, HtmlParser};
-use swb_net::{Response, Url, escape_html};
+use swb_net::{Origin, Response, Url, escape_html};
 
-use super::late::LateWait;
+use super::late::{LATE_POLL, LateWait};
 use super::{LoadState, Page, about_blank};
+use crate::access::ImageKey;
 use crate::document::{DocumentInit, DocumentState, indicated};
+use crate::referrer::Initiator;
 use crate::resources::{ImageState, Images, Pending};
 
 /// A parsed or new document and its parser.
@@ -37,6 +39,10 @@ pub(super) struct Parsed {
     pub(super) content_type: String,
     /// The time of a parse to the end (a parse in steps measures itself).
     pub(super) parse: Duration,
+    /// The policy of the response's `Referrer-Policy` header.
+    pub(super) referrer_policy: Option<swb_net::ReferrerPolicy>,
+    /// The value of the response's `Refresh` header.
+    pub(super) refresh: Option<String>,
 }
 
 impl Parsed {
@@ -49,6 +55,8 @@ impl Parsed {
             encoding: encoding_rs::UTF_8,
             content_type: content_type.to_owned(),
             parse: Duration::ZERO,
+            referrer_policy: None,
+            refresh: None,
         }
     }
 }
@@ -106,6 +114,14 @@ impl Page {
         self.check_frame_loads();
         self.frames.top_mut().load_fired = true;
         true
+    }
+
+    /// After a layout, which can start loads: a page without scripts has no `load`
+    /// event, so the end of its loads ends the cache mode of its navigation.
+    pub(super) fn check_loaded_without_script(&mut self) {
+        if self.script.is_none() && !self.is_loading() {
+            self.loader.set_cache_mode(swb_net::CacheMode::Default);
+        }
     }
 
     /// True if the load that [`Page::wait_until_loaded`] waits for is over,
@@ -191,6 +207,9 @@ impl Page {
                 self.run_due_tasks();
                 continue;
             }
+            if self.late_waits_for_the_count() {
+                remaining = remaining.min(LATE_POLL);
+            }
             if let Some(completion) = self.loader.recv_timeout(remaining) {
                 match completion.late {
                     Some(late) => self.hold_late(completion, late),
@@ -215,6 +234,13 @@ impl Page {
             return true;
         }
         if let Some(frame) = self.frames.take_request(completion.id) {
+            // The parent's entry, before the events of the frame.
+            if let Some(parent) = self.frames.get(frame).and_then(|f| f.parent) {
+                if let Some(doc) = self.doc_of_mut(parent) {
+                    doc.note_resource_end(completion.id, completion.timing, completion.followed);
+                }
+                self.deliver_resource_entries(parent);
+            }
             self.frame_document_arrived(frame, completion.result);
             // The frame may be the last load that the page waits for.
             self.check_load_event();
@@ -235,6 +261,8 @@ impl Page {
                 completion.result,
                 completion.kind,
                 completion.reservation,
+                completion.timing,
+                completion.followed,
             );
             self.deliver_api_fetches();
             return true;
@@ -243,10 +271,13 @@ impl Page {
             return false;
         };
         let sheet = matches!(pending, Pending::Stylesheet { .. });
+        doc.note_resource_end(completion.id, completion.timing, completion.followed);
         doc.handle_completion(pending, completion.result, completion.kind, fonts);
         if !doc.is_loading() && self.state == LoadState::Complete {
             log::info!("loaded {}", self.url.as_ref().map_or("", Url::as_str));
         }
+        // The entry is there before the events of the load.
+        self.deliver_resource_entries(crate::frames::FrameId::TOP);
         // The events of images and style sheets fire before the `load`
         // event that this completion may allow.
         self.deliver_element_events();
@@ -263,13 +294,38 @@ impl Page {
                 return;
             }
         };
+        // "No Content" and "Reset Content": the page keeps its document (HTML
+        // "navigate", the steps for a null document).
+        if self.downloads.is_enabled() && matches!(response.status, 204 | 205) {
+            self.end_without_document();
+            return;
+        }
         if !response.is_success() {
             log::warn!("{}: HTTP {}", response.url, response.status);
         }
         if response.redirected {
             self.set_redirected();
         }
+        if self.downloads.takes(&response) {
+            let pending = self.pending.as_mut();
+            let (slot, no_file) = pending.map_or((None, false), |p| (p.download.take(), p.no_file));
+            if no_file {
+                log::info!("not saving a file from a sandbox");
+            } else {
+                self.keep_response(slot, response);
+            }
+            self.end_without_document();
+            return;
+        }
         self.set_response(response.status, response.body.len() as u64);
+        if let Some(pending) = &mut self.pending {
+            pending.opener_policy =
+                crate::windows::Policy::of_response(&response.url, &response.headers);
+        }
+        if let Some(parsed) = self.media_document(&response) {
+            self.set_document(parsed, response.url, Images::default());
+            return;
+        }
         match self.parse_response(&response, self.javascript, swb_dom::MAX_NODES) {
             Ok((parsed, images)) => self.set_document(parsed, response.url, images),
             Err(essence) => self.show_error(&format!("Cannot display content of type {essence}")),
@@ -292,12 +348,12 @@ impl Page {
             .as_ref()
             .map_or("text/html", |c| c.essence.as_str());
         let mut images = Images::default();
-        let parsed = if essence == "text/html" || essence == "application/xhtml+xml" {
+        let mut parsed = if essence == "text/html" || essence == "application/xhtml+xml" {
             let charset = content_type.as_ref().and_then(|c| c.charset.as_deref());
             let mut parsed = self.parse_document(&response.body, charset, steps, max_nodes);
             essence.clone_into(&mut parsed.content_type);
             parsed
-        } else if essence.starts_with("text/") || essence == "application/json" {
+        } else if self.downloads.shows_as_text(essence) {
             let text = String::from_utf8_lossy(&response.body);
             Parsed::complete(
                 swb_dom::parse_html_with(
@@ -310,9 +366,11 @@ impl Page {
             // The image is already here; the generated <img> uses it
             // without fetching it again.
             let state = ImageState::decode(&response.url, response, &images.counting);
-            images.by_url.insert(response.url.clone(), state);
+            let key = ImageKey::no_cors(response.url.clone());
+            images.by_url.insert(key.clone(), state);
+            images.note_own_image(&key);
             if let Some(animation) = swb_paint::Animation::probe(&response.body) {
-                images.start_animation(&response.url, animation, 0.0);
+                images.start_animation(&key, animation, 0.0);
             }
             Parsed::complete(
                 swb_dom::parse_html_with(
@@ -327,6 +385,11 @@ impl Page {
         } else {
             return Err(essence.to_owned());
         };
+        parsed.referrer_policy = swb_net::ReferrerPolicy::of_response(&response.headers);
+        if super::frame_load::REFRESHES_PAGES {
+            let values: Vec<&str> = response.headers.get_all("refresh").collect();
+            parsed.refresh = (!values.is_empty()).then(|| values.join(", "));
+        }
         Ok((parsed, images))
     }
 
@@ -351,6 +414,8 @@ impl Page {
                 encoding: encoding_for(name),
                 content_type: "text/html".to_owned(),
                 parse: Duration::ZERO,
+                referrer_policy: None,
+                refresh: None,
             };
         }
         let started = Instant::now();
@@ -362,6 +427,8 @@ impl Page {
             encoding: encoding_for(name),
             content_type: "text/html".to_owned(),
             parse: started.elapsed(),
+            referrer_policy: None,
+            refresh: None,
         }
     }
 
@@ -392,6 +459,13 @@ impl Page {
     /// contains images that are already loaded.
     fn set_document(&mut self, parsed: Parsed, url: Url, images: Images) {
         let navigation = self.navigation_info();
+        let pending = self.pending.as_ref();
+        let initiator = pending.and_then(|p| p.initiator.clone());
+        let opener_policy = pending.map(|p| p.opener_policy).unwrap_or_default();
+        let from_browser = pending.is_some_and(|p| p.from_browser);
+        let (creator_origin, creator_url) = creator_of_blank(&url, initiator.as_ref());
+        let cache = pending.map(|p| p.cache).unwrap_or_default();
+        self.loader.set_cache_mode(cache);
         let scroll_target = self.commit_navigation(&url);
         // The old document and its frames see `pagehide` and `unload` first.
         self.unload_frames();
@@ -422,6 +496,7 @@ impl Page {
         self.input = self.input.for_new_document();
         self.state = LoadState::Complete;
         let mut doc = DocumentState::new(DocumentInit {
+            referrer_policy: parsed.referrer_policy.unwrap_or_default(),
             dom: parsed.dom,
             parser: parsed.parser,
             url,
@@ -429,16 +504,17 @@ impl Page {
             content_type: parsed.content_type,
             images,
             loader: Rc::clone(&self.loader),
-            storage: Rc::clone(&self.storage),
+            clock: self.clock.clone(),
+            storage: self.storage.clone(),
             view: self.view,
             scroll_target,
             parse: parsed.parse,
             client: self.loader.new_client(),
-            origin: None,
+            origin: creator_origin,
             site_for_cookies: None,
             frame: false,
-            fallback_base: None,
-            creator_url: None,
+            fallback_base: creator_url.clone(),
+            creator_url,
             style_budget: None,
             body_budget: None,
             font_budget: None,
@@ -472,18 +548,47 @@ impl Page {
             top.activation = None;
             top.activation_seq = 0;
         }
+        doc.refresh_header = parsed.refresh;
+        if let Some(seat) = &self.seat {
+            let by_user = from_browser && !stays;
+            if seat.commit(doc.url(), &doc.origin(), opener_policy, by_user) {
+                top.name.clear();
+            }
+        }
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
+        doc.referrer = initiator.map_or_else(String::new, |i| i.referrer(doc.url()));
+        doc.dialogs = Some(Rc::clone(&self.maker.dialogs));
+        self.maker.dialogs.page_changed(&doc.origin());
         doc.workers = Some(Arc::clone(self.workers.pool()));
         doc.pointer_lock.set_host(self.input.lock_host);
         top.origin = Some(doc.origin());
-        top.trustworthy = swb_net::is_potentially_trustworthy(doc.url());
+        top.trustworthy = swb_net::is_potentially_trustworthy(doc.cookie_url());
         top.storage_site = site;
         self.doc = Some(Box::new(doc));
         self.start_scripts();
+        if self.script.is_none() {
+            // No `load` event will come.
+            self.note_page_refresh();
+        }
         self.update_frames(super::FrameId::TOP);
     }
+}
+
+/// The origin of a top-level document at `url` that it does not get from its URL, and the
+/// URL for its storage and its base URL: `about:blank` has those of the document that asked
+/// for it (HTML "determining the origin").
+fn creator_of_blank(url: &Url, initiator: Option<&Initiator>) -> (Option<Origin>, Option<Url>) {
+    let Some(creator) = initiator.filter(|_| crate::windows::is_about_blank(url)) else {
+        return (None, None);
+    };
+    let creator_url = if creator.url.scheme() == "about" {
+        Url::parse(&creator.origin.ascii_serialization()).ok()
+    } else {
+        Some(creator.url.clone())
+    };
+    (Some(creator.origin.clone()), creator_url)
 }
 
 /// The encoding of an encoding name from the decoder.

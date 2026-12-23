@@ -2,8 +2,8 @@
 //! `canvas_2d.rs` (M18 step 4, ADR 0051 section 13): a face whose file is
 //! missing rejects `load()` and ends in `error`, the status and `ready`,
 //! text that needs a face starts its load, the faces of a frame document,
-//! `toDataURL` (the PNG, `data:,`, the taint check), and `strokeText`, which
-//! draws nothing (`stroke` draws since M19 step 2).
+//! `toDataURL` (PNG and JPEG, `data:,`, the taint check), `strokeText` and
+//! `stroke`.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -211,18 +211,18 @@ fn to_data_url_of_a_canvas_without_a_context_is_charged_to_the_budget() {
 }
 
 #[test]
-fn the_font_object_is_not_constructible_and_the_set_takes_only_its_faces() {
+fn the_set_lists_the_faces_of_the_rules() {
     on_page_thread(|| {
         let (mut page, _site) = open(FONTS);
         assert_eq!(
             answer(
                 &mut page,
                 "[typeof FontFace, typeof FontFaceSet, document.fonts === document.fonts, \
-                 document.fonts[0] === Array.from(document.fonts)[0], \
+                 [...document.fonts][0] === Array.from(document.fonts)[0], \
                  Object.prototype.toString.call(document.fonts), \
                  (() => { try { document.fonts.add({}); } catch (e) { return e.name; } })(), \
-                 document.fonts.add(document.fonts[0]) === document.fonts, \
-                 document.fonts.delete(document.fonts[0])]"
+                 document.fonts.add([...document.fonts][0]) === document.fonts, \
+                 document.fonts.delete([...document.fonts][0])]"
             ),
             serde_json::json!([
                 "function",
@@ -252,13 +252,13 @@ fn to_data_url_gives_a_png_and_data_comma_for_an_empty_canvas() {
                  const blank = c.toDataURL(); const x = c.getContext('2d'); \
                  x.fillStyle = '#f00'; x.fillRect(0, 0, 4, 3); \
                  const red = c.toDataURL('image/jpeg', 0.5); \
-                 return [blank.slice(0, 30), red.slice(0, 22), blank === red, \
+                 return [blank.slice(0, 30), red.slice(0, 23), blank === red, \
                  document.getElementById('e').toDataURL(), \
                  document.createElement('canvas').toDataURL().slice(0, 22)]; })()"
             ),
             serde_json::json!([
                 "data:image/png;base64,iVBORw0K",
-                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
                 false,
                 "data:,",
                 "data:image/png;base64,"
@@ -273,7 +273,14 @@ fn to_data_url_gives_a_png_and_data_comma_for_an_empty_canvas() {
             ),
             1
         );
-        pump_for(&mut page, Duration::from_millis(200));
+        // The first `data:` fetch of the test's site loads the system's root
+        // certificates, which takes about 200 ms on macOS.
+        common::until(
+            &mut page,
+            "window.img.complete",
+            Duration::from_secs(10),
+            |page| pump_for(page, Duration::from_millis(5)),
+        );
         assert_eq!(
             answer(
                 &mut page,
@@ -305,11 +312,10 @@ fn a_tainted_canvas_cannot_be_exported() {
     });
 }
 
-/// `strokeText` draws nothing (no text strokes, ADR 0051 section 13);
-/// `stroke()` draws since M19 step 2 (ADR 0052; its pixels are checked in
-/// `canvas_strokes.rs`).
+/// `strokeText` strokes the glyph outlines and `stroke()` the path (their
+/// pixels are checked in `canvas_api.rs` and `canvas_strokes.rs`).
 #[test]
-fn stroke_text_draws_nothing_and_stroke_draws() {
+fn stroke_text_and_stroke_draw() {
     on_page_thread(|| {
         let (mut page, _site) = open("<!DOCTYPE html><canvas id=c width=32 height=16></canvas>");
         assert_eq!(
@@ -317,9 +323,10 @@ fn stroke_text_draws_nothing_and_stroke_draws() {
                 &mut page,
                 "(() => { const x = document.getElementById('c').getContext('2d'); \
                  x.font = '12px monospace'; x.strokeText('A', 2, 12); \
-                 const none = Array.from(x.getImageData(0, 0, 32, 16).data).every(v => v === 0); \
+                 const drawn = x.getImageData(0, 0, 32, 16).data.some(v => v > 0); \
+                 x.clearRect(0, 0, 32, 16); \
                  x.beginPath(); x.rect(2.5, 2.5, 10, 10); x.stroke(); \
-                 return [none, x.getImageData(5, 2, 1, 1).data[3]]; })()"
+                 return [drawn, x.getImageData(5, 2, 1, 1).data[3]]; })()"
             ),
             serde_json::json!([true, 255])
         );

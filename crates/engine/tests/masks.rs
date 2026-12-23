@@ -189,6 +189,78 @@ fn layers_composite_with_mask_composite() {
 }
 
 #[test]
+fn every_composite_operator_in_both_layer_orders() {
+    // Measured in Chrome 159. An operator applies only inside the painting
+    // area of its layer: that is what makes the frame of a gradient border
+    // from a `content-box` layer and `subtract`.
+    // (property, operator, what is visible at
+    // [center, frame] with the content-box layer on top,
+    // [center, frame] with the content-box layer at the bottom,
+    // [top left, top right, bottom left] with a left half over a top half)
+    type Case = (&'static str, &'static str, [u8; 2], [u8; 2], [u8; 3]);
+    const CASES: [Case; 16] = [
+        ("mask", "add", [1, 1], [1, 1], [1, 1, 1]),
+        ("mask", "subtract", [0, 1], [0, 1], [0, 0, 1]),
+        ("mask", "intersect", [1, 1], [1, 0], [1, 0, 0]),
+        ("mask", "exclude", [0, 1], [0, 1], [0, 1, 1]),
+        ("-webkit-mask", "source-over", [1, 1], [1, 1], [1, 1, 1]),
+        ("-webkit-mask", "source-in", [1, 1], [1, 0], [1, 0, 0]),
+        ("-webkit-mask", "source-out", [0, 1], [0, 1], [0, 0, 1]),
+        ("-webkit-mask", "source-atop", [1, 1], [1, 0], [1, 1, 0]),
+        (
+            "-webkit-mask",
+            "destination-over",
+            [1, 1],
+            [1, 1],
+            [1, 1, 1],
+        ),
+        ("-webkit-mask", "destination-in", [1, 1], [1, 0], [1, 0, 0]),
+        ("-webkit-mask", "destination-out", [0, 1], [0, 0], [0, 1, 0]),
+        (
+            "-webkit-mask",
+            "destination-atop",
+            [1, 1],
+            [1, 1],
+            [1, 0, 1],
+        ),
+        ("-webkit-mask", "xor", [0, 1], [0, 1], [0, 1, 1]),
+        ("-webkit-mask", "clear", [0, 1], [0, 0], [0, 0, 0]),
+        ("-webkit-mask", "copy", [1, 1], [1, 1], [1, 0, 1]),
+        ("-webkit-mask", "plus-lighter", [1, 1], [1, 1], [1, 1, 1]),
+    ];
+    let g = "linear-gradient(#000,#000)";
+    let mut body = String::new();
+    for (i, (prefix, op, ..)) in CASES.iter().enumerate() {
+        let box_at = |row: usize, layers: &str| {
+            format!(
+                "<div style='position:absolute;left:{}px;top:{}px;width:12px;height:12px;\
+                 box-sizing:border-box;background:blue;mask-image:{g},{g};{layers};\
+                 {prefix}-composite:{op}'></div>",
+                i * 12,
+                row * 20
+            )
+        };
+        let clips = |list: &str| format!("padding:3px;mask-clip:{list};mask-origin:{list}");
+        body.push_str(&box_at(0, &clips("content-box,border-box")));
+        body.push_str(&box_at(1, &clips("border-box,content-box")));
+        body.push_str(&box_at(
+            2,
+            "mask-size:50% 100%,100% 50%;mask-repeat:no-repeat",
+        ));
+    }
+    let site = Site::new("mask-operators");
+    let (_, p) = screenshot(page(&site, &body), 1.0);
+    let visible = |i: usize, x: u32, y: u32| u8::from(rgb(&p, i as u32 * 12 + x, y) == BLUE);
+    for (i, (prefix, op, top, bottom, halves)) in CASES.iter().enumerate() {
+        let name = format!("{prefix}-composite: {op}");
+        assert_eq!([visible(i, 6, 6), visible(i, 1, 6)], *top, "{name}");
+        assert_eq!([visible(i, 6, 26), visible(i, 1, 26)], *bottom, "{name}");
+        let sized = [visible(i, 3, 43), visible(i, 9, 43), visible(i, 3, 49)];
+        assert_eq!(sized, *halves, "{name}");
+    }
+}
+
+#[test]
 fn vector_masks_are_sharp_at_any_scale() {
     let site = Site::new("mask-scale");
     site.file("half.svg", LEFT_HALF.as_bytes());

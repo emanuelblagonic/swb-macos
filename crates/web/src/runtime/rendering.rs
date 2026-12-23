@@ -198,16 +198,10 @@ impl ScriptRuntime {
         if self.stopped {
             return false;
         }
-        let mut ran = false;
-        let promises =
-            crate::state::state(&self.rt).is_ok_and(|s| s.doc.animations.promises_due(epoch));
-        if promises {
-            // Errors are reported.
-            let _ = self.task("the animation promises", |rt| {
-                crate::animations::settle_promises(rt, epoch).map_err(task_error)
-            });
-            ran = true;
-        }
+        // Errors are reported.
+        let _ = self.task("the animation promises", |rt| {
+            crate::animations::begin_events(rt, epoch).map_err(task_error)
+        });
         if !events.is_empty() && !self.stopped {
             let _ = self.task("the animation events", |rt| {
                 with_listener_checkpoints(rt, |rt| {
@@ -224,9 +218,9 @@ impl ScriptRuntime {
                     result
                 })
             });
-            ran = true;
         }
-        ran
+        let _ = crate::animations::end_events(&mut self.rt);
+        true
     }
 
     /// HTML "run the animation frame callbacks": the callbacks that wait

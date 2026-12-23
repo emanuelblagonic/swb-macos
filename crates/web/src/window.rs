@@ -80,6 +80,13 @@ fn post_message(
 }
 
 impl g::window::WindowImpl for WebState {
+    fn create_image_bitmap(
+        rt: &mut Runtime,
+        call: &swb_js::NativeCall,
+    ) -> VmResult<swb_js::NativeReturn> {
+        crate::canvas_bitmap::create_image_bitmap(rt, call)
+    }
+
     fn window(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
         self_window(cx, this)
     }
@@ -103,28 +110,36 @@ impl g::window::WindowImpl for WebState {
         crate::location::history_object(cx)
     }
 
-    /// `alert()` (HTML "simple dialogs"): dismissed at once.
+    fn open(
+        cx: &mut Cx<'_>,
+        _this: Platform,
+        url: String,
+        target: String,
+        features: String,
+    ) -> b::Result<Option<Gc<Object>>> {
+        crate::window_open::open(cx, &url, &target, &features)
+    }
+
+    /// `alert()` (HTML "simple dialogs").
     fn alert_1(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
-        crate::dialogs::alert(cx, "");
-        Ok(())
+        crate::dialogs::alert(cx, "")
     }
 
     fn alert_2(cx: &mut Cx<'_>, _this: Platform, message: String) -> b::Result<()> {
-        crate::dialogs::alert(cx, &message);
-        Ok(())
+        crate::dialogs::alert(cx, &message)
     }
 
     fn confirm(cx: &mut Cx<'_>, _this: Platform, message: String) -> b::Result<bool> {
-        Ok(crate::dialogs::confirm(cx, &message))
+        crate::dialogs::confirm(cx, &message)
     }
 
     fn prompt(
         cx: &mut Cx<'_>,
         _this: Platform,
         message: String,
-        _default: String,
+        default: String,
     ) -> b::Result<Option<String>> {
-        Ok(crate::dialogs::prompt(cx, &message))
+        crate::dialogs::prompt(cx, &message, &default)
     }
 
     fn print(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
@@ -206,16 +221,23 @@ impl g::window::WindowImpl for WebState {
         Ok(crate::frames::frame_element(cx.rt)?)
     }
 
-    /// `window.opener`: swb has no auxiliary browsing contexts (ADR 0031
-    /// section 13).
-    fn opener(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Value> {
-        Ok(crate::frames::opener())
+    /// `window.opener` (ADR 0171).
+    fn opener(cx: &mut Cx<'_>, this: Platform) -> b::Result<Value> {
+        if let Some(frame) = remote_frame(cx, this) {
+            return Ok(crate::frames::opener_of(cx.rt, frame)?);
+        }
+        Ok(crate::frames::opener(cx.rt)?)
     }
 
     /// HTML: `null` disowns; another value becomes a data property of the
     /// window (measured: `window.opener = 7` reads 7).
     fn set_opener(cx: &mut Cx<'_>, _this: Platform, value: Value) -> b::Result<()> {
         if matches!(value, Value::Null) {
+            let doc = &state(cx.rt)?.doc;
+            let (frame, retired) = (doc.frame, doc.retired);
+            if !retired {
+                crate::frames::disown(cx.rt, frame)?;
+            }
             return Ok(());
         }
         let global = crate::state::window_global(cx.rt)?;
@@ -234,16 +256,20 @@ impl g::window::WindowImpl for WebState {
 
     fn closed(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
         if let Some(frame) = remote_frame(cx, this) {
-            return Ok(!crate::frames::frame_alive(cx.rt, frame)?);
+            return Ok(crate::frames::remote_closed(cx.rt, frame)?);
         }
         Ok(crate::frames::closed(cx.rt)?)
     }
 
-    /// `window.close()`: does nothing, because no script opened a window (swb
-    /// has no auxiliary browsing contexts; measured, also for a frame's window).
-    fn close(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
-        log::debug!("window.close(): only a window that a script opened can close");
-        Ok(())
+    /// `window.close()`: closes a tab that a page opened; nothing for a frame's
+    /// window (measured).
+    fn close(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        let frame = match remote_frame(cx, this) {
+            Some(frame) => frame,
+            None if state(cx.rt)?.doc.retired => return Ok(()),
+            None => state(cx.rt)?.doc.frame,
+        };
+        Ok(crate::frames::close(cx.rt, frame)?)
     }
 
     /// `self.origin`: the serialized origin of the document (`"null"` for an
@@ -300,6 +326,11 @@ impl g::window::WindowImpl for WebState {
     /// was made with (`secure_context.rs`).
     fn is_secure_context(cx: &mut Cx<'_>, _this: Platform) -> b::Result<bool> {
         Ok(crate::secure_context::is_secure(cx.rt)?)
+    }
+
+    /// `indexedDB` (Indexed Database API): one object per window.
+    fn indexed_db(cx: &mut Cx<'_>, _this: Platform) -> b::Result<Gc<Object>> {
+        crate::indexed_db::factory_object(cx)
     }
 
     /// `crypto` (Web Crypto §10): one object per window.

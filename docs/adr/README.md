@@ -5,6 +5,9 @@ Status column shows what the status line of each file says. Many ADRs
 also have dated "Update" or "Amendment" sections in their body; read the
 whole file before you rely on a section.
 
+The macOS port numbers its decisions from 0162, so that they never take a
+number that the original repository gives to one of its own.
+
 | ADR | Title | Date | Status |
 |-----|-------|------|--------|
 | 0001 | [Record architecture decisions](0001-record-architecture-decisions.md) | 2026-10-02 | accepted |
@@ -69,3 +72,19 @@ whole file before you rely on a section.
 | 0060 | [WebGL2 architecture](0060-webgl2-architecture.md) | 2026-12-21 | accepted, amended |
 | 0061 | [The GLSL ES 3.00 shader checker](0061-glsl-shader-checker.md) | 2026-12-21 | accepted, amended |
 | 0062 | [Pointer lock and modifier keys](0062-pointer-lock-and-modifier-keys.md) | 2026-12-22 | accepted, amended |
+| 0162 | [The window on macOS](0162-macos-window.md) | 2026-12-22 | accepted |
+| 0163 | [Tabs and the browser UI on macOS](0163-browser-ui-macos.md) | 2026-12-22 | accepted |
+| 0164 | [The profile on macOS: history, bookmarks, cookies, downloads](0164-profile.md) | 2026-12-22 | accepted |
+| 0165 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0165-websocket-and-event-source.md) | 2026-12-23 | accepted |
+| 0166 | [`Intl` for all languages: ICU4X and a pack of CLDR data](0166-intl-data.md) | 2026-12-23 | accepted |
+| 0167 | [The rest of the 2D canvas](0167-canvas-2d-rest.md) | 2026-12-23 | accepted |
+| 0168 | [Editable content](0168-editable-content.md) | 2026-12-23 | accepted |
+| 0169 | [IndexedDB](0169-indexed-db.md) | 2026-12-23 | accepted |
+| 0170 | [WebAssembly: an interpreter, and its link with the JavaScript heap](0170-webassembly.md) | 2026-12-23 | accepted |
+| 0171 | [Windows that know each other](0171-windows-that-know-each-other.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0172 | [The HTTP cache and `link rel=preload`](0172-http-cache-and-preload.md) | 2026-12-23 | accepted |
+| 0173 | [Members of the DOM that pages expect](0173-dom-members.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0175 | [CSS properties, second set](0175-css-properties-second-set.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0176 | [Subresource Integrity and images with CORS](0176-integrity-and-cors-images.md) | 2026-12-23 | accepted |
+| 0177 | [Multi-column layout](0177-multi-column-layout.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0178 | [Resource Timing, and the stack of a DOMException](0178-resource-timing-and-exception-stacks.md) | 2026-12-23 | accepted |

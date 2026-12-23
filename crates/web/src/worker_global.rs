@@ -147,6 +147,7 @@ pub(crate) fn install(
     secure: bool,
 ) -> VmResult<()> {
     g::create_interfaces::<WebState>(rt, 0, RealmTraits::DEDICATED_WORKER.with_secure(secure))?;
+    crate::wasm::install(rt, 0)?;
     g::init_dedicated_worker_global_scope::<WebState>(rt, 0, NOT_A_NODE)?;
     crate::state::add_worker(rt, clock)?;
     let state = state_mut(rt)?;
@@ -177,6 +178,13 @@ fn post_message(cx: &mut Cx<'_>, message: Value, transfer: &[Gc<Object>]) -> b::
 }
 
 impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
+    fn create_image_bitmap(
+        rt: &mut Runtime,
+        call: &swb_js::NativeCall,
+    ) -> VmResult<swb_js::NativeReturn> {
+        crate::canvas_bitmap::create_image_bitmap(rt, call)
+    }
+
     fn self_(_cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         Ok(this.object)
     }
@@ -201,6 +209,10 @@ impl g::worker_global_scope::WorkerGlobalScopeImpl for WebState {
 
     fn performance(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         <Self as WindowImpl>::performance(cx, this)
+    }
+
+    fn indexed_db(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        <Self as WindowImpl>::indexed_db(cx, this)
     }
 
     fn crypto(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
@@ -348,6 +360,10 @@ impl g::worker_location::WorkerLocationImpl for WebState {
 impl g::worker_navigator::WorkerNavigatorImpl for WebState {
     fn connection(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
         <Self as NavigatorImpl>::connection(cx, this)
+    }
+
+    fn storage(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+        <Self as NavigatorImpl>::storage(cx, this)
     }
 
     fn device_memory(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {

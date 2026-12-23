@@ -126,6 +126,10 @@ impl FontContext {
         };
         // `size-adjust` of a web font face scales the font size.
         let size = sanitize_size(size * instance.size_adjust());
+        let size = match &instance.face {
+            Some(face) => face.advance_size(size, self.device_scale),
+            None => size,
+        };
         if options.direction == Direction::Rtl || options.bidi_override || !text.chars().any(is_rtl)
         {
             return shape_with(instance, size, text, options)
@@ -302,6 +306,11 @@ fn shape_with(
     let scale = font_scale(size) / units_per_em;
     let advance_scale = f64::from(advance_size) / units_per_em;
     let metrics = font.glyph_metrics(Size::unscaled(), LocationRef::new(&instance.coords));
+    // The tracking of the system font of macOS (`system_ui`).
+    let tracking = face
+        .adaptation
+        .as_ref()
+        .map_or(0.0, |a| f64::from(a.tracking(size) * size));
     let mut run = ShapedRun {
         glyphs: Vec::with_capacity(output.len()),
         advance: 0.0,
@@ -318,7 +327,7 @@ fn shape_with(
             let nominal = metrics
                 .advance_width(skrifa::GlyphId::new(info.glyph_id))
                 .unwrap_or(shaped);
-            let nominal_advance = to_fixed(f64::from(nominal) * advance_scale);
+            let nominal_advance = to_fixed(f64::from(nominal) * advance_scale + tracking);
             let kerning = to_fixed(f64::from(shaped - nominal) * scale);
             (nominal_advance + kerning) as f32
         };

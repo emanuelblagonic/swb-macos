@@ -22,13 +22,17 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_net::{ByteBudget, Loader, Origin, Url};
 use swb_text::FontContext;
-use swb_web::{DocumentKey, EngineHost, FrameHost, LentDocuments, NewFrame, RetiredFrame};
+use swb_web::{
+    DocumentKey, EngineHost, FrameHost, LentDocuments, NewFrame, OpenWindow, RetiredFrame,
+    WINDOW_BIT,
+};
 
 use super::{
     AgentId, Charge, FrameId, FrameScript, FrameTarget, Frames, MAX_DEPTH, MAX_FRAMES, Sandbox,
 };
 use crate::document::{DocumentInit, DocumentState, ScrollTarget, View};
 use crate::resources::Images;
+use crate::windows::{Asking, Destination, Opening, RemoteNavigation, Seat};
 
 /// The page's font context while a task runs: the documents that a task
 /// lays out use it, whichever is current (ADR 0028 section 2).
@@ -41,7 +45,7 @@ pub(crate) const BLANK: &str = "";
 /// What a new frame document needs from the page.
 pub(crate) struct DocumentMaker {
     pub(crate) loader: Rc<Loader>,
-    pub(crate) storage: swb_web::SharedStorage,
+    pub(crate) storage: RefCell<swb_web::PageStorage>,
     pub(crate) fonts: Rc<LentFonts>,
     pub(crate) images: Arc<ByteBudget>,
     pub(crate) vectors: Arc<swb_paint::VectorCache>,
@@ -65,6 +69,8 @@ pub(crate) struct DocumentMaker {
     /// The page's user activations ([`super::ActivationLog`]), shared with
     /// each new frame document.
     pub(crate) activations: Rc<super::ActivationLog>,
+    /// The dialogs of the page's scripts.
+    pub(crate) dialogs: Rc<crate::dialogs::Dialogs>,
 }
 
 /// A parsed frame document and what it starts with.
@@ -85,10 +91,13 @@ pub(crate) struct FrameDocument {
     pub(crate) node_room: Rc<Cell<usize>>,
     /// The frame's sandbox has no `allow-same-origin`.
     pub(crate) sandboxed_origin: bool,
+    /// The frame's sandbox lets it show dialogs.
+    pub(crate) modals: bool,
     /// The partition of the storage key ([`Frames::storage_partition`]).
     pub(crate) storage_partition: swb_web::StoragePartition,
     /// `document.referrer` ([`crate::referrer`]).
     pub(crate) referrer: String,
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
 }
 
 impl DocumentMaker {
@@ -105,6 +114,7 @@ impl DocumentMaker {
             Arc::clone(&self.raster),
         );
         let mut doc = Box::new(DocumentState::new(DocumentInit {
+            referrer_policy: init.referrer_policy,
             dom: init.dom,
             parser: init.parser,
             url: init.url,
@@ -112,7 +122,8 @@ impl DocumentMaker {
             content_type: init.content_type,
             images,
             loader: Rc::clone(&self.loader),
-            storage: Rc::clone(&self.storage),
+            clock: self.clock.borrow().clone(),
+            storage: self.storage.borrow().clone(),
             view: init.view,
             scroll_target,
             parse: init.parse,
@@ -137,6 +148,7 @@ impl DocumentMaker {
         doc.history = init.history;
         doc.activations = Rc::clone(&self.activations);
         doc.workers = Some(Arc::clone(&self.workers));
+        doc.dialogs = init.modals.then(|| Rc::clone(&self.dialogs));
         doc.sandboxed_origin = init.sandboxed_origin;
         doc.storage_partition = init.storage_partition;
         doc.referrer = init.referrer;
@@ -156,6 +168,8 @@ pub(crate) struct ChildInit {
     pub(crate) creator_url: Url,
     /// `document.referrer` of the initial document if it has the origin of its creator.
     pub(crate) initial_referrer: String,
+    /// The policy of the parent, which the initial document has too.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// What the attributes ask for at the insertion.
     pub(crate) target: Option<FrameTarget>,
     pub(crate) history: crate::document::HistoryInfo,
@@ -173,6 +187,7 @@ impl ChildInit {
             sandbox_attr: element.attr("sandbox").map(str::to_owned),
             base_url: doc.base_url().clone(),
             creator_url: doc.cookie_url().clone(),
+            referrer_policy: doc.initiator().policy,
             initial_referrer: crate::referrer::initial_referrer(doc.url()),
             target: attribute_target(doc, container),
             history: doc.history.clone(),
@@ -289,8 +304,10 @@ impl Frames {
             history: init.history,
             node_room: Rc::clone(&self.node_room),
             sandboxed_origin: sandbox.opaque_origin(),
+            modals: sandbox.modals_allowed(),
             storage_partition,
             referrer,
+            referrer_policy: init.referrer_policy,
         });
         let id = self.insert(parent, init.container, doc, at)?;
         let frame = self.get_mut(id)?;
@@ -326,6 +343,8 @@ pub(crate) struct AfterTask {
     /// The navigations that scripts asked for through the `Location` of a frame
     /// of another origin: one per frame, the last request.
     pub(crate) navigations: BTreeMap<FrameId, CrossOriginNavigation>,
+    /// The windows that `window.open()` opens: one for each activation of the user.
+    pub(crate) windows: Vec<ScriptWindow>,
     /// The documents of other agents in the frames that the task destroyed: their
     /// `pagehide` and `unload` run after the task, in their own runtimes, children
     /// first; then they retire.
@@ -339,8 +358,20 @@ impl AfterTask {
             && self.destroyed.is_empty()
             && self.focused.is_none()
             && self.navigations.is_empty()
+            && self.windows.is_empty()
             && self.retired_elsewhere.is_empty()
     }
+}
+
+/// A window that a call of `window.open()` opens after the task.
+#[derive(Debug)]
+pub(crate) struct ScriptWindow {
+    /// The frame of the document that asked.
+    pub(crate) source: FrameId,
+    pub(crate) url: Url,
+    pub(crate) policy: Option<swb_net::ReferrerPolicy>,
+    /// Its place among the windows, if the front end has tabs.
+    pub(crate) seat: Option<Seat>,
 }
 
 /// A document of another agent in a frame that a task destroyed.
@@ -379,11 +410,52 @@ pub(crate) struct FrameRegistry {
     pub(crate) agent: Option<AgentId>,
     /// The origin of [`FrameRegistry::agent`].
     pub(crate) origin: Option<Origin>,
+    /// The page among the windows of the front end (ADR 0171).
+    pub(crate) seat: Option<Rc<Seat>>,
 }
 
 impl FrameRegistry {
+    /// The registry of a page before its first document.
+    pub(crate) fn new(frames: Box<Frames>, maker: Rc<DocumentMaker>, view: View) -> FrameRegistry {
+        FrameRegistry {
+            frames,
+            maker,
+            settings: FrameSettings {
+                javascript: false,
+                view,
+            },
+            after_task: AfterTask::default(),
+            agent: None,
+            origin: None,
+            seat: None,
+        }
+    }
+
     fn frame(&self, number: u32) -> Option<&super::Frame> {
         self.frames.get(FrameId::from_number(number))
+    }
+
+    /// The document of the frame `source`, for the rules of windows.
+    fn asking(&self, source: FrameId) -> Asking<'_> {
+        Asking {
+            frames: &self.frames,
+            source,
+        }
+    }
+
+    /// The place of the page, if `number` is a window of another page.
+    fn seat_for(&self, number: u32) -> Option<&Rc<Seat>> {
+        self.seat.as_ref().filter(|_| number & WINDOW_BIT != 0)
+    }
+
+    /// The place of the page for a member that takes the page's own top level or a
+    /// window of another page, with the number of the latter.
+    fn window_target(&self, number: u32) -> Option<(&Seat, Option<u32>)> {
+        let seat = self.seat.as_deref()?;
+        if number & WINDOW_BIT != 0 {
+            return Some((seat, Some(number)));
+        }
+        (number == FrameId::TOP.number()).then_some((seat, None))
     }
 
     /// The running task belongs to `agent`, of `origin`; `origin` gives the
@@ -496,10 +568,17 @@ impl FrameRegistry {
 
 impl FrameHost for FrameRegistry {
     fn is_alive(&self, frame: u32) -> bool {
-        self.frame(frame).is_some()
+        match self.seat_for(frame) {
+            Some(seat) => seat.alive(frame),
+            None => self.frame(frame).is_some(),
+        }
     }
 
     fn parent(&self, frame: u32) -> Option<u32> {
+        if let Some(seat) = self.seat_for(frame) {
+            // A frame of another page: this page does not know its tree.
+            return seat.top(frame).filter(|&top| top != frame);
+        }
         Some(self.frame(frame)?.parent?.number())
     }
 
@@ -565,6 +644,9 @@ impl FrameHost for FrameRegistry {
         }
         if let Some(record) = self.frames.get_mut(id) {
             name.clone_into(&mut record.name);
+        }
+        if let (FrameId::TOP, Some(seat)) = (id, &self.seat) {
+            seat.set_name(name);
         }
     }
 
@@ -729,6 +811,9 @@ impl FrameHost for FrameRegistry {
 
     fn may_navigate(&self, source: u32, target: u32) -> bool {
         let source = FrameId::from_number(source);
+        if let Some(seat) = self.seat_for(target) {
+            return seat.may_navigate(self.asking(source), target);
+        }
         self.frames.may_navigate(
             source,
             FrameId::from_number(target),
@@ -780,8 +865,9 @@ impl FrameHost for FrameRegistry {
         let Ok(url) = Url::parse(url) else {
             return;
         };
+        let other_page = self.seat_for(target).is_some();
         let target = FrameId::from_number(target);
-        if self.frames.get(target).is_none() {
+        if !other_page && self.frames.get(target).is_none() {
             return;
         }
         let source = FrameId::from_number(source);
@@ -798,6 +884,108 @@ impl FrameHost for FrameRegistry {
                 replace,
             },
         );
+    }
+
+    fn knows_windows(&self) -> bool {
+        self.seat.is_some()
+    }
+
+    fn open_window(&mut self, window: &OpenWindow<'_>) -> Option<u32> {
+        let url = Url::parse(window.url).ok()?;
+        let source = FrameId::from_number(window.source);
+        let record = self.frames.get(source)?;
+        // The page refuses the others too; here the caller gets `null` for them.
+        if !super::may_open_windows(record.sandbox) {
+            return None;
+        }
+        let seat = self.seat.as_ref().map(|seat| {
+            seat.open(&Opening {
+                source,
+                origin: record.origin.clone(),
+                opener: !window.no_opener,
+                name: window.name,
+            })
+        });
+        // Without an opener (also for a policy, `Seat::open`) the caller gets `null`.
+        let number = seat
+            .as_ref()
+            .filter(|seat| seat.opener(None).is_some())
+            .and_then(|seat| seat.number(FrameId::TOP));
+        self.after_task.windows.push(ScriptWindow {
+            source,
+            url,
+            policy: window
+                .no_referrer
+                .then_some(swb_net::ReferrerPolicy::NoReferrer),
+            seat,
+        });
+        number
+    }
+
+    fn find_window(&self, source: u32, name: &str) -> Option<u32> {
+        let record = self.frame(source)?;
+        let seat = self.seat.as_ref()?;
+        super::may_open_windows(record.sandbox)
+            .then(|| seat.find(self.asking(FrameId::from_number(source)), name))
+            .flatten()
+    }
+
+    fn adopt_window(&mut self, number: u32, source: u32) {
+        if let Some(seat) = self.seat_for(number) {
+            seat.adopt(number, self.asking(FrameId::from_number(source)));
+        }
+    }
+
+    fn opener(&self, frame: u32) -> Option<u32> {
+        let (seat, number) = self.window_target(frame)?;
+        seat.opener(number)
+    }
+
+    fn disown(&mut self, frame: u32) {
+        if let Some((seat, number)) = self.window_target(frame) {
+            seat.disown(number);
+        }
+    }
+
+    fn is_closing(&self, frame: u32) -> bool {
+        self.window_target(frame)
+            .is_some_and(|(seat, number)| seat.closing(number))
+    }
+
+    fn close_window(&mut self, frame: u32, source: u32) {
+        if let Some((seat, number)) = self.window_target(frame) {
+            seat.close(number, self.asking(FrameId::from_number(source)));
+        }
+    }
+
+    fn focus_window(&mut self, number: u32) {
+        if let Some(seat) = self.seat_for(number) {
+            seat.focus(Some(number));
+        }
+    }
+
+    fn same_origin_window(&self, number: u32) -> Option<(Url, String)> {
+        self.seat_for(number)?
+            .same_origin_window(number, self.origin.as_ref()?)
+    }
+
+    fn reload_window(&mut self, number: u32) {
+        if let Some(seat) = self.seat_for(number) {
+            seat.navigate(
+                number,
+                RemoteNavigation {
+                    what: Destination::Reload,
+                    initiator: None,
+                    no_file: false,
+                },
+            );
+        }
+    }
+
+    fn send_to_window(&mut self, number: u32, source: u32, message: swb_web::WindowMessage) {
+        if let Some(seat) = self.seat_for(number) {
+            seat.send(number, FrameId::from_number(source), message);
+        }
     }
 
     fn focused_frame(&self) -> u32 {

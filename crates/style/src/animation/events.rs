@@ -37,6 +37,12 @@ pub enum AnimationEventKind {
     TransitionEnd,
     /// `transitioncancel`.
     TransitionCancel,
+    /// `finish`, at the animation itself.
+    Finish,
+    /// `cancel`, at the animation itself.
+    PlaybackCancel,
+    /// `remove`, at the animation itself.
+    Remove,
 }
 
 impl AnimationEventKind {
@@ -51,6 +57,9 @@ impl AnimationEventKind {
             AnimationEventKind::TransitionStart => "transitionstart",
             AnimationEventKind::TransitionEnd => "transitionend",
             AnimationEventKind::TransitionCancel => "transitioncancel",
+            AnimationEventKind::Finish => "finish",
+            AnimationEventKind::PlaybackCancel => "cancel",
+            AnimationEventKind::Remove => "remove",
         }
     }
 
@@ -91,6 +100,23 @@ pub struct PendingAnimationEvent {
     /// The transition generation of a CSS transition (composite order:
     /// all transitions before all animations; `None` for an animation).
     pub generation: Option<u64>,
+    /// The times of an `AnimationPlaybackEvent` (`finish`, `cancel`,
+    /// `remove`); `None` for the events of CSS animations and transitions,
+    /// whose target is the owner.
+    pub playback: Option<PlaybackTimes>,
+}
+
+/// The parts of an `AnimationPlaybackEvent`
+/// (<https://drafts.csswg.org/web-animations-1/#the-animationplaybackevent-interface>).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaybackTimes {
+    /// `currentTime` (ms).
+    pub current: Option<f64>,
+    /// `timelineTime` (ms on the document timeline).
+    pub timeline: Option<f64>,
+    /// True for an animation that a script made: it comes after the CSS
+    /// animations and transitions in composite order.
+    pub scripted: bool,
 }
 
 /// The interval start of an effect: max(min(−delay, active duration), 0).

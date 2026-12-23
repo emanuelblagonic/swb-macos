@@ -8,10 +8,12 @@
 //! the method `dialog` makes no request: its callers close the dialog
 //! (`page/forms.rs`, and `crates/web/src/html/dialog.rs` with scripts).
 
+use crate::hit_test::LinkTarget;
 use encoding_rs::Encoding;
 use swb_dom::{Document, NodeId, is_html_whitespace};
 use swb_net::Url;
 use swb_style::is_actually_disabled;
+use swb_web::{ChosenFile, FormDataEntry, FormDataValue};
 
 use super::encode::{self, Entry, EntryValue};
 use super::{ControlType, Forms, InputType, in_datalist, option_value};
@@ -49,7 +51,24 @@ pub(crate) struct FormRequest {
     /// The browsing context name that the form asks for: the submitter's
     /// `formtarget`, else the form's `target`, else the `base` element's
     /// (HTML "get an element's target").
-    pub(crate) target: Option<String>,
+    pub(crate) target: LinkTarget,
+}
+
+/// An engine entry from the entry of a script.
+pub(crate) fn entry_of(entry: FormDataEntry) -> Entry {
+    Entry {
+        name: entry.name,
+        value: entry.value.into(),
+    }
+}
+
+impl From<FormDataValue> for EntryValue {
+    fn from(value: FormDataValue) -> EntryValue {
+        match value {
+            FormDataValue::Text(text) => EntryValue::Text(text),
+            FormDataValue::File(file) => EntryValue::File(file),
+        }
+    }
 }
 
 /// The document that a form submission needs.
@@ -109,6 +128,11 @@ pub(crate) fn form_submission_with(
         .map(str::to_owned)
         .or_else(|| crate::hit_test::base_target(doc))
         .filter(|t| !t.is_empty());
+    let target = LinkTarget {
+        name: target,
+        policy: crate::referrer::element_policy(doc, form),
+        opener: crate::hit_test::opener_rule(doc, form),
+    };
     let mut url = action_url(cx, attr("formaction", "action").unwrap_or(""))?;
     // `method` and `enctype` are enumerated attributes: matched ASCII
     // case-insensitively and not trimmed (`" post"` is the default, GET).
@@ -217,7 +241,13 @@ fn entry_list(
     let (doc, forms) = (cx.doc, cx.forms);
     let mut entries = Vec::new();
     for node in doc.shadow_including_descendants(NodeId::DOCUMENT) {
-        let (Some(state), Some(e)) = (forms.get(node), doc.element(node)) else {
+        let Some(e) = doc.element(node) else {
+            continue;
+        };
+        if e.is_form_associated() {
+            forms.custom_entries(doc, node, form, &mut entries);
+        }
+        let Some(state) = forms.get(node) else {
             continue;
         };
         let skipped = state.owner != Some(form)
@@ -285,14 +315,19 @@ fn control_entries(
                 }
             }
         }
-        ControlType::Input(InputType::File) => entries.push(Entry {
-            name: name.to_owned(),
-            value: EntryValue::File {
-                filename: String::new(),
+        ControlType::Input(InputType::File) => {
+            let empty = [ChosenFile {
                 content_type: "application/octet-stream".to_owned(),
-                data: Vec::new(),
-            },
-        }),
+                ..ChosenFile::default()
+            }];
+            let files = Some(&*state.files).filter(|files| !files.is_empty());
+            for file in files.unwrap_or(&empty) {
+                entries.push(Entry {
+                    name: name.to_owned(),
+                    value: EntryValue::File(file.clone()),
+                });
+            }
+        }
         ControlType::Input(InputType::Hidden) if name.eq_ignore_ascii_case("_charset_") => {
             entries.push(Entry::text(name, encoding.name()));
         }

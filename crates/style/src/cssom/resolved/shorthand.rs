@@ -87,7 +87,16 @@ pub(super) fn value(name: &str, r: &Resolver<'_>) -> String {
         "animation" => crate::animation::properties::computed_shorthand(r.style),
         "animation-range" => crate::animation::properties::computed_range(r.style),
         "border-radius" => radius(r),
-        "border-image" => "none".to_owned(),
+        "border-image" => match get("border-image-source").as_str() {
+            "none" => "none".to_owned(),
+            source => format!(
+                "{source} {} / {} / {} {}",
+                get("border-image-slice"),
+                get("border-image-width"),
+                get("border-image-outset"),
+                get("border-image-repeat")
+            ),
+        },
         "border-spacing" => pair(
             &get("-webkit-border-horizontal-spacing"),
             &get("-webkit-border-vertical-spacing"),
@@ -160,6 +169,13 @@ pub(super) fn value(name: &str, r: &Resolver<'_>) -> String {
             (w, c) if c == "auto" => w,
             (w, c) => format!("{w} {c}"),
         },
+        "column-rule" => {
+            let (width, color) = (get("column-rule-width"), get("column-rule-color"));
+            match get("column-rule-style").as_str() {
+                "none" => format!("{width} {color}"),
+                style => format!("{width} {style} {color}"),
+            }
+        }
         "overflow" => pair(&get("overflow-x"), &get("overflow-y")),
         "overscroll-behavior" => pair(&get("overscroll-behavior-x"), &get("overscroll-behavior-y")),
         "container" => {

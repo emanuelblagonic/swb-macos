@@ -1,6 +1,8 @@
 //! Safe Rust type over `csrc/pipewire.c` (ADR 0047 sections 4 and 8): one
 //! PipeWire output stream (F32 interleaved stereo at 48 kHz) whose
-//! real-time callback pulls samples from a Rust closure.
+//! real-time callback pulls samples from a Rust closure. On macOS the C side
+//! is `csrc/coreaudio.c`: the same functions over Core Audio, whose real-time
+//! thread and dispatch queue take the places of PipeWire's threads.
 //!
 //! The handle is owned by one [`AudioStream`] whose `Drop` stops the thread
 //! and frees it; after the drop no callback runs. The closures are boxed by
@@ -88,7 +90,8 @@ pub struct OpenError {
 /// gets the delay between them and the device, in frames at 48 kHz. It runs
 /// on PipeWire's real-time thread: it must not block, allocate or log.
 pub type Fill = Box<dyn FnMut(&mut [f32], i64) + Send>;
-/// The state callback, on the loop thread.
+/// The state callback, on the loop thread. On macOS also on the thread that
+/// calls `set_active`.
 pub type OnState = Box<dyn Fn(StreamState) + Send + Sync>;
 
 struct Callbacks {
@@ -136,7 +139,9 @@ pub struct AudioStream {
 
 // SAFETY: the C handle is used from one thread at a time (every method that
 // uses it takes `&mut self`, or the drop); the C side locks PipeWire's
-// thread loop where it touches the stream. The callbacks are `Send`.
+// thread loop where it touches the stream (macOS: it changes what its
+// dispatch queue uses on that queue, and Core Audio's functions may be
+// called from any thread). The callbacks are `Send`.
 unsafe impl Send for AudioStream {}
 
 impl AudioStream {

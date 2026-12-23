@@ -176,11 +176,25 @@ https://streams.spec.whatwg.org/: `ReadableStream`, `WritableStream`,
 `TransformStream`, their default readers, writers and controllers, the
 pipe options, the queuing strategies and `GenericTransformStream`,
 copied on 18 December 2026),
+`crates/web/idl/compression.idl` (the Compression Standard,
+https://compression.spec.whatwg.org/, 23 December 2026),
+`crates/web/idl/editing.idl` (the HTML Living Standard: `designMode`,
+`DataTransfer` and, from the draft that the standard names, the
+`execCommand` methods; 23 December 2026),
+`crates/web/idl/html-obsolete.idl` (the HTML Living Standard, section
+"Obsolete features", 23 December 2026),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,
-copied on 18 November 2026, and `CanvasRenderingContext2D` with its
-mixins and settings, copied on 7 December 2026),
+copied on 18 November 2026, `CanvasRenderingContext2D` with its
+mixins and settings, copied on 7 December 2026, and
+`OffscreenCanvas` with its context, `Path2D`, `CanvasPattern`,
+`TextMetrics`, `ImageBitmap`, `createImageBitmap` and `toBlob`, copied on
+23 December 2026),
+`crates/web/idl/element-internals.idl` (the HTML Living Standard, section
+"The `ElementInternals` interface", copied on 23 December 2026),
+`crates/web/idl/xpath.idl` (the DOM Living Standard, section "XPath",
+copied on 23 December 2026),
 `crates/web/idl/workers.idl` (the HTML Living Standard, section "Web
 workers": `Worker`, copied on 18 November 2026, and the worker global
 scopes, `WorkerNavigator` and `WorkerLocation`, copied on 16 December
@@ -202,7 +216,11 @@ the HTML Living Standard (https://html.spec.whatwg.org/), copied on 23
 and 24 October 2026 (`Location`, `History`, `PopStateEvent` and
 `structuredClone`, and `Navigator` with its mixins, `atob` and `btoa`, on 29
 October 2026; `FormDataEvent` and `HTMLImageElement.decode()` on 30
-October 2026), cut by swb to the members that it implements (the
+October 2026; `BroadcastChannel` and `EventSource`, and `WebSocket` and
+`CloseEvent` of the WebSockets Standard
+(https://websockets.spec.whatwg.org/), written down on 23 December 2026
+without a comparison with the current text), cut by swb to the members
+that it implements (the
 headers of the files say what was cut; `html.idl` adds one typedef of
 swb's own). The standards are licensed under CC BY 4.0, and "to the extent portions of it are
 incorporated into source code, such portions in the source code are
@@ -349,8 +367,11 @@ https://drafts.csswg.org/web-animations-1/: `Animation`,
 `AnimationEffect`, `KeyframeEffect`, `Animatable`, the `getAnimations()`
 extension of `Document`, and the timing dictionaries) and CSS Animations
 Level 2 (W3C Editor's Draft, https://drafts.csswg.org/css-animations-2/:
-`CSSAnimation`). swb cut the file to the members that feature 3b of M13
-implements and changed some types (the header of the file lists the
+`CSSAnimation`). The constructors, the other members of these interfaces and
+`AnimationPlaybackEvent` were copied on 2026-12-23, with two members of Web
+Animations Level 2 (W3C Editor's Draft,
+https://drafts.csswg.org/web-animations-2/). swb cut the file to the members
+that it implements and changed some types (the header of the file lists the
 changes). The license text is in the section of W3C High Resolution Time
 below.
 
@@ -417,8 +438,8 @@ license text is in the section of W3C High Resolution Time below.
 
 ## W3C DOM Parsing and Serialization: IDL (W3C Software and Document License)
 
-`crates/web/idl/dom-parsing.idl` contains the `DOMParser` interface and
-its type enumeration from DOM Parsing and Serialization (W3C Editor's
+`crates/web/idl/dom-parsing.idl` contains the `DOMParser` interface with
+its type enumeration and the `XMLSerializer` interface from DOM Parsing and Serialization (W3C Editor's
 Draft, https://w3c.github.io/DOM-Parsing/, copied on 2026-10-24); swb
 cut the file to this interface and renamed the enumeration. The license
 text is in the next section.
@@ -446,6 +467,18 @@ the section of W3C High Resolution Time below.
 > https://drafts.csswg.org/resize-observer/. Copyright © 2026 World Wide
 > Web Consortium. https://www.w3.org/copyright/software-license-2023/
 
+## W3C Accessible Rich Internet Applications (WAI-ARIA): IDL (W3C Software and Document License)
+
+`crates/web/idl/aria.idl` contains the interface mixin `ARIAMixin` of
+WAI-ARIA 1.3 (Editor's Draft, https://w3c.github.io/aria/, 2026-12-23)
+without the members that reflect element references. The license text is in
+the section of W3C High Resolution Time below.
+
+> This software or document includes material copied from or derived
+> from Accessible Rich Internet Applications (WAI-ARIA) 1.3,
+> https://w3c.github.io/aria/. Copyright © 2026 World Wide Web
+> Consortium. https://www.w3.org/copyright/software-license-2023/
+
 ## W3C File API and Beacon: IDL (W3C Software and Document License)
 
 `crates/web/idl/file-api.idl` contains IDL blocks from File API (W3C
@@ -466,9 +499,25 @@ High Resolution Time below.
 `crates/web/idl/clipboard.idl` contains the `Clipboard` interface and the
 `clipboard` attribute of Navigator from Clipboard API and events
 (https://w3c.github.io/clipboard-apis/), copied on 2026-10-30 (feature 11c2
-of M8) and cut to `readText()` and `writeText()`. Copyright © 2026 World Wide
+of M8) and cut to `readText()` and `writeText()`, and `ClipboardEvent`,
+copied on 2026-12-23 (ADR 0168). Copyright © 2026 World Wide
 Web Consortium. https://www.w3.org/copyright/software-license-2023/ (the
 license text is in the section of W3C High Resolution Time below).
+
+## W3C Indexed Database API 3.0: IDL (W3C Software and Document License)
+
+`crates/web/idl/indexed-db.idl` contains the IDL of Indexed Database API 3.0
+(https://www.w3.org/TR/IndexedDB-3/), copied on 2026-12-23 and changed (the
+header of the file lists the changes). The license text is in the section
+of W3C High Resolution Time below. The file also has `DOMStringList` of the
+HTML Standard and `StorageManager` and `StorageEstimate` of the Storage
+Standard (https://storage.spec.whatwg.org/), under the license in the
+section of the WHATWG standards above.
+
+> This software or document includes material copied from or derived
+> from Indexed Database API 3.0, https://www.w3.org/TR/IndexedDB-3/.
+> Copyright © 2026 World Wide Web Consortium.
+> https://www.w3.org/copyright/software-license-2023/
 
 ## W3C Performance, Scheduling, Visibility, Crypto, WebDriver and DNT specifications: IDL (W3C Software and Document License)
 
@@ -862,7 +911,15 @@ the Unicode Common Locale Data Repository (CLDR) 48
 patterns and names of `Intl` (`crates/js/src/intl/data.rs`) are generated
 from `common/main/en.xml`, `en_001.xml`, `en_GB.xml` and `root.xml` and
 `common/supplemental/supplementalData.xml` (the digits of currencies) of
-the same archive. Their headers say "Copyright © 1991-2025 Unicode, Inc. For
+the same archive. The locale data of `Intl` for the other languages
+(`crates/js/src/intl/cldr.pack`) is generated from the JSON form of CLDR 49
+in the crate `rhoella-cldr` 0.2.43 (https://crates.io/crates/rhoella-cldr;
+the crate's own code is BSD-2-Clause and is not used; the data is that of
+Unicode) and from measurements of the results in Chromium, whose data is CLDR
+48. The ICU4X crates (`icu_collator`, `icu_list`, `icu_locale`,
+`icu_plurals`, `icu_segmenter`, their data crates and `fixed_decimal`;
+https://github.com/unicode-org/icu4x), which are compiled into swb, have the
+same license. The headers of the CLDR files say "Copyright © 1991-2025 Unicode, Inc. For
 terms of use, see http://www.unicode.org/copyright.html" and (the files of
 `common/main/`) "SPDX-License-Identifier: Unicode-3.0", the same license as
 the UCD. The

@@ -78,6 +78,9 @@ pub(crate) enum Slot {
     Collection(crate::dom::DocCollection),
     /// `validity` of a form control (`ValidityState`).
     Validity,
+    /// `ElementInternals` and its `CustomStateSet`.
+    Internals,
+    CustomStates,
     /// `error` of a media element (`MediaError`).
     MediaError,
     /// `document.styleSheets` (`StyleSheetList`).
@@ -90,6 +93,8 @@ pub(crate) enum Slot {
     /// ADR 0060).
     #[cfg(feature = "webgl")]
     WebGl,
+    /// `input.files` (`FileList`), replaced when the files change.
+    Files,
     /// `document.fonts` (`FontFaceSet`, ADR 0051 section 13).
     Fonts,
     /// The `FontFace` object of the face with this number, on the document
@@ -155,6 +160,8 @@ pub(crate) struct WebState {
     pub(crate) console_frame: Rc<Cell<u32>>,
     /// True after a warning about the budget of realms (ADR 0031 section 11).
     pub(crate) realm_budget_warned: bool,
+    /// True after a warning about a member of a window of another tab (ADR 0171).
+    pub(crate) other_page_warned: bool,
     /// The realm of the objects that the running native makes, if `this` lives
     /// in another realm than its document's: a node that moved keeps its realm
     /// (measured, ADR 0031 "Done (feature 12b2)"). [`NO_RECEIVER`] otherwise.
@@ -231,6 +238,14 @@ pub(crate) struct WebState {
     /// The bodies of `fetch()` responses that arrive in parts
     /// (`fetch/network.rs`).
     pub(crate) bodies: crate::fetch::network::Bodies,
+    /// The store of WebAssembly and the modules that wait (`wasm/`).
+    pub(crate) wasm: crate::wasm::WasmState,
+    /// The `WebSocket` objects that have not ended (`web_socket.rs`).
+    pub(crate) sockets: Rc<crate::live_table::LiveTable>,
+    /// The connections and transactions of `IndexedDB` (`indexed_db.rs`).
+    pub(crate) idb: crate::indexed_db::Agent,
+    /// The `EventSource` objects that are not closed (`event_source.rs`).
+    pub(crate) event_sources: Rc<crate::live_table::LiveTable>,
     /// The WebGL contexts of the runtime and their GPU process (`webgl/`);
     /// `None` without a GPU host.
     #[cfg(feature = "webgl")]
@@ -303,6 +318,10 @@ pub(crate) struct DocState {
     /// The `select` and `selectionchange` events that wait for their task
     /// (feature 9b2 of M8; the document's since M10 sub-feature 9b-2).
     pub(crate) selection_events: crate::html::selection_events::SelectionEvents,
+    /// True while a command of `execCommand` runs (`editing/commands.rs`).
+    pub(crate) in_command: bool,
+    /// The editing host of the composition in progress (`editing/user.rs`).
+    pub(crate) composition: Option<NodeId>,
     /// The document's `Selection` object, made at the first access
     /// (`selection.rs`).
     pub(crate) selection: Option<Gc<Object>>,
@@ -345,6 +364,9 @@ pub(crate) struct DocState {
     /// The `navigator.clipboard` object, made at the first access
     /// (`clipboard.rs`).
     pub(crate) clipboard: Option<Gc<Object>>,
+    /// `indexedDB` and `navigator.storage`, made at the first access (`indexed_db.rs`).
+    pub(crate) indexed_db: Option<Gc<Object>>,
+    pub(crate) storage_manager: Option<Gc<Object>>,
     /// The `navigator.connection` object, made at the first access
     /// (`navigator.rs`).
     pub(crate) network_information: Option<Gc<Object>>,
@@ -373,6 +395,9 @@ pub(crate) struct DocState {
     /// that the writer of an area can find the other documents of its key
     /// (`storage_events.rs`).
     pub(crate) storage_key: Option<Result<Rc<crate::storage::StorageKey>, &'static str>>,
+    /// The key of the document's `BroadcastChannel`s, made at the first use
+    /// (`broadcast_channel.rs`).
+    pub(crate) broadcast_key: Option<Arc<str>>,
     /// The `storage` events that wait for the document (`storage_events.rs`).
     pub(crate) storage_events: crate::storage_events::StorageEvents,
     /// The script elements and the script lists of the window's document.
@@ -391,6 +416,8 @@ pub(crate) struct DocState {
     pub(crate) adopted: crate::adopted::AdoptedArrays,
     /// The window's map of animation frame callbacks.
     pub(crate) animation_frames: crate::animation_frames::AnimationFrames,
+    /// The calls of `WebAssembly.compile()` and the like that wait (`wasm/`).
+    pub(crate) wasm_jobs: crate::wasm::Jobs,
     /// The `MediaQueryList` objects with listeners by their order of
     /// creation: the handles of their data (`media_queries.rs`).
     pub(crate) media_queries: std::collections::BTreeMap<u64, Gc<swb_js::Generic>>,
@@ -447,7 +474,7 @@ pub(crate) struct DocState {
     /// The elements that scripts set as `popoverTargetElement`, by invoker
     /// (`html/popover.rs`). Node ids do not keep nodes alive: the arena
     /// keeps every node.
-    pub(crate) popover_targets: HashMap<NodeId, NodeId>,
+    pub(crate) explicit_targets: HashMap<(NodeId, crate::html::popover::Association), NodeId>,
     /// The queued `toggle` task of each popover that has one
     /// (`html/popover.rs`): a new task replaces it.
     pub(crate) toggle_tasks: HashMap<NodeId, crate::event_loop::TaskKey>,
@@ -484,6 +511,11 @@ impl HostState for WebState {
         self.custom.trace(tracer);
         self.streams.trace(tracer);
         self.bodies.trace(tracer);
+        self.wasm.trace(tracer);
+        self.sockets.trace(tracer, crate::web_socket::is_root);
+        self.event_sources
+            .trace(tracer, crate::event_source::is_root);
+        self.idb.trace(tracer);
         if let Some(worker) = &self.worker {
             worker.import_errors.trace(tracer);
         }
@@ -494,6 +526,15 @@ impl HostState for WebState {
         for doc in self.docs.iter().flatten() {
             doc.trace(tracer);
         }
+    }
+
+    fn has_late_roots(&self) -> bool {
+        self.doc.animations.search().is_some()
+    }
+
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        let search = self.doc.animations.search();
+        search.is_some_and(|search| search.trace_late(&self.doc, tracer))
     }
 }
 
@@ -517,22 +558,54 @@ impl DocState {
         self.io.is_observing() || self.ro.is_observing()
     }
 
+    /// The objects that stay for a node: its wrapper, its `[SameObject]`
+    /// objects and its attributes.
+    pub(crate) fn node_objects(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        let wrappers = self.wrappers.iter().enumerate();
+        wrappers
+            .filter_map(|(index, wrapper)| Some((NodeId::from_index(index)?, (*wrapper)?)))
+            .chain(self.side.iter().map(|((node, _), object)| (*node, *object)))
+            .chain(self.attr_objects.iter().map(|(key, o)| (key.0, *o)))
+    }
+
+    /// The functions that stay for a node: its listeners and handlers.
+    pub(crate) fn node_callbacks(&self) -> impl Iterator<Item = (NodeId, Gc<Object>)> {
+        self.listeners
+            .iter()
+            .flat_map(|(node, list)| list.callbacks().map(|callback| (*node, callback)))
+            .chain(self.handlers.node_functions())
+    }
+
+    /// The nodes that went from this document to the document `key`, by
+    /// their ids there.
+    pub(crate) fn nodes_moved_to(&self, key: DocKey) -> impl Iterator<Item = NodeId> {
+        let moved = self.moved.values();
+        moved.filter_map(move |&(document, node)| (document == key).then_some(node))
+    }
+
+    /// Reports the objects of the nodes: during a search for unreachable
+    /// animations without those that it holds back.
+    fn trace_nodes(&self, tracer: &mut Tracer<'_>) {
+        let search = self.animations.search();
+        if search.is_some() {
+            tracer.collect_words();
+        }
+        for (node, object) in self.node_objects().chain(self.node_callbacks()) {
+            if search.is_none_or(|s| !s.holds_back(node)) {
+                tracer.object(object);
+            }
+        }
+        // A search asks which lists something else reaches, and reports them
+        // at its end.
+        if search.is_none() {
+            for list in &self.list_registry {
+                tracer.generic(*list);
+            }
+        }
+    }
+
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        for wrapper in self.wrappers.iter().flatten() {
-            tracer.object(*wrapper);
-        }
-        for object in self.side.values() {
-            tracer.object(*object);
-        }
-        for object in self.attr_objects.values() {
-            tracer.object(*object);
-        }
-        for list in &self.list_registry {
-            tracer.generic(*list);
-        }
-        for list in self.listeners.values() {
-            list.trace(tracer);
-        }
+        self.trace_nodes(tracer);
         self.window_listeners.trace(tracer);
         self.handlers.trace(tracer);
         if let Some(event) = self.current_event {
@@ -551,6 +624,8 @@ impl DocState {
             self.crypto,
             self.subtle,
             self.clipboard,
+            self.indexed_db,
+            self.storage_manager,
             self.network_information,
             self.user_activation,
             self.plugins,
@@ -572,6 +647,7 @@ impl DocState {
             cache.trace(tracer);
         }
         self.animation_frames.trace(tracer);
+        self.wasm_jobs.trace(tracer);
         self.io.trace(tracer);
         self.ro.trace(tracer);
         for list in self.media_queries.values() {
@@ -700,10 +776,14 @@ pub(crate) fn dom_mut(rt: &mut Runtime) -> VmResult<&mut Document> {
 /// The interface of a node's wrapper: its most derived interface among
 /// those that swb has (HTML and SVG elements: a table by tag name,
 /// `html::classes` and `svg`; elements of other namespaces `Element`; every
-/// document `HTMLDocument`).
+/// document `HTMLDocument`, but for the XML documents that scripts make).
 fn class_of(dom: &Document, node: NodeId) -> ClassId {
     match &dom.node(node).data {
-        NodeData::Document => g::HTML_DOCUMENT,
+        NodeData::Document => match dom.xml_document(node) {
+            Some(kind) if kind.plain => g::DOCUMENT,
+            Some(_) => g::XML_DOCUMENT,
+            None => g::HTML_DOCUMENT,
+        },
         NodeData::DocumentFragment => g::DOCUMENT_FRAGMENT,
         NodeData::ShadowRoot(_) => g::SHADOW_ROOT,
         NodeData::Doctype { .. } => g::DOCUMENT_TYPE,
@@ -736,6 +816,21 @@ pub(crate) fn same_object(
 /// the caller replaces when its data changes).
 pub(crate) fn side_object(rt: &Runtime, node: NodeId, slot: Slot) -> VmResult<Option<Gc<Object>>> {
     Ok(state(rt)?.doc.side.get(&(node, slot)).copied())
+}
+
+/// All objects in `slot` with their nodes.
+pub(crate) fn side_objects(rt: &Runtime, slot: Slot) -> VmResult<Vec<(NodeId, Gc<Object>)>> {
+    let side = state(rt)?.doc.side.iter();
+    Ok(side
+        .filter(|((_, s), _)| *s == slot)
+        .map(|((node, _), object)| (*node, *object))
+        .collect())
+}
+
+/// Takes the object out of `slot` of `node`.
+pub(crate) fn remove_side_object(rt: &mut Runtime, node: NodeId, slot: Slot) -> VmResult<()> {
+    state_mut(rt)?.doc.side.remove(&(node, slot));
+    Ok(())
 }
 
 /// Puts `object` in `slot` of `node`, replacing the one that was there.

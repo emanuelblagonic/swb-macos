@@ -5,6 +5,11 @@
 //!
 //! fontconfig reads `FONTCONFIG_FILE` once per process, so the test runs
 //! itself again in a child process with that variable set.
+//!
+//! Not on macOS: system mode uses Core Text there (`source/coretext.rs`
+//! has its tests).
+
+#![cfg(not(target_os = "macos"))]
 
 use std::path::Path;
 use std::process::Command;

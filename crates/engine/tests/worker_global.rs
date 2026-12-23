@@ -46,11 +46,11 @@ const CHROMIUM: &str = include_str!("data/worker-global.json");
 /// that swb gets leaves the list.
 const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
-    BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
-    CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
-    CloseEvent CompressionStream CreateMonitor CropTarget \
-    DOMQuad DOMStringList DecompressionStream DisposableStack EncodedAudioChunk \
-    EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
+    BackgroundFetchRecord BackgroundFetchRegistration \
+    CSSSkewX CSSSkewY Cache CacheStorage \
+    CreateMonitor CropTarget \
+    DOMQuad DisposableStack EncodedAudioChunk \
+    EncodedVideoChunk FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
     FileSystemWritableFileStream FontFace GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
     GPUBindGroupLayout GPUBuffer GPUBufferUsage GPUCanvasContext GPUColorWrite \
@@ -61,12 +61,10 @@ const MISSING: &str = "\
     GPURenderPassEncoder GPURenderPipeline GPUSampler GPUShaderModule GPUShaderStage \
     GPUSupportedFeatures GPUSupportedLimits GPUTexture GPUTextureUsage GPUTextureView \
     GPUUncapturedErrorEvent GPUValidationError HID HIDConnectionEvent HIDDevice \
-    HIDInputReportEvent IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex \
-    IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest IDBTransaction \
-    IDBVersionChangeEvent IdleDetector ImageBitmap ImageBitmapRenderingContext \
+    HIDInputReportEvent IdleDetector ImageBitmapRenderingContext \
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
-    Observable OffscreenCanvas OffscreenCanvasRenderingContext2D Origin Path2D \
+    Observable Origin \
     PerformanceServerTiming PeriodicSyncManager PermissionStatus Permissions \
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
@@ -75,19 +73,19 @@ const MISSING: &str = "\
     ReportBody \
     ReportingObserver RestrictionTarget Scheduler SecurityPolicyViolationEvent Serial \
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
-    StorageBucketManager StorageManager Subscriber SuppressedError \
+    StorageBucketManager Subscriber SuppressedError \
     SyncManager TaskController TaskPriorityChangeEvent TaskSignal Temporal \
-    TextMetrics TrustedHTML TrustedScript TrustedScriptURL \
+    TrustedHTML TrustedScript TrustedScriptURL \
     TrustedTypePolicy TrustedTypePolicyFactory URLPattern USB USBAlternateInterface \
     USBConfiguration USBConnectionEvent USBDevice USBEndpoint USBInTransferResult \
     USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult \
     USBIsochronousOutTransferPacket USBIsochronousOutTransferResult USBOutTransferResult \
     UserActivation VideoColorSpace VideoDecoder VideoEncoder VideoFrame \
-    WGSLLanguageFeatures WebAssembly WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
+    WGSLLanguageFeatures WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
     WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery \
     WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader \
     WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
-    WebGLUniformLocation WebGLVertexArrayObject WebSocket WebSocketError WebSocketStream \
+    WebGLUniformLocation WebGLVertexArrayObject WebSocketError WebSocketStream \
     WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream \
     WebTransportError cancelAnimationFrame onrtctransform \
     requestAnimationFrame webkitRequestFileSystem webkitRequestFileSystemSync \
@@ -100,10 +98,8 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
         "WorkerGlobalScope",
         &[
             "caches",
-            "createImageBitmap",
             "crossOriginIsolated",
             "fonts",
-            "indexedDB",
             "scheduler",
             "trustedTypes",
         ],
@@ -119,7 +115,6 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
             "mediaCapabilities",
             "permissions",
             "serial",
-            "storage",
             "storageBuckets",
             "usb",
             "userAgentData",
@@ -133,20 +128,7 @@ const NO_API: &str = "the API is missing";
 /// Where a value of swb departs from Chromium's: the case, the JSON pointer,
 /// swb's value, and why.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
-    (
-        "worker-global-behaviour",
-        "/1/performance/1",
-        r#"["mark","measure"]"#,
-        "swb records no resource entries",
-    ),
-    ("worker-global-scope", "/bc", "\"undefined\"", NO_API),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/cib", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/ds", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/off", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/ws", "\"undefined\"", NO_API),
     (
         "timers-in-worker",
         "/0",
@@ -580,6 +562,9 @@ fn the_members_of_the_prototypes() {
     });
 }
 
+/// Members of the standard that swb has and Chromium does not.
+const SPEC_ONLY: &[&str] = &["TextMetrics.emHeightAscent", "TextMetrics.emHeightDescent"];
+
 /// No interface has a member that Chromium's worker does not have: the
 /// members for a window only are absent.
 #[test]
@@ -605,7 +590,8 @@ fn the_members_of_the_interfaces() {
                 extra.extend(
                     names
                         .filter(|name| !known.contains(name))
-                        .map(|name| format!("{interface}.{name}")),
+                        .map(|name| format!("{interface}.{name}"))
+                        .filter(|name| !SPEC_ONLY.contains(&name.as_str())),
                 );
             }
         }

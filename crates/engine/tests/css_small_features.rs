@@ -86,11 +86,6 @@ const DEPARTURES: &[(&str, &[usize], &str)] = &[
 /// Rows that wait for a later feature: (case, rows, why).
 const LATER: &[(&str, &[usize], &str)] = &[
     (
-        "cm-prop-caret_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
         "cm-prop-box_shadow",
         &[0],
         "swb has no computed value for this property (backlog)",
@@ -101,29 +96,14 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "swb has no computed value for this property (backlog)",
     ),
     (
-        "cm-prop-column_rule_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
         "cm-prop-text_emphasis_color",
         &[0],
         "swb has no computed value for this property (backlog)",
     ),
     (
-        "cm-shorthand-column-rule",
-        &[0],
-        "swb has no computed value for this shorthand (backlog)",
-    ),
-    (
         "cm-shorthand-text-emphasis",
         &[0],
         "swb has no computed value for this shorthand (backlog)",
-    ),
-    (
-        "cm-prop-accent_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
     ),
     (
         "cm-prop-stop_color",
@@ -151,11 +131,6 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "gradient stops: swb writes a `color-mix()` with `currentcolor` unresolved",
     ),
     (
-        "cm-inheritance-caret",
-        &[0],
-        "swb has no computed `caret-color` and `-webkit-text-fill-color` (backlog)",
-    ),
-    (
         "cm-currentcolor-nested",
         &[0],
         "a `color-mix()` inside a `color-mix()` with `currentcolor` is not supported (the declaration is invalid)",
@@ -176,14 +151,9 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "`CSS.registerProperty` (backlog)",
     ),
     (
-        "cv-hidden-interaction",
-        &[8],
-        "`Element.checkVisibility` is not implemented (backlog)",
-    ),
-    (
         "cv-auto-state",
         &[1],
-        "`Element.checkVisibility` is not implemented (backlog)",
+        "`checkVisibility({contentVisibilityAuto: true})`: swb lays out the skipped content of `auto` (ADR 0173)",
     ),
     (
         "cv-details-content",

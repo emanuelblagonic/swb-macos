@@ -25,6 +25,7 @@
 mod anb;
 mod display;
 mod matching;
+mod nesting;
 mod parse;
 mod reach;
 mod specificity;
@@ -34,6 +35,7 @@ pub use matching::{
     CaseSensitivity, Element, ElementState, MATCH_BUDGET, MatchingContext, QuirksMode, matches,
     matches_any, matches_in_tree, matches_part, matches_slotted, matches_with_scope,
 };
+pub use nesting::NestingParent;
 pub use reach::{DependencyKey, DependencyView, StateReach};
 pub use specificity::Specificity;
 
@@ -41,7 +43,7 @@ use crate::cursor::ParseError;
 use crate::values::ComponentValue;
 
 /// A comma-separated list of complex selectors.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SelectorList {
     selectors: Vec<Selector>,
 }
@@ -56,6 +58,13 @@ impl SelectorList {
     /// Parses a selector list from text, for example for `querySelector`.
     pub fn parse_str(css: &str) -> Result<SelectorList, ParseError> {
         Self::parse(&crate::parse_component_values(css))
+    }
+
+    /// Parses the selector list of a style rule inside another one: a selector can start
+    /// with a combinator, and one without `&` is below the parent rule's elements. The
+    /// list shows the `&` that this implies; [`SelectorList::nested_in`] resolves it.
+    pub fn parse_nested(input: &[ComponentValue]) -> Result<SelectorList, ParseError> {
+        parse::parse_nested_list(input)
     }
 
     /// The selectors.
@@ -204,6 +213,17 @@ impl Selector {
         } else {
             BucketKey::Universal
         }
+    }
+
+    /// The class selectors of the compound that [`Selector::bucket_key`]
+    /// describes. An element can match the selector only if it has all of
+    /// them.
+    pub fn subject_classes(&self) -> impl Iterator<Item = &str> {
+        let subject = self.subject_compound().unwrap_or_default();
+        subject.iter().filter_map(|component| match component {
+            Component::Class(class) => Some(&**class),
+            _ => None,
+        })
     }
 
     /// The key of the subject for style invalidation (ADR 0042, the
@@ -519,6 +539,8 @@ pub(crate) enum Component {
     Combinator(Combinator),
     /// `*`.
     Universal,
+    /// `&`, not resolved (`nesting.rs`).
+    Nesting,
     LocalName(LocalName),
     Id(Box<str>),
     Class(Box<str>),
@@ -621,6 +643,9 @@ pub(crate) enum PseudoClass {
     Has(Box<[RelativeSelector]>),
     Lang(Box<[Box<str>]>),
     Dir(Direction),
+    /// `:state(<ident>)`: a custom state of a custom element.
+    /// <https://drafts.csswg.org/selectors-5/#state>
+    CustomState(Box<str>),
     /// `:host` and `:host(<compound-selector>)`: the shadow host, in the
     /// context of its shadow tree.
     /// <https://drafts.csswg.org/css-scoping/#host-selector>

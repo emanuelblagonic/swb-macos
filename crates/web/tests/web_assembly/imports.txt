@@ -1,0 +1,13 @@
+await go(st,{get e(){log.push("e");return {get h(){log.push("h");return ()=>log.push("start")}}}})  =>  "e, h, start, returned, ok, microtask"
+await go(bytes,{get e(){log.push("e");return {get h(){log.push("h");return ()=>log.push("start")}}}})  =>  "returned, microtask, e, h, start, ok"
+await go(st,{e:{h(){log.push("start");throw new Error("x")}}})  =>  "start, returned, Error: x, microtask"
+await go(st,{get e(){log.push("e");throw new Error("g")}})  =>  "e, returned, Error: g, microtask"
+await go(st,{e:{h:1}})  =>  "returned, LinkError: WebAssembly.instantiate(): Import #0 \"e\" \"h\": function import requires a callable, microtask"
+await go(st)  =>  "returned, TypeError: WebAssembly.instantiate(): Imports argument must be present and must be an object, microtask"
+await go(st,5)  =>  "returned, TypeError: WebAssembly.instantiate(): Argument 1 must be an object, microtask"
+new W.Instance(mg,{e:{g:7}}).exports.f()  =>  7
+window.m=new W.Memory({initial:1});m.grow(5000)  =>  1
+new W.Instance(mg,{e:{g:7}}).exports.f()  =>  7
+m=new W.Memory({initial:5000});new W.Instance(mg,{e:{g:8}}).exports.f()  =>  8
+m=null  =>  null
+window.all=Array.from({length:60},(_,n)=>new W.Instance(many,imports(n)).exports);const others=Array.from({length:300},(_,n)=>new W.Global({value:"i32"},1000+n));all.every((x,n)=>x.f()===n&&x.last()===n+39&&x.x.value==="x"+n)  =>  true

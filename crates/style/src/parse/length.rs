@@ -12,7 +12,7 @@
 
 use swb_css::{BlockKind, ComponentValue, ParseError, Parser};
 
-use super::ParseResult;
+use super::{ParseResult, angle_to_degrees};
 use crate::values::{CalcNode, Length, LengthContext, LengthUnit, SpecifiedLengthPercentage};
 
 /// What a length parser accepts.
@@ -127,6 +127,11 @@ pub(crate) enum CalcKind {
     LengthPercentage,
     /// A time, in seconds (only in [`MathDomain::ContextFree`]).
     Time,
+    /// An angle, in degrees (only in [`MathDomain::Angles`]).
+    Angle,
+    /// An angle mixed with a percentage of one turn (only in
+    /// [`MathDomain::Angles`]).
+    AnglePercentage,
 }
 
 /// What a math expression may contain, and how it computes.
@@ -141,16 +146,23 @@ enum MathDomain {
     /// (CSS Values 4 §10.9,
     /// <https://www.w3.org/TR/css-values-4/#calc-ieee>).
     ContextFree,
+    /// Numbers, angles and percentages of one turn
+    /// ([`parse_angle_math`]). Both are numbers of degrees, so that they add.
+    Angles,
 }
 
 impl CalcKind {
     /// The type of a sum of two values, or `None` if they cannot be added.
     fn add(self, other: CalcKind) -> Option<CalcKind> {
-        use CalcKind::{Length, LengthPercentage, Number, Percentage};
+        use CalcKind::{Angle, AnglePercentage, Length, LengthPercentage, Number, Percentage};
         match (self, other) {
+            (Angle, Angle) => Some(Angle),
+            (Angle | AnglePercentage, Percentage | Angle | AnglePercentage)
+            | (Percentage, Angle | AnglePercentage) => Some(AnglePercentage),
             (Number, Number) => Some(Number),
             (CalcKind::Time, CalcKind::Time) => Some(CalcKind::Time),
-            (Number | CalcKind::Time, _) | (_, Number | CalcKind::Time) => None,
+            (Number | CalcKind::Time | Angle | AnglePercentage, _)
+            | (_, Number | CalcKind::Time | Angle | AnglePercentage) => None,
             (Length, Length) => Some(Length),
             (Percentage, Percentage) => Some(Percentage),
             _ => Some(LengthPercentage),
@@ -196,7 +208,9 @@ impl MathExpr {
         allow_percentage: bool,
     ) -> ParseResult<SpecifiedLengthPercentage> {
         match self.kind {
-            CalcKind::Number | CalcKind::Time => Err(ParseError::Invalid),
+            CalcKind::Number | CalcKind::Time | CalcKind::Angle | CalcKind::AnglePercentage => {
+                Err(ParseError::Invalid)
+            }
             CalcKind::Percentage | CalcKind::LengthPercentage if !allow_percentage => {
                 Err(ParseError::Invalid)
             }
@@ -221,6 +235,13 @@ pub(crate) fn parse_math_function(p: &mut Parser<'_>) -> ParseResult<MathExpr> {
 /// they compute at parse time.
 pub(crate) fn parse_context_free_math(p: &mut Parser<'_>) -> ParseResult<(f64, CalcKind)> {
     let expr = math_function(p, MathDomain::ContextFree)?;
+    Ok((evaluate(&expr.node), expr.kind))
+}
+
+/// Consumes a math function of angles and percentages of one turn: the
+/// number of degrees and the type of the expression.
+pub(crate) fn parse_angle_math(p: &mut Parser<'_>) -> ParseResult<(f64, CalcKind)> {
+    let expr = math_function(p, MathDomain::Angles)?;
     Ok((evaluate(&expr.node), expr.kind))
 }
 
@@ -393,8 +414,19 @@ fn parse_value(p: &mut Parser<'_>, domain: MathDomain) -> ParseResult<MathExpr> 
             kind: CalcKind::Number,
         },
         ComponentValue::Percentage(n) => MathExpr {
-            node: CalcNode::Percentage(n.value / 100.0),
+            node: if domain == MathDomain::Angles {
+                // In degrees, so that it adds to angles.
+                CalcNode::Number(n.value * 3.6)
+            } else {
+                CalcNode::Percentage(n.value / 100.0)
+            },
             kind: CalcKind::Percentage,
+        },
+        ComponentValue::Dimension { number, unit } if domain == MathDomain::Angles => MathExpr {
+            node: CalcNode::Number(
+                angle_to_degrees(number.value, unit).ok_or(ParseError::Unexpected)?,
+            ),
+            kind: CalcKind::Angle,
         },
         ComponentValue::Dimension { number, unit } if context_free => {
             let seconds = if unit.eq_ignore_ascii_case("s") {

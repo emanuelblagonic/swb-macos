@@ -856,7 +856,7 @@ pub(crate) fn layout_contents(
     base: &BoxBase,
     children: &[IndependentBox],
     width: f32,
-    given_height: Option<f32>,
+    given_height: (Option<f32>, bool),
     cb: ContainingBlock,
 ) -> GridContents {
     crate::table::TableCache::percent_free(ctx, |ctx| {
@@ -881,14 +881,15 @@ pub(crate) fn layout_contents(
 
 /// Lays out a grid container `base` (§12.1 and §11) with the children
 /// `children` and a content-box width of `width`; its content-box height
-/// is `given_height` if given (a stretched flex item), else from its
-/// style or its rows. The fragment is at (0, 0).
+/// is `given_height` if given (a stretched flex item, or from the
+/// `aspect-ratio`; then the flag says that it still grows to the rows), else
+/// from its style or its rows. The fragment is at (0, 0).
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
     children: &[IndependentBox],
     width: f32,
-    given_height: Option<f32>,
+    given_height: (Option<f32>, bool),
     cb: ContainingBlock,
 ) -> BoxFragment {
     let style = base.style.as_ref();
@@ -1002,7 +1003,7 @@ fn size_grid<'a>(
     base: &BoxBase,
     boxes: &[&'a IndependentBox],
     width: f32,
-    given_height: Option<f32>,
+    given_height: (Option<f32>, bool),
     cb: ContainingBlock,
 ) -> SizedGrid<'a> {
     let style = base.style.as_ref();
@@ -1010,6 +1011,7 @@ fn size_grid<'a>(
     // The available block size: a definite height (clamped), else
     // indefinite (Chromium's `ComputeBlockSizeForFragment` with an
     // indefinite intrinsic size).
+    let (given_height, grows) = given_height;
     let height = given_height.or_else(|| {
         resolve_size(&style.height, cb.height, style.box_sizing, v_edges)
             .map(|h| clamp_height(style, h, cb.height, v_edges))
@@ -1068,7 +1070,11 @@ fn size_grid<'a>(
     let input = row_input(height);
     size_rows(ctx, &mut rows, &mut items, &area_widths, &input, style);
     let content_height = if let Some(h) = height {
-        h
+        if grows {
+            h.max(clamp_height(style, rows.total_size(), cb.height, v_edges))
+        } else {
+            h
+        }
     } else {
         let h = clamp_height(style, rows.total_size(), cb.height, v_edges);
         let percent_gap =

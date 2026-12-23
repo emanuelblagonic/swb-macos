@@ -445,6 +445,9 @@ fn an_abort_controller_cancels_a_late_fetch() {
             fetch('/seg/1.m4s', {signal: c.signal}).then(() => LOG.push('loaded'), () => LOG.push('aborted'));
             setTimeout(() => c.abort(), 100);</script>";
         let mut page = open(html, 10, &["delay=6000,match=/seg/1"], false);
+        // A page whose `fetch()` has no answer yet is idle, so `idle_time` alone would
+        // depend on which comes first.
+        run(&mut page, 200);
         let (time, entries) = idle_time(&mut page);
         assert!(time < 1000.0, "{time}");
         assert_eq!(entries[0].0, "aborted", "{entries:?}");

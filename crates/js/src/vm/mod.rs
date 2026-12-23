@@ -476,6 +476,9 @@ pub(crate) struct Vm {
     /// Whether the functions of scripts and modules compile at their first
     /// call (ADR 0054; [`crate::RuntimeConfig::lazy_functions`]).
     pub(crate) lazy_functions: bool,
+    /// The collator of the last `localeCompare` with arguments
+    /// (`builtins/intl_collator.rs`).
+    pub(crate) collator_cache: Option<Box<crate::intl::collator::CollatorCache>>,
 }
 
 impl RootSource for Vm {
@@ -505,6 +508,14 @@ impl RootSource for Vm {
         self.jobs.trace(tracer);
         self.modules.trace(tracer);
         self.host.trace(tracer);
+    }
+
+    fn has_late_roots(&self) -> bool {
+        self.host.has_late_roots()
+    }
+
+    fn trace_late(&self, tracer: &mut Tracer<'_>) -> bool {
+        self.host.trace_late(tracer)
     }
 
     fn extra_bytes(&self) -> usize {

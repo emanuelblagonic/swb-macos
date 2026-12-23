@@ -8,6 +8,7 @@ use harfrust::{ShapePlan, ShaperInstance};
 use skrifa::instance::NormalizedCoord;
 use skrifa::{MetadataProvider, Tag};
 
+use crate::color_bitmap::{ColorBitmaps, ColorGlyph, PictureCache};
 use crate::error::TextError;
 use crate::face::{self, FaceDesc, FamilyDesc, LoadedFace};
 use crate::mask_cache::{MASK_CACHE_BUDGET, MaskCache, MaskKey};
@@ -15,8 +16,10 @@ use crate::matching::{self, Candidate, Desired};
 use crate::metrics::{self, FontMetrics};
 use crate::query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamilyMap};
 use crate::raster::{self, GlyphMask, OutlineSegment};
+use crate::smoothing::Smoothing;
 use crate::source::directory::DirectorySource;
 use crate::source::{EmptySource, FontSource};
+use crate::system_ui::{self, SizeAdaptation};
 use crate::web::WebFonts;
 use crate::{FontId, GlyphId};
 
@@ -70,6 +73,9 @@ pub(crate) struct Face {
 
 struct Family {
     faces: Vec<usize>,
+    /// A face of the family changes with the font size, so the selection
+    /// depends on it. Known when the face is loaded.
+    sized: bool,
 }
 
 /// The variation axis values of a font, as `f32` bits (user units), for
@@ -80,6 +86,8 @@ pub(crate) struct Variations {
     pub(crate) wdth: Option<u32>,
     pub(crate) slnt: Option<u32>,
     pub(crate) ital: Option<u32>,
+    /// The optical size, for a font that has it (`system_ui`).
+    pub(crate) opsz: Option<u32>,
     /// The `font-variation-settings` of the query, applied after the
     /// axes above: an id from [`FontContext::intern_variation_set`], 0 for
     /// none.
@@ -94,6 +102,7 @@ impl Variations {
             (b"wdth", self.wdth),
             (b"slnt", self.slnt),
             (b"ital", self.ital),
+            (b"opsz", self.opsz),
         ]
         .into_iter()
         .filter_map(|(tag, value)| value.map(|v| (Tag::new(tag), f32::from_bits(v))))
@@ -157,6 +166,8 @@ struct SelectionKey {
     style: FontStyle,
     stretch: u32,
     custom: u32,
+    /// The optical size of the query, if the family changes with it.
+    optical_size: Option<u32>,
 }
 
 /// The font database and all font caches: family resolution, selected
@@ -187,6 +198,12 @@ pub struct FontContext {
     masks: MaskCache,
     /// Faces for which "color glyphs are not supported" was logged.
     color_warned: HashSet<usize>,
+    pictures: PictureCache,
+    /// Device pixels per CSS px, for line metrics
+    /// ([`FontContext::set_device_scale`]).
+    pub(crate) device_scale: f32,
+    /// See [`FontContext::mac_rules`].
+    mac_rules: bool,
     /// The web font faces of the document.
     pub(crate) web: WebFonts,
     /// The `ex` and `ch` measures of the fonts that
@@ -214,6 +231,9 @@ impl FontContext {
             fallback: HashMap::new(),
             masks: MaskCache::new(MASK_CACHE_BUDGET),
             color_warned: HashSet::new(),
+            pictures: PictureCache::default(),
+            device_scale: 1.0,
+            mac_rules: false,
             web: WebFonts::default(),
             unit_ratios: HashMap::new(),
         }
@@ -226,12 +246,23 @@ impl FontContext {
         Self::with_source(Box::new(EmptySource))
     }
 
-    /// The system fonts. On Linux and other Unix systems this uses
-    /// fontconfig, with Chromium's rules for family names and fallback. If
-    /// fontconfig is not available, the context has no fonts: text gets a
-    /// placeholder font without glyphs.
+    /// The system fonts, with Chromium's rules for family names and
+    /// fallback. On Linux and other Unix systems this uses fontconfig, on
+    /// macOS Core Text. If fontconfig is not available, the context has no
+    /// fonts: text gets a placeholder font without glyphs.
     pub fn system() -> Self {
-        Self::with_source(system_source())
+        FontContext {
+            mac_rules: cfg!(target_os = "macos"),
+            ..Self::with_source(system_source())
+        }
+    }
+
+    /// True if layout follows the rules of Chrome on macOS that depend on
+    /// the platform (form control sizes, list symbols, font smoothing): on macOS with the
+    /// system fonts. With the fonts of a directory, layout is the same on all
+    /// systems.
+    pub fn mac_rules(&self) -> bool {
+        self.mac_rules
     }
 
     /// Only the fonts in `dir` (`.ttf`, `.otf`, `.ttc`, `.otc`; not
@@ -275,20 +306,64 @@ impl FontContext {
         self.default_font(query)
     }
 
+    /// Sets the device pixels per CSS px. Line metrics are rounded to device
+    /// pixels (the layout works in them in Chrome), so lines that were laid
+    /// out before are outdated. It has an effect on macOS only: the
+    /// other systems round to CSS px at every scale. A scale that is not a
+    /// positive number counts as 1.
+    pub fn set_device_scale(&mut self, scale: f32) {
+        let valid = scale.is_finite() && scale > 0.0;
+        self.device_scale = if cfg!(target_os = "macos") && valid {
+            scale
+        } else {
+            1.0
+        };
+    }
+
+    /// The context with the device scale `scale`
+    /// ([`FontContext::set_device_scale`]).
+    #[must_use]
+    pub fn with_device_scale(mut self, scale: f32) -> FontContext {
+        self.set_device_scale(scale);
+        self
+    }
+
+    /// The device pixels per CSS px that line metrics are rounded to
+    /// ([`FontContext::set_device_scale`]).
+    pub fn device_scale(&self) -> f32 {
+        self.device_scale
+    }
+
     /// Font metrics in pixels for a font size of `size` pixels.
     pub fn metrics(&self, font: FontId, size: f32) -> FontMetrics {
+        let mut metrics = self.unscaled_metrics(font, size);
+        metrics.device_scale = self.device_scale;
+        metrics
+    }
+
+    fn unscaled_metrics(&self, font: FontId, size: f32) -> FontMetrics {
         match self
             .instance(font)
             .and_then(|i| i.face.as_ref().map(|f| (i, f)))
         {
             Some((instance, face)) => {
                 let size = sanitize_size(size * face.size_adjust);
+                let size = face.metrics_size(size, self.device_scale);
                 let mut metrics = metrics::compute(face, &instance.coords, size);
                 face.metric_overrides.apply(&mut metrics, size);
                 metrics
             }
             None => FontMetrics::placeholder(sanitize_size(size)),
         }
+    }
+
+    /// The tracking that [`FontContext::shape`] adds to every advance of
+    /// `font` at `size` pixels, in pixels: 0 except for the system font of
+    /// macOS.
+    pub fn tracking(&self, font: FontId, size: f32) -> f32 {
+        self.instance(font)
+            .and_then(|i| i.face.as_ref()?.adaptation.as_ref())
+            .map_or(0.0, |a| a.tracking(size) * size)
     }
 
     /// The synthetic styles of a font.
@@ -361,6 +436,18 @@ impl FontContext {
         size: f32,
         subpixel: u8,
     ) -> Option<Arc<GlyphMask>> {
+        self.smoothed_glyph_mask(font, glyph, size, subpixel, Smoothing::NONE)
+    }
+
+    /// [`FontContext::glyph_mask`] with the font smoothing of macOS.
+    pub fn smoothed_glyph_mask(
+        &mut self,
+        font: FontId,
+        glyph: GlyphId,
+        size: f32,
+        subpixel: u8,
+        smoothing: Smoothing,
+    ) -> Option<Arc<GlyphMask>> {
         let adjust = self.instance(font).map_or(1.0, Instance::size_adjust);
         let size = sanitize_size(size * adjust);
         let key = MaskKey {
@@ -369,6 +456,7 @@ impl FontContext {
             size: size.to_bits(),
             subpixel: subpixel.min(3),
             stroke: 0,
+            smoothing: self.used_smoothing(smoothing),
         };
         self.cached_mask(key)
     }
@@ -383,7 +471,7 @@ impl FontContext {
         glyph: GlyphId,
         size: f32,
         subpixel: u8,
-        width: f32,
+        (width, smoothing): (f32, Smoothing),
     ) -> Option<Arc<GlyphMask>> {
         if !(width > 0.0 && width.is_finite()) {
             return None;
@@ -396,8 +484,27 @@ impl FontContext {
             size: size.to_bits(),
             subpixel: subpixel.min(3),
             stroke: width.min(1024.0).to_bits(),
+            smoothing: self.used_smoothing(smoothing),
         };
         self.cached_mask(key)
+    }
+
+    /// True if the glyphs of `font` are pictures
+    /// ([`FontContext::color_glyph`]), which have no masks and no outlines.
+    pub fn has_pictures(&self, font: FontId) -> bool {
+        self.instance(font)
+            .and_then(|i| i.face.as_ref())
+            .is_some_and(|face| face.bitmaps.is_some())
+    }
+
+    /// The picture of a glyph at a font size of `size` device pixels, for the
+    /// emoji font of macOS. `None` for other fonts and for glyphs without a
+    /// picture (a space).
+    pub fn color_glyph(&mut self, font: FontId, glyph: GlyphId, size: f32) -> Option<ColorGlyph> {
+        let instance = self.instances.get(font.0 as usize)?;
+        let bitmaps = instance.face.as_ref()?.bitmaps.as_ref()?;
+        self.pictures
+            .glyph(bitmaps, instance.key.face?, glyph, sanitize_size(size))
     }
 
     /// The unhinted outline of a glyph at `size` px, in the pen's space
@@ -414,6 +521,16 @@ impl FontContext {
         let face = instance.face.as_ref()?;
         let size = sanitize_size(size * instance.size_adjust());
         raster::outline(face, &instance.coords, glyph, size, instance.synthesis())
+    }
+
+    /// The system thickens text only with the rules of macOS
+    /// ([`FontContext::mac_rules`]).
+    fn used_smoothing(&self, smoothing: Smoothing) -> Smoothing {
+        if self.mac_rules {
+            smoothing
+        } else {
+            Smoothing::NONE
+        }
     }
 
     fn cached_mask(&mut self, key: MaskKey) -> Option<Arc<GlyphMask>> {
@@ -436,7 +553,7 @@ impl FontContext {
             f32::from_bits(key.size),
             key.subpixel,
             synthesis,
-            f32::from_bits(key.stroke),
+            (f32::from_bits(key.stroke), key.smoothing),
         );
         if let Ok(mask) = result {
             return mask;
@@ -556,11 +673,13 @@ impl FontContext {
             oblique: matching::synthesize_oblique(query.style, face_style),
         };
         let custom = self.intern_variation_set(query.variations);
+        let opsz = self.optical_size(face, query);
         Some(self.intern(InstanceKey {
             face: Some(face),
             synthesis,
             variations: Variations {
                 wght,
+                opsz,
                 custom,
                 ..Variations::default()
             },
@@ -616,7 +735,10 @@ impl FontContext {
             return family;
         }
         let faces = desc.faces.into_iter().map(|f| self.add_face(f)).collect();
-        self.families.push(Family { faces });
+        self.families.push(Family {
+            faces,
+            sized: false,
+        });
         let family = self.families.len() - 1;
         self.family_ids.insert(key, family);
         family
@@ -645,15 +767,35 @@ impl FontContext {
             FaceState::Unloaded => {}
         }
         let desc = &entry.desc;
-        let result = match &desc.data {
-            Some(data) => Ok(data.clone()),
-            None => face::read_font_file(&desc.path),
-        }
-        .and_then(|data| LoadedFace::new(&desc.path, &data, desc.index));
+        // Only the system's emoji font: its rules of sizes are not those of
+        // other fonts with bitmaps, which can also have outlines.
+        let emoji_font = desc
+            .path
+            .file_name()
+            .is_some_and(|name| name == "Apple Color Emoji.ttc");
+        let bitmaps = if cfg!(target_os = "macos") && desc.data.is_none() && emoji_font {
+            ColorBitmaps::open(&desc.path, desc.index)
+        } else {
+            None
+        };
+        let result = match (bitmaps, &desc.data) {
+            (Some((data, bitmaps)), _) => {
+                LoadedFace::new(&desc.path, &data, 0).map(|mut loaded| {
+                    loaded.bitmaps = Some(bitmaps);
+                    loaded
+                })
+            }
+            (None, Some(data)) => LoadedFace::new(&desc.path, data, desc.index),
+            (None, None) => face::read_font_file(&desc.path)
+                .and_then(|data| LoadedFace::new(&desc.path, &data, desc.index)),
+        };
         // The parsed face keeps its own reference to the data.
         entry.desc.data = None;
         match result {
-            Ok(loaded) => {
+            Ok(mut loaded) => {
+                loaded.adaptation = loaded
+                    .font()
+                    .and_then(|font| SizeAdaptation::of_installed_font(&font));
                 let loaded = Arc::new(loaded);
                 entry.state = FaceState::Loaded(loaded.clone());
                 Some(loaded)
@@ -696,12 +838,17 @@ impl FontContext {
             style: query.style,
         };
         let custom = self.intern_variation_set(query.variations);
-        let key = SelectionKey {
+        let optical_size = query
+            .size
+            .and_then(system_ui::optical_size)
+            .map(f32::to_bits);
+        let mut key = SelectionKey {
             family,
             weight: desired.weight.to_bits(),
             style: desired.style,
             stretch: desired.stretch.to_bits(),
             custom,
+            optical_size: optical_size.filter(|_| self.families[family].sized),
         };
         if let Some(font) = self.selections.get(&key) {
             return Some(*font);
@@ -726,17 +873,23 @@ impl FontContext {
             let Some(loaded) = self.load(face) else {
                 continue;
             };
+            if loaded.adaptation.is_some() {
+                self.families[family].sized = true;
+                key.optical_size = optical_size;
+            }
             let static_weight = self.faces[face].desc.weight.map_or(loaded.weight, |w| w.0);
             let (weight, wght) = self.instance_weight(face, desired.weight, static_weight);
             let synthesis = Synthesis {
                 bold: matching::synthesize_bold(desired.weight, weight),
                 oblique: matching::synthesize_oblique(desired.style, self.faces[face].desc.style),
             };
+            let opsz = self.optical_size(face, query);
             let font = self.intern(InstanceKey {
                 face: Some(face),
                 synthesis,
                 variations: Variations {
                     wght,
+                    opsz,
                     custom,
                     ..Variations::default()
                 },
@@ -744,6 +897,17 @@ impl FontContext {
             self.selections.insert(key, font);
             return Some(font);
         }
+    }
+
+    /// The `opsz` variation value of a loaded face for the size of `query`,
+    /// if the face changes with the size.
+    pub(crate) fn optical_size(&self, face: usize, query: &FontQuery<'_>) -> Option<u32> {
+        let FaceState::Loaded(loaded) = &self.faces[face].state else {
+            return None;
+        };
+        let size = query.size.and_then(system_ui::optical_size)?;
+        let opsz = loaded.adaptation.as_ref()?.opsz(size)?;
+        Some(opsz.to_bits())
     }
 
     /// The effective weight of a face for a desired weight, and the `wght`
@@ -844,6 +1008,12 @@ impl FontContext {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn system_source() -> Box<dyn FontSource> {
+    Box::new(crate::source::coretext::CoreTextSource::default())
+}
+
+#[cfg(not(target_os = "macos"))]
 fn system_source() -> Box<dyn FontSource> {
     #[cfg(all(unix, not(any(target_vendor = "apple", target_os = "android"))))]
     {

@@ -141,6 +141,19 @@ impl GenericData for RecordData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        let record = &self.record;
+        for node in [
+            Some(record.target),
+            record.previous_sibling,
+            record.next_sibling,
+        ]
+        .iter()
+        .flatten()
+        .chain(&record.added)
+        .chain(&record.removed)
+        {
+            tracer.note_word(b::word_of(record.document, *node));
+        }
         for list in [self.added_list, self.removed_list].into_iter().flatten() {
             tracer.object(list);
         }

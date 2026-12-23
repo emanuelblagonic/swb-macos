@@ -379,12 +379,13 @@ impl g::wheel_event::WheelEventImpl for WebState {
 
 impl g::drag_event::DragEventImpl for WebState {
     fn constructor(cx: &mut Cx<'_>, kind: String, init: DragEventInit) -> b::Result<Gc<Object>> {
-        let f = mouse_part!(cx, Family::Drag, init);
+        let mut f = mouse_part!(cx, Family::Drag, init);
+        f.transfer = init.data_transfer.map(|t| t.object);
         construct_ui(cx, kind, (init.bubbles, init.cancelable, init.composed), f)
     }
 
     field_getters! {
-        data_transfer: Option<Gc<Object>> = |_f| None;
+        data_transfer: Option<Gc<Object>> = |f| f.transfer;
     }
 }
 

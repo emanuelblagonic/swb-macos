@@ -20,7 +20,7 @@
 //! The composer also keeps the window rows that changed since the window
 //! buffer was last written ([`Composer::take_changed_rows`]): the damage of
 //! the page, the toolbar's rows, the bubble's old and new rows. A window
-//! buffer that still holds the last frame (softbuffer's buffer age 1) gets
+//! buffer that still holds the last frame (`gui/screen.rs`) gets
 //! only those rows ([`Composer::write_buffer`] with `rows`, ADR 0044 section 19).
 //!
 //! [`compose_window`] is the simple path (headless `--with-chrome`
@@ -34,10 +34,20 @@ use swb_engine::{FrameDamage, Page, Pixmap, Size, TextEdit};
 use swb_layout::{Point, Rect};
 use swb_paint::{DecodedImage, ImageRef, ImageSource, RasterParams, VectorCache};
 
+use super::chrome::Look;
+use super::overlay::Overlay;
 use super::toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar, ToolbarState};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
 const BYTES_PER_PIXEL: usize = 4;
+
+/// The top byte of a pixel of the window buffer: alpha on macOS, unused in
+/// softbuffer's format.
+const OPAQUE: u32 = if cfg!(target_os = "macos") {
+    0xFF00_0000
+} else {
+    0
+};
 
 /// Extra pixels around the bubble that are copied from the page before the
 /// bubble is drawn (anti-aliased edges blend with them).
@@ -62,6 +72,7 @@ pub(super) struct ToolbarKey {
     state: ToolbarState,
     address: TextEdit,
     focused: bool,
+    look: Look,
 }
 
 impl ToolbarKey {
@@ -71,6 +82,7 @@ impl ToolbarKey {
             state: toolbar_state(page),
             address: toolbar.address.clone(),
             focused: toolbar.focused,
+            look: toolbar.look.clone(),
         }
     }
 }
@@ -119,10 +131,12 @@ pub(super) struct Composer {
     toolbar_key: Option<ToolbarKey>,
     bubble: Option<Bubble>,
     /// The notice that shows ([`Composer::set_notice`]), the one that its
-    /// pixels in `chrome` show, and their place.
+    /// pixels in `chrome` show, and the pixels of the notice or of the overlay
+    /// with the overlay that they show.
     notice_on: Option<Notice>,
     notice_drawn: Option<Notice>,
     notice: Option<PixelRect>,
+    overlay: Option<Overlay>,
     pub(super) rasters: Rasters,
     /// What the page raster of the last composition drew (`None`: the page
     /// was not drawn), for the frame log.
@@ -181,6 +195,7 @@ impl Composer {
             notice_on: None,
             notice_drawn: None,
             notice: None,
+            overlay: None,
             rasters: Rasters::default(),
             damage: None,
             changed: None,
@@ -245,10 +260,10 @@ impl Composer {
         let (old_bubble, bubbles) = (self.bubble.as_ref().map(|b| b.rect), self.rasters.bubble);
         self.draw_bubble(page, page_drawn || toolbar_drawn);
         let (old_notice, notices) = (self.notice, self.rasters.notice);
-        self.draw_notice(page, page_drawn || toolbar_drawn);
+        self.draw_notice(page, toolbar, page_drawn || toolbar_drawn);
         // The rows that changed.
         if let Some(damage) = self.damage.clone() {
-            if damage.full {
+            if damage.changes_every_row() {
                 self.note_changed(self.toolbar_rows..self.height());
             }
             for r in &damage.rects {
@@ -381,30 +396,44 @@ impl Composer {
         self.rasters.bubble += 1;
     }
 
-    /// Draws the notice if it shows and is new or if the layers under it
-    /// were drawn again (`under_changed`). When it ends, the page's pixels
-    /// show again at once. It sits 16 CSS px below the top of the page area.
-    fn draw_notice(&mut self, page: &mut Page, under_changed: bool) {
-        let Some(kind) = self.notice_on else {
-            self.notice = None;
-            self.notice_drawn = None;
-            return;
-        };
-        if !under_changed && self.notice.is_some() && self.notice_drawn == Some(kind) {
+    /// Draws the notice, or else the overlay, if it shows and is new or if the
+    /// layers under it were drawn again (`under_changed`). When it ends, the
+    /// page's pixels show again at once. The notice sits 16 CSS px below the
+    /// top of the page area.
+    fn draw_notice(&mut self, page: &mut Page, toolbar: &Toolbar, under_changed: bool) {
+        // The notice comes first: it says how to get the cursor or the window back.
+        let kind = self.notice_on;
+        let overlay = toolbar
+            .overlay()
+            .filter(|_| self.toolbar_visible && kind.is_none());
+        let current = self.overlay == overlay && self.notice_drawn == kind;
+        if !under_changed && self.notice.is_some() && current {
             return;
         }
         let (css_w, _) = self.css_size();
-        let top = if self.toolbar_visible {
-            TOOLBAR_HEIGHT + 16.0
-        } else {
-            16.0
+        let (list, rect) = match (&overlay, kind) {
+            (Some(overlay), _) => overlay.display_list(page.fonts(), &toolbar.look, css_w),
+            (None, Some(kind)) => {
+                let top = if self.toolbar_visible {
+                    TOOLBAR_HEIGHT + 16.0
+                } else {
+                    16.0
+                };
+                Toolbar::notice_list(page.fonts(), kind, css_w, top)
+            }
+            (None, None) => {
+                self.notice = None;
+                self.overlay = None;
+                self.notice_drawn = None;
+                return;
+            }
         };
-        let (list, rect) = Toolbar::notice_list(page.fonts(), kind, css_w, top);
         let pixels = self.pixel_rect(rect, false);
         self.copy_page_under(pixels);
         self.rasterize(&list, page);
+        self.overlay = overlay;
         self.notice = Some(pixels);
-        self.notice_drawn = Some(kind);
+        self.notice_drawn = kind;
         self.rasters.notice += 1;
     }
 
@@ -505,21 +534,29 @@ impl Composer {
         }
     }
 
-    /// Converts the window's pixels into a softbuffer buffer (`0RGB`), one
-    /// pass over the rows. `out` has one `u32` per window pixel. With
+    /// Converts the window's pixels into the buffer of the screen
+    /// (`OPAQUE | 0xRRGGBB`), one pass over the rows. `out` has `stride`
+    /// values for each row, at least one per window pixel. With
     /// `rows`, only those window rows: `out` holds the window's pixels of
     /// the last frame in the other rows.
-    pub(super) fn write_buffer(&self, out: &mut [u32], rows: Option<&[std::ops::Range<usize>]>) {
-        let width = self.width();
+    pub(super) fn write_buffer(
+        &self,
+        out: &mut [u32],
+        stride: usize,
+        rows: Option<&[std::ops::Range<usize>]>,
+    ) {
         self.each_row(|y, x0, bytes| {
             if rows.is_some_and(|rows| !rows.iter().any(|r| r.contains(&y))) {
                 return;
             }
             let (pixels, _) = bytes.as_chunks::<4>();
-            let start = y * width + x0;
+            let start = y * stride + x0;
             if let Some(dst) = out.get_mut(start..start + pixels.len()) {
                 for (dst, src) in dst.iter_mut().zip(pixels) {
-                    *dst = (u32::from(src[0]) << 16) | (u32::from(src[1]) << 8) | u32::from(src[2]);
+                    *dst = OPAQUE
+                        | (u32::from(src[0]) << 16)
+                        | (u32::from(src[1]) << 8)
+                        | u32::from(src[2]);
                 }
             }
         });
@@ -579,6 +616,13 @@ pub(super) fn compose_window(
     if let Some(url) = page.hovered_link() {
         let status = url.as_str().to_owned();
         lists.push(Toolbar::status_list(page.fonts(), &status, css_width, css_height).0);
+    }
+    if let Some(overlay) = toolbar.overlay() {
+        lists.push(
+            overlay
+                .display_list(page.fonts(), &toolbar.look, css_width)
+                .0,
+        );
     }
     for list in &lists {
         swb_paint::rasterize(
@@ -664,13 +708,13 @@ mod tests {
         assert!(frame.data() == reference.data(), "the frames differ");
         // The buffer conversion gives the same pixels.
         let mut buffer = vec![0xDEAD_BEEF_u32; frame.width() as usize * frame.height() as usize];
-        composer.write_buffer(&mut buffer, None);
+        composer.write_buffer(&mut buffer, composer.width(), None);
         let converted: Vec<u32> = reference
             .data()
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|p| (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]))
+            .map(|p| OPAQUE | (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]))
             .collect();
         assert!(buffer == converted, "the buffers differ");
         // A window buffer kept from the last frame and given only the rows
@@ -684,11 +728,11 @@ mod tests {
             let mut kept = kept.borrow_mut();
             match changed {
                 Some(rows) if kept.len() == buffer.len() => {
-                    composer.write_buffer(&mut kept, Some(&rows));
+                    composer.write_buffer(&mut kept, composer.width(), Some(&rows));
                 }
                 _ => {
                     *kept = vec![0xDEAD_BEEF_u32; buffer.len()];
-                    composer.write_buffer(&mut kept, None);
+                    composer.write_buffer(&mut kept, composer.width(), None);
                 }
             }
             assert!(*kept == converted, "the kept buffer differs");
@@ -890,10 +934,11 @@ mod tests {
 
     #[test]
     fn toolbar_and_bubble_at_a_scale_with_an_edge_row() {
-        // 40 * 33/32 = 41.25 px: the toolbar covers a part of the page's
-        // first row.
-        assert_eq!(toolbar_rows(1.03125), 41);
-        toolbar_and_bubble(1.03125);
+        // 40 * 41/32 = 51.25 px (macOS: 82 * 41/32 = 105.06 px): the toolbar
+        // covers a part of the page's first row.
+        let scale = 1.28125;
+        assert!((toolbar_rows(scale) as f32) < TOOLBAR_HEIGHT * scale);
+        toolbar_and_bubble(scale);
     }
 
     #[test]
@@ -957,7 +1002,7 @@ mod tests {
                 page.mouse_move(20.0, 20.0);
                 composer.compose(page, toolbar);
                 let mut buffer = vec![0; 100 * height as usize];
-                composer.write_buffer(&mut buffer, None);
+                composer.write_buffer(&mut buffer, composer.width(), None);
             }
         });
     }

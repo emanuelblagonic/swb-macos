@@ -10,6 +10,7 @@
 
 mod about;
 mod bench;
+mod bundle;
 mod gui;
 mod headless;
 mod init_script;
@@ -26,8 +27,8 @@ use anyhow::{Context, Result, bail};
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser};
 use swb_engine::{ClockMode, Size, check_scale, check_viewport_size};
 use swb_net::{
-    ExtendingFetcher, Fetcher, NetworkFetcher, RecordingFetcher, ReplayFetcher, RouteFetcher,
-    SlowFetcher, SlowRules,
+    CacheLimits, ExtendingFetcher, Fetcher, HttpCache, NetworkFetcher, RecordingFetcher,
+    ReplayFetcher, RouteFetcher, SlowFetcher, SlowRules,
 };
 use swb_text::FontContext;
 
@@ -136,8 +137,8 @@ struct Args {
     #[arg(long, value_name = "DIR")]
     record_missing: Option<PathBuf>,
 
-    /// Run the scripts of pages (JavaScript on). Off by default; the
-    /// setting applies to the documents that load after it is set. The
+    /// Run the scripts of pages (JavaScript on). Off by default, but on in
+    /// the application of macOS (`swb.app`); the setting applies to the documents that load after it is set. The
     /// GUI keeps it off if the stack limit of the process is below 8 MiB.
     #[arg(long, conflicts_with = "javascript")]
     js: bool,
@@ -242,8 +243,9 @@ struct Args {
 
     /// Window: play no sound. Media elements use the silent output (their
     /// clocks, events and video work as with sound) and swb never connects
-    /// to PipeWire. The window plays the sound of `<audio>` and `<video>`
-    /// through PipeWire otherwise (builds with `--features media`); headless
+    /// to PipeWire (macOS: Core Audio). The window plays the sound of
+    /// `<audio>` and `<video>` through it otherwise (builds with
+    /// `--features media`); headless
     /// mode and the automation server (`--remote-port`) never play sound.
     #[arg(long)]
     no_audio_output: bool,
@@ -255,6 +257,17 @@ struct Args {
 }
 
 impl Args {
+    /// Whether the window uses the profile (ADR 0164). Tests and tools start with
+    /// nothing and leave nothing, unless they name a profile.
+    fn keeps_profile(&self) -> bool {
+        let plain = self.replay.is_none()
+            && self.record.is_none()
+            && self.record_missing.is_none()
+            && self.now.is_none()
+            && self.remote_port.is_none();
+        plain || std::env::var_os("SWB_PROFILE").is_some()
+    }
+
     /// Whether the window turns the audio output (PipeWire) on: only the
     /// window without `--no-audio-output`, and not while it serves the
     /// automation protocol (a script-driven browser stays silent and
@@ -263,10 +276,11 @@ impl Args {
         !self.headless && !self.no_audio_output && self.remote_port.is_none()
     }
 
-    /// Whether JavaScript runs from the command line (`--js` or
-    /// `--javascript on`).
+    /// Whether JavaScript runs: what the command line says (`--js` or
+    /// `--javascript`), else on in the application of macOS ([`bundle`])
+    /// and off everywhere else.
     fn javascript(&self) -> bool {
-        self.js || self.javascript == Some(true)
+        self.js || self.javascript.unwrap_or_else(bundle::runs_as_application)
     }
 
     /// `--init-script` without JavaScript: the script is inserted into the
@@ -415,19 +429,9 @@ fn start_up() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 }
 
-fn main() -> Result<()> {
-    start_up();
-    let matches = Args::command()
-        .long_version(about::long_version())
-        .get_matches();
-    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
-    if args.licenses {
-        print!("{}", about::licenses());
-        return Ok(());
-    }
-    let evals = eval_requests(&matches, &args);
-
-    let fetcher: Arc<dyn Fetcher> = match (&args.replay, &args.record, &args.record_missing) {
+/// The fetcher that the arguments ask for: the network or fixtures.
+fn make_fetcher(args: &Args) -> Result<Arc<dyn Fetcher>> {
+    Ok(match (&args.replay, &args.record, &args.record_missing) {
         (Some(dir), _, _) => Arc::new(
             ReplayFetcher::load(dir)
                 .with_context(|| format!("cannot load fixture {}", dir.display()))?,
@@ -440,12 +444,32 @@ fn main() -> Result<()> {
             ExtendingFetcher::new(NetworkFetcher::new(), dir)
                 .with_context(|| format!("cannot extend fixture {}", dir.display()))?,
         ),
+        // The browser on macOS has an HTTP cache (ADR 0172). Everything else
+        // measures and tests requests, which a cache would hide.
+        (None, None, None) if gui::BROWSER_UI && !args.headless => Arc::new(
+            NetworkFetcher::new().with_cache(Arc::new(HttpCache::new(CacheLimits::default()))),
+        ),
         (None, None, None) => Arc::new(NetworkFetcher::new()),
-    };
-    let fonts = if args.test_fonts {
-        FontContext::for_tests()
+    })
+}
+
+fn main() -> Result<()> {
+    start_up();
+    let matches = Args::command()
+        .long_version(about::long_version())
+        .get_matches();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    if args.licenses {
+        print!("{}", about::licenses());
+        return Ok(());
+    }
+    let evals = eval_requests(&matches, &args);
+
+    let fetcher = make_fetcher(&args)?;
+    let make_fonts: fn() -> FontContext = if args.test_fonts {
+        FontContext::for_tests
     } else {
-        FontContext::system()
+        FontContext::system
     };
     let url = args
         .url
@@ -473,7 +497,7 @@ fn main() -> Result<()> {
         return stack::on_page_thread(|| {
             headless::serve(
                 fetcher,
-                fonts,
+                make_fonts(),
                 args.size,
                 args.scale,
                 port,
@@ -508,16 +532,16 @@ fn main() -> Result<()> {
             settle: Duration::from_millis(args.settle_ms),
             frame_loop: Duration::from_millis(args.frame_loop_ms),
         };
-        return stack::on_page_thread(|| headless::run(fonts, &options))?;
+        return stack::on_page_thread(|| headless::run(make_fonts(), &options))?;
     }
     gui::run(
         fetcher,
-        fonts,
+        Box::new(make_fonts),
         url,
         args.remote_port,
         (javascript, animations),
         args.now,
-        args.audio_output(),
+        (args.audio_output(), args.keeps_profile()),
     )
 }
 

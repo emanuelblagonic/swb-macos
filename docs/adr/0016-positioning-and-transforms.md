@@ -402,7 +402,7 @@ size, percentages of margins to its width.
 
 ### Not supported
 
-- 3D transforms, `perspective`, `transform-box`, the individual
+- 3D transforms and `perspective` (since ADR 0175 supported), `transform-box`, the individual
   `translate`, `rotate` and `scale` properties; `will-change`, `filter`
   and `contain` (in Chromium they make containing blocks of absolutely
   positioned and fixed boxes, and stacking contexts).

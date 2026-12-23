@@ -21,10 +21,89 @@
 //! - a source with an opaque origin (`data:`, `file:`, `about:blank` in a reload, a sandbox)
 //!   gets nothing.
 //!
-//! swb sends no `Referer` header; only the property is set. The `referrerpolicy` attribute
-//! and the `Referrer-Policy` header are not read (ADR 0031 section 13).
+//! That is the default policy. Where swb sends the `Referer` header
+//! ([`swb_net::SENDS_REFERRER`]), the policies of the document (`Referrer-Policy`,
+//! `<meta name=referrer>`) and of the element (`referrerpolicy`, `rel=noreferrer`) rule the
+//! property too.
 
-use swb_net::Url;
+use std::sync::Arc;
+
+use swb_dom::{Document, NodeId, local_name};
+use swb_net::{Origin, ReferrerPolicy, Url};
+
+/// The document that starts a navigation: its origin, which the request carries as its
+/// initiator, the URL that gives it that origin, which is the source of the referrer
+/// (`about:blank` for none), and its policy or that of the link.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Initiator {
+    pub(crate) origin: Origin,
+    pub(crate) url: Url,
+    pub(crate) policy: ReferrerPolicy,
+    /// The part of the HTTP cache that the requests of the document use
+    /// ([`swb_net::Request::partition`]).
+    pub(crate) partition: Option<Arc<str>>,
+}
+
+impl Initiator {
+    /// The policy of a link counts more than that of its document.
+    #[must_use]
+    pub(crate) fn with_policy(mut self, policy: Option<ReferrerPolicy>) -> Initiator {
+        self.policy = policy.unwrap_or(self.policy);
+        self
+    }
+
+    /// Makes `request` one of this document.
+    pub(crate) fn sign(&self, request: &mut swb_net::Request) {
+        request.initiator = Some(self.origin.clone());
+        request.set_client(self.source(), self.policy);
+        request.partition.clone_from(&self.partition);
+    }
+
+    /// The source of the `Referer` header: a document with an opaque origin has none.
+    fn source(&self) -> Option<Url> {
+        self.origin.is_tuple().then(|| self.url.clone())
+    }
+
+    /// `document.referrer` of the page at `target`.
+    pub(crate) fn referrer(&self, target: &Url) -> String {
+        self.source()
+            .filter(|_| swb_net::SENDS_REFERRER)
+            .and_then(|source| swb_net::referrer_for(&source, self.policy, target))
+            .unwrap_or_default()
+    }
+}
+
+/// The policy that the element `node` sets for its request: `rel=noreferrer` of a link or
+/// form, or `referrerpolicy`.
+pub(crate) fn element_policy(dom: &Document, node: NodeId) -> Option<ReferrerPolicy> {
+    let element = dom.element(node)?;
+    let form = element.is_html_named(&local_name!("form"));
+    let link = element.is_html_named(&local_name!("a"));
+    if form || link || element.is_html_named(&local_name!("area")) {
+        let rel = element.attr("rel").unwrap_or_default();
+        let mut tokens = rel.split_ascii_whitespace();
+        if tokens.any(|token| token.eq_ignore_ascii_case("noreferrer")) {
+            return Some(ReferrerPolicy::NoReferrer);
+        }
+        if form {
+            return None;
+        }
+    }
+    ReferrerPolicy::parse(element.attr("referrerpolicy")?)
+}
+
+/// The policy of the last `<meta name="referrer">` of the document.
+pub(crate) fn meta_policy(dom: &Document) -> Option<ReferrerPolicy> {
+    dom.descendants(NodeId::DOCUMENT)
+        .filter_map(|node| dom.element(node))
+        .filter(|e| e.is_html_named(&local_name!("meta")))
+        .filter(|e| {
+            e.attr("name")
+                .is_some_and(|name| name.eq_ignore_ascii_case("referrer"))
+        })
+        .filter_map(|e| ReferrerPolicy::parse_meta(e.attr("content")?))
+        .last()
+}
 
 /// What the document that a navigation commits, and that gets the referrer, is.
 #[derive(Clone, Copy, Debug)]

@@ -10,6 +10,7 @@
 //!    in parts of [`CHUNK`] entries, so that the work list stays short.
 //!    Ephemerons (`WeakMap` entries, Hayes 1997) are marked in a second
 //!    phase (see [`Ephemerons`]): a value is marked only when its key is.
+//!    A host can ask for a late phase after it (`HostState::trace_late`).
 //! 2. The weak objects that are alive (`WeakMap`, `WeakSet`, `WeakRef`,
 //!    `FinalizationRegistry`) drop or clear what died, before the sweep
 //!    frees the slots ([`sweep_weak_objects`]). Weak tables (atoms,
@@ -162,9 +163,47 @@ pub struct Tracer<'a> {
     /// Handles that did not refer to a live slot (rooting bugs).
     stale: usize,
     weak: Ephemerons,
+    /// The host words of the generic data that was traced, while a host asks
+    /// for them ([`Tracer::collect_words`]).
+    words: Option<Vec<u64>>,
 }
 
 impl Tracer<'_> {
+    /// From now on [`Tracer::take_words`] gives the host word of each generic
+    /// thing that this collection traces ([`GenericData::host_word`]). A
+    /// host calls it when it reports its roots.
+    pub fn collect_words(&mut self) {
+        self.words.get_or_insert_default();
+    }
+
+    /// Adds a word that the traced data names besides its host word.
+    pub fn note_word(&mut self, word: u64) {
+        if let Some(words) = &mut self.words {
+            words.push(word);
+        }
+    }
+
+    /// The words noted since the last call.
+    pub fn take_words(&mut self) -> Vec<u64> {
+        self.words.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// True if `object` is marked: the collection reached it.
+    pub fn is_marked(&self, object: Gc<Object>) -> bool {
+        weak_live(self.arenas, self.marks, WeakKey::Object(object))
+    }
+
+    /// Marks `value` once `key` is marked, as an entry of a `WeakMap` does.
+    /// Only for [`crate::HostState::trace_late`].
+    pub fn when_marked(&mut self, key: Gc<Object>, value: Gc<Object>) {
+        debug_assert!(self.weak.active, "called in the late phase");
+        if self.is_marked(key) {
+            self.object(value);
+        } else {
+            self.wait(WeakKey::Object(key), Value::Object(value));
+        }
+    }
+
     /// Marks the thing that a value refers to.
     pub fn value(&mut self, value: Value) {
         match value {
@@ -257,6 +296,17 @@ impl Tracer<'_> {
     /// tokens are not traced).
     pub(crate) fn weak_holder(&mut self, index: u32) {
         self.weak.holders.push(index);
+    }
+
+    /// The late phase: the host reports what it held back, as part of the
+    /// ephemeron phase (the edges of [`Tracer::when_marked`]).
+    fn late_phase(&mut self, roots: &dyn RootSource) {
+        if !self.weak.active {
+            self.start_ephemerons();
+        }
+        while roots.trace_late(self) {
+            self.drain_phase::<true>();
+        }
     }
 
     /// Starts the ephemeron phase: the tables found so far are visited.
@@ -502,6 +552,11 @@ impl Tracer<'_> {
                 }
                 Work::Generic(index) => {
                     if let Some(generic) = arenas.generic.at(index) {
+                        if self.words.is_some()
+                            && let Some(word) = generic.0.host_word()
+                        {
+                            self.note_word(word);
+                        }
                         generic.0.trace(self);
                     }
                 }
@@ -623,6 +678,7 @@ impl Heap {
             work: Vec::new(),
             stale: 0,
             weak: Ephemerons::default(),
+            words: None,
         };
         roots.trace_roots(&mut tracer);
         heap_roots.trace(&mut tracer);
@@ -635,6 +691,9 @@ impl Heap {
         if !tracer.weak.maps.is_empty() {
             tracer.start_ephemerons();
             tracer.drain_phase::<true>();
+        }
+        if roots.has_late_roots() {
+            tracer.late_phase(roots);
         }
         let stale = tracer.stale;
         let found = WeakFound {

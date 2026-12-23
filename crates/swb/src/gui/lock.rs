@@ -85,8 +85,8 @@ pub(super) fn escape_target(lock: bool, fullscreen: bool) -> EscapeTarget {
 /// The relative motion in CSS px for a raw motion `delta` of the device. X11
 /// reports device units: they divide by the scale factor, so that a turn of
 /// the hand gives the same `movementX` at every scale. The Wayland relative
-/// pointer reports the compositor's logical units (`logical`): those are CSS
-/// px already.
+/// pointer and macOS report logical units (`logical`): those are CSS px at 100 %
+/// zoom already.
 pub(super) fn motion_css(delta: (f64, f64), scale: f32, logical: bool) -> (f32, f32) {
     let divisor = if logical || scale <= 0.0 {
         1.0
@@ -129,7 +129,7 @@ impl App {
     }
 
     /// Grabs and hides the cursor: `Locked` where the platform has it
-    /// (Wayland), else `Confined` (X11). False if the window has no focus or
+    /// (Wayland, macOS), else `Confined` (X11). False if the window has no focus or
     /// no mode works (the page gets its rejection).
     fn grab_cursor(&mut self) -> bool {
         if self.pointer_grabbed() {
@@ -140,6 +140,16 @@ impl App {
         };
         if !self.window_focused {
             return false;
+        }
+        // macOS holds the cursor where it is, and a click goes to what is there: the
+        // title bar or another window.
+        #[cfg(target_os = "macos")]
+        if !self.pointer_inside || (self.cursor.y as f32) < self.toolbar_height() * self.scale() {
+            let (w, h) = self.window_pixels;
+            let middle = winit::dpi::PhysicalPosition::new(w / 2, h / 2);
+            if let Err(e) = gfx.window.set_cursor_position(middle) {
+                log::debug!("pointer lock: the cursor did not move: {e}");
+            }
         }
         let mode = [CursorGrabMode::Locked, CursorGrabMode::Confined]
             .into_iter()
@@ -184,7 +194,7 @@ impl App {
             return;
         }
         let (dx, dy) = motion_css(delta, self.scale(), self.motion_is_logical);
-        self.page.pointer_motion(dx, dy);
+        self.page.pointer_motion(dx / self.zoom, dy / self.zoom);
     }
 
     /// Escape ends the pointer lock: the page sees no key, the grab ends at
@@ -192,6 +202,15 @@ impl App {
     pub(super) fn end_lock_by_escape(&mut self) {
         self.page.end_pointer_lock(true);
         self.release_grab();
+    }
+
+    /// Ends a lock because the browser needs the cursor: another tab, a menu or a
+    /// panel of the system.
+    pub(super) fn end_lock(&mut self) {
+        if self.lock_held() {
+            self.page.end_pointer_lock(false);
+            self.release_grab();
+        }
     }
 
     /// The window lost the focus: the grab ends (the engine ends the lock

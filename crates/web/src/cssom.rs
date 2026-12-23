@@ -210,6 +210,20 @@ pub(crate) fn computed_style(
         .new_host_object(realm, g::CSS_STYLE_DECLARATION, data)?)
 }
 
+/// The `pseudoElement` of a `KeyframeEffect` as it reads back, with the
+/// pseudo-element if swb styles it; `None` for a text that is not a
+/// pseudo-element selector.
+pub(crate) fn effect_pseudo(text: &str) -> Option<(String, Option<PseudoKind>)> {
+    if !text.starts_with(':') {
+        return None;
+    }
+    let Target::Computed(Some(pseudo)) = pseudo_target(text) else {
+        return None;
+    };
+    let name = text.trim_start_matches(':').to_ascii_lowercase();
+    Some((format!("::{name}"), pseudo.kind()))
+}
+
 /// What `getComputedStyle` shows for the `pseudoElt` argument, as Chromium
 /// reads it (measured): the empty string and a text without a leading colon
 /// mean the element (except `before` and `after`, which Chromium takes as
@@ -427,6 +441,26 @@ fn write_attribute(rt: &mut Runtime, element: NodeId) -> b::Result<()> {
     Ok(())
 }
 
+/// Sets the properties `values` (name, value) in the `style` attribute of
+/// `element` (`Animation.commitStyles()`).
+pub(crate) fn set_inline_properties(
+    rt: &mut Runtime,
+    element: NodeId,
+    values: &[(String, String)],
+) -> b::Result<()> {
+    let changed = with_block(rt, element, |block| {
+        let mut changed = false;
+        for (property, value) in values {
+            changed |= block.set_property(property, value, "");
+        }
+        changed
+    })?;
+    if changed {
+        write_attribute(rt, element)?;
+    }
+    Ok(())
+}
+
 /// The block of the declarations of the style rule that `this` stands for,
 /// with the rule.
 fn rule_of_declarations(cx: &mut Cx<'_>, this: Platform) -> b::Result<RuleRef> {
@@ -453,9 +487,9 @@ fn block_op<R>(
         let quirks = cssom::sheet::rule_quirks(&rule);
         let mut guard = rule.borrow_mut();
         let budget = guard.write_budget(quirks);
-        let (result, changed) = match &mut guard.kind {
-            cssom::sheet::RuleKind::Style(style) => f(style.declarations_block(quirks), &budget),
-            _ => f(&mut StyleDeclarations::default(), &budget),
+        let (result, changed) = match guard.styled() {
+            Some(style) => f(style.declarations_block(quirks), &budget),
+            None => f(&mut StyleDeclarations::default(), &budget),
         };
         if changed {
             guard.declarations_written();
@@ -499,6 +533,16 @@ fn property_value(cx: &mut Cx<'_>, this: Platform, property: &str) -> b::Result<
         (_, target) if target.is_block() => read(cx, this, |b| b.property_value(property)),
         (element, target) => resolved_value(cx.rt, element, target, property),
     }
+}
+
+/// The property that the attribute `name` of a declaration stands for. A
+/// computed style has more of them than a block.
+fn named_property(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<Option<String>> {
+    Ok(if data_of(cx.rt, this)?.1.is_block() {
+        cssom::property_of_attribute(name)
+    } else {
+        cssom::computed_property_of_attribute(name)
+    })
 }
 
 /// The number of properties of a computed style declaration and its
@@ -625,19 +669,19 @@ impl g::css_style_declaration::CSSStyleDeclarationImpl for WebState {
         Ok(cssom::attribute_names().to_vec())
     }
 
-    fn is_supported_name(_cx: &mut Cx<'_>, _this: Platform, name: &str) -> b::Result<bool> {
-        Ok(cssom::property_of_attribute(name).is_some())
+    fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
+        Ok(named_property(cx, this, name)?.is_some())
     }
 
     fn named_getter(cx: &mut Cx<'_>, this: Platform, name: String) -> b::Result<String> {
-        let property = cssom::property_of_attribute(&name).unwrap_or_default();
+        let property = named_property(cx, this, &name)?.unwrap_or_default();
         property_value(cx, this, &property)
     }
 
     /// A property write is `setProperty(name, value)` without a priority;
     /// a computed style throws.
     fn named_setter(cx: &mut Cx<'_>, this: Platform, name: String, value: String) -> b::Result<()> {
-        let Some(property) = cssom::property_of_attribute(&name) else {
+        let Some(property) = named_property(cx, this, &name)? else {
             return Ok(());
         };
         writable(cx.rt, this, Some(&property))?;

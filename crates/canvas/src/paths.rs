@@ -76,6 +76,17 @@ impl Canvas {
             .collect()
     }
 
+    /// The patterns that the drawing state and the saved states hold
+    /// ([`crate::PatternRef::id`]).
+    pub fn pattern_ids(&self) -> HashSet<usize> {
+        self.stack
+            .iter()
+            .chain(std::iter::once(&self.state))
+            .flat_map(|s| [&s.fill.pattern, &s.stroke.pattern])
+            .filter_map(|p| p.as_ref().map(crate::PatternRef::id))
+            .collect()
+    }
+
     /// Counts the work of the points that a curve call added to the path
     /// (see [`CURVE_POINT_WORK`]).
     fn charge_points(&self, before: usize) {
@@ -339,6 +350,11 @@ impl Canvas {
     /// alpha and the composite operation. Does nothing without a subpath of
     /// two points, or under a singular matrix.
     pub fn fill(&mut self, rule: FillRule) {
+        if self.has_effects() {
+            let extent = self.path.extent();
+            self.with_effects(extent, true, &mut |c| c.fill(rule));
+            return;
+        }
         if self.bitmap.is_none() || self.state.transform.is_singular() {
             return;
         }

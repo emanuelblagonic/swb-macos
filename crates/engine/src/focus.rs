@@ -5,9 +5,8 @@
 //! and
 //! <https://html.spec.whatwg.org/multipage/interaction.html#sequential-focus-navigation>.
 //! Shadow hosts and the slots of shadow trees own focus navigation scopes
-//! (ADR 0036 section 8). Deliberate simplifications: iframes are not scope
-//! owners (ADR 0031), and `contenteditable` elements are not focusable
-//! (swb edits only form controls).
+//! (ADR 0036 section 8). Deliberate simplification: iframes are not scope
+//! owners (ADR 0031).
 
 use std::collections::{HashMap, HashSet};
 
@@ -36,7 +35,8 @@ fn parse_tab_index(value: &str) -> Option<i32> {
     Some(number.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
 }
 
-/// HTML elements that are focusable without `tabindex`.
+/// HTML elements that are focusable without `tabindex`; an editing host
+/// (`contenteditable`) is one of them.
 fn focusable_by_default(doc: &Document, node: NodeId, element: &ElementData) -> bool {
     if !element.is_html() {
         // An SVG `a` with a link is focusable (SVG 2, "Links").
@@ -54,8 +54,8 @@ fn focusable_by_default(doc: &Document, node: NodeId, element: &ElementData) -> 
         | local_name!("textarea")
         | local_name!("iframe") => true,
         local_name!("audio") | local_name!("video") => element.has_attr("controls"),
-        local_name!("summary") => doc.details_of_summary(node).is_some(),
-        _ => false,
+        local_name!("summary") if doc.details_of_summary(node).is_some() => true,
+        _ => element.has_attr("contenteditable") && doc.is_editing_host(node),
     }
 }
 

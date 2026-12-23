@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use super::compute::ComputeContext;
 use crate::parse::image::SpecifiedImage;
+use crate::values::QuoteKind;
 use crate::values::{
     BackgroundSize, ContainIntrinsic, Content, ContentItem, FlexBasis, FontSizeKeyword,
     FontSizeOrigin, LengthContext, LengthPercentage, LengthPercentageOrAuto, LineHeight,
@@ -357,10 +358,8 @@ pub(crate) enum SpecifiedContentItem {
         separator: Option<Arc<str>>,
         style: ListStyleType,
     },
-    /// `open-quote`.
-    OpenQuote,
-    /// `close-quote`.
-    CloseQuote,
+    /// `open-quote` and its relatives.
+    Quote(QuoteKind),
 }
 
 /// A specified `content` value.
@@ -405,8 +404,10 @@ impl SpecifiedContent {
                                 separator: separator.clone(),
                                 style: *style,
                             },
-                            SpecifiedContentItem::OpenQuote => ContentItem::OpenQuote,
-                            SpecifiedContentItem::CloseQuote => ContentItem::CloseQuote,
+                            SpecifiedContentItem::Quote(kind) => ContentItem::Quote {
+                                kind: *kind,
+                                level: Some(0),
+                            },
                         })
                     })
                     .collect(),

@@ -37,16 +37,26 @@
 //! many), makes each rectangle that touches a `backdrop-filter` box hold the
 //! whole box (the filter reads the whole box: [`backdrop_boxes`]), and gives
 //! a full raster when the damage covers more than half of the target.
+//!
+//! After a scroll of the viewport the caller moves the pixels of the last
+//! frame first; `scroll.rs` has what differs then ([`scroll_damage`],
+//! [`merge_scroll_damage`]).
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use swb_layout::{Matrix, Point, Rect, StickyCache};
+use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache};
 
+use crate::border_image::BorderImageSource;
 use crate::display_list::{DisplayItem, DisplayList, ImageRef};
 use crate::filter;
 use crate::mask::MaskLayerImage;
 use crate::raster::{ImageSource, PixelRect, RasterParams};
+
+mod scroll;
+
+use scroll::{Cut, Group, Scrolled};
+pub use scroll::{MAX_SCROLL_RECTS, Shift, merge_scroll_damage, overlay_damage, scroll_damage};
 
 /// The most rectangles of damage that a frame rasterizes.
 pub const MAX_RECTS: usize = 8;
@@ -110,6 +120,10 @@ pub fn media_keys(list: &DisplayList, images: &dyn ImageSource) -> MediaKeys {
 pub(crate) fn item_media_key(item: &DisplayItem, images: &dyn ImageSource) -> Option<[u64; 2]> {
     match item {
         DisplayItem::Image { image, .. } => Some(image_key(image, images)),
+        DisplayItem::BorderImage { image, .. } => match &image.source {
+            BorderImageSource::Image(image) => Some(image_key(image, images)),
+            _ => None,
+        },
         DisplayItem::Frame { node, .. } => Some(images.frame(*node).map_or([0, 0], |f| {
             [
                 f.generation,
@@ -167,8 +181,8 @@ pub struct Side<'a> {
 pub enum Damage {
     /// Nothing changed.
     None,
-    /// These rectangles changed (at most [`MAX_RECTS`], inside the target,
-    /// not overlapping).
+    /// These rectangles changed (inside the target, not overlapping; at most
+    /// [`MAX_RECTS`], or [`MAX_SCROLL_RECTS`] after a scroll).
     Rects(Vec<PixelRect>),
     /// Rasterize everything.
     Full,
@@ -194,14 +208,22 @@ struct State {
     /// True inside a transform that is not a translation: its layer is
     /// resampled, which spreads a change by up to one more device pixel.
     resampled: bool,
+    /// After a scroll of the viewport: where the content is cut (see
+    /// [`scroll::Cut`]).
+    cut: Cut,
 }
 
 /// What the walk needs besides the state.
 struct Walk<'a> {
     /// From list coordinates to device px.
     base: Matrix,
-    viewport_scroll: Point,
-    sticky: StickyCache,
+    /// The scroll offset of the viewport at the old and at the new list.
+    viewport_scroll: [Point; 2],
+    /// The offsets of sticky boxes at these scroll offsets.
+    sticky: [StickyCache; 2],
+    /// How the pixels of the old list moved; `None` if the viewport did not
+    /// scroll.
+    scrolled: Option<Scrolled>,
     out: &'a mut Vec<Rect>,
 }
 
@@ -219,6 +241,19 @@ struct Open {
 /// The device rectangles in which a raster of `new` can differ from a raster
 /// of `old`, both drawn with `params` (see the module documentation).
 pub fn list_damage(old: Side<'_>, new: Side<'_>, params: RasterParams) -> ListDamage {
+    walk_lists(old, new, params, params.viewport_scroll, None)
+}
+
+/// [`list_damage`], and with `scrolled` after a scroll of the viewport:
+/// `params` are those of the new raster, `old_scroll` is the viewport scroll
+/// offset of the old one.
+fn walk_lists(
+    old: Side<'_>,
+    new: Side<'_>,
+    params: RasterParams,
+    old_scroll: Point,
+    scrolled: Option<Scrolled>,
+) -> ListDamage {
     let mut out = Vec::new();
     let (Some(old_ends), Some(new_ends)) =
         (group_ends(&old.list.items), group_ends(&new.list.items))
@@ -231,8 +266,9 @@ pub fn list_damage(old: Side<'_>, new: Side<'_>, params: RasterParams) -> ListDa
     let s = params.scale;
     let mut walk = Walk {
         base: Matrix::new(s, 0.0, 0.0, s, -params.scroll.x * s, -params.scroll.y * s),
-        viewport_scroll: params.viewport_scroll,
-        sticky: StickyCache::default(),
+        viewport_scroll: [old_scroll, params.viewport_scroll],
+        sticky: [StickyCache::default(), StickyCache::default()],
+        scrolled,
         out: &mut out,
     };
     let lists = Lists {
@@ -282,6 +318,7 @@ impl Lists<'_> {
     fn same_keys(&self, i: usize, j: usize, item: &DisplayItem) -> bool {
         match item {
             DisplayItem::Image { .. }
+            | DisplayItem::BorderImage { .. }
             | DisplayItem::Frame { .. }
             | DisplayItem::PushMask { .. } => self.old.keys.get(i) == self.new.keys.get(j),
             _ => true,
@@ -296,6 +333,7 @@ impl Lists<'_> {
             list: Matrix::IDENTITY,
             clip: None,
             resampled: false,
+            cut: Cut::default(),
         };
         let mut stack: Vec<Open> = Vec::new();
         loop {
@@ -328,8 +366,8 @@ impl Lists<'_> {
                 if !self.same_keys(i, j, a) {
                     // Equal items with new content.
                     if is_push(a) {
-                        walk.group(a, state);
-                        walk.group(b, state);
+                        walk.group(a, state, Which::Old);
+                        walk.group(b, state, Which::New);
                         (i, j) = (self.old_end(i) + 1, self.new_end(j) + 1);
                     } else {
                         walk.item(a, state);
@@ -339,7 +377,10 @@ impl Lists<'_> {
                     continue;
                 }
                 if opens(a) {
-                    let next = walk.enter(a, state);
+                    let Some(next) = self.enter_equal(walk, (i, j), b, state) else {
+                        (i, j) = (self.old_end(i) + 1, self.new_end(j) + 1);
+                        continue;
+                    };
                     stack.push(Open {
                         before: state,
                         outer_ends: (oe, ne),
@@ -349,13 +390,17 @@ impl Lists<'_> {
                     (oe, ne) = (self.old_end(i), self.new_end(j));
                     (i, j) = (i + 1, j + 1);
                 } else {
+                    walk.scrolled_item(a, state);
                     (i, j) = (i + 1, j + 1);
                 }
                 continue;
             }
             if is_push(a) && same_kind(a, b) {
                 if enterable(a, b) {
-                    let next = walk.enter(b, state);
+                    let Some(next) = self.enter_equal(walk, (i, j), b, state) else {
+                        (i, j) = (self.old_end(i) + 1, self.new_end(j) + 1);
+                        continue;
+                    };
                     stack.push(Open {
                         before: state,
                         outer_ends: (oe, ne),
@@ -364,8 +409,8 @@ impl Lists<'_> {
                     state = next;
                     (oe, ne) = (self.old_end(i), self.new_end(j));
                 } else {
-                    walk.group(a, state);
-                    walk.group(b, state);
+                    walk.group(a, state, Which::Old);
+                    walk.group(b, state, Which::New);
                     // The walk goes on after the two groups.
                     (i, j) = (self.old_end(i), self.new_end(j));
                 }
@@ -382,6 +427,44 @@ impl Lists<'_> {
                 continue;
             }
             (i, j) = self.mismatch(walk, (i, j), (oe, ne), state);
+        }
+    }
+
+    /// The state inside the group or clip that `item` starts, which is
+    /// equal on both sides (old item `i`, new item `j`; the bounds can
+    /// differ). `None` after a scroll of the viewport that does not move the
+    /// group with the page's pixels: its damage is added, and the walk goes
+    /// on after it.
+    fn enter_equal(
+        &self,
+        walk: &mut Walk<'_>,
+        (i, j): (usize, usize),
+        item: &DisplayItem,
+        state: State,
+    ) -> Option<State> {
+        match walk.scrolled_group(item, state) {
+            Group::Moves(state) => Some(state),
+            Group::Whole => {
+                for (which, item) in [
+                    (Which::Old, self.old_item(i)),
+                    (Which::New, self.new_item(j)),
+                ] {
+                    if let Some(item) = item {
+                        walk.group(item, state, which);
+                    }
+                }
+                None
+            }
+            Group::Items => {
+                for (which, from, end) in [
+                    (Which::Old, i, self.old_end(i)),
+                    (Which::New, j, self.new_end(j)),
+                ] {
+                    let inside = walk.enter(item, state, which);
+                    self.span(walk, which, from + 1..end, inside);
+                }
+                None
+            }
         }
     }
 
@@ -519,7 +602,7 @@ impl Lists<'_> {
             match item {
                 DisplayItem::PushClip(_) | DisplayItem::PushViewportClip => {
                     clips.push(state);
-                    state = walk.enter(item, state);
+                    state = walk.enter(item, state, which);
                 }
                 DisplayItem::PopClip => {
                     if let Some(before) = clips.pop() {
@@ -527,7 +610,7 @@ impl Lists<'_> {
                     }
                 }
                 item if is_push(item) => {
-                    walk.group(item, state);
+                    walk.group(item, state, which);
                     q = ends.get(q).copied().unwrap_or(q).max(q);
                 }
                 item => walk.item(item, state),
@@ -538,7 +621,7 @@ impl Lists<'_> {
 }
 
 /// One of the two lists.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Which {
     Old,
     New,
@@ -575,19 +658,21 @@ impl Walk<'_> {
     /// Adds the area that the drawing item `item` draws in.
     fn item(&mut self, item: &DisplayItem, state: State) {
         if let Some(bounds) = item.bounds() {
-            let device = self.device(&state).map_rect(&bounds);
+            let device = self.device(&state).map_visible(&bounds);
             self.add(device, state.clip, state.resampled);
         }
     }
 
-    /// Adds the area of the whole group that `item` starts.
-    fn group(&mut self, item: &DisplayItem, state: State) {
+    /// Adds the area of the whole group that `item` starts, a group of the
+    /// list `which`.
+    fn group(&mut self, item: &DisplayItem, state: State, which: Which) {
         let device = self.device(&state);
+        let viewport_scroll = self.viewport_scroll[which as usize];
         // Content fixed to the viewport, at the viewport scroll offset; the
         // enclosing clips do not clip it.
         let fixed = |walk: &mut Walk<'_>, f: Option<Rect>, grow: &dyn Fn(Rect) -> Rect| {
             if let Some(f) = f {
-                let at = walk.base.map_rect(&grow(f.translate(walk.viewport_scroll)));
+                let at = walk.base.map_visible(&grow(f.translate(viewport_scroll)));
                 walk.add(at, None, state.resampled);
             }
         };
@@ -598,9 +683,9 @@ impl Walk<'_> {
                 fixed_bounds,
                 ..
             } => {
-                let m = transform.resolve_with(&state.list, self.viewport_scroll, &mut self.sticky);
+                let m = self.resolve(transform, &state, which);
                 let resampled = state.resampled || !m.is_translation();
-                let rect = self.base.multiply(&m).map_rect(bounds);
+                let rect = self.base.multiply(&m).map_visible(bounds);
                 if fixed_bounds.is_some() {
                     self.add(rect, None, resampled);
                 } else {
@@ -615,7 +700,7 @@ impl Walk<'_> {
                 ..
             } => {
                 let clip = if *escapes_clips { None } else { state.clip };
-                self.add(device.map_rect(bounds), clip, state.resampled);
+                self.add(device.map_visible(bounds), clip, state.resampled);
                 fixed(self, *fixed_bounds, &|r| r);
             }
             DisplayItem::PushFilter {
@@ -627,29 +712,41 @@ impl Walk<'_> {
             } => {
                 let clip = if *escapes_clips { None } else { state.clip };
                 let grown = filter::css_output(*bounds, filter);
-                self.add(device.map_rect(&grown), clip, state.resampled);
+                self.add(device.map_visible(&grown), clip, state.resampled);
                 fixed(self, *fixed_bounds, &|r| filter::css_output(r, filter));
             }
             DisplayItem::PushMask { bounds, .. } | DisplayItem::PushSvgClip { bounds, .. } => {
-                self.add(device.map_rect(bounds), state.clip, state.resampled);
+                self.add(device.map_visible(bounds), state.clip, state.resampled);
             }
             _ => {}
         }
     }
 
-    /// The state inside the group or clip that `item` starts.
-    fn enter(&mut self, item: &DisplayItem, state: State) -> State {
+    /// The matrix from the coordinates of a transform group of the list
+    /// `which` to the list's coordinates.
+    fn resolve(&mut self, transform: &GroupTransform, state: &State, which: Which) -> Matrix {
+        let side = which as usize;
+        transform.resolve_with(
+            &state.list,
+            self.viewport_scroll[side],
+            &mut self.sticky[side],
+        )
+    }
+
+    /// The state inside the group or clip that `item` starts, a group of
+    /// the list `which`.
+    fn enter(&mut self, item: &DisplayItem, state: State, which: Which) -> State {
         match item {
             DisplayItem::PushTransform { transform, .. } => {
-                let m = transform.resolve_with(&state.list, self.viewport_scroll, &mut self.sticky);
+                let m = self.resolve(transform, &state, which);
                 State {
                     list: m,
-                    clip: state.clip,
                     resampled: state.resampled || !m.is_translation(),
+                    ..state
                 }
             }
             DisplayItem::PushClip(rect) => {
-                let device = round_out(self.device(&state).map_rect(rect));
+                let device = round_out(self.device(&state).map_visible(rect));
                 let clip = match state.clip {
                     Some(c) => c
                         .intersection(&device)
@@ -778,10 +875,8 @@ fn enterable(a: &DisplayItem, b: &DisplayItem) -> bool {
         ) => {
             transform == t2
                 && match transform {
-                    swb_layout::GroupTransform::Matrix(m) => m.is_translation(),
-                    swb_layout::GroupTransform::Fixed | swb_layout::GroupTransform::Sticky(_) => {
-                        true
-                    }
+                    GroupTransform::Matrix(m) => m.is_translation(),
+                    GroupTransform::Fixed | GroupTransform::Sticky(_) => true,
                 }
         }
         _ => false,
@@ -874,12 +969,12 @@ pub fn backdrop_boxes(list: &DisplayList, keys: &MediaKeys, params: RasterParams
                 }
             }
             DisplayItem::BackdropFilter { rect, .. } => {
-                boxes.push(base.multiply(&matrix).map_rect(rect).outset(grow));
+                boxes.push(base.multiply(&matrix).map_visible(rect).outset(grow));
             }
             DisplayItem::Frame { rect, .. }
                 if keys.get(i).is_some_and(|k| k[1] == FRAME_READS_PIXELS) =>
             {
-                boxes.push(base.multiply(&matrix).map_rect(rect).outset(grow));
+                boxes.push(base.multiply(&matrix).map_visible(rect).outset(grow));
             }
             _ => {}
         }

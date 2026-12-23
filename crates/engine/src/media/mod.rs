@@ -709,6 +709,11 @@ pub(crate) struct Media {
 }
 
 impl Media {
+    /// True if the page is hidden ([`crate::Page::set_window_hidden`]).
+    pub(crate) fn window_hidden(&self) -> bool {
+        self.ctx.window_hidden()
+    }
+
     /// No elements.
     pub(crate) fn new(ctx: MediaContext) -> Media {
         Media {

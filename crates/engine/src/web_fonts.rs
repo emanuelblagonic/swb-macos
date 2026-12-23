@@ -8,9 +8,10 @@
 //! decoded once, also when several faces use it (a variable font for
 //! many `font-weight` rules).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::document::ScriptFaces;
 use swb_net::{ByteBudget, Reservation, Url};
 use swb_style::{FontFace, FontFaceSource, FontFaceStyle};
 use swb_text::{Feature, WebFaceId, WebFontFace, WebFontSet, WebFontStyle};
@@ -119,16 +120,62 @@ pub(crate) struct WebFonts {
     /// `document.fonts.status` is `loading`: a face was requested and the
     /// script has not been told that all faces are done.
     pub(crate) loading: bool,
+    /// The faces of `document.fonts` that load.
+    waiting: HashSet<WebFaceId>,
+    /// The faces of `document.fonts` that loaded or failed since `loading`
+    /// became true (`FontFaceSetLoadEvent.fontfaces`).
+    finished: Vec<WebFaceId>,
+    /// `loading` became true since the page last told the script (the event
+    /// `loading`).
+    started: bool,
+    /// The faces that scripts made.
+    pub(crate) scripts: ScriptFaces,
     /// A face changed state since the page last told the script.
     pub(crate) dirty: bool,
 }
 
 impl WebFonts {
-    /// True if a font file is being fetched.
-    pub(crate) fn files_loading(&self) -> bool {
-        self.files
-            .values()
-            .any(|file| matches!(file, FontFile::Loading(_)))
+    /// True while a face of `document.fonts` loads.
+    pub(crate) fn faces_loading(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
+    /// The face `id` of `document.fonts` starts to load, or a face that
+    /// loads was added to it.
+    pub(crate) fn face_starts(&mut self, id: WebFaceId) {
+        self.waiting.insert(id);
+        if !self.loading {
+            self.loading = true;
+            self.started = true;
+            self.dirty = true;
+        }
+    }
+
+    /// The load of the face `id` ended (one that is not in
+    /// `document.fonts` counts for its own promise only).
+    pub(crate) fn face_ends(&mut self, id: WebFaceId) {
+        self.dirty = true;
+        if self.waiting.remove(&id) {
+            self.finished.push(id);
+        }
+    }
+
+    /// The face `id` left `document.fonts`.
+    pub(crate) fn face_leaves(&mut self, id: WebFaceId) {
+        if self.waiting.remove(&id) {
+            self.dirty = true;
+        }
+        self.finished.retain(|&face| face != id);
+    }
+
+    /// Takes the note that `document.fonts` began to load.
+    pub(crate) fn take_started(&mut self) -> bool {
+        std::mem::take(&mut self.started)
+    }
+
+    /// Takes the faces that ended since `document.fonts` began to load.
+    pub(crate) fn take_finished(&mut self) -> Vec<WebFaceId> {
+        std::mem::take(&mut self.finished)
     }
 
     /// Takes the note that a face changed state since the page last told
@@ -184,6 +231,11 @@ impl WebFonts {
     /// The faces for which `kept` is false went away: what they held returns.
     pub(crate) fn release_faces(&mut self, kept: impl Fn(WebFaceId) -> bool) {
         self.held_by_faces.retain(|&id, _| kept(id));
+        let loading = self.waiting.len();
+        self.waiting.retain(|&id| kept(id));
+        if self.waiting.len() != loading {
+            self.dirty = true;
+        }
     }
 
     /// Forgets files whose fetch was cancelled (by `stop` or a

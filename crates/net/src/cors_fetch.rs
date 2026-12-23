@@ -12,6 +12,8 @@
 //! [`fetch_following_redirects`](crate::fetch_following_redirects) always
 //! did.
 
+use std::time::Instant;
+
 use log::debug;
 
 use crate::cors::{
@@ -22,9 +24,10 @@ use crate::error::{CorsError, NetError};
 use crate::fetch::{Fetcher, MAX_REDIRECTS, check_redirect_scheme, location_url, redirect_request};
 use crate::request::{RedirectMode, Request, RequestMode, Tainting};
 use crate::response::Response;
+use crate::timing::{self, Trace};
 
 /// The result of [`fetch_request`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Fetched {
     /// The final response after redirects. With
     /// [`Request::exposed_to_script`] it is the filtered response of
@@ -32,6 +35,8 @@ pub(crate) struct Fetched {
     pub response: Response,
     /// The kind of the response, as `Response.type` names it.
     pub kind: ResponseKind,
+    /// The times and facts of the hops, for [`crate::Timing`].
+    pub trace: Trace,
 }
 
 /// Fetches `request` with `fetcher`: tainting, preflight, CORS check and
@@ -73,6 +78,8 @@ pub(crate) fn fetch_request_with<T>(
 ) -> Result<(Fetched, T), NetError> {
     let start_url = request.url.clone();
     let mut redirect_count = 0;
+    let mut allowed = true;
+    let mut redirected_at = None;
     loop {
         set_tainting(&mut request)?;
         let redirected_from = (redirect_count > 0).then(|| start_url.clone());
@@ -96,27 +103,30 @@ pub(crate) fn fetch_request_with<T>(
                 .map_err(|failure| cors_error(failure, true))?;
             cache.store(&request, answer);
         }
+        timing::reset();
+        let hop_started = Instant::now();
         let (mut response, extra) = main(&request)?;
+        let wire = timing::take();
+        if redirect_count > 0 {
+            redirected_at = Some(hop_started);
+        }
         if request.tainting == Tainting::Cors {
             cors_check(&request, &response).map_err(|failure| cors_error(failure, false))?;
         }
+        let kind = kind_of(request.tainting);
+        let trace = Trace::hop(allowed, &request, &response, kind, redirected_at, wire);
+        allowed = trace.allowed;
         let Some(location) = location_url(&request.url, &response)? else {
             response.redirected = redirect_count > 0;
-            let kind = kind_of(request.tainting);
-            return Ok((finish(&request, response, kind), extra));
+            return Ok((finish(&request, response, kind, trace), extra));
         };
         match request.redirect {
             RedirectMode::Follow => check_redirect_scheme(&request.url, &response, &location)?,
             RedirectMode::Manual => {
                 let kind = ResponseKind::OpaqueRedirect;
-                return Ok((finish(&request, response, kind), extra));
+                return Ok((finish(&request, response, kind, trace), extra));
             }
-            RedirectMode::Error => {
-                return Err(NetError::Blocked(format!(
-                    "Fetch API cannot load {}. Redirects are not allowed when redirect mode is set to \"error\".",
-                    request.url
-                )));
-            }
+            RedirectMode::Error => return Err(redirect_error(&request)),
         }
         // Fetch compares the request's origin with the `Location`'s, not
         // the response tainting: a chain A -> B -> A with credentials in
@@ -136,7 +146,7 @@ pub(crate) fn fetch_request_with<T>(
         redirect_count += 1;
         debug!("redirect {} {} -> {location}", response.status, request.url);
         taint_origin(&mut request, &location);
-        redirect_request(&mut request, response.status, location);
+        redirect_request(&mut request, &response, location);
     }
 }
 
@@ -149,13 +159,51 @@ fn kind_of(tainting: Tainting) -> ResponseKind {
 }
 
 /// Filters the response for a script, or returns it as it is.
-fn finish(request: &Request, response: Response, kind: ResponseKind) -> Fetched {
-    let response = if request.exposed_to_script {
+fn finish(request: &Request, response: Response, kind: ResponseKind, trace: Trace) -> Fetched {
+    Fetched {
+        response: filtered(request, response, kind),
+        kind,
+        trace,
+    }
+}
+
+/// The part of `response` that the client of `request` gets.
+pub(crate) fn filtered(request: &Request, response: Response, kind: ResponseKind) -> Response {
+    if request.exposed_to_script {
         cors::filter_response(request, response, kind)
     } else {
         response
-    };
-    Fetched { response, kind }
+    }
+}
+
+/// `response` as `request` would have got it with its own redirect mode: the
+/// download that it follows ([`crate::SharedDownload`]) followed the redirects.
+/// The error and the opaque redirect are those of [`fetch_request`]. Measured
+/// in Chromium: a preload that was redirected answers such a request so, and
+/// is used up.
+pub(crate) fn with_redirect_mode(
+    request: &Request,
+    mut response: Response,
+    kind: ResponseKind,
+) -> Result<(Response, ResponseKind), NetError> {
+    if !response.redirected {
+        return Ok((response, kind));
+    }
+    match request.redirect {
+        RedirectMode::Follow => Ok((response, kind)),
+        RedirectMode::Error => Err(redirect_error(request)),
+        RedirectMode::Manual => {
+            response.url = request.url.clone();
+            Ok((response, ResponseKind::OpaqueRedirect))
+        }
+    }
+}
+
+fn redirect_error(request: &Request) -> NetError {
+    NetError::Blocked(format!(
+        "Fetch API cannot load {}. Redirects are not allowed when redirect mode is set to \"error\".",
+        request.url
+    ))
 }
 
 /// Sets `request.tainting` for the current URL (main fetch, step "set

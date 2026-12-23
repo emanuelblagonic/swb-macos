@@ -110,6 +110,10 @@ impl<F: Fetcher> Fetcher for RecordingFetcher<F> {
     /// Fetches through the inner fetcher and records the response. A failure
     /// to write the fixture is returned as an error.
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        // A file to save would go past the recorder.
+        let mut request = request.clone();
+        request.download = None;
+        let request = &request;
         let response = self.inner.fetch(request)?;
         if !builtin::handles(&request.url) {
             self.record(request, &response)?;
@@ -123,6 +127,14 @@ impl<F: Fetcher> Fetcher for RecordingFetcher<F> {
 
     fn slow_rules(&self) -> Option<&SlowRules> {
         self.inner.slow_rules()
+    }
+
+    fn socket_dialer(&self) -> Option<&crate::SocketDialer> {
+        self.inner.socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&crate::HttpCache> {
+        self.inner.http_cache()
     }
 }
 

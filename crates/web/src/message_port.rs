@@ -80,6 +80,9 @@
 //! **Workers.** A worker and its owner have a pair of ports without `MessagePort` objects:
 //! `worker_ends.rs` has their objects, their root rule and what else differs.
 //!
+//! **`BroadcastChannel`.** Its objects are entries of the hub without a partner:
+//! `channels.rs`.
+//!
 //! **Queue.** Setting `onmessage` or `onmessageerror` (to any value; measured) enables
 //! the queue, `start()` does too; `addEventListener` does not. A received port is not
 //! enabled (measured), whatever the sender's state was.
@@ -106,13 +109,14 @@ use crate::messaging::{Mail, PageMail};
 use crate::state::{WebState, state, state_mut};
 use crate::structured::{Serialized, detach_transfer, serialize_for_transfer};
 
+pub(crate) mod channels;
 mod hub;
 #[cfg(test)]
 mod thread_tests;
 pub(crate) mod worker_ends;
 
 use hub::{COLLECT_EVERY, Content, IdBuild, MAX_PORTS, MAX_WAITING, Message, PortPlace, Pump};
-pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag, WorkerReport};
+pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag, WAITING_OVERHEAD, WorkerReport};
 pub use hub::{PortMail, PortMailbox};
 use worker_ends::Role;
 pub use worker_ends::WorkerPort;
@@ -147,6 +151,10 @@ impl PortObject {
         }
     }
 }
+
+/// The id in a [`PortMail`] that is no port: the databases have events for the runtime
+/// (`indexed_db.rs`). The ids of ports begin with 1.
+const DATABASES: u64 = 0;
 
 /// The port objects and the budget of one runtime.
 #[derive(Debug)]
@@ -206,6 +214,26 @@ impl Ports {
         self.tag
     }
 
+    /// The function that wakes this runtime, from any thread, for the events of the
+    /// databases ([`receive_mail_of_thread`]).
+    pub(crate) fn database_wake(&self) -> swb_idb::Wake {
+        let mail = PortMail {
+            home: self.tag,
+            id: DATABASES,
+            due: 0.0,
+        };
+        let mailbox = self.hub.mailbox_of(self.tag);
+        let hub = Arc::downgrade(&self.hub);
+        Arc::new(move || match &mailbox {
+            Some(mailbox) => mailbox.deliver(mail),
+            None => {
+                if let Some(hub) = hub.upgrade() {
+                    hub.mail_to_page(mail);
+                }
+            }
+        })
+    }
+
     /// The hub of the page.
     pub(crate) fn hub(&self) -> &Arc<PortHub> {
         &self.hub
@@ -241,7 +269,7 @@ impl Ports {
     /// event); `what` names it in the warning.
     pub(crate) fn admit_as(&self, bytes: usize, what: &str) -> Option<Charge> {
         self.budget
-            .admit(bytes.saturating_add(hub::WAITING_OVERHEAD), what)
+            .admit(bytes.saturating_add(WAITING_OVERHEAD), what)
     }
 
     /// Reports the port objects that the collector must keep (see the module comment).
@@ -266,23 +294,29 @@ impl Ports {
                     .and_then(|id| registry.entries.get(&id))
                     .is_some_and(|partner| partner.home != Some(self.tag))
             };
-            if entry.pumps > 0 || (role.is_root(entry, tracer) && partner_elsewhere()) {
+            // A `BroadcastChannel` has no partner: other documents can always reach it.
+            let reached = || matches!(role, Role::Broadcast { .. }) || partner_elsewhere();
+            if entry.pumps > 0 || (role.is_root(entry, tracer) && reached()) {
                 tracer.object(*object);
             }
         }
     }
 
-    /// True if a `MessagePort` of this runtime can still get or send a message: its
-    /// partner is open. A worker that nobody can reach stays for it.
+    /// True if a `MessagePort` of this runtime can still get or send a message, because its
+    /// partner is open, or if a `BroadcastChannel` is open. A worker that nobody can reach
+    /// stays for it.
     pub(crate) fn has_open_port(&self) -> bool {
         let objects = self.objects.borrow();
         let registry = self.hub.registry();
         objects.iter().any(|(id, object)| {
-            matches!(object.role, Role::Port)
-                && registry
-                    .entries
-                    .get(id)
-                    .is_some_and(|entry| entry.partner.is_some())
+            let Some(entry) = registry.entries.get(id) else {
+                return false;
+            };
+            match object.role {
+                Role::Port => entry.partner.is_some(),
+                Role::Broadcast { .. } => true,
+                Role::Outside { .. } | Role::Inside => false,
+            }
         })
     }
 
@@ -559,6 +593,9 @@ pub(crate) fn receive_mail_of_thread(rt: &mut Runtime, mail: PortMail) -> VmResu
     if state.ports.tag != mail.home {
         return Ok(());
     }
+    if mail.id == DATABASES {
+        return crate::indexed_db::woken(rt);
+    }
     let seq = state.event_loop.tasks.take_seq();
     receive_pump(rt, mail.id, due, seq)
 }
@@ -582,9 +619,13 @@ impl GenericData for ChannelData {
     }
 }
 
-/// Makes room for one more channel: at the limit, forces a collection
-/// (rarely) and counts again. The places of its two ports.
-fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<[PortPlace; 2]> {
+/// Makes room for `N` more ports of an object `what`: at the limit, forces a collection
+/// (rarely) and counts again. The places of the ports.
+fn make_room<const N: usize>(
+    cx: &mut Cx<'_>,
+    ports: &Rc<Ports>,
+    what: &str,
+) -> b::Result<[PortPlace; N]> {
     let hub = &ports.hub;
     hub.reap();
     let since_collect = ports.since_collect.get() + 1;
@@ -593,7 +634,7 @@ fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<[PortPlace; 2]> {
     // sweep (garbage may hold the budget), but does not stop the
     // channel. This is only a hint: the places are taken below, in one step.
     let full = |budget: &MessageBudget| {
-        budget.ports() + 2 > MAX_PORTS || budget.waiting() + 2 > MAX_WAITING
+        budget.ports() + N > MAX_PORTS || budget.waiting() + N > MAX_WAITING
     };
     let force = {
         let mut registry = hub.registry();
@@ -612,13 +653,13 @@ fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<[PortPlace; 2]> {
         hub.reap();
         hub.registry().sweep();
     }
-    if let Some(places) = ports.budget.admit_pair() {
+    if let Some(places) = ports.budget.admit_ports() {
         ports.warned.set(false);
         return Ok(places);
     }
     if !ports.warned.replace(true) {
         let live = ports.budget.ports();
-        log::warn!("MessageChannel: {live} message ports are live; no further channel is made");
+        log::warn!("{what}: {live} message ports are live; no further one is made");
     }
     Err(Exception::range_error(format!(
         "Too many message ports ({MAX_PORTS})."
@@ -628,7 +669,7 @@ fn make_room(cx: &mut Cx<'_>, ports: &Rc<Ports>) -> b::Result<[PortPlace; 2]> {
 impl g::message_channel::MessageChannelImpl for WebState {
     fn constructor(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
         let ports = ports_of(cx.rt)?;
-        let places = make_room(cx, &ports)?;
+        let places = make_room(cx, &ports, "MessageChannel")?;
         let realm = cx.realm();
         let (first, second) = {
             let mut registry = ports.hub.registry();
@@ -880,6 +921,11 @@ pub(crate) fn deliver(rt: &mut Runtime, id: u64) -> VmResult<()> {
             match content {
                 Content::Record(record) => {
                     fire(rt, object, realm, OwnedRecord::new(&ports.hub, record))
+                }
+                Content::Broadcast(broadcast) => {
+                    let received = crate::messaging::receive_message(rt, realm, &broadcast.record)?;
+                    let origin = broadcast.origin.clone();
+                    crate::messaging::fire_message(rt, object, received, origin, None)
                 }
                 Content::Report(report) => crate::workers::fire_report(rt, object, report),
             }

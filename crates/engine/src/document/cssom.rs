@@ -5,7 +5,7 @@
 //! of the rules that the next style flush uses.
 
 use swb_dom::{NodeId, QuirksMode};
-use swb_net::Url;
+use swb_net::{ResponseKind, Url};
 use swb_style::cssom::sheet::SheetRef;
 
 use super::DocumentState;
@@ -19,7 +19,7 @@ impl DocumentState {
         let slot = self.sheets.cssom_slot(index)?;
         let clean = match &slot.source {
             SheetSource::Inline => true,
-            SheetSource::Link(_) => origin_clean(&self.url, &slot.base_url),
+            SheetSource::Link(_) => is_readable(&self.url, &slot.base_url, slot.kind),
         };
         slot.sheet(quirks, clean, &self.style_memory)
     }
@@ -57,6 +57,16 @@ impl DocumentState {
         self.process_changes();
         let index = self.sheets.position(owner)?;
         self.cssom_sheet(index)
+    }
+}
+
+/// The origin-clean flag of a linked sheet: `sheet` is the URL of the
+/// response, `kind` how it may be used.
+pub(super) fn is_readable(document: &Url, sheet: &Url, kind: ResponseKind) -> bool {
+    match kind {
+        ResponseKind::Cors => true,
+        ResponseKind::Opaque => false,
+        _ => origin_clean(document, sheet),
     }
 }
 

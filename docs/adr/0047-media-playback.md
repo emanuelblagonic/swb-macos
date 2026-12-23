@@ -4804,3 +4804,35 @@ hostile sets.
 - **Hostile sets** (release builds of the step's tree): default 658 cases, 624 ok, 1 known failure
   (`nest-div-100000`), 33 skipped (media only); media 41 of 41 (the eight live cases: 86 to 97 MiB, 277 MiB for the 40
   streams). `swbtools live-cases` 61 of 61 with the listed departures.
+
+## Update (2026-12-22): macOS
+
+On macOS the feature `pipewire` compiles `csrc/coreaudio.c`, which implements
+the functions of `csrc/pipewire.h` over Core Audio. The Rust side and the
+states of section 8 are the same.
+
+- **One default output unit** (`kAudioUnitSubType_DefaultOutput`), F32
+  interleaved stereo at 48 kHz. It converts to the rate of the device and
+  follows the device that the user selects. Its render callback calls the
+  mixer under the same rules (no lock, allocation or log).
+- **States.** Core Audio reports neither the start of the sound nor the loss
+  of the device. A timer on a dispatch queue counts the cycles while the unit
+  is active: the first one is `STREAMING`, none for 2 s is `ERROR` (the
+  elements go on with the silent output). Without an output device the open
+  fails at once. The open runs within the call, on the thread of the page:
+  91 to 118 ms in swb with the built-in device, once per connection. Other
+  devices were not measured.
+- **Delay** of a cycle: the time to its host time stamp, plus the latencies of
+  the unit and the device, which the timer reads again twice a second.
+- **Measured** on an Apple silicon Mac: 48,128 frames in 1 s, a delay of
+  1,238 frames (26 ms) with a buffer of 1,024 frames.
+- **Alternatives.** A Rust crate (`cpal`, `coreaudio-sys`) adds dependencies
+  for about 200 lines of C, and a second path beside the one that
+  `media-ffi` has. AVFoundation could also decode, but then macOS has other
+  formats, colors and seeking than Linux.
+- **FFmpeg** is the pinned build of section 1. `tools/ffmpeg/build.sh` runs
+  with the tools of macOS and Xcode. `just media-asan` is for Linux: it links
+  the sanitizer runtimes by their names there.
+- **Played** in the window with sound: an MP4 (H.264, AAC), a WebM (VP9,
+  Opus), the YouTube watch page, the front page of videojs.org and the MP3
+  stream of 1.fm. The time of the media kept pace with the wall clock.

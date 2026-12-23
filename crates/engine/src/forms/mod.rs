@@ -18,7 +18,11 @@
 //! or `size` > 1) look like drop-downs; image buttons show their `alt`
 //! text instead of the image.
 
+pub(crate) mod bars;
+mod custom;
 pub(crate) mod encode;
+pub(crate) mod files;
+pub(crate) mod numbers;
 mod script;
 mod select;
 mod submit;
@@ -27,6 +31,7 @@ mod values;
 mod view;
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use swb_css::ElementState;
 use swb_dom::{Document, ElementData, NodeId, local_name, parse_non_negative_u32};
@@ -34,13 +39,15 @@ use swb_layout::Point;
 use swb_style::DisabledElements;
 
 use crate::edit::TextEdit;
+use swb_web::ChosenFile;
 
+pub(crate) use custom::{custom_is_invalid, custom_validity};
 pub(crate) use script::{
     Seeds, option_is_disabled, options_of_detached, select_is_attached, select_of_option,
 };
 pub(crate) use select::{option_label, option_value, settle};
 pub(crate) use submit::{
-    FormContext, FormRequest, Submitter, blocking_fields, default_button, form_entries,
+    FormContext, FormRequest, Submitter, blocking_fields, default_button, entry_of, form_entries,
     form_submission, form_submission_with,
 };
 pub(crate) use validity::{MAX_CUSTOM_BYTES, Subject, Validity, ValidityCx, message, validity};
@@ -190,6 +197,12 @@ impl ControlType {
                 match e.attr("type").map(str::to_ascii_lowercase).as_deref() {
                     Some("reset") => ButtonType::Reset,
                     Some("button") => ButtonType::Button,
+                    // A button with a command (ADR 0173).
+                    ty if ty != Some("submit")
+                        && (e.has_attr("command") || e.has_attr("commandfor")) =>
+                    {
+                        ButtonType::Button
+                    }
                     _ => ButtonType::Submit,
                 },
             ),
@@ -315,6 +328,8 @@ pub(crate) struct ControlState {
     /// changes; a reset clears the flag.
     /// <https://html.spec.whatwg.org/multipage/input.html#concept-input-value-dirty-flag>
     pub(crate) dirty: bool,
+    /// For a file input: the files that the user or a script chose.
+    pub(crate) files: Rc<[ChosenFile]>,
 }
 
 impl ControlState {
@@ -343,6 +358,10 @@ pub(crate) struct Forms {
     /// A script that sets the `value` does not scroll the text of a field
     /// (Chromium; probe case `input-scroll-typed-then-set`).
     pub(crate) reveal_focus: bool,
+    /// The files of file inputs, also of those outside the document.
+    pub(super) files: Rc<files::Files>,
+    /// The form-associated custom elements (`custom.rs`).
+    custom: custom::CustomControls,
 }
 
 impl Forms {
@@ -372,6 +391,9 @@ impl Forms {
                 continue;
             };
             let Some(ty) = ControlType::of(e) else {
+                if e.is_form_associated() {
+                    forms.add_custom(doc, node);
+                }
                 if e.is_html() && matches!(&**e.local_name(), "form" | "fieldset") {
                     forms.containers.push(node);
                 }
@@ -407,6 +429,8 @@ impl Forms {
     pub(crate) fn rebuild(old: &Forms, doc: &Document, seeds: &Seeds) -> Forms {
         let mut forms = Forms::new_with(doc, old.stamp);
         forms.reveal_focus = old.reveal_focus;
+        forms.take_files(&old.files);
+        forms.take_custom_values(old);
         if old.controls.is_empty() {
             return forms;
         }
@@ -538,6 +562,26 @@ impl Forms {
         self.get(node).map(|s| s.ty)
     }
 
+    /// Gives slider `node` the value nearest to `value`, as a change of the user. True if
+    /// it changed.
+    pub(crate) fn set_slider(&mut self, doc: &Document, node: NodeId, value: &str) -> bool {
+        let Some(element) = doc.element(node) else {
+            return false;
+        };
+        let Some(state) = self.get_mut(node) else {
+            return false;
+        };
+        let old = sanitize_value(element, state.ty, state.edit.text());
+        let value = sanitize_value(element, state.ty, value);
+        if value == old {
+            return false;
+        }
+        state.edit.replace_text(&value);
+        state.dirty = true;
+        state.interacted = true;
+        true
+    }
+
     /// True if `node` is a text field or a text area.
     pub(crate) fn is_text_control(&self, node: NodeId) -> bool {
         self.control_type(node).is_some_and(ControlType::is_text)
@@ -630,6 +674,21 @@ impl Forms {
         true
     }
 
+    /// The user turned the option `index` of the select `select` with `multiple`
+    /// on or off. True if there is such an option.
+    pub(crate) fn toggle_option(&mut self, select: NodeId, index: usize) -> bool {
+        let Some(state) = self.get_mut(select) else {
+            return false;
+        };
+        let Some(option) = state.options.get_mut(index) else {
+            return false;
+        };
+        option.selected = !option.selected;
+        option.dirty = true;
+        state.dirty = true;
+        true
+    }
+
     /// Resets the controls whose form owner is `form` to their defaults.
     /// Returns them, so that the caller can forget what scripts wrote to
     /// them.
@@ -664,6 +723,7 @@ impl Forms {
                 checked_radios.push(node);
             }
             self.controls.insert(node, state);
+            self.drop_files(node);
         }
         self.keep_last_checked(doc, &checked_radios);
         nodes
@@ -775,6 +835,8 @@ impl Forms {
             }
             out.insert(node, flags);
         }
+        let custom = self.custom.owners.keys();
+        invalid.extend(custom.filter(|&&n| custom_is_invalid(doc, n)));
         self.container_states(doc, &invalid, &mut out);
         out
     }
@@ -792,7 +854,8 @@ impl Forms {
         // them is marked, so each node is visited once.
         let mut visited: HashSet<NodeId> = HashSet::new();
         for &node in invalid {
-            if let Some(form) = self.owner(node) {
+            let owner = self.owner(node);
+            if let Some(form) = owner.or_else(|| *self.custom.owners.get(&node)?) {
                 marked.insert(form);
             }
             for ancestor in doc.ancestors(node) {
@@ -892,10 +955,11 @@ impl Forms {
         cx.begin_pass();
         doc.shadow_including_descendants(NodeId::DOCUMENT)
             .filter(|&n| {
-                self.owner(n) == Some(form)
-                    && self
-                        .get(n)
-                        .is_some_and(|s| !s.barred && self.is_invalid(doc, n, s, cx, Some(&groups)))
+                self.is_invalid_custom(doc, n, form)
+                    || self.owner(n) == Some(form)
+                        && self.get(n).is_some_and(|s| {
+                            !s.barred && self.is_invalid(doc, n, s, cx, Some(&groups))
+                        })
             })
             .collect()
     }
@@ -1140,7 +1204,8 @@ pub(crate) fn state_value(e: &ElementData, doc: &Document, state: &ControlState)
         ControlType::Input(InputType::Checkbox | InputType::Radio) => {
             e.attr("value").unwrap_or("on").to_owned()
         }
-        ControlType::Input(InputType::File) => String::new(),
+        // The path is not for the page to see.
+        ControlType::Input(InputType::File) => files::file_value(&state.files),
         ControlType::Input(t) if !t.is_text() => e.attr("value").unwrap_or("").to_owned(),
         ControlType::Button(_) => e.attr("value").unwrap_or("").to_owned(),
         ControlType::Select => state
@@ -1205,6 +1270,7 @@ fn default_state(
         user_edited: false,
         interacted: false,
         dirty: false,
+        files: Rc::default(),
     }
 }
 
@@ -1243,6 +1309,7 @@ fn is_listed(e: &ElementData) -> bool {
             &**e.local_name(),
             "button" | "fieldset" | "input" | "object" | "output" | "select" | "textarea"
         )
+        || e.is_form_associated()
 }
 
 /// The form owner of a form-associated element: the form that its `form`
@@ -1304,17 +1371,19 @@ fn is_barred(
 }
 
 /// A control that is not in the document, with the state that the DOM and
-/// the writes of scripts (`seeds`) give it: for the constraint validation
+/// the writes of scripts (`seeds`, `files`) give it: for the constraint validation
 /// API. It has no form owner.
 pub(crate) fn detached_state(
     doc: &Document,
     node: NodeId,
     ty: ControlType,
     seeds: &Seeds,
+    files: Rc<[ChosenFile]>,
 ) -> ControlState {
     let disabled = swb_style::is_actually_disabled(doc, node);
     let mut state = ControlState {
         disabled,
+        files,
         ..default_state(doc, node, ty, &DisabledElements::default())
     };
     if let Some(e) = doc.element(node) {
@@ -1360,7 +1429,7 @@ pub(crate) fn labeled_control(doc: &Document, label: NodeId) -> Option<NodeId> {
                 && match &**e.local_name() {
                     "input" => InputType::of(e) != InputType::Hidden,
                     "button" | "meter" | "output" | "progress" | "select" | "textarea" => true,
-                    _ => false,
+                    _ => e.is_form_associated(),
                 }
         })
     };
@@ -1368,6 +1437,14 @@ pub(crate) fn labeled_control(doc: &Document, label: NodeId) -> Option<NodeId> {
         return doc.element_by_id(id).filter(|&n| labelable(n));
     }
     doc.descendants(label).skip(1).find(|&n| labelable(n))
+}
+
+/// The characters of `text` that a number field accepts (as Chromium):
+/// digits, signs, the decimal point and exponents.
+pub(crate) fn number_characters(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
+        .collect()
 }
 
 #[cfg(test)]

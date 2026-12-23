@@ -65,6 +65,17 @@ pub(super) const NAMES: &[Name] = &[
     // `FileReader` only (xhr.idl, file-api.idl).
     h!(Global, "loadend"),
     h!(Global, "timeout"),
+    // On the objects of `IndexedDB` only (indexed-db.idl).
+    h!(Object, "blocked"),
+    h!(Object, "complete"),
+    h!(Object, "success"),
+    h!(Object, "upgradeneeded"),
+    h!(Object, "resourcetimingbufferfull"),
+    h!(Object, "versionchange"),
+    // On `FontFaceSet` only (css-font-loading.idl).
+    h!(Object, "loading"),
+    h!(Object, "loadingdone"),
+    h!(Object, "loadingerror"),
     h!(Global, "mousedown"),
     h!(Global, "mouseenter"),
     h!(Global, "mouseleave"),
@@ -167,10 +178,14 @@ pub(super) const NAMES: &[Name] = &[
     h!(Document, "pointerlockerror"),
     h!(Document, "freeze"),
     h!(Document, "resume"),
+    // `Animation` (web-animations.idl); its `cancel` is a global name.
+    h!(Object, "finish"),
+    h!(Object, "remove"),
     // Media Source Extensions (media-source.idl) and `TextTrackList`
     // (html.idl): IDL attributes of objects only (M15 step 3a).
     h!(Object, "sourceopen"),
     h!(Object, "sourceended"),
+    h!(Object, "open"),
     h!(Object, "sourceclose"),
     h!(Object, "updatestart"),
     h!(Object, "update"),

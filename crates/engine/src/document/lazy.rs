@@ -41,11 +41,12 @@ use std::collections::{HashMap, HashSet};
 
 use swb_dom::NodeId;
 use swb_layout::{FragmentRef, Point, Rect, Size};
-use swb_net::Url;
+
 use swb_text::FontContext;
 
 use super::DocumentState;
 use super::geometry::map_rect;
+use crate::access::ImageKey;
 
 /// How far above and below the viewport a lazy image starts to load, in
 /// CSS px (Chromium 148 without network information).
@@ -71,7 +72,7 @@ struct Seen {
 pub(crate) struct LazyImages {
     /// The elements whose load waits for the viewport, with the URL of
     /// their last selection.
-    deferred: HashMap<NodeId, Url>,
+    deferred: HashMap<NodeId, ImageKey>,
     /// The elements whose deferred load started: they never defer again.
     released: HashSet<NodeId>,
     /// True if an element was deferred since the last check: its box is
@@ -103,7 +104,7 @@ impl DocumentState {
     }
 
     /// Starts the load of `url` for the element `node`, or defers it.
-    pub(super) fn start_node_image(&mut self, node: NodeId, url: Url) {
+    pub(super) fn start_node_image(&mut self, node: NodeId, url: ImageKey) {
         if self.will_lazy_load(node) {
             self.lazy_defer(node, url);
         } else {
@@ -113,7 +114,7 @@ impl DocumentState {
             if self.lazy.deferred.remove(&node).is_some() {
                 self.lazy.released.insert(node);
             }
-            self.start_image(url);
+            self.start_image(url, Some(node));
         }
     }
 
@@ -124,7 +125,7 @@ impl DocumentState {
 
     /// Defers the load of `url` for `node` until its box is near the
     /// viewport. The next check lays out to find the box.
-    fn lazy_defer(&mut self, node: NodeId, url: Url) {
+    fn lazy_defer(&mut self, node: NodeId, url: ImageKey) {
         self.lazy.deferred.insert(node, url);
         self.lazy.fresh = true;
     }
@@ -132,9 +133,9 @@ impl DocumentState {
     /// Starts the deferred load of `url` for `node`, and releases the
     /// element. If the image is known already (no request starts), the
     /// element's `load` event comes now.
-    fn lazy_start(&mut self, node: NodeId, url: Url) {
+    fn lazy_start(&mut self, node: NodeId, url: ImageKey) {
         self.lazy.released.insert(node);
-        self.start_image(url);
+        self.start_image(url, Some(node));
         self.finish_known_watch(node);
     }
 
@@ -148,7 +149,7 @@ impl DocumentState {
     /// deferred load stays deferred, now for this URL (Chromium keeps such
     /// an image unstarted until its box is near the viewport; measured,
     /// case `same-url`).
-    pub(super) fn lazy_known(&mut self, node: NodeId, url: &Url) {
+    pub(super) fn lazy_known(&mut self, node: NodeId, url: &ImageKey) {
         if let Some(deferred) = self.lazy.deferred.get_mut(&node) {
             deferred.clone_from(url);
         }
@@ -157,7 +158,7 @@ impl DocumentState {
     /// True if the element `node` takes the image at the known `url` only
     /// when it comes near the viewport: it defers, and `watch_image` waits
     /// for the release.
-    pub(super) fn lazy_defers_known(&mut self, node: NodeId, url: &Url) -> bool {
+    pub(super) fn lazy_defers_known(&mut self, node: NodeId, url: &ImageKey) -> bool {
         if self.will_lazy_load(node) {
             self.lazy_defer(node, url.clone());
             true
@@ -187,7 +188,7 @@ impl DocumentState {
 
     /// Starts every deferred load (the page cannot run frames).
     pub(crate) fn release_all_lazy_images(&mut self) {
-        let mut all: Vec<(NodeId, Url)> = self.lazy.deferred.drain().collect();
+        let mut all: Vec<(NodeId, ImageKey)> = self.lazy.deferred.drain().collect();
         all.sort_by_key(|(node, _)| *node);
         for (node, url) in all {
             self.lazy_start(node, url);

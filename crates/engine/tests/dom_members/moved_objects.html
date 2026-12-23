@@ -1,0 +1,45 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m,u,l,c)=>{note('REPORT',m,l,c);out.textContent=L.join('\n');return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<style>x-f:state(on){color:rgb(1,2,3)} body{margin:0;font:16px/20px monospace}</style>
+<div id=d><p a=1>one</p><p>two</p></div><div id=txt>hello</div>
+<form id=f><x-f name=n></x-f></form><script>
+let log=[]; const H=d, T=txt, form=f;
+class F extends HTMLElement{static formAssociated=true;constructor(){super();this.i=this.attachInternals();this.i.states.add('on');this.i.setFormValue('val');this.i.setValidity({customError:true},'bad');this.i.ariaLabel='lab'}
+formAssociatedCallback(x){log.push('form '+(x&&x.id))}formDisabledCallback(x){log.push('dis '+x)}}
+customElements.define('x-f',F);
+const el=document.querySelector('x-f'), i=el.i, states=i.states, labels=i.labels, validity=i.validity, part=el.part;
+const fr=document.createElement('iframe');document.body.append(fr);const D=fr.contentDocument;
+const show=()=>[i.states===states,states.has('on'),states.size,el.matches(':state(on)'),i.form&&i.form.id,i.ariaLabel,i.validationMessage,i.validity.customError,i.willValidate,i.labels===labels,i.validity===validity,el.part===part];
+t('before',show);
+const byDoc=document.evaluate('//p',document,null,7,null), byNode=document.evaluate('p',H,null,7,null), iter=document.evaluate('p',H,null,4,null), one=document.evaluate('p[2]',H,null,9,null), at=document.evaluate('p/@a',H,null,7,null);
+const ps=[...H.children], attr=ps[0].attributes[0];
+const x=document.createExpression('p');
+const pos=document.caretPositionFromPoint(3,T.getBoundingClientRect().top+5), tn=T.firstChild;
+t('pos',()=>[pos.offsetNode===tn,pos.offset,!!pos.getClientRect()]);
+D.body.append(el); t('moved',show); t('log',()=>log.splice(0));
+D.body.append(H); D.body.append(tn);
+for(const [n,r] of [['doc',byDoc],['node',byNode]]) t(n,()=>[r.snapshotLength,r.snapshotItem(0)===ps[0],r.snapshotItem(1)===ps[1],r.snapshotItem(0).ownerDocument===D]);
+t('iter',()=>iter.invalidIteratorState);
+t('iterNext',()=>iter.iterateNext());
+t('one',()=>one.singleNodeValue===ps[1]);
+t('attr',()=>at.snapshotItem(0)===attr);
+t('expr',()=>x.evaluate(H,7,null).snapshotItem(0)===ps[0]);
+t('pos moved',()=>[pos.offsetNode===tn,pos.offset]);
+const g=D.createElement('form');g.id='g';D.body.append(g);g.append(el);
+t('in form',show);t('log2',()=>log.splice(0));
+t('entries',()=>[...new fr.contentWindow.FormData(g)].join());
+states.add('two');i.setFormValue('new');
+document.body.append(el);t('back',show);t('has two',()=>[states.has('two'),states.size]);t('log3',()=>log.splice(0));
+form.append(el);t('home',show);t('entries home',()=>[...new FormData(form)].join());
+document.body.append(H,tn);
+t('back doc',()=>[byDoc.snapshotItem(0)===ps[0],byNode.snapshotItem(1)===ps[1],one.singleNodeValue===ps[1],at.snapshotItem(0)===attr,pos.offsetNode===tn]);
+D.body.append(H,tn);fr.remove();
+t('gone doc',()=>[byDoc.snapshotItem(0)===ps[0],byNode.snapshotItem(1)===ps[1],pos.offsetNode===tn]);
+done();
+</script>

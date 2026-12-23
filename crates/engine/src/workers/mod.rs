@@ -80,27 +80,65 @@ const STACK_BYTES: usize = 16 << 20;
 /// Who makes the requests of a worker: its owner, for its script, or the worker.
 #[derive(Clone, Debug)]
 pub(crate) struct WorkerOrigin {
-    pub(crate) origin: Origin,
+    /// The document or the worker, with its URL.
+    pub(crate) source: crate::referrer::Initiator,
     /// The site for cookies of the requests (`swb_net::Request::site_for_cookies`).
     pub(crate) site_for_cookies: Option<Origin>,
+    /// What gives the owner its storage key.
+    pub(crate) storage: StorageOwner,
+}
+
+/// What gives a document or a worker its storage key
+/// (<https://storage.spec.whatwg.org/#obtain-a-storage-key>): a worker has that of its owner,
+/// so a frame reaches nothing through a worker that it does not reach itself.
+#[derive(Clone, Debug)]
+pub(crate) struct StorageOwner {
+    /// The URL whose origin the storage has (`EngineHost::storage_url`).
+    pub(crate) url: String,
+    /// The partition (`EngineHost::storage_partition`).
+    pub(crate) partition: swb_web::StoragePartition,
+    /// Whether a sandbox takes the origin away (`EngineHost::sandboxed_origin`).
+    pub(crate) sandboxed: bool,
+}
+
+impl StorageOwner {
+    /// That of a top-level document or worker at `url`.
+    fn first_party(url: &Url) -> StorageOwner {
+        StorageOwner {
+            url: url.to_string(),
+            partition: swb_web::StoragePartition::FirstParty,
+            sandboxed: false,
+        }
+    }
 }
 
 impl WorkerOrigin {
     /// The origin of the worker whose script is at `url`, of this owner. The one of a `data:`
-    /// URL is opaque, so its requests are cross-site for cookies.
+    /// URL is opaque, so its requests are cross-site for cookies, and it has no storage.
     fn of_worker(&self, url: &Url) -> WorkerOrigin {
         if url.scheme() == "data" {
             return WorkerOrigin {
-                origin: Origin::new_opaque(),
+                source: crate::referrer::Initiator {
+                    origin: Origin::new_opaque(),
+                    partition: None,
+                    ..self.source.clone()
+                },
                 site_for_cookies: None,
+                storage: StorageOwner {
+                    url: url.to_string(),
+                    ..self.storage.clone()
+                },
             };
         }
-        self.clone()
+        let mut own = self.clone();
+        own.source.url = url.clone();
+        own.source.policy = swb_net::ReferrerPolicy::default();
+        own
     }
 
     /// Makes `request` one of this origin.
     fn sign(&self, request: &mut Request) {
-        request.initiator = Some(self.origin.clone());
+        self.source.sign(request);
         request.site_for_cookies.clone_from(&self.site_for_cookies);
     }
 }

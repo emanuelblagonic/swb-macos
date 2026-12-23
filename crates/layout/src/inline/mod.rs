@@ -60,8 +60,9 @@ use crate::fragment::{BoxContent, BoxFragment, Caret, Fragment, PositionedGlyph,
 use crate::geom::{Point, Rect, clamp_length};
 use crate::intrinsic::ContentSizes;
 use crate::list_marker::{PendingMarker, shape_marker};
-use crate::positioned::{StaticParent, placeholder};
+use crate::positioned::{ALIGN_STATIC_POSITIONS, StaticParent, placeholder};
 
+pub(crate) use lines::text_align_offset;
 use overflow::{Cut, GroupText, Purpose};
 use shaping::{Piece, Run, snapped_width};
 pub(crate) use shaping::{ShapedText, shape as shape_ifc, style_features};
@@ -90,6 +91,8 @@ pub(crate) struct InlineLayout {
     /// the content of a line count, and only with their right margin edge.
     /// The other floats count only as descendants.
     pub(crate) in_flow_floats: crate::geom::Size,
+    /// The line boxes, only for content in columns (ADR 0177).
+    pub(crate) lines: Vec<crate::columns::LineBox>,
 }
 
 /// Lays out an inline formatting context in a container of `width` whose
@@ -151,6 +154,7 @@ pub(crate) fn layout_inline(
         last_baseline: None,
         content_right: 0.0,
         in_flow_floats: crate::geom::Size::default(),
+        lines: Vec::new(),
         planned,
     };
     if ifc.is_empty() {
@@ -178,6 +182,7 @@ pub(crate) fn layout_inline(
         last_baseline: builder.last_baseline,
         content_right: builder.content_right,
         in_flow_floats: builder.in_flow_floats,
+        lines: builder.lines,
     }
 }
 
@@ -288,7 +293,12 @@ pub(crate) fn content_sizes(
     } else {
         shaped.break_before.clone()
     };
-    let indent = clamp_length(container_style.text_indent.resolve(0.0));
+    let indent = if ALIGN_STATIC_POSITIONS && ifc.is_empty() {
+        // Only out-of-flow boxes: no line to indent.
+        0.0
+    } else {
+        clamp_length(container_style.text_indent.resolve(0.0))
+    };
     let floats = float_content_sizes(ctx, ifc);
     let mut sizes = ContentSizes::default();
     // Min-content: the widest unbreakable group, with the atomic inlines at
@@ -885,8 +895,10 @@ fn strut_for(style: &ComputedStyle, metrics: LineMetrics) -> Strut {
     let line_height = clamp_length(style.used_line_height(metrics.normal_line_height()));
     let leading = line_height - content;
     // Blink gives the ascent side the floor of half the leading and the
-    // descent side the rest (`CalculateLeadingSpace` in LayoutNG).
-    let half = (leading / 2.0).floor();
+    // descent side the rest (`CalculateLeadingSpace` in LayoutNG), in device
+    // pixels.
+    let scale = metrics.device_scale;
+    let half = (leading / 2.0 * scale).floor() / scale;
     Strut {
         above: metrics.ascent + half,
         below: metrics.descent + (leading - half),
@@ -1022,6 +1034,8 @@ struct LineBuilder<'a, 'b> {
     /// The groups that start a line by the plan of `text-wrap: balance` or
     /// `pretty` (see `balance.rs`), sorted; empty without a plan.
     planned: Vec<usize>,
+    /// The line boxes so far, only for content in columns.
+    lines: Vec<crate::columns::LineBox>,
     /// The line that a `-webkit-line-clamp` ends at, if it is in this
     /// context.
     clamp: Option<ClampLine>,
@@ -1598,9 +1612,12 @@ fn baseline_shift(
             VerticalAlignKeyword::Baseline
             | VerticalAlignKeyword::Top
             | VerticalAlignKeyword::Bottom => 0.0,
-            // As Blink: the parent's font size / 5 + 1 down, / 3 + 1 up.
-            VerticalAlignKeyword::Sub => parent.font_size / 5.0 + 1.0,
-            VerticalAlignKeyword::Super => -(parent.font_size / 3.0 + 1.0),
+            // As Blink: the parent's font size / 5 + 1 down, / 3 + 1 up (the
+            // 1 is a device pixel).
+            VerticalAlignKeyword::Sub => parent.font_size / 5.0 + 1.0 / parent.metrics.device_scale,
+            VerticalAlignKeyword::Super => {
+                -(parent.font_size / 3.0 + 1.0 / parent.metrics.device_scale)
+            }
             VerticalAlignKeyword::TextTop => above - parent.metrics.ascent,
             VerticalAlignKeyword::TextBottom => parent.metrics.descent - (height - above),
             VerticalAlignKeyword::Middle => above - height / 2.0 - parent.metrics.x_height / 2.0,
@@ -1732,6 +1749,7 @@ fn text_fragment(
         carets: carets.into(),
         line_top: 0.0,
         line_height: run.metrics.ascent + run.metrics.descent,
+        symbol: None,
         ellipsized: false,
     }
 }
@@ -1896,6 +1914,7 @@ mod tests {
             descent: 7.0,
             line_gap: 0.0,
             x_height: 15.0,
+            device_scale: 1.0,
         };
         let mut style = ComputedStyle::clone(&ComputedStyle::initial());
         style.font_size = 30.0;

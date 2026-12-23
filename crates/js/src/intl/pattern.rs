@@ -30,6 +30,8 @@ pub(crate) enum Kind {
     Day,
     /// `a`.
     Period,
+    /// `B`: the part of the day (`in the morning`).
+    DayPart,
     /// `h`, `H`, `K`, `k`.
     Hour,
     /// `m`.
@@ -53,6 +55,7 @@ impl Kind {
             'E' | 'c' => Kind::Weekday,
             'd' => Kind::Day,
             'a' => Kind::Period,
+            'B' => Kind::DayPart,
             'h' | 'H' | 'K' | 'k' => Kind::Hour,
             'm' => Kind::Minute,
             's' => Kind::Second,
@@ -67,7 +70,7 @@ impl Kind {
     fn numeric(self, width: u8) -> bool {
         match self {
             Kind::Month => width <= 2,
-            Kind::Era | Kind::Weekday | Kind::Zone | Kind::Period => false,
+            Kind::Era | Kind::Weekday | Kind::Zone | Kind::Period | Kind::DayPart => false,
             _ => true,
         }
     }
@@ -84,7 +87,7 @@ impl Kind {
             Kind::Minute => "m",
             Kind::Second | Kind::Fraction => "s",
             Kind::Zone => "z",
-            Kind::Period => "a",
+            Kind::Period | Kind::DayPart => "a",
         }
     }
 }
@@ -208,7 +211,7 @@ impl Skeleton {
     }
 
     /// The fields whose kind `keep` accepts.
-    fn filter(&self, keep: impl Fn(Kind) -> bool) -> Skeleton {
+    pub(crate) fn filter(&self, keep: impl Fn(Kind) -> bool) -> Skeleton {
         Skeleton(self.0.iter().copied().filter(|f| keep(f.0)).collect())
     }
 }
@@ -237,6 +240,11 @@ fn distance(request: &Skeleton, entry: &Skeleton) -> u32 {
             total += u32::from(letter != &entry_letter);
             continue;
         }
+        // The widths 1 to 3 of a name are the same.
+        let (width, entry_width) = match kind {
+            Kind::Weekday | Kind::DayPart | Kind::Era => (&(*width).max(3), entry_width.max(3)),
+            _ => (width, entry_width),
+        };
         total += if kind.numeric(*width) == kind.numeric(entry_width) {
             weight * u32::from(width.abs_diff(entry_width))
         } else {
@@ -261,7 +269,7 @@ fn adjust(pattern: &Pattern, entry: &Skeleton, request: &Skeleton) -> Pattern {
     pattern
         .iter()
         .map(|token| {
-            let Token::Field(letter, _) = token else {
+            let Token::Field(letter, width) = token else {
                 return token.clone();
             };
             let Some(kind) = Kind::of(*letter) else {
@@ -270,7 +278,9 @@ fn adjust(pattern: &Pattern, entry: &Skeleton, request: &Skeleton) -> Pattern {
             let (Some(wanted), Some(have)) = (request.get(kind), entry.get(kind)) else {
                 return token.clone();
             };
-            if wanted == have {
+            // A number that stands for a name stays (`M月` for `MMM`).
+            let is_name = |width| !kind.numeric(width);
+            if wanted == have || is_name(wanted.1) && is_name(have.1) && !is_name(*width) {
                 return token.clone();
             }
             let letter = match kind {
@@ -320,7 +330,7 @@ fn single_field(request: &Skeleton, kind: Kind) -> Pattern {
 /// Fills `{0}`, `{1}` and `{2}` of a pattern of `appendItems` and of the
 /// date-time pattern (`{1}, {0}`): the elements are patterns, the field
 /// name is text.
-fn combine(template: &str, zero: &Pattern, one: &Pattern, name: &str) -> Pattern {
+pub(crate) fn combine(template: &str, zero: &Pattern, one: &Pattern, name: &str) -> Pattern {
     let mut out: Pattern = Vec::new();
     let append = |out: &mut Pattern, items: &Pattern| {
         for token in items {
@@ -465,11 +475,33 @@ pub(crate) fn join(cal: &CalendarData, style: usize, date: &Pattern, time: &Patt
     combine(template, time, date, "")
 }
 
+/// Joins a date and a time interval: always with the pattern of the medium
+/// style, without a word such as `at` (measured: `December 3, 2 – 3 PM`).
+pub(crate) fn join_plain(cal: &CalendarData, date: &Pattern, time: &Pattern) -> Pattern {
+    /// The index of the medium style.
+    const MEDIUM: usize = 2;
+    combine(cal.glue[MEDIUM][0], time, date, "")
+}
+
+/// The distance of an entry from a request that has the same fields, and
+/// numbers and names in the same places.
+pub(crate) fn name_distance(request: &Skeleton, entry: &Skeleton) -> Option<u32> {
+    if request.kinds() != entry.kinds() {
+        return None;
+    }
+    let alike =
+        request.0.iter().zip(&entry.0).all(|(a, b)| {
+            a.0.numeric(a.2) == b.0.numeric(b.2) && (a.0 != Kind::Hour || a.1 == b.1)
+        });
+    alike.then(|| distance(request, entry))
+}
+
 /// The pattern for a request (UTS #35, "Matching Skeletons"). The hour of
 /// the request may have the letter `K` or `k`: the pattern is found for
 /// `h` or `H` and the letter is replaced after.
 pub(crate) fn best_pattern(cal: &CalendarData, request: &Skeleton) -> Pattern {
     let hour = request.get(Kind::Hour);
+    // The pattern of the locale can have another letter (`K` in Japanese).
     let proxy = match hour {
         Some(('K', width)) => Some(('h', width)),
         Some(('k', width)) => Some(('H', width)),
@@ -484,7 +516,7 @@ pub(crate) fn best_pattern(cal: &CalendarData, request: &Skeleton) -> Pattern {
         }
     }
     let mut pattern = build(cal, &asked);
-    if let Some((letter, _)) = hour.filter(|_| proxy.is_some()) {
+    if let Some((letter, _)) = hour {
         for token in &mut pattern {
             if let Token::Field(l, _) = token
                 && Kind::of(*l) == Some(Kind::Hour)

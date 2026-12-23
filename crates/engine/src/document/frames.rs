@@ -62,6 +62,31 @@ pub(crate) struct Refresh {
     pub(crate) url: Url,
 }
 
+impl Refresh {
+    /// The refresh of a document whose delay starts at the page time `now`.
+    pub(crate) fn due(self, now: f64) -> DueRefresh {
+        DueRefresh {
+            time: now + self.delay_s * 1000.0,
+            url: self.url,
+            short: self.delay_s <= MAX_SHORT_DELAY_S,
+        }
+    }
+}
+
+/// A declarative refresh that waits for its time.
+pub(crate) struct DueRefresh {
+    /// The page time of the navigation.
+    pub(crate) time: f64,
+    pub(crate) url: Url,
+    /// The delay is so short that the new page takes the place of the history
+    /// entry.
+    pub(crate) short: bool,
+}
+
+/// The longest delay in seconds of a [`DueRefresh::short`] refresh (measured
+/// in Chromium: 1 replaces the entry, 2 does not).
+const MAX_SHORT_DELAY_S: f64 = 1.0;
+
 /// The longest delay of a refresh that swb keeps (a day): a larger value
 /// never acts in a session.
 const MAX_REFRESH_DELAY_S: f64 = 86_400.0;
@@ -77,13 +102,39 @@ impl DocumentState {
         !self.frame_changes.is_empty()
     }
 
+    /// The document as the source of requests.
+    pub(crate) fn initiator(&self) -> crate::referrer::Initiator {
+        let policy = if swb_net::SENDS_REFERRER {
+            self.referrer_policy
+        } else {
+            swb_net::ReferrerPolicy::default()
+        };
+        crate::referrer::Initiator {
+            origin: self.origin(),
+            url: self.cookie_url().clone(),
+            policy,
+            partition: self.cache_partition(),
+        }
+    }
+
+    /// The part of the HTTP cache that the document's requests use: the site
+    /// of the top-level document, and the document's own site if it is another
+    /// one. `None` for an opaque origin, which shares nothing.
+    fn cache_partition(&self) -> Option<Arc<str>> {
+        let own = swb_net::site_text(&self.origin())?;
+        match &self.storage_partition {
+            swb_web::StoragePartition::FirstParty => Some(own.into()),
+            swb_web::StoragePartition::Top(top) => Some(format!("{top}|{own}").into()),
+            swb_web::StoragePartition::Unavailable => None,
+        }
+    }
+
     /// Starts the request of a subresource of the document: the initiator
     /// is the document's origin, the site for cookies the document's
     /// (frames), and the completion carries the document's client.
     pub(crate) fn start_subresource(&self, request: Request) -> RequestId {
-        let mut request = request
-            .with_initiator(Some(self.origin()))
-            .with_site_for_cookies(self.site_for_cookies.clone());
+        let mut request = request.with_site_for_cookies(self.site_for_cookies.clone());
+        self.initiator().sign(&mut request);
         if let Some(budget) = &self.body_budget {
             // A frame document's bodies that the page has not taken yet
             // count against the page (a reservation of 0 bytes always fits;
@@ -236,11 +287,15 @@ impl DocumentState {
 
     /// The declarative refresh of the document: the first `meta` element
     /// in tree order whose `http-equiv` is `refresh` (ASCII
-    /// case-insensitive) with a `content` that parses. Only frame
-    /// documents use it in swb (ADR 0031 section 2).
+    /// case-insensitive) with a `content` that parses, or the header `Refresh` if its
+    /// delay is shorter (measured in Chromium 159, which starts with the header; its URL
+    /// does not depend on a `base` element).
     pub(crate) fn declarative_refresh(&self) -> Option<Refresh> {
         let dom = &self.dom;
-        dom.descendants(NodeId::DOCUMENT)
+        let header = self.refresh_header.as_deref();
+        let header = header.and_then(|value| parse_refresh(value, &self.url, &self.url));
+        let meta = dom
+            .descendants(NodeId::DOCUMENT)
             .filter(|&n| dom.is_html_element(n, &local_name!("meta")))
             .filter_map(|n| dom.element(n))
             .filter(|e| {
@@ -248,7 +303,11 @@ impl DocumentState {
                     .is_some_and(|v| v.eq_ignore_ascii_case("refresh"))
             })
             .find_map(|e| e.attr("content"))
-            .and_then(|content| parse_refresh(content, &self.url, self.base_url()))
+            .and_then(|content| parse_refresh(content, &self.url, self.base_url()));
+        match (header, meta) {
+            (Some(header), Some(meta)) if meta.delay_s <= header.delay_s => Some(meta),
+            (header, meta) => header.or(meta),
+        }
     }
 }
 

@@ -25,8 +25,8 @@ dictionary ResizeObserverOptions {
 [Exposed=Window]
 interface ResizeObserver {
   constructor(ResizeObserverCallback callback);
-  undefined observe(Element target, optional ResizeObserverOptions options = {});
-  undefined unobserve(Element target);
+  undefined observe([SwbAnyDocument] Element target, optional ResizeObserverOptions options = {});
+  undefined unobserve([SwbAnyDocument] Element target);
   undefined disconnect();
 };
 

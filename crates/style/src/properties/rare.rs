@@ -1,0 +1,625 @@
+//! The properties that few elements set (ADR 0175). Their computed values
+//! are in two optional, shared records of [`ComputedStyle`]: [`RareStyle`]
+//! for the properties that are not inherited, [`RareInherited`] for the
+//! inherited ones. A style that sets none of them pays two `None`; a record
+//! in which every value is initial again is dropped, so that two styles
+//! with the same values are equal.
+//!
+//! The macro in `ids.rs` generates the copy and the comparison of each
+//! property. This module has the rest: the grammar ([`parse_longhand`]),
+//! the computed value ([`apply`]) and its text for `getComputedStyle`
+//! ([`text`]).
+
+use std::sync::{Arc, LazyLock};
+
+use swb_css::{ComponentValue, ParseError, Parser};
+
+use super::border_image;
+use super::compute::{ComputeContext, snap_border_width};
+use super::ids::{LonghandId, LonghandValue};
+use super::longhand::{keyword, list, parse_border_style, parse_line_width};
+use crate::ComputedStyle;
+use crate::cssom::value::format_number;
+use crate::parse::color::parse_color;
+use crate::parse::{ParseResult, ParserContext, parse_integer};
+use crate::values::{
+    BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
+    BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontOpticalSizing, ForcedColorAdjust,
+    Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior,
+    ScrollbarGutter, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast,
+    TextRendering, TransformStyle,
+};
+
+/// The value of `scroll-snap-type` other than `none` (CSS Scroll Snap 1
+/// §4.1, <https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type>).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SnapType {
+    /// The axes that snap.
+    pub axis: SnapAxis,
+    /// `mandatory`; false is `proximity`.
+    pub mandatory: bool,
+}
+
+/// The computed values of the not inherited properties of this module.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RareStyle {
+    /// `scroll-behavior`.
+    pub scroll_behavior: ScrollBehavior,
+    /// `scroll-snap-type`; `None` is `none`.
+    pub scroll_snap_type: Option<SnapType>,
+    /// `scroll-snap-align`: the block axis, then the inline axis.
+    pub scroll_snap_align: [SnapAlign; 2],
+    /// `scroll-snap-stop`.
+    pub scroll_snap_stop: SnapStop,
+    /// `backface-visibility`.
+    pub backface_visibility: BackfaceVisibility,
+    /// `transform-style`.
+    pub transform_style: TransformStyle,
+    /// `border-image-source`.
+    pub border_image_source: Option<Image>,
+    /// `border-image-slice`.
+    pub border_image_slice: BorderImageSlice,
+    /// `border-image-width`: top, right, bottom, left.
+    pub border_image_width: [BorderImageSide; 4],
+    /// `border-image-outset`: top, right, bottom, left.
+    pub border_image_outset: [BorderImageSide; 4],
+    /// `border-image-repeat`: horizontal, vertical.
+    pub border_image_repeat: [BorderImageRepeat; 2],
+    /// `background-blend-mode`: a value per layer of the background, from
+    /// the top.
+    pub background_blend_mode: Arc<[MixBlendMode]>,
+    /// `scrollbar-gutter`.
+    pub scrollbar_gutter: ScrollbarGutter,
+    /// `break-before`.
+    pub break_before: BreakBetween,
+    /// `break-after`.
+    pub break_after: BreakBetween,
+    /// `break-inside`.
+    pub break_inside: BreakInside,
+    /// `column-fill`.
+    pub column_fill: ColumnFill,
+    /// `column-span`.
+    pub column_span: ColumnSpan,
+    /// `column-rule-width` in px, also without a rule (Chrome 159 gives
+    /// the width with the style `none`, as for `outline-width`).
+    pub column_rule_width: f32,
+    /// `column-rule-style`.
+    pub column_rule_style: BorderStyle,
+    /// `column-rule-color`.
+    pub column_rule_color: Color,
+}
+
+impl Default for RareStyle {
+    fn default() -> Self {
+        let sides = |n| [(); 4].map(|()| BorderImageSide::Number(n));
+        RareStyle {
+            scroll_behavior: ScrollBehavior::default(),
+            scroll_snap_type: None,
+            scroll_snap_align: [SnapAlign::default(); 2],
+            scroll_snap_stop: SnapStop::default(),
+            backface_visibility: BackfaceVisibility::default(),
+            transform_style: TransformStyle::default(),
+            border_image_source: None,
+            border_image_slice: BorderImageSlice::default(),
+            border_image_width: sides(1.0),
+            border_image_outset: sides(0.0),
+            border_image_repeat: [BorderImageRepeat::Stretch; 2],
+            background_blend_mode: Arc::from([MixBlendMode::Normal]),
+            scrollbar_gutter: ScrollbarGutter::default(),
+            break_before: BreakBetween::default(),
+            break_after: BreakBetween::default(),
+            break_inside: BreakInside::default(),
+            column_fill: ColumnFill::default(),
+            column_span: ColumnSpan::default(),
+            column_rule_width: 3.0,
+            column_rule_style: BorderStyle::None,
+            column_rule_color: Color::CurrentColor,
+        }
+    }
+}
+
+/// The computed values of the inherited properties of this module.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RareInherited {
+    /// `caret-color`; `None` is `auto` ([`ComputedStyle::caret_color`]).
+    pub caret_color: Option<Color>,
+    /// `scrollbar-color`: the thumb, then the track; `None` is `auto`.
+    pub scrollbar_color: Option<[Color; 2]>,
+    /// `text-align-last`.
+    pub text_align_last: TextAlignLast,
+    /// `quotes`.
+    pub quotes: Quotes,
+    /// `paint-order`.
+    pub paint_order: PaintOrder,
+    /// `print-color-adjust`.
+    pub print_color_adjust: PrintColorAdjust,
+    /// `text-rendering`.
+    pub text_rendering: TextRendering,
+    /// `font-optical-sizing`.
+    pub font_optical_sizing: FontOpticalSizing,
+    /// `orphans`.
+    pub orphans: i32,
+    /// `widows`.
+    pub widows: i32,
+    /// `forced-color-adjust`.
+    pub forced_color_adjust: ForcedColorAdjust,
+}
+
+impl Default for RareInherited {
+    fn default() -> Self {
+        RareInherited {
+            caret_color: None,
+            scrollbar_color: None,
+            text_align_last: TextAlignLast::default(),
+            quotes: Quotes::default(),
+            paint_order: PaintOrder::default(),
+            print_color_adjust: PrintColorAdjust::default(),
+            text_rendering: TextRendering::default(),
+            font_optical_sizing: FontOpticalSizing::default(),
+            orphans: 2,
+            widows: 2,
+            forced_color_adjust: ForcedColorAdjust::default(),
+        }
+    }
+}
+
+/// A record with shared initial values.
+pub(crate) trait Record: Clone + PartialEq + 'static {
+    /// The record in which every value is initial.
+    fn initial() -> &'static Self;
+}
+
+impl Record for RareStyle {
+    fn initial() -> &'static Self {
+        static INITIAL: LazyLock<RareStyle> = LazyLock::new(RareStyle::default);
+        &INITIAL
+    }
+}
+
+impl Record for RareInherited {
+    fn initial() -> &'static Self {
+        static INITIAL: LazyLock<RareInherited> = LazyLock::new(RareInherited::default);
+        &INITIAL
+    }
+}
+
+/// The values of a record, the initial ones without a record.
+pub(crate) fn get<R: Record>(record: Option<&Arc<R>>) -> &R {
+    record.map_or_else(|| R::initial(), |r| &**r)
+}
+
+/// Changes a record, made when the first value is set. A record that stays
+/// equal stays shared: a rule such as `* { scrollbar-color: ... }` makes one
+/// record, not one per element. A record that is initial again is dropped.
+pub(crate) fn update<R: Record>(slot: &mut Option<Arc<R>>, f: impl FnOnce(&mut R)) {
+    let old = get(slot.as_ref());
+    let mut new = old.clone();
+    f(&mut new);
+    if new != *old {
+        *slot = (new != *R::initial()).then(|| Arc::new(new));
+    }
+}
+
+/// Parses the value of the longhand `id` (the caller parses the whole
+/// value).
+pub(crate) fn parse_longhand(
+    id: LonghandId,
+    p: &mut Parser<'_>,
+    cx: &ParserContext,
+) -> ParseResult<LonghandValue> {
+    use LonghandId as L;
+    use LonghandValue as V;
+    Ok(match id {
+        L::ScrollBehavior => V::ScrollBehavior(keyword(p, ScrollBehavior::from_ident)?),
+        L::ScrollSnapType => V::ScrollSnapType(parse_snap_type(p)?),
+        L::ScrollSnapAlign => {
+            let block = keyword(p, SnapAlign::from_ident)?;
+            let inline = keyword(p, SnapAlign::from_ident).unwrap_or(block);
+            V::ScrollSnapAlign([block, inline])
+        }
+        L::ScrollSnapStop => V::ScrollSnapStop(keyword(p, SnapStop::from_ident)?),
+        L::BackfaceVisibility => V::BackfaceVisibility(keyword(p, BackfaceVisibility::from_ident)?),
+        L::TransformStyle => V::TransformStyle(keyword(p, TransformStyle::from_ident)?),
+        L::BorderImageSource => V::BorderImageSource(border_image::parse_source(p, cx)?),
+        L::BorderImageSlice => V::BorderImageSlice(border_image::parse_slice(p)?),
+        L::BorderImageWidth => V::BorderImageWidth(border_image::parse_width(p)?),
+        L::BorderImageOutset => V::BorderImageOutset(border_image::parse_outset(p)?),
+        L::BorderImageRepeat => V::BorderImageRepeat(border_image::parse_repeat(p)?),
+        L::BackgroundBlendMode => {
+            V::BackgroundBlendMode(list(p, |p| match keyword(p, MixBlendMode::from_ident)? {
+                MixBlendMode::PlusLighter => Err(ParseError::Invalid),
+                mode => Ok(mode),
+            })?)
+        }
+        L::ScrollbarGutter => V::ScrollbarGutter(parse_scrollbar_gutter(p)?),
+        L::BreakBefore => V::BreakBefore(keyword(p, BreakBetween::from_ident)?),
+        L::BreakAfter => V::BreakAfter(keyword(p, BreakBetween::from_ident)?),
+        L::BreakInside => V::BreakInside(keyword(p, BreakInside::from_ident)?),
+        L::ColumnFill => V::ColumnFill(keyword(p, ColumnFill::from_ident)?),
+        L::ColumnSpan => V::ColumnSpan(keyword(p, ColumnSpan::from_ident)?),
+        L::ColumnRuleWidth => V::ColumnRuleWidth(parse_line_width(p, false)?),
+        L::ColumnRuleStyle => V::ColumnRuleStyle(parse_border_style(p)?),
+        L::ColumnRuleColor => V::ColumnRuleColor(parse_color(p)?),
+        L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
+        L::ScrollbarColor => {
+            V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
+        }
+        L::TextAlignLast => V::TextAlignLast(keyword(p, TextAlignLast::from_ident)?),
+        L::Quotes => V::Quotes(parse_quotes(p)?),
+        L::PaintOrder => V::PaintOrder(parse_paint_order(p)?),
+        L::PrintColorAdjust => V::PrintColorAdjust(keyword(p, PrintColorAdjust::from_ident)?),
+        L::TextRendering => V::TextRendering(keyword(p, TextRendering::from_ident)?),
+        L::FontOpticalSizing => V::FontOpticalSizing(keyword(p, FontOpticalSizing::from_ident)?),
+        L::Orphans => V::Orphans(parse_line_count(p)?),
+        L::Widows => V::Widows(parse_line_count(p)?),
+        L::ForcedColorAdjust => V::ForcedColorAdjust(keyword(p, ForcedColorAdjust::from_ident)?),
+        _ => return Err(ParseError::Invalid),
+    })
+}
+
+/// Stores the computed value of `value` in `s` (`apply` of `compute.rs`).
+pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut ComputedStyle) {
+    use LonghandValue as V;
+    if apply_inherited(value, s) {
+        return;
+    }
+    // Each `border` declaration resets the border image: most boxes have
+    // nothing to reset.
+    if matches!(value, V::BorderImageSource(None)) && s.rare().border_image_source.is_none() {
+        return;
+    }
+    let sides =
+        |v: &border_image::Sides<Lp>| v.each_ref().map(|s| s.map(|l| l.compute(&cx.lengths)));
+    update(&mut s.rare, |r| match value {
+        V::ScrollBehavior(v) => r.scroll_behavior = *v,
+        V::ScrollSnapType(v) => r.scroll_snap_type = *v,
+        V::ScrollSnapAlign(v) => r.scroll_snap_align = *v,
+        V::ScrollSnapStop(v) => r.scroll_snap_stop = *v,
+        V::BackfaceVisibility(v) => r.backface_visibility = *v,
+        V::TransformStyle(v) => r.transform_style = *v,
+        V::BorderImageSource(v) => {
+            r.border_image_source = v.as_ref().map(|i| i.compute(&cx.lengths));
+        }
+        V::BorderImageSlice(v) => r.border_image_slice = *v,
+        V::BorderImageWidth(v) => r.border_image_width = sides(v),
+        V::BorderImageOutset(v) => r.border_image_outset = sides(v),
+        V::BorderImageRepeat(v) => r.border_image_repeat = *v,
+        V::BackgroundBlendMode(v) => r.background_blend_mode = Arc::clone(v),
+        V::ScrollbarGutter(v) => r.scrollbar_gutter = *v,
+        V::BreakBefore(v) => r.break_before = *v,
+        V::BreakAfter(v) => r.break_after = *v,
+        V::BreakInside(v) => r.break_inside = *v,
+        V::ColumnFill(v) => r.column_fill = *v,
+        V::ColumnSpan(v) => r.column_span = *v,
+        V::ColumnRuleWidth(v) => r.column_rule_width = cx.snapped(snap_border_width, v),
+        V::ColumnRuleStyle(v) => r.column_rule_style = *v,
+        V::ColumnRuleColor(v) => r.column_rule_color = *v,
+        _ => {}
+    });
+}
+
+/// [`apply`] for the inherited properties; false for another one.
+fn apply_inherited(value: &LonghandValue, s: &mut ComputedStyle) -> bool {
+    use LonghandValue as V;
+    let known = matches!(
+        value,
+        V::CaretColor(_)
+            | V::ScrollbarColor(_)
+            | V::TextAlignLast(_)
+            | V::Quotes(_)
+            | V::PaintOrder(_)
+            | V::PrintColorAdjust(_)
+            | V::TextRendering(_)
+            | V::FontOpticalSizing(_)
+            | V::Orphans(_)
+            | V::Widows(_)
+            | V::ForcedColorAdjust(_)
+    );
+    if !known {
+        return false;
+    }
+    update(&mut s.rare_inherited, |r| match value {
+        V::CaretColor(v) => r.caret_color = *v,
+        V::ScrollbarColor(v) => r.scrollbar_color = *v,
+        V::TextAlignLast(v) => r.text_align_last = *v,
+        V::Quotes(v) => r.quotes = v.clone(),
+        V::PaintOrder(v) => r.paint_order = *v,
+        V::PrintColorAdjust(v) => r.print_color_adjust = *v,
+        V::TextRendering(v) => r.text_rendering = *v,
+        V::FontOpticalSizing(v) => r.font_optical_sizing = *v,
+        V::Orphans(v) => r.orphans = *v,
+        V::Widows(v) => r.widows = *v,
+        V::ForcedColorAdjust(v) => r.forced_color_adjust = *v,
+        _ => {}
+    });
+    true
+}
+
+/// The computed value of the longhand `id` as `getComputedStyle` writes
+/// it; `None` for the longhands of other modules.
+pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
+    use LonghandId as L;
+    let (r, i) = (s.rare(), s.rare_inherited());
+    let color = |c: Color| c.resolved_text(s.color);
+    Some(match id {
+        L::ScrollBehavior => r.scroll_behavior.as_str().to_owned(),
+        L::ScrollSnapType => r
+            .scroll_snap_type
+            .map_or_else(|| "none".to_owned(), snap_type),
+        L::ScrollSnapAlign => pair(r.scroll_snap_align.map(SnapAlign::as_str)),
+        L::ScrollSnapStop => r.scroll_snap_stop.as_str().to_owned(),
+        L::BackfaceVisibility => r.backface_visibility.as_str().to_owned(),
+        L::TransformStyle => r.transform_style.as_str().to_owned(),
+        L::BorderImageSource => image_text(r.border_image_source.as_ref()),
+        L::BorderImageSlice => border_image::slice_text(&r.border_image_slice),
+        L::BorderImageWidth => border_image::side_text(&r.border_image_width),
+        L::BorderImageOutset => border_image::side_text(&r.border_image_outset),
+        L::BorderImageRepeat => pair(r.border_image_repeat.map(BorderImageRepeat::as_str)),
+        L::BackgroundBlendMode => {
+            let modes: Vec<_> = r.background_blend_mode.iter().map(|m| m.as_str()).collect();
+            modes.join(", ")
+        }
+        L::ScrollbarGutter => r.scrollbar_gutter.as_str().to_owned(),
+        L::BreakBefore => r.break_before.as_str().to_owned(),
+        L::BreakAfter => r.break_after.as_str().to_owned(),
+        L::BreakInside => r.break_inside.as_str().to_owned(),
+        L::ColumnFill => r.column_fill.as_str().to_owned(),
+        L::ColumnSpan => r.column_span.as_str().to_owned(),
+        L::ColumnRuleWidth => format!("{}px", format_number(f64::from(r.column_rule_width))),
+        L::ColumnRuleStyle => r.column_rule_style.as_str().to_owned(),
+        L::ColumnRuleColor => color(r.column_rule_color),
+        L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
+        L::ScrollbarColor => i.scrollbar_color.map_or_else(
+            || "auto".to_owned(),
+            |[thumb, track]| format!("{} {}", color(thumb), color(track)),
+        ),
+        L::TextAlignLast => i.text_align_last.as_str().to_owned(),
+        L::Quotes => quotes_text(&i.quotes),
+        L::PaintOrder => i.paint_order.as_str().to_owned(),
+        L::PrintColorAdjust => i.print_color_adjust.as_str().to_owned(),
+        L::TextRendering => i.text_rendering.as_str().to_owned(),
+        L::FontOpticalSizing => i.font_optical_sizing.as_str().to_owned(),
+        L::Orphans => i.orphans.to_string(),
+        L::Widows => i.widows.to_string(),
+        L::ForcedColorAdjust => i.forced_color_adjust.as_str().to_owned(),
+        _ => return None,
+    })
+}
+
+/// The value `tokens` of the longhand `name` as `element.style` writes it,
+/// for the properties whose specified value has the text of the computed
+/// one (keywords, numbers and strings); `None` if `tokens` do not parse.
+pub(crate) fn declared_text(name: &str, tokens: &[ComponentValue]) -> Option<String> {
+    let id = LonghandId::from_name(name)?;
+    let cx = ParserContext::author(None, false);
+    let value = super::longhand::parse_longhand(id, &mut Parser::new(tokens), &cx).ok()?;
+    let initial = ComputedStyle::initial();
+    let cx = ComputeContext {
+        parent: &initial,
+        lengths: LengthContext::DEFAULT,
+        element: None,
+        quirks: false,
+    };
+    let mut style = initial.as_ref().clone();
+    super::compute::apply(&value, &cx, &mut style);
+    text(&style, id)
+}
+
+/// `auto` (`None`) or a value.
+fn auto_or<T>(
+    p: &mut Parser<'_>,
+    f: impl FnOnce(&mut Parser<'_>) -> ParseResult<T>,
+) -> ParseResult<Option<T>> {
+    if p.expect_ident_matching("auto").is_ok() {
+        return Ok(None);
+    }
+    f(p).map(Some)
+}
+
+/// `auto | stable && both-edges?`.
+fn parse_scrollbar_gutter(p: &mut Parser<'_>) -> ParseResult<ScrollbarGutter> {
+    if p.expect_ident_matching("auto").is_ok() {
+        return Ok(ScrollbarGutter::Auto);
+    }
+    let before = p.expect_ident_matching("both-edges").is_ok();
+    p.expect_ident_matching("stable")?;
+    let both = before || p.expect_ident_matching("both-edges").is_ok();
+    Ok(if both {
+        ScrollbarGutter::StableBothEdges
+    } else {
+        ScrollbarGutter::Stable
+    })
+}
+
+/// `normal | [ fill || stroke || markers ]`.
+fn parse_paint_order(p: &mut Parser<'_>) -> ParseResult<PaintOrder> {
+    const PARTS: [(&str, u8); 3] = [("fill", 0), ("stroke", 1), ("markers", 2)];
+    if p.expect_ident_matching("normal").is_ok() {
+        return Ok(PaintOrder::Normal);
+    }
+    let mut order = vec![p.expect_one_of(&PARTS)?];
+    while let Ok(part) = p.expect_one_of(&PARTS) {
+        if order.contains(&part) {
+            return Err(ParseError::Invalid);
+        }
+        order.push(part);
+    }
+    order.extend(
+        (0..3)
+            .filter(|part| !order.contains(part))
+            .collect::<Vec<_>>(),
+    );
+    Ok(match order.as_slice() {
+        [0, 1, ..] => PaintOrder::Fill,
+        [0, ..] => PaintOrder::FillMarkers,
+        [1, 0, ..] => PaintOrder::Stroke,
+        [1, ..] => PaintOrder::StrokeMarkers,
+        [2, 0, ..] => PaintOrder::Markers,
+        _ => PaintOrder::MarkersStroke,
+    })
+}
+
+/// `auto | none | [ <string> <string> ]+`.
+fn parse_quotes(p: &mut Parser<'_>) -> ParseResult<Quotes> {
+    if p.expect_ident_matching("auto").is_ok() {
+        return Ok(Quotes::Auto);
+    }
+    if p.expect_ident_matching("none").is_ok() {
+        return Ok(Quotes::None);
+    }
+    let mut pairs: Vec<[Arc<str>; 2]> = Vec::new();
+    while let Ok(open) = p.expect_string().map(Arc::from) {
+        pairs.push([open, Arc::from(p.expect_string()?)]);
+    }
+    if pairs.is_empty() {
+        return Err(ParseError::Invalid);
+    }
+    Ok(Quotes::Pairs(Arc::from(pairs)))
+}
+
+fn quotes_text(v: &Quotes) -> String {
+    match v {
+        Quotes::Auto => "auto".to_owned(),
+        Quotes::None => "none".to_owned(),
+        Quotes::Pairs(pairs) => {
+            let mut out = String::new();
+            for mark in pairs.iter().flatten() {
+                if !out.is_empty() {
+                    out.push(' ');
+                }
+                swb_css::serialize_string(mark, &mut out);
+            }
+            out
+        }
+    }
+}
+
+/// `<integer [1,∞]>`.
+fn parse_line_count(p: &mut Parser<'_>) -> ParseResult<i32> {
+    match parse_integer(p)? {
+        n if n >= 1 => Ok(n),
+        _ => Err(ParseError::Invalid),
+    }
+}
+
+/// `none` or the image.
+fn image_text(v: Option<&Image>) -> String {
+    v.map_or_else(|| "none".to_owned(), crate::cssom::resolved::image_text)
+}
+
+/// Two words, once if they are equal.
+fn pair([a, b]: [&str; 2]) -> String {
+    if a == b {
+        a.to_owned()
+    } else {
+        format!("{a} {b}")
+    }
+}
+
+/// `scroll-snap-type`: `none | [ x | y | block | inline | both ] [
+/// mandatory | proximity ]?`.
+fn parse_snap_type(p: &mut Parser<'_>) -> ParseResult<Option<SnapType>> {
+    if p.expect_ident_matching("none").is_ok() {
+        return Ok(None);
+    }
+    let axis = keyword(p, SnapAxis::from_ident)?;
+    let strictness = p.try_parse(|p| p.expect_one_of(&[("mandatory", true), ("proximity", false)]));
+    Ok(Some(SnapType {
+        axis,
+        mandatory: strictness.unwrap_or(false),
+    }))
+}
+
+/// `proximity` is the default and is not written.
+fn snap_type(v: SnapType) -> String {
+    let axis = v.axis.as_str();
+    if v.mandatory {
+        format!("{axis} mandatory")
+    } else {
+        axis.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use swb_css::parse_component_values;
+
+    use super::*;
+
+    fn initial() -> ComputedStyle {
+        ComputedStyle::initial().as_ref().clone()
+    }
+
+    /// The computed text of the longhand `name` for the declaration `css`.
+    fn computed(name: &str, css: &str) -> Option<String> {
+        declared_text(name, &parse_component_values(css))
+    }
+
+    /// A longhand without a parser, a text or a computed value would be
+    /// silent: the matches above end in `_`.
+    #[test]
+    fn every_longhand_has_a_grammar_and_a_text() {
+        for &id in LonghandId::ALL.iter().filter(|id| id.is_rare()) {
+            let initial = text(&initial(), id).unwrap_or_else(|| panic!("text of {}", id.name()));
+            assert_eq!(
+                computed(id.name(), &initial).as_deref(),
+                Some(initial.as_str()),
+                "{}",
+                id.name()
+            );
+        }
+    }
+
+    #[test]
+    fn equal_records_stay_shared() {
+        let mut parent = initial();
+        update(&mut parent.rare_inherited, |r| r.orphans = 5);
+        let mut child = parent.clone();
+        update(&mut child.rare_inherited, |r| r.orphans = 5);
+        let (a, b) = (
+            parent.rare_inherited.unwrap(),
+            child.rare_inherited.unwrap(),
+        );
+        assert!(Arc::ptr_eq(&a, &b));
+    }
+
+    #[test]
+    fn records_that_are_initial_again_are_dropped() {
+        let mut a = initial();
+        update(&mut a.rare, |r| r.scroll_behavior = ScrollBehavior::Smooth);
+        assert!(a.rare.is_some() && a != initial());
+        LonghandId::ScrollBehavior.copy_value(&initial(), &mut a);
+        assert!(a.rare.is_none());
+        assert_eq!(a, initial());
+    }
+
+    #[test]
+    fn scroll_snap_as_in_chrome_159() {
+        let is = |name: &str, css: &str, out: Option<&str>| {
+            assert_eq!(computed(name, css).as_deref(), out, "{name}: {css}");
+        };
+        is("scroll-snap-type", "x proximity", Some("x"));
+        is("scroll-snap-type", "both mandatory", Some("both mandatory"));
+        is("scroll-snap-type", "mandatory x", None);
+        is("scroll-snap-align", "start start", Some("start"));
+        is("scroll-snap-align", "none center", Some("none center"));
+        is("scroll-snap-stop", "always", Some("always"));
+    }
+
+    #[test]
+    fn columns_as_in_chrome_159() {
+        let is = |name: &str, css: &str, out: Option<&str>| {
+            assert_eq!(computed(name, css).as_deref(), out, "{name}: {css}");
+        };
+        is("column-fill", "balance-all", None);
+        is("column-fill", "AUTO", Some("auto"));
+        is("column-span", "2", None);
+        is("column-span", "all", Some("all"));
+        is("column-rule-width", "2.5px", Some("2px"));
+        is("column-rule-width", "thick", Some("5px"));
+        is("column-rule-width", "-1px", None);
+        is("column-rule-style", "double", Some("double"));
+        is("column-rule-color", "auto", None);
+        is("break-before", "always", None);
+    }
+}

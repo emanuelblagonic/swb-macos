@@ -5,7 +5,7 @@ The GUI prints two kinds of lines at the debug level of the target
 `crates/swb/src/gui/framelog.rs`). Times are seconds of `CLOCK_MONOTONIC`:
 
     batch start=T end=T moves=N wheels=N presses=N releases=N keys=N frame=F
-    frame at=T render=D compose=D present=D [full=F rects=N pixels=N]
+    frame at=T render=D compose=D present=D [full=F moved=M rects=N pixels=N]
 
 A `batch` is one batch of window events that had input (from `new_events`
 to the end of `about_to_wait`) with the number of input events by kind;

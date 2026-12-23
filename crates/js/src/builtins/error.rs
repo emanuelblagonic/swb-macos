@@ -14,6 +14,7 @@ use swb_js_text::String16;
 
 use crate::error::ThrowKind;
 use crate::heap::Gc;
+use crate::host::Interface;
 use crate::object::ObjectKind;
 use crate::runtime::Runtime;
 use crate::string::{JsString, PropertyKey};
@@ -74,6 +75,30 @@ fn install_aggregate_error(
         rt.heap.set_prototype_of(constructor, Some(base))?;
     }
     Ok(())
+}
+
+/// The class of errors `name` of the host ([`Runtime::define_error_class`]).
+pub(crate) fn error_class(rt: &mut Runtime, realm: u32, name: &str) -> VmResult<Interface> {
+    let base = rt.intrinsic(realm, Intrinsic::ErrorConstructor)?;
+    let base_proto = rt.intrinsic(realm, error_prototype(ThrowKind::Error))?;
+    let prototype = rt.heap.new_object(Some(base_proto))?;
+    rt.heap.record(prototype);
+    let object = super::constructor(rt, realm, name, 1, host_error, prototype)?;
+    rt.set_native_slots(object, Box::new([prototype.into()]))?;
+    install_prototype(rt, prototype, name)?;
+    rt.heap.set_prototype_of(object, Some(base))?;
+    Ok(Interface { object, prototype })
+}
+
+/// The constructor of [`error_class`]; its prototype is its slot.
+fn host_error(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let Some(Value::Object(fallback)) = rt.function_slot(call.callee()) else {
+        return Err(VmError::invariant("an error class without a prototype"));
+    };
+    let proto = rt.prototype_from_with(call, |_, _| Ok(fallback))?;
+    let object = new_error_with(rt, call, proto)?;
+    install_message_and_cause(rt, object, rt.arg(call, 0), rt.arg(call, 1))?;
+    Ok(NativeReturn::Value(object.into()))
 }
 
 /// `name` and `message` of an error prototype (§20.5.3.2, §20.5.3.3,
@@ -154,6 +179,15 @@ fn new_error_object(
     fallback: Intrinsic,
 ) -> VmResult<Gc<crate::object::Object>> {
     let proto = rt.prototype_from(call, fallback)?;
+    new_error_with(rt, call, proto)
+}
+
+/// [`new_error_object`] with its prototype.
+fn new_error_with(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    proto: Gc<crate::object::Object>,
+) -> VmResult<Gc<crate::object::Object>> {
     let object = rt
         .heap
         .new_object_with_kind(Some(proto), ObjectKind::Error(None))?;

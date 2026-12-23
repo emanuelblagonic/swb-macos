@@ -98,11 +98,36 @@ struct StaticRangeData {
 }
 
 impl GenericData for StaticRangeData {
-    fn trace(&self, _tracer: &mut Tracer<'_>) {}
+    fn trace(&self, tracer: &mut Tracer<'_>) {
+        for point in [self.start, self.end] {
+            tracer.note_word(b::word_of(point.key, point.node));
+        }
+    }
 
     fn heap_size(&self) -> usize {
         32
     }
+}
+
+/// A `StaticRange` of the current document for `range`.
+pub(crate) fn static_range_object(
+    rt: &mut Runtime,
+    realm: u32,
+    range: LiveRange,
+) -> VmResult<Gc<Object>> {
+    let key = state::state(rt)?.doc.key;
+    let dom = state::dom(rt)?;
+    let point = |b: Boundary| StaticPoint {
+        key,
+        node: b.node,
+        offset: api_offset(dom, b.node, b.offset),
+    };
+    let data = StaticRangeData {
+        start: point(range.start),
+        end: point(range.end),
+    };
+    let data = rt.alloc_host_data(data)?;
+    rt.new_host_object(realm, g::STATIC_RANGE, data)
 }
 
 fn range_data(rt: &Runtime, this: Platform) -> Option<&RangeData> {
@@ -256,6 +281,13 @@ pub(crate) fn create_for_document(cx: &mut Cx<'_>, document: NodeId) -> b::Resul
     let realm = cx.realm();
     let key = state::state(cx.rt)?.doc.key;
     let point = Boundary::new(document, 0);
+    create(cx.rt, realm, key, LiveRange::collapsed_at(point))
+}
+
+/// A new collapsed range at `point` in the realm of the method.
+pub(crate) fn create_at(cx: &mut Cx<'_>, point: Boundary) -> b::Result<Gc<Object>> {
+    let realm = cx.realm();
+    let key = state::state(cx.rt)?.doc.key;
     create(cx.rt, realm, key, LiveRange::collapsed_at(point))
 }
 

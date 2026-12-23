@@ -2,20 +2,20 @@
 //! <https://tc39.es/ecma402/#numberformat-objects>): the constructor with
 //! the styles `decimal`, `percent`, `currency` and `unit` and the options
 //! for the digits, the grouping and the sign; `format` (a bound getter),
-//! `formatToParts`, `resolvedOptions`, `supportedLocalesOf`; and the
+//! `formatToParts`, `formatRange`, `resolvedOptions`, `supportedLocalesOf`; and the
 //! arguments of `Number.prototype.toLocaleString` and
 //! `BigInt.prototype.toLocaleString` (§19.3.1). The formatting is in
-//! `crate::intl::number`. Compact and scientific notation, the rounding
-//! options and other numbering systems are not there (ADR 0027 section 10).
+//! `crate::intl::number`.
 
 use super::intl::{
-    Options, constructor_on, new_object, parts_array, plain_object, resolve_locale, set, set_text,
-    string_value, supported_locales_of, this_format,
+    Options, constructor_on, new_object, parts_array, plain_object, range_parts_array,
+    resolve_locale, set, set_text, string_value, supported_locales_of, this_format,
 };
 use crate::heap::Gc;
 use crate::intl::IntlData;
+use crate::intl::digits::{DigitOptions, Rounding, RoundingMode};
 use crate::intl::number::{
-    CurrencyDisplay, Grouping, Number, NumberFormat, Rounding, SignDisplay, Style, UnitDisplay,
+    CurrencyDisplay, Grouping, Notation, Number, NumberFormat, SignDisplay, Style, UnitDisplay,
     currency_digits,
 };
 use crate::object::Object;
@@ -32,7 +32,7 @@ fn supported_locales_of_fn(rt: &mut Runtime, call: &NativeCall) -> VmResult<Nati
 }
 
 /// The sanctioned simple units (ECMA-402 §6.6.2).
-const SIMPLE_UNITS: [&str; 45] = [
+pub(super) const SIMPLE_UNITS: [&str; 45] = [
     "acre",
     "bit",
     "byte",
@@ -93,6 +93,15 @@ pub(super) fn install(rt: &mut Runtime, realm: u32, intl: Gc<Object>) -> VmResul
     super::method(rt, realm, proto, "resolvedOptions", 0, resolved_options)?;
     super::method(rt, realm, proto, "formatToParts", 1, format_to_parts)?;
     super::getter(rt, realm, proto, "format", format_getter)?;
+    super::method(rt, realm, proto, "formatRange", 2, format_range)?;
+    super::method(
+        rt,
+        realm,
+        proto,
+        "formatRangeToParts",
+        2,
+        format_range_to_parts,
+    )?;
     super::to_string_tag(rt, proto, "Intl.NumberFormat")
 }
 
@@ -105,73 +114,167 @@ fn sanctioned(unit: &str) -> bool {
         .is_some_and(|(a, b)| SIMPLE_UNITS.contains(&a) && SIMPLE_UNITS.contains(&b))
 }
 
-/// `SetNumberFormatDigitOptions` (§15.1.3): the rounding and the integer
-/// digits.
-fn digit_options(
+/// The defaults of the digit options: the fraction digits and whether the
+/// notation is compact.
+#[derive(Clone, Copy)]
+pub(super) struct Digits {
+    /// The least fraction digits.
+    pub(super) min: u32,
+    /// The most fraction digits.
+    pub(super) max: u32,
+    /// Whether `notation` is `"compact"`.
+    pub(super) compact: bool,
+}
+
+/// The increments that `roundingIncrement` may have.
+const INCREMENTS: [u32; 15] = [
+    1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000,
+];
+
+/// `SetNumberFormatDigitOptions` (§16.1.3).
+pub(super) fn digit_options(
     rt: &mut Runtime,
     options: &Options,
-    default_min: u32,
-    default_max: u32,
-) -> VmResult<(u8, Rounding)> {
+    defaults: Digits,
+) -> VmResult<DigitOptions> {
+    let out_of_range = |name: &str| VmError::range_error(format!("{name} value is out of range."));
     let min_integer = options
         .number(rt, "minimumIntegerDigits", 1.0, 21.0)?
         .unwrap_or(1);
     let min_fraction = options.number(rt, "minimumFractionDigits", 0.0, 100.0)?;
     let max_fraction = options.number(rt, "maximumFractionDigits", 0.0, 100.0)?;
-    let min_sig = options.number(rt, "minimumSignificantDigits", 1.0, 21.0)?;
-    let max_sig = options.number(rt, "maximumSignificantDigits", 1.0, 21.0)?;
-    options.number(rt, "roundingIncrement", 1.0, 5000.0)?;
-    options.string(
-        rt,
-        "roundingMode",
-        &[
-            "ceil",
-            "floor",
-            "expand",
-            "trunc",
-            "halfCeil",
-            "halfFloor",
-            "halfExpand",
-            "halfTrunc",
-            "halfEven",
-        ],
-    )?;
-    options.string(
+    let min_significant = options.number(rt, "minimumSignificantDigits", 1.0, 21.0)?;
+    let max_significant = options.number(rt, "maximumSignificantDigits", 1.0, 21.0)?;
+    let increment = options
+        .number(rt, "roundingIncrement", 1.0, 5000.0)?
+        .unwrap_or(1);
+    if !INCREMENTS.contains(&increment) {
+        return Err(out_of_range("roundingIncrement"));
+    }
+    let mode = options.string(rt, "roundingMode", &RoundingMode::NAMES)?;
+    let priority = options.string(
         rt,
         "roundingPriority",
         &["auto", "morePrecision", "lessPrecision"],
     )?;
-    options.string(rt, "trailingZeroDisplay", &["auto", "stripIfInteger"])?;
-    let out_of_range = |name: &str| VmError::range_error(format!("{name} value is out of range."));
-    let rounding = if min_sig.is_some() || max_sig.is_some() {
-        let min = min_sig.unwrap_or(1);
-        let max = max_sig.unwrap_or(21);
+    let trailing = options.string(rt, "trailingZeroDisplay", &["auto", "stripIfInteger"])?;
+    let more = match priority.as_deref() {
+        Some("morePrecision") => Some(true),
+        Some("lessPrecision") => Some(false),
+        _ => None,
+    };
+    let default_max = if increment == 1 {
+        defaults.max
+    } else {
+        defaults.min
+    };
+    let has_significant = min_significant.is_some() || max_significant.is_some();
+    let has_fraction = min_fraction.is_some() || max_fraction.is_some();
+    let significant = if has_significant {
+        let (min, max) = (min_significant.unwrap_or(1), max_significant.unwrap_or(21));
         if max < min {
             return Err(out_of_range("maximumSignificantDigits"));
         }
-        Rounding::Significant(min as u8, max as u8)
-    } else if min_fraction.is_some() || max_fraction.is_some() {
+        (min as u8, max as u8)
+    } else {
+        (1, 21)
+    };
+    let fraction = |min_fraction: Option<u32>, max_fraction: Option<u32>| {
         let (min, max) = match (min_fraction, max_fraction) {
             (Some(min), None) => (min, default_max.max(min)),
-            (None, Some(max)) => (default_min.min(max), max),
+            (None, Some(max)) => (defaults.min.min(max), max),
             (Some(min), Some(max)) if min > max => {
                 return Err(out_of_range("maximumFractionDigits"));
             }
             (Some(min), Some(max)) => (min, max),
-            (None, None) => (default_min, default_max),
+            (None, None) => (defaults.min, default_max),
         };
-        Rounding::Fraction(min as u8, max as u8)
-    } else {
-        Rounding::Fraction(default_min as u8, default_max as u8)
+        Ok((min as u8, max as u8))
     };
-    Ok((min_integer as u8, rounding))
+    let rounding = match more {
+        Some(more) => Rounding::Both(fraction(min_fraction, max_fraction)?, significant, more),
+        None if has_significant => Rounding::Significant(significant.0, significant.1),
+        None if has_fraction || !defaults.compact => {
+            let (min, max) = fraction(min_fraction, max_fraction)?;
+            Rounding::Fraction(min, max)
+        }
+        None => Rounding::Both((0, 0), (1, 2), true),
+    };
+    if increment != 1 {
+        match rounding {
+            Rounding::Fraction(min, max) if min == max => {}
+            Rounding::Fraction(..) => return Err(out_of_range("maximumFractionDigits")),
+            _ => {
+                return Err(VmError::type_error("RoundingType is not fractionDigits"));
+            }
+        }
+    }
+    Ok(DigitOptions {
+        min_integer: min_integer as u8,
+        rounding,
+        increment: increment as u16,
+        mode: RoundingMode::from_name(mode.as_deref().unwrap_or_default()),
+        strip_integer: trailing.as_deref() == Some("stripIfInteger"),
+    })
+}
+
+/// The digit options of `resolvedOptions`; `fraction` is whether to report
+/// the fraction digits when significant digits are in use too.
+pub(super) fn set_digits(
+    rt: &mut Runtime,
+    object: Gc<Object>,
+    digits: &DigitOptions,
+    fraction: bool,
+) -> VmResult<()> {
+    let (fractions, significants) = match digits.rounding {
+        Rounding::Fraction(min, max) => (Some((min, max)), None),
+        Rounding::Significant(min, max) => (None, Some((min, max))),
+        Rounding::Both(fractions, significants, _) => {
+            (fraction.then_some(fractions), Some(significants))
+        }
+    };
+    let integer = Value::Int(i32::from(digits.min_integer));
+    set(rt, object, "minimumIntegerDigits", integer)?;
+    if let Some((min, max)) = fractions {
+        set(rt, object, "minimumFractionDigits", Value::Int(min.into()))?;
+        set(rt, object, "maximumFractionDigits", Value::Int(max.into()))?;
+    }
+    if let Some((min, max)) = significants {
+        let (min, max) = (Value::Int(min.into()), Value::Int(max.into()));
+        set(rt, object, "minimumSignificantDigits", min)?;
+        set(rt, object, "maximumSignificantDigits", max)?;
+    }
+    Ok(())
+}
+
+/// The rounding options of `resolvedOptions`.
+pub(super) fn set_rounding(
+    rt: &mut Runtime,
+    object: Gc<Object>,
+    digits: &DigitOptions,
+) -> VmResult<()> {
+    let increment = Value::Int(i32::from(digits.increment));
+    set(rt, object, "roundingIncrement", increment)?;
+    set_text(rt, object, "roundingMode", digits.mode.name())?;
+    let priority = match digits.rounding {
+        Rounding::Both(_, _, true) => "morePrecision",
+        Rounding::Both(_, _, false) => "lessPrecision",
+        _ => "auto",
+    };
+    set_text(rt, object, "roundingPriority", priority)?;
+    let trailing = if digits.strip_integer {
+        "stripIfInteger"
+    } else {
+        "auto"
+    };
+    set_text(rt, object, "trailingZeroDisplay", trailing)
 }
 
 /// `useGrouping` (§15.1.2 `GetBooleanOrStringNumberFormatOption`).
-fn grouping(rt: &mut Runtime, options: &Options) -> VmResult<Grouping> {
+fn grouping(rt: &mut Runtime, options: &Options, default: Grouping) -> VmResult<Grouping> {
     let value = options.get(rt, "useGrouping")?;
     let text = match value {
-        Value::Undefined => return Ok(Grouping::Auto),
+        Value::Undefined => return Ok(default),
         Value::Bool(true) => return Ok(Grouping::Always),
         Value::Bool(false) => return Ok(Grouping::Off),
         _ if !rt.to_boolean(value)? => return Ok(Grouping::Off),
@@ -179,7 +282,8 @@ fn grouping(rt: &mut Runtime, options: &Options) -> VmResult<Grouping> {
     };
     match text.as_str() {
         "min2" => Ok(Grouping::Min2),
-        "auto" | "true" | "false" => Ok(Grouping::Auto),
+        "auto" => Ok(Grouping::Auto),
+        "true" | "false" => Ok(default),
         "always" => Ok(Grouping::Always),
         _ => Err(VmError::range_error(format!(
             "Value {text} out of range for {} options property useGrouping",
@@ -195,28 +299,44 @@ pub(super) fn create(
     options: Value,
     site: &'static str,
 ) -> VmResult<NumberFormat> {
-    let locale = resolve_locale(rt, locales)?;
+    let mut locale = resolve_locale(rt, locales)?;
     let null_message = format!("{site} called on null or undefined");
     let options = Options::new(rt, options, site, &null_message)?;
     options.string(rt, "localeMatcher", &["lookup", "best fit"])?;
-    options.numbering_system(rt)?;
+    let numbering = options.numbering_system(rt)?;
+    locale.settle(numbering.as_deref(), false, false);
     let style = unit_options(rt, &options)?;
-    options.string(
+    let notation = options.string(
         rt,
         "notation",
         &["standard", "scientific", "engineering", "compact"],
     )?;
     let (default_min, default_max) = match &style {
-        Style::Currency(code, ..) => {
+        Style::Currency(code, ..) if notation.as_deref().is_none_or(|n| n == "standard") => {
             let digits = u32::from(currency_digits(code));
             (digits, digits)
         }
         Style::Percent => (0, 0),
         _ => (0, 3),
     };
-    let (min_integer, rounding) = digit_options(rt, &options, default_min, default_max)?;
-    options.string(rt, "compactDisplay", &["short", "long"])?;
-    let grouping = grouping(rt, &options)?;
+    let defaults = Digits {
+        min: default_min,
+        max: default_max,
+        compact: notation.as_deref() == Some("compact"),
+    };
+    let digits = digit_options(rt, &options, defaults)?;
+    let display = options.string(rt, "compactDisplay", &["short", "long"])?;
+    let notation = match notation.as_deref() {
+        Some("scientific") => Notation::Scientific,
+        Some("engineering") => Notation::Engineering,
+        Some("compact") => Notation::Compact(display.as_deref() == Some("long")),
+        _ => Notation::Standard,
+    };
+    let default = match notation {
+        Notation::Compact(_) => Grouping::Min2,
+        _ => Grouping::Auto,
+    };
+    let grouping = grouping(rt, &options, default)?;
     let sign = match options
         .string(
             rt,
@@ -234,8 +354,8 @@ pub(super) fn create(
     Ok(NumberFormat {
         locale,
         style,
-        min_integer,
-        rounding,
+        notation,
+        digits,
         grouping,
         sign,
     })
@@ -424,12 +544,56 @@ fn format_to_parts(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn
     Ok(NativeReturn::Value(parts_array(rt, call.realm(), &parts)?))
 }
 
+/// The parts of `formatRange` and `formatRangeToParts` (§15.3.5, §15.3.6).
+fn range_parts(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    name: &str,
+) -> VmResult<Vec<(&'static str, String, &'static str)>> {
+    let format = this_number(rt, call, Some(name))?;
+    let (start, end) = (rt.arg(call, 0), rt.arg(call, 1));
+    for (value, name) in [(start, "start"), (end, "end")] {
+        if value.is_undefined() {
+            return Err(VmError::type_error(format!("Invalid {name} : undefined")));
+        }
+    }
+    let start = intl_value(rt, start)?;
+    let end = intl_value(rt, end)?;
+    for (number, name) in [(&start, "start"), (&end, "end")] {
+        if matches!(number, Number::Nan) {
+            return Err(VmError::range_error(format!("Invalid {name} : NaN")));
+        }
+        check_size(&format, number)?;
+    }
+    let parts = format.format_range(&start, &end);
+    rt.charge_units(parts.iter().map(|part| part.0.1.len()).sum())?;
+    Ok(parts
+        .into_iter()
+        .map(|((kind, text), source)| (kind, text, source))
+        .collect())
+}
+
+/// `Intl.NumberFormat.prototype.formatRange(start, end)`.
+fn format_range(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let parts = range_parts(rt, call, "Intl.NumberFormat.prototype.formatRange")?;
+    let text: String = parts.into_iter().map(|part| part.1).collect();
+    Ok(NativeReturn::Value(string_value(rt, &text)?))
+}
+
+/// `Intl.NumberFormat.prototype.formatRangeToParts(start, end)`.
+fn format_range_to_parts(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let name = "Intl.NumberFormat.prototype.formatRangeToParts";
+    let parts = range_parts(rt, call, name)?;
+    let array = range_parts_array(rt, call.realm(), &parts)?;
+    Ok(NativeReturn::Value(array))
+}
+
 /// `Intl.NumberFormat.prototype.resolvedOptions()` (§15.3.5).
 fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
     let f = this_number(rt, call, None)?;
     let object = plain_object(rt, call.realm())?;
     set_text(rt, object, "locale", &f.locale.tag)?;
-    set_text(rt, object, "numberingSystem", "latn")?;
+    set_text(rt, object, "numberingSystem", f.locale.system)?;
     match &f.style {
         Style::Decimal => set_text(rt, object, "style", "decimal")?,
         Style::Percent => set_text(rt, object, "style", "percent")?,
@@ -465,49 +629,24 @@ fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeRetur
             set_text(rt, object, "unitDisplay", display)?;
         }
     }
-    set(
-        rt,
-        object,
-        "minimumIntegerDigits",
-        Value::Int(i32::from(f.min_integer)),
-    )?;
-    match f.rounding {
-        Rounding::Fraction(min, max) => {
-            set(
-                rt,
-                object,
-                "minimumFractionDigits",
-                Value::Int(i32::from(min)),
-            )?;
-            set(
-                rt,
-                object,
-                "maximumFractionDigits",
-                Value::Int(i32::from(max)),
-            )?;
-        }
-        Rounding::Significant(min, max) => {
-            set(
-                rt,
-                object,
-                "minimumSignificantDigits",
-                Value::Int(i32::from(min)),
-            )?;
-            set(
-                rt,
-                object,
-                "maximumSignificantDigits",
-                Value::Int(i32::from(max)),
-            )?;
-        }
-    }
+    set_digits(rt, object, &f.digits, true)?;
     match f.grouping {
         Grouping::Off => set(rt, object, "useGrouping", Value::Bool(false))?,
         Grouping::Auto => set_text(rt, object, "useGrouping", "auto")?,
         Grouping::Always => set_text(rt, object, "useGrouping", "always")?,
         Grouping::Min2 => set_text(rt, object, "useGrouping", "min2")?,
     }
-    set_text(rt, object, "notation", "standard")?;
+    let notation = match f.notation {
+        Notation::Standard => "standard",
+        Notation::Scientific => "scientific",
+        Notation::Engineering => "engineering",
+        Notation::Compact(_) => "compact",
+    };
+    set_text(rt, object, "notation", notation)?;
+    if let Notation::Compact(long) = f.notation {
+        let display = if long { "long" } else { "short" };
+        set_text(rt, object, "compactDisplay", display)?;
+    }
     let sign = match f.sign {
         SignDisplay::Auto => "auto",
         SignDisplay::Never => "never",
@@ -516,10 +655,7 @@ fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeRetur
         SignDisplay::Negative => "negative",
     };
     set_text(rt, object, "signDisplay", sign)?;
-    set(rt, object, "roundingIncrement", Value::Int(1))?;
-    set_text(rt, object, "roundingMode", "halfExpand")?;
-    set_text(rt, object, "roundingPriority", "auto")?;
-    set_text(rt, object, "trailingZeroDisplay", "auto")?;
+    set_rounding(rt, object, &f.digits)?;
     Ok(NativeReturn::Value(object.into()))
 }
 

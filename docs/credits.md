@@ -11,6 +11,25 @@ Format: source, license (for code), what it influenced.
 
 ## Specifications
 
+- Sources of the macOS port, read as documentation; no text or code is copied unless
+  `THIRD_PARTY_NOTICES.md` says so:
+  - Apple's documentation of Core Text, Core Audio, Core Foundation, AppKit and IOSurface —
+    https://developer.apple.com/documentation/ — `text/src/source/coretext.rs`,
+    `media-ffi/csrc/coreaudio.c`, `crates/macos` (ADR 0006, 0047, 0162).
+  - RFC 9111, HTTP Caching — the cache in `net` (ADR 0172).
+  - RFC 6455 and the WebSockets Standard, https://websockets.spec.whatwg.org/ — ADR 0165.
+  - Indexed Database API 3.0, https://w3c.github.io/IndexedDB/ — `crates/idb` (ADR 0169).
+  - XML Path Language (XPath) 1.0, https://www.w3.org/TR/xpath-10/ — ADR 0173.
+  - Subresource Integrity, https://w3c.github.io/webappsec-subresource-integrity/ — ADR 0176.
+  - Referrer Policy, https://w3c.github.io/webappsec-referrer-policy/, and Fetch Metadata Request
+    Headers, https://w3c.github.io/webappsec-fetch-metadata/ — `net/src/referrer.rs`,
+    `net/src/fetch_metadata.rs`.
+  - Compression Standard, https://compression.spec.whatwg.org/, and Console Standard,
+    https://console.spec.whatwg.org/ — `swb-web`.
+  - CSS Nesting, CSS Scroll Snap, CSS Multi-column Layout, CSS Fragmentation, CSS Transforms 2,
+    CSS Images 4 (conic gradients), CSS Masking (drafts at https://drafts.csswg.org/ and
+    https://drafts.fxtf.org/) — `css`, `style`, `layout`, `paint` (ADR 0175, 0177).
+  - The unofficial draft `execCommand`, https://w3c.github.io/editing/docs/execCommand/ — ADR 0168.
 - WHATWG HTML Living Standard — https://html.spec.whatwg.org/ — the IDL
   of `Window`, the members of `Document` and `HTMLDocument`,
   `HTMLElement`, the interfaces of the HTML elements (from
@@ -84,10 +103,14 @@ Format: source, license (for code), what it influenced.
   https://drafts.csswg.org/web-animations-1/,
   https://drafts.csswg.org/css-animations-2/ — the IDL blocks of
   `Animation`, `AnimationEffect`, `KeyframeEffect`, `CSSAnimation` and
-  `Document.getAnimations()` in `crates/web/idl/web-animations.idl` (W3C
+  `Document.getAnimations()` in `crates/web/idl/web-animations.idl`, with two
+  members of Level 2, https://drafts.csswg.org/web-animations-2/ (W3C
   Software and Document License 2023; see THIRD_PARTY_NOTICES.md); the
-  play states, the pending play and pause, and the composite order of CSS
-  animations in `swb-style` (`animation/records.rs`).
+  play states, the pending play and pause, the composite order of CSS
+  animations, the playback rate, the finish notification, replacement and
+  effect composition in `swb-style` (`animation/records.rs`,
+  `animation/records/`), and the processing of a keyframes argument in
+  `crates/web/src/animations/keyframes.rs`.
 - W3C Scalable Vector Graphics (SVG) 2 — https://www.w3.org/TR/SVG2/ —
   the IDL blocks of the element interfaces and `SVGAnimatedString` in
   `crates/web/idl/svg.idl` (W3C Software and Document License 2023; see
@@ -474,6 +497,11 @@ Format: source, license (for code), what it influenced.
   (https://ffmpeg.org/legal.html; from earlier reading, the page was not
   fetched in M14 step 2) — the license rules of media builds (ADR 0047
   section 2)
+- W3C WebAssembly Core Specification 2.0, WebAssembly JavaScript Interface and
+  WebAssembly Web API (https://webassembly.github.io/spec/), and the proposals for
+  tail calls, exceptions (both forms) and relaxed vector instructions —
+  `crates/wasm/`, `crates/web/src/wasm/` (ADR 0170). No text or test was copied; no
+  engine was read.
 - WebGL 1.0 and WebGL 2.0 Specifications (Khronos Group,
   https://registry.khronos.org/webgl/specs/latest/1.0/ and
   https://registry.khronos.org/webgl/specs/latest/2.0/; fetched in M23
@@ -789,6 +817,13 @@ Format: source, license (for code), what it influenced.
   the pattern selection were fitted to black-box measurements of
   Chromium 148 (`tools/probes/js-intl.json`); no source of ICU, ICU4X,
   any engine or browser was read. ADR 0027 section 10.
+- `Intl` for all languages (ADR 0166, `crates/js/src/intl/`): ECMA-402
+  (all sections), UTS #35 (numbers with compact patterns and plural ranges,
+  dates with day periods and intervals, time zone names, locale display names,
+  the canonical form of tags), UAX #29 and UTS #10. The libraries are the
+  ICU4X crates (their API documentation); the data is CLDR, through
+  `rhoella-cldr`. The results were fitted to black-box measurements in
+  Chrome 159; no source of ICU, a browser or an engine was read.
 - Unicode (M7 feature 5d, `js-text/src/unicode/case.rs`, `normalize.rs`,
   `collate.rs`, `tools/swbtools/js_case_tables.py`, `js_norm_tables.py`),
   written from the Unicode Standard 17.0 and no library read: chapter 3

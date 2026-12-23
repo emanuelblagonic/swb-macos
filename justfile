@@ -50,6 +50,14 @@ run *ARGS:
 build:
     cargo build --release -p swb
 
+# macOS: build swb and pack it as an application, out/macos/swb.app (docs/macos-port.md).
+app *ARGS:
+    tools/macos/bundle.sh {{ARGS}}
+
+# macOS: format, clippy, licenses and the tests of the given crates (`all`: every crate that builds there), in place of `check`.
+check-macos +CRATES:
+    tools/macos/check.sh {{CRATES}}
+
 # --- Media builds (the Cargo feature `media`, FFmpeg; ADR 0047). ---
 # The recipes above build without media and need no C library. A commit
 # that changes media code passes `just check-media` as well as `just check`.

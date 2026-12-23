@@ -33,14 +33,6 @@ const WAITS: &[(&str, Option<usize>, &str)] = &[];
 /// purpose: (case, query index, part of Chromium's value, swb's part;
 /// every occurrence).
 const SWB_ROWS: &[(&str, usize, &str, &str)] = &[
-    // `Element.prototype.animate` does not exist (ADR 0044 section 7: no
-    // target page calls it; feature tests take their fallback).
-    (
-        "animation-api",
-        0,
-        "function function function function function function function function function object function function",
-        "function function undefined function function function function function function object function function",
-    ),
     // `pending` right after the load: Chromium's animations of the page's
     // style sheet still wait for its first frame when the probe asks; swb's
     // rendering updates during the load computed the styles (the style
@@ -56,8 +48,8 @@ const SWB_ROWS: &[(&str, usize, &str, &str)] = &[
 
 /// The lines of rows of registered `<transform-list>` properties with a 3D
 /// function (`translate3d()`, `scale3d()`, `rotateX()`, `matrix3d()`,
-/// `perspective()`, `translateZ()`): swb's transforms are 2D, so such a
-/// pair is discrete (ADR 0044 section 14, a departure of feature 3a).
+/// `perspective()`, `translateZ()`): in a registered property such a pair
+/// is discrete (ADR 0044 section 14, a departure of feature 3a).
 /// (case, the names of the lines `TIME NAME VALUE`).
 const SWB_3D_LINES: &[(&str, &[&str])] = &[
     (
@@ -235,16 +227,6 @@ fn animation_probe_rows_3b() {
 /// The rows of `css-animations-3c.json` where swb departs from Chromium on
 /// purpose: (case, query index, Chromium's value, swb's value).
 const SWB_ROWS_3C: &[(&str, usize, &str, &str)] = &[
-    // The constructors of `DocumentTimeline`, `Animation` and
-    // `KeyframeEffect` throw (ADR 0044 section 7: no page of the targets
-    // makes animations by script; `element.animate()` does not exist
-    // either).
-    (
-        "timeline-time",
-        3,
-        "object | TypeError: Failed to construct 'AnimationTimeline': Illegal constructor | object | object |",
-        "TypeError: Failed to construct 'DocumentTimeline': Illegal constructor | TypeError: Failed to construct 'AnimationTimeline': Illegal constructor | TypeError: Failed to construct 'Animation': Illegal constructor | TypeError: Failed to construct 'KeyframeEffect': Illegal constructor |",
-    ),
     // The `animationstart` of `#a` (its pending play resolved by the
     // catch-up of the `getAnimations()` of this query) and the
     // `animationend` of `#b` (finished in the same task) have the same

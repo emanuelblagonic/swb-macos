@@ -16,6 +16,9 @@
 //!   configurable), so the keys, `in`, `delete`, assignments and
 //!   definitions that replace the value need no value.
 //!
+//! The engine uses the same marker for its own global `Intl`
+//! ([`LAZY_INTL`]), which needs no hook.
+//!
 //! The paths that read property values resolve the marker before anything
 //! can see it:
 //!
@@ -30,8 +33,8 @@
 //!   it first; the heap refuses such a definition on an unresolved marker
 //!   as an internal error;
 //! - the caches never make an entry for a slot that holds the marker, and
-//!   no slot gets it back after its first value (only the host defines
-//!   markers, before any script runs).
+//!   no slot gets it back after its first value (markers are defined only
+//!   before any script runs).
 //!
 //! A creation allocates many objects in the middle of an engine operation
 //! (a property read, a wrapper). It runs in a no-GC region, so nothing that
@@ -69,6 +72,10 @@ pub struct LazyHooks {
     pub global: GlobalHook,
 }
 
+/// The number of the lazy global property `Intl`. The numbers of the host
+/// are indexes of a table, which does not get so long.
+pub(crate) const LAZY_INTL: u32 = u32::MAX;
+
 impl Runtime {
     /// Registers the host's hooks of lazy creation (once, before any
     /// script runs).
@@ -80,8 +87,8 @@ impl Runtime {
     /// writable, not enumerable, configurable data property (the attributes
     /// of an interface object on the global object, Web IDL §3.7) whose
     /// value the global hook creates at the first read, with `id` as its
-    /// argument. Call it before any script runs, after
-    /// [`Runtime::set_lazy_hooks`].
+    /// argument (not `u32::MAX`, which the engine uses). Call it before any
+    /// script runs, after [`Runtime::set_lazy_hooks`].
     pub fn define_lazy_global(&mut self, realm: u32, name: &str, id: u32) -> VmResult<()> {
         let global = self.global_object(realm)?;
         let key = self.heap.key_from_str(name)?;
@@ -136,13 +143,14 @@ impl Runtime {
             .ok_or(VmError::invariant(
                 "a lazy property outside a global object",
             ))?;
-        let hooks = self
-            .vm
-            .host
-            .lazy
-            .ok_or(VmError::invariant("a lazy property without a hook"))?;
         let realm = realm as u32;
-        let value = self.lazy_region(realm, |rt| (hooks.global)(rt, realm, id))?;
+        let value = if id == LAZY_INTL {
+            self.lazy_region(realm, |rt| crate::builtins::intl::create(rt, realm))?
+        } else {
+            let hooks = self.vm.host.lazy;
+            let hooks = hooks.ok_or(VmError::invariant("a lazy property without a hook"))?;
+            self.lazy_region(realm, |rt| (hooks.global)(rt, realm, id))?
+        };
         if value.is_internal() {
             return Err(VmError::invariant("a lazy property got an internal value"));
         }

@@ -101,6 +101,11 @@ interface SVGSVGElement : SVGGraphicsElement {
   undefined forceRedraw();
 };
 
+// https://svgwg.org/svg2-draft/struct.html#InterfaceDocumentExtensions
+partial interface Document {
+  readonly attribute SVGSVGElement? rootElement;
+};
+
 // The time control of the SMIL timeline of an `svg` element (M17 step 3a,
 // ADR 0049): the members of SVG 1.1 (Second Edition) §5.11, "Interface
 // SVGSVGElement" (https://www.w3.org/TR/SVG11/struct.html#InterfaceSVGSVGElement),

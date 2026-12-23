@@ -2,8 +2,12 @@
 //! budget of their bitmaps' memory, the budget of their work in one task, and
 //! the flag that a bitmap changed since the last frame.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+use std::sync::{Arc, Weak as SyncWeak};
+
+use tiny_skia::Pixmap;
 
 /// The memory of the bitmaps of all canvases of a document: 512 MiB (the
 /// racing game of M18 holds about 954 canvases, most of them sprites).
@@ -14,6 +18,19 @@ pub const DOCUMENT_BYTES: u64 = 512 << 20;
 /// million in its load task; a loop that exceeds the budget runs for about
 /// three seconds at most). Past it the draws of the task do nothing.
 pub const TASK_PIXELS: u64 = 1 << 28;
+
+/// Bytes of a document's canvas budget that an object holds.
+#[derive(Debug)]
+pub struct ByteCharge {
+    budget: DocumentCanvasState,
+    bytes: u64,
+}
+
+impl Drop for ByteCharge {
+    fn drop(&mut self) {
+        self.budget.release_bytes(self.bytes);
+    }
+}
 
 /// The state that the canvases of a document share. Clones share it.
 #[derive(Clone, Debug)]
@@ -34,7 +51,15 @@ struct Inner {
     skipped_warned: Cell<bool>,
     /// True once a `setLineDash` list that was ignored was logged.
     dash_warned: Cell<bool>,
+    /// The charges of [`DocumentCanvasState::charge_shared`], by the address
+    /// of the pixels.
+    shared: RefCell<HashMap<usize, SharedCharge>>,
+    /// The size at which the dead entries of `shared` are dropped next.
+    shared_limit: Cell<usize>,
 }
+
+/// Some pixels and their one charge.
+type SharedCharge = (SyncWeak<Pixmap>, Weak<ByteCharge>);
 
 impl Default for DocumentCanvasState {
     fn default() -> DocumentCanvasState {
@@ -61,6 +86,8 @@ impl DocumentCanvasState {
             degraded_warned: Cell::new(false),
             skipped_warned: Cell::new(false),
             dash_warned: Cell::new(false),
+            shared: RefCell::default(),
+            shared_limit: Cell::new(16),
         }))
     }
 
@@ -75,6 +102,51 @@ impl DocumentCanvasState {
                  canvases of the document hold too much memory"
             );
         }
+    }
+
+    /// Takes `bytes` from the budget for an object that holds pixels outside
+    /// a canvas (an `ImageBitmap`, a pattern); `None` if they do not fit.
+    /// The bytes come back when the charge is dropped.
+    pub fn charge(&self, bytes: u64) -> Option<ByteCharge> {
+        self.reserve_bytes(bytes).then(|| ByteCharge {
+            budget: self.clone(),
+            bytes,
+        })
+    }
+
+    /// The one charge of `pixels` for all objects that hold them unchanged
+    /// (the patterns of one image): the first call takes the bytes, the last
+    /// charge dropped gives them back. `None` if they do not fit.
+    pub fn charge_shared(&self, pixels: &Arc<Pixmap>) -> Option<Rc<ByteCharge>> {
+        let key = Arc::as_ptr(pixels) as usize;
+        let mut shared = self.0.shared.borrow_mut();
+        if let Some((held, charge)) = shared.get(&key)
+            && held
+                .upgrade()
+                .is_some_and(|held| Arc::ptr_eq(&held, pixels))
+            && let Some(charge) = charge.upgrade()
+        {
+            return Some(charge);
+        }
+        let charge = Rc::new(self.charge(pixels.data().len() as u64)?);
+        if shared.len() >= self.0.shared_limit.get() {
+            shared.retain(|_, (_, charge)| charge.strong_count() > 0);
+            self.0.shared_limit.set((shared.len() * 2).max(16));
+        }
+        shared.insert(key, (Arc::downgrade(pixels), Rc::downgrade(&charge)));
+        Some(charge)
+    }
+
+    /// Transparent pixels of `width` by `height` for a source that has no
+    /// bitmap; `None` for a size that no bitmap has (checked before anything
+    /// is allocated) or that the budget does not hold now. The caller charges
+    /// what it keeps.
+    pub fn blank(&self, width: u32, height: u32) -> Option<Arc<Pixmap>> {
+        if !crate::size_allowed(width, height) {
+            return None;
+        }
+        let _charge = self.charge(u64::from(width) * u64::from(height) * 4)?;
+        Pixmap::new(width, height).map(Arc::new)
     }
 
     /// The bytes that the bitmaps hold now.

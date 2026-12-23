@@ -128,6 +128,17 @@ impl Gradient {
         Gradient::new(Kind::Conic { x, y, start })
     }
 
+    /// The mean of the colors of the stops, without their offsets: Chrome
+    /// selects the font smoothing of text by it (measured).
+    pub(crate) fn mean_color(&self) -> [u8; 3] {
+        let stops = self.stops.borrow();
+        let count = stops.len().max(1) as f32;
+        [0, 1, 2].map(|i| {
+            let sum: f32 = stops.iter().map(|s| s.color[i]).sum();
+            (sum / count).round() as u8
+        })
+    }
+
     /// `addColorStop(offset, color)` with the straight RGBA color; the
     /// caller has checked that `offset` is in 0..=1. A stop goes after the
     /// stops with the same or a smaller offset (so equal offsets keep their

@@ -13,10 +13,8 @@
 //!
 //! Deviations and limitations:
 //!
-//! - Nested style rules (CSS Nesting) and at-rules nested inside style rules
-//!   are parsed for error recovery and then dropped.
-//! - Inside `@media`, `@supports`, `@layer` and `@container` blocks, the
-//!   parser does not try declarations first (declarations are not valid
+//! - Inside `@media`, `@supports`, `@layer` and `@container` blocks
+//!   outside of style rules, the parser does not try declarations first (declarations are not valid
 //!   there). The result is the same, because nested rules there stop at
 //!   `;`.
 //! - Blocks nested deeper than [`MAX_NESTING_DEPTH`] are skipped, so that
@@ -33,8 +31,8 @@ use crate::selector::SelectorList;
 use crate::serialize::{DisplayValues, serialize_component_values};
 use crate::stylesheet::{
     ContainerRule, CssRule, Declaration, FontFaceRule, ImportRule, Keyframe, KeyframesRule,
-    LayerBlockRule, LayerName, LayerStatementRule, MediaRule, PropertyRule, StyleRule, Stylesheet,
-    SupportsRule,
+    LayerBlockRule, LayerName, LayerStatementRule, MediaRule, NestedDeclarationsRule, PropertyRule,
+    StyleRule, Stylesheet, SupportsRule,
 };
 use crate::supports::SupportsCondition;
 use crate::tokenizer::{Token, Tokenizer, preprocess};
@@ -65,7 +63,7 @@ pub fn parse_style_attribute(css: &str) -> Vec<Declaration> {
     let input = preprocess(css);
     let mut parser = RuleParser::new(&input);
     let mut declarations = Vec::new();
-    parser.consume_block_contents(Context::Style, &mut declarations, &mut Vec::new());
+    parser.consume_block_contents(Context::Descriptors, &mut declarations, &mut Vec::new());
     declarations
 }
 
@@ -80,6 +78,16 @@ pub fn parse_component_values(css: &str) -> Vec<ComponentValue> {
         values.push(value);
     }
     values
+}
+
+/// Parses `css` as the value of the descriptor `name` (lowercase) that a
+/// script gives: [`parse_component_values`], and the `unicode-range` special
+/// case of a declaration. `None` for an invalid `unicode-range`.
+pub fn parse_descriptor_value(name: &str, css: &str) -> Option<Vec<ComponentValue>> {
+    if name == "unicode-range" {
+        return parse_unicode_ranges(&preprocess(css));
+    }
+    Some(parse_component_values(css))
 }
 
 /// Builds a declaration from its name and raw value: removes `!important`
@@ -159,15 +167,32 @@ enum Context {
     TopLevel,
     /// Inside `@media`, `@supports`, `@layer` or `@container`.
     Grouping,
-    /// Inside a style rule (or a `style` attribute).
+    /// Inside a style rule.
     Style,
-    /// Inside an at-rule that holds descriptors, such as `@font-face`.
+    /// Inside `@media`, `@supports`, `@layer` or `@container` in a style rule.
+    StyleGrouping,
+    /// Inside a `style` attribute or an at-rule that holds descriptors, such as
+    /// `@font-face`: rules are dropped.
     Descriptors,
 }
 
 impl Context {
     fn holds_rules(self) -> bool {
         matches!(self, Context::TopLevel | Context::Grouping)
+    }
+
+    /// True inside a style rule: rules are nested rules.
+    fn is_nested(self) -> bool {
+        matches!(self, Context::Style | Context::StyleGrouping)
+    }
+
+    /// The context inside a conditional rule or a layer that is in this context.
+    fn grouping(self) -> Context {
+        if self.is_nested() {
+            Context::StyleGrouping
+        } else {
+            Context::Grouping
+        }
     }
 }
 
@@ -280,7 +305,7 @@ impl<'a> RuleParser<'a> {
                     if !context.holds_rules() {
                         let mark = self.input.position();
                         if let Some(declaration) = self.consume_declaration() {
-                            declarations.push(declaration);
+                            add_declaration(declaration, context, declarations, rules);
                             continue;
                         }
                         self.input.reset(mark);
@@ -335,16 +360,18 @@ impl<'a> RuleParser<'a> {
         out: &mut Vec<CssRule>,
     ) {
         let holds_rules = context.holds_rules();
+        let groups = holds_rules || context.is_nested();
+        let inside = context.grouping();
         match (name, has_block) {
-            ("media", true) if holds_rules => {
+            ("media", true) if groups => {
                 let media = MediaQueryList::parse(prelude);
-                let rules = self.consume_rule_block();
+                let rules = self.consume_rule_block(inside);
                 out.push(CssRule::Media(MediaRule { media, rules }));
             }
             // https://www.w3.org/TR/css-contain-3/#container-rule
-            ("container", true) if holds_rules => {
+            ("container", true) if groups => {
                 if let Some(condition) = ContainerCondition::parse(prelude) {
-                    let rules = self.consume_rule_block();
+                    let rules = self.consume_rule_block(inside);
                     out.push(CssRule::Container(ContainerRule { condition, rules }));
                 } else {
                     debug!(
@@ -354,9 +381,9 @@ impl<'a> RuleParser<'a> {
                     self.skip_block(BlockKind::Curly);
                 }
             }
-            ("supports", true) if holds_rules => {
+            ("supports", true) if groups => {
                 if let Ok(condition) = SupportsCondition::parse(prelude) {
-                    let rules = self.consume_rule_block();
+                    let rules = self.consume_rule_block(inside);
                     let text = serialize_component_values(trim_whitespace(prelude));
                     out.push(CssRule::Supports(SupportsRule {
                         condition,
@@ -372,9 +399,9 @@ impl<'a> RuleParser<'a> {
                 }
             }
             // https://www.w3.org/TR/css-cascade-5/#layer-block
-            ("layer", true) if holds_rules => {
+            ("layer", true) if groups => {
                 if let Ok(name) = layer_block_name(prelude) {
-                    let rules = self.consume_rule_block();
+                    let rules = self.consume_rule_block(inside);
                     out.push(CssRule::LayerBlock(LayerBlockRule { name, rules }));
                 } else {
                     debug!("dropped @layer block with invalid name");
@@ -468,16 +495,26 @@ impl<'a> RuleParser<'a> {
                 }
             }
         }
-        if !context.holds_rules() {
+        let selectors = if context.holds_rules() {
+            SelectorList::parse(&prelude)
+        } else if context.is_nested() {
+            SelectorList::parse_nested(&prelude)
+        } else {
             debug!("dropped nested rule `{}`", DisplayValues(&prelude));
             self.skip_block(BlockKind::Curly);
             return;
-        }
-        if let Ok(selectors) = SelectorList::parse(&prelude) {
-            let declarations = self.consume_declaration_block(Context::Style);
+        };
+        if let Ok(selectors) = selectors {
+            let mut declarations = Vec::new();
+            let mut rules = Vec::new();
+            if self.enter_block(BlockKind::Curly) {
+                self.consume_block_contents(Context::Style, &mut declarations, &mut rules);
+                self.leave_block();
+            }
             out.push(CssRule::Style(StyleRule {
                 selectors,
                 declarations,
+                rules,
             }));
             if context == Context::TopLevel {
                 self.allow_import = false;
@@ -492,12 +529,12 @@ impl<'a> RuleParser<'a> {
     }
 
     /// Consumes a `{}` block of rules. The `{` is already consumed.
-    fn consume_rule_block(&mut self) -> Vec<CssRule> {
+    fn consume_rule_block(&mut self, context: Context) -> Vec<CssRule> {
         let mut rules = Vec::new();
         if !self.enter_block(BlockKind::Curly) {
             return rules;
         }
-        self.consume_block_contents(Context::Grouping, &mut Vec::new(), &mut rules);
+        self.consume_block_contents(context, &mut Vec::new(), &mut rules);
         self.leave_block();
         rules
     }
@@ -853,6 +890,51 @@ pub fn parse_rule(css: &str) -> Result<CssRule, ParseError> {
     out.pop().ok_or(ParseError::Unexpected)
 }
 
+/// Parses exactly one rule for a place inside a style rule (`insertRule` of a style rule or
+/// of a grouping rule in one): a nested style rule, a conditional rule or a layer block, or
+/// declarations without braces, which become a [`NestedDeclarationsRule`].
+/// <https://drafts.csswg.org/css-nesting-1/#cssom>
+pub fn parse_nested_rule(css: &str) -> Result<CssRule, ParseError> {
+    let input = preprocess(css);
+    let mut parser = RuleParser::new(&input);
+    parser.skip_whitespace();
+    let mut out = Vec::new();
+    let at_rule = matches!(parser.input.peek(), Some(Token::AtKeyword(_)));
+    if at_rule {
+        parser.consume_at_rule(false, Context::StyleGrouping, &mut out);
+    } else {
+        parser.consume_qualified_rule(false, false, Context::StyleGrouping, &mut out);
+    }
+    parser.skip_whitespace();
+    if !at_rule && out.is_empty() {
+        parser = RuleParser::new(&input);
+        parser.consume_block_contents(Context::StyleGrouping, &mut Vec::new(), &mut out);
+    }
+    if parser.input.peek().is_some() || out.len() != 1 {
+        return Err(ParseError::Unexpected);
+    }
+    out.pop().ok_or(ParseError::Unexpected)
+}
+
+/// Adds a declaration of a block: to `declarations`, or, in a style rule after a nested
+/// rule or in a group, to the [`NestedDeclarationsRule`] at the end of `rules`.
+fn add_declaration(
+    declaration: Declaration,
+    context: Context,
+    declarations: &mut Vec<Declaration>,
+    rules: &mut Vec<CssRule>,
+) {
+    if context != Context::StyleGrouping && rules.is_empty() {
+        declarations.push(declaration);
+    } else if let Some(CssRule::NestedDeclarations(last)) = rules.last_mut() {
+        last.declarations.push(declaration);
+    } else {
+        rules.push(CssRule::NestedDeclarations(NestedDeclarationsRule {
+            declarations: vec![declaration],
+        }));
+    }
+}
+
 /// True if a valid top-level at-rule with this (lowercase) name ends the
 /// part of the stylesheet where `@import` is allowed. Only `@charset`,
 /// `@import` and `@layer` statements may come before `@import`; unknown
@@ -1105,20 +1187,70 @@ mod tests {
     }
 
     #[test]
-    fn nested_rules_are_dropped() {
-        let rules = style_rules(
-            "a { color: red; &:hover { color: blue } .b { x: y } margin: 0; div:hover { z: 1 } padding: 1px; @media screen { q: r } top: 0 }",
-        );
-        assert_eq!(rules.len(), 1);
-        assert_eq!(
-            decl_summary(&rules[0].declarations),
-            vec![
-                s("color", "red", false),
-                s("margin", "0", false),
-                s("padding", "1px", false),
-                s("top", "0", false),
-            ]
-        );
+    fn nested_rules() {
+        /// The rules in one line: `selectors[declarations rules]`.
+        fn text(rules: &[CssRule]) -> String {
+            let names = |d: &[Declaration]| {
+                let names: Vec<_> = d.iter().map(|d| d.name.clone() + ";").collect();
+                names.concat()
+            };
+            let text = |rule: &CssRule| match rule {
+                CssRule::Style(r) => {
+                    let own = names(&r.declarations);
+                    format!("{}[{own}{}]", r.selectors, text(&r.rules))
+                }
+                CssRule::NestedDeclarations(r) => names(&r.declarations),
+                CssRule::Media(r) => format!("@media[{}]", text(&r.rules)),
+                CssRule::LayerBlock(r) => format!("@layer[{}]", text(&r.rules)),
+                other => format!("{other:?}"),
+            };
+            rules.iter().map(text).collect::<Vec<_>>().join(" ")
+        }
+        for (css, expected) in [
+            (
+                "a{x:0;&:hover{y:0} .b{y:0} z:0; div:hover{y:0} z:1}",
+                "a[x;&:hover[y;] & .b[y;] z; & div:hover[y;] z;]",
+            ),
+            // Declarations after a dropped rule stay with the ones before it.
+            ("a{x:0;%{y:0} z:0;b{} u:0;v:0}", "a[x;z;& b[] u;v;]"),
+            (
+                "a{@media all{x:0;b{} y:0} z:0}",
+                "a[@media[x; & b[] y;] z;]",
+            ),
+            (
+                "a{@layer q{x:0} @layer r; @font-face{y:0} @import 'x'; z:0}",
+                "a[@layer[x;] z;]",
+            ),
+            (
+                "a{b{c{x:0}}} @media all{x:0; d{}}",
+                "a[& b[& c[x;]]] @media[d[]]",
+            ),
+        ] {
+            assert_eq!(text(&parse_stylesheet(css).rules), expected, "{css}");
+        }
+        // A `style` attribute has no rules.
+        let attribute = parse_style_attribute("x: 0; &:hover { y: 0 } z: 0");
+        let expected = [s("x", "0", false), s("z", "0", false)];
+        assert_eq!(decl_summary(&attribute), expected);
+    }
+
+    #[test]
+    fn parse_nested_rule_accepts_declarations() {
+        for (css, valid) in [
+            ("> a { x: 0 }", true),
+            (" x: 0; y: 0 ", true),
+            ("@media all { x: 0 }", true),
+            ("@layer x;", false),
+            ("@font-face { }", false),
+            ("% { }", false),
+            ("a { } b { }", false),
+            ("", false),
+            ("x: 0 }", false),
+        ] {
+            assert_eq!(parse_nested_rule(css).is_ok(), valid, "{css}");
+        }
+        assert!(parse_rule("x: 0").is_err());
+        assert!(parse_rule("> a { }").is_err());
     }
 
     #[test]
@@ -1145,6 +1277,7 @@ mod tests {
                 CssRule::LayerStatement(_) => "layer-statement",
                 CssRule::Container(_) => "container",
                 CssRule::Property(_) => "property",
+                CssRule::NestedDeclarations(_) => "declarations",
             })
             .collect();
         assert_eq!(

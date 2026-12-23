@@ -255,12 +255,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "medium scale=4",
         "medium filter: four pixels one level off",
     ),
-    // Patterns are not in M18.
-    (
-        "gradient-radial-errors",
-        "pattern_canvas",
-        "createPattern (patterns are not in M18)",
-    ),
     // Text in the system fonts (`Liberation Sans`, `Serif` and `Mono` in the
     // tests): Chromium hints the glyphs, swb does not (the total ink differs
     // by up to 2.5 %, the bottom row by one), and its `top` baseline of the
@@ -310,12 +304,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
     ("text-fallback-fonts", "12px cursive", SYSTEM_FONT_TEXT),
     ("text-fallback-fonts", "12px fantasy", SYSTEM_FONT_TEXT),
     ("font-loading-states", "drawn_before_load", SYSTEM_FONT_TEXT),
-    // `measureText` is not in M18.
-    (
-        "text-fill-state-and-edge-cases",
-        "measure",
-        "measureText (not in M18)",
-    ),
     // The hash of a text at a fractional x: the bounding box is equal; the
     // glyph coverage is one level off in some pixels (the half coverage
     // rounds 127 against FreeType's 128).
@@ -328,13 +316,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "text-align-baseline-positions",
         "center_frac",
         TEXT_COVERAGE,
-    ),
-    // The defaults of the shadow members (not in M18 or M19; the stroke
-    // members exist since M19 step 2).
-    (
-        "fillstyle-keeps-old-on-invalid-and-default",
-        "default",
-        "shadowBlur, shadowColor and shadowOffsetX (no shadows)",
     ),
     // One cell of 64: Chromium divides with an approximate reciprocal in
     // `color-dodge` (224.49 becomes 225 there); swb divides exactly
@@ -366,8 +347,7 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "Chromium's filter for scaling up",
     ),
     // No WebGL and no `bitmaprenderer` (not in M18), so a canvas that asked
-    // for WebGL gets a 2D context; and the members of later steps are not on
-    // the prototype yet.
+    // for WebGL gets a 2D context.
     (
         "canvas-getcontext",
         "unknown webgl",
@@ -393,12 +373,6 @@ const DEPARTURES: &[(&str, &str, &str)] = &[
         "after_webgl_2d",
         "no WebGL (not in M18)",
     ),
-    (
-        "canvas-getcontext",
-        "proto",
-        "`measureText`, `createPattern`, `roundRect`, shadows, filters and the text styles besides the four of M18 step 4",
-    ),
-    ("canvas-getcontext", "toBlob_exists", "toBlob (not in M18)"),
     (
         "canvas-getcontext",
         "transferControl",

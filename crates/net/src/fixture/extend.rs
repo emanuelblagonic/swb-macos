@@ -61,6 +61,14 @@ impl<F: Fetcher> Fetcher for ExtendingFetcher<F> {
     fn slow_rules(&self) -> Option<&SlowRules> {
         self.recorder.slow_rules()
     }
+
+    fn socket_dialer(&self) -> Option<&crate::SocketDialer> {
+        self.recorder.socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&crate::HttpCache> {
+        self.recorder.http_cache()
+    }
 }
 
 impl<F: Fetcher + fmt::Debug> fmt::Debug for ExtendingFetcher<F> {

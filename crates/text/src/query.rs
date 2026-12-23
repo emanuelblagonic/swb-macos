@@ -90,6 +90,10 @@ pub struct FontQuery<'a> {
     /// `stretch` and `style` select (CSS Fonts 4 §7), to the axes that the
     /// font has, clamped to the axis range.
     pub variations: &'a [([u8; 4], f32)],
+    /// The font size in pixels, for fonts that have another design per size
+    /// (the system font of macOS). `None` gives their default design. The
+    /// size does not change which face is selected.
+    pub size: Option<f32>,
     /// The content language (BCP 47, for example `"en-US"`), if known.
     /// It affects system fallback only; shaping takes the language from
     /// [`ShapeOptions::language`](crate::ShapeOptions::language).
@@ -105,6 +109,7 @@ impl<'a> FontQuery<'a> {
             style: FontStyle::Normal,
             stretch: 100.0,
             variations: &[],
+            size: None,
             language: None,
         }
     }

@@ -7,15 +7,11 @@
 // (W3C Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// swb cut this file to the parent of PerformanceNavigationTiming (feature
-// 8a2 of M8): swb records no resource entries, so `PerformanceResourceTiming`
-// is only the interface of the navigation entry and has no constructor. It
-// has the attributes of Chromium 148 that the draft defines, without
+// swb keeps the attributes of Chromium 148 that the draft defines, without
 // `serverTiming`, `workerRouterEvaluationStart`, `workerCacheLookupStart`,
 // `workerMatchedRouterSource` and `workerFinalRouterSource`. `ByteString`
-// is a `DOMString` in the glue (the values are ASCII). The two methods of
-// Performance exist because pages call them without checks; with no
-// resource entries, they do nothing.
+// is a `DOMString` in the glue (the values are ASCII). The interface is also
+// that of the parent of the navigation entry.
 
 [Exposed=(Window,Worker)]
 interface PerformanceResourceTiming : PerformanceEntry {
@@ -54,4 +50,5 @@ enum RenderBlockingStatusType {
 partial interface Performance {
   undefined clearResourceTimings();
   undefined setResourceTimingBufferSize(unsigned long maxSize);
+  attribute EventHandler onresourcetimingbufferfull;
 };

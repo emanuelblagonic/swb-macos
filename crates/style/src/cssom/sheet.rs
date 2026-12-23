@@ -35,8 +35,8 @@ use std::sync::Arc;
 use swb_css::{
     ComponentValue, ContainerCondition, CssRule, Declaration, FontFaceRule, ImportLayer,
     ImportRule, KeyframesRule, LayerName, MediaQueryList, PropertyRule, SelectorList,
-    SupportsCondition, parse_rule, parse_stylesheet, serialize_component_values,
-    serialize_identifier, serialize_string, trim_whitespace,
+    SupportsCondition, parse_component_values, parse_nested_rule, parse_rule, parse_stylesheet,
+    serialize_component_values, serialize_identifier, serialize_string, trim_whitespace,
 };
 use swb_dom::NodeId;
 use url::Url;
@@ -175,13 +175,19 @@ pub enum RuleKind {
         /// The rules inside.
         rules: Vec<RuleRef>,
     },
+    /// Declarations of a style rule after or inside a nested rule
+    /// (`CSSNestedDeclarations`): a style rule whose own selectors are
+    /// empty, because it has those of the style rule around it.
+    NestedDeclarations(StyleRule),
 }
 
 /// A style rule.
 #[derive(Debug)]
 pub struct StyleRule {
-    /// The selectors.
+    /// The selectors; `&` is not resolved.
     selectors: SelectorList,
+    /// The nested rules (CSS Nesting).
+    rules: Vec<RuleRef>,
     /// The declarations, as parsed. Empty and `stale` after a script wrote
     /// the block of `CSSStyleRule.style`: the stylist makes them from that
     /// block at its next use.
@@ -218,6 +224,8 @@ pub enum RuleError {
     Hierarchy,
     /// `@import` inside a grouping rule (`HierarchyRequestError`).
     ImportInGroup,
+    /// A rule that cannot be inside a style rule (`HierarchyRequestError`).
+    NotNested,
     /// A grouping rule nested [`MAX_GROUP_DEPTH`] deep gets no more rules
     /// (swb's bound, `HierarchyRequestError`).
     TooDeep,
@@ -408,7 +416,11 @@ impl StyleSheet {
             for rule in rules {
                 let mut rule = rule.borrow_mut();
                 match &mut rule.kind {
-                    RuleKind::Style(style) => style.block = None,
+                    RuleKind::Style(style) => {
+                        style.block = None;
+                        clear(&style.rules);
+                    }
+                    RuleKind::NestedDeclarations(style) => style.block = None,
                     RuleKind::Media { rules, .. }
                     | RuleKind::Supports { rules, .. }
                     | RuleKind::Container { rules, .. }
@@ -524,7 +536,8 @@ impl Rule {
             RuleKind::Property(_)
             | RuleKind::LayerBlock { .. }
             | RuleKind::LayerStatement { .. }
-            | RuleKind::Container { .. } => rule_type::NONE,
+            | RuleKind::Container { .. }
+            | RuleKind::NestedDeclarations(_) => rule_type::NONE,
         }
     }
 
@@ -533,13 +546,35 @@ impl Rule {
         self.parent.upgrade()
     }
 
-    /// The rules inside a grouping rule (`@media`, `@supports`).
+    /// The rules inside a grouping rule (`@media`, `@supports`) or a style rule.
     pub fn child_rules(&self) -> Option<&[RuleRef]> {
         match &self.kind {
             RuleKind::Media { rules, .. }
             | RuleKind::Supports { rules, .. }
             | RuleKind::Container { rules, .. }
             | RuleKind::LayerBlock { rules, .. } => Some(rules),
+            RuleKind::Style(style) => Some(&style.rules),
+            _ => None,
+        }
+    }
+
+    /// The list of [`Rule::child_rules`].
+    fn child_list(&mut self) -> Option<&mut Vec<RuleRef>> {
+        match &mut self.kind {
+            RuleKind::Media { rules, .. }
+            | RuleKind::Supports { rules, .. }
+            | RuleKind::Container { rules, .. }
+            | RuleKind::LayerBlock { rules, .. } => Some(rules),
+            RuleKind::Style(style) => Some(&mut style.rules),
+            _ => None,
+        }
+    }
+
+    /// The declarations of a rule that has a `style` (`CSSStyleRule`,
+    /// `CSSNestedDeclarations`).
+    pub fn styled(&mut self) -> Option<&mut StyleRule> {
+        match &mut self.kind {
+            RuleKind::Style(style) | RuleKind::NestedDeclarations(style) => Some(style),
             _ => None,
         }
     }
@@ -551,7 +586,7 @@ impl Rule {
     /// adds.
     pub fn write_budget(&mut self, quirks: bool) -> WriteBudget {
         let Rule { kind, memory, .. } = self;
-        let RuleKind::Style(style) = kind else {
+        let (RuleKind::Style(style) | RuleKind::NestedDeclarations(style)) = kind else {
             return WriteBudget::unlimited();
         };
         let existing = if style.decl_hold.is_some() {
@@ -567,7 +602,7 @@ impl Rule {
     /// for its declarations becomes that of the block as it is now.
     pub fn declarations_written(&mut self) {
         let Rule { kind, memory, .. } = self;
-        if let RuleKind::Style(style) = kind {
+        if let RuleKind::Style(style) | RuleKind::NestedDeclarations(style) = kind {
             style.written(memory);
         }
     }
@@ -578,12 +613,15 @@ impl Rule {
             RuleKind::Style(style) => {
                 let selectors = style.selectors.cssom_text();
                 let block = style.declarations_block(quirks).css_text();
-                if block.is_empty() {
+                if !style.rules.is_empty() {
+                    grouping_block(&selectors, &block, &style.rules, quirks)
+                } else if block.is_empty() {
                     format!("{selectors} {{ }}")
                 } else {
                     format!("{selectors} {{ {block} }}")
                 }
             }
+            RuleKind::NestedDeclarations(style) => style.declarations_block(quirks).css_text(),
             RuleKind::Media { media, rules } => {
                 grouping_text("@media", &media.to_string(), rules, quirks)
             }
@@ -617,7 +655,7 @@ impl Rule {
                 let keyword = name
                     .as_ref()
                     .map_or_else(|| "@layer".to_owned(), |n| format!("@layer {n}"));
-                grouping_block(&keyword, rules, quirks)
+                grouping_block(&keyword, "", rules, quirks)
             }
             RuleKind::LayerStatement { names } => {
                 let names: Vec<String> = names.iter().map(ToString::to_string).collect();
@@ -662,8 +700,33 @@ pub fn rule_quirks(rule: &RuleRef) -> bool {
     parent_sheet(rule).is_some_and(|s| s.borrow().quirks)
 }
 
-/// `insertRule(rule, index)` of a grouping rule (CSSOM §6.4.4): parses
-/// `text` as one rule and inserts it into the rules of `group` at `index`.
+/// True if `rule` is inside a style rule.
+fn is_nested(rule: &RuleRef) -> bool {
+    let mut ancestor = rule.borrow().parent_rule();
+    while let Some(rule) = ancestor {
+        if matches!(rule.borrow().kind, RuleKind::Style(_)) {
+            return true;
+        }
+        ancestor = rule.borrow().parent_rule();
+    }
+    false
+}
+
+/// Parses `text` as one rule for a place inside a style rule. The errors are those of
+/// Chrome 159: other kinds of rules may not be there, an `@layer` statement is no rule.
+fn parse_for_style_rule(text: &str) -> Result<CssRule, RuleError> {
+    parse_nested_rule(text).map_err(|_| match parse_rule(text) {
+        Ok(CssRule::Import(_)) => RuleError::ImportInGroup,
+        Ok(CssRule::FontFace(_) | CssRule::Keyframes(_) | CssRule::Property(_)) => {
+            RuleError::NotNested
+        }
+        _ => RuleError::Syntax,
+    })
+}
+
+/// `insertRule(rule, index)` of a grouping rule (CSSOM §6.4.4) or of a style
+/// rule (CSS Nesting 1): parses `text` as one rule and inserts it into the
+/// rules of `group` at `index`.
 pub fn insert_into_group(group: &RuleRef, text: &str, index: u32) -> Result<u32, RuleError> {
     let length = group.borrow().child_rules().map_or(0, <[RuleRef]>::len);
     let at = usize::try_from(index).unwrap_or(usize::MAX);
@@ -674,7 +737,11 @@ pub fn insert_into_group(group: &RuleRef, text: &str, index: u32) -> Result<u32,
     if !memory.fits(estimate_style_bytes(text), "insertRule") {
         return Err(RuleError::Memory);
     }
-    let parsed = parse_rule(text).map_err(|_| RuleError::Syntax)?;
+    let parsed = if matches!(group.borrow().kind, RuleKind::Style(_)) || is_nested(group) {
+        parse_for_style_rule(text)?
+    } else {
+        parse_rule(text).map_err(|_| RuleError::Syntax)?
+    };
     if matches!(parsed, CssRule::Import(_)) {
         return Err(RuleError::ImportInGroup);
     }
@@ -690,11 +757,7 @@ pub fn insert_into_group(group: &RuleRef, text: &str, index: u32) -> Result<u32,
     }
     let rule = convert_inserted(parsed, &Rc::downgrade(group), &Weak::new(), &memory)?;
     let mut this = group.borrow_mut();
-    if let RuleKind::Media { rules, .. }
-    | RuleKind::Supports { rules, .. }
-    | RuleKind::Container { rules, .. }
-    | RuleKind::LayerBlock { rules, .. } = &mut this.kind
-    {
+    if let Some(rules) = this.child_list() {
         rules.insert(at, rule);
     }
     drop(this);
@@ -705,13 +768,7 @@ pub fn insert_into_group(group: &RuleRef, text: &str, index: u32) -> Result<u32,
 /// `deleteRule(index)` of a grouping rule: removes the rule at `index`.
 pub fn delete_from_group(group: &RuleRef, index: u32) -> Result<RuleRef, RuleError> {
     let mut this = group.borrow_mut();
-    let Some(rules) = (match &mut this.kind {
-        RuleKind::Media { rules, .. }
-        | RuleKind::Supports { rules, .. }
-        | RuleKind::Container { rules, .. }
-        | RuleKind::LayerBlock { rules, .. } => Some(rules),
-        _ => None,
-    }) else {
+    let Some(rules) = this.child_list() else {
         return Err(RuleError::Index { length: 0 });
     };
     let at = usize::try_from(index).unwrap_or(usize::MAX);
@@ -735,7 +792,7 @@ pub fn delete_from_group(group: &RuleRef, index: u32) -> Result<RuleRef, RuleErr
 pub fn set_declarations_text(rule: &RuleRef, text: &str, quirks: bool) -> bool {
     let (memory, old) = {
         let guard = rule.borrow();
-        let RuleKind::Style(style) = &guard.kind else {
+        let (RuleKind::Style(style) | RuleKind::NestedDeclarations(style)) = &guard.kind else {
             return false;
         };
         let old = style.decl_hold.as_ref().map_or(0, Hold::bytes);
@@ -752,7 +809,7 @@ pub fn set_declarations_text(rule: &RuleRef, text: &str, quirks: bool) -> bool {
     }
     let mut guard = rule.borrow_mut();
     let Rule { kind, memory, .. } = &mut *guard;
-    let RuleKind::Style(style) = kind else {
+    let (RuleKind::Style(style) | RuleKind::NestedDeclarations(style)) = kind else {
         return false;
     };
     style.cssom = Some(block);
@@ -765,10 +822,11 @@ pub fn set_declarations_text(rule: &RuleRef, text: &str, quirks: bool) -> bool {
 /// changes nothing. Returns true if the selectors changed; false for a rule
 /// of another kind.
 pub fn set_selector_text(rule: &RuleRef, text: &str) -> bool {
+    let nested = is_nested(rule);
     let mut guard = rule.borrow_mut();
     let Rule { kind, memory, .. } = &mut *guard;
     match kind {
-        RuleKind::Style(style) => style.set_selectors(text, memory),
+        RuleKind::Style(style) => style.set_selectors(text, nested, memory),
         _ => false,
     }
 }
@@ -781,23 +839,35 @@ pub fn mark_modified(rule: &RuleRef) {
 }
 
 impl StyleRule {
+    /// The nested rules.
+    pub(crate) fn rules(&self) -> &[RuleRef] {
+        &self.rules
+    }
+
     /// The selectors (`selectorText` is their CSSOM serialization).
     pub fn selectors(&self) -> &SelectorList {
         &self.selectors
     }
 
-    /// Sets the selectors from `text` (the `selectorText` setter). An
+    /// Sets the selectors from `text` (the `selectorText` setter; `nested`:
+    /// of a rule inside a style rule). An
     /// invalid list changes nothing, and so does a list whose estimated
     /// bytes do not fit in `memory` (ADR 0028 section 16; the text is
     /// checked before the parse). The bytes of the selectors that a script
     /// set before return. Returns true if it changed.
-    fn set_selectors(&mut self, text: &str, memory: &StyleMemory) -> bool {
+    fn set_selectors(&mut self, text: &str, nested: bool, memory: &StyleMemory) -> bool {
         let old = self.selector_hold.as_ref().map_or(0, Hold::bytes);
         let what = "selectorText";
         if !memory.fits(estimate_style_bytes(text).saturating_sub(old), what) {
             return false;
         }
-        let Ok(list) = SelectorList::parse_str(text) else {
+        let values = parse_component_values(text);
+        let parsed = if nested {
+            SelectorList::parse_nested(&values)
+        } else {
+            SelectorList::parse(&values)
+        };
+        let Ok(list) = parsed else {
             return false;
         };
         let bytes = selectors_bytes(&list);
@@ -944,24 +1014,27 @@ fn convert_one(
     memory: &StyleMemory,
     budget: &mut Option<Hold>,
 ) -> RuleRef {
+    let mut style_rule = |selectors, declarations: Vec<Declaration>| StyleRule {
+        selectors,
+        rules: Vec::new(),
+        decl_hold: budget
+            .as_mut()
+            .map(|b| b.split(declarations_bytes(&declarations))),
+        declarations,
+        stale: false,
+        block: None,
+        cssom: None,
+        selector_hold: None,
+    };
     let (kind, children) = match rule {
-        CssRule::Style(style) => {
-            let decl_hold = budget
-                .as_mut()
-                .map(|b| b.split(declarations_bytes(&style.declarations)));
-            (
-                RuleKind::Style(StyleRule {
-                    selectors: style.selectors,
-                    declarations: style.declarations,
-                    stale: false,
-                    block: None,
-                    cssom: None,
-                    decl_hold,
-                    selector_hold: None,
-                }),
-                None,
-            )
-        }
+        CssRule::Style(style) => (
+            RuleKind::Style(style_rule(style.selectors, style.declarations)),
+            Some(style.rules),
+        ),
+        CssRule::NestedDeclarations(rule) => (
+            RuleKind::NestedDeclarations(style_rule(SelectorList::default(), rule.declarations)),
+            None,
+        ),
         CssRule::Media(media) => (
             RuleKind::Media {
                 media: media.media,
@@ -1012,11 +1085,7 @@ fn convert_one(
             memory,
             budget,
         );
-        if let RuleKind::Media { rules, .. }
-        | RuleKind::Supports { rules, .. }
-        | RuleKind::Container { rules, .. }
-        | RuleKind::LayerBlock { rules, .. } = &mut rule.borrow_mut().kind
-        {
+        if let Some(rules) = rule.borrow_mut().child_list() {
             *rules = converted;
         }
     }
@@ -1027,12 +1096,16 @@ fn convert_one(
 /// indented by two spaces (the lines of a nested rule keep their own
 /// indentation), and the closing brace on a line of its own.
 fn grouping_text(keyword: &str, condition: &str, rules: &[RuleRef], quirks: bool) -> String {
-    grouping_block(&format!("{keyword} {condition}"), rules, quirks)
+    grouping_block(&format!("{keyword} {condition}"), "", rules, quirks)
 }
 
-/// [`grouping_text`] with the whole prelude given.
-fn grouping_block(prelude: &str, rules: &[RuleRef], quirks: bool) -> String {
+/// [`grouping_text`] with the whole prelude given, and with the text of the declarations
+/// that a style rule has before its rules.
+fn grouping_block(prelude: &str, declarations: &str, rules: &[RuleRef], quirks: bool) -> String {
     let mut out = format!("{prelude} {{\n");
+    if !declarations.is_empty() {
+        let _ = writeln!(out, "  {declarations}");
+    }
     for rule in rules {
         let _ = writeln!(out, "  {}", rule.borrow_mut().css_text(quirks));
     }

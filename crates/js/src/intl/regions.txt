@@ -1,0 +1,326 @@
+419|gregory|h12|1|67|
+AC|gregory|h23|1|67|
+AD|gregory|h23|1|67|Europe/Andorra
+AE|gregory islamic-umalqura islamic islamic-civil islamic-tbla|h12|1|67|Asia/Dubai
+AF|persian gregory islamic islamic-civil islamic-tbla|h23|6|45|Asia/Kabul
+AG|gregory|h12|7|67|America/Antigua
+AI|gregory|h23|1|67|America/Anguilla
+AL|gregory islamic-civil islamic-tbla|h12|1|67|Europe/Tirane
+AM|gregory|h23|1|67|Asia/Yerevan
+AN|gregory|h23|1|67|America/Curacao
+AO|gregory|h23|1|67|Africa/Luanda
+AQ|gregory|h23|1|67|Antarctica/Casey Antarctica/Davis Antarctica/DumontDUrville Antarctica/Mawson Antarctica/McMurdo Antarctica/Palmer Antarctica/Rothera Antarctica/Syowa Antarctica/Troll Antarctica/Vostok
+AR|gregory|h12|1|67|America/Argentina/La_Rioja America/Argentina/Rio_Gallegos America/Argentina/Salta America/Argentina/San_Juan America/Argentina/San_Luis America/Argentina/Tucuman America/Argentina/Ushuaia America/Buenos_Aires America/Catamarca America/Cordoba America/Jujuy America/Mendoza
+AS|gregory|h12|7|67|Pacific/Pago_Pago
+AT|gregory|h23|1|67|Europe/Vienna
+AU|gregory|h12|1|67|Antarctica/Macquarie Australia/Adelaide Australia/Brisbane Australia/Broken_Hill Australia/Darwin Australia/Eucla Australia/Hobart Australia/Lindeman Australia/Lord_Howe Australia/Melbourne Australia/Perth Australia/Sydney
+AW|gregory|h23|1|67|America/Aruba
+AX|gregory|h23|1|67|Europe/Mariehamn
+AZ|gregory islamic-civil islamic-tbla|h23|1|67|Asia/Baku
+BA|gregory|h23|1|67|Europe/Sarajevo
+BB|gregory|h12|1|67|America/Barbados
+BD|gregory islamic islamic-civil islamic-tbla|h12|7|67|Asia/Dhaka
+BE|gregory|h23|1|67|Europe/Brussels
+BF|gregory|h23|1|67|Africa/Ouagadougou
+BG|gregory|h23|1|67|Europe/Sofia
+BH|gregory islamic-umalqura islamic islamic-civil islamic-tbla|h12|6|56|Asia/Bahrain
+BI|gregory|h23|1|67|Africa/Bujumbura
+BJ|gregory|h23|1|67|Africa/Porto-Novo
+BL|gregory|h23|1|67|America/St_Barthelemy
+BM|gregory|h12|1|67|Atlantic/Bermuda
+BN|gregory|h12|1|67|Asia/Brunei
+BO|gregory|h12|1|67|America/La_Paz
+BQ|gregory|h23|1|67|America/Kralendijk
+BR|gregory|h23|7|67|America/Araguaina America/Bahia America/Belem America/Boa_Vista America/Campo_Grande America/Cuiaba America/Eirunepe America/Fortaleza America/Maceio America/Manaus America/Noronha America/Porto_Velho America/Recife America/Rio_Branco America/Santarem America/Sao_Paulo
+BS|gregory|h12|7|67|America/Nassau
+BT|gregory|h12|7|67|Asia/Thimphu
+BU|gregory|h23|7|67|Asia/Rangoon
+BV|gregory|h23|1|67|
+BW|gregory|h23|7|67|Africa/Gaborone
+BY|gregory|h23|1|67|Europe/Minsk
+BZ|gregory|h23|7|67|America/Belize
+CA|gregory|h12|7|67|America/Blanc-Sablon America/Cambridge_Bay America/Coral_Harbour America/Creston America/Dawson America/Dawson_Creek America/Edmonton America/Fort_Nelson America/Glace_Bay America/Goose_Bay America/Halifax America/Inuvik America/Iqaluit America/Moncton America/Rankin_Inlet America/Regina America/Resolute America/St_Johns America/Swift_Current America/Toronto America/Vancouver America/Whitehorse America/Winnipeg
+CC|gregory|h23|1|67|Indian/Cocos
+CD|gregory|h23|1|67|Africa/Kinshasa Africa/Lubumbashi
+CF|gregory|h23|1|67|Africa/Bangui
+CG|gregory|h23|1|67|Africa/Brazzaville
+CH|gregory|h23|1|67|Europe/Zurich
+CI|gregory|h23|1|67|Africa/Abidjan
+CK|gregory|h23|1|67|Pacific/Rarotonga
+CL|gregory|h12|1|67|America/Coyhaique America/Punta_Arenas America/Santiago Pacific/Easter
+CM|gregory|h23|1|67|Africa/Douala
+CN|gregory chinese|h23|1|67|Asia/Shanghai Asia/Urumqi
+CO|gregory|h12|7|67|America/Bogota
+CP|gregory|h23|1|67|
+CQ|gregory|h23|1|67|
+CR|gregory|h12|1|67|America/Costa_Rica
+CS|gregory|h23|1|67|Europe/Belgrade
+CU|gregory|h12|1|67|America/Havana
+CV|gregory|h23|1|67|Atlantic/Cape_Verde
+CW|gregory|h23|1|67|America/Curacao
+CX|gregory chinese|h23|1|67|Indian/Christmas
+CY|gregory|h12|1|67|Asia/Famagusta Asia/Nicosia
+CZ|gregory|h23|1|67|Europe/Prague
+DD|gregory|h23|1|67|Europe/Berlin Europe/Busingen
+DE|gregory|h23|1|67|Europe/Berlin Europe/Busingen
+DG|gregory|h23|1|67|
+DJ|gregory islamic islamic-civil islamic-tbla|h12|6|67|Africa/Djibouti
+DK|gregory|h23|1|67|Europe/Copenhagen
+DM|gregory|h12|7|67|America/Dominica
+DO|gregory|h12|7|67|America/Santo_Domingo
+DY|gregory|h23|1|67|Africa/Porto-Novo
+DZ|gregory islamic islamic-civil islamic-tbla|h12|6|56|Africa/Algiers
+EA|gregory|h23|1|67|
+EC|gregory|h12|1|67|America/Guayaquil Pacific/Galapagos
+EE|gregory|h23|1|67|Europe/Tallinn
+EG|gregory coptic islamic islamic-civil islamic-tbla|h12|6|56|Africa/Cairo
+EH|gregory islamic islamic-civil islamic-tbla|h12|1|67|Africa/El_Aaiun
+ER|gregory islamic islamic-civil islamic-tbla|h12|1|67|Africa/Asmera
+ES|gregory|h23|1|67|Africa/Ceuta Atlantic/Canary Europe/Madrid
+ET|gregory ethiopic|h12|7|67|Africa/Addis_Ababa
+EU|gregory|h23|1|67|
+EZ|gregory|h23|1|67|
+FI|gregory|h23|1|67|Europe/Helsinki
+FJ|gregory|h12|1|67|Pacific/Fiji
+FK|gregory|h23|1|67|Atlantic/Stanley
+FM|gregory|h12|1|67|Pacific/Kosrae Pacific/Ponape Pacific/Truk
+FO|gregory|h23|1|67|Atlantic/Faeroe
+FR|gregory|h23|1|67|Europe/Paris
+FX|gregory|h23|1|67|Europe/Paris
+GA|gregory|h23|1|67|Africa/Libreville
+GB|gregory|h23|1|67|Europe/London
+GD|gregory|h12|1|67|America/Grenada
+GE|gregory|h23|1|67|Asia/Tbilisi
+GF|gregory|h23|1|67|America/Cayenne
+GG|gregory|h23|1|67|Europe/Guernsey
+GH|gregory|h12|1|67|Africa/Accra
+GI|gregory|h23|1|67|Europe/Gibraltar
+GL|gregory|h23|1|67|America/Danmarkshavn America/Godthab America/Scoresbysund America/Thule
+GM|gregory|h12|1|67|Africa/Banjul
+GN|gregory|h23|1|67|Africa/Conakry
+GP|gregory|h23|1|67|America/Guadeloupe
+GQ|gregory|h23|1|67|Africa/Malabo
+GR|gregory|h12|1|67|Europe/Athens
+GS|gregory|h23|1|67|Atlantic/South_Georgia
+GT|gregory|h12|7|67|America/Guatemala
+GU|gregory|h12|7|67|Pacific/Guam
+GW|gregory|h23|1|67|Africa/Bissau
+GY|gregory|h12|1|67|America/Guyana
+HK|gregory chinese|h12|7|67|Asia/Hong_Kong
+HM|gregory|h23|1|67|
+HN|gregory|h12|7|67|America/Tegucigalpa
+HR|gregory|h23|1|67|Europe/Zagreb
+HT|gregory|h23|1|67|America/Port-au-Prince
+HU|gregory|h23|1|67|Europe/Budapest
+HV|gregory|h23|1|67|Africa/Ouagadougou
+IC|gregory|h23|1|67|
+ID|gregory islamic islamic-civil islamic-tbla|h23|7|67|Asia/Jakarta Asia/Jayapura Asia/Makassar Asia/Pontianak
+IE|gregory|h23|1|67|Europe/Dublin
+IL|gregory hebrew islamic islamic-civil islamic-tbla|h23|7|56|Asia/Jerusalem
+IM|gregory|h23|1|67|Europe/Isle_of_Man
+IN|gregory indian|h12|7|7|Asia/Calcutta
+IO|gregory|h23|1|67|Indian/Chagos
+IQ|gregory islamic islamic-civil islamic-tbla|h12|6|56|Asia/Baghdad
+IR|persian gregory islamic islamic-civil islamic-tbla|h23|6|5|Asia/Tehran
+IS|gregory|h23|7|67|Atlantic/Reykjavik
+IT|gregory|h23|1|67|Europe/Rome
+JE|gregory|h23|1|67|Europe/Jersey
+JM|gregory|h12|7|67|America/Jamaica
+JO|gregory islamic islamic-civil islamic-tbla|h12|6|56|Asia/Amman
+JP|gregory japanese|h23|7|67|Asia/Tokyo
+KE|gregory|h23|7|67|Africa/Nairobi
+KG|gregory|h23|1|67|Asia/Bishkek
+KH|gregory|h12|7|67|Asia/Phnom_Penh
+KI|gregory|h12|1|67|Pacific/Enderbury Pacific/Kiritimati Pacific/Tarawa
+KM|gregory islamic islamic-civil islamic-tbla|h23|1|67|Indian/Comoro
+KN|gregory|h12|1|67|America/St_Kitts
+KP|gregory|h12|1|67|Asia/Pyongyang
+KR|gregory dangi|h12|7|67|Asia/Seoul
+KW|gregory islamic-umalqura islamic islamic-civil islamic-tbla|h12|6|56|Asia/Kuwait
+KY|gregory|h12|1|67|America/Cayman
+KZ|gregory|h23|1|67|Asia/Almaty Asia/Aqtau Asia/Aqtobe Asia/Atyrau Asia/Oral Asia/Qostanay Asia/Qyzylorda
+LA|gregory|h23|7|67|Asia/Vientiane
+LB|gregory islamic islamic-civil islamic-tbla|h12|1|67|Asia/Beirut
+LC|gregory|h12|1|67|America/St_Lucia
+LI|gregory|h23|1|67|Europe/Vaduz
+LK|gregory|h23|1|67|Asia/Colombo
+LR|gregory|h12|1|67|Africa/Monrovia
+LS|gregory|h12|1|67|Africa/Maseru
+LT|gregory|h23|1|67|Europe/Vilnius
+LU|gregory|h23|1|67|Europe/Luxembourg
+LV|gregory|h23|1|67|Europe/Riga
+LY|gregory islamic islamic-civil islamic-tbla|h12|6|56|Africa/Tripoli
+MA|gregory islamic islamic-civil islamic-tbla|h23|1|67|Africa/Casablanca
+MC|gregory|h23|1|67|Europe/Monaco
+MD|gregory|h23|1|67|Europe/Chisinau
+ME|gregory|h23|1|67|Europe/Podgorica
+MF|gregory|h23|1|67|America/Marigot
+MG|gregory|h23|1|67|Indian/Antananarivo
+MH|gregory|h12|7|67|Pacific/Kwajalein Pacific/Majuro
+MK|gregory|h23|1|67|Europe/Skopje
+ML|gregory|h23|1|67|Africa/Bamako
+MM|gregory|h23|7|67|Asia/Rangoon
+MN|gregory|h23|1|67|Asia/Hovd Asia/Ulaanbaatar
+MO|gregory chinese|h12|7|67|Asia/Macau
+MP|gregory|h12|1|67|Pacific/Saipan
+MQ|gregory|h23|1|67|America/Martinique
+MR|gregory islamic islamic-civil islamic-tbla|h12|1|67|Africa/Nouakchott
+MS|gregory|h23|1|67|America/Montserrat
+MT|gregory|h23|7|67|Europe/Malta
+MU|gregory|h23|1|67|Indian/Mauritius
+MV|gregory islamic-civil islamic-tbla|h23|5|67|Indian/Maldives
+MW|gregory|h12|1|67|Africa/Blantyre
+MX|gregory|h12|7|67|America/Bahia_Banderas America/Cancun America/Chihuahua America/Ciudad_Juarez America/Hermosillo America/Matamoros America/Mazatlan America/Merida America/Mexico_City America/Monterrey America/Ojinaga America/Tijuana
+MY|gregory islamic islamic-civil islamic-tbla|h12|1|67|Asia/Kuala_Lumpur Asia/Kuching
+MZ|gregory|h23|7|67|Africa/Maputo
+NA|gregory|h12|1|67|Africa/Windhoek
+NC|gregory|h23|1|67|Pacific/Noumea
+NE|gregory islamic islamic-civil islamic-tbla|h23|1|67|Africa/Niamey
+NF|gregory|h23|1|67|Pacific/Norfolk
+NG|gregory|h23|1|67|Africa/Lagos
+NH|gregory|h12|1|67|Pacific/Efate
+NI|gregory|h12|7|67|America/Managua
+NL|gregory|h23|1|67|Europe/Amsterdam
+NO|gregory|h23|1|67|Europe/Oslo
+NP|gregory|h23|7|67|Asia/Katmandu
+NR|gregory|h23|1|67|Pacific/Nauru
+NU|gregory|h23|1|67|Pacific/Niue
+NZ|gregory|h12|1|67|Pacific/Auckland Pacific/Chatham
+OM|gregory islamic islamic-civil islamic-tbla|h12|6|56|Asia/Muscat
+PA|gregory|h12|7|67|America/Panama
+PE|gregory|h12|7|67|America/Lima
+PF|gregory|h23|1|67|Pacific/Gambier Pacific/Marquesas Pacific/Tahiti
+PG|gregory|h12|1|67|Pacific/Bougainville Pacific/Port_Moresby
+PH|gregory|h12|7|67|Asia/Manila
+PK|gregory islamic islamic-civil islamic-tbla|h12|7|67|Asia/Karachi
+PL|gregory|h23|1|67|Europe/Warsaw
+PM|gregory|h23|1|67|America/Miquelon
+PN|gregory|h23|1|67|Pacific/Pitcairn
+PR|gregory|h12|7|67|America/Puerto_Rico
+PS|gregory islamic islamic-civil islamic-tbla|h12|1|67|Asia/Gaza Asia/Hebron
+PT|gregory|h23|7|67|Atlantic/Azores Atlantic/Madeira Europe/Lisbon
+PW|gregory|h12|1|67|Pacific/Palau
+PY|gregory|h12|7|67|America/Asuncion
+QA|gregory islamic-umalqura islamic islamic-civil islamic-tbla|h12|6|56|Asia/Qatar
+QO|gregory|h23|1|67|
+RE|gregory|h23|1|67|Indian/Reunion
+RH|gregory|h23|7|67|Africa/Harare
+RO|gregory|h23|1|67|Europe/Bucharest
+RS|gregory|h23|1|67|Europe/Belgrade
+RU|gregory|h23|1|67|Asia/Anadyr Asia/Barnaul Asia/Chita Asia/Irkutsk Asia/Kamchatka Asia/Khandyga Asia/Krasnoyarsk Asia/Magadan Asia/Novokuznetsk Asia/Novosibirsk Asia/Omsk Asia/Sakhalin Asia/Srednekolymsk Asia/Tomsk Asia/Ust-Nera Asia/Vladivostok Asia/Yakutsk Asia/Yekaterinburg Europe/Astrakhan Europe/Kaliningrad Europe/Kirov Europe/Moscow Europe/Samara Europe/Saratov Europe/Ulyanovsk Europe/Volgograd
+RW|gregory|h23|1|67|Africa/Kigali
+SA|gregory islamic-umalqura islamic islamic-rgsa|h12|7|56|Asia/Riyadh
+SB|gregory|h12|1|67|Pacific/Guadalcanal
+SC|gregory|h23|1|67|Indian/Mahe
+SD|gregory islamic islamic-civil islamic-tbla|h12|6|56|Africa/Khartoum
+SE|gregory|h23|1|67|Europe/Stockholm
+SG|gregory chinese|h12|7|67|Asia/Singapore
+SH|gregory|h23|1|67|Atlantic/St_Helena
+SI|gregory|h23|1|67|Europe/Ljubljana
+SJ|gregory|h23|1|67|Arctic/Longyearbyen
+SK|gregory|h23|1|67|Europe/Bratislava
+SL|gregory|h12|1|67|Africa/Freetown
+SM|gregory|h23|1|67|Europe/San_Marino
+SN|gregory|h23|1|67|Africa/Dakar
+SO|gregory|h12|1|67|Africa/Mogadishu
+SR|gregory|h23|1|67|America/Paramaribo
+SS|gregory|h12|1|67|Africa/Juba
+ST|gregory|h23|1|67|Africa/Sao_Tome
+SU|gregory|h23|1|67|Asia/Anadyr Asia/Barnaul Asia/Chita Asia/Irkutsk Asia/Kamchatka Asia/Khandyga Asia/Krasnoyarsk Asia/Magadan Asia/Novokuznetsk Asia/Novosibirsk Asia/Omsk Asia/Sakhalin Asia/Srednekolymsk Asia/Tomsk Asia/Ust-Nera Asia/Vladivostok Asia/Yakutsk Asia/Yekaterinburg Europe/Astrakhan Europe/Kaliningrad Europe/Kirov Europe/Moscow Europe/Samara Europe/Saratov Europe/Ulyanovsk Europe/Volgograd
+SV|gregory|h12|7|67|America/El_Salvador
+SX|gregory|h23|1|67|America/Lower_Princes
+SY|gregory islamic islamic-civil islamic-tbla|h12|6|56|Asia/Damascus
+SZ|gregory|h12|1|67|Africa/Mbabane
+TA|gregory|h23|1|67|
+TC|gregory|h12|1|67|America/Grand_Turk
+TD|gregory islamic islamic-civil islamic-tbla|h12|1|67|Africa/Ndjamena
+TF|gregory|h23|1|67|Indian/Kerguelen
+TG|gregory|h23|1|67|Africa/Lome
+TH|buddhist gregory|h23|7|67|Asia/Bangkok
+TJ|gregory islamic-civil islamic-tbla|h23|1|67|Asia/Dushanbe
+TK|gregory|h23|1|67|Pacific/Fakaofo
+TL|gregory|h23|1|67|Asia/Dili
+TM|gregory islamic-civil islamic-tbla|h23|1|67|Asia/Ashgabat
+TN|gregory islamic islamic-civil islamic-tbla|h12|1|67|Africa/Tunis
+TO|gregory|h12|1|67|Pacific/Tongatapu
+TP|gregory|h23|1|67|Asia/Dili
+TR|gregory islamic-civil islamic-tbla|h23|1|67|Europe/Istanbul
+TT|gregory|h12|7|67|America/Port_of_Spain
+TV|gregory|h23|1|67|Pacific/Funafuti
+TW|gregory roc chinese|h12|7|67|Asia/Taipei
+TZ|gregory|h23|1|67|Africa/Dar_es_Salaam
+UA|gregory|h23|1|67|Europe/Kiev Europe/Simferopol
+UG|gregory|h23|1|7|Africa/Kampala
+UK|gregory|h23|1|67|Europe/London
+UM|gregory|h12|7|67|Pacific/Midway Pacific/Wake
+UN|gregory|h23|1|67|
+US|gregory|h12|7|67|America/Adak America/Anchorage America/Boise America/Chicago America/Denver America/Detroit America/Indiana/Knox America/Indiana/Marengo America/Indiana/Petersburg America/Indiana/Tell_City America/Indiana/Vevay America/Indiana/Vincennes America/Indiana/Winamac America/Indianapolis America/Juneau America/Kentucky/Monticello America/Los_Angeles America/Louisville America/Menominee America/Metlakatla America/New_York America/Nome America/North_Dakota/Beulah America/North_Dakota/Center America/North_Dakota/New_Salem America/Phoenix America/Sitka America/Yakutat Pacific/Honolulu
+UY|gregory|h12|1|67|America/Montevideo
+UZ|gregory islamic-civil islamic-tbla|h23|1|67|Asia/Samarkand Asia/Tashkent
+VA|gregory|h23|1|67|Europe/Vatican
+VC|gregory|h12|1|67|America/St_Vincent
+VD|gregory|h23|1|67|Asia/Saigon
+VE|gregory|h12|7|67|America/Caracas
+VG|gregory|h12|1|67|America/Tortola
+VI|gregory|h12|7|67|America/St_Thomas
+VN|gregory|h23|1|67|Asia/Saigon
+VU|gregory|h12|1|67|Pacific/Efate
+WF|gregory|h23|1|67|Pacific/Wallis
+WS|gregory|h12|7|67|Pacific/Apia
+XA|gregory|h23|1|67|
+XB|gregory|h23|1|67|
+XK|gregory islamic-civil islamic-tbla|h23|1|67|
+YD|gregory islamic islamic-civil islamic-tbla|h12|7|56|Asia/Aden
+YE|gregory islamic islamic-civil islamic-tbla|h12|7|56|Asia/Aden
+YT|gregory|h23|1|67|Indian/Mayotte
+YU|gregory|h23|1|67|Europe/Belgrade
+ZA|gregory|h23|7|67|Africa/Johannesburg
+ZM|gregory|h12|1|67|Africa/Lusaka
+ZR|gregory|h23|1|67|Africa/Kinshasa Africa/Lubumbashi
+ZW|gregory|h23|7|67|Africa/Harare
+ZZ|gregory|h12|1|67|
+hc|ar-001|h12
+hc|en-001|h12
+hc|fr-CA|h23
+hc|ku-Latn-SY|h23
+hc|ku-SY|h23
+nu|ar-BH|arab
+nu|ar-DJ|arab
+nu|ar-EG|arab
+nu|ar-ER|arab
+nu|ar-IL|arab
+nu|ar-IQ|arab
+nu|ar-JO|arab
+nu|ar-KM|arab
+nu|ar-KW|arab
+nu|ar-LB|arab
+nu|ar-MR|arab
+nu|ar-OM|arab
+nu|ar-PS|arab
+nu|ar-QA|arab
+nu|ar-SA|arab
+nu|ar-SD|arab
+nu|ar-SO|arab
+nu|ar-SS|arab
+nu|ar-SY|arab
+nu|ar-TD|arab
+nu|ar-YE|arab
+nu|bn|beng
+nu|fa|arabext
+nu|mr|deva
+nu|pa-Arab|arabext
+nu|pa-PK|arabext
+nu|ur-IN|arabext
+nu|uz-AF|arabext
+nu|uz-Arab|arabext
+co|ar|compat emoji eor
+co|bn|emoji eor trad
+co|de|emoji eor phonebk
+co|es|emoji eor trad
+co|fi|emoji eor trad
+co|ja|emoji eor unihan
+co|kn|emoji eor trad
+co|ko|emoji eor searchjl unihan
+co|sv|emoji eor trad
+co|vi|emoji eor trad
+co|zh|emoji eor pinyin stroke zhuyin

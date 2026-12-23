@@ -14,6 +14,7 @@ use swb_style::{ComputedStyle, PseudoKind};
 use swb_text::{FontId, GlyphId};
 
 use crate::geom::{Edges, Matrix, Point, Rect};
+use crate::list_symbol::ListSymbol;
 use crate::scroll::{NoScroll, ScrollOffsets, ScrollState, clamp_scroll_offset, scroll_range};
 use crate::{Ancestry, GroupTransform, StickyCache};
 
@@ -43,6 +44,9 @@ pub struct FragmentTree {
     /// shows no scroll indicator (CSS Scrollbars 1 §3: the root element's
     /// value applies to the viewport; `body` is not consulted).
     pub viewport_scrollbar_hidden: bool,
+    /// The `scrollbar-color` of the root element, for the viewport: the
+    /// thumb and the track.
+    pub viewport_scrollbar_colors: Option<[swb_style::Rgba; 2]>,
     /// The size of the viewport (the initial containing block).
     pub viewport: crate::geom::Size,
 }
@@ -166,6 +170,9 @@ impl FragmentTree {
         struct Above<'s> {
             origin: Point,
             matrix: Matrix,
+            /// The transform around the 3D rendering context of the box, in
+            /// which the groups of its planes are ([`Ancestry::is_plane`]).
+            flat: Matrix,
             state: ScrollState,
             offsets: &'s dyn ScrollOffsets,
             scroll: Point,
@@ -189,9 +196,18 @@ impl FragmentTree {
                     .filter(|g| matches!(g, GroupTransform::Sticky(_)))
                     .cloned(),
             );
-            let matrix = groups.iter().fold(above.matrix, |m, g| {
-                g.resolve_with(&m, above.scroll, &mut cache.0)
-            });
+            let mut flat = if ancestry.is_plane(b) {
+                above.flat
+            } else {
+                above.matrix
+            };
+            let mut matrix = flat;
+            for g in &groups {
+                matrix = g.resolve_with(&matrix, above.scroll, &mut cache.0);
+                if !matches!(g, GroupTransform::Matrix(_)) {
+                    flat = matrix;
+                }
+            }
             visit(FragmentRef::Box(b), rect, &matrix);
             let (child_origin, state) = above.state.enter(b, rect.origin(), above.offsets);
             let shift = child_origin - rect.origin();
@@ -199,6 +215,7 @@ impl FragmentTree {
             let below = Above {
                 origin: child_origin,
                 matrix,
+                flat,
                 state,
                 ..*above
             };
@@ -224,6 +241,7 @@ impl FragmentTree {
             let above = Above {
                 origin: Point::default(),
                 matrix: Matrix::IDENTITY,
+                flat: Matrix::IDENTITY,
                 state: ScrollState::default(),
                 offsets,
                 scroll,
@@ -674,6 +692,9 @@ pub struct BoxFragment {
     /// §4.2): it keeps its box (geometry queries see it) but paint and
     /// hit testing skip it and its descendants.
     pub ellipsized: bool,
+    /// The data of a box in a multi-column container, and of the container
+    /// (ADR 0177).
+    pub fragmentation: Option<Arc<crate::Fragmentation>>,
 }
 
 impl BoxFragment {
@@ -766,6 +787,8 @@ pub struct TextFragment {
     pub font_size: f32,
     /// The glyphs.
     pub glyphs: Arc<[PositionedGlyph]>,
+    /// The symbol of a list marker that is drawn instead of the glyphs.
+    pub symbol: Option<ListSymbol>,
     /// The text of the run (after white-space processing). For debugging
     /// dumps, and for the hanging white space at its end
     /// (`scroll::text_overflow_rect`).

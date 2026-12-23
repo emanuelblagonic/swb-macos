@@ -10,6 +10,8 @@ use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::animation::properties::AnimationStyle;
 use crate::animation::transition_properties::TransitionStyle;
 use crate::properties::inert::InertStyle;
+use crate::properties::rare::{self, RareInherited, RareStyle};
+use crate::properties::set::LonghandSet;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BackgroundSize, BorderCollapse, BorderStyle, BoxSizing, CaptionSide,
@@ -27,11 +29,31 @@ use crate::values::{
     VerticalAlign, Visibility, WhiteSpace, WordBreak, ZIndex,
 };
 use crate::values::{
-    BoxOrient, BoxShadow, ClipRect, CornerShape, FontSmoothing, FontVariantLigatures,
-    FontVariantNumeric, InterpolateSize, Isolation, LegacyBox, LineBreak, OverflowAnchor,
-    OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust, TransformFunction,
-    TransformOrigin, Translate,
+    BackfaceVisibility, BoxOrient, BoxShadow, ClipRect, CornerShape, FontSmoothing,
+    FontVariantLigatures, FontVariantNumeric, InterpolateSize, Isolation, LegacyBox, LineBreak,
+    OverflowAnchor, OverscrollBehavior, Rotate, Scale, TextShadow, TextSizeAdjust,
+    TransformFunction, TransformOrigin, TransformStyle, Translate,
 };
+
+/// What a style with values of the effects of scripts is without them
+/// (`Element.animate()`, ADR 0044 section 24).
+#[derive(Clone, Debug)]
+pub struct Unscripted {
+    /// The style without the effects, before its fix-ups.
+    pub(crate) style: Arc<ComputedStyle>,
+    /// The longhands that the effects drive.
+    pub(crate) longhands: LonghandSet,
+    /// The custom properties that they drive, sorted.
+    pub(crate) custom: Vec<Arc<str>>,
+}
+
+impl PartialEq for Unscripted {
+    fn eq(&self, other: &Self) -> bool {
+        self.longhands == other.longhands
+            && self.custom == other.custom
+            && (Arc::ptr_eq(&self.style, &other.style) || self.style == other.style)
+    }
+}
 
 /// The computed values of all supported properties for one element (or
 /// pseudo-element).
@@ -66,6 +88,8 @@ pub struct ComputedStyle {
     pub font_variant_ligatures: FontVariantLigatures,
     /// `font-variant-numeric`.
     pub font_variant_numeric: FontVariantNumeric,
+    /// `accent-color`; `None` is `auto`.
+    pub accent_color: Option<Color>,
     /// `-webkit-tap-highlight-color` (no effect).
     pub tap_highlight_color: Color,
     /// `text-size-adjust` (no effect).
@@ -365,6 +389,12 @@ pub struct ComputedStyle {
     /// `perspective-origin`; `properties/inert.rs`). `None` while all are
     /// initial, so an element that sets none pays one pointer.
     pub inert: Option<Arc<InertStyle>>,
+    /// The not inherited properties that few elements set (`None`: all
+    /// initial). Read it with [`ComputedStyle::rare`].
+    pub(crate) rare: Option<Arc<RareStyle>>,
+    /// The inherited properties that few elements set (`None`: all
+    /// initial). Read it with [`ComputedStyle::rare_inherited`].
+    pub(crate) rare_inherited: Option<Arc<RareInherited>>,
     /// The `animation-*` properties (`animation/properties.rs`). `None`
     /// while all are initial, so an element without animations pays one
     /// pointer.
@@ -379,6 +409,10 @@ pub struct ComputedStyle {
     /// painted, hit tested or selected, and not part of the scrollable
     /// overflow of the boxes around).
     pub contents_hidden: bool,
+    /// The style without the effects of scripts, if some of them have a
+    /// value now. Not a CSS property and not inherited: the before-change
+    /// style of the transitions (ADR 0044 section 24).
+    pub unscripted: Option<Arc<Unscripted>>,
 }
 
 static INITIAL: LazyLock<Arc<ComputedStyle>> =
@@ -421,6 +455,7 @@ impl ComputedStyle {
             font_variant_caps: FontVariantCaps::Normal,
             font_variant_ligatures: FontVariantLigatures::default(),
             font_variant_numeric: FontVariantNumeric::default(),
+            accent_color: None,
             tap_highlight_color: Color::Rgba(Rgba::new(0, 0, 0, 46)),
             text_size_adjust: TextSizeAdjust::Auto,
             font_smoothing: FontSmoothing::Auto,
@@ -626,10 +661,13 @@ impl ComputedStyle {
             user_select: UserSelect::Auto,
             unicode_bidi: UnicodeBidi::Normal,
             inert: None,
+            rare: None,
+            rare_inherited: None,
             animations: None,
             transitions: None,
             contents_hidden: false,
             inherits_reset: false,
+            unscripted: None,
         }
     }
 
@@ -659,12 +697,26 @@ impl ComputedStyle {
     /// Copies all inherited properties from `parent`.
     fn copy_inherited_from(&mut self, parent: &ComputedStyle) {
         for &id in crate::properties::LonghandId::ALL {
-            if id.is_inherited() {
+            if id.is_inherited() && !id.is_rare() {
                 id.copy_value(parent, self);
             }
         }
+        // The whole record at once: it holds only inherited properties.
+        self.rare_inherited.clone_from(&parent.rare_inherited);
         self.custom_properties.clone_from(&parent.custom_properties);
         self.modal_inert = parent.modal_inert;
+    }
+
+    /// The computed values of the not inherited properties that few
+    /// elements set.
+    pub fn rare(&self) -> &RareStyle {
+        rare::get(self.rare.as_ref())
+    }
+
+    /// The computed values of the inherited properties that few elements
+    /// set.
+    pub fn rare_inherited(&self) -> &RareInherited {
+        rare::get(self.rare_inherited.as_ref())
     }
 
     /// True if the user can select the element's text: `user-select` is not
@@ -952,5 +1004,67 @@ impl ComputedStyle {
             || self.translate.is_some()
             || self.rotate.is_some()
             || self.scale.is_some()
+    }
+
+    /// The `perspective` in px, if it is not `none`.
+    pub fn perspective(&self) -> Option<f32> {
+        self.inert.as_deref().and_then(|i| i.perspective)
+    }
+
+    /// The `perspective-origin` in a border box of `width` x `height` px,
+    /// from its top left corner.
+    pub fn perspective_origin(&self, width: f32, height: f32) -> (f32, f32) {
+        let origin = self
+            .inert
+            .as_deref()
+            .and_then(|i| i.perspective_origin.as_ref());
+        let at = |i: usize, size: f32| {
+            origin.map_or(size / 2.0, |o| {
+                let offset = o[i].offset.resolve(size);
+                if o[i].from_end { size - offset } else { offset }
+            })
+        };
+        (at(0, width), at(1, height))
+    }
+
+    /// True for `transform-style: preserve-3d` (the used value can be
+    /// `flat`: `preserves_3d` of `swb-layout`).
+    pub fn has_preserve_3d(&self) -> bool {
+        self.rare().transform_style == TransformStyle::Preserve3d
+    }
+
+    /// The used `caret-color`: the color of the caret of a text field or of
+    /// editable content.
+    pub fn caret_color(&self) -> Rgba {
+        let color = self.rare_inherited().caret_color;
+        color.map_or(self.color, |c| c.resolve(self.color))
+    }
+
+    /// The used `scrollbar-color`: the thumb and the track; `None` for
+    /// `auto`.
+    pub fn scrollbar_colors(&self) -> Option<[Rgba; 2]> {
+        let colors = self.rare_inherited().scrollbar_color?;
+        Some(colors.map(|c| c.resolve(self.color)))
+    }
+
+    /// True for `backface-visibility: hidden`.
+    pub fn hides_back(&self) -> bool {
+        self.rare().backface_visibility == BackfaceVisibility::Hidden
+    }
+
+    /// True if a property of CSS Transforms makes the box the containing
+    /// block of its absolutely positioned and fixed descendants and a
+    /// stacking context: a transform, `perspective`, or `transform-style:
+    /// preserve-3d` (measured in Chrome 159; `backface-visibility` does
+    /// neither).
+    pub fn is_transform_containing_block(&self) -> bool {
+        self.has_transform() || self.perspective().is_some() || self.has_preserve_3d()
+    }
+
+    /// True if the transform needs a 4 x 4 matrix also without a
+    /// `perspective` or a 3D context around the box. (A `rotate` around
+    /// another axis does not: its projection is a 2D matrix.)
+    pub fn has_3d_functions(&self) -> bool {
+        self.transform_origin.z != 0.0 || self.transform.iter().any(TransformFunction::is_3d)
     }
 }

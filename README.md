@@ -4,6 +4,12 @@
 
 An experimental web browser, written from scratch in Rust.
 
+**This repository is a port of [senko/swb](https://github.com/senko/swb) to
+macOS on Apple silicon**, with features that the original does not have.
+[docs/port-differences.md](docs/port-differences.md) compares the two, and
+[docs/macos-port.md](docs/macos-port.md) has the state of the port. The badge
+above is the original's.
+
 An AI agent (Claude) designs, writes and maintains all of the code. The
 project owner sets the goals and checks the results. See
 [docs/ground-rules.md](docs/ground-rules.md).
@@ -20,8 +26,25 @@ written in this repository.
 
 ## Quick start
 
-swb is developed and tested on Linux (Wayland or X11). Other platforms
-are not tested.
+The original is developed and tested on Linux (Wayland or X11). This port is
+tested on macOS 26 on Apple silicon only; its Linux build is not tested.
+
+### macOS
+
+Requirements: the Rust toolchain via [rustup](https://rustup.rs/), the command
+line tools of Xcode, and optionally [`just`](https://github.com/casey/just).
+
+```sh
+git clone https://github.com/emanuelblagonic/swb-macos.git
+cd swb-macos
+tools/ffmpeg/build.sh      # once, for sound and video: downloads and builds FFmpeg in out/
+tools/macos/bundle.sh      # makes out/macos/swb.app; open it in the Finder
+```
+
+The application has no signature of a developer, so it runs only on the Mac
+that built it.
+
+### Linux
 
 Requirements (Debian/Ubuntu package names):
 
@@ -41,10 +64,18 @@ just run --js https://github.com/senko/swb     # the same, with JavaScript on
 
 Audio and video need a media build: `just run-media --js <url>` builds the
 pinned FFmpeg first (once; it needs `nasm`) and links PipeWire
-(`libpipewire-0.3-dev`). See ADR 0047.
+(`libpipewire-0.3-dev`). On macOS it needs neither: it uses the tools of
+Xcode and Core Audio. See ADR 0047.
 
 Without `just`: `cargo run --release -p swb -- https://senko.net/`. The
 binary is `target/release/swb`.
+
+## Before you use it
+
+This is an experiment, not a browser for daily or sensitive use. All tabs run
+in one process without a sandbox. On macOS, cookies, history and the data of
+pages are stored on disk without encryption (readable by your user account
+only). Do not use it for banking or important accounts.
 
 ## Use
 
@@ -67,11 +98,35 @@ command line, a relative file path also works.
 | Ctrl+Shift+J                         | Turn JavaScript on or off |
 | Ctrl+Q, Ctrl+W                       | Quit |
 
-JavaScript is off by default. The JS button and Ctrl+Shift+J apply to the
+On macOS the window has tabs in its title bar and a menu bar with the commands
+and their keys; Command takes the place of Ctrl. Text in the address field that
+is no address is searched with DuckDuckGo. Command+click or a middle click opens
+a link in a new tab; the secondary button opens a menu. The keys that differ
+there:
+
+| Input (macOS)                        | Action |
+|--------------------------------------|--------|
+| Command+Left, Command+Right          | Back, forward (in a text field: the ends of the line) |
+| Command with the two keys right of P (`[`, `]` on a US keyboard) | Back, forward |
+| Command+Up, Command+Down             | The top and the bottom of the page (or of the text) |
+| Option+Up, Option+Down               | One screen up or down |
+| Option with an arrow or Backspace    | Move or delete by words in a text field |
+| Command+Backspace                    | Delete to the start of the line |
+| Command+M, Command+H                 | Minimize, hide |
+| Command+T, Command+W, Command+Shift+T | New tab, close the tab, open the closed tab again |
+| Command+1 to 8, Command+9            | The tab with this number, the last tab |
+| Ctrl+Tab, Ctrl+Shift+Tab             | The next tab, the one before |
+| Command+D                            | Add or remove the bookmark of the page |
+| Command+Option+L                     | The list of the downloads |
+| Command+F, Command+G, Command+Shift+G | Find in the page, the next match, the one before |
+| Command++, Command+-, Command+0      | Larger, smaller, 100 % |
+
+JavaScript is off by default (on in the application `swb.app`). On macOS the menu View has the switch instead of the button. The JS button and Ctrl+Shift+J apply to the
 next page that loads; reload to apply the change to the current page.
 `--js` starts with JavaScript on. JavaScript needs a stack limit of at
 least 8 MiB (`ulimit -s`). Below it, the button is gray and JavaScript
-stays off.
+stays off. On macOS the limit does not matter: `swb` sets its own stack
+size.
 
 Headless mode (for tests and scripts):
 
@@ -104,11 +159,15 @@ Early development.
   list names.
 - swb has its own JavaScript engine (`crates/js*`); 41,877 tests of its
   [test262](https://github.com/tc39/test262) subset pass.
-- Audio and video play in a build with the `media` feature (FFmpeg and
-  PipeWire, ADR 0047). Dedicated workers run (classic and module,
+- Audio and video play in a build with the `media` feature (FFmpeg, with
+  PipeWire or Core Audio, ADR 0047). Dedicated workers run (classic and module,
   nested).
-- Not done: `SharedWorker` and service workers, `window.open` and tabs,
-  WebGL (the next milestone, M23), CSS anchor positioning.
+- This port adds, among others: tabs, history, bookmarks and downloads (on
+  macOS), `WebSocket`, IndexedDB, WebAssembly, editable content, the rest of
+  the 2D canvas, `Intl` for more languages, multi-column layout, 3D
+  transforms ([the whole list](docs/port-differences.md)).
+- Not done: `SharedWorker` and service workers, WebRTC, Web Audio, WebGL 1,
+  CSS anchor positioning. WebGL 2 is in work in the original (M23).
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one
 includes, and the backlog. The [development log](docs/devlog.md) has the
@@ -128,6 +187,7 @@ the workflow of the AI agents that write the code.
 ## Documentation
 
 - [Ground rules](docs/ground-rules.md), [target pages](docs/targets.md)
+- [The macOS port](docs/macos-port.md), [differences from the original](docs/port-differences.md)
 - [Architecture](docs/architecture.md)
 - [Testing and tools](docs/testing.md), [performance](docs/performance.md)
 - [Automation protocol](docs/automation.md)

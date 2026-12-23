@@ -338,6 +338,14 @@ impl Fetcher for SlowFetcher {
     fn slow_rules(&self) -> Option<&SlowRules> {
         Some(&self.rules)
     }
+
+    fn socket_dialer(&self) -> Option<&crate::SocketDialer> {
+        self.inner.socket_dialer()
+    }
+
+    fn http_cache(&self) -> Option<&crate::HttpCache> {
+        self.inner.http_cache()
+    }
 }
 
 #[cfg(test)]

@@ -45,6 +45,12 @@ impl Canvas {
         })
     }
 
+    /// Charges the work of encoding the bitmap in another format (the caller
+    /// encodes); false when the task's work does not allow it.
+    pub fn encode_allowed(&self) -> bool {
+        charge(&self.budget, self.width, self.height).is_some()
+    }
+
     /// The PNG of a transparent image of `width` by `height` pixels: what
     /// `toDataURL()` gives for a canvas that has no context. It builds no
     /// bitmap, and its work is charged to `budget` like [`Canvas::to_png`].

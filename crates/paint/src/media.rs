@@ -222,6 +222,7 @@ impl Look<'_> {
                     size: text.size,
                     glyphs: Arc::clone(&text.glyphs),
                     color: ink,
+                    smoothing: swb_text::Smoothing::for_color(ink.r, ink.g, ink.b),
                 });
             }
             MediaPartKind::Timeline => self.timeline(items, rect, pill),
@@ -480,6 +481,7 @@ fn gradient(rect: Rect, fade: f32) -> DisplayItem {
         gradient: Arc::new(LinearGradient {
             angle_deg: 0.0,
             stops,
+            hints: Vec::new(),
             repeating: false,
         }),
         current_color: Rgba::BLACK,

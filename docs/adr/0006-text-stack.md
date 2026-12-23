@@ -14,6 +14,9 @@
   [ADR 0022](0022-web-fonts.md); a font's identity now includes all its
   variation axis values (`wght`, `wdth`, `slnt`, `ital`). System fonts
   still get only `wght`.
+- Updated: 2026-12-22 (macOS port): system fonts through Core Text on
+  macOS, see "Update (2026-12-22)" at the end. Nothing changes on other
+  systems.
 
 ## Context
 
@@ -47,6 +50,7 @@ Two pieces of data are derived from Skia (BSD-3-Clause; see
 | `harfrust`             | 0.13    | MIT                | shaping                              |
 | `skrifa`               | 0.46    | MIT OR Apache-2.0  | font tables, metrics, outlines       |
 | `fontconfig`           | 0.11    | MIT                | system fonts (Unix except macOS)     |
+| `core-text`, `core-foundation` | 20.1, 0.9 | MIT OR Apache-2.0 | system fonts (macOS)       |
 | `unicode-linebreak`    | 0.1     | Apache-2.0         | Line_Break property (Unicode 15.0)   |
 | `unicode-segmentation` | 1       | MIT OR Apache-2.0  | grapheme clusters for itemization    |
 | `unicode-normalization` | 0.1    | MIT OR Apache-2.0  | NFC/NFD forms for coverage checks    |
@@ -161,7 +165,8 @@ the typographic values for such fonts even with FreeType versions that
 ignore the flag. skrifa's `Metrics` implements the same order and applies
 `MVAR` deltas for variable fonts. x-height and cap height come from OS/2,
 or from the outlines of `x` and `H`. Values are not rounded; Blink rounds
-ascent and descent for line layout, which is the layout crate's decision.
+ascent and descent for line layout (`FontMetrics::line_ascent` and
+`line_descent`).
 
 ### Shaping and rasterization
 
@@ -173,7 +178,8 @@ ascent and descent for line layout, which is the layout crate's decision.
   strokes and fills the outline like Skia (stroke width: font size times
   1/24 at 9 px, 1/32 at 36 px, linear in between). Synthetic oblique shears
   by 0.25. Advances do not change for synthetic bold, as in Skia.
-- Color glyphs (COLR, CBDT, sbix) are not supported yet: `glyph_mask`
+- Color glyphs (COLR, CBDT, sbix; except the emoji font of macOS, see
+  "Update (2026-12-22)") are not supported yet: `glyph_mask`
   returns `None` and logs a warning once per face.
 
 ## Consequences
@@ -189,9 +195,10 @@ ascent and descent for line layout, which is the layout crate's decision.
   masks are cached up to 64 MiB in total (at most 32K entries); when a new
   mask does not fit, the cache is cleared. Masks larger than 256×256
   pixels are not cached; they are rasterized for every use.
-- Not done yet: color glyphs, vertical text,
+- Not done yet: color glyphs and emoji presentation selection (done for the
+  emoji font of macOS, see the updates of 2026-12-22), vertical text,
   `font-synthesis`, Blink's "first family at normal style" fallback step
-  for bold or italic text, emoji presentation selection.
+  for bold or italic text.
 
 ## Update (2026-10-04)
 
@@ -388,3 +395,133 @@ Viewport pixel scores rise (Hacker News 0.9981 → 0.9988, senko.net
 change (only images). What remains are 1–3 % ink differences inside
 glyphs, from FreeType's own coverage computation. The hostile case
 `huge-glyphs` checks the memory of large glyphs (128 MiB limit).
+
+## Update (2026-12-22): system fonts on macOS
+
+`source/coretext.rs` implements `FontSource` with Core Text. Before, macOS
+had no system fonts.
+
+**Binding.** `core-text` 20.1 (MIT OR Apache-2.0) has safe functions for
+everything the source needs, so swb needs no `unsafe` code. It uses the
+`core-foundation` 0.9 and `core-graphics` 0.23 that winit 0.30 already
+brings, so it adds one crate to the tree; newer versions would add second
+copies of both. `objc2-core-text` is generated and most of its functions
+are `unsafe`. Reading the font directories without Core Text would lose the
+fallback order, the localized family names and the fonts that the user
+turned off.
+
+**Division of work.** Core Text answers which files a family has, which
+font is the system font, the fallback order for a language, and which fonts
+are installed. The faces are described from the tables of their files, with
+the code of the other sources, so weights, styles and `local()` names mean
+the same everywhere. Only the tables `name`, `OS/2`, `head`, `fvar` and
+`cmap` are read until a face is used, because some files have 200 MB. One
+correction comes from Core Text: a face that it calls italic is italic,
+because some of Apple's files do not mark theirs (Avenir Next Condensed).
+
+**No page text to Core Text.** For the name of a font that macOS offers but
+has not installed, Core Text asks the user to download it, and the call
+blocks. So a page could stop the browser and open system dialogs. Names of
+pages are therefore looked up in the lists of installed names, and Core Text
+only gets names from those lists. Languages are checked for their form, and
+at most 64 different ones get their own fallback order.
+
+**Unlisted families.** Those lists omit fonts that come with macOS and work
+in Chrome: Times, Courier, Iowan Old Style, Athelas, Seravek and about 100
+Noto fonts of rare scripts. Their names come from the files in
+`/System/Library/Fonts`, except names that start with `.`. This reads the
+description tables of about 370 files once, at the first name that is not in
+the lists: 12 ms when the files are in the disk cache, 60 ms in another run.
+
+**Rules.** Measured as a black box in Chrome 159 on macOS 26 (text widths
+in headless Chrome; ADR 0021):
+
+- serif is Times, sans-serif Helvetica, monospace Menlo, cursive Apple
+  Chancery, fantasy Papyrus, math STIX Two Math, `system-ui` the system
+  font. `emoji` gives the font of an unknown family, which is Times.
+- A PostScript name works as a family name (`Helvetica-Bold`), a full name
+  (`Helvetica Bold`) does not. Hidden fonts (`.AppleSystemUIFont`) do not
+  exist.
+
+**Fallback.** The cascade list of Helvetica for the content language, then
+all installed faces, regular ones first. Chrome's fallback also depends on
+the primary font (Hindi text has another width in Times than in
+Helvetica); the `FontSource` interface does not pass the primary font. When a family of
+the page exists but lacks a character, Chrome tries Times before the
+fallback; swb does not. Private use characters have no fallback (measured for
+U+E000 to U+F8FE and samples of planes 15 and 16), except U+F8FF, Apple's
+logo: the icons of a web font that did not load do not become glyphs of
+another font.
+
+**Outlines.** Faces without a `glyf`, `CFF` or `CFF2` table are left out.
+That excludes PingFang, the Chinese system font: its outlines are in
+Apple's undocumented `hvgl` table. Hiragino Sans GB (simplified) and Heiti
+TC (traditional) take its place in the cascade list.
+
+**Check.** The widths of a 40-character text at 20 px in normal, bold and
+italic are equal to Chrome's (to 0.01 px) for `serif`, `sans-serif`,
+`monospace`, `cursive`, `fantasy`, `math`, Menlo (by its PostScript name),
+Helvetica Neue, Arial, Georgia, Verdana, Avenir Next, Avenir Next
+Condensed, Futura and Lucida Grande. They differ
+for Skia (its weight axis), for PingFang (not drawn) and for italic text in
+`Helvetica-Bold` (Chrome takes the italic of the whole family). See `docs/macos-port.md`.
+
+**Line height.** Chrome on macOS makes the lines of Times, Helvetica and
+Courier higher: it adds 15 % of ascent plus descent to the ascent. It takes
+the rounded values and rounds the result, after `ascent-override` and
+`size-adjust`. The family name in the font (name ID 1) decides, in this
+spelling, also for web fonts. `FontMetrics::line_ascent` implements this for
+line layout and SVG text. The line boxes (above and below the baseline) are
+then equal to Chrome's for 21 family names (system fonts and `local()` web
+fonts) at 20 sizes from 9 to 1000 px. The `textBaseline` positions of canvas
+text do not use the taller ascent, as in Chrome. On other systems the rule is
+off.
+
+**Size of the system font.** San Francisco changes with the font size
+(`text/src/system_ui.rs`): the `opsz` axis gets the font size, and each glyph
+advance gets the tracking of the font's `trak` table for that size. So
+`FontQuery` has the font size, and for such a font the size is part of the
+`FontId`, in steps of 1/64 px, so that an animated size cannot make fonts
+without end. Only hidden system fonts (PostScript name with `.`) are treated
+so: Chrome gives no tracking to other fonts with a `trak` table or to web
+fonts. `font-optical-sizing` and the feature `trak` have no effect on it, as
+in Chrome. The widths of a 46-character text and of 100 times `n` are then
+within 0.05 px of Chrome's at 25 sizes from 6 to 200 px in six styles (before:
+12 % narrower at 12 px). Web fonts with the axis get the
+font size there too, as in Chromium, but no tracking (2026-12-23; without it
+the headings in Inter were 7 % too wide). `font-optical-sizing: none` is not
+supported, and with CSS `zoom` swb takes the zoomed size, Chromium the
+specified one. `ch` is still measured at one size.
+
+**Emoji and dingbats.** Apple Color Emoji stores PNG pictures in the table
+`sbix` (190 MB of 192). `text/src/color_bitmap.rs` builds a font of the other
+tables and reads a picture from the file when it is drawn, so a page with
+emoji costs a few MB. The decoder is the crate `image` (already used by
+`paint`), with a limit on the side and on the cache (32 MB). `raster.rs` of
+`paint` and `text.rs` of `canvas` draw the pictures; the alpha of `color` or
+of the fill style is their opacity. A canvas has one device pixel per CSS px
+on every screen, and its composite operation sees a text with emoji as one
+source. Core Text makes small emoji larger (16 px: 20 px), which Chrome
+measures in device pixels; swb follows it in advances, metrics and position
+(equal to Chrome's at 45 sizes, at one and at two device pixels per CSS px).
+A cluster with U+FE0F or with an emoji base takes the emoji font, and the
+other characters of the block Dingbats take Zapf Dingbats
+(`itemize.rs`). The rule is on with the system fonts of macOS only
+(`FontContext::mac_rules`). COLR and CBDT glyphs are still not drawn, on any
+system.
+
+**Device pixels.** Chrome on macOS rounds ascent, descent, line gap and half
+leading to device pixels, so to half CSS pixels on a Retina screen. swb does
+the same on macOS (`FontContext::set_device_scale`). The other systems keep a
+scale of 1 there, because nobody has measured them at other scales.
+
+**Font smoothing.** Chrome on macOS lets the system thicken text.
+`text/src/smoothing.rs` does the same: `Smoothing::for_color` selects one of
+four curves by the upper two bits of red, green and blue, the outline grows by a
+part of the font size, and the curve changes the coverage. All numbers were
+measured in Chrome 159 with a font of rectangles. The mask cache has one entry
+for each curve that a page uses. The growth is a stroke around the outline, so
+the first drawing of a glyph costs more than without it; the masks are cached.
+The display list carries the smoothing of each text, because
+`-webkit-font-smoothing` can switch it off. Text of SVG and canvas text under a
+rotation are drawn as paths, without smoothing.

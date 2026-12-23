@@ -1,7 +1,9 @@
 //! Text of the 2D context (ADR 0051 section 13; HTML "text styles" and
 //! "drawing text to the bitmap",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#text-styles>): the
-//! state (`font`, `textAlign`, `textBaseline`, `direction`) and `fillText`.
+//! state (`font`, `textAlign`, `textBaseline`, `direction` and the styles of
+//! ADR 0167: spacing, kerning, stretch, caps, rendering, language) and
+//! `fillText` and `strokeText`.
 //!
 //! The text is shaped with swb's text stack ([`swb_text::FontContext`]:
 //! font matching with the document's web faces and the system fallback,
@@ -23,14 +25,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_text::{
-    FamilyName, FontContext, FontId, FontQuery, FontStyle, GenericFamily, GlyphId, GlyphMask,
-    OutlineSegment, ShapeOptions,
+    FamilyName, Feature, FontContext, FontId, FontQuery, FontStyle, GenericFamily, GlyphId,
+    GlyphMask, OutlineSegment, ShapeOptions, Smoothing,
 };
 
-use crate::Canvas;
 use crate::coverage::{Coverage, Shape};
+use crate::layer::Extent;
 use crate::path::{Path, Pt};
 use crate::raster::FillRule;
+use crate::{Canvas, Composite, DrawState, Matrix};
 
 /// The work of shaping and placing one character, in solid pixels (about
 /// 70 ns).
@@ -118,6 +121,7 @@ impl FontSpec {
             },
             stretch: self.stretch,
             variations: &[],
+            size: Some(self.size),
             language: None,
         };
         f(&query)
@@ -265,6 +269,190 @@ impl TextDirection {
     }
 }
 
+/// A unit of `letterSpacing` and `wordSpacing`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LengthUnit {
+    /// `px` (the default).
+    #[default]
+    Px,
+    /// `pt`.
+    Pt,
+    /// `pc`.
+    Pc,
+    /// `in`.
+    In,
+    /// `cm`.
+    Cm,
+    /// `mm`.
+    Mm,
+    /// `q`.
+    Q,
+    /// `em`: of the context's font.
+    Em,
+    /// `ex`: half of the font size.
+    Ex,
+    /// `ch`: half of the font size.
+    Ch,
+    /// `rem`: 16 px.
+    Rem,
+}
+
+/// The units and their names.
+const UNITS: [(&str, LengthUnit, f64); 11] = [
+    ("px", LengthUnit::Px, 1.0),
+    ("pt", LengthUnit::Pt, 96.0 / 72.0),
+    ("pc", LengthUnit::Pc, 16.0),
+    ("in", LengthUnit::In, 96.0),
+    ("cm", LengthUnit::Cm, 96.0 / 2.54),
+    ("mm", LengthUnit::Mm, 96.0 / 25.4),
+    ("q", LengthUnit::Q, 96.0 / 101.6),
+    ("em", LengthUnit::Em, 0.0),
+    ("ex", LengthUnit::Ex, 0.0),
+    ("ch", LengthUnit::Ch, 0.0),
+    ("rem", LengthUnit::Rem, 16.0),
+];
+
+/// A CSS length (no `calc()`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Length {
+    /// The number.
+    pub value: f64,
+    /// The unit.
+    pub unit: LengthUnit,
+}
+
+impl Length {
+    /// The length of the string (a number with a unit, or `0`), or `None`.
+    pub fn parse(text: &str) -> Option<Length> {
+        let text = text.trim_matches(|c: char| c.is_ascii_whitespace());
+        let split = text.find(|c: char| c.is_ascii_alphabetic()).and_then(|i| {
+            // `1e3px`: the `e` of an exponent belongs to the number.
+            let rest = text.get(i..)?;
+            let exponent = rest.len() > 1
+                && rest.starts_with(['e', 'E'])
+                && rest[1..].starts_with(|c: char| c.is_ascii_digit() || "+-".contains(c));
+            if exponent {
+                text.get(i + 2..)?
+                    .find(|c: char| c.is_ascii_alphabetic())
+                    .map(|j| i + 2 + j)
+            } else {
+                Some(i)
+            }
+        });
+        let (number, unit) = match split {
+            Some(i) => text.split_at(i),
+            None => (text, ""),
+        };
+        let value: f64 = number.parse().ok().filter(|v: &f64| v.is_finite())?;
+        if number.ends_with('.') {
+            return None;
+        }
+        let unit = if unit.is_empty() {
+            (value == 0.0).then_some(LengthUnit::Px)?
+        } else {
+            UNITS.iter().find(|u| u.0.eq_ignore_ascii_case(unit))?.1
+        };
+        Some(Length { value, unit })
+    }
+
+    /// The string of the attribute.
+    pub fn text(self) -> String {
+        let name = UNITS
+            .iter()
+            .find(|u| u.1 == self.unit)
+            .map_or("px", |u| u.0);
+        format!("{}{name}", self.value)
+    }
+
+    /// The length in canvas pixels for a font of `size` px.
+    fn to_px(self, size: f64) -> f32 {
+        let factor = match self.unit {
+            LengthUnit::Em => size,
+            LengthUnit::Ex | LengthUnit::Ch => size / 2.0,
+            unit => UNITS.iter().find(|u| u.1 == unit).map_or(1.0, |u| u.2),
+        };
+        ((self.value * factor) as f32).clamp(-1e6, 1e6)
+    }
+}
+
+/// A list of keywords of an attribute.
+macro_rules! keywords {
+    ($(#[$doc:meta])* $name:ident { $first:ident = $first_name:literal, $($variant:ident = $text:literal),* }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub enum $name {
+            #[default]
+            #[doc = $first_name]
+            $first,
+            $(#[doc = $text] $variant),*
+        }
+
+        impl $name {
+            /// The value of a name; `None` for other strings (case matters).
+            pub fn from_name(name: &str) -> Option<$name> {
+                Some(match name {
+                    $first_name => $name::$first,
+                    $($text => $name::$variant,)*
+                    _ => return None,
+                })
+            }
+
+            /// The name.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $name::$first => $first_name,
+                    $($name::$variant => $text),*
+                }
+            }
+        }
+    };
+}
+
+keywords!(
+    /// `fontKerning`.
+    FontKerning { Auto = "auto", Normal = "normal", None = "none" }
+);
+keywords!(
+    /// `fontVariantCaps`.
+    FontCaps {
+        Normal = "normal",
+        SmallCaps = "small-caps",
+        AllSmallCaps = "all-small-caps",
+        PetiteCaps = "petite-caps",
+        AllPetiteCaps = "all-petite-caps",
+        Unicase = "unicase",
+        TitlingCaps = "titling-caps"
+    }
+);
+keywords!(
+    /// `textRendering`.
+    TextRendering {
+        Auto = "auto",
+        OptimizeSpeed = "optimizeSpeed",
+        OptimizeLegibility = "optimizeLegibility",
+        GeometricPrecision = "geometricPrecision"
+    }
+);
+
+/// The text styles beyond `font`, alignment and baseline.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextStyle {
+    /// `letterSpacing`.
+    pub letter_spacing: Length,
+    /// `wordSpacing`.
+    pub word_spacing: Length,
+    /// `fontKerning`.
+    pub kerning: FontKerning,
+    /// `fontStretch` as its keyword and percent; `None`: the font's.
+    pub stretch: Option<(&'static str, f32)>,
+    /// `fontVariantCaps`.
+    pub caps: FontCaps,
+    /// `textRendering`.
+    pub rendering: TextRendering,
+    /// `lang`; `None` is `inherit`.
+    pub lang: Option<Rc<str>>,
+}
+
 /// The text part of the drawing state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextState {
@@ -276,6 +464,8 @@ pub struct TextState {
     pub baseline: TextBaseline,
     /// `direction`.
     pub direction: TextDirection,
+    /// The other text styles.
+    pub style: TextStyle,
 }
 
 impl Default for TextState {
@@ -285,80 +475,205 @@ impl Default for TextState {
             align: TextAlign::Start,
             baseline: TextBaseline::Alphabetic,
             direction: TextDirection::Ltr,
+            style: TextStyle::default(),
         }
     }
 }
 
+/// The size of synthesized small capitals (Chromium, measured: `abc` in
+/// small caps of 20 px Arial is as wide as `ABC` at 14 px).
+const SMALL_CAPS_SCALE: f32 = 0.7;
+
 /// One positioned glyph, relative to the pen at the start of the text on the
 /// baseline (y down).
-struct Glyph {
-    id: GlyphId,
-    x: f32,
-    y: f32,
+pub(crate) struct Glyph {
+    pub(crate) id: GlyphId,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
 }
 
-/// The glyphs of one font.
-struct Run {
-    font: FontId,
-    glyphs: Vec<Glyph>,
+/// The glyphs of one font at one size.
+pub(crate) struct Run {
+    pub(crate) font: FontId,
+    pub(crate) size: f32,
+    pub(crate) glyphs: Vec<Glyph>,
 }
 
 /// Shaped text.
-struct Laid {
-    advance: f32,
-    ascent: f32,
-    descent: f32,
-    runs: Vec<Run>,
+pub(crate) struct Laid {
+    pub(crate) advance: f32,
+    pub(crate) ascent: f32,
+    pub(crate) descent: f32,
+    /// The font box of `measureText`: rounded as for a line box, which on
+    /// macOS makes some families taller. The baselines do not use it.
+    pub(crate) box_ascent: f32,
+    pub(crate) box_descent: f32,
+    pub(crate) runs: Vec<Run>,
 }
 
-/// Shapes `text` in the font of `spec`: itemized by font (which asks the
-/// font context for the web faces that the text needs), shaped run by run.
-/// The ascent and descent are those of the primary font, rounded as the
-/// page's line boxes round them.
-fn lay_out(fonts: &mut FontContext, spec: &FontSpec, text: &str) -> Laid {
-    spec.with_query(|query| {
+/// The parts of `text` that are shaped on their own: the text as it is, or
+/// for synthesized small capitals the runs of lower case (all letters for
+/// `all-small-caps`) in upper case at [`SMALL_CAPS_SCALE`] of the size.
+fn case_parts(text: &str, caps: FontCaps, synthesize: bool) -> Vec<(String, f32)> {
+    if !synthesize {
+        return vec![(text.to_owned(), 1.0)];
+    }
+    let all = matches!(caps, FontCaps::AllSmallCaps | FontCaps::AllPetiteCaps);
+    let mut parts: Vec<(String, f32)> = Vec::new();
+    for c in text.chars() {
+        let small = c.is_lowercase() || (all && c.is_uppercase());
+        let scale = if small { SMALL_CAPS_SCALE } else { 1.0 };
+        match parts.last_mut() {
+            Some((part, s)) if *s == scale => {}
+            _ => parts.push((String::new(), scale)),
+        }
+        if let Some((part, _)) = parts.last_mut() {
+            if small {
+                part.extend(c.to_uppercase());
+            } else {
+                part.push(c);
+            }
+        }
+    }
+    parts
+}
+
+/// The OpenType features of the styles.
+fn features(style: &TextStyle, caps: FontCaps) -> Vec<Feature> {
+    let mut features = Vec::new();
+    let mut set = |tag: &[u8; 4], value: u32| features.push(Feature { tag: *tag, value });
+    let speed = style.rendering == TextRendering::OptimizeSpeed;
+    if style.kerning == FontKerning::None || (speed && style.kerning == FontKerning::Auto) {
+        set(b"kern", 0);
+    }
+    // Spacing between letters turns off the common ligatures (CSS Text 3).
+    if speed || style.letter_spacing.value != 0.0 {
+        set(b"liga", 0);
+        set(b"clig", 0);
+    }
+    match caps {
+        FontCaps::Normal => {}
+        FontCaps::SmallCaps => set(b"smcp", 1),
+        FontCaps::AllSmallCaps => {
+            set(b"smcp", 1);
+            set(b"c2sc", 1);
+        }
+        FontCaps::PetiteCaps => set(b"pcap", 1),
+        FontCaps::AllPetiteCaps => {
+            set(b"pcap", 1);
+            set(b"c2pc", 1);
+        }
+        FontCaps::Unicase => set(b"unic", 1),
+        FontCaps::TitlingCaps => set(b"titl", 1),
+    }
+    features
+}
+
+/// Shapes `text` in the font and styles of `state`: itemized by font (which
+/// asks the font context for the web faces that the text needs), shaped run
+/// by run. The ascent and descent are those of the primary font, rounded to
+/// whole px as the page's line boxes at one device pixel per CSS px.
+pub(crate) fn lay_out(fonts: &mut FontContext, state: &TextState, text: &str) -> Laid {
+    // The bitmap has one pixel per CSS px on every screen.
+    let page_scale = fonts.device_scale();
+    fonts.set_device_scale(1.0);
+    let style = &state.style;
+    let mut spec = (*state.font).clone();
+    if let Some((_, percent)) = style.stretch {
+        spec.stretch = percent;
+    }
+    let caps = if style.caps == FontCaps::Normal && spec.small_caps {
+        FontCaps::SmallCaps
+    } else {
+        style.caps
+    };
+    let size = spec.size;
+    let letter = style.letter_spacing.to_px(f64::from(size));
+    let word = style.word_spacing.to_px(f64::from(size));
+    let laid = spec.with_query(|query| {
         let items = fonts.itemize(text, query);
         let primary = fonts.select(query);
-        let metrics = fonts.metrics(primary, spec.size);
-        let options = ShapeOptions::default();
+        let metrics = fonts.metrics(primary, size);
+        let synthesize = matches!(
+            caps,
+            FontCaps::SmallCaps
+                | FontCaps::AllSmallCaps
+                | FontCaps::PetiteCaps
+                | FontCaps::AllPetiteCaps
+        ) && !fonts.has_feature(primary, *b"smcp");
+        let features = features(style, if synthesize { FontCaps::Normal } else { caps });
+        let options = ShapeOptions {
+            language: style.lang.as_deref(),
+            features: &features,
+            ..ShapeOptions::default()
+        };
         let mut pen = 0.0f32;
         let mut runs = Vec::with_capacity(items.len());
         for item in items {
             let Some(part) = text.get(item.range.clone()) else {
                 continue;
             };
-            let shaped = fonts.shape(item.font, spec.size, part, &options);
-            let mut x = pen;
-            let mut glyphs = Vec::with_capacity(shaped.glyphs.len());
-            for g in &shaped.glyphs {
-                glyphs.push(Glyph {
-                    id: g.glyph,
-                    x: x + g.x_offset,
-                    y: -g.y_offset,
+            for (part, scale) in case_parts(part, caps, synthesize) {
+                let run_size = size * scale;
+                let shaped = fonts.shape(item.font, run_size, &part, &options);
+                let mut x = pen;
+                let mut glyphs = Vec::with_capacity(shaped.glyphs.len());
+                for (i, g) in shaped.glyphs.iter().enumerate() {
+                    glyphs.push(Glyph {
+                        id: g.glyph,
+                        x: x + g.x_offset,
+                        y: -g.y_offset,
+                    });
+                    x += g.x_advance;
+                    // The spacing follows the last glyph of a cluster.
+                    let last = shaped
+                        .glyphs
+                        .get(i + 1)
+                        .is_none_or(|n| n.cluster != g.cluster);
+                    if last {
+                        x += letter;
+                        if part
+                            .get(g.cluster as usize..)
+                            .is_some_and(|s| s.starts_with(' '))
+                        {
+                            x += word;
+                        }
+                    }
+                }
+                pen = x;
+                runs.push(Run {
+                    font: item.font,
+                    size: run_size,
+                    glyphs,
                 });
-                x += g.x_advance;
             }
-            pen += shaped.advance;
-            runs.push(Run {
-                font: item.font,
-                glyphs,
-            });
         }
         Laid {
             advance: pen,
             ascent: metrics.ascent.round(),
             descent: metrics.descent.round(),
+            box_ascent: metrics.line_ascent(),
+            box_descent: metrics.line_descent(),
             runs,
         }
-    })
+    });
+    fonts.set_device_scale(page_scale);
+    laid
 }
 
 /// Where the glyphs go: the origin of the pen in user space after the
 /// alignment and the baseline, and the horizontal compression.
-struct Placement {
-    x: f64,
-    baseline: f64,
-    scale_x: f64,
+pub(crate) struct Placement {
+    pub(crate) x: f64,
+    pub(crate) baseline: f64,
+    pub(crate) scale_x: f64,
+}
+
+/// HTML: ASCII whitespace is replaced by U+0020.
+pub(crate) fn prepare(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_ascii_whitespace() { ' ' } else { c })
+        .collect()
 }
 
 /// `value` rounded half up.
@@ -403,36 +718,104 @@ impl Canvas {
         max_width: Option<f64>,
         inherited_rtl: bool,
     ) {
-        if !(x.is_finite() && y.is_finite()) {
+        if self.has_effects() {
+            let extent = self.text_extent(fonts, text, (x, y), max_width, inherited_rtl);
+            self.with_effects(extent, false, &mut |c| {
+                c.fill_text(fonts, text, x, y, max_width, inherited_rtl);
+            });
             return;
         }
-        if max_width.is_some_and(|w| !(w.is_finite() && w > 0.0)) {
+        let Some((laid, placement)) =
+            self.place_text(fonts, text, (x, y), max_width, inherited_rtl)
+        else {
             return;
+        };
+        let size = f64::from(self.state.text.font.size);
+        let pictures = laid.runs.iter().any(|run| fonts.has_pictures(run.font));
+        if pictures && self.state.composite != Composite::SourceOver {
+            self.draw_in_layer(|layer| layer.draw_laid(fonts, &laid, &placement, size));
+        } else {
+            self.draw_laid(fonts, &laid, &placement, size);
+        }
+    }
+
+    /// `strokeText(text, x, y, maxWidth)`: the outlines of the glyphs
+    /// stroked with the stroke style and the line styles. Emoji are not
+    /// drawn.
+    #[allow(clippy::too_many_arguments)]
+    pub fn stroke_text(
+        &mut self,
+        fonts: &mut FontContext,
+        text: &str,
+        x: f64,
+        y: f64,
+        max_width: Option<f64>,
+        inherited_rtl: bool,
+    ) {
+        if self.has_effects() {
+            let extent = self.text_extent(fonts, text, (x, y), max_width, inherited_rtl);
+            let extent = self.stroked(extent);
+            self.with_effects(extent, false, &mut |c| {
+                c.stroke_text(fonts, text, x, y, max_width, inherited_rtl);
+            });
+            return;
+        }
+        let Some((laid, placement)) =
+            self.place_text(fonts, text, (x, y), max_width, inherited_rtl)
+        else {
+            return;
+        };
+        let size = f64::from(self.state.text.font.size);
+        let Some(path) = self.outline_path(fonts, &laid, &placement, size) else {
+            return;
+        };
+        self.stroke_path(&path, false);
+    }
+
+    /// The device bounds of the ink of a `fillText` call, `None` if it
+    /// draws none.
+    fn text_extent(
+        &mut self,
+        fonts: &mut FontContext,
+        text: &str,
+        at: (f64, f64),
+        max_width: Option<f64>,
+        inherited_rtl: bool,
+    ) -> Option<Extent> {
+        let (laid, placement) = self.place_text(fonts, text, at, max_width, inherited_rtl)?;
+        let [x0, y0, x1, y1] = crate::measure::ink(fonts, &mut self.glyph_bounds, &laid)?;
+        let x = |v: f32| placement.x + placement.scale_x * f64::from(v);
+        let y = |v: f32| placement.baseline + f64::from(v);
+        self.rect_extent(x(x0), y(y0), x(x1) - x(x0), y(y1) - y(y0))
+    }
+
+    /// Where the glyphs of `text` go, or `None` if nothing is drawn.
+    fn place_text(
+        &mut self,
+        fonts: &mut FontContext,
+        text: &str,
+        (x, y): (f64, f64),
+        max_width: Option<f64>,
+        inherited_rtl: bool,
+    ) -> Option<(Laid, Placement)> {
+        if !(x.is_finite() && y.is_finite()) {
+            return None;
+        }
+        if max_width.is_some_and(|w| !(w.is_finite() && w > 0.0)) {
+            return None;
         }
         let m = self.state.transform;
         if m.is_singular() || self.bitmap.is_none() || self.budget.exhausted() {
-            return;
+            return None;
         }
-        // HTML: ASCII whitespace is replaced by U+0020.
-        let text: String = text
-            .chars()
-            .map(|c| if c.is_ascii_whitespace() { ' ' } else { c })
-            .collect();
-        if text.is_empty() {
-            return;
-        }
-        let cost = (text.len() as u64).saturating_mul(CHAR_WORK);
-        if cost > self.budget.work_left() {
-            self.budget.note_skipped("a fillText");
-            return;
-        }
-        if !self.budget.spend_work(cost) {
-            return;
+        let text = prepare(text);
+        if text.is_empty() || !self.charge_text(&text) {
+            return None;
         }
         let state = self.state.text.clone();
-        let laid = lay_out(fonts, &state.font, &text);
+        let laid = lay_out(fonts, &state, &text);
         if laid.runs.is_empty() {
-            return;
+            return None;
         }
         let rtl = match state.direction {
             TextDirection::Ltr => false,
@@ -445,28 +828,120 @@ impl Canvas {
             _ => 1.0,
         };
         let width = advance * scale_x;
-        let fraction = match (state.align, rtl) {
-            (TextAlign::Left, _) | (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,
-            (TextAlign::Right, _) | (TextAlign::End, false) | (TextAlign::Start, true) => 1.0,
-            (TextAlign::Center, _) => 0.5,
-        };
-        let baseline = y + state.baseline.offset(
-            f64::from(laid.ascent),
-            f64::from(laid.descent),
-            f64::from(state.font.size),
-        );
+        let fraction = align_fraction(state.align, rtl);
+        let baseline = y + baseline_offset(&state, laid.ascent, laid.descent);
         let placement = Placement {
             x: x - width * fraction,
             baseline,
             scale_x,
         };
-        let size = f64::from(state.font.size);
-        let uniform = m.b == 0.0 && m.c == 0.0 && m.a == m.d && m.a > 0.0;
-        if uniform && scale_x == 1.0 && size * m.a <= MAX_MASK_SIZE {
-            self.draw_glyph_masks(fonts, &laid, &placement, size);
-        } else {
-            self.draw_glyph_outlines(fonts, &laid, &placement, size);
+        Some((laid, placement))
+    }
+
+    /// Counts the work of shaping `text`; false if it does not fit.
+    pub(crate) fn charge_text(&mut self, text: &str) -> bool {
+        let cost = (text.len() as u64).saturating_mul(CHAR_WORK);
+        if cost > self.budget.work_left() {
+            self.budget.note_skipped("a text call");
+            return false;
         }
+        self.budget.spend_work(cost)
+    }
+
+    /// Draws text with emoji on a transparent bitmap and that bitmap on this
+    /// one, so that `globalCompositeOperation` sees one source (as in
+    /// Chromium, measured).
+    fn draw_in_layer(&mut self, draw: impl FnOnce(&mut Canvas)) {
+        let work = u64::from(self.width) * u64::from(self.height);
+        if !self.budget.spend_work(work) {
+            return;
+        }
+        let mut layer = Canvas::new(self.width, self.height, false, &self.budget);
+        layer.state = DrawState {
+            global_alpha: 1.0,
+            composite: Composite::SourceOver,
+            clip: None,
+            shadow: crate::Shadow::default(),
+            filter: crate::FilterState::default(),
+            ..self.state.clone()
+        };
+        draw(&mut layer);
+        let Some(bitmap) = layer.bitmap.clone() else {
+            return;
+        };
+        let source = crate::ImageSource {
+            width: self.width,
+            height: self.height,
+            data: bitmap.data(),
+            origin_clean: true,
+        };
+        let all = [0.0, 0.0, f64::from(self.width), f64::from(self.height)];
+        let transform = std::mem::replace(&mut self.state.transform, Matrix::IDENTITY);
+        self.draw_image(&source, all, all);
+        self.state.transform = transform;
+    }
+
+    /// Draws the glyphs of `laid`.
+    fn draw_laid(
+        &mut self,
+        fonts: &mut FontContext,
+        laid: &Laid,
+        placement: &Placement,
+        size: f64,
+    ) {
+        self.draw_pictures(fonts, laid, placement);
+        let m = self.state.transform;
+        let uniform = m.b == 0.0 && m.c == 0.0 && m.a == m.d && m.a > 0.0;
+        if uniform && placement.scale_x == 1.0 && size * m.a <= MAX_MASK_SIZE {
+            self.draw_glyph_masks(fonts, laid, placement, size);
+        } else {
+            self.draw_glyph_outlines(fonts, laid, placement, size);
+        }
+    }
+
+    /// Draws the glyphs that are pictures (emoji), as `drawImage` does. Of
+    /// the fill style, only the alpha of a color has an effect; the
+    /// smoothing of images has none (Chromium, measured).
+    fn draw_pictures(&mut self, fonts: &mut FontContext, laid: &Laid, placement: &Placement) {
+        let (alpha, smoothing) = (self.state.global_alpha, self.state.smoothing);
+        if self.state.fill.gradient.is_none() && self.state.fill.pattern.is_none() {
+            self.state.global_alpha *= f64::from(self.state.fill.color[3]) / 255.0;
+        }
+        self.state.smoothing = true;
+        for run in &laid.runs {
+            if !fonts.has_pictures(run.font) {
+                continue;
+            }
+            for g in &run.glyphs {
+                let Some(glyph) = fonts.color_glyph(run.font, g.id, run.size) else {
+                    continue;
+                };
+                let picture = &*glyph.picture;
+                let source = crate::ImageSource {
+                    width: picture.width,
+                    height: picture.height,
+                    data: &picture.data,
+                    origin_clean: true,
+                };
+                self.draw_image(
+                    &source,
+                    [
+                        0.0,
+                        0.0,
+                        f64::from(picture.width),
+                        f64::from(picture.height),
+                    ],
+                    [
+                        placement.x + placement.scale_x * f64::from(g.x),
+                        placement.baseline + f64::from(g.y) + f64::from(glyph.top),
+                        placement.scale_x * f64::from(glyph.side),
+                        f64::from(glyph.side),
+                    ],
+                );
+            }
+        }
+        self.state.global_alpha = alpha;
+        self.state.smoothing = smoothing;
     }
 
     /// Draws the glyphs as the masks of the font at the device size: the
@@ -492,6 +967,15 @@ impl Canvas {
         if origin_y - 3.0 * reach > height || origin_y + 2.0 * reach < 0.0 {
             return;
         }
+        let [r, g, b] = if let Some(gradient) = &self.state.fill.gradient {
+            gradient.0.mean_color()
+        } else if self.state.fill.pattern.is_some() {
+            [0, 0, 0]
+        } else {
+            let [r, g, b, _] = self.state.fill.color;
+            [r, g, b]
+        };
+        let smoothing = Smoothing::for_color(r, g, b);
         let mut placed: Vec<Placed> = Vec::new();
         for run in &laid.runs {
             for g in &run.glyphs {
@@ -501,7 +985,9 @@ impl Canvas {
                     continue;
                 }
                 let (pixel_x, subpixel) = quarter_pixel(x as f32);
-                let Some(mask) = fonts.glyph_mask(run.font, g.id, device_size, subpixel) else {
+                let run_size = (f64::from(run.size) * scale) as f32;
+                let mask = fonts.smoothed_glyph_mask(run.font, g.id, run_size, subpixel, smoothing);
+                let Some(mask) = mask else {
                     continue;
                 };
                 placed.push(Placed {
@@ -571,19 +1057,19 @@ impl Canvas {
         ))
     }
 
-    /// Draws the glyphs as outlines filled as one path (non-zero), under any
-    /// matrix.
-    fn draw_glyph_outlines(
+    /// The outlines of the glyphs as one path in device space, or `None`
+    /// if nothing of them can reach the bitmap or the work does not fit.
+    fn outline_path(
         &mut self,
         fonts: &mut FontContext,
         laid: &Laid,
         placement: &Placement,
         size: f64,
-    ) {
+    ) -> Option<Path> {
         let m = self.state.transform;
         let (ox, oy) = m.apply(placement.x, placement.baseline);
         if !(ox.is_finite() && oy.is_finite()) {
-            return;
+            return None;
         }
         // Without rotation or shear the baseline is a device pixel row.
         let shift = if m.b == 0.0 && m.c == 0.0 {
@@ -611,7 +1097,7 @@ impl Canvas {
                 {
                     continue;
                 }
-                let Some(outline) = fonts.glyph_outline(run.font, g.id, size as f32) else {
+                let Some(outline) = fonts.glyph_outline(run.font, g.id, run.size) else {
                     continue;
                 };
                 let before = path.len();
@@ -628,10 +1114,25 @@ impl Canvas {
                     .budget
                     .spend_work(added.saturating_mul(OUTLINE_POINT_WORK))
                 {
-                    return;
+                    return None;
                 }
             }
         }
+        Some(path)
+    }
+
+    /// Draws the glyphs as outlines filled as one path (non-zero), under any
+    /// matrix.
+    fn draw_glyph_outlines(
+        &mut self,
+        fonts: &mut FontContext,
+        laid: &Laid,
+        placement: &Placement,
+        size: f64,
+    ) {
+        let Some(path) = self.outline_path(fonts, laid, placement, size) else {
+            return;
+        };
         if path.len() == 0 {
             return;
         }
@@ -643,6 +1144,24 @@ impl Canvas {
         };
         self.fill_shape(&Shape::Map(coverage));
     }
+}
+
+/// The part of the advance left of the alignment point.
+pub(crate) fn align_fraction(align: TextAlign, rtl: bool) -> f64 {
+    match (align, rtl) {
+        (TextAlign::Left, _) | (TextAlign::Start, false) | (TextAlign::End, true) => 0.0,
+        (TextAlign::Right, _) | (TextAlign::End, false) | (TextAlign::Start, true) => 1.0,
+        (TextAlign::Center, _) => 0.5,
+    }
+}
+
+/// The distance from the alignment point down to the alphabetic baseline.
+pub(crate) fn baseline_offset(state: &TextState, ascent: f32, descent: f32) -> f64 {
+    state.baseline.offset(
+        f64::from(ascent),
+        f64::from(descent),
+        f64::from(state.font.size),
+    )
 }
 
 #[cfg(test)]

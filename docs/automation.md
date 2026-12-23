@@ -241,7 +241,9 @@ works the same. A page whose thread has too small a stack for scripts
 keeps JavaScript off whatever sets it: the GUI's page runs on the main
 thread, so if the stack limit of the process is below 8 MiB (`ulimit
 -s`), `page.setJavaScript true` and the toggle leave it off (the headless
-runner and server run the page on a thread with a 16 MiB stack).
+runner and server run the page on a thread with a 16 MiB stack). On macOS
+the `swb` executable sets the size of the main thread's stack (16 MiB), and
+`ulimit -s` has no effect.
 
 ### dom
 
@@ -301,6 +303,10 @@ from the DOM (see `scrollable` below):
 
 ### input
 
+With a window on macOS, a click on a drop-down select, a click on a file input and a
+dialog of a script open a menu or a panel of the system. The server answers nothing until
+somebody closes it. Without a window (`--headless`) none of them opens.
+
 The modifier keys `Shift`, `Control`, `Alt` and `Meta` (also `ShiftLeft`, `ShiftRight`, and so on; M23 step 7a) are keys of `input.key`, `input.keyDown` and `input.keyUp`: the page gets `keydown` and `keyup` for them (`key` `Shift`, `code` `ShiftLeft` or `ShiftRight`, `location` 1 or 2, `keyCode` 16, 17, 18, 91 and 92), no `keypress`, and no default action. A modifier that went down with `input.keyDown` stays held until `input.keyUp`: the later keys, clicks and typing carry its flag (`shiftKey`), as in Playwright, and a second `input.keyDown` of a held modifier key has `repeat` true. The `modifiers` parameter of `input.key` and `input.click` presses those keys first (with their events) and releases them after the input, in reverse order. Shift alone makes the keyboard the modality of `:focus-visible`; Control, Alt and Meta alone do not (measured in Chromium 148).
 
 | Method | Parameters | Result |
@@ -313,8 +319,8 @@ The modifier keys `Shift`, `Control`, `Alt` and `Meta` (also `ShiftLeft`, `Shift
 | `input.key` | `key`, `modifiers` | `{"handled": bool}`. Presses and releases the key. With JavaScript on, the page gets `keydown`, then `keypress` for a printable key or Enter, then `keyup`, at the focused element (the body without one); a listener that cancels `keydown` or `keypress` stops the default action. |
 | `input.keyDown` | `key`, `modifiers` | `{"handled": bool}`. Presses the key and does not release it (Playwright's `keyboard.down`; M18 step 5, for a game that steers while a key is held). The page gets `keydown` (and `keypress` for a printable key or Enter). A second `keyDown` of a held key sends another `keydown` with `repeat` false (Playwright sets `repeat`). |
 | `input.keyUp` | `key`, `modifiers` | `{}`. Releases the key (`keyboard.up`): the page gets `keyup`. |
+| `input.type` | `text` | `{}`. Types the text into the focused text field, text area or editable content, as key presses would (`maxlength` applies). A line break presses Enter (a new line in a text area, implicit submission in a text field); a tab presses Tab (the focus moves to the next element, and typing goes on there). Typing stops when Enter starts a navigation or, with JavaScript off, when the focus leaves editable fields. Error -32000 if no editable field has the focus and JavaScript is off. With JavaScript on, each character of the US keyboard layout is a key press with `keydown`, `keypress`, `beforeinput`, `input` and `keyup` (as Playwright's `keyboard.type`), sent to the focused element or the body even if it is not editable, and typing goes on when the target stops being editable; a character that is not on the US layout is inserted as text without key events, and only into an editable field. |
 | `input.pointerMotion` | `dx`, `dy` | `{"changed": bool, "locked": bool}`. The relative motion of the mouse while the pointer is locked (M23 step 7a: `pointermove` and `mousemove` at the locked element, with `movementX` and `movementY`; no motion without a lock; `changed`: the listeners changed the page). The headless host grants every `requestPointerLock()` at once, as headless Chromium does. |
-| `input.type` | `text` | `{}`. Types the text into the focused text field or text area, as key presses would (`maxlength` applies). A line break presses Enter (a new line in a text area, implicit submission in a text field); a tab presses Tab (the focus moves to the next element, and typing goes on there). Typing stops when Enter starts a navigation or, with JavaScript off, when the focus leaves editable fields. Error -32000 if no editable field has the focus and JavaScript is off. With JavaScript on, each character of the US keyboard layout is a key press with `keydown`, `keypress`, `beforeinput`, `input` and `keyup` (as Playwright's `keyboard.type`), sent to the focused element or the body even if it is not editable, and typing goes on when the target stops being editable; a character that is not on the US layout is inserted as text without key events, and only into an editable field. |
 
 - A point is `x` and `y`, or `nodeId`: the center of the node's box. If
   that center is outside the viewport or hidden by a scroll container, the
@@ -338,7 +344,8 @@ The modifier keys `Shift`, `Control`, `Alt` and `Meta` (also `ShiftLeft`, `Shift
   Ctrl+C, Backspace for back) are not part of the page.
 - A focused form control gets keys first: in a text field or text area,
   characters type, and Backspace, Delete, the arrows (Shift selects,
-  Control moves by words), Home, End and Ctrl+A edit; Enter submits the
+  Control moves by words), Home, End and Ctrl+A edit (on macOS also the
+  Option and Command keys of `mac_keys.rs`); Enter submits the
   form of a text field (implicit submission) and adds a line in a text
   area. Space and Enter click buttons; Space toggles checkboxes and radio
   buttons, the arrows move between the radio buttons of a group; the
@@ -396,6 +403,24 @@ A cookie:
 | Method | Parameters | Result |
 |--------|------------|--------|
 | `browser.close` | — | `{}`, then swb exits (also with a window) |
+
+## The window
+
+Only in a window with tabs (macOS, ADR 0163). The methods above act on the page
+of the active tab. These act on the whole window, as the user does; positions are
+in CSS px from the top left of the window. `modifiers` is a list of `Shift`,
+`Control`, `Alt` and `Meta`.
+
+| Method | Parameters | Result |
+|--------|------------|--------|
+| `window.move` | `x`, `y` | `{}` |
+| `window.press`, `window.release` | `button` (`left`, `middle`, `right`), `modifiers` | `{}`; at the place of the last `window.move` |
+| `window.key` | `key` (a character or a name such as `Enter`), `modifiers` | `{}` after the press and the release |
+| `window.state` | — | `tabs` (titles), `active`, `address`, `addressFocused`, `zoom`, `find` (`current/count` or null) |
+| `window.screenshot` | `path` of the PNG file to write | `width`, `height` in device px |
+
+`window.press` of the right button opens the context menu, which waits for the
+user.
 
 ## Clients
 

@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use encoding_rs::Encoding;
+use swb_web::ChosenFile;
 
 /// One entry of an entry list: a name and a value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,13 +22,8 @@ pub(crate) struct Entry {
 pub(crate) enum EntryValue {
     /// A string.
     Text(String),
-    /// A file (swb sends only the empty file of a file input without a
-    /// selected file).
-    File {
-        filename: String,
-        content_type: String,
-        data: Vec<u8>,
-    },
+    /// A file: an empty one without a name for a file input without a file.
+    File(ChosenFile),
 }
 
 impl Entry {
@@ -43,7 +39,7 @@ impl Entry {
     fn value_string(&self) -> &str {
         match &self.value {
             EntryValue::Text(s) => s,
-            EntryValue::File { filename, .. } => filename,
+            EntryValue::File(file) => &file.name,
         }
     }
 }
@@ -141,17 +137,15 @@ pub(crate) fn multipart(entries: &[Entry], encoding: &'static Encoding, boundary
                 out.extend_from_slice(b"\r\n\r\n");
                 out.extend_from_slice(&encode(encoding, &to_crlf(value)));
             }
-            EntryValue::File {
-                filename,
-                content_type,
-                data,
-            } => {
+            EntryValue::File(file) => {
                 out.extend_from_slice(b"; filename=\"");
-                out.extend_from_slice(&encode(encoding, &escape_name(filename)));
+                out.extend_from_slice(&encode(encoding, &escape_name(&file.name)));
                 out.extend_from_slice(b"\"\r\nContent-Type: ");
+                let known = Some(&*file.content_type).filter(|t| !t.is_empty());
+                let content_type = known.unwrap_or("application/octet-stream");
                 out.extend_from_slice(content_type.as_bytes());
                 out.extend_from_slice(b"\r\n\r\n");
-                out.extend_from_slice(data);
+                out.extend_from_slice(&file.data);
             }
         }
         out.extend_from_slice(b"\r\n");
@@ -243,11 +237,7 @@ mod tests {
             Entry::text("a\"b", "line1\nline2"),
             Entry {
                 name: "f".to_owned(),
-                value: EntryValue::File {
-                    filename: String::new(),
-                    content_type: "application/octet-stream".to_owned(),
-                    data: Vec::new(),
-                },
+                value: EntryValue::File(ChosenFile::default()),
             },
         ];
         let body = multipart(&entries, encoding_rs::UTF_8, "XYZ");

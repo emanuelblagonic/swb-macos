@@ -453,6 +453,12 @@ impl Document {
         }
     }
 
+    /// The nodes of the boundary points of the live ranges.
+    pub fn live_range_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        let ranges = self.ranges.iter();
+        ranges.flat_map(|r| r.by_node.iter().map(|(node, ..)| *node))
+    }
+
     /// The boundary points of live range `id`.
     pub fn live_range(&self, id: u32) -> Option<LiveRange> {
         self.ranges.as_ref()?.entries.get(&id).copied()

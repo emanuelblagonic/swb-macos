@@ -338,6 +338,13 @@ fn is_counter_input(style: &ComputedStyle) -> bool {
         || !style.counter_reset.is_empty()
         || !style.counter_increment.is_empty()
         || !style.counter_set.is_empty()
+        || has_quotes(style)
+}
+
+/// True if the style's `content` has quotation marks, which count levels.
+fn has_quotes(style: &ComputedStyle) -> bool {
+    matches!(&style.content, Content::Items(items)
+        if items.iter().any(|i| matches!(i, ContentItem::Quote { .. })))
 }
 
 /// The values of a style that the counter pass reads (ADR 0041 section 2):
@@ -357,15 +364,17 @@ fn counter_inputs_differ(a: Option<&ComputedStyle>, b: Option<&ComputedStyle>) -
                 || a.counter_reset != b.counter_reset
                 || a.counter_increment != b.counter_increment
                 || a.counter_set != b.counter_set
+                || ((has_quotes(a) || has_quotes(b)) && a.content != b.content)
         }
         (Some(s), None) | (None, Some(s)) => is_counter_input(s),
     }
 }
 
-/// True if the style's `content` has `counter()` or `counters()`.
+/// True if the style's `content` has `counter()`, `counters()` or a
+/// quotation mark, which the counter pass writes.
 fn has_counters(style: &ComputedStyle) -> bool {
     matches!(&style.content, Content::Items(items)
-        if items.iter().any(|i| matches!(i, ContentItem::Counter { .. })))
+        if items.iter().any(|i| matches!(i, ContentItem::Counter { .. } | ContentItem::Quote { .. })))
 }
 
 /// Notes whether the new pseudo-elements of `node` change a counter input
@@ -827,7 +836,11 @@ impl Styler<'_> {
         }
         if let Some(before) = before {
             map.reset_ordinals();
-            crate::counters::resolve(self.doc, map);
+            // The level of a quotation mark can change in a style that
+            // was not computed again.
+            let quotes_changed = crate::counters::resolve(self.doc, map);
+            changed |= quotes_changed;
+            structural |= quotes_changed;
             let ordinals_changed = *map.ordinals() != before;
             changed |= ordinals_changed;
             structural |= ordinals_changed;

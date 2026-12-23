@@ -47,7 +47,7 @@ use std::rc::Rc;
 use swb_css::ColorScheme;
 use swb_dom::NodeId;
 use swb_layout::Size;
-use swb_net::{Destination, Origin, Request, Url};
+use swb_net::{Destination, Origin, Request, RequestId, Url};
 use swb_web::ScriptRuntime;
 
 use super::frame_commit::srcdoc_url;
@@ -60,25 +60,19 @@ use crate::frames::{
     Charge, FrameId, FrameScript, FrameTarget, MAX_NAVIGATIONS, PendingNavigation, Sandbox,
 };
 use crate::history::PostData;
+use crate::referrer::Initiator;
 use crate::resources::Images;
-
-/// The document that starts a navigation of a frame: its origin, which the request
-/// carries as its initiator, and the URL that gives it that origin, which is the source of
-/// the referrer of the new document ([`crate::referrer`]).
-#[derive(Clone, Debug)]
-pub(super) struct Initiator {
-    pub(super) origin: Origin,
-    pub(super) url: Url,
-}
 
 impl Page {
     /// The document of `frame` as the initiator of a navigation.
     pub(super) fn initiator_of(&self, frame: FrameId) -> Option<Initiator> {
-        let doc = self.doc_of(frame)?;
-        Some(Initiator {
-            origin: doc.origin(),
-            url: doc.cookie_url().clone(),
-        })
+        Some(self.doc_of(frame)?.initiator())
+    }
+
+    /// The `referrerpolicy` of the element of frame `id` in the document of `parent`.
+    fn container_policy(&self, id: FrameId, parent: FrameId) -> Option<swb_net::ReferrerPolicy> {
+        let container = self.frames.get(id)?.container?;
+        crate::referrer::element_policy(self.doc_of(parent)?.dom(), container)
     }
 
     // ----- The frame tree for tests and tools -----
@@ -409,7 +403,7 @@ impl Page {
     /// `file:` one, and when two or more ancestors' documents have the URL
     /// (Chromium's rule, case `self-embed`). True if a navigation started.
     pub(super) fn navigate_frame(&mut self, id: FrameId, target: FrameTarget) -> bool {
-        self.navigate_frame_with(id, target, None, None)
+        self.start_frame_navigation(id, target, None, None, true)
     }
 
     /// A navigation of frame `id` that a script's write to its `location` asked for
@@ -442,6 +436,20 @@ impl Page {
         target: FrameTarget,
         post: Option<PostData>,
         initiator: Option<Initiator>,
+    ) -> bool {
+        self.start_frame_navigation(id, target, post, initiator, false)
+    }
+
+    /// `by_container`: the attributes of the container ask. Only such a
+    /// navigation has a resource timing entry in the parent, which must not
+    /// see where the frame's own document goes.
+    fn start_frame_navigation(
+        &mut self,
+        id: FrameId,
+        target: FrameTarget,
+        post: Option<PostData>,
+        initiator: Option<Initiator>,
+        by_container: bool,
     ) -> bool {
         let now = self.clock.now();
         let Some(frame) = self.frames.get_mut(id) else {
@@ -481,12 +489,13 @@ impl Page {
             target => target,
         };
         self.cancel_frame_navigation(id);
-        let source_url = initiator.as_ref().map(|i| i.url.clone());
+        // The `src` of the container: its own policy counts more.
+        let started_by = initiator.or_else(|| {
+            let policy = self.container_policy(id, parent);
+            Some(self.initiator_of(parent)?.with_policy(policy))
+        });
         let pending = match target {
             FrameTarget::Url(url) => {
-                let initiator = initiator
-                    .map(|i| i.origin)
-                    .or_else(|| self.doc_of(parent).map(DocumentState::origin));
                 let site = Some(self.frames.site_for_cookies(parent, None));
                 let request = match post {
                     Some(post) => Request::post(
@@ -497,16 +506,28 @@ impl Page {
                     ),
                     None => Request::get(url.clone(), Destination::IFrame),
                 };
-                let mut request = request
-                    .with_initiator(initiator)
-                    .with_site_for_cookies(site);
+                let mut request = request.with_site_for_cookies(site);
+                if let Some(initiator) = &started_by {
+                    initiator.sign(&mut request);
+                }
+                // The frame's document is a resource of its parent.
+                request.partition = self.initiator_of(parent).and_then(|i| i.partition);
                 // A reservation of 0 bytes always fits; the worker grows it
                 // by the body, and a body past the budget fails the request.
                 request.reservation = swb_net::Reservation::new(&self.frame_bodies, 0);
+                request.download = self.downloads.slot();
+                let download = request.download.clone();
                 let request = self.loader.start(request);
                 self.frames.add_request(request, id);
+                if by_container {
+                    self.note_frame_load(id, parent, request, &url);
+                }
                 log::debug!("{id}: navigating to {url}");
-                PendingNavigation::Request { url, request }
+                PendingNavigation::Request {
+                    url,
+                    request,
+                    download,
+                }
             }
             local => {
                 self.frame_navigations.push(id);
@@ -516,7 +537,7 @@ impl Page {
         let sandbox = self.sandbox_flags_now(id);
         if let Some(frame) = self.frames.get_mut(id) {
             frame.pending = Some(pending);
-            frame.pending_source = source_url;
+            frame.pending_source = started_by;
             frame.pending_sandbox = sandbox;
             frame.load_fired = false;
             frame.refresh = None;
@@ -577,15 +598,31 @@ impl Page {
         Some(FrameTarget::Url(url))
     }
 
+    /// Notes the load of a frame's document for the parent's resource
+    /// timing.
+    fn note_frame_load(&mut self, id: FrameId, parent: FrameId, request: RequestId, url: &Url) {
+        let Some(node) = self.frames.get(id).and_then(|f| f.container) else {
+            return;
+        };
+        if let Some(doc) = self.doc_of_mut(parent) {
+            let initiator = doc.frame_initiator(node);
+            doc.note_resource_start(request, url, initiator, false);
+        }
+    }
+
     /// Cancels the navigation of frame `id` whose document has not
     /// arrived.
     fn cancel_frame_navigation(&mut self, id: FrameId) {
         let Some(frame) = self.frames.get_mut(id) else {
             return;
         };
+        let parent = frame.parent;
         if let Some(PendingNavigation::Request { request, .. }) = frame.pending.take() {
             self.frames.forget_request(request);
             self.loader.cancel(request);
+            if let Some(doc) = parent.and_then(|parent| self.doc_of_mut(parent)) {
+                doc.forget_resource(request);
+            }
         }
     }
 
@@ -622,6 +659,9 @@ impl Page {
             self.frames.get(id).and_then(|f| f.pending.clone())
         {
             self.loader.cancel(request);
+            if let Some(doc) = parent.and_then(|parent| self.doc_of_mut(parent)) {
+                doc.forget_resource(request);
+            }
         }
         if let Some(mut frame) = self.frames.remove(id) {
             if let Some(doc) = frame.doc.as_deref_mut() {
@@ -629,6 +669,9 @@ impl Page {
                 doc.release_own_fonts(&mut self.fonts);
             }
             self.forget_frame_everywhere(id);
+            if let Some(seat) = &self.seat {
+                seat.forget_frame(id);
+            }
             if let Some(script) = frame.script {
                 let nodes = frame.doc.as_ref().map_or(0, |d| d.node_count());
                 self.retire_in_agent(script, frame.doc.take(), nodes);
@@ -672,6 +715,7 @@ impl Page {
             }
             if let Some(doc) = self.doc_of_mut(id) {
                 doc.requests = crate::resources::Requests::default();
+                doc.preloads = crate::document::preload::Preloads::default();
             }
         }
         self.frame_navigations.clear();

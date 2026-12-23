@@ -296,3 +296,28 @@ fn other_data_is_no_animation() {
         assert!(Animation::probe(data).is_none());
     }
 }
+
+/// Two frames of 64x32 px with a green corner and the Exif orientation 6: they turn as a still
+/// image does (Chrome 159: 32x64).
+#[test]
+fn the_exif_orientation_turns_every_frame() {
+    let data = include_bytes!("../../tests/data/apng-turned.png");
+    let mut animation = Animation::probe(data).unwrap();
+    assert_eq!(animation.size(), (32, 64));
+    let still = crate::image::decode(data).unwrap();
+    for index in 0..2 {
+        let (at, frame) = animation.frame(index, &mut u64::MAX.clone()).unwrap();
+        assert_eq!((at, frame.width(), frame.height()), (index, 32, 64));
+        let corner = frame.pixel(24, 8).unwrap();
+        assert_eq!((corner.red(), corner.green()), (0, 255), "{index}");
+        // The frames differ below the corner.
+        let below = frame.pixel(16, 40).unwrap();
+        assert_eq!(
+            (below.red(), below.blue()),
+            if index == 0 { (0, 255) } else { (255, 0) }
+        );
+        if index == 0 {
+            assert_eq!(frame.data(), still.raster().unwrap().data());
+        }
+    }
+}

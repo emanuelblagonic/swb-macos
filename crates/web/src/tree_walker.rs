@@ -59,6 +59,8 @@ impl GenericData for WalkerData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        let current = self.current.get();
+        tracer.note_word(b::word_of(current.key, current.node));
         if let Some(filter) = self.filter {
             tracer.object(filter);
         }

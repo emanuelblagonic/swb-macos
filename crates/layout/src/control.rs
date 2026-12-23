@@ -12,7 +12,8 @@
 //!   context; text areas: the value, wrapped;
 //! - `<button>` elements: their DOM content (as flex or grid items with
 //!   `display: flex` or `display: grid`);
-//! - checkboxes and radio buttons: nothing (paint draws them).
+//! - checkboxes, radio buttons, sliders, `<progress>` and `<meter>`:
+//!   nothing (paint draws them).
 //!
 //! The text of a text field or a text area has caret stops: byte offsets
 //! in [`Control::text`]. Its text fragments belong to the control element.
@@ -42,8 +43,12 @@
 //!   line plus 1 px above and below high. With `appearance: none` there is
 //!   no such padding and no arrow: the box is the CSS padding around one
 //!   line.
+//! - On macOS (Chrome 159) `a` is the width of `x` and `m` the ascent
+//!   ([`mac_char_width`]), the scroll bar of a text area is 16 px and the
+//!   right padding of a select 12 px wide.
 //! - Checkboxes and radio buttons are 13 × 13 px; their baseline is the
 //!   bottom of the border box.
+//! - A slider is 129 × 16 px with the same baseline (Chrome 159 on macOS).
 //!
 //! The baseline of a text field, a button or a select is the baseline of
 //! its text (the bottom of the content box for an empty `<button>`); a
@@ -54,7 +59,7 @@ use std::sync::Arc;
 use swb_dom::NodeId;
 use swb_style::{
     Appearance, BackgroundBox, BorderStyle, BoxSizing, ComputedStyle, Display, FieldSizing,
-    PseudoKind, Rgba, WhiteSpace,
+    LineHeight, PseudoKind, Rgba, WhiteSpace,
 };
 
 use crate::LayoutContext;
@@ -98,7 +103,7 @@ impl FormControls for NoFormControls {
 }
 
 /// How a form control is laid out and painted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ControlKind {
     /// A one-line text field, `size` characters wide.
     TextField {
@@ -122,6 +127,49 @@ pub enum ControlKind {
     Radio,
     /// A drop-down `<select>`: the selected option and an arrow.
     Select,
+    /// A slider (`<input type=range>`).
+    Range {
+        /// Where the thumb is, from 0 (the start) to 1.
+        position: f32,
+    },
+    /// A `<progress>` bar.
+    Progress {
+        /// The part that is done, from 0 to 1; `None` if nobody knows.
+        done: Option<f32>,
+    },
+    /// A `<meter>`.
+    Meter {
+        /// The filled part, from 0 to 1.
+        filled: f32,
+        /// How good the value is.
+        level: MeterLevel,
+    },
+}
+
+/// The region of a `<meter>` that its value is in.
+/// <https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element>
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeterLevel {
+    /// The region of the optimum.
+    Optimum,
+    /// The region next to it.
+    Suboptimal,
+    /// The region beyond that.
+    Poor,
+}
+
+impl ControlKind {
+    /// True for the controls without text or content: paint draws them.
+    fn is_drawn(self) -> bool {
+        matches!(
+            self,
+            ControlKind::Checkbox
+                | ControlKind::Radio
+                | ControlKind::Range { .. }
+                | ControlKind::Progress { .. }
+                | ControlKind::Meter { .. }
+        )
+    }
 }
 
 /// A form control as layout sees it.
@@ -189,8 +237,13 @@ pub(crate) enum ControlContents {
 /// The size of checkboxes and radio buttons (Chromium's theme).
 const CHECKBOX_SIZE: f32 = 13.0;
 
-/// The width that Chromium reserves for the scroll bar of a text area.
+/// The content size of a slider (measured in Chrome 159 on macOS).
+const RANGE_SIZE: (f32, f32) = (129.0, 16.0);
+
+/// The width that Chromium reserves for the scroll bar of a text area, on
+/// Linux and on macOS.
 const SCROLLBAR_WIDTH: f32 = 15.0;
+const MAC_SCROLLBAR_WIDTH: f32 = 16.0;
 
 /// The space around the label of a select.
 #[derive(Clone, Copy)]
@@ -216,16 +269,24 @@ const SELECT_PADDING: SelectPadding = SelectPadding {
     bottom: 1.0,
 };
 
+/// The space on the right of the label on macOS.
+const MAC_SELECT_RIGHT: f32 = 12.0;
+
 /// The space around the label of the select with `style`: none with
 /// `appearance: none`, where only the CSS padding counts (measured in
 /// Chromium 148, `tools/probes/svg-symbol.json`, cases `select-*`).
-fn select_padding(style: &ComputedStyle) -> SelectPadding {
+fn select_padding(ctx: &LayoutContext<'_>, style: &ComputedStyle) -> SelectPadding {
     if style.appearance == Appearance::None {
         SelectPadding {
             left: 0.0,
             right: 0.0,
             top: 0.0,
             bottom: 0.0,
+        }
+    } else if ctx.fonts.mac_rules() {
+        SelectPadding {
+            right: MAC_SELECT_RIGHT,
+            ..SELECT_PADDING
         }
     } else {
         SELECT_PADDING
@@ -293,7 +354,7 @@ pub(crate) fn build(
 ) -> Option<IndependentContents> {
     let control = ctx.controls.control(node)?;
     let contents = match control.kind {
-        ControlKind::Checkbox | ControlKind::Radio => ControlContents::None,
+        kind if kind.is_drawn() => ControlContents::None,
         ControlKind::ButtonElement => match base.style.display {
             Display::Flex | Display::InlineFlex => {
                 ControlContents::Flex(build_item_boxes(ctx, base, state))
@@ -359,11 +420,12 @@ pub(crate) fn content_sizes(
             max: width,
         };
     }
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     let width = match (&control.control.kind, &control.contents) {
         (ControlKind::TextField { size }, _) => text_field_width(ctx, style, *size),
         (ControlKind::TextArea { cols, .. }, _) => text_area_width(ctx, style, *cols),
         (ControlKind::Checkbox | ControlKind::Radio, _) => checkbox_content_size(style, true),
+        (ControlKind::Range { .. }, _) => RANGE_SIZE.0,
         (ControlKind::Select, _) => {
             options_width(ctx, style, &control.control.options, true) + pad.left + pad.right
         }
@@ -410,7 +472,7 @@ fn fitted_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, control: &Co
     } else {
         control.control.content_fit.unwrap_or(0.0)
     };
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     match control.control.kind {
         ControlKind::TextField { .. } => text.max(1.0) + buttons,
         ControlKind::TextArea { .. } => text.max(1.0),
@@ -464,8 +526,9 @@ impl Inner {
 }
 
 /// Lays out a control with a content-box width of `content_width`. The
-/// height is `content_height` if given, else the specified height, else
-/// the intrinsic height; then clamped. The fragment is at (0, 0).
+/// height is `content_height` if given, else the specified height, else the
+/// one from the `aspect-ratio`, else the intrinsic height; then clamped. The
+/// fragment is at (0, 0).
 pub(crate) fn layout(
     ctx: &mut LayoutContext<'_>,
     base: &BoxBase,
@@ -478,15 +541,22 @@ pub(crate) fn layout(
     let edges = BoxEdges::resolve(style, cb.width);
     let edge_sum = edges.sum();
     let kind = control.control.kind;
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     let text_width = match kind {
         ControlKind::Select => (content_width - pad.left - pad.right).max(0.0),
         _ => content_width,
     };
-    let container = layout_container(ctx, base, control, content_width, content_height, cb);
+    let ratio_height = match content_height {
+        None => crate::aspect::auto_height(style, &edges, content_width, cb.height),
+        Some(_) => None,
+    };
+    let heights = (content_height, ratio_height);
+    let container = layout_container(ctx, base, control, content_width, heights, cb);
     let is_container = container.is_some();
+    let gap = select_line_gap(ctx, style, kind);
     let (inner, height) = container.unwrap_or_else(|| {
-        let inner = layout_inner(ctx, base.node, control, style, text_width);
+        let mut inner = layout_inner(ctx, base.node, control, style, text_width);
+        inner.height = (inner.height - gap).max(0.0);
         let height = content_height.unwrap_or_else(|| {
             let fit = fits_content(style, control).then(|| {
                 (
@@ -497,7 +567,12 @@ pub(crate) fn layout(
             let intrinsic = intrinsic_height(ctx, style, kind, inner.height, fit);
             let vertical = edge_sum.vertical();
             let specified = resolve_size(&style.height, cb.height, style.box_sizing, vertical);
-            clamp_height(style, specified.unwrap_or(intrinsic), cb.height, vertical)
+            let height = match ratio_height {
+                Some(h) if crate::aspect::grows_to_content(style) => h.max(intrinsic),
+                Some(h) => h,
+                None => specified.unwrap_or(intrinsic),
+            };
+            clamp_height(style, height, cb.height, vertical)
         });
         (inner, height)
     });
@@ -505,18 +580,19 @@ pub(crate) fn layout(
     let (x, y) = if is_container {
         (0.0, 0.0)
     } else {
-        content_position(style, kind, height, inner.height)
+        content_position(pad, kind, height, inner.height)
     };
     let scroll = scroll_offset(&control.control, &inner, content_width, height);
     let dx = x - scroll.x;
-    let dy = y - scroll.y;
+    let scale = ctx.fonts.device_scale();
+    let dy = y - scroll.y - (gap / 2.0 * scale).floor() / scale;
     let mut children = inner.fragments;
     for child in &mut children {
         child.move_by(dx, dy);
     }
     let baseline_of = |baseline: Option<f32>| match kind {
         ControlKind::TextArea { .. } => None,
-        ControlKind::Checkbox | ControlKind::Radio => Some(height + edge_sum.vertical()),
+        kind if kind.is_drawn() => Some(height + edge_sum.vertical()),
         // A button without text: the bottom of the content box.
         ControlKind::ButtonElement if baseline.is_none() => Some(edge_sum.top + height),
         _ => baseline.map(|b| b + dy + edge_sum.top),
@@ -555,7 +631,7 @@ fn intrinsic_height(
     inner_height: f32,
     fit: Option<(bool, usize)>,
 ) -> f32 {
-    let pad = select_padding(style);
+    let pad = select_padding(ctx, style);
     match (kind, fit) {
         // With `field-sizing: content` the lines of the text count (also an
         // empty last line); a select without text has no line.
@@ -566,22 +642,36 @@ fn intrinsic_height(
             clamp_length(rows as f32 * line_height(ctx, style))
         }
         (ControlKind::Checkbox | ControlKind::Radio, _) => checkbox_content_size(style, false),
+        (ControlKind::Range { .. }, _) => RANGE_SIZE.1,
         (ControlKind::Select, Some((true, _))) => pad.vertical(),
         (ControlKind::Select, _) => inner_height + pad.top + pad.bottom,
         _ => inner_height,
     }
 }
 
+/// The part of the line of a select that does not count for its height: on
+/// macOS the line gap of a font with a normal line height (measured in Chrome
+/// 159 with ten fonts at 13 sizes; only Arial has a gap).
+fn select_line_gap(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, kind: ControlKind) -> f32 {
+    if !ctx.fonts.mac_rules()
+        || kind != ControlKind::Select
+        || style.line_height != LineHeight::Normal
+    {
+        return 0.0;
+    }
+    let font = fonts::primary_font(ctx.fonts, style);
+    ctx.fonts.metrics(font, style.font_size).rounded_line_gap()
+}
+
 /// Where content `inner_height` px high goes in a content box `height` px
 /// high, before scrolling: text areas start at the top, other controls
 /// center their content vertically.
 fn content_position(
-    style: &ComputedStyle,
+    pad: SelectPadding,
     kind: ControlKind,
     height: f32,
     inner_height: f32,
 ) -> (f32, f32) {
-    let pad = select_padding(style);
     match kind {
         ControlKind::TextArea { .. } => (0.0, 0.0),
         ControlKind::Select => (
@@ -611,7 +701,13 @@ fn layout_inner(
             Inner::boxes(Vec::new(), 0.0, 0.0, None)
         }
         ControlContents::Flow(container) => {
-            let children = layout_flow_root(ctx, container, style, cb, &mut Vec::new());
+            let children = if crate::columns::is_multicol(style) {
+                crate::columns::layout(ctx, style, cb, SizeLimits::NONE, |ctx, column| {
+                    layout_flow_root(ctx, container, style, column, &mut Vec::new())
+                })
+            } else {
+                layout_flow_root(ctx, container, style, cb, &mut Vec::new())
+            };
             let mut inner = Inner::boxes(
                 children.fragments,
                 width,
@@ -644,30 +740,38 @@ fn layout_container(
     base: &BoxBase,
     control: &ControlBox,
     width: f32,
-    given_height: Option<f32>,
+    (given_height, ratio_height): (Option<f32>, Option<f32>),
     cb: ContainingBlock,
 ) -> Option<(Inner, f32)> {
     let style = &base.style;
     let vertical = BoxEdges::resolve(style, cb.width).sum().vertical();
+    let grows = ratio_height.is_some() && crate::aspect::grows_to_content(style);
     let limits = match given_height {
         Some(_) => SizeLimits::NONE,
-        None => SizeLimits::of_height(style, cb.height, vertical),
+        None => SizeLimits::of_height(style, cb.height, vertical).growing(grows),
     };
     match &control.contents {
         ControlContents::Flex(items) => {
             let specified = given_height
+                .or(ratio_height)
                 .or_else(|| resolve_size(&style.height, cb.height, style.box_sizing, vertical));
             let item_cb = ContainingBlock {
                 width,
                 height: specified.map(|h| limits.clamp(h)),
             };
             let flex = crate::flex::layout_flex(ctx, style, items, item_cb, limits);
-            let height = limits.clamp(specified.unwrap_or(flex.content_height));
+            let height = match specified {
+                Some(h) if !grows => limits.clamp(h),
+                _ => limits.clamp(flex.content_height),
+            };
             let inner = Inner::boxes(flex.fragments, width, height, flex.first_baseline);
             Some((inner, height))
         }
         ControlContents::Grid(items) => {
-            let grid = crate::grid::layout_contents(ctx, base, items, width, given_height, cb);
+            let grid = {
+                let height = (given_height.or(ratio_height), grows);
+                crate::grid::layout_contents(ctx, base, items, width, height, cb)
+            };
             let height = grid.content_height;
             let inner = Inner::boxes(grid.fragments, width, height, grid.baselines.first);
             Some((inner, height))
@@ -883,6 +987,14 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
         }
         _ => false,
     };
+    if ctx.fonts.mac_rules() && !zero_width_family {
+        let x = ctx
+            .fonts
+            .shape(font, size, "x", &swb_text::ShapeOptions::default())
+            .advance;
+        // Chrome measures `x` without the tracking of the system font.
+        return mac_char_width(x - ctx.fonts.tracking(font, size), &metrics);
+    }
     if let Some(average) = metrics.avg_char_width.filter(|_| !zero_width_family) {
         // FreeType sizes are 26.6 fixed-point numbers.
         let scale = if size > 0.0 {
@@ -902,6 +1014,19 @@ fn char_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle) -> CharWidth {
     CharWidth::Zero(run.advance)
 }
 
+/// The character width on macOS: the average is the width of `x`, rounded up
+/// when its fraction is 0.5 or more, and the maximum is the rounded ascent,
+/// both in device pixels (measured in Chrome 159 with six fonts at six
+/// sizes, at one and at two device pixels per CSS px).
+fn mac_char_width(x: f32, metrics: &swb_text::FontMetrics) -> CharWidth {
+    let scale = metrics.device_scale;
+    let average = (x * scale).round().max(x * scale) / scale;
+    CharWidth::Average {
+        average,
+        max: metrics.line_ascent().max(average),
+    }
+}
+
 /// The content width of a text field `size` characters wide.
 fn text_field_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, size: u32) -> f32 {
     let n = size.max(1) as f32;
@@ -909,7 +1034,7 @@ fn text_field_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, size: u3
         CharWidth::Average { average, max } => average * n + max - average,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_px(width)
+    ceil_device(ctx, width)
 }
 
 /// The content width of a text area `cols` characters wide, with room
@@ -920,7 +1045,18 @@ fn text_area_width(ctx: &mut LayoutContext<'_>, style: &ComputedStyle, cols: u32
         CharWidth::Average { average, .. } => average * n,
         CharWidth::Zero(zero) => zero * n,
     };
-    ceil_px(width) + SCROLLBAR_WIDTH
+    let scroll_bar = if ctx.fonts.mac_rules() {
+        MAC_SCROLLBAR_WIDTH
+    } else {
+        SCROLLBAR_WIDTH
+    };
+    ceil_device(ctx, width) + scroll_bar
+}
+
+/// Rounds up to whole device pixels on macOS and to whole px elsewhere.
+fn ceil_device(ctx: &LayoutContext<'_>, v: f32) -> f32 {
+    let scale = ctx.fonts.device_scale();
+    ceil_px(v * scale) / scale
 }
 
 /// Rounds up, ignoring float noise below 1/1000 px.
@@ -953,7 +1089,7 @@ fn options_width(
         widest = widest.max(width);
     }
     if round_up {
-        ceil_px(widest)
+        ceil_device(ctx, widest)
     } else {
         clamp_length(widest)
     }
@@ -970,7 +1106,11 @@ pub(crate) fn has_native_look(kind: ControlKind, style: &ComputedStyle) -> bool 
         return false;
     }
     let (border_style, border_width, backgrounds): (BorderStyle, f32, &[Rgba]) = match kind {
-        ControlKind::Checkbox | ControlKind::Radio => return true,
+        // Also with an author's border or background (measured for sliders).
+        ControlKind::Checkbox | ControlKind::Radio | ControlKind::Range { .. } => return true,
+        ControlKind::Progress { .. } | ControlKind::Meter { .. } => {
+            (BorderStyle::None, 0.0, &[Rgba::TRANSPARENT])
+        }
         ControlKind::TextField { .. } => (BorderStyle::Inset, 2.0, &FIELD_BACKGROUNDS),
         ControlKind::TextArea { .. } | ControlKind::Select => {
             (BorderStyle::Solid, 1.0, &FIELD_BACKGROUNDS)

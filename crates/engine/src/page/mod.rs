@@ -36,8 +36,13 @@
 //! ADR 0031).
 
 mod agents;
+mod choices;
 mod completions;
+mod downloads;
+mod editing;
 mod events;
+mod files;
+mod find;
 mod forms;
 mod frame_commit;
 mod frame_focus;
@@ -51,14 +56,18 @@ mod idle;
 mod input;
 mod late;
 mod loading;
+mod mac_keys;
 mod media;
+mod new_window;
 mod pipeline;
 mod pointer_lock;
 mod popovers;
+mod range;
 mod rendering_update;
 mod script;
 mod scroll;
 
+use crate::referrer::Initiator;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -66,7 +75,10 @@ use std::time::Duration;
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
-use swb_net::{CookieJar, Destination, Fetcher, Loader, Method, Origin, Request, RequestId, Url};
+use swb_net::{
+    CacheMode, CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Request, RequestId,
+    Url,
+};
 use swb_style::StyleMap;
 use swb_text::FontContext;
 
@@ -76,7 +88,11 @@ use crate::history::{Commit, Entry, History, PostData};
 
 pub use crate::document::ElementScroll;
 pub use agents::{AgentLimits, MAX_AGENTS};
+pub use choices::{ChoiceItem, ChoiceRequest};
+pub use downloads::{Download, OpenDownload};
+pub use find::{FindStep, Found};
 pub(crate) use frames::clamp_viewport;
+pub use new_window::NewWindow;
 pub use pipeline::{
     MAX_SCALE, MAX_SCREENSHOT_PIXELS, MAX_VIEWPORT_SIDE, ScreenshotError, ViewportError,
     check_scale, check_viewport_size, device_size,
@@ -358,14 +374,29 @@ struct PendingNavigation {
     url: Url,
     /// The body of a `POST` request; the history entry keeps it.
     post: Option<PostData>,
-    /// The origin of the document that started the navigation; the
-    /// history entry keeps it.
-    initiator: Option<Origin>,
+    /// The document that started the navigation; the history entry
+    /// keeps it.
+    initiator: Option<Initiator>,
     /// True if the document arrived after a redirect.
     redirected: bool,
     /// The HTTP status and the body size of the response, once it arrived
     /// (the navigation entry of the performance timeline).
     response: Option<(u16, u64)>,
+    /// Takes the response if it is a file.
+    download: Option<Arc<DownloadSlot>>,
+    /// The document that started the navigation is in a sandbox without
+    /// `allow-downloads`: a file is not saved.
+    no_file: bool,
+    /// `Cross-Origin-Opener-Policy` of the response.
+    opener_policy: crate::windows::Policy,
+    /// The user typed the URL or chose it in the browser: a script of the document,
+    /// which goes on meanwhile, does not replace it.
+    by_user: bool,
+    /// The user went there in the browser (the address field, a bookmark), and not back,
+    /// forward or to the same page again.
+    from_browser: bool,
+    /// How the new document and its subresources use the HTTP cache.
+    cache: CacheMode,
 }
 
 /// A page.
@@ -376,12 +407,14 @@ pub struct Page {
     /// The Web Storage of the page (ADR 0028 section 12): `localStorage`
     /// and `sessionStorage` by origin, lent to each document. They outlive
     /// the documents.
-    storage: swb_web::SharedStorage,
+    storage: swb_web::PageStorage,
     fonts: FontContext,
     history: History,
     pending: Option<PendingNavigation>,
     /// The request of the pending navigation's document.
     document_request: Option<RequestId>,
+    /// The next navigation is a reload around the HTTP cache.
+    around_cache: bool,
     /// The loading state; `Complete` stands for both `LoadingResources`
     /// and `Complete`, which the document's requests tell apart
     /// ([`Page::load_state`]).
@@ -484,6 +517,21 @@ pub struct Page {
     /// The navigations that the input in a frame document asked for; the
     /// page acts on them when the frame's document is back in its place.
     deferred_navigations: Vec<frame_navigate::FrameNavigation>,
+    /// The match that [`Page::find`] went to last, and its index.
+    found: Option<(crate::selection::Selection, usize)>,
+    /// The windows that the page asked for (`new_window.rs`).
+    new_windows: new_window::NewWindows,
+    /// The place of the page among the windows of the front end (ADR 0171); the registry
+    /// has it too.
+    seat: Option<Rc<crate::windows::Seat>>,
+    downloads: downloads::Downloads,
+    /// The text that a script put on the clipboard (`page/editing.rs`).
+    clipboard_text: Option<String>,
+    file_chooser: files::FileChooser,
+    choices: choices::Choices,
+    /// A listener canceled the `contextmenu` event of the last press of the
+    /// secondary button, in any document.
+    menu_canceled: bool,
     /// While [`Page::in_frame`] runs: what the frame's document replaced.
     exchange: Option<frame_input::Exchange>,
     /// The bodies of frame documents that the workers have read and the page
@@ -509,10 +557,8 @@ impl Page {
         ));
         // A new document: the color table logs again when it is full.
         swb_style::reset_color_table_warnings();
-        let storage = swb_web::StorageStore::shared();
+        let storage = swb_web::PageStorage::new();
         let frame_bodies = swb_net::ByteBudget::new(crate::frames::MAX_SOURCE_BYTES);
-        let frame_images = swb_net::ByteBudget::new(crate::frames::MAX_IMAGE_BYTES);
-        let frame_styles = swb_net::ByteBudget::new(crate::frames::MAX_STYLE_BYTES);
         let frame_fonts = swb_net::ByteBudget::new(crate::frames::MAX_FONT_BYTES);
         let frame_vectors: Arc<swb_paint::VectorCache> = Arc::default();
         let lent_fonts: Rc<crate::frames::registry::LentFonts> = Rc::default();
@@ -520,21 +566,17 @@ impl Page {
         // page's and the registry's, which swap during a task) and every
         // document.
         let activations: Rc<crate::frames::ActivationLog> = Rc::default();
-        let new_frames = || {
-            let mut frames = Box::new(Frames::new());
-            frames.activations = Rc::clone(&activations);
-            frames
-        };
         let workers = crate::workers::PageWorkers::new(loader.waker());
         let maker = Rc::new(crate::frames::registry::DocumentMaker {
             activations: Rc::clone(&activations),
+            dialogs: Rc::default(),
             loader: Rc::clone(&loader),
-            storage: Rc::clone(&storage),
+            storage: RefCell::new(storage.clone()),
             fonts: Rc::clone(&lent_fonts),
-            images: Arc::clone(&frame_images),
+            images: swb_net::ByteBudget::new(crate::frames::MAX_IMAGE_BYTES),
             vectors: Arc::clone(&frame_vectors),
             raster: Arc::default(),
-            styles: Arc::clone(&frame_styles),
+            styles: swb_net::ByteBudget::new(crate::frames::MAX_STYLE_BYTES),
             bodies: Arc::clone(&frame_bodies),
             font_files: Arc::clone(&frame_fonts),
             animations: std::cell::Cell::new(true),
@@ -543,30 +585,20 @@ impl Page {
             media: crate::media::MediaContext::new(),
             workers: Arc::clone(workers.pool()),
         });
-        let view = View {
-            viewport,
-            scale,
-            indicators: false,
-            color_scheme: swb_css::ColorScheme::Light,
-        };
-        let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry {
-            frames: new_frames(),
-            maker: Rc::clone(&maker),
-            settings: crate::frames::registry::FrameSettings {
-                javascript: false,
-                view,
-            },
-            after_task: crate::frames::registry::AfterTask::default(),
-            agent: None,
-            origin: None,
-        }));
+        let view = View::plain(viewport, scale);
+        let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry::new(
+            new_frames(&activations),
+            Rc::clone(&maker),
+            view,
+        )));
         Page {
             loader,
             storage,
-            fonts,
+            fonts: fonts.with_device_scale(scale),
             history: History::default(),
             pending: None,
             document_request: None,
+            around_cache: false,
             state: LoadState::Idle,
             error: None,
             url: None,
@@ -588,7 +620,7 @@ impl Page {
             input: input::InputState::default(),
             drawn: None,
             traversals: std::collections::VecDeque::new(),
-            frames: new_frames(),
+            frames: new_frames(&activations),
             registry,
             maker,
             lent_fonts,
@@ -600,6 +632,14 @@ impl Page {
             active_frame: FrameId::TOP,
             frame_inputs: std::collections::HashMap::new(),
             deferred_navigations: Vec::new(),
+            found: None,
+            new_windows: new_window::NewWindows::default(),
+            seat: None,
+            downloads: downloads::Downloads::default(),
+            clipboard_text: None,
+            file_chooser: files::FileChooser::default(),
+            choices: choices::Choices::default(),
+            menu_canceled: false,
             exchange: None,
             frame_bodies,
             frame_fonts,
@@ -629,11 +669,45 @@ impl Page {
         }
     }
 
+    // ----- Storage -----
+
+    /// The `localStorage` of the page.
+    pub fn local_storage(&self) -> &swb_web::SharedStorage {
+        &self.storage.local
+    }
+
+    /// Uses `store` for `localStorage`, so that the pages of all tabs see the
+    /// same data. Call it before the first navigation. (No `storage` events go
+    /// from one page to another.)
+    pub fn set_local_storage(&mut self, store: &swb_web::SharedStorage) {
+        self.storage.local = Rc::clone(store);
+        self.maker.storage.replace(self.storage.clone());
+    }
+
+    /// The pages in `group` hear each other's `BroadcastChannel`s (ADR 0165). Call it before
+    /// the first navigation. A page without a group is alone.
+    pub fn set_broadcast_group(&mut self, group: &swb_web::BroadcastGroup) {
+        self.agents.broadcasts = Some(group.clone());
+    }
+
+    /// Uses `databases` for `IndexedDB`, so that the pages of all tabs have the same (ADR
+    /// 0169). Call it before the first navigation. A page without them has its own, in
+    /// memory.
+    pub fn set_databases(&mut self, databases: &swb_web::Databases) {
+        self.agents.databases = Some(databases.clone());
+    }
+
     // ----- Animation setting -----
 
     /// The animation setting (on by default).
     pub fn animations(&self) -> bool {
         self.animations
+    }
+
+    /// Gives the page what shows the dialogs of its scripts (`alert()`, `confirm()`,
+    /// `prompt()`). Without it (the default) they are dismissed at once.
+    pub fn set_dialogs(&mut self, handler: Option<crate::DialogHandler>) {
+        self.maker.dialogs.set_handler(handler);
     }
 
     /// Turns CSS animations and transitions on or off (`--animations`,
@@ -770,10 +844,24 @@ impl Page {
     /// "navigate to a fragment", as for links), unless a load is in
     /// progress or the page shows an error.
     pub fn navigate(&mut self, url: Url) {
+        self.downloads.user_clicked();
         if self.navigate_to_fragment(&url) {
             return;
         }
         self.start_navigation(url, None, HistoryHandling::Push, None, None);
+        self.note_user_navigation();
+        if let Some(pending) = &mut self.pending {
+            pending.from_browser = true;
+        }
+    }
+
+    /// The pending navigation is the user's.
+    fn note_user_navigation(&mut self) {
+        self.maker.dialogs.allow();
+        if let Some(pending) = &mut self.pending {
+            // With new windows, other pages can navigate this one while the request runs.
+            pending.by_user = self.downloads.is_enabled() || self.new_windows.are_enabled();
+        }
     }
 
     /// Navigates with a request: a `GET`, or a `POST` with a body (form
@@ -782,7 +870,12 @@ impl Page {
     /// history; a reload sends the URL and the body again.
     pub fn navigate_with(&mut self, request: Request) {
         let post = post_data(&request);
-        let initiator = request.initiator.clone();
+        let initiator = request.initiator.clone().map(|origin| Initiator {
+            origin,
+            url: about_blank(),
+            policy: swb_net::ReferrerPolicy::default(),
+            partition: None,
+        });
         self.start_navigation(request.url, post, HistoryHandling::Push, None, initiator);
     }
 
@@ -791,6 +884,12 @@ impl Page {
     /// (`javascript:`, `mailto:` and others) are ignored. Returns true if a
     /// navigation started or the page scrolled.
     pub fn follow_link(&mut self, link: Url) -> bool {
+        let initiator = self.document_initiator();
+        self.follow_link_as(link, initiator)
+    }
+
+    /// [`Page::follow_link`] for a link of the document `initiator`.
+    pub(super) fn follow_link_as(&mut self, link: Url, initiator: Option<Initiator>) -> bool {
         if !is_loadable(&link) {
             log::info!("ignoring a link with the scheme {}:", link.scheme());
             return false;
@@ -802,7 +901,6 @@ impl Page {
         if self.navigate_to_fragment(&link) {
             return true;
         }
-        let initiator = self.document_origin();
         self.start_navigation(link, None, HistoryHandling::Push, None, initiator);
         true
     }
@@ -854,6 +952,20 @@ impl Page {
     /// the pending `POST` goes on. A reload requests the entry again with
     /// its `POST` body and its initiator (ADR 0012, ADR 0013).
     pub fn reload(&mut self) {
+        self.load_again();
+        self.note_user_navigation();
+    }
+
+    /// [`Page::reload`] around the HTTP cache: neither the document nor what
+    /// it loads until its `load` event comes from there.
+    pub fn reload_around_cache(&mut self) {
+        self.around_cache = true;
+        self.reload();
+        self.around_cache = false;
+    }
+
+    /// [`Page::reload`] for the page or a script.
+    pub(super) fn load_again(&mut self) {
         if let Some(pending) = self.pending.clone()
             && pending.post.is_none()
         {
@@ -864,6 +976,14 @@ impl Page {
                 pending.restore_scroll,
                 pending.initiator,
             );
+            if pending.no_file {
+                self.forbid_file();
+            }
+            // It is still the navigation of the user (`windows.rs`: it cuts the pair).
+            if let Some(again) = &mut self.pending {
+                again.by_user = pending.by_user;
+                again.from_browser = pending.from_browser;
+            }
             return;
         }
         if let Some(entry) = self.history.current().cloned() {
@@ -889,31 +1009,46 @@ impl Page {
             self.run_task(swb_web::ScriptRuntime::abort_document);
             self.abort_frame_documents();
         }
+        if let Some(id) = self.document_request.take() {
+            // Frees the thread of navigations.
+            self.loader.cancel(id);
+        }
         self.loader.cancel_all();
-        self.document_request = None;
+        self.loader.set_cache_mode(CacheMode::Default);
         self.pending = None;
         self.url = self.doc.as_ref().map(|d| d.url().clone());
         if let Some((doc, fonts)) = self.parts() {
             doc.stop_loading(fonts);
         }
         self.stop_frames();
-        self.state = if self.doc.is_some() {
-            LoadState::Complete
-        } else {
-            LoadState::Idle
+        self.state = match self.downloads.take_document() {
+            Some((LoadState::Failed, error)) if self.doc.is_some() => {
+                self.error = error;
+                LoadState::Failed
+            }
+            _ if self.doc.is_some() => LoadState::Complete,
+            _ => LoadState::Idle,
         };
     }
 
     /// Goes back in the session history. Returns false if there is no
     /// previous entry.
     pub fn go_back(&mut self) -> bool {
-        self.traverse(-1)
+        let went = self.traverse(-1);
+        if went {
+            self.note_user_navigation();
+        }
+        went
     }
 
     /// Goes forward in the session history. Returns false if there is no
     /// next entry.
     pub fn go_forward(&mut self) -> bool {
-        self.traverse(1)
+        let went = self.traverse(1);
+        if went {
+            self.note_user_navigation();
+        }
+        went
     }
 
     /// True if there is a previous history entry.
@@ -945,7 +1080,9 @@ impl Page {
     fn traverse_to_post(&mut self, target: usize, commit: Commit) {
         self.loader.cancel_all();
         self.abandon_frame_loads();
-        self.document_request = None;
+        if let Some(id) = self.document_request.take() {
+            self.loader.cancel(id);
+        }
         self.pending = Some(PendingNavigation {
             handling: HistoryHandling::Traverse(target),
             restore_scroll: None,
@@ -954,6 +1091,12 @@ impl Page {
             initiator: commit.initiator,
             redirected: false,
             response: None,
+            download: None,
+            no_file: false,
+            opener_policy: crate::windows::Policy::default(),
+            by_user: false,
+            from_browser: false,
+            cache: CacheMode::Default,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -992,7 +1135,7 @@ impl Page {
             let fragment_target = self.set_target(commit.url.fragment());
             self.set_document_url(commit.url.clone());
             if !manual_scroll {
-                self.scroll_to(scroll);
+                self.restore_scroll(scroll);
             }
             self.focus_fragment_target(fragment_target);
             self.sync_history_info();
@@ -1032,28 +1175,76 @@ impl Page {
         post: Option<PostData>,
         handling: HistoryHandling,
         restore_scroll: Option<Point>,
-        initiator: Option<Origin>,
+        initiator: Option<Initiator>,
     ) {
-        self.loader.cancel_all();
-        if let Some(doc) = self.doc.as_deref_mut() {
-            doc.requests = crate::resources::Requests::default();
+        // The response may be a file, and then the document stays: it goes on until
+        // another one takes its place.
+        let keeps_document = self.downloads.is_enabled() && self.doc.is_some();
+        if keeps_document {
+            if let Some(id) = self.document_request.take() {
+                self.loader.cancel(id);
+            }
+            if self.state != LoadState::LoadingDocument {
+                self.downloads.note_document(self.state, self.error.take());
+            }
+        } else {
+            self.loader.cancel_all();
+            // The mode of the last page is not the one of this request.
+            self.loader.set_cache_mode(CacheMode::Default);
+            if let Some(doc) = self.doc.as_deref_mut() {
+                doc.requests = crate::resources::Requests::default();
+                doc.preloads = crate::document::preload::Preloads::default();
+            }
+            // The requests of the frames were cancelled too.
+            self.abandon_frame_loads();
         }
-        // The requests of the frames were cancelled too.
-        self.abandon_frame_loads();
+        self.frames.top_mut().refresh = None;
+        let slot = self.downloads.slot();
+        let mut request = document_request(url.clone(), post.clone());
+        let around = std::mem::take(&mut self.around_cache);
+        // Measured in Chromium: a reload validates the document, and its
+        // subresources follow the normal rules; back and forward take all from
+        // the cache, also what is stale.
+        let cache = match handling {
+            _ if around => CacheMode::Reload,
+            HistoryHandling::Traverse(_) => CacheMode::ForceCache,
+            _ => CacheMode::Default,
+        };
+        request.cache = match handling {
+            HistoryHandling::Reload if !around => CacheMode::NoCache,
+            _ => cache,
+        };
+        if let Some(initiator) = &initiator {
+            initiator.sign(&mut request);
+        }
+        request.user_activated = initiator.is_none()
+            || self
+                .frames
+                .has_transient_activation(FrameId::TOP, self.clock.now());
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
             url: url.clone(),
-            post: post.clone(),
-            initiator: initiator.clone(),
+            post,
+            initiator,
             redirected: false,
             response: None,
+            download: slot.clone(),
+            no_file: false,
+            opener_policy: crate::windows::Policy::default(),
+            by_user: false,
+            from_browser: false,
+            cache,
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
-        let id = self
-            .loader
-            .start(document_request(url.clone(), post).with_initiator(initiator));
+        request.download = slot;
+        // The images and the API calls of the old document may fill their pools.
+        let id = if keeps_document {
+            self.loader.start_navigation(request)
+        } else {
+            self.loader.start(request)
+        };
         self.document_request = Some(id);
         log::info!("navigating to {url}");
         // Keep showing the old page until the new document arrives, but
@@ -1166,8 +1357,8 @@ impl Page {
 
     /// The origin of the current document: the initiator of its
     /// subresource requests and of the navigations it starts.
-    fn document_origin(&self) -> Option<Origin> {
-        self.doc.as_ref().map(|d| d.origin())
+    fn document_initiator(&self) -> Option<Initiator> {
+        self.doc.as_ref().map(|d| d.initiator())
     }
 
     /// True if the current document may load `url` (see
@@ -1295,6 +1486,13 @@ impl Page {
     pub fn scroll_position(&self) -> Point {
         self.doc.as_ref().map_or(Point::default(), |d| d.scroll)
     }
+}
+
+/// An empty frame tree with the log of the page's user activations.
+fn new_frames(activations: &Rc<crate::frames::ActivationLog>) -> Box<Frames> {
+    let mut frames = Box::new(Frames::new());
+    frames.activations = Rc::clone(activations);
+    frames
 }
 
 /// The request for a document: a `GET`, or a `POST` with `post` as the

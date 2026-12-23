@@ -10,10 +10,12 @@ use skrifa::raw::TableProvider;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider, Tag};
 
+use crate::color_bitmap::{self, ColorBitmaps};
 use crate::error::TextError;
 use crate::matching::FaceStyle;
-use crate::metrics::FontMetrics;
+use crate::metrics::{self, FontMetrics};
 use crate::shape::Feature;
+use crate::system_ui::SizeAdaptation;
 
 /// A face as a font source describes it, before its file is parsed.
 #[derive(Clone, Debug)]
@@ -61,7 +63,7 @@ impl AxisRange {
 }
 
 /// The range of the axis `tag` of a variable font.
-fn axis_range(font: &FontRef<'_>, tag: [u8; 4]) -> Option<AxisRange> {
+pub(crate) fn axis_range(font: &FontRef<'_>, tag: [u8; 4]) -> Option<AxisRange> {
     font.axes()
         .get_by_tag(Tag::new(&tag))
         .map(|axis| AxisRange::new(axis.min_value(), axis.default_value(), axis.max_value()))
@@ -117,9 +119,15 @@ pub(crate) struct LoadedFace {
     pub(crate) slanted: bool,
     /// The face has color glyph tables (COLR, CBDT or sbix).
     pub(crate) has_color: bool,
+    /// See [`FontMetrics::taller_ascent`].
+    pub(crate) taller_ascent: bool,
     /// For a web font face: the code points of its `unicode-range`, as
     /// sorted, disjoint inclusive ranges. The face covers only these.
     range: Option<Arc<[(u32, u32)]>>,
+    /// For a system font that changes with the font size (macOS).
+    pub(crate) adaptation: Option<SizeAdaptation>,
+    /// The pictures of the emoji font of macOS. Their table is not in `data`.
+    pub(crate) bitmaps: Option<ColorBitmaps>,
     /// For a web font face: `size-adjust` as a ratio. It scales the font
     /// size for shaping, metrics and rasterization.
     pub(crate) size_adjust: f32,
@@ -206,12 +214,20 @@ impl LoadedFace {
             ital: axis_range(&font, *b"ital"),
             slanted: attributes.style != skrifa::attribute::Style::Normal,
             has_color,
+            taller_ascent: metrics::has_taller_ascent(&font),
             range: None,
+            adaptation: None,
+            bitmaps: None,
             size_adjust: 1.0,
             metric_overrides: MetricOverrides::default(),
             variation_settings: Arc::from([]),
             features: Arc::from([]),
         })
+    }
+
+    /// The data of the font file.
+    pub(crate) fn shared_data(&self) -> Arc<[u8]> {
+        self.data.clone()
     }
 
     /// Restricts the face to the code points of `range` (sorted, disjoint
@@ -230,6 +246,26 @@ impl LoadedFace {
         self.range
             .as_ref()
             .is_none_or(|range| ranges_contain(range, u32::from(c)))
+    }
+
+    /// The size for the metrics of the face at a font size of `size` px:
+    /// another one only for the emoji font of macOS
+    /// ([`crate::color_bitmap`]), whose size depends on device pixels.
+    pub(crate) fn metrics_size(&self, size: f32, device_scale: f32) -> f32 {
+        if self.bitmaps.is_some() {
+            color_bitmap::used_size(size * device_scale) / device_scale
+        } else {
+            size
+        }
+    }
+
+    /// The size for the advances of the face, as [`LoadedFace::metrics_size`].
+    pub(crate) fn advance_size(&self, size: f32, device_scale: f32) -> f32 {
+        if self.bitmaps.is_some() {
+            color_bitmap::side(size * device_scale) / device_scale
+        } else {
+            size
+        }
     }
 
     /// A reference to the parsed font. `new` already checked that the data
@@ -286,51 +322,97 @@ const MAX_CMAP_LEN: u32 = 16 << 20;
 
 /// Reads only the `cmap` table of face `index` of a font file. System
 /// fallback uses this to test character coverage without reading whole
-/// files. Parses the collection header and the table directory
-/// (<https://learn.microsoft.com/en-us/typography/opentype/spec/otff#table-directory>).
+/// files.
 pub(crate) fn read_cmap_table(path: &Path, index: u32) -> Option<Vec<u8>> {
-    use std::io::{Read, Seek, SeekFrom};
-
-    fn be32(bytes: &[u8]) -> u32 {
-        bytes
-            .get(..4)
-            .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-    }
-
     let mut file = std::fs::File::open(path).ok()?;
-    let mut header = [0u8; 12];
-    file.read_exact(&mut header).ok()?;
-    let mut face_offset = 0u64;
-    if &header[..4] == b"ttcf" {
-        if index >= be32(&header[8..]) {
+    let directory = TableDirectory::read(&mut file, index)?;
+    let record = directory.record(*b"cmap")?;
+    if record.len > MAX_CMAP_LEN {
+        return None;
+    }
+    record.read(&mut file)
+}
+
+fn be32(bytes: &[u8]) -> u32 {
+    bytes
+        .get(..4)
+        .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+/// The table directory of one face of a font file, read without the rest
+/// of the file
+/// (<https://learn.microsoft.com/en-us/typography/opentype/spec/otff#table-directory>).
+pub(crate) struct TableDirectory {
+    /// The table records as in the file, 16 bytes each.
+    records: Vec<u8>,
+}
+
+/// One record of a [`TableDirectory`].
+#[derive(Copy, Clone)]
+pub(crate) struct TableRecord {
+    pub(crate) offset: u32,
+    pub(crate) len: u32,
+}
+
+impl TableDirectory {
+    /// Reads the collection header (if there is one) and the table
+    /// directory of face `index`.
+    pub(crate) fn read(file: &mut std::fs::File, index: u32) -> Option<Self> {
+        use std::io::{Read, Seek, SeekFrom};
+
+        let mut header = [0u8; 12];
+        file.seek(SeekFrom::Start(0)).ok()?;
+        file.read_exact(&mut header).ok()?;
+        let mut face_offset = 0u64;
+        if &header[..4] == b"ttcf" {
+            if index >= be32(&header[8..]) {
+                return None;
+            }
+            let mut offset = [0u8; 4];
+            file.seek(SeekFrom::Start(12 + 4 * u64::from(index))).ok()?;
+            file.read_exact(&mut offset).ok()?;
+            face_offset = u64::from(be32(&offset));
+            file.seek(SeekFrom::Start(face_offset)).ok()?;
+            file.read_exact(&mut header).ok()?;
+        } else if index != 0 {
             return None;
         }
-        let mut offset = [0u8; 4];
-        file.seek(SeekFrom::Start(12 + 4 * u64::from(index))).ok()?;
-        file.read_exact(&mut offset).ok()?;
-        face_offset = u64::from(be32(&offset));
-        file.seek(SeekFrom::Start(face_offset)).ok()?;
-        file.read_exact(&mut header).ok()?;
-    } else if index != 0 {
-        return None;
+        let num_tables = usize::from(u16::from_be_bytes([header[4], header[5]]));
+        let mut records = vec![0u8; 16 * num_tables];
+        file.seek(SeekFrom::Start(face_offset + 12)).ok()?;
+        file.read_exact(&mut records).ok()?;
+        Some(TableDirectory { records })
     }
-    let num_tables = usize::from(u16::from_be_bytes([header[4], header[5]]));
-    let mut records = vec![0u8; 16 * num_tables];
-    file.seek(SeekFrom::Start(face_offset + 12)).ok()?;
-    file.read_exact(&mut records).ok()?;
-    let record = records
-        .as_chunks::<16>()
-        .0
-        .iter()
-        .find(|r| &r[..4] == b"cmap")?;
-    let (offset, len) = (be32(&record[8..]), be32(&record[12..]));
-    if len > MAX_CMAP_LEN {
-        return None;
+
+    /// All records with their tags.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ([u8; 4], TableRecord)> + '_ {
+        self.records.as_chunks::<16>().0.iter().map(|r| {
+            (
+                [r[0], r[1], r[2], r[3]],
+                TableRecord {
+                    offset: be32(&r[8..]),
+                    len: be32(&r[12..]),
+                },
+            )
+        })
     }
-    let mut table = vec![0u8; len as usize];
-    file.seek(SeekFrom::Start(u64::from(offset))).ok()?;
-    file.read_exact(&mut table).ok()?;
-    Some(table)
+
+    /// The first record with the tag `tag`.
+    pub(crate) fn record(&self, tag: [u8; 4]) -> Option<TableRecord> {
+        self.iter().find(|r| r.0 == tag).map(|r| r.1)
+    }
+}
+
+impl TableRecord {
+    /// Reads the table. The caller checks `len` first: this allocates it.
+    pub(crate) fn read(self, file: &mut std::fs::File) -> Option<Vec<u8>> {
+        use std::io::{Read, Seek, SeekFrom};
+
+        let mut table = vec![0u8; self.len as usize];
+        file.seek(SeekFrom::Start(u64::from(self.offset))).ok()?;
+        file.read_exact(&mut table).ok()?;
+        Some(table)
+    }
 }
 
 /// True if a `cmap` table (from [`read_cmap_table`]) maps `c` to a glyph
@@ -383,6 +465,19 @@ fn describe_face(path: &Path, data: &Arc<[u8]>, index: u32) -> Option<(Vec<Strin
             return None;
         }
     };
+    let (names, mut desc) = describe_font(path, &font, index)?;
+    desc.data = Some(data.clone());
+    Some((names, desc))
+}
+
+/// Describes one parsed face, without its data: its family names (as
+/// [`describe_file`]) and its description. Needs only the tables `name`,
+/// `OS/2`, `head` and `fvar`. `None` (with a warning) without a family name.
+pub(crate) fn describe_font(
+    path: &Path,
+    font: &FontRef<'_>,
+    index: u32,
+) -> Option<(Vec<String>, FaceDesc)> {
     let mut names = Vec::new();
     for id in [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME] {
         if let Some(name) = font.localized_strings(id).english_or_first() {
@@ -406,7 +501,7 @@ fn describe_face(path: &Path, data: &Arc<[u8]>, index: u32) -> Option<(Vec<Strin
         skrifa::attribute::Style::Oblique(_) => FaceStyle::Oblique,
     };
     let weight = attributes.weight.value();
-    let weight = wght_range(&font).map_or((weight, weight), |axis| (axis.min, axis.max));
+    let weight = wght_range(font).map_or((weight, weight), |axis| (axis.min, axis.max));
     let desc = FaceDesc {
         path: path.to_owned(),
         index,
@@ -414,7 +509,7 @@ fn describe_face(path: &Path, data: &Arc<[u8]>, index: u32) -> Option<(Vec<Strin
         style,
         weight: Some(weight),
         stretch: attributes.stretch.percentage(),
-        data: Some(data.clone()),
+        data: None,
     };
     Some((names, desc))
 }

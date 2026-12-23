@@ -1,16 +1,21 @@
 //! `Intl.NumberFormat` without the object plumbing (ECMA-402 §15,
 //! <https://tc39.es/ecma402/#numberformat-objects>): exact decimal values,
 //! rounding, grouping and the patterns of the styles `decimal`, `percent`,
-//! `currency` and `unit` (ADR 0027 section 10; no compact or scientific
-//! notation).
+//! `currency` and `unit` in the four notations, and ranges (ADR 0027
+//! section 10, ADR 0166).
 //!
 //! A number is kept as decimal digits, so a `BigInt` or a numeric string
 //! formats exactly and `1.005` rounds to `1.01` (the digits of a double are
 //! the shortest ones that read back, as in `Number.prototype.toString`).
 
+use super::cldr::Section;
 use super::data::{CURRENCY_DIGITS, DEFAULT_CURRENCY_DIGITS};
-use super::locale::Resolved;
-use super::tables::{CurrencyData, UnitData};
+use super::digits::{DigitOptions, Rounded, trim_zeros};
+use super::info::NumberInfo;
+use super::locale::{EXTENDED, Resolved};
+use super::plural;
+
+use icu_plurals::PluralCategory;
 
 /// A finite decimal value: `0.d1d2d3... * 10^exponent`; no digits is zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +48,11 @@ pub(crate) enum Number {
 }
 
 impl Number {
+    /// Whether the number has more than [`MAX_DIGITS`] digits (a `BigInt`).
+    pub(crate) fn has_too_many_digits(&self) -> bool {
+        matches!(self, Number::Finite(value) if value.digits.len() > MAX_DIGITS)
+    }
+
     /// The value of a double.
     pub(crate) fn from_f64(x: f64) -> Number {
         if x.is_nan() {
@@ -228,23 +238,6 @@ fn read_exponent(units: &mut std::iter::Peekable<impl Iterator<Item = u16>>) -> 
     any.then_some(if negative { -value } else { value })
 }
 
-fn trim_zeros(mut digits: Vec<u8>) -> Vec<u8> {
-    while digits.last() == Some(&0) {
-        digits.pop();
-    }
-    digits
-}
-
-/// How a number is rounded: to a number of fraction digits, or to a number
-/// of significant digits (`roundingType` of §15.1.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Rounding {
-    /// The minimum and maximum number of fraction digits.
-    Fraction(u8, u8),
-    /// The minimum and maximum number of significant digits.
-    Significant(u8, u8),
-}
-
 /// `useGrouping`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Grouping {
@@ -314,6 +307,19 @@ pub(crate) enum Style {
 /// The part types of `formatToParts`.
 pub(crate) type Part = (&'static str, String);
 
+/// `notation`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Notation {
+    /// `"standard"`.
+    Standard,
+    /// `"scientific"`.
+    Scientific,
+    /// `"engineering"`.
+    Engineering,
+    /// `"compact"`; `true` for `compactDisplay: "long"`.
+    Compact(bool),
+}
+
 /// A number format.
 #[derive(Clone, Debug)]
 pub(crate) struct NumberFormat {
@@ -321,25 +327,50 @@ pub(crate) struct NumberFormat {
     pub(crate) locale: Resolved,
     /// The style.
     pub(crate) style: Style,
-    /// `minimumIntegerDigits`.
-    pub(crate) min_integer: u8,
-    /// The rounding.
-    pub(crate) rounding: Rounding,
+    /// `notation`.
+    pub(crate) notation: Notation,
+    /// The digits and the rounding.
+    pub(crate) digits: DigitOptions,
     /// `useGrouping`.
     pub(crate) grouping: Grouping,
     /// `signDisplay`.
     pub(crate) sign: SignDisplay,
 }
 
-/// The data of a currency (symbols and names), if the data has the code;
-/// another code shows as the code.
-pub(crate) fn currency(locale: &Resolved, code: &str) -> Option<&'static CurrencyData> {
-    locale
-        .data
-        .numbers
-        .currencies
-        .iter()
-        .find(|c| c.code == code)
+/// The symbol, the narrow symbol and the names of a currency.
+struct CurrencyText {
+    symbol: &'static str,
+    narrow: &'static str,
+    /// The names for the categories of [`plural::CATEGORIES`].
+    names: [&'static str; 6],
+}
+
+/// The data of a currency; another code shows as the code.
+fn currency(locale: &Resolved, code: &str) -> Option<CurrencyText> {
+    if let Some(data) = locale.language.english
+        && let Some(found) = data.numbers.currencies.iter().find(|c| c.code == code)
+    {
+        let [one, other] = found.names;
+        return Some(CurrencyText {
+            symbol: found.symbol,
+            narrow: found.narrow,
+            names: [other, one, other, other, other, other],
+        });
+    }
+    if locale.language.english.is_some() && !EXTENDED {
+        return None;
+    }
+    let pack = locale.language.cldr;
+    let [symbol, narrow, name, zero, one, two, few, many, other] =
+        pack.fields(Section::Currencies, code)?;
+    let or = |text: &'static str, default| if text.is_empty() { default } else { text };
+    let symbol = or(symbol, "");
+    let other = or(other, name);
+    Some(CurrencyText {
+        symbol,
+        narrow: or(narrow, symbol),
+        names: [zero, one, two, few, many, other].map(|name| or(name, other)),
+    })
 }
 
 /// The fraction digits of a currency: the ISO 4217 minor units of CLDR
@@ -350,127 +381,86 @@ pub(crate) fn currency_digits(code: &str) -> u8 {
         .map_or(DEFAULT_CURRENCY_DIGITS, |at| CURRENCY_DIGITS[at].1)
 }
 
-/// The unit of the data by its identifier.
-pub(crate) fn unit(locale: &Resolved, name: &str) -> Option<&'static UnitData> {
-    let units = locale.data.numbers.units;
-    units
-        .binary_search_by(|u| u.name.cmp(name))
-        .ok()
-        .map(|i| &units[i])
+/// The pattern (`{0} km`) of a unit for a plural category.
+fn unit_pattern(locale: &Resolved, name: &str, display: UnitDisplay, category: &str) -> String {
+    let (row, width) = match display {
+        UnitDisplay::Long => (0, "l"),
+        UnitDisplay::Short => (1, "s"),
+        UnitDisplay::Narrow => (2, "n"),
+    };
+    if let Some(data) = locale.language.english
+        && let Ok(at) = data
+            .numbers
+            .units
+            .binary_search_by(|unit| unit.name.cmp(name))
+    {
+        let index = usize::from(category != "one");
+        return data.numbers.units[at].patterns[row][index].to_owned();
+    }
+    let pack = locale.language.cldr;
+    let get = |key: String| pack.get(Section::Units, &key);
+    let simple = |name: &str, category: &str| {
+        get(format!("{name}.{width}.{category}")).or_else(|| get(format!("{name}.{width}.other")))
+    };
+    if let Some(pattern) = simple(name, category) {
+        return pattern.to_owned();
+    }
+    // A compound unit (UTS #35 part 2, "Compound Units"): the pattern of
+    // the first unit, in the `per` pattern of the second one. English has
+    // it only on macOS (docs/macos-port.md).
+    let compound = EXTENDED || locale.language.english.is_none();
+    let Some((first, second)) = name.split_once("-per-").filter(|_| compound) else {
+        return format!("{{0}} {name}");
+    };
+    let first = simple(first, category).map_or_else(|| format!("{{0}} {first}"), str::to_owned);
+    if let Some(per) = get(format!("{second}.{width}.per")) {
+        return per.replace("{0}", &first);
+    }
+    let second = simple(second, "one").map_or(second, |pattern| pattern.trim());
+    let second = second.replace("{0}", "");
+    let per = get(format!("per.{width}")).unwrap_or("{0}/{1}");
+    per.replace("{1}", second.trim()).replace("{0}", &first)
 }
 
-/// Rounds the digits to `keep` digits, half away from zero; the digits
-/// are empty if the value is zero after it.
-fn round_to(value: &mut Decimal, keep: i64) {
-    let len = value.digits.len() as i64;
-    if keep >= len {
-        return;
-    }
-    if keep < 0 {
-        value.digits.clear();
-        return;
-    }
-    let up = value.digits[keep as usize] >= 5;
-    value.digits.truncate(keep as usize);
-    if up {
-        let mut carried = true;
-        for digit in value.digits.iter_mut().rev() {
-            if *digit == 9 {
-                *digit = 0;
-            } else {
-                *digit += 1;
-                carried = false;
-                break;
-            }
-        }
-        if carried {
-            value.digits.insert(0, 1);
-            value.exponent += 1;
-        }
-    }
-    value.digits = trim_zeros(std::mem::take(&mut value.digits));
+/// Whether a currency symbol that ends (or starts) with this character
+/// stands next to the digits without a space: only for a symbol (`$`), not
+/// for a letter or a full stop (UTS #35 part 3, "Currencies",
+/// `currencySpacing`).
+fn is_symbol(c: char) -> bool {
+    matches!(c, '$' | '+' | '<'..='>' | '^' | '`' | '|' | '~' | '¢'..='©' | '¬'
+        | '®'..='±' | '´' | '¸' | '×' | '÷' | '֏' | '؋' | '৲' | '৳' | '૱' | '௹' | '฿' | '៛'
+        | '\u{20a0}'..='\u{20cf}' | '\u{2100}'..='\u{214f}' | '\u{2190}'..='\u{23ff}' | '﷼'
+        | '\u{fe69}' | '\u{ff04}' | '\u{ffe0}'..='\u{ffe6}')
 }
 
-/// The integer digits, the fraction digits and whether the value is zero,
-/// after the rounding.
-fn split(value: &Decimal, rounding: Rounding) -> (String, String, bool) {
-    let mut value = value.clone();
-    match rounding {
-        Rounding::Fraction(_, max) => {
-            let keep = i64::from(value.exponent) + i64::from(max);
-            round_to(&mut value, keep);
-        }
-        Rounding::Significant(_, max) => round_to(&mut value, i64::from(max)),
-    }
-    let zero = value.digits.is_empty();
-    let exponent = value.exponent;
-    let digit = |index: i64| -> char {
-        if index < 0 {
-            return '0';
-        }
-        value
-            .digits
-            .get(index as usize)
-            .map_or('0', |d| char::from(b'0' + d))
-    };
-    let int_len = i64::from(exponent.max(0));
-    let mut int: String = (0..int_len).map(digit).collect();
-    if int.is_empty() {
-        int.push('0');
-    }
-    let frac_len = if zero {
-        0
-    } else {
-        (value.digits.len() as i64 - i64::from(exponent)).max(0)
-    };
-    let frac: String = (0..frac_len)
-        .map(|k| digit(i64::from(exponent) + k))
-        .collect();
-    (int, frac, zero)
+/// The digits of a finite number as they are shown, and what the affixes
+/// need.
+struct Shown {
+    negative: bool,
+    zero: bool,
+    nan: bool,
+    /// The digits with separators and the exponent.
+    parts: Vec<Part>,
+    /// The compact pattern: the text before and after the digits.
+    compact: Option<(String, String)>,
+    /// The plural category (of the whole number: 1.2M is 1200000).
+    category: PluralCategory,
+    /// Whether the last character next to a currency is a digit.
+    digits: bool,
 }
 
-/// Pads the fraction with zeros to the minimum.
-fn pad_fraction(frac: String, int: &str, zero: bool, rounding: Rounding) -> String {
-    let wanted = match rounding {
-        Rounding::Fraction(min, _) => usize::from(min),
-        Rounding::Significant(min, _) => {
-            let shown = if zero {
-                1
-            } else if int == "0" {
-                frac.trim_start_matches('0').len()
-            } else {
-                int.len() + frac.len()
-            };
-            frac.len() + usize::from(min).saturating_sub(shown)
-        }
-    };
-    let mut frac = frac;
-    while frac.len() < wanted {
-        frac.push('0');
-    }
-    frac
-}
-
-fn group(int: &str, grouping: Grouping) -> Vec<String> {
-    let enough = match grouping {
-        Grouping::Off => false,
-        Grouping::Auto | Grouping::Always => int.len() >= 4,
-        Grouping::Min2 => int.len() >= 5,
-    };
-    if !enough {
-        return vec![int.to_owned()];
-    }
-    let first = int.len() % 3;
-    let mut groups = Vec::new();
-    if first > 0 {
-        groups.push(int[..first].to_owned());
-    }
-    let mut at = first;
-    while at < int.len() {
-        groups.push(int[at..at + 3].to_owned());
-        at += 3;
-    }
-    groups
+/// The sign that an affix shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sign {
+    /// None.
+    None,
+    /// The plus sign.
+    Plus,
+    /// The minus sign.
+    Minus,
+    /// The sign of a range whose ends look the same, before the minus sign
+    /// if the flag is set.
+    Approximately(bool),
 }
 
 impl NumberFormat {
@@ -482,10 +472,10 @@ impl NumberFormat {
         let Number::Finite(value) = number else {
             return false;
         };
-        let tiny = matches!(self.rounding, Rounding::Significant(..))
+        let tiny = self.digits.is_significant()
             && value.exponent < 0
             && value.exponent.unsigned_abs() as usize > MAX_DIGITS;
-        value.digits.len() > MAX_DIGITS || tiny
+        number.has_too_many_digits() || tiny
     }
 
     /// The text of the number.
@@ -498,176 +488,543 @@ impl NumberFormat {
 
     /// `FormatNumericToParts` (§15.5.5): the parts of the number.
     pub(crate) fn format_to_parts(&self, number: &Number) -> Vec<Part> {
-        let symbols = &self.locale.data.numbers.symbols;
-        let [decimal, group_sep, percent, plus, minus, infinity, nan] = *symbols;
-        let (negative, zero, digits, one): (bool, bool, Vec<Part>, bool) = match number {
-            Number::Nan => (false, false, vec![("nan", nan.to_owned())], false),
-            Number::Infinite(negative) => (
-                *negative,
-                false,
-                vec![("infinity", infinity.to_owned())],
-                false,
-            ),
-            Number::Finite(value) => {
-                let mut value = value.clone();
-                if self.style == Style::Percent && !value.digits.is_empty() {
-                    value.exponent += 2;
-                }
-                let (int, frac, zero) = split(&value, self.rounding);
-                let frac = pad_fraction(frac, &int, zero, self.rounding);
-                // The plural category `one` (CLDR plural rules of English:
-                // the integer value is 1 and no fraction digit is shown)
-                // depends on the value, not on the padding of the integer
-                // part (`01 minute`; measured in Chromium 148).
-                let one = int == "1" && frac.is_empty();
-                let int = if int.len() < usize::from(self.min_integer) {
-                    format!(
-                        "{}{int}",
-                        "0".repeat(usize::from(self.min_integer) - int.len())
-                    )
-                } else {
-                    int
-                };
-                let mut parts = Vec::new();
-                for (index, piece) in group(&int, self.grouping).into_iter().enumerate() {
-                    if index > 0 {
-                        parts.push(("group", group_sep.to_owned()));
-                    }
-                    parts.push(("integer", piece));
-                }
-                if !frac.is_empty() {
-                    parts.push(("decimal", decimal.to_owned()));
-                    parts.push(("fraction", frac.clone()));
-                }
-                (value.negative, zero, parts, one)
-            }
-        };
-        let is_nan = matches!(number, Number::Nan);
-        let sign = match self.sign {
-            SignDisplay::Never => None,
-            SignDisplay::Auto => negative.then_some(minus).filter(|_| !is_nan),
-            SignDisplay::Always => Some(if negative && !is_nan { minus } else { plus }),
-            SignDisplay::ExceptZero => {
-                if zero || is_nan {
-                    None
-                } else {
-                    Some(if negative { minus } else { plus })
-                }
-            }
-            SignDisplay::Negative => (negative && !zero && !is_nan).then_some(minus),
-        };
-        let sign_part = sign.map(|s| {
-            (
-                if s == minus { "minusSign" } else { "plusSign" },
-                s.to_owned(),
-            )
-        });
-        self.compose(digits, sign_part, percent, one, negative && sign.is_some())
+        let shown = self.shown(number);
+        let sign = self.sign_of(&shown);
+        let (mut out, after) = self.affixes(&shown, shown.category, sign).join();
+        if self.unit_has_number(shown.category) {
+            out.extend(shown.parts);
+        }
+        out.extend(after);
+        out
     }
 
-    /// Puts the sign and the affixes of the style around the digits.
-    fn compose(
-        &self,
-        digits: Vec<Part>,
-        sign: Option<Part>,
-        percent: &str,
-        one: bool,
-        shows_minus: bool,
-    ) -> Vec<Part> {
-        let data = &self.locale.data.numbers;
-        let mut out: Vec<Part> = Vec::new();
+    /// Whether the text of a unit has the number: `يومان` is two days.
+    fn unit_has_number(&self, category: PluralCategory) -> bool {
+        match &self.style {
+            Style::Unit(name, display) if self.locale.language.english.is_none() => {
+                unit_pattern(&self.locale, name, *display, plural::name(category)).contains("{0}")
+            }
+            _ => true,
+        }
+    }
+
+    /// `PartitionNumberRangePattern` (§15.5.19): the parts of a range, each
+    /// with its source (`startRange`, `endRange`, `shared`). The unit is
+    /// shown once; a currency, a sign and the text of the compact notation
+    /// are shown once if both numbers have the same and it has more than
+    /// one character (measured in Chromium 159: `€3 – €5`, `3–5 km`).
+    pub(crate) fn format_range(&self, start: &Number, end: &Number) -> Vec<(Part, &'static str)> {
+        let (a, b) = (self.shown(start), self.shown(end));
+        let info = self.locale.numbers;
+        let a_affixes = self.affixes(&a, a.category, self.sign_of(&a));
+        let b_affixes = self.affixes(&b, b.category, self.sign_of(&b));
+        let source = |parts: Vec<Part>, source: &'static str| {
+            parts.into_iter().map(move |part| (part, source))
+        };
+        if a_affixes == b_affixes && a.parts == b.parts {
+            let sign = Sign::Approximately(self.sign_of(&a) == Sign::Minus);
+            let (mut out, after) = self.affixes(&a, a.category, sign).join();
+            out.extend(a.parts);
+            out.extend(after);
+            return source(out, "shared").collect();
+        }
+        let scientific = |shown: &Shown| shown.parts.iter().any(|part| part.0 == "exponentInteger");
+        let inner = &a_affixes.inner;
+        let characters: usize = inner
+            .iter()
+            .flatten()
+            .map(|part| part.1.chars().count())
+            .sum();
+        let share_inner = characters > 1 && *inner == b_affixes.inner && !scientific(&a);
+        let category = self.range_category(&a, &b);
+        let outer = self.affixes(&a, category, Sign::None).outer;
+        let spaced = !share_inner && characters > 0 || scientific(&a);
+        let mut range = info.range.to_owned();
+        if spaced && !range.starts_with(char::is_whitespace) {
+            range = format!(" {range} ");
+        }
+        let [before, after] = outer;
+        let mut out: Vec<_> = source(before, "shared").collect();
+        let [a_before, a_after] = a_affixes.inner;
+        let [b_before, b_after] = b_affixes.inner;
+        let (first, last) = if share_inner {
+            ("shared", "shared")
+        } else {
+            ("startRange", "endRange")
+        };
+        out.extend(source(a_before, first));
+        out.extend(source(a.parts, "startRange"));
+        if !share_inner {
+            out.extend(source(a_after, first));
+        }
+        out.extend(source(vec![("literal", range)], "shared"));
+        if !share_inner {
+            out.extend(source(b_before, last));
+        }
+        out.extend(source(b.parts, "endRange"));
+        out.extend(source(b_after, last));
+        out.extend(source(after, "shared"));
+        out
+    }
+
+    /// Whether the text depends on the plural category.
+    fn has_plurals(&self) -> bool {
+        matches!(self.notation, Notation::Compact(_))
+            || matches!(
+                self.style,
+                Style::Currency(_, CurrencyDisplay::Name, _) | Style::Unit(..)
+            )
+    }
+
+    fn category(&self, rounded: &Rounded, power: u8) -> PluralCategory {
+        if !self.has_plurals() {
+            return PluralCategory::Other;
+        }
+        plural::category(&self.locale.found, rounded, power)
+    }
+
+    /// The plural category of a range, from those of its ends.
+    fn range_category(&self, a: &Shown, b: &Shown) -> PluralCategory {
+        if !self.has_plurals() {
+            return PluralCategory::Other;
+        }
+        plural::range_category(&self.locale.found, a.category, b.category)
+    }
+
+    /// The digits of a number in the notation of the format.
+    fn shown(&self, number: &Number) -> Shown {
+        let info = self.locale.numbers;
+        let special = |negative, nan, part| Shown {
+            negative,
+            zero: false,
+            nan,
+            parts: vec![part],
+            compact: None,
+            category: PluralCategory::Other,
+            digits: false,
+        };
+        let mut value = match number {
+            Number::Nan => return special(false, true, ("nan", info.nan.to_owned())),
+            Number::Infinite(negative) => {
+                return special(*negative, false, ("infinity", info.infinity.to_owned()));
+            }
+            Number::Finite(value) => value.clone(),
+        };
+        if self.style == Style::Percent && !value.digits.is_empty() {
+            value.exponent += 2;
+        }
+        let (rounded, power) = match self.notation {
+            Notation::Standard => (self.digits.round(&value), 0),
+            Notation::Compact(long) => self.compact(&value, long),
+            Notation::Scientific => self.with_exponent(&value, 1),
+            Notation::Engineering => self.with_exponent(&value, 3),
+        };
+        let category = match self.notation {
+            Notation::Standard => self.category(&rounded, 0),
+            Notation::Compact(_) => self.category(&rounded, u8::try_from(power).unwrap_or(0)),
+            // `1E4 bits`: the words follow the number, not its digits.
+            Notation::Scientific | Notation::Engineering => {
+                self.category(&rounded.times_power_of_ten(power), 0)
+            }
+        };
+        let pattern = match self.notation {
+            Notation::Compact(long) if power > 0 => {
+                // The pattern is that of the digits: `1,2 tisuće`.
+                let shown = self.category(&rounded, 0);
+                let one = rounded.integer == "1" && rounded.fraction.is_empty();
+                one.then(|| self.exact_compact_pattern(long, power, "1"))
+                    .flatten()
+                    .or_else(|| self.compact_pattern(long, power, plural::name(shown)))
+            }
+            _ => None,
+        };
+        // A pattern can be without digits (`mille`).
+        let mut parts = match pattern {
+            Some(pattern) if !pattern.contains('0') => Vec::new(),
+            _ => self.digit_parts(&rounded),
+        };
+        if matches!(self.notation, Notation::Scientific | Notation::Engineering) {
+            parts.push(("exponentSeparator", info.exponent.to_owned()));
+            if power < 0 {
+                parts.push(("exponentMinusSign", info.minus.to_owned()));
+            }
+            parts.push(("exponentInteger", self.localized(&power.abs().to_string())));
+        }
+        Shown {
+            negative: value.negative,
+            zero: rounded.zero,
+            nan: false,
+            parts,
+            compact: pattern.map(split_compact),
+            category,
+            digits: true,
+        }
+    }
+
+    /// ASCII digits in the numbering system of the format.
+    fn localized(&self, digits: &str) -> String {
+        match &self.locale.numbers.digits {
+            None => digits.to_owned(),
+            Some(system) => localized_digits(digits, system),
+        }
+    }
+
+    /// The integer digits with separators, and the fraction.
+    fn digit_parts(&self, rounded: &Rounded) -> Vec<Part> {
+        let info = self.locale.numbers;
+        let (decimal, separator, secondary) = match &self.style {
+            Style::Currency(_, CurrencyDisplay::Name, _) => {
+                let [decimal, group] = info.currency_symbols;
+                (decimal, group, info.secondary[0])
+            }
+            Style::Currency(_, _, accounting) => {
+                let [decimal, group] = info.currency_symbols;
+                (decimal, group, info.secondary[1 + usize::from(*accounting)])
+            }
+            Style::Percent => (info.decimal, info.group, info.secondary[3]),
+            _ => (info.decimal, info.group, info.secondary[0]),
+        };
+        let min_integer = usize::from(self.digits.min_integer);
+        let missing = min_integer.saturating_sub(rounded.integer.len());
+        let integer = format!("{}{}", "0".repeat(missing), rounded.integer);
+        let mut parts = Vec::new();
+        let pieces = group(&integer, self.grouping, info.min_grouping, secondary);
+        for (index, piece) in pieces.into_iter().enumerate() {
+            if index > 0 {
+                parts.push(("group", separator.to_owned()));
+            }
+            parts.push(("integer", self.localized(piece)));
+        }
+        if !rounded.fraction.is_empty() {
+            parts.push(("decimal", decimal.to_owned()));
+            parts.push(("fraction", self.localized(&rounded.fraction)));
+        }
+        parts
+    }
+
+    /// The digits and the exponent of the scientific notation (`step` 1) or
+    /// the engineering notation (3).
+    fn with_exponent(&self, value: &Decimal, step: i32) -> (Rounded, i32) {
+        let mut power = if value.digits.is_empty() {
+            0
+        } else {
+            (value.exponent - 1).div_euclid(step) * step
+        };
+        loop {
+            let mut scaled = value.clone();
+            scaled.exponent -= power;
+            let rounded = self.digits.round(&scaled);
+            // 9.9996 rounds to 10.000: one step more.
+            if rounded.integer.len() as i32 <= step || rounded.zero {
+                return (rounded, power);
+            }
+            power += step;
+        }
+    }
+
+    /// The compact pattern for 10 to the power of `power`.
+    fn compact_pattern(&self, long: bool, power: i32, category: &str) -> Option<&'static str> {
+        self.exact_compact_pattern(long, power, category)
+            .or_else(|| self.exact_compact_pattern(long, power, "other"))
+    }
+
+    fn exact_compact_pattern(&self, long: bool, power: i32, key: &str) -> Option<&'static str> {
+        let width = if long { "l" } else { "s" };
+        let key = format!("{width}.{power}.{key}");
+        self.locale.language.cldr.get(Section::Numbers, &key)
+    }
+
+    /// The digits of the compact notation and the power of ten of the
+    /// pattern: 12345 with the pattern `00K` of 10^4 is 12 and 3
+    /// (UTS #35 part 3, "Compact Number Formats").
+    fn compact(&self, value: &Decimal, long: bool) -> (Rounded, i32) {
+        /// The largest power that has a pattern.
+        const LARGEST: i32 = 14;
+        let mut magnitude = if value.digits.is_empty() {
+            0
+        } else {
+            value.exponent - 1
+        };
+        loop {
+            let power = magnitude.min(LARGEST);
+            let pattern = match power {
+                0.. => self.compact_pattern(long, power, "other").unwrap_or("0"),
+                _ => "0",
+            };
+            // A pattern of zeros alone is a number without compaction.
+            let zeros = pattern.chars().filter(|c| *c == '0').count() as i32;
+            let plain = pattern.chars().all(|c| c == '0');
+            let shift = if plain { 0 } else { power + 1 - zeros };
+            let mut scaled = value.clone();
+            scaled.exponent -= shift;
+            let rounded = self.digits.round(&scaled);
+            let shown = rounded.integer.len() as i32 - 1 + shift;
+            if rounded.zero || shown <= magnitude || magnitude >= LARGEST {
+                return (rounded, if plain { 0 } else { power });
+            }
+            // 999,999 rounds to 1000K, which is 1M.
+            magnitude = shown;
+        }
+    }
+
+    /// The sign of a number (`signDisplay`).
+    fn sign_of(&self, shown: &Shown) -> Sign {
+        let signed = |plus: bool| if plus { Sign::Plus } else { Sign::Minus };
+        match self.sign {
+            SignDisplay::Always => signed(!shown.negative || shown.nan),
+            SignDisplay::ExceptZero if !shown.zero && !shown.nan => signed(!shown.negative),
+            SignDisplay::Auto if shown.negative && !shown.nan => Sign::Minus,
+            SignDisplay::Negative if shown.negative && !shown.zero && !shown.nan => Sign::Minus,
+            _ => Sign::None,
+        }
+    }
+
+    /// The parts before and after the digits: the sign, the currency, the
+    /// unit, the percent sign and the text of the compact notation.
+    fn affixes(&self, shown: &Shown, category: PluralCategory, sign: Sign) -> Affixed {
+        let info = self.locale.numbers;
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        let mut outer = [Vec::new(), Vec::new()];
+        // The innermost text is that of the compact notation.
+        if let Some((start, end)) = &shown.compact {
+            push_spaced(&mut before, start, "compact");
+            push_spaced(&mut after, end, "compact");
+        }
         match &self.style {
             Style::Decimal => {
-                out.extend(sign);
-                out.extend(digits);
+                let mut signs = Vec::new();
+                add_sign(&mut signs, sign, info);
+                before.splice(0..0, signs);
             }
             Style::Percent => {
-                out.extend(sign);
-                out.extend(digits);
-                out.push(("percentSign", percent.to_owned()));
+                let (start, end) = info.percent_affixes;
+                let mut front = Vec::new();
+                add_sign(&mut front, sign, info);
+                push_affix(&mut front, start, "", sign, info);
+                before.splice(0..0, front);
+                push_affix(&mut after, end, "", sign, info);
+            }
+            Style::Currency(code, CurrencyDisplay::Name, _) => {
+                let mut signs = Vec::new();
+                add_sign(&mut signs, sign, info);
+                before.splice(0..0, signs);
+                let name = currency(&self.locale, code)
+                    .map_or(code.as_str(), |c| c.names[category as usize]);
+                let between = match self.locale.language.english {
+                    Some(data) => data
+                        .numbers
+                        .currency_name
+                        .trim_start_matches("{0}")
+                        .trim_end_matches("{1}"),
+                    None => info.before_name[category as usize],
+                };
+                push_literal(&mut outer[1], between);
+                outer[1].push(("currency", name.to_owned()));
             }
             Style::Currency(code, display, accounting) => {
-                let info = currency(&self.locale, code);
-                let accounting_negative = *accounting && shows_minus;
-                if *display == CurrencyDisplay::Name {
-                    out.extend(sign);
-                    out.extend(digits);
-                    let name = info.map_or(code.as_str(), |c| c.names[usize::from(!one)]);
-                    let template = data.currency_name;
-                    // "{0} {1}": the number, then the name.
-                    let (_, rest) = template.split_once("{0}").unwrap_or(("", template));
-                    let (between, _) = rest.split_once("{1}").unwrap_or((rest, ""));
-                    out.push(("literal", between.to_owned()));
-                    out.push(("currency", name.to_owned()));
-                    return out;
-                }
-                let symbol = match (display, info) {
-                    (CurrencyDisplay::Code, _) | (_, None) => code.clone(),
-                    (CurrencyDisplay::Narrow, Some(c)) => c.narrow.to_owned(),
-                    (_, Some(c)) => c.symbol.to_owned(),
+                let data = currency(&self.locale, code);
+                let symbol = match (display, &data) {
+                    (CurrencyDisplay::Narrow, Some(data)) => data.narrow,
+                    (CurrencyDisplay::Symbol, Some(data)) => data.symbol,
+                    _ => "",
                 };
-                let letter_end = symbol.chars().last().is_some_and(char::is_alphabetic);
-                if accounting_negative {
-                    out.push(("literal", "(".to_owned()));
-                } else {
-                    out.extend(sign);
+                let symbol = if symbol.is_empty() { code } else { symbol };
+                let [mut positive, negative] = info.currency_affixes[usize::from(*accounting)];
+                let compact = shown.compact.is_some();
+                if compact {
+                    positive = info.compact_currency;
                 }
-                out.push(("currency", symbol));
-                if letter_end {
-                    out.push(("literal", "\u{a0}".to_owned()));
+                let has_sign = negative.0.contains('-') || negative.1.contains('-');
+                let mut front = Vec::new();
+                let (start, end) = match sign {
+                    Sign::None => positive,
+                    // The compact pattern has no form for negative numbers.
+                    _ if compact => {
+                        add_sign(&mut front, sign, info);
+                        positive
+                    }
+                    Sign::Minus => negative,
+                    // Another sign takes the place of the minus sign.
+                    _ if has_sign => negative,
+                    _ => {
+                        add_sign(&mut front, sign, info);
+                        positive
+                    }
+                };
+                push_affix(&mut front, start, symbol, sign, info);
+                // A space stands only next to a digit (`USDNaN`), but on
+                // macOS only (docs/macos-port.md).
+                let digits = shown.digits || !EXTENDED;
+                let digit_first = digits && before.is_empty();
+                if start.ends_with('¤') && !symbol.ends_with(is_symbol) && digit_first {
+                    push_literal(&mut front, "\u{a0}");
                 }
-                out.extend(digits);
-                if accounting_negative {
-                    out.push(("literal", ")".to_owned()));
+                before.splice(0..0, front);
+                let digit_last = digits && after.is_empty();
+                if end.starts_with('¤') && !symbol.starts_with(is_symbol) && digit_last {
+                    push_literal(&mut after, "\u{a0}");
                 }
+                push_affix(&mut after, end, symbol, sign, info);
             }
             Style::Unit(name, display) => {
-                out.extend(sign);
-                out.extend(digits);
-                let patterns = unit(&self.locale, name).map(|u| {
-                    let row = match display {
-                        UnitDisplay::Long => 0,
-                        UnitDisplay::Short => 1,
-                        UnitDisplay::Narrow => 2,
-                    };
-                    u.patterns[row][usize::from(!one)]
-                });
-                let Some(pattern) = patterns else {
-                    out.push(("literal", " ".to_owned()));
-                    out.push(("unit", name.clone()));
-                    return out;
-                };
-                {
-                    let (before, after) = pattern.split_once("{0}").unwrap_or(("", pattern));
-                    if !before.is_empty() {
-                        out.insert(0, ("unit", before.to_owned()));
-                    }
-                    let trimmed = after.trim_start();
-                    let lead = &after[..after.len() - trimmed.len()];
-                    if !lead.is_empty() {
-                        out.push(("literal", lead.to_owned()));
-                    }
-                    if !trimmed.is_empty() {
-                        out.push(("unit", trimmed.to_owned()));
-                    }
-                }
+                let pattern = unit_pattern(&self.locale, name, *display, plural::name(category));
+                let (start, end) = pattern.split_once("{0}").unwrap_or(("", &pattern));
+                let mut signs = Vec::new();
+                add_sign(&mut signs, sign, info);
+                before.splice(0..0, signs);
+                push_spaced(&mut outer[0], start, "unit");
+                push_spaced(&mut outer[1], end, "unit");
             }
         }
-        out
+        Affixed {
+            outer,
+            inner: [before, after],
+        }
+    }
+}
+
+/// The parts around the digits, before and after them: the outer ones (the
+/// unit, the name of a currency) and the inner ones.
+#[derive(PartialEq, Eq)]
+struct Affixed {
+    outer: [Vec<Part>; 2],
+    inner: [Vec<Part>; 2],
+}
+
+impl Affixed {
+    /// All the parts before the digits, and all after them.
+    fn join(self) -> (Vec<Part>, Vec<Part>) {
+        let [mut before, end] = self.outer;
+        let [inner, mut after] = self.inner;
+        before.extend(inner);
+        for (kind, text) in end {
+            if kind == "literal" {
+                push_literal(&mut after, &text);
+            } else {
+                after.push((kind, text));
+            }
+        }
+        (before, after)
+    }
+}
+
+/// ASCII digits in another numbering system.
+pub(crate) fn localized_digits(text: &str, system: &[char; 10]) -> String {
+    let digit = |c: char| c.to_digit(10).map_or(c, |digit| system[digit as usize]);
+    text.chars().map(digit).collect()
+}
+
+/// The pieces of the integer digits between the group separators.
+fn group(digits: &str, grouping: Grouping, min_grouping: usize, secondary: usize) -> Vec<&str> {
+    const PRIMARY: usize = 3;
+    let least = match grouping {
+        Grouping::Off => return vec![digits],
+        Grouping::Auto => min_grouping,
+        Grouping::Always => 1,
+        Grouping::Min2 => min_grouping.max(2),
+    };
+    if digits.len() < PRIMARY + least {
+        return vec![digits];
+    }
+    let (mut rest, last) = digits.split_at(digits.len() - PRIMARY);
+    let mut groups = vec![last];
+    while rest.len() > secondary {
+        let (head, piece) = rest.split_at(rest.len() - secondary);
+        groups.push(piece);
+        rest = head;
+    }
+    groups.push(rest);
+    groups.reverse();
+    groups
+}
+
+/// The text before and after the zeros of a compact pattern, without the
+/// quotes.
+fn split_compact(pattern: &str) -> (String, String) {
+    let plain = pattern.replace('\'', "");
+    let Some(start) = plain.find('0') else {
+        return (plain, String::new());
+    };
+    let end = plain.rfind('0').map_or(start, |at| at + 1);
+    (plain[..start].to_owned(), plain[end..].to_owned())
+}
+
+/// Adds a literal, joined to a literal before it.
+fn push_literal(parts: &mut Vec<Part>, text: &str) {
+    match parts.last_mut() {
+        _ if text.is_empty() => {}
+        Some(("literal", last)) => last.push_str(text),
+        _ => parts.push(("literal", text.to_owned())),
+    }
+}
+
+/// Adds a text of a kind; the white space around it is a literal.
+fn push_spaced(parts: &mut Vec<Part>, text: &str, kind: &'static str) {
+    let start = text.len() - text.trim_start().len();
+    push_literal(parts, &text[..start]);
+    let inner = text.trim();
+    if !inner.is_empty() {
+        parts.push((kind, inner.to_owned()));
+        push_literal(parts, &text[start + inner.len()..]);
+    }
+}
+
+/// Adds a symbol of a kind; the marks of the text direction around it are
+/// literals.
+fn push_symbol(parts: &mut Vec<Part>, symbol: &str, kind: &'static str) {
+    let is_mark = |c: char| matches!(c, '\u{200e}' | '\u{200f}' | '\u{61c}');
+    let core = symbol.trim_matches(is_mark);
+    let start = symbol.find(core).unwrap_or(0);
+    push_literal(parts, &symbol[..start]);
+    parts.push((kind, core.to_owned()));
+    push_literal(parts, &symbol[start + core.len()..]);
+}
+
+/// Adds the sign.
+fn add_sign(parts: &mut Vec<Part>, sign: Sign, info: &NumberInfo) {
+    match sign {
+        Sign::None => {}
+        Sign::Plus => push_symbol(parts, info.plus, "plusSign"),
+        Sign::Minus => push_symbol(parts, info.minus, "minusSign"),
+        Sign::Approximately(negative) => {
+            push_symbol(parts, info.approximately, "approximatelySign");
+            if negative {
+                push_symbol(parts, info.minus, "minusSign");
+            }
+        }
+    }
+}
+
+/// Adds the text of an affix of a pattern (see [`info::Affixes`]).
+///
+/// [`info::Affixes`]: super::info::Affixes
+fn push_affix(parts: &mut Vec<Part>, text: &str, symbol: &str, sign: Sign, info: &NumberInfo) {
+    let mark = |c: char| matches!(c, '\u{200e}' | '\u{200f}' | '\u{61c}');
+    for c in text.chars() {
+        let mut buffer = [0; 4];
+        match c {
+            '¤' => parts.push(("currency", symbol.to_owned())),
+            '%' => parts.push(("percentSign", info.percent.trim_matches(mark).to_owned())),
+            '-' if sign == Sign::None => add_sign(parts, Sign::Minus, info),
+            '-' => add_sign(parts, sign, info),
+            other => push_literal(parts, other.encode_utf8(&mut buffer)),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::intl::digits::Rounding;
     use crate::intl::locale;
 
     fn format(style: Style, rounding: Rounding, x: f64) -> String {
         let nf = NumberFormat {
             locale: locale::resolve(&["en-US".to_owned()]),
             style,
-            min_integer: 1,
-            rounding,
+            digits: DigitOptions::new(1, rounding),
+            notation: Notation::Standard,
             grouping: Grouping::Auto,
             sign: SignDisplay::Auto,
         };
@@ -715,8 +1072,8 @@ mod tests {
             let nf = NumberFormat {
                 locale: locale::resolve(&["en-US".to_owned()]),
                 style: Style::Decimal,
-                min_integer: 1,
-                rounding: Rounding::Fraction(0, 3),
+                digits: DigitOptions::new(1, Rounding::Fraction(0, 3)),
+                notation: Notation::Standard,
                 grouping: Grouping::Off,
                 sign: SignDisplay::Auto,
             };
@@ -753,16 +1110,40 @@ mod tests {
         let mut nf = NumberFormat {
             locale: locale::resolve(&["en-US".to_owned()]),
             style: minutes,
-            min_integer: 2,
-            rounding: Rounding::Fraction(0, 3),
+            digits: DigitOptions::new(2, Rounding::Fraction(0, 3)),
+            notation: Notation::Standard,
             grouping: Grouping::Auto,
             sign: SignDisplay::Auto,
         };
         let text = |nf: &NumberFormat, x: f64| nf.format(&Number::from_f64(x));
         assert_eq!(text(&nf, 1.0), "01 minute");
         assert_eq!(text(&nf, 2.0), "02 minutes");
-        nf.rounding = Rounding::Fraction(1, 3);
+        nf.digits.rounding = Rounding::Fraction(1, 3);
         assert_eq!(text(&nf, 1.0), "01.0 minutes");
+    }
+
+    /// The words of a number with an exponent are those of the whole number
+    /// (Chrome 159). A library that many pages load replaces `Intl.NumberFormat` by
+    /// its own if the first case is not `1E4 bits`.
+    #[test]
+    fn plural_of_a_number_with_an_exponent() {
+        let mut nf = NumberFormat {
+            locale: locale::resolve(&["en-US".to_owned()]),
+            style: Style::Unit("bit".into(), UnitDisplay::Long),
+            digits: DigitOptions::new(1, Rounding::Fraction(0, 3)),
+            notation: Notation::Scientific,
+            grouping: Grouping::Auto,
+            sign: SignDisplay::Auto,
+        };
+        let text = |nf: &NumberFormat, x: f64| nf.format(&Number::from_f64(x));
+        assert_eq!(text(&nf, 10_000.0), "1E4 bits");
+        assert_eq!(text(&nf, 1.0), "1E0 bit");
+        assert_eq!(text(&nf, 0.1), "1E-1 bits");
+        nf.notation = Notation::Engineering;
+        assert_eq!(text(&nf, 1_000_000.0), "1E6 bits");
+        assert_eq!(text(&nf, 0.012), "12E-3 bits");
+        nf.locale = locale::resolve(&["hr".to_owned()]);
+        assert_eq!(text(&nf, 2000.0), "2E3 bitova");
     }
 
     #[test]

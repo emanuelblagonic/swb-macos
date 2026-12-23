@@ -571,7 +571,8 @@ impl StyleMap {
     }
 
     /// The absolute URLs of all `background-image`, `mask-image` and
-    /// `list-style-image` `url()` values, without duplicates: those of
+    /// `list-style-image` and
+    /// `border-image-source` `url()` values, without duplicates: those of
     /// element styles in document order, then those of pseudo-element
     /// styles (in no particular order).
     pub fn image_urls(&self) -> Vec<Arc<str>> {
@@ -603,7 +604,8 @@ fn style_difference(a: Option<&Arc<ComputedStyle>>, b: Option<&Arc<ComputedStyle
 }
 
 /// The absolute URLs of the `background-image`, `mask-image` and
-/// `list-style-image` `url()` values of `styles`, without duplicates, in
+/// `list-style-image` and
+/// `border-image-source` `url()` values of `styles`, without duplicates, in
 /// order.
 pub(crate) fn image_urls_of<'a>(
     styles: impl Iterator<Item = &'a Arc<ComputedStyle>>,
@@ -624,7 +626,8 @@ pub(crate) fn image_urls_of<'a>(
             .iter()
             .flatten()
             .chain(masks)
-            .chain(style.list_style_image.as_ref());
+            .chain(style.list_style_image.as_ref())
+            .chain(style.rare().border_image_source.as_ref());
         for image in images {
             if let Image::Url(url) = image
                 && seen.insert(Arc::clone(url))

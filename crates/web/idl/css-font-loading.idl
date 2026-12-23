@@ -3,51 +3,85 @@
 // and section 4 `FontFaceSet`, which the probes of
 // `tools/probes/canvas-2d.json` (`font-*` cases) measure in Chromium 148).
 //
-// swb's own lines (ADR 0051 section 13):
+// swb's own lines (ADR 0051 section 13, ADR 0173):
 //
-// - `FontFace` has no constructor, no setters and no `loaded`: the faces of
-//   `document.fonts` are the `@font-face` rules of the document, and a script
-//   cannot make others.
 // - Both are `Exposed=(Window,Worker)` in the standard (a worker has
 //   `self.fonts`); swb has no fonts in workers.
-// - `FontFaceSet` is no `EventTarget` (no `loading`, `loadingdone` or
-//   `loadingerror` events). It is `setlike<FontFace>` in the standard; swb
-//   has `size`, the value iterator through an indexed getter (so `length`
-//   and `fonts[0]` exist, which Chromium's does not have), `add`, `delete`
-//   and `clear` (which accept only the document's own faces and change
-//   nothing), `load`, `check`, `ready` and `status`.
+// - The generator writes only the iteration of `setlike<FontFace>`: `size`,
+//   `has`, `delete` and `clear` are declared here.
+// - `FontFaceSet` has no constructor (as in Chromium 159, measured).
+// - `fontfaces` of `FontFaceSetLoadEvent` is a `FrozenArray<FontFace>` in the
+//   standard: the same array at each read, which the hand-written code keeps.
+// - `width` is Chromium's (measured): CSS Fonts 4 renamed `font-stretch`.
+// - The attributes `variationSettings`, `features`, `variations` and
+//   `palettes`: only the first is there (Chromium has no others, measured).
 
 enum FontFaceLoadStatus { "unloaded", "loading", "loaded", "error" };
 
 enum FontFaceSetLoadStatus { "loading", "loaded" };
 
-[Exposed=Window]
-interface FontFace {
-  readonly attribute DOMString family;
-  readonly attribute DOMString style;
-  readonly attribute DOMString weight;
-  readonly attribute DOMString stretch;
-  readonly attribute DOMString unicodeRange;
-  readonly attribute DOMString variant;
-  readonly attribute DOMString featureSettings;
-  readonly attribute DOMString display;
-  readonly attribute FontFaceLoadStatus status;
-  Promise<any> load();
+dictionary FontFaceDescriptors {
+  DOMString style = "normal";
+  DOMString weight = "normal";
+  DOMString stretch = "normal";
+  DOMString unicodeRange = "U+0-10FFFF";
+  DOMString variant = "normal";
+  DOMString featureSettings = "normal";
+  DOMString variationSettings = "normal";
+  DOMString display = "auto";
+  DOMString ascentOverride = "normal";
+  DOMString descentOverride = "normal";
+  DOMString lineGapOverride = "normal";
+  DOMString sizeAdjust = "100%";
 };
 
 [Exposed=Window]
-interface FontFaceSet {
-  getter FontFace? item(unsigned long index);
-  readonly attribute unsigned long length;
-  readonly attribute unsigned long size;
-  iterable<FontFace>;
-  FontFaceSet add(any font);
-  boolean delete(any font);
-  undefined clear();
-  Promise<any> load(DOMString font, optional DOMString text = " ");
-  boolean check(DOMString font, optional DOMString text = " ");
+interface FontFace {
+  constructor(DOMString family, (DOMString or BufferSource) source, optional FontFaceDescriptors descriptors = {});
+  attribute DOMString family;
+  attribute DOMString style;
+  attribute DOMString weight;
+  attribute DOMString width;
+  attribute DOMString stretch;
+  attribute DOMString unicodeRange;
+  attribute DOMString variant;
+  attribute DOMString featureSettings;
+  attribute DOMString display;
+  attribute DOMString ascentOverride;
+  attribute DOMString descentOverride;
+  attribute DOMString lineGapOverride;
+  attribute DOMString sizeAdjust;
+  readonly attribute FontFaceLoadStatus status;
+  readonly attribute Promise<any> loaded;
+  Promise<any> load();
+  attribute DOMString variationSettings;
+};
+
+[Exposed=Window]
+interface FontFaceSet : EventTarget {
+  attribute EventHandler onloading;
+  attribute EventHandler onloadingdone;
+  attribute EventHandler onloadingerror;
   readonly attribute Promise<any> ready;
   readonly attribute FontFaceSetLoadStatus status;
+  readonly attribute unsigned long size;
+  boolean check(DOMString font, optional DOMString text = " ");
+  Promise<any> load(DOMString font, optional DOMString text = " ");
+  FontFaceSet add(FontFace font);
+  undefined clear();
+  boolean delete(FontFace font);
+  boolean has(FontFace font);
+  setlike<FontFace>;
+};
+
+dictionary FontFaceSetLoadEventInit : EventInit {
+  sequence<FontFace> fontfaces = [];
+};
+
+[Exposed=Window]
+interface FontFaceSetLoadEvent : Event {
+  constructor(DOMString type, optional FontFaceSetLoadEventInit eventInitDict = {});
+  readonly attribute object fontfaces;
 };
 
 partial interface Document {

@@ -12,7 +12,7 @@
 //!   batch requested a redraw (the frame decision at the end of
 //!   `about_to_wait`, ADR 0040), else 0: a batch with `frame=0` changed
 //!   nothing that a frame shows, so no frame follows it.
-//! - `frame at=T render=D compose=D present=D full=F rects=N pixels=N`:
+//! - `frame at=T render=D compose=D present=D full=F moved=M rects=N pixels=N`:
 //!   one per presented frame: the time after `present`, and the durations
 //!   of the page render, of the composition (toolbar, copy into the window
 //!   buffer) and of `present`; then the damage of the page raster (ADR 0044
@@ -254,8 +254,9 @@ pub(crate) fn batch_line(start: f64, end: f64, counts: &InputCounts, frame: bool
 }
 
 /// The text of a frame line: the times, then the damage of the page raster
-/// (`full` 1 for a full raster, the number of rectangles and the device
-/// pixels rasterized; all 0 when the page was not drawn).
+/// (`full` 1 for a full raster, `moved` 1 if a scroll moved the kept pixels,
+/// the number of rectangles and the device pixels rasterized; all 0 when the
+/// page was not drawn).
 pub(crate) fn frame_line(
     at: f64,
     render: Duration,
@@ -265,13 +266,15 @@ pub(crate) fn frame_line(
 ) -> String {
     let (full, rects, pixels) =
         damage.map_or((false, 0, 0), |d| (d.full, d.rects.len(), d.pixels()));
+    let moved = damage.is_some_and(|d| d.shift.is_some());
     format!(
-        "frame at={at:.6} render={:.6} compose={:.6} present={:.6} full={} rects={rects} \
-         pixels={pixels}",
+        "frame at={at:.6} render={:.6} compose={:.6} present={:.6} full={} moved={} \
+         rects={rects} pixels={pixels}",
         render.as_secs_f64(),
         compose.as_secs_f64(),
         present.as_secs_f64(),
-        u8::from(full)
+        u8::from(full),
+        u8::from(moved)
     )
 }
 
@@ -339,16 +342,17 @@ mod tests {
         assert_eq!(
             frame_line(100.25, ms(10), ms(3), Duration::from_micros(1500), None),
             "frame at=100.250000 render=0.010000 compose=0.003000 present=0.001500 full=0 \
-             rects=0 pixels=0"
+             moved=0 rects=0 pixels=0"
         );
         let damage = FrameDamage {
             full: false,
             rects: vec![swb_paint::PixelRect::from_edges(0, 0, 10, 20)],
+            shift: None,
             viewport_pixels: 1000,
         };
         assert!(
             frame_line(1.0, ms(1), ms(1), ms(1), Some(&damage))
-                .ends_with(" full=0 rects=1 pixels=200")
+                .ends_with(" full=0 moved=0 rects=1 pixels=200")
         );
     }
 

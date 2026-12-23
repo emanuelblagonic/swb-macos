@@ -446,10 +446,73 @@ pub(crate) fn container_content_sizes(
     container: &BlockContainer,
     style: &ComputedStyle,
 ) -> ContentSizes {
-    match container {
+    let multicol = crate::columns::is_multicol(style);
+    let outer = ctx.skip_spanners;
+    ctx.skip_spanners |= multicol;
+    let sizes = match container {
         BlockContainer::Inline(ifc) => inline::content_sizes(ctx, ifc, style),
         BlockContainer::Blocks(children) => blocks_content_sizes(ctx, children),
+    };
+    ctx.skip_spanners = outer;
+    if multicol {
+        return columns_content_sizes(ctx, container, style, sizes);
     }
+    sizes
+}
+
+/// The content sizes of a multi-column container with the content sizes
+/// `content` in one column (measured in Chrome 159): `column-count` times
+/// the content with the gaps, where a column is at least `column-width`
+/// wide for the max-content size and at most that for the min-content
+/// size.
+fn columns_content_sizes(
+    ctx: &mut LayoutContext<'_>,
+    container: &BlockContainer,
+    style: &ComputedStyle,
+    content: ContentSizes,
+) -> ContentSizes {
+    let width = style.column_width;
+    let count = style.column_count.unwrap_or(1).max(1) as f32;
+    let gaps = crate::columns::column_gap(style, 0.0) * (count - 1.0);
+    let max = content.max.max(width.unwrap_or(0.0)) * count + gaps;
+    let min = match width {
+        Some(width) => content.min.min(width),
+        None => content.min * count + gaps,
+    };
+    let spanners = spanner_sizes(ctx, container);
+    ContentSizes {
+        min: min.max(spanners.min),
+        max: max.max(spanners.max),
+    }
+}
+
+/// True for a box that spans the columns around it. Box construction makes
+/// such a box independent.
+fn is_spanner(child: &BlockLevelBox) -> bool {
+    matches!(child, BlockLevelBox::Independent(ib)
+        if ib.base.style.rare().column_span == swb_style::ColumnSpan::All)
+}
+
+/// The content sizes of the boxes that span all columns, which are among
+/// the block-level descendants of `container`.
+fn spanner_sizes(ctx: &mut LayoutContext<'_>, container: &BlockContainer) -> ContentSizes {
+    let BlockContainer::Blocks(children) = container else {
+        return ContentSizes::default();
+    };
+    let mut sizes = ContentSizes::default();
+    for child in children {
+        let child = match child {
+            BlockLevelBox::InInline(b) => &b.block,
+            other => other,
+        };
+        let spanner = match child {
+            _ if is_spanner(child) => block_level_outer_sizes(ctx, child),
+            BlockLevelBox::Block { contents, .. } => spanner_sizes(ctx, contents),
+            _ => continue,
+        };
+        sizes = sizes.max_with(spanner);
+    }
+    sizes
 }
 
 /// The content sizes of block-level children, with floats as in Chromium's
@@ -471,7 +534,9 @@ fn blocks_content_sizes(ctx: &mut LayoutContext<'_>, children: &[BlockLevelBox])
             BlockLevelBox::InInline(b) => &b.block,
             other => other,
         };
-        if matches!(child, BlockLevelBox::AbsolutelyPositioned(_)) {
+        if matches!(child, BlockLevelBox::AbsolutelyPositioned(_))
+            || ctx.skip_spanners && is_spanner(child)
+        {
             continue;
         }
         let floating = matches!(child, BlockLevelBox::Float(_));

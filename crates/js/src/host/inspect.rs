@@ -51,6 +51,9 @@ pub enum Slots {
         max_byte_length: Option<usize>,
         /// True if the buffer is detached.
         detached: bool,
+        /// False if the bytes belong to the host ([`Runtime::create_memory_buffer`]):
+        /// the buffer cannot be transferred.
+        detachable: bool,
     },
     /// A typed array or a `DataView`.
     View {
@@ -110,6 +113,7 @@ impl Runtime {
                 byte_length: data.byte_length(),
                 max_byte_length: data.max_byte_length(),
                 detached: data.is_detached(),
+                detachable: data.owner().is_none(),
             },
             ObjectKind::TypedArray(data) => {
                 let data = **data;
@@ -285,6 +289,23 @@ impl Runtime {
             .heap
             .new_object_with_kind(Some(proto), ObjectKind::Date(time))?;
         Ok(self.keep(object))
+    }
+
+    /// The year, the month (1 to 12), the day, the hour, the minute and the
+    /// second of the time value `time` (0 if it is not finite) in the time
+    /// zone of the runtime.
+    pub fn local_time_parts(&mut self, time: f64) -> [i64; 6] {
+        let time = if time.is_finite() { time as i64 } else { 0 };
+        let zone = self.vm.time.zone();
+        let f = crate::date::time_value::fields(time + zone.offset_at_utc(time));
+        [
+            f.year,
+            i64::from(f.month) + 1,
+            i64::from(f.day),
+            i64::from(f.hour),
+            i64::from(f.minute),
+            i64::from(f.second),
+        ]
     }
 
     /// A new `RegExp` object for a pattern and flags that a `RegExp` object had

@@ -722,6 +722,8 @@ pub(crate) struct TestSite {
     pub(crate) content_type: Option<&'static str>,
     /// Answer `POST` requests with a 303 redirect to the same URL.
     pub(crate) redirect_posts: bool,
+    /// The `Refresh` headers of pages.
+    pub(crate) refresh: HashMap<String, String>,
     pub(crate) requests: Mutex<Vec<Request>>,
 }
 
@@ -748,7 +750,10 @@ impl Fetcher for TestSite {
                 format!("<!DOCTYPE html><title>result</title><p id=url>{url}</p>")
             });
         let content_type = self.content_type.unwrap_or("text/html; charset=utf-8");
-        let headers: Headers = [("content-type", content_type)].into_iter().collect();
+        let mut headers: Headers = [("content-type", content_type)].into_iter().collect();
+        if let Some(refresh) = self.refresh.get(url.as_str()) {
+            headers.append("refresh", refresh);
+        }
         Ok(Response {
             url: request.url.clone(),
             status: 200,

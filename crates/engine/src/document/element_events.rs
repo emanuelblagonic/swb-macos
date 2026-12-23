@@ -6,7 +6,7 @@
 //!
 //! A document that was parsed with scripting watches its `img` elements:
 //! when the journal drain finds an `img` that was inserted or whose `src`,
-//! `srcset` or `sizes` changed (also one that is not in the document, such
+//! `srcset`, `sizes` or state of `crossorigin` changed (also one that is not in the document, such
 //! as `new Image()`), the document selects its source (`image_source`),
 //! starts the load if the URL is new, and remembers the request of the
 //! element (a [`Watch`] with a token). The completion of the load (or the
@@ -35,12 +35,10 @@
 use std::collections::{HashMap, VecDeque};
 
 use swb_dom::NodeId;
-use swb_net::Url;
-use swb_paint::ImageRef;
-use swb_paint::ImageSizes;
 use swb_web::ImageInfo;
 
 use super::DocumentState;
+use crate::access::{Access, ImageKey};
 use crate::image_source;
 use crate::resources::ImageState;
 
@@ -65,7 +63,7 @@ enum WatchState {
 /// The request of one `img` element.
 #[derive(Clone, Debug)]
 struct Watch {
-    url: Option<Url>,
+    key: Option<ImageKey>,
     /// The pixel density of the selected candidate.
     density: f32,
     token: u64,
@@ -77,7 +75,7 @@ struct Watch {
 pub(crate) struct ElementEvents {
     watches: HashMap<NodeId, Watch>,
     /// The elements that wait for a URL, with the token of their request.
-    waiting: HashMap<Url, Vec<(NodeId, u64)>>,
+    waiting: HashMap<ImageKey, Vec<(NodeId, u64)>>,
     next_token: u64,
     queue: VecDeque<(NodeId, bool)>,
     warned: bool,
@@ -155,7 +153,7 @@ impl DocumentState {
             self.element_events.watches.insert(
                 node,
                 Watch {
-                    url: None,
+                    key: None,
                     density: 1.0,
                     token,
                     state: WatchState::Done(false),
@@ -164,18 +162,18 @@ impl DocumentState {
             self.element_events.queue.push_back((node, false));
             return;
         };
-        let url = image.url;
+        let url = image.key;
         // The element may wait for this URL already (`src` set again while
         // the load runs): its entry takes the new token.
         let waits_already = self
             .element_events
             .watches
             .get(&node)
-            .is_some_and(|w| w.state == WatchState::Pending && w.url.as_ref() == Some(&url));
+            .is_some_and(|w| w.state == WatchState::Pending && w.key.as_ref() == Some(&url));
         self.element_events.watches.insert(
             node,
             Watch {
-                url: Some(url.clone()),
+                key: Some(url.clone()),
                 density: image.density,
                 token,
                 state: WatchState::Pending,
@@ -240,6 +238,21 @@ impl DocumentState {
         self.element_events.watches.contains_key(&node)
     }
 
+    /// The current request of the `img` element `node`.
+    pub(crate) fn image_request(&self, node: NodeId) -> Option<&ImageKey> {
+        self.element_events.watches.get(&node)?.key.as_ref()
+    }
+
+    /// True if the `crossorigin` of the `img` element `node` is in another state
+    /// than when its request started: a relevant mutation of HTML, a change of
+    /// the attribute's text alone is none (measured).
+    pub(super) fn image_access_changed(&self, node: NodeId) -> bool {
+        self.dom.element(node).is_some_and(|element| {
+            self.image_request(node)
+                .is_none_or(|key| key.access != Access::of_element(element))
+        })
+    }
+
     /// Records the result of the request `token` of `node` and queues the
     /// event.
     fn finish_watch(&mut self, node: NodeId, token: u64, ok: bool) {
@@ -259,7 +272,7 @@ impl DocumentState {
         let Some(watch) = self.element_events.watches.get(&node) else {
             return;
         };
-        let (Some(url), WatchState::Pending, token) = (watch.url.clone(), watch.state, watch.token)
+        let (Some(url), WatchState::Pending, token) = (watch.key.clone(), watch.state, watch.token)
         else {
             return;
         };
@@ -276,7 +289,7 @@ impl DocumentState {
 
     /// The load of the image at `url` ended: the elements that wait for it
     /// get their event.
-    pub(crate) fn image_done(&mut self, url: &Url, ok: bool) {
+    pub(crate) fn image_done(&mut self, url: &ImageKey, ok: bool) {
         let Some(waiting) = self.element_events.waiting.remove(url) else {
             return;
         };
@@ -330,10 +343,14 @@ impl DocumentState {
                 ..ImageInfo::default()
             };
         };
-        let current_src = watch.url.as_ref().map(Url::to_string).unwrap_or_default();
+        let current_src = watch
+            .key
+            .as_ref()
+            .map(ImageKey::to_string)
+            .unwrap_or_default();
         let known = |this: &Self| {
             watch
-                .url
+                .key
                 .as_ref()
                 .and_then(|url| this.images.by_url.get(url))
                 .map(|state| matches!(state, ImageState::Loaded(_)))
@@ -352,10 +369,10 @@ impl DocumentState {
             WatchState::Done(ok) => (true, ok),
         };
         let size = watch
-            .url
+            .key
             .as_ref()
             .filter(|_| ok)
-            .and_then(|url| self.images.size(&ImageRef::Url(url.as_str().into())));
+            .and_then(|url| self.images.natural_size_of(url));
         let scaled = |v: Option<f32>| {
             let v = v.unwrap_or(0.0) / watch.density.max(f32::MIN_POSITIVE);
             if v.is_finite() {

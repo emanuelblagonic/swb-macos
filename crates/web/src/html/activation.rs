@@ -76,10 +76,12 @@ pub(crate) enum Kind {
     Submit,
     Reset,
     Label,
+    /// An `input` of the type `file`: it asks the user for files.
+    File,
     /// The first `summary` child of a `details` element.
     Summary,
     /// A `button` or `input` of type `button`: it acts only as the invoker
-    /// of a popover.
+    /// of a popover or a command.
     Invoker,
 }
 
@@ -144,8 +146,10 @@ fn kind_of(dom: &Document, node: NodeId) -> Option<Kind> {
             Some("submit" | "image") => Some(Kind::Submit),
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
+            Some("file") => Some(Kind::File),
             _ => None,
         },
+        "button" if super::command::is_command_button(e) => Some(Kind::Invoker),
         "button" => match ty().as_deref() {
             Some("reset") => Some(Kind::Reset),
             Some("button") => Some(Kind::Invoker),
@@ -203,7 +207,7 @@ pub(crate) fn find_target(
     }))
 }
 
-/// The first element of `nodes` that invokes a popover, before a control
+/// The first element of `nodes` that invokes a popover or a command, before a control
 /// that takes the click for itself (a text field, a file or a color field;
 /// Chromium, measured: `invoker-inner-*`).
 fn first_invoker(rt: &Runtime, nodes: &[NodeId]) -> VmResult<Option<NodeId>> {
@@ -212,7 +216,7 @@ fn first_invoker(rt: &Runtime, nodes: &[NodeId]) -> VmResult<Option<NodeId>> {
         if swb_dom::swallows_invoker_click(doc, node) {
             return Ok(None);
         }
-        if super::popover::invoker_target(rt, node)?.is_some() {
+        if super::command::invokes(rt, node)? {
             return Ok(Some(node));
         }
     }
@@ -247,7 +251,7 @@ fn role_of(
         Kind::Label if skip_labels => ClickRole::Plain,
         Kind::Label => labels.role(has_for(dom, node), || labeled_control(dom, node).is_some()),
         Kind::Summary => ClickRole::Summary,
-        Kind::Checkbox | Kind::Radio => ClickRole::Toggle,
+        Kind::Checkbox | Kind::Radio | Kind::File => ClickRole::Toggle,
         // A button without a form owner acts as an invoker only, and an
         // invoker does not stop a link (see `find_target`).
         Kind::Submit | Kind::Reset => {
@@ -354,17 +358,18 @@ pub(crate) fn after_dispatch(
     }
     // The invoker below a link acts first, as the event bubbles.
     if let Some(invoker) = a.invoker {
-        super::popover::activate(rt, invoker, a.origin)?;
+        super::command::invoke(rt, invoker, a.origin)?;
     }
     // A listener may have changed the element since.
     if kind_of(dom(rt)?, a.node) != Some(a.kind) {
         return Ok(());
     }
-    // A button that does not submit or reset a form invokes its popover.
+    // A button that does not submit or reset a form runs its command, or
+    // invokes its popover.
     if matches!(a.kind, Kind::Submit | Kind::Reset | Kind::Invoker)
-        && super::popover::invoker_target(rt, a.node)?.is_some()
+        && super::command::invokes(rt, a.node)?
     {
-        return super::popover::activate(rt, a.node, a.origin);
+        return super::command::invoke(rt, a.node, a.origin);
     }
     match a.kind {
         Kind::Checkbox => fire_input_and_change(rt, a.node),
@@ -394,6 +399,13 @@ pub(crate) fn after_dispatch(
                 }
                 return Ok(());
             }
+            // The blob is read now: scripts revoke its URL right after `click()`.
+            if let Some(url) = engine_mut(rt)?.blob_download(a.node)
+                && let Some(content) = state(rt)?.blob_urls.content(&url)
+            {
+                engine_mut(rt)?.save_blob(a.node, content);
+                return Ok(());
+            }
             engine_mut(rt)?.request_hyperlink(a.node);
             Ok(())
         }
@@ -403,6 +415,12 @@ pub(crate) fn after_dispatch(
                 Some(button) => activate_button(rt, button, modifiers),
                 None => Ok(()),
             }
+        }
+        Kind::File => {
+            if !is_disabled(rt, a.node)? {
+                engine_mut(rt)?.request_picker(a.node);
+            }
+            Ok(())
         }
         Kind::Summary => toggle_details(rt, a.node),
         Kind::Invoker => Ok(()),
@@ -463,11 +481,12 @@ pub(crate) fn javascript_source(url: &str) -> Option<String> {
 }
 
 /// True if a click with the modifier keys `mods` opens the link in a new
-/// tab (Ctrl) or window (Shift) or downloads it (Alt). Meta does nothing
-/// special on Linux (measured, `javascript-link-modifiers`).
+/// tab (Ctrl, Command on macOS) or window (Shift) or downloads it (Alt). Meta
+/// does nothing special on Linux (measured, `javascript-link-modifiers`).
 fn opens_elsewhere(mods: u16) -> bool {
-    use crate::events::modifiers::{ALT, CONTROL, SHIFT};
-    mods & (CONTROL | SHIFT | ALT) != 0
+    use crate::events::modifiers::{ALT, CONTROL, META, SHIFT};
+    let command = if cfg!(target_os = "macos") { META } else { 0 };
+    mods & (CONTROL | SHIFT | ALT | command) != 0
 }
 
 /// The `target` of the link `node`, else of the first `base` element.
@@ -627,22 +646,40 @@ fn canceled_activation(rt: &mut Runtime, a: Activation) -> VmResult<()> {
     }
 }
 
-/// `input` and `change` after the user changed the selected option of a
-/// select with the keyboard.
-pub(crate) fn select_changed(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
-    fire_input_and_change(rt, node)
-}
-
 /// `input` (bubbles, composed) and `change` (bubbles) at a connected
 /// control.
 fn fire_input_and_change(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
+    fire_value_events(rt, node, &["input", "change"])
+}
+
+/// Those of `input` and `change` in `kinds`, after the user changed the value of
+/// a select or a slider.
+pub(crate) fn fire_value_events(
+    rt: &mut Runtime,
+    node: NodeId,
+    kinds: &[&'static str],
+) -> VmResult<()> {
     if !dom(rt)?.is_connected(node) {
         return Ok(());
     }
-    for (kind, composed) in [("input", true), ("change", false)] {
+    for &kind in kinds {
+        let composed = kind == "input";
         let mut event = TrustedEvent::new(kind);
         event.bubbles = true;
         event.composed = composed;
+        fire_trusted(rt, DispatchTarget::Node(node), &event)?;
+    }
+    Ok(())
+}
+
+/// The user chose files for the file input `node`, or closed the panel (`cancel`). The
+/// input can be outside the document: pages make one for a click.
+pub(crate) fn files_chosen(rt: &mut Runtime, node: NodeId, kinds: &[&'static str]) -> VmResult<()> {
+    crate::file_api::drop_old_lists(rt)?;
+    for &kind in kinds {
+        let mut event = TrustedEvent::new(kind);
+        event.bubbles = true;
+        event.composed = kind == "input";
         fire_trusted(rt, DispatchTarget::Node(node), &event)?;
     }
     Ok(())
@@ -655,8 +692,8 @@ fn is_disabled(rt: &Runtime, node: NodeId) -> VmResult<bool> {
 /// The button that acts after an acting label (the label is inside it): its
 /// activation behavior, without a point.
 fn activate_button(rt: &mut Runtime, button: NodeId, modifiers: u16) -> VmResult<()> {
-    if super::popover::invoker_target(rt, button)?.is_some() {
-        return super::popover::activate(rt, button, button);
+    if super::command::invokes(rt, button)? {
+        return super::command::invoke(rt, button, button);
     }
     match kind_of(dom(rt)?, button) {
         Some(Kind::Submit) => {
@@ -885,6 +922,7 @@ pub(crate) fn reset(rt: &mut Runtime, form: NodeId) -> VmResult<()> {
     if result? {
         engine_mut(rt)?.reset_form(form);
         reset_outputs(rt, form)?;
+        crate::custom_elements::forms::reset(rt, form)?;
     }
     Ok(())
 }

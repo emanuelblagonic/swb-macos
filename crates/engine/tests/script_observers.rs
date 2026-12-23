@@ -259,3 +259,27 @@ fn many_intersection_targets_are_computed_in_a_frame() {
         );
     });
 }
+
+/// The observers take an element of a frame's document (airbnb.com observes
+/// one) and an element of their own document after it. Departure: the one of the
+/// other document gives no entries, in Chromium it does.
+#[test]
+fn an_element_of_another_document_is_no_error() {
+    on_page_thread(|| {
+        let mut page = load(
+            "<!DOCTYPE html><iframe id=f srcdoc='<p id=p>x</p>'></iframe><p id=own>y</p><script>\
+             var log = [];\
+             f.onload = () => {\
+               const p = f.contentDocument.getElementById('p');\
+               for (const Observer of [ResizeObserver, IntersectionObserver]) {\
+                 const o = new Observer(e => log.push(Observer.name + ' ' + e.map(x => x.target.id)));\
+                 try { o.observe(p); o.unobserve(p); o.observe(own); } catch (e) { log.push('' + e); }\
+               }\
+             };</script>",
+        );
+        run(&mut page, 200);
+        let mut log: Vec<String> = serde_json::from_str(&value(&mut page, "log")).unwrap();
+        log.sort();
+        assert_eq!(log, ["IntersectionObserver own", "ResizeObserver own"]);
+    });
+}

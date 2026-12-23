@@ -33,6 +33,11 @@
 //! the retirement of the document: a message goes with the document that it was sent to,
 //! except that the initial `about:blank` passes its window and its messages on.
 //!
+//! **Across pages.** A window of another tab (`window.opener`, the result of
+//! `window.open()`; ADR 0171) gets a [`WindowMessage`] through the hub of the pages, with
+//! the same checks. Its page queues it as the last task of its document. Ports do not
+//! travel there.
+//!
 //! Bounds (ADR 0031 section 11): at most `MAX_WAITING` messages and `MAX_BYTES`
 //! (`message_port.rs`) of serialized bytes wait for each sender, the messages of the
 //! window and of the ports together. A call past a bound drops its message with one
@@ -94,6 +99,9 @@ pub(crate) struct Posted {
     /// The serialized origin of the sender (`MessageEvent.origin`).
     origin: String,
     source: Source,
+    /// The place in the [`MessageRoom`] of its page, for a message of another page.
+    /// Held for its drop.
+    room: Option<Charge>,
 }
 
 /// The messages that wait for a window, by sequence number (each has a
@@ -261,8 +269,60 @@ pub(crate) fn post(
         target,
         origin,
         source: Source::Document(source),
+        room: None,
     });
     Ok(())
+}
+
+/// What a page hands to another page: a message of `postMessage()` for a window that is not
+/// one of its frames (ADR 0171). Plain data: the record, the serialized origin of the
+/// sender, and the number of its window.
+#[derive(Debug)]
+pub struct WindowMessage(Box<Posted>);
+
+impl WindowMessage {
+    /// The message waits for a page from now on: it takes its place in `room`, the room
+    /// of that page, and gets `from`, the number of the sender's window there. False if
+    /// the room is full; the caller drops the message.
+    pub fn enter(&mut self, room: &MessageRoom, from: u32) -> bool {
+        let bytes = self.0.record.message_bytes();
+        let bytes = bytes.saturating_add(message_port::WAITING_OVERHEAD);
+        self.0.source = Source::Frame(from);
+        self.0.room = room.0.admit(bytes, "message");
+        self.0.room.is_some()
+    }
+}
+
+/// The room for the messages of other pages that wait for a page. The budgets of the
+/// senders do not bound them: a sender can navigate and start a new one.
+#[derive(Clone, Debug, Default)]
+pub struct MessageRoom(std::sync::Arc<message_port::MessageBudget>);
+
+impl MessageRoom {
+    /// True if a message waits: with the page, or in the queue of a document.
+    pub fn is_in_use(&self) -> bool {
+        self.0.waiting() > 0
+    }
+}
+
+/// `message` of another page comes to the document `document` of this runtime, as the
+/// last task.
+pub(crate) fn receive_from_window(
+    rt: &mut Runtime,
+    document: DocKey,
+    message: WindowMessage,
+) -> VmResult<()> {
+    let WindowMessage(mut posted) = message;
+    let due = page_now(rt);
+    let seq = state_mut(rt)?.event_loop.tasks.take_seq();
+    posted.seq = seq;
+    let mail = Mail {
+        due,
+        seq,
+        // The number of the frame does not count any more: `document` is its document.
+        kind: MailKind::Window { frame: 0, posted },
+    };
+    receive(rt, Some(document), mail)
 }
 
 /// The effects on the sender of a message to a window that is gone.
@@ -288,6 +348,14 @@ pub(crate) fn post_across_runtimes(
     transfer: &[Gc<Object>],
 ) -> b::Result<()> {
     let record = serialize_for_transfer(cx.rt, message, transfer, None)?;
+    let other_page = frame & crate::WINDOW_BIT != 0;
+    if other_page && !record.ports().is_empty() {
+        // The ports of two pages are in two hubs. The transfer list stays as it is.
+        return Err(Exception::dom(
+            "DataCloneError",
+            "swb cannot transfer a MessagePort or a stream to the window of another tab.",
+        ));
+    }
     if !crate::frames::frame_alive(cx.rt, frame)? {
         return drop_at_a_window_that_is_gone(cx, &record, transfer);
     }
@@ -319,6 +387,19 @@ pub(crate) fn post_across_runtimes(
     // A failure here drops the charge: the message does not wait.
     detach_transfer(cx.rt, transfer)?;
     let record = OwnedRecord::new(state(cx.rt)?.ports.hub(), record);
+    if other_page {
+        let posted = Box::new(Posted {
+            seq: 0,
+            record,
+            charge,
+            target,
+            origin,
+            source: Source::Frame(source_frame),
+            room: None,
+        });
+        crate::frames::send_to_window(cx.rt, frame, source_frame, WindowMessage(posted))?;
+        return Ok(());
+    }
     let due = page_now(cx.rt);
     let state = state_mut(cx.rt)?;
     let seq = state.event_loop.tasks.take_seq();
@@ -339,6 +420,7 @@ pub(crate) fn post_across_runtimes(
                 target,
                 origin,
                 source: Source::Frame(source_frame),
+                room: None,
             }),
         },
     });
@@ -391,13 +473,18 @@ pub(crate) struct MessageCost {
     /// for a message. A collection in a listener measures a message as live, and it is
     /// garbage after its task, so these bytes count as allocated.
     delivered: usize,
-    /// The time of the deserializations of the running task, which the long tasks of the
-    /// target do not count.
+    /// The time of the deserializations of the running task, and of the dialogs in it,
+    /// which the long tasks of the target do not count.
     time: Duration,
 }
 
 impl MessageCost {
-    /// Takes the time of the deserializations of the task that ends.
+    /// The running task waited for something that is not its own work.
+    pub(crate) fn add_time(&mut self, time: Duration) {
+        self.time += time;
+    }
+
+    /// Takes [`MessageCost::time`] of the task that ends.
     pub(crate) fn take_time(&mut self) -> Duration {
         std::mem::take(&mut self.time)
     }

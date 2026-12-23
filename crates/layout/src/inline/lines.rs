@@ -4,6 +4,10 @@
 //! and out-of-flow boxes, and the closing of each line. The data of the
 //! passes, the groups and the line state are in `mod.rs`.
 
+use swb_style::TextAlignLast;
+
+use crate::positioned::ALIGN_STATIC_POSITIONS;
+
 use super::{
     Arc, BoxContent, BoxEdges, BoxFragment, ComputedStyle, Cut, Display, EPSILON, FIT_TOLERANCE,
     Fill, FloatAt, FloatSite, Flow, FlowY, Fragment, Group, GroupText, InlineBoxEdges, InlineItem,
@@ -119,12 +123,13 @@ impl LineBuilder<'_, '_> {
                 self.in_flow_floats.height = self.in_flow_floats.height.max(end.height);
             }
         }
-        let left = match flow.y {
+        let (left, right) = match flow.y {
             FlowY::Resolved(y) => {
                 let cx1 = self.flow_x + self.width;
-                self.ctx.bfc().exclusions.range_at(y, self.flow_x, cx1).0 - self.flow_x
+                let range = self.ctx.bfc().exclusions.range_at(y, self.flow_x, cx1);
+                (range.0 - self.flow_x, range.1 - self.flow_x)
             }
-            FlowY::Pending { .. } => 0.0,
+            FlowY::Pending { .. } => (0.0, self.width),
         };
         // The floats go among the fragments of the lines in tree order.
         let floats: Vec<FloatAt> = self
@@ -141,11 +146,13 @@ impl LineBuilder<'_, '_> {
             .collect();
         let line_start = self.fragments.len();
         let mut pieces = Vec::new();
+        let mut line_indent = if ALIGN_STATIC_POSITIONS { indent } else { 0.0 };
         for line in break_lines(groups, self.width, indent) {
             let open = std::mem::take(&mut self.open);
-            let (state, open) = self.build_line(groups, &line, 0.0, &[], &open);
+            let (state, open) = self.build_line(groups, &line, line_indent, &[], &open);
+            line_indent = 0.0;
             self.open = open;
-            pieces.extend(self.finish_empty_line(state, left));
+            pieces.extend(self.finish_empty_line(state, left, right - left));
         }
         let waiting = matches!(flow.y, FlowY::Pending { .. });
         self.insert_line_floats(line_start, &pieces, floats, waiting);
@@ -632,7 +639,7 @@ impl LineBuilder<'_, '_> {
         }
         let line_start = self.fragments.len();
         let pieces = if empty {
-            self.finish_empty_line(state, left - self.flow_x)
+            self.finish_empty_line(state, left - self.flow_x, right - left)
         } else {
             markers.clear();
             self.y = top - content_y;
@@ -659,6 +666,15 @@ impl LineBuilder<'_, '_> {
             floats.push(float);
         }
         self.insert_line_floats(line_start, &pieces, floats, false);
+        if !empty && self.ctx.columns.is_some() {
+            self.lines.push(crate::columns::LineBox {
+                start: line_start,
+                end: self.fragments.len(),
+                top: top - content_y,
+                bottom: self.y,
+                baseline: self.last_baseline.unwrap_or(self.y),
+            });
+        }
         // A `<br>` with `clear` moves the next line below the floats.
         if let Some(clear) = self.line_break_clear(groups, &line)
             && let Some(c) = self.ctx.bfc().exclusions.clearance(clear)
@@ -1045,7 +1061,7 @@ impl LineBuilder<'_, '_> {
             self.apply_ellipsis(&mut state, width);
         }
         let line_width = state.x - state.trailing_space;
-        let offset = left + self.align_offset(line_width, width);
+        let offset = left + self.align_offset(line_width, width, !soft_wrap);
         self.content_right = self.content_right.max(offset + line_width.max(uncut_width));
         let line_top = self.y;
         let baseline_y = line_top - state.extent.top;
@@ -1086,8 +1102,19 @@ impl LineBuilder<'_, '_> {
 
     /// Appends the fragments of an empty line: zero height at the current
     /// position, `left` px from the content box's left edge (Chromium gives
-    /// its inline boxes zero-height fragments).
-    pub(super) fn finish_empty_line(&mut self, mut state: LineState, left: f32) -> Vec<usize> {
+    /// its inline boxes zero-height fragments). With [`ALIGN_STATIC_POSITIONS`],
+    /// `text-align` moves them in the free range of `width` px.
+    pub(super) fn finish_empty_line(
+        &mut self,
+        mut state: LineState,
+        left: f32,
+        width: f32,
+    ) -> Vec<usize> {
+        let left = if ALIGN_STATIC_POSITIONS {
+            left + self.align_offset(0.0, width, true)
+        } else {
+            left
+        };
         for fragment in &mut state.top_level {
             collapse_to_line_top(fragment);
             fragment.move_by(left, self.y);
@@ -1240,6 +1267,7 @@ impl LineBuilder<'_, '_> {
             is_root: false,
             hidden: None,
             ellipsized: false,
+            fragmentation: None,
         };
         apply_relative_position(&mut fragment, self.cb);
         fragment
@@ -1271,16 +1299,34 @@ impl LineBuilder<'_, '_> {
     }
 
     /// The horizontal offset of a line for `text-align`. `justify` is not
-    /// supported and aligns to the start.
-    pub(super) fn align_offset(&self, line_width: f32, width: f32) -> f32 {
+    /// supported and aligns to the start. `last` is true for a line that
+    /// ends the block or that ends at a forced break: `text-align-last`
+    /// (CSS Text 3 §7.2) aligns it, if it is not `auto`.
+    pub(super) fn align_offset(&self, line_width: f32, width: f32, last: bool) -> f32 {
         let free = width - line_width;
-        if free <= 0.0 {
-            return 0.0;
+        let style = self.container_style;
+        let align = style.rare_inherited().text_align_last;
+        if !last || align == TextAlignLast::Auto {
+            return text_align_offset(style, free);
         }
-        match self.container_style.text_align {
-            TextAlign::Center | TextAlign::WebkitCenter => free / 2.0,
-            TextAlign::Right | TextAlign::WebkitRight | TextAlign::End => free,
+        // Layout is left to right only, as for `text-align`.
+        match align {
+            TextAlignLast::Center => free.max(0.0) / 2.0,
+            TextAlignLast::Right | TextAlignLast::End => free.max(0.0),
             _ => 0.0,
         }
+    }
+}
+
+/// The offset of a line that has `free` px of its range left, for the
+/// `text-align` of its container.
+pub(crate) fn text_align_offset(style: &ComputedStyle, free: f32) -> f32 {
+    if free <= 0.0 {
+        return 0.0;
+    }
+    match style.text_align {
+        TextAlign::Center | TextAlign::WebkitCenter => free / 2.0,
+        TextAlign::Right | TextAlign::WebkitRight | TextAlign::End => free,
+        _ => 0.0,
     }
 }

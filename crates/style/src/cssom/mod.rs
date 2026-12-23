@@ -24,6 +24,7 @@
 //! of a custom property has its whitespace runs collapsed; `all` is not
 //! supported.
 
+mod canvas_filter;
 mod canvas_font;
 mod clip_path;
 mod filter;
@@ -33,8 +34,9 @@ mod props;
 pub mod resolved;
 pub mod sheet;
 mod shorthand;
-mod value;
+pub(crate) mod value;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -43,7 +45,9 @@ use swb_css::{
 };
 
 use crate::parse::{ParserContext, is_custom_property_name};
-use crate::properties::{CssWideKeyword, has_references, is_supported, parse_declaration};
+use crate::properties::{
+    CssWideKeyword, has_references, is_supported, legacy_break, parse_declaration,
+};
 use props::{Property, TABLE};
 
 pub(crate) use value::format_alpha;
@@ -57,9 +61,11 @@ pub(crate) fn rgba_text(c: crate::values::Rgba) -> String {
     out
 }
 
+pub use canvas_filter::parse_canvas_filter;
 pub use canvas_font::{CanvasFont, parse_canvas_font};
 pub use memory::WriteBudget;
-pub use props::{attribute_names, property_of_attribute};
+pub(crate) use props::camel_case;
+pub use props::{attribute_names, computed_property_of_attribute, property_of_attribute};
 
 /// The value of a longhand in a block.
 #[derive(Clone, Debug, PartialEq)]
@@ -287,6 +293,7 @@ impl StyleDeclarations {
         }
         let wide = wide_keyword(tokens);
         let references = has_references(tokens);
+        let tokens = &*legacy_break::translate(name, tokens).unwrap_or(Cow::Borrowed(tokens));
         match property {
             Property::Longhand(i) => {
                 let value = match wide {
@@ -419,6 +426,24 @@ impl StyleDeclarations {
         (old, changed)
     }
 
+    /// Keeps the declarations of longhands and custom properties that `keep`
+    /// accepts, in one pass. It gets the name and the text of the value; for
+    /// a longhand of a shorthand with `var()`, that of the shorthand.
+    pub fn retain(&mut self, mut keep: impl FnMut(&str, &str) -> bool) {
+        self.entries.retain(|e| {
+            let name = match &e.name {
+                Name::Longhand(i) => TABLE.longhand_name(*i),
+                Name::Custom(name) => name,
+            };
+            let value = match &e.value {
+                Value::Pending(_, text) => text,
+                value => value.text(),
+            };
+            keep(name, value)
+        });
+        self.recount();
+    }
+
     /// The longhands (or the custom property) of a property name.
     fn names_of(property: &str) -> Vec<Name> {
         if is_custom_property_name(property) {
@@ -459,7 +484,7 @@ impl StyleDeclarations {
         Self::names_of(&property)
             .first()
             .and_then(|n| self.entry(n))
-            .map(|e| e.value.text().to_owned())
+            .map(|e| legacy_break::resolved(&property, e.value.text().to_owned()))
             .unwrap_or_default()
     }
 

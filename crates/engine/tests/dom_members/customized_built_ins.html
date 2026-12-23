@@ -1,0 +1,73 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const t=(n,f)=>{try{note(n+':',f())}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const log=c=>class extends c{constructor(){super();note('ctor',this.localName,this.getAttribute('is'),this.attributes.length,this.childNodes.length,this.isConnected)}
+ static observedAttributes=['is','a','title'];
+ connectedCallback(){note('conn',this.localName,this.id)} disconnectedCallback(){note('disc',this.localName,this.id)}
+ adoptedCallback(){note('adopt',this.id)} attributeChangedCallback(n,o,v){note('attr',n,o,v)}};
+class P extends log(HTMLParagraphElement){hi(){return 'hi'}}
+</script>
+<p id=before is=x-p a=1>text</p><p id=unk is=x-unknown></p><div id=wrong is=x-p></div>
+<script>
+t('undef defined',()=>[before.matches(':defined'),unk.matches(':defined'),wrong.matches(':defined'),before instanceof P]);
+t('define',()=>customElements.define('x-p',P,{extends:'p'}));
+t('after',()=>[before.matches(':defined'),unk.matches(':defined'),wrong.matches(':defined'),before instanceof P,before.hi(),before.constructor===P]);
+</script>
+<p id=parsed is=x-p a=2 title=t>text <b>b</b></p><p id=up is=X-P></p><x-p id=auto></x-p><button id=btn is=x-btn></button>
+<script>
+note('-- parsed done');
+t('parsed',()=>[parsed instanceof P,up instanceof P,auto instanceof P,auto.matches(':defined'),up.matches(':defined')]);
+t('new',()=>{const p=new P();return [p.localName,p.outerHTML,p.getAttribute('is'),p.tagName,p.matches(':defined')]});
+t('ce is',()=>{const p=document.createElement('p',{is:'x-p'});return [p instanceof P,p.outerHTML,p.getAttribute('is')]});
+t('ce string',()=>{const p=document.createElement('p','x-p');return [p instanceof P,p.outerHTML]});
+t('ce unk',()=>{const p=document.createElement('p',{is:'x-zz'});return [p instanceof P,p.outerHTML,p.matches(':defined')]});
+t('ce bad',()=>{const p=document.createElement('p',{is:'zz'});return [p.outerHTML,p.matches(':defined')]});
+t('ce empty',()=>{const p=document.createElement('p',{is:''});return [p.outerHTML,p.matches(':defined')]});
+t('ce wrong',()=>{const p=document.createElement('div',{is:'x-p'});return [p instanceof P,p.outerHTML,p.matches(':defined')]});
+t('ce auto',()=>{const p=document.createElement('x-p');return [p instanceof P,p.constructor.name,p.outerHTML,p.matches(':defined')]});
+t('ce upper',()=>{const p=document.createElement('P',{is:'x-p'});return [p instanceof P]});
+t('ceNS',()=>{const p=document.createElementNS('http://www.w3.org/1999/xhtml','p',{is:'x-p'});return [p instanceof P,p.outerHTML]});
+t('ceNS svg',()=>{const p=document.createElementNS('http://www.w3.org/2000/svg','p',{is:'x-p'});return [p instanceof P,p.outerHTML,p.matches(':defined')]});
+t('ce null',()=>document.createElement('p',null).outerHTML);
+t('ce undef is',()=>{const p=document.createElement('p',{is:undefined});return [p.outerHTML,p.matches(':defined')]});
+t('ce null is',()=>{const p=document.createElement('p',{is:null});return [p.outerHTML,p.matches(':defined')]});
+note('-- set attr later');
+t('later',()=>{const p=document.createElement('p');p.setAttribute('is','x-p');document.body.append(p);const r=[p instanceof P,p.outerHTML,p.matches(':defined')];p.remove();return r});
+t('remove is',()=>{const p=document.createElement('p',{is:'x-zz'});p.setAttribute('is','x-p');const s=p.outerHTML;document.body.append(p);const r=[p instanceof P,s];p.remove();return r});
+note('-- clone');
+t('clone',()=>{const p=document.createElement('p',{is:'x-p'});p.setAttribute('a','5');const q=p.cloneNode();return [q instanceof P,q.outerHTML]});
+t('clone parsed',()=>{const q=parsed.cloneNode(true);return [q instanceof P,q.outerHTML]});
+t('innerHTML',()=>{const d=document.createElement('div');d.innerHTML='<p id=in is=x-p a=9>z</p>';const p=d.firstChild;const r=[p instanceof P,p.matches(':defined')];document.body.append(d);r.push(p instanceof P);d.remove();return r});
+t('template',()=>{const d=document.createElement('template');d.innerHTML='<p id=tt is=x-p></p>';const p=d.content.firstChild;const c=document.importNode(d.content,true).firstChild;return [p instanceof P,c instanceof P,p.outerHTML]});
+t('clone detached unk',()=>{const p=document.createElement('p',{is:'x-late'});const q=p.cloneNode();class Q extends HTMLParagraphElement{};customElements.define('x-late',Q,{extends:'p'});const r=[p instanceof Q,q instanceof Q];document.body.append(p,q);r.push(p instanceof Q,q instanceof Q,q.outerHTML);p.remove();q.remove();return r});
+t('upgrade()',()=>{const p=document.createElement('p',{is:'x-u'});class Q extends HTMLParagraphElement{};customElements.define('x-u',Q,{extends:'p'});const a=p instanceof Q;customElements.upgrade(p);return [a,p instanceof Q]});
+note('-- ctor');
+t('mismatch',()=>{class M extends HTMLDivElement{};customElements.define('x-mm',M,{extends:'p'});return new M()});
+t('mismatch HTMLElement',()=>{class M extends HTMLElement{};customElements.define('x-mh',M,{extends:'p'});return new M()});
+t('mismatch ce',()=>{const p=document.createElement('p',{is:'x-mm'});return [p.constructor.name,p.outerHTML,p.matches(':defined')]});
+t('auto wrong',()=>{class M extends HTMLParagraphElement{};customElements.define('x-ap',M);return new M()});
+t('auto wrong ce',()=>{const p=document.createElement('x-ap');return [p.constructor.name,p.matches(':defined')]});
+t('section',()=>{class M extends HTMLElement{};customElements.define('x-sec',M,{extends:'section'});const m=new M();return [m.outerHTML,m.tagName]});
+t('throws',()=>{class M extends HTMLParagraphElement{constructor(){super();throw new Error('boom')}};customElements.define('x-thr',M,{extends:'p'});const p=document.createElement('p',{is:'x-thr'});return [p.constructor.name,p instanceof M,p.outerHTML,p.matches(':defined')]});
+t('returns other',()=>{class M extends HTMLParagraphElement{constructor(){super();return document.createElement('p')}};customElements.define('x-oth',M,{extends:'p'});const p=document.createElement('p',{is:'x-oth'});return [p.constructor.name,p.outerHTML,p.matches(':defined')]});
+t('adds attr',()=>{class M extends HTMLParagraphElement{constructor(){super();this.setAttribute('q','1');this.append('x')}};customElements.define('x-add',M,{extends:'p'});const p=document.createElement('p',{is:'x-add'});return [p.constructor.name,p.outerHTML,p.matches(':defined')]});
+note('-- define');
+for(const [n,e] of [['x-1','p2'],['x-2','x-y'],['x-3','P'],['x-4',''],['x-5','svg'],['x-6','font-face'],['x-7','blink'],['x-8','image'],['x-9','nextid']]) t('ext '+e,()=>{class M extends HTMLParagraphElement{};return customElements.define(n,M,{extends:e})});
+t('ext null',()=>{class M extends HTMLElement{};return customElements.define('x-10',M,{extends:null})});
+t('getName',()=>[customElements.getName(P),customElements.get('x-p')===P]);
+t('same ctor',()=>customElements.define('x-p2',P,{extends:'p'}));
+t('same name',()=>customElements.define('x-p',class extends HTMLElement{}));
+note('-- btn');
+class B extends HTMLButtonElement{connectedCallback(){note('b conn',this.type)}}
+t('b',()=>{customElements.define('x-btn',B,{extends:'button'});return [btn instanceof B,btn.getRootNode()===document,btn.outerHTML]});
+t('move',()=>{document.body.append(parsed);parsed.setAttribute('a','3');parsed.setAttribute('is','x-zz');parsed.removeAttribute('is');return parsed.outerHTML});
+t('shadow',()=>{class M extends HTMLDivElement{static disabledFeatures=['shadow']};customElements.define('x-ds',M,{extends:'div'});return new M().attachShadow({mode:'open'})});
+t('adopt',()=>{const d=document.implementation.createHTMLDocument('');const q=document.getElementById('parsed');d.body.append(q);const r=[q instanceof P,q.outerHTML];document.body.append(q);const c=d.importNode(q,true);return [...r,q instanceof P,c instanceof P,c.outerHTML]});
+t('other doc',()=>{const d=document.implementation.createHTMLDocument('');d.body.innerHTML='<p is=x-p></p>';const p=d.body.firstChild;const r=[p instanceof P,p.matches(':defined')];document.body.append(p);r.push(p instanceof P);p.remove();return r});
+t('frame',()=>{const f=document.createElement('iframe');document.body.append(f);const p=f.contentDocument.createElement('p',{is:'x-p'});const a=p instanceof P;document.body.append(p);const r=[a,p instanceof P,p.outerHTML];p.remove();const q=new P();f.contentDocument.body.append(q);r.push(q instanceof P,q.outerHTML,q.ownerDocument===f.contentDocument);f.remove();return r});
+t('nested',()=>{let n=0;class R extends HTMLParagraphElement{constructor(){super();if(n++<1000)document.createElement('p',{is:'x-rec'})}};customElements.define('x-rec',R,{extends:'p'});document.createElement('p',{is:'x-rec'});return n>10&&n<=1001});
+t('selector',()=>document.querySelectorAll('p:not(:defined)').length);
+t('write',()=>{document.write('<p id=w is=x-p title=w></p>');return document.getElementById('w') instanceof P});
+out.textContent=L.join('\n');
+</script>

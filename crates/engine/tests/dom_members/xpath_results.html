@@ -1,0 +1,15 @@
+<!doctype html><title>t</title><pre id="out"></pre><script>
+const L=[]; const note=(...a)=>L.push(a.join(' '));
+const S=v=>v===undefined?'undefined':v===null?'null':Number.isNaN(v)?'NaN':typeof v==='string'?JSON.stringify(v):Array.isArray(v)?'['+v.map(S).join(',')+']':typeof v==='object'&&v.constructor?v.constructor.name:Object.is(v,-0)?'-0':String(v);
+const t=(n,f)=>{try{note(n+':',S(f()))}catch(e){note(n+': THROW',e.name+': '+e.message)}};
+window.onerror=(m)=>{note('REPORT',m);return true};
+const own=(c)=>Object.getOwnPropertyNames(c.prototype).join();
+const done=()=>{out.textContent=L.join('\n')};
+</script>
+<div id=r><i>1</i><i>2</i><i>3</i><b><i>4</i></b></div><script>
+const s=(x,c=r)=>t(x,()=>{const v=document.evaluate(x,c,null,0,null);if(v.resultType==4){const l=[];let n;while(n=v.iterateNext())l.push(n.id||n.nodeName+(n.textContent.length<9?n.textContent:''));return l}return v.resultType==1?v.numberValue:v.resultType==2?v.stringValue:v.booleanValue});
+for(const x of ['1 div 3','2 div 3','123456789','1234567.891','123456789012345678','0.000001','0.00001','0.0001','0.00000123456789','1000000000000000000000','100000000000000000000','999999999999999999999','1234567890123456789012','0.1','100','-1.50','1 div 7 * 1000000','12345.678901234567','.5','5.','4.35','0.1+0.7','1 div 1000000'])s('string('+x+')');
+s('string(i[3]/preceding-sibling::i)');s('(i[3]/preceding-sibling::i)[1]');s('i[3]/preceding-sibling::i[1]');s('number(i[3]/preceding-sibling::i)');s('i[3]/ancestor::*[1]');s('(//i)[last()-1]');s('//i[last()]');s('i|b/i|b');s('b/i|i');s('(b/i|i)[1]');s('r');s('//i[.=2 or .=3]');s('i[position()=last()]');s('i[last()]/text()');
+s('sum(//i)');s('//*[self::i][3]');s('//i[count(preceding-sibling::i)=1]');s('string(.)');s('b//i');s('.//i[position()=1]/..');s('id("r")/b');s('id("r")//i');s('(//b)/i');s('//b/i | //zzz');s('i[1] = i[2]');s('i < 2');s('i > 2');s('3 > i');s('i != 1');s('i = //b/i');s('true() > false()');s('i > true()');s('"a" = true()');s('- - 1');s('i[1]+i[2]');s('i mod 2');s('text');s('text()');s('comment');s('node');s('and');s('or or or');s('* and *');s('mod mod mod');s('div');s('i[mod]');s('child::text()');s('self::node()');s(' i ');s('i[.="1"]');s('i [ . = "1" ] ');s("i[.='1']");s('i[text()=1]');s('//@id');s('@ID');s('i[1]/node()');s('normalize-space(\u00a0)');s('normalize-space("\u00a0a\u00a0")');s('é');s('i[1]/@*');s('string-length("")');s('boolean(0 div 0)');s('/child::html');s('xml:lang');s('*:i');s('*:*');s('i[position() < 3][2]');s('//i[1][.=4]');s('i[$a]');s('i.b');s('i-b');s('i -b');s('1-1');s('1 -1');s('function(1)');s('string (1)');s('/ html');s('//  i');s('.. / div');s('i[1');s('i]');s('()');s('i[]');s('i[1]2');s("concat('a','b','c','d')");s('i,b');s('1 = 1 = 1');s('1 < 2 < 1');s('2 > 1 > 0');s('/ | i');s('/*');s('/*/*');s('/ + 1');s('id()');s('last');s('node()[1]');s('text()[2]');s('ancestor-or-self::*[1]');s('ancestor-or-self::*[last()]');s('following-sibling::*');s('attribute::*');s('attribute::node()');s('attribute::text()');s('@node()');s('@*[name()="id"]');s('name(@id)');s('string(@id)');s('@id="r"');
+done();
+</script>

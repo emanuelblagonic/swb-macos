@@ -137,24 +137,6 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         r"the test's fetcher serves no `data:` image, so the height has no natural size here (the probe with swb gives 33554428); swb's `naturalWidth` is 0",
     ),
     (
-        r"window",
-        35,
-        r"[0,500]",
-        r"`behavior: 'smooth'` scrolls at once in swb (Chromium animates)",
-    ),
-    (
-        r"element",
-        15,
-        r"[50]",
-        r"`behavior: 'smooth'` scrolls at once in swb (Chromium animates)",
-    ),
-    (
-        r"into-view",
-        28,
-        r"[450,1500]",
-        r"`behavior: 'smooth'` scrolls at once in swb (Chromium animates)",
-    ),
-    (
         r"huge",
         0,
         r"[33554432,33554432,33554432,33554432]",
@@ -167,16 +149,10 @@ pub(crate) const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         r"Chromium's largest box is 33554428px; swb's layout limit is 33554432px",
     ),
     (
-        r"window-metrics",
-        7,
-        r#"["function","function","function","function","undefined"]"#,
-        r"swb has no `caretPositionFromPoint`",
-    ),
-    (
         r"domrect",
         15,
-        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,elementFromPoint,elementsFromPoint,exitPointerLock"]"#,
-        r"swb has no `scrollIntoViewIfNeeded`, `onscrollsnapchange`, `onscrollsnapchanging`, `caretPositionFromPoint`, `caretRangeFromPoint`; `exitPointerLock` comes after `elementsFromPoint` (the order of the IDL files); `innerText` comes before the `offset*` members (the order of the IDL files)",
+        r#"["scrollTop,scrollLeft,scrollWidth,scrollHeight,clientTop,clientLeft,clientWidth,clientHeight,getBoundingClientRect,getClientRects,scroll,scrollBy,scrollIntoView,scrollIntoViewIfNeeded,scrollTo","innerText,offsetParent,offsetTop,offsetLeft,offsetWidth,offsetHeight,onscroll,onscrollend","scrollingElement,onscroll,onscrollend,caretPositionFromPoint,caretRangeFromPoint,elementFromPoint,elementsFromPoint,exitPointerLock"]"#,
+        r"swb has no `onscrollsnapchange`, `onscrollsnapchanging`; `exitPointerLock` comes after `elementsFromPoint`, `innerText` comes before the `offset*` members (the order of the IDL files)",
     ),
     (
         r"scroll-margin",

@@ -21,6 +21,7 @@ use crate::GlyphId;
 use crate::context::Synthesis;
 use crate::face::LoadedFace;
 use crate::mask_cache::MAX_CACHED_MASK_PIXELS;
+use crate::smoothing::{self, Smoothing, growth};
 
 /// Largest mask width or height in pixels. Larger glyphs are not
 /// rasterized.
@@ -70,7 +71,7 @@ pub(crate) fn rasterize(
     size: f32,
     subpixel: u8,
     synthesis: Synthesis,
-    stroke_width: f32,
+    (stroke_width, smoothing): (f32, Smoothing),
 ) -> Result<Option<GlyphMask>, ColorGlyph> {
     let Some(font) = face.font() else {
         return Ok(None);
@@ -107,7 +108,13 @@ pub(crate) fn rasterize(
     let Some(path) = pen.0.finish() else {
         return Ok(None);
     };
-    Ok(mask_of_path(path, size, subpixel, synthesis, stroke_width))
+    Ok(mask_of_path(
+        path,
+        size,
+        subpixel,
+        synthesis,
+        (stroke_width, smoothing),
+    ))
 }
 
 /// The unhinted outline of a glyph at `size` px, with the synthetic
@@ -183,12 +190,13 @@ impl OutlinePen for SegmentPen {
 /// path. With a positive `outline_width`, the mask is the stroke of the
 /// outline of that width (miter joins) instead of the fill
 /// (`-webkit-text-stroke`).
+/// `smoothing` thickens the result ([`crate::smoothing`]).
 fn mask_of_path(
     path: Path,
     size: f32,
     subpixel: u8,
     synthesis: Synthesis,
-    outline_width: f32,
+    (outline_width, smoothing): (f32, Smoothing),
 ) -> Option<GlyphMask> {
     let (path, synthesis) = if outline_width > 0.0 {
         let outline_stroke = Stroke {
@@ -216,14 +224,34 @@ fn mask_of_path(
     } else {
         None
     };
+    let grown = smoothing.curve().map(|_| growth(size));
     let skew = if synthesis.oblique { -0.25 } else { 0.0 };
-    let transform = Transform::from_row(1.0, 0.0, skew, 1.0, f32::from(subpixel) / 4.0, 0.0);
+    let transform = Transform::from_row(
+        1.0,
+        0.0,
+        skew,
+        1.0,
+        f32::from(subpixel) / 4.0,
+        -grown.unwrap_or(0.0),
+    );
     let path = path.transform(transform)?;
     let stroke = stroke.and_then(|s| s.transform(transform));
+    // The outlines of the text and of its synthetic bold, grown.
+    let growths: Vec<Path> = grown.map_or_else(Vec::new, |grown| {
+        let pen = Stroke {
+            width: 2.0 * grown,
+            line_join: LineJoin::Miter,
+            ..Stroke::default()
+        };
+        std::iter::once(&path)
+            .chain(&stroke)
+            .filter_map(|p| p.stroke(&pen, 1.0))
+            .collect()
+    });
 
     let mut bounds = path.bounds();
-    if let Some(stroke) = &stroke {
-        bounds = bounds.join(&stroke.bounds())?;
+    for more in stroke.iter().chain(&growths) {
+        bounds = bounds.join(&more.bounds())?;
     }
     let left = bounds.left().floor();
     let top = bounds.top().floor();
@@ -250,12 +278,25 @@ fn mask_of_path(
     if let Some(stroke) = &stroke {
         mask.fill_path(stroke, FillRule::Winding, true, to_mask);
     }
+    for growth in &growths {
+        // The larger value, not the sum: the growth covers the edges of the
+        // outline, so both have a part of the same pixels.
+        let mut more = Mask::new(mask.width(), mask.height())?;
+        more.fill_path(growth, FillRule::Winding, true, to_mask);
+        for (a, b) in mask.data_mut().iter_mut().zip(more.data()) {
+            *a = (*a).max(*b);
+        }
+    }
+    let mut data = downsample(mask.data(), width, height, ss);
+    if let Some(curve) = smoothing.curve() {
+        smoothing::apply(curve, &mut data);
+    }
     Some(GlyphMask {
         left: left as i32,
         top: top as i32,
         width,
         height,
-        data: downsample(mask.data(), width, height, ss),
+        data,
     })
 }
 
@@ -355,7 +396,8 @@ mod tests {
         builder.line_to(0.0, 0.0);
         builder.close();
         let path = builder.finish().unwrap();
-        let mask = mask_of_path(path, 10.0, 0, Synthesis::default(), 0.0).unwrap();
+        let mask =
+            mask_of_path(path, 10.0, 0, Synthesis::default(), (0.0, Smoothing::NONE)).unwrap();
         assert_eq!(
             (mask.left, mask.top, mask.width, mask.height),
             (0, -4, 4, 4)
@@ -373,12 +415,45 @@ mod tests {
         builder.line_to(0.3, 0.0);
         builder.close();
         let path = builder.finish().unwrap();
-        let mask = mask_of_path(path, 10.0, 0, Synthesis::default(), 0.0).unwrap();
+        let mask =
+            mask_of_path(path, 10.0, 0, Synthesis::default(), (0.0, Smoothing::NONE)).unwrap();
         assert_eq!((mask.width, mask.height), (2, 4));
         let (left, right) = (i32::from(mask.data[0]), i32::from(mask.data[1]));
         // Exact coverage: 0.7 and 0.3 of 255.
         assert!((left - 179).abs() <= 8, "left {left}");
         assert!((right - 77).abs() <= 8, "right {right}");
+    }
+
+    /// Measured in Chrome 159 on macOS: at 64 px, black text grows by 0.3 px to
+    /// the sides and by twice that at the top, and not at the bottom.
+    #[test]
+    fn smoothing_grows_all_sides_but_the_lower_one() {
+        let square = |smoothing| {
+            let mut pb = PathBuilder::new();
+            pb.move_to(4.5, -10.0);
+            pb.line_to(11.5, -10.0);
+            pb.line_to(11.5, -2.0);
+            pb.line_to(4.5, -2.0);
+            pb.close();
+            let path = pb.finish().unwrap();
+            mask_of_path(path, 64.0, 0, Synthesis::default(), (0.0, smoothing)).unwrap()
+        };
+        let plain = square(Smoothing::NONE);
+        assert_eq!((plain.left, plain.top, plain.height), (4, -10, 8));
+        let black = square(Smoothing::with_curve(0));
+        assert_eq!((black.left, black.top), (4, -11));
+        let at = |x: i32, y: i32| {
+            let i = (y - black.top) * black.width as i32 + (x - black.left);
+            i32::from(black.data[i as usize])
+        };
+        // Chrome: 0.78 at the sides, 0.561 above, 1 inside.
+        assert!((at(4, -5) - 199).abs() <= 5, "{}", at(4, -5));
+        assert!((at(11, -5) - 199).abs() <= 5, "{}", at(11, -5));
+        assert!((at(8, -11) - 143).abs() <= 8, "{}", at(8, -11));
+        assert_eq!(at(8, -3), 255);
+        if black.height > 9 {
+            assert!(at(8, -2) <= 2, "{}", at(8, -2));
+        }
     }
 
     #[test]
@@ -391,7 +466,8 @@ mod tests {
         builder.line_to(0.3, 0.0);
         builder.close();
         let path = builder.finish().unwrap();
-        let mask = mask_of_path(path, 400.0, 0, Synthesis::default(), 0.0).unwrap();
+        let mask =
+            mask_of_path(path, 400.0, 0, Synthesis::default(), (0.0, Smoothing::NONE)).unwrap();
         assert_eq!((mask.width, mask.height), (301, 300));
         // Without supersampling, 0.7 coverage comes out as 0.75.
         let left = i32::from(mask.data[0]);

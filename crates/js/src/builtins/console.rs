@@ -1,5 +1,4 @@
-//! `console.log`, `info`, `warn`, `error` and `debug` (WHATWG Console
-//! Standard, "Logger" with the formatting of Node.js, measured as a black
+//! The methods of `console` (WHATWG Console Standard), "Logger" with the formatting of Node.js, measured as a black
 //! box): the arguments joined by spaces, written as one line with the
 //! method's level to the host's console sink.
 //!
@@ -39,6 +38,7 @@
 //! `console.log` charges them to the time countdown after the call, so a
 //! loop of calls reaches the time check.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
 use crate::heap::Gc;
@@ -62,8 +62,28 @@ const MAX_OUTPUT: usize = 4 << 20;
 /// Node.js 22, at nesting level 0; two less per level).
 const LINE_WIDTH: usize = 71;
 
-/// Installs `console` with `log`, `info`, `warn`, `error` and `debug`. The
-/// shape is Chromium's (measured, `tools/probes/web-dom-tree.json`): the
+/// The deepest indentation of the lines of groups, in groups.
+const MAX_INDENT: usize = 20;
+
+/// The most labels of `console.count()` and of `console.time()` each, and the
+/// most characters of one. More are not kept.
+const MAX_LABELS: usize = 1000;
+const MAX_LABEL: usize = 1000;
+
+/// What the methods of `console` keep between calls. All realms of a runtime
+/// share it.
+#[derive(Default)]
+pub(crate) struct ConsoleState {
+    /// The open groups.
+    groups: usize,
+    /// The counts of `console.count()`.
+    counts: HashMap<String, u64>,
+    /// The start times of `console.time()`.
+    timers: HashMap<String, f64>,
+}
+
+/// Installs `console`. Chromium also has `context()`, `createTask()` and
+/// `memory`, which are not standard. The shape is Chromium's (measured, `tools/probes/web-dom-tree.json`): the
 /// methods are writable, enumerable and configurable; `@@toStringTag` is
 /// "console"; the object's prototype is an empty object whose prototype
 /// is `%Object.prototype%` (Web IDL gives a namespace object
@@ -74,12 +94,29 @@ pub(super) fn install(rt: &mut Runtime, realm: u32) -> VmResult<()> {
     rt.heap.record(proto);
     let console = rt.heap.new_object(Some(proto))?;
     rt.heap.record(console);
-    let methods: [(&str, NativeFn); 5] = [
+    let methods: [(&str, NativeFn); 22] = [
         ("log", log),
         ("info", info),
         ("warn", warn),
         ("error", error),
         ("debug", debug),
+        ("dir", dir),
+        ("dirxml", log),
+        ("table", dir),
+        ("trace", trace),
+        ("group", group),
+        ("groupCollapsed", group),
+        ("groupEnd", group_end),
+        ("clear", clear),
+        ("count", count),
+        ("countReset", count_reset),
+        ("assert", assert),
+        ("profile", nothing),
+        ("profileEnd", nothing),
+        ("time", time),
+        ("timeLog", time_log),
+        ("timeEnd", time_end),
+        ("timeStamp", nothing),
     ];
     for (name, func) in methods {
         let function = rt.new_builtin(realm, name, 0, func, false)?;
@@ -115,13 +152,187 @@ fn debug(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
     write(rt, call, ConsoleLevel::Debug)
 }
 
+/// `console.dir(item, options)`, and `console.table(data, properties)` without
+/// a table: the first argument.
+fn dir(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    write_args(
+        rt,
+        call,
+        0..call.argc().min(1),
+        String::new(),
+        ConsoleLevel::Log,
+    )
+}
+
+/// `console.trace(...data)`, without the stack.
+fn trace(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    write_args(
+        rt,
+        call,
+        0..call.argc(),
+        "Trace:".to_owned(),
+        ConsoleLevel::Log,
+    )
+}
+
+/// `console.group(...data)` and `console.groupCollapsed(...data)`: the next
+/// lines are indented by two more spaces.
+fn group(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    if call.argc() > 0 {
+        write(rt, call, ConsoleLevel::Log)?;
+    }
+    rt.console_state.groups = rt.console_state.groups.saturating_add(1);
+    undefined()
+}
+
+/// `console.groupEnd()`.
+fn group_end(rt: &mut Runtime, _call: &NativeCall) -> VmResult<NativeReturn> {
+    rt.console_state.groups = rt.console_state.groups.saturating_sub(1);
+    undefined()
+}
+
+/// `console.clear()`: the lines stay, the groups end.
+fn clear(rt: &mut Runtime, _call: &NativeCall) -> VmResult<NativeReturn> {
+    rt.console_state.groups = 0;
+    undefined()
+}
+
+/// `console.assert(condition, ...data)`.
+fn assert(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    if rt.to_boolean(rt.arg(call, 0))? {
+        return undefined();
+    }
+    let start = if call.argc() > 1 {
+        "Assertion failed:"
+    } else {
+        "Assertion failed"
+    };
+    let data = 1..call.argc().max(1);
+    write_args(rt, call, data, start.to_owned(), ConsoleLevel::Error)
+}
+
+/// `console.count(label)`.
+fn count(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let label = label(rt, call)?;
+    let counts = &mut rt.console_state.counts;
+    if counts.len() >= MAX_LABELS && !counts.contains_key(&label) {
+        return undefined();
+    }
+    let count = counts.entry(label.clone()).or_default();
+    *count += 1;
+    let line = format!("{label}: {count}");
+    print(rt, &line, ConsoleLevel::Log)
+}
+
+/// `console.countReset(label)`.
+fn count_reset(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let label = label(rt, call)?;
+    if rt.console_state.counts.remove(&label).is_some() {
+        return undefined();
+    }
+    let line = format!("Count for '{label}' does not exist");
+    print(rt, &line, ConsoleLevel::Warn)
+}
+
+/// `console.time(label)`.
+fn time(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let label = label(rt, call)?;
+    let now = rt.vm.time.now();
+    let timers = &mut rt.console_state.timers;
+    if timers.contains_key(&label) {
+        let line = format!("Timer '{label}' already exists");
+        return print(rt, &line, ConsoleLevel::Warn);
+    }
+    if timers.len() < MAX_LABELS {
+        timers.insert(label, now);
+    }
+    undefined()
+}
+
+/// `console.timeLog(label, ...data)`.
+fn time_log(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let label = label(rt, call)?;
+    let start = rt.console_state.timers.get(&label).copied();
+    let data = 1..call.argc().max(1);
+    write_time(rt, call, &label, start, data)
+}
+
+/// `console.timeEnd(label)`.
+fn time_end(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let label = label(rt, call)?;
+    let start = rt.console_state.timers.remove(&label);
+    write_time(rt, call, &label, start, 0..0)
+}
+
+/// The methods that only a debugger uses.
+#[allow(clippy::unnecessary_wraps, reason = "the result type of the natives")]
+fn nothing(_rt: &mut Runtime, _call: &NativeCall) -> VmResult<NativeReturn> {
+    undefined()
+}
+
+#[allow(clippy::unnecessary_wraps, reason = "the result type of the natives")]
+fn undefined() -> VmResult<NativeReturn> {
+    Ok(NativeReturn::Value(Value::Undefined))
+}
+
+/// The label of a counter or timer: the first argument as a string, or
+/// "default".
+fn label(rt: &mut Runtime, call: &NativeCall) -> VmResult<String> {
+    let value = rt.arg(call, 0);
+    if matches!(value, Value::Undefined) {
+        return Ok("default".to_owned());
+    }
+    let string = rt.to_string(value)?;
+    Ok(rt.heap.string_lossy(string, MAX_LABEL))
+}
+
+/// Writes the time since `start` and the arguments `data`.
+fn write_time(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    label: &str,
+    start: Option<f64>,
+    data: std::ops::Range<usize>,
+) -> VmResult<NativeReturn> {
+    let Some(start) = start else {
+        let line = format!("Timer '{label}' does not exist");
+        return print(rt, &line, ConsoleLevel::Warn);
+    };
+    let passed = format!("{label}: {} ms", format_number(rt.vm.time.now() - start));
+    write_args(rt, call, data, passed, ConsoleLevel::Log)
+}
+
 /// Formats the arguments of a console call into one line and writes it
 /// to the sink with `level`.
 fn write(rt: &mut Runtime, call: &NativeCall, level: ConsoleLevel) -> VmResult<NativeReturn> {
-    let mut line = String::new();
+    write_args(rt, call, 0..call.argc(), String::new(), level)
+}
+
+/// Writes a line, indented by the open groups.
+fn print(rt: &mut Runtime, line: &str, level: ConsoleLevel) -> VmResult<NativeReturn> {
+    let steps = line.len() / crate::vm::time::UNITS_PER_STEP;
+    let groups = rt.console_state.groups.min(MAX_INDENT);
+    if groups == 0 {
+        rt.console_line(level, line);
+    } else {
+        rt.console_line(level, &format!("{}{line}", "  ".repeat(groups)));
+    }
+    rt.charge(steps)?;
+    undefined()
+}
+
+/// Formats the arguments `args` of a call into one line after `line` and
+/// writes it.
+fn write_args(
+    rt: &mut Runtime,
+    call: &NativeCall,
+    args: std::ops::Range<usize>,
+    mut line: String,
+    level: ConsoleLevel,
+) -> VmResult<NativeReturn> {
     let mut steps = 0;
-    for i in 0..call.argc() {
-        if i > 0 {
+    for i in args.clone() {
+        if i > args.start || !line.is_empty() {
             line.push(' ');
         }
         match rt.arg(call, i) {
@@ -133,10 +344,9 @@ fn write(rt: &mut Runtime, call: &NativeCall, level: ConsoleLevel) -> VmResult<N
             }
         }
     }
-    steps += line.len() / crate::vm::time::UNITS_PER_STEP;
-    rt.console_line(level, &line);
+    let result = print(rt, &line, level);
     rt.charge(steps)?;
-    Ok(NativeReturn::Value(Value::Undefined))
+    result
 }
 
 /// A Date as `console.log` shows it (Node.js 22): the ISO string, or

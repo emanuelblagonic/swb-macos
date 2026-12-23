@@ -556,3 +556,67 @@ fn a_chunk_that_cannot_be_cloned_errors_both_branches_of_a_clone() {
         }
     });
 }
+
+/// `CompressionStream` and `DecompressionStream`: every format gives the data back, defects
+/// reject with the messages of Chrome 159, and dropped streams are collected.
+#[test]
+fn compression_streams() {
+    on_big_stack(|| {
+        for stress in [false, true] {
+            let mut rt = load_in("<p>x</p>", stress, ClockMode::Virtual);
+            let setup = "window.run = async (stream, ...chunks) => { \
+                const w = stream.writable.getWriter(); let error = ''; \
+                const all = (async () => { for (const c of chunks) await w.write(c); await w.close(); })() \
+                    .catch((e) => { error = e.name + ': ' + e.message; }); \
+                const parts = []; const r = stream.readable.getReader(); \
+                try { for (;;) { const {done, value} = await r.read(); if (done) break; parts.push(value); } } \
+                catch (e) { parts.length = 0; } \
+                await all; const bytes = new Uint8Array(await new Blob(parts).arrayBuffer()); \
+                return {bytes, error}; }; \
+                window.packed = async (f, text) => \
+                    (await run(new CompressionStream(f), new TextEncoder().encode(text))).bytes; \
+                window.unpack = async (f, ...chunks) => { \
+                    const {bytes, error} = await run(new DecompressionStream(f), ...chunks); \
+                    return error || new TextDecoder().decode(bytes); }; 1";
+            assert_eq!(answer(&mut rt, setup), serde_json::json!(1));
+            for format in ["deflate", "deflate-raw", "gzip"] {
+                let script = format!(
+                    "(async () => {{ const f = '{format}'; const z = await packed(f, 'hello '.repeat(20)); \
+                     const text = await unpack(f, z.slice(0, 9), z.slice(9).buffer); \
+                     return [text === 'hello '.repeat(20), z.length < 60, \
+                         await unpack(f, z.slice(0, -1)), await unpack(f, z, new Uint8Array(1)), \
+                         await unpack(f, 'text')].join('|'); }})()"
+                );
+                assert_eq!(
+                    answer(&mut rt, &script),
+                    serde_json::json!(
+                        "true|true|TypeError: Compressed input was truncated.\
+                         |TypeError: Junk found after end of compressed data.\
+                         |TypeError: The provided value is not of type '(ArrayBuffer or ArrayBufferView)'."
+                    ),
+                    "{format}, stress {stress}"
+                );
+            }
+            let constructors = "[() => new CompressionStream('x'), () => new DecompressionStream()] \
+                .map((f) => { try { f(); } catch (e) { return e.name + ': ' + e.message; } }).join('|')";
+            assert_eq!(
+                answer(&mut rt, constructors),
+                serde_json::json!(
+                    "TypeError: Failed to construct 'CompressionStream': Unsupported compression \
+                     format: 'x'|TypeError: Failed to construct 'DecompressionStream': 1 argument \
+                     required, but only 0 present."
+                )
+            );
+        }
+        let mut rt = load_in("<p>x</p>", false, ClockMode::Virtual);
+        let make = "for (let i = 0; i < 100; i++) { \
+            new CompressionStream('gzip').writable.getWriter().write(new Uint8Array(10)); \
+            new DecompressionStream('gzip'); } 1";
+        answer(&mut rt, make);
+        rt.collect();
+        let before = rt.heap_size();
+        answer(&mut rt, make);
+        rt.collect();
+        assert!(rt.heap_size() < before + 1_000_000);
+    });
+}

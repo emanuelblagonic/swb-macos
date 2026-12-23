@@ -8,7 +8,9 @@
 //! box back into the engine's type. The style and layout queries of scripts
 //! (`getComputedStyle`) are here too.
 
+use crate::editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, SelectionStep};
 use std::any::Any;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use swb_dom::{Document, HtmlParser, NodeId, ParseStep, TextPosition, WrittenStep};
@@ -16,7 +18,7 @@ use swb_style::cssom::resolved::PseudoElement;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory};
 use swb_style::{ComputedStyle, ElementStates};
 
-use crate::storage::SharedStorage;
+use crate::storage::{SharedStorage, StorageKind};
 
 /// The result of a script write to the value of a control.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +67,25 @@ pub struct ControlValidity {
 }
 
 impl ControlValidity {
+    /// The states of a form-associated custom element: bit `i` of `flags`
+    /// is the member `i` of `ValidityStateFlags` (`ElementInternals`).
+    pub fn from_flags(flags: u16, will_validate: bool) -> ControlValidity {
+        let has = |bit: u32| flags & (1 << bit) != 0;
+        ControlValidity {
+            will_validate,
+            value_missing: has(0),
+            type_mismatch: has(1),
+            pattern_mismatch: has(2),
+            too_long: has(3),
+            too_short: has(4),
+            range_underflow: has(5),
+            range_overflow: has(6),
+            step_mismatch: has(7),
+            bad_input: has(8),
+            custom_error: has(9),
+        }
+    }
+
     /// `valid`: no state is set.
     pub fn is_valid(&self) -> bool {
         !(self.value_missing
@@ -94,6 +115,9 @@ pub struct ControlSnapshot {
     pub selected: Option<(bool, bool)>,
     /// The message of `setCustomValidity`.
     pub custom_validity: Option<String>,
+    /// The submission value of a form-associated custom element that moves (a
+    /// copy has none).
+    pub submission: Option<SubmissionValue>,
 }
 
 /// The selection of a text field or text area, in UTF-16 code units.
@@ -105,6 +129,20 @@ pub struct SelectionRange {
     pub end: u32,
     /// True if the selection direction is "backward".
     pub backward: bool,
+}
+
+/// A simple dialog (HTML "simple dialogs").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind<'a> {
+    /// `alert()`.
+    Alert,
+    /// `confirm()`.
+    Confirm,
+    /// `prompt()`.
+    Prompt {
+        /// The text that the field starts with.
+        default: &'a str,
+    },
 }
 
 /// The `selectionMode` of `setRangeText`.
@@ -174,6 +212,43 @@ pub enum ScrollAlign {
     End,
     /// `"nearest"`.
     Nearest,
+    /// `scrollIntoViewIfNeeded()`: no scroll for a visible box, the nearest
+    /// edge for a box that is partly visible, else the center.
+    CenterIfNeeded,
+}
+
+/// What `checkVisibility()` asks about an element.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ElementVisibility {
+    /// It has a box (`display` is not `none` or `contents`, also of an
+    /// ancestor for `none`) that no `content-visibility: hidden` or closed
+    /// `details` hides.
+    pub rendered: bool,
+    /// Its `visibility` is `visible`.
+    pub visible: bool,
+    /// Neither it nor an ancestor has `opacity: 0`.
+    pub opaque: bool,
+}
+
+/// The caret position nearest to a point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaretHit {
+    /// The position in the text; for a text control its place in its parent.
+    pub boundary: swb_dom::Boundary,
+    /// The text control at the point with the UTF-16 offset in its value.
+    pub control: Option<(NodeId, u32)>,
+}
+
+/// How a scroll moves (`ScrollBehavior`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollMotion {
+    /// `"auto"`: as `scroll-behavior` of the scroll container says.
+    #[default]
+    Auto,
+    /// `"instant"`: at once.
+    Instant,
+    /// `"smooth"`: over some frames.
+    Smooth,
 }
 
 /// A script scroll: each coordinate is a position or, with `by`, a delta;
@@ -186,6 +261,8 @@ pub struct ScrollRequest {
     pub y: Option<f64>,
     /// True for `scrollBy`: the values are deltas.
     pub by: bool,
+    /// `behavior`.
+    pub motion: ScrollMotion,
 }
 
 /// The viewport of the document (no flush needed).
@@ -229,6 +306,9 @@ pub struct ObservedBox {
     pub border_widths: [f64; 4],
     /// True if the box is a part of an inline box: it has no size.
     pub inline: bool,
+    /// True if the box continues in several columns: the sizes are those of
+    /// the whole box.
+    pub sliced: bool,
     /// The `position`.
     pub position: ObservedPosition,
     /// True if the element has a transform (it is the containing block of
@@ -291,15 +371,48 @@ pub struct FormDataEntry {
 pub enum FormDataValue {
     /// A string.
     Text(String),
-    /// A file (swb has the empty file of a file input without a file).
-    File {
-        /// The file name.
-        filename: String,
-        /// The MIME type.
-        content_type: String,
-        /// The bytes.
-        data: Vec<u8>,
-    },
+    /// A file: an empty one without a name for a file input without a file.
+    File(ChosenFile),
+}
+
+/// The submission value of a form-associated custom element
+/// (`ElementInternals.setFormValue()`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubmissionValue {
+    /// A string or a file, sent under the name of the element.
+    Value(FormDataValue),
+    /// The entries of a `FormData`.
+    Entries(Vec<FormDataEntry>),
+}
+
+impl SubmissionValue {
+    /// The bytes of the texts, for the limit (the bytes of files are
+    /// shared with their objects).
+    pub fn bytes(&self) -> usize {
+        let of = |value: &FormDataValue| match value {
+            FormDataValue::Text(text) => text.len(),
+            FormDataValue::File(file) => file.name.len(),
+        };
+        match self {
+            SubmissionValue::Value(value) => of(value),
+            SubmissionValue::Entries(list) => {
+                list.iter().map(|e| e.name.len() + of(&e.value) + 32).sum()
+            }
+        }
+    }
+}
+
+/// A file of a file input.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChosenFile {
+    /// The name, without the folder.
+    pub name: String,
+    /// The MIME type; empty if it is not known.
+    pub content_type: String,
+    /// `lastModified`: milliseconds since 1970.
+    pub last_modified: i64,
+    /// The bytes.
+    pub data: Arc<Vec<u8>>,
 }
 
 /// The decoded raster of the image that an `img` element shows, for
@@ -356,8 +469,42 @@ pub struct FontFaceInfo {
     pub feature_settings: String,
     /// `display`.
     pub display: &'static str,
+    /// `ascentOverride`, `descentOverride` and `lineGapOverride`.
+    pub overrides: [String; 3],
+    /// `sizeAdjust`.
+    pub size_adjust: String,
+    /// `variationSettings`.
+    pub variation_settings: String,
     /// `status`.
     pub status: FontFaceStatus,
+}
+
+/// A face that a script made (`new FontFace()`, ADR 0173).
+#[derive(Debug)]
+pub struct ScriptFontFace {
+    /// The face's number in the page.
+    pub id: u32,
+    /// The object of the face holds it: the engine drops a face that is not
+    /// in `document.fonts` when nothing else holds its token.
+    pub token: Arc<()>,
+}
+
+/// Why an `input` has no steps ([`EngineHost::control_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepError {
+    /// The type has no steps.
+    NotSteppable,
+    /// `step=any`.
+    NoStep,
+}
+
+/// Why the engine did not make a face for a script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFaceError {
+    /// The buffer holds no usable font.
+    InvalidData,
+    /// The document has too many faces or bytes of fonts.
+    TooMany,
 }
 
 /// What an `img` element reports of its image (`complete`, `naturalWidth`,
@@ -708,19 +855,19 @@ pub enum MseError {
     Type(String),
 }
 
-/// The state of a CSS animation for the bindings (ADR 0044 section 7).
+/// The state of an animation for the bindings (ADR 0044 sections 7 and 24).
 #[derive(Clone, Debug)]
 pub struct AnimationInfo {
     /// `animationName`, or the `transitionProperty` of a transition.
     pub name: String,
     /// True for a CSS transition (`CSSTransition`).
     pub transition: bool,
-    /// The owning element (the `target` of the effect).
+    /// The owning element of a CSS animation or transition.
     pub target: NodeId,
     /// The pseudo-element of the target (`"::before"`), if any.
     pub pseudo: Option<&'static str>,
     /// `playState`.
-    pub play_state: &'static str,
+    pub play_state: swb_style::animation::AnimationPlayState,
     /// `pending`.
     pub pending: bool,
     /// `currentTime` in ms.
@@ -737,6 +884,22 @@ pub struct AnimationInfo {
     pub keyframe_easing: String,
     /// The timing at the current time (`getComputedTiming()`).
     pub computed: swb_style::animation::ComputedTiming,
+    /// `playbackRate`.
+    pub playback_rate: f64,
+    /// `replaceState`.
+    pub replace_state: swb_style::animation::ReplaceState,
+}
+
+/// What decides the `ready` and `finished` promises of an animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationState {
+    /// The play state.
+    pub play_state: swb_style::animation::AnimationPlayState,
+    /// True while a play or pause is pending.
+    pub pending: bool,
+    /// True if the finish notification ran: the animation is finished, and
+    /// not only since a change of the current task.
+    pub notified: bool,
 }
 
 /// What a script does with the SMIL timeline of an `svg` element (SVG 2
@@ -753,34 +916,71 @@ pub enum SvgTimelineCommand {
     Seek(f32),
 }
 
-/// A change of an animation by a script.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A change of an animation by a script (ADR 0044 sections 7 and 24).
+#[derive(Clone, Debug)]
 pub enum AnimationCommand {
     /// `play()`.
     Play,
     /// `pause()`.
     Pause,
-    /// `currentTime = ms`.
-    SetCurrentTime(f64),
+    /// `reverse()`.
+    Reverse,
+    /// `currentTime = ms` (`None`: `null`).
+    SetCurrentTime(Option<f64>),
     /// `startTime = ms` (`None`: `null`).
     SetStartTime(Option<f64>),
+    /// `playbackRate = rate`.
+    SetPlaybackRate(f64),
+    /// `updatePlaybackRate(rate)`.
+    UpdatePlaybackRate(f64),
+    /// `timeline = ...`.
+    SetTimeline {
+        /// False for `null`.
+        active: bool,
+        /// What a start time gains on the document timeline (a timeline
+        /// with another origin).
+        shift: f64,
+    },
+    /// `effect = ...`, and each change of an effect that a script made.
+    SetEffect(Option<swb_style::animation::ScriptEffect>),
+    /// `updateTiming()` of the effect of a CSS animation or transition.
+    UpdateTiming(swb_style::animation::TimingUpdate),
     /// `cancel()`.
     Cancel,
-    /// `finish()`; refused when the effect's end is infinite.
+    /// `finish()`.
     Finish,
+    /// `persist()`.
+    Persist,
+    /// The microtask of a finish notification.
+    NotifyFinished,
+    /// A script has the object of the animation now.
+    Track,
+    /// The object of the animation of a script is gone.
+    Forget,
 }
 
 /// One keyframe of `getKeyframes()`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyframeInfo {
-    /// `offset` (and `computedOffset`).
-    pub offset: f64,
+    /// `offset`; `None` for `null`.
+    pub offset: Option<f64>,
+    /// `computedOffset`.
+    pub computed_offset: f64,
     /// `easing`.
     pub easing: String,
     /// `composite`.
     pub composite: &'static str,
     /// The property values: (IDL attribute name, value).
     pub values: Vec<(String, String)>,
+}
+
+/// The effect of a CSS animation or transition as a script changes it.
+#[derive(Clone, Debug)]
+pub struct CssEffect {
+    /// The keyframes, each with its easing.
+    pub keyframes: Arc<swb_style::animation::KeyframeSet>,
+    /// The timing.
+    pub timing: swb_style::animation::Timing,
 }
 
 /// Why `setPointerCapture()` or `releasePointerCapture()` throws (Chromium 148, measured with
@@ -925,7 +1125,8 @@ pub trait EngineHost: Any {
     /// creates one store for the page). The default has none; the
     /// runtime then uses a store of its own, which lasts as long as the
     /// runtime.
-    fn storage(&self) -> Option<SharedStorage> {
+    fn storage(&self, kind: StorageKind) -> Option<SharedStorage> {
+        let _ = kind;
         None
     }
 
@@ -1037,7 +1238,8 @@ pub trait EngineHost: Any {
 
     /// Starts the fetch of the script at `url` (absolute, from
     /// [`EngineHost::parse_url`]) for the script element `node`, as a
-    /// classic script or a module script (`mode`); the engine hands the
+    /// classic script or a module script (`mode`), with the element's
+    /// `integrity`; the engine hands the
     /// result to [`crate::ScriptRuntime::script_fetched`]. False if the
     /// document may not load the URL (the fetch fails at once).
     fn fetch_script(&mut self, node: NodeId, url: &str, mode: crate::ScriptFetchMode) -> bool {
@@ -1090,6 +1292,22 @@ pub trait EngineHost: Any {
     /// parts of 64 KiB, one task each.
     fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
         None
+    }
+
+    /// Opens the connection of a `WebSocket` (ADR 0165): the engine signs the
+    /// request as it signs that of a `fetch()`, and the events of the socket
+    /// signal the wake-up of [`EngineHost::body_wake`]. `None` (the default)
+    /// if the connection fails at once: a replay, a blocked port, too many
+    /// sockets, a worker in virtual time.
+    fn open_socket(&mut self, request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        let _ = request;
+        None
+    }
+
+    /// True if requests go to servers, whose answer can last for ever (the
+    /// stream of an `EventSource`). The default is a host without a network.
+    fn is_live(&self) -> bool {
+        false
     }
 
     /// Runs a request as [`EngineHost::start_api_fetch`] does and waits for
@@ -1172,6 +1390,45 @@ pub trait EngineHost: Any {
         ControlWrite::NotControl
     }
 
+    /// `valueAsNumber` of an `input` (NaN for a value that is no number);
+    /// `None` for a type without numbers.
+    fn control_number(&mut self, node: NodeId) -> Option<f64> {
+        let _ = node;
+        None
+    }
+
+    /// `valueAsDate` of an `input` in milliseconds since 1970 (NaN for a
+    /// value that is no date); `None` for a type without dates.
+    fn control_date(&mut self, node: NodeId) -> Option<f64> {
+        let _ = node;
+        None
+    }
+
+    /// The value string for the number `x` that a script sets with
+    /// `valueAsNumber`; `None` for a type without numbers.
+    fn control_number_text(&mut self, node: NodeId, x: f64) -> Option<String> {
+        let _ = (node, x);
+        None
+    }
+
+    /// The value string for the date `ms` that a script sets with
+    /// `valueAsDate`; `None` for a type without dates.
+    fn control_date_text(&mut self, node: NodeId, ms: f64) -> Option<String> {
+        let _ = (node, ms);
+        None
+    }
+
+    /// The value after `stepUp(count)` (`stepDown` with a negative count);
+    /// `None` if it stays.
+    ///
+    /// # Errors
+    ///
+    /// The type or the `step` attribute allows no steps.
+    fn control_step(&mut self, node: NodeId, count: f64) -> Result<Option<String>, StepError> {
+        let _ = (node, count);
+        Err(StepError::NotSteppable)
+    }
+
     /// The validity states of an element (`validity`, `willValidate`):
     /// those of a form control, or only `customError` for the other
     /// elements that have the constraint validation API (`fieldset`,
@@ -1193,6 +1450,18 @@ pub trait EngineHost: Any {
     /// the document (ADR 0028 section 16), and then nothing is stored.
     fn set_custom_validity(&mut self, node: NodeId, message: &str) -> ControlWrite {
         let _ = (node, message);
+        ControlWrite::Done
+    }
+
+    /// Stores the submission value of a form-associated custom element.
+    /// [`ControlWrite::OverLimit`] if the values reached the budget of the
+    /// document, and then nothing is stored.
+    fn set_submission_value(
+        &mut self,
+        node: NodeId,
+        value: Option<SubmissionValue>,
+    ) -> ControlWrite {
+        let _ = (node, value);
         ControlWrite::Done
     }
 
@@ -1315,6 +1584,24 @@ pub trait EngineHost: Any {
         let _ = (node, old_value);
     }
 
+    /// The files of an `input` of the type `file`; `None` for the other elements. The same
+    /// `Rc` until they change, except for an input without files.
+    fn control_files(&mut self, node: NodeId) -> Option<Rc<[ChosenFile]>> {
+        let _ = node;
+        None
+    }
+
+    /// Sets the files of an `input` of the type `file`.
+    fn set_control_files(&mut self, node: NodeId, files: Rc<[ChosenFile]>) {
+        let _ = (node, files);
+    }
+
+    /// Asks the user for the files or the option of the control `node` when the task
+    /// ends ("show the picker, if applicable").
+    fn request_picker(&mut self, node: NodeId) {
+        let _ = node;
+    }
+
     /// The checkedness of an `input`; `None` for the other elements.
     fn control_checked(&mut self, node: NodeId) -> Option<bool> {
         let _ = node;
@@ -1393,6 +1680,26 @@ pub trait EngineHost: Any {
     fn user_activation(&self, now: f64) -> (bool, bool) {
         let _ = now;
         (false, false)
+    }
+
+    /// `window.open()` of a new window at the page time `now` (milliseconds): true if
+    /// the window has a transient activation, which this consumes.
+    fn may_open_window(&mut self, now: f64) -> bool {
+        let _ = now;
+        false
+    }
+
+    /// True if a script may bring another window to the front at the page time `now`
+    /// (milliseconds): once for each activation of the user.
+    fn may_focus_window(&mut self, now: f64) -> bool {
+        let _ = now;
+        false
+    }
+
+    /// `document.hidden`: the user does not see the page (its window is hidden,
+    /// or it is in a tab behind another one).
+    fn page_hidden(&self) -> bool {
+        false
     }
 
     /// `document.fullscreenEnabled`: the document may use the Fullscreen
@@ -1561,6 +1868,27 @@ pub trait EngineHost: Any {
         false
     }
 
+    /// The Blob URL that a click on the `a` or `area` element `node` saves as a file
+    /// (HTML "download the hyperlink"): it has a `download` attribute.
+    fn blob_download(&self, node: NodeId) -> Option<String> {
+        let _ = node;
+        None
+    }
+
+    /// Asks the page to save `content`, the blob of [`Host::blob_download`] with its
+    /// MIME type, when the task ends.
+    fn save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
+        let _ = (node, content);
+    }
+
+    /// Asks the user (`alert()`, `confirm()`, `prompt()`) and waits for the answer: the
+    /// text of a `prompt()`, else an empty one. `None`: the dialog was dismissed, or the
+    /// document may not ask.
+    fn show_dialog(&mut self, kind: DialogKind<'_>, message: &str) -> Option<String> {
+        let _ = (kind, message);
+        None
+    }
+
     /// The controls of `form` that fail constraint validation, in tree
     /// order.
     fn invalid_controls(&mut self, form: NodeId) -> Vec<NodeId> {
@@ -1621,7 +1949,7 @@ pub trait EngineHost: Any {
         node: NodeId,
         size: (u32, u32),
         opaque: bool,
-    ) -> Option<std::rc::Rc<std::cell::RefCell<swb_canvas::Canvas>>> {
+    ) -> Option<Rc<std::cell::RefCell<swb_canvas::Canvas>>> {
         let _ = (node, size, opaque);
         None
     }
@@ -1632,6 +1960,51 @@ pub trait EngineHost: Any {
     /// default, which has no canvases).
     fn blank_canvas_png(&mut self, size: (u32, u32)) -> Option<Vec<u8>> {
         let _ = size;
+        None
+    }
+
+    /// What the canvases without an element (`OffscreenCanvas`,
+    /// `ImageBitmap`) share: the memory and work budgets of the document's
+    /// canvases. The default has no canvases.
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        None
+    }
+
+    /// The `filter` of a 2D context for the string `value`, `None` for a
+    /// value that is not a filter list. `element` is the canvas element (for
+    /// relative units and `currentcolor`).
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+    ) -> Option<swb_canvas::FilterState> {
+        let _ = (value, element);
+        None
+    }
+
+    /// The commands of the SVG path data `data` for `Path2D`: the commands up
+    /// to the first error.
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        let _ = data;
+        Vec::new()
+    }
+
+    /// The pixels (premultiplied RGBA) of an encoded image, for
+    /// `createImageBitmap(blob)`; `None` if it cannot be decoded.
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        let _ = data;
+        None
+    }
+
+    /// `pixels` (premultiplied RGBA) as a JPEG (on black) or a lossless
+    /// WebP, `None` for another type.
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        let _ = (pixels, mime, quality);
         None
     }
 
@@ -1672,12 +2045,36 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// The number of the faces of `document.fonts`. The default has none.
+    /// Makes the face of `new FontFace()`; `data` are the bytes of a face
+    /// that has a buffer as its source: it is loaded after the call. The
+    /// default has no fonts.
+    fn script_font_face(
+        &mut self,
+        face: &swb_style::FontFace,
+        data: Option<&[u8]>,
+    ) -> Result<ScriptFontFace, FontFaceError> {
+        let _ = (face, data);
+        Err(FontFaceError::TooMany)
+    }
+
+    /// A script changed the descriptors of the face `id` that it made.
+    fn update_script_font_face(&mut self, id: u32, face: &swb_style::FontFace) {
+        let _ = (id, face);
+    }
+
+    /// Adds the face `id` of a script to the faces that text can use
+    /// (`document.fonts.add()`), after the others, or takes it out.
+    fn attach_script_font_face(&mut self, id: u32, attach: bool) {
+        let _ = (id, attach);
+    }
+
+    /// The number of the faces of `document.fonts` that are `@font-face`
+    /// rules. The default has none.
     fn font_face_count(&mut self) -> usize {
         0
     }
 
-    /// The number ([`FontFaceInfo::id`]) of the face at `index` in rule
+    /// The number ([`FontFaceInfo::id`]) of the rule's face at `index` in rule
     /// order. The default has none.
     fn font_face_id_at(&mut self, index: usize) -> Option<u32> {
         let _ = index;
@@ -1948,19 +2345,85 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// Changes the animation `id` (`play()`, `pause()`, `currentTime`,
-    /// `startTime`, `cancel()`, `finish()`). False if the command was
-    /// refused (`finish()` of an infinite animation).
-    fn animation_command(&mut self, id: u64, command: AnimationCommand) -> bool {
-        let _ = (id, command);
-        true
+    /// Makes an idle animation for a script with `effect`; `timeline` is
+    /// false for one without a timeline. `None` if the page has no room for
+    /// more animations.
+    fn create_animation(
+        &mut self,
+        effect: Option<swb_style::animation::ScriptEffect>,
+        timeline: bool,
+    ) -> Option<u64> {
+        let _ = (effect, timeline);
+        None
     }
 
-    /// The play state and the pending flag of each animation of `ids`
-    /// (`None` for one that is gone), for the `ready` and `finished`
-    /// promises.
-    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<(&'static str, bool)>> {
+    /// Changes the animation `id`. The error is for the script; nothing
+    /// changed then.
+    fn animation_command(
+        &mut self,
+        id: u64,
+        command: AnimationCommand,
+    ) -> Result<(), swb_style::animation::AnimationError> {
+        let _ = (id, command);
+        Ok(())
+    }
+
+    /// The state of each animation of `ids` (`None` for one that is gone),
+    /// for the `ready` and `finished` promises.
+    fn animation_states(&mut self, ids: &[u64]) -> Vec<Option<AnimationState>> {
         vec![None; ids.len()]
+    }
+
+    /// The keyframes of a script with their values parsed as in a style
+    /// sheet of the document.
+    fn parse_keyframes(
+        &mut self,
+        keyframes: &[swb_style::animation::ScriptKeyframe],
+    ) -> swb_style::animation::ParsedKeyframes {
+        let _ = keyframes;
+        swb_style::animation::ParsedKeyframes::default()
+    }
+
+    /// The effect of the CSS animation or transition `id`, for a script that
+    /// changes it.
+    fn css_effect(&mut self, id: u64) -> Option<CssEffect> {
+        let _ = id;
+        None
+    }
+
+    /// The computed values that `commitStyles()` of the animation `id`
+    /// writes: (CSS property, text); `None` if the target is not rendered.
+    fn committed_styles(&mut self, id: u64) -> Option<Vec<(String, String)>> {
+        let _ = id;
+        None
+    }
+
+    /// The animations of scripts that need no time and change no output
+    /// since the last call: the bindings let go of their objects.
+    fn rested_animations(&mut self) -> Vec<u64> {
+        Vec::new()
+    }
+
+    /// True if a search for animations that nothing can observe is due
+    /// ([`EngineHost::unobserved_candidates`]).
+    fn animation_search_due(&self) -> bool {
+        false
+    }
+
+    /// The animations of scripts with a target outside the document that
+    /// change no more by themselves, with their targets: the bindings free
+    /// those that no script can reach.
+    fn unobserved_candidates(&mut self) -> Vec<(u64, NodeId)> {
+        Vec::new()
+    }
+
+    /// The search is over: the next one waits for new animations.
+    fn animations_searched(&mut self) {}
+
+    /// The subtree of `root` goes to another document: the effects of
+    /// scripts lose their targets in it.
+    fn forget_animation_targets(&mut self, root: NodeId) {
+        let _ = root;
     }
 
     /// The document timeline: its current time in ms from its zero, and
@@ -2111,8 +2574,14 @@ pub trait EngineHost: Any {
 
     /// `element.scrollIntoView` with the alignments on the block and the
     /// inline axis.
-    fn scroll_into_view(&mut self, element: NodeId, block: ScrollAlign, inline: ScrollAlign) {
-        let _ = (element, block, inline);
+    fn scroll_into_view(
+        &mut self,
+        element: NodeId,
+        block: ScrollAlign,
+        inline: ScrollAlign,
+        motion: ScrollMotion,
+    ) {
+        let _ = (element, block, inline, motion);
     }
 
     /// `document.scrollingElement`.
@@ -2181,6 +2650,84 @@ pub trait EngineHost: Any {
             .unwrap_or_default()
     }
 
+    /// What an edit would change now: the text control or the editing host
+    /// that has the selection (ADR 0168). `None`: nothing there is editable.
+    fn edit_target(&mut self) -> Option<EditTarget> {
+        None
+    }
+
+    /// The ranges of the document that an edit of `kind` would change
+    /// (`InputEvent.getTargetRanges`); none in a text control and in plain
+    /// text.
+    fn edit_ranges(&mut self, kind: EditKind) -> Vec<swb_dom::LiveRange> {
+        let _ = kind;
+        Vec::new()
+    }
+
+    /// Makes an edit at the selection, and sets the selection after it. The
+    /// caller invokes the reactions of custom elements and fires `input`.
+    fn run_edit(&mut self, kind: EditKind, value: &str) -> EditOutcome {
+        let _ = (kind, value);
+        EditOutcome::default()
+    }
+
+    /// `document.queryCommandEnabled` for a command that edits.
+    fn edit_enabled(&mut self, kind: EditKind) -> bool {
+        let _ = kind;
+        false
+    }
+
+    /// `document.queryCommandState` and `queryCommandValue`.
+    fn edit_state(&mut self, kind: EditKind) -> EditState {
+        let _ = kind;
+        EditState::default()
+    }
+
+    /// `styleWithCSS` and `defaultParagraphSeparator`.
+    fn edit_settings(&self) -> EditSettings {
+        EditSettings {
+            css: false,
+            separator: "div",
+        }
+    }
+
+    /// Changes [`EngineHost::edit_settings`].
+    fn set_edit_settings(&mut self, settings: EditSettings) {
+        let _ = settings;
+    }
+
+    /// Selects everything: the text of the focused control, the content of
+    /// the editing host that has the selection, or the page.
+    fn select_everything(&mut self) {}
+
+    /// Moves the selection by one step, or with `extend` its focus
+    /// (`Selection.modify`).
+    fn move_selection(&mut self, extend: bool, forward: bool, step: SelectionStep) {
+        let _ = (extend, forward, step);
+    }
+
+    /// The editing host `node` got the focus: the caret goes to its start,
+    /// unless the selection is in it.
+    fn enter_editing_host(&mut self, node: NodeId) {
+        let _ = node;
+    }
+
+    /// Puts `text` on the system's clipboard, for `execCommand("copy")`.
+    /// False without the user's activation.
+    fn write_clipboard(&mut self, text: String) -> bool {
+        let _ = text;
+        false
+    }
+
+    /// Selects the text that the last step of the composition inserted.
+    fn select_composition(&mut self) {}
+
+    /// Notes that the last edit was a step of the composition (`running`), or
+    /// that the composition starts or ends.
+    fn note_composition(&mut self, running: bool) {
+        let _ = running;
+    }
+
     /// `range` with its boundary points moved to the caret positions that
     /// show them (`swb_dom::Document::visual_range`), for
     /// `Selection.containsNode` (ADR 0039 section 3), after a layout flush.
@@ -2189,6 +2736,20 @@ pub trait EngineHost: Any {
     fn visual_range(&mut self, range: swb_dom::LiveRange) -> swb_dom::LiveRange {
         let dom = self.dom();
         dom.visual_range(range, &|node| swb_dom::Flow::of_dom(dom, node))
+    }
+
+    /// What `checkVisibility()` needs to know about `element`, after a style
+    /// flush. A host without rendering says that nothing is visible.
+    fn visibility(&mut self, element: NodeId) -> ElementVisibility {
+        let _ = element;
+        ElementVisibility::default()
+    }
+
+    /// The caret position nearest to a point of the viewport
+    /// (`caretRangeFromPoint`), after a layout flush.
+    fn caret_at(&mut self, x: f64, y: f64) -> Option<CaretHit> {
+        let _ = (x, y);
+        None
     }
 
     /// `Range.getClientRects` (CSSOM View §6.2; ADR 0039 section 2): the
@@ -2234,7 +2795,7 @@ pub trait EngineHost: Any {
 
     /// The state of the current history entry (`history.state`), or `None`
     /// for the state `null`.
-    fn history_state(&self) -> Option<std::rc::Rc<crate::Serialized>> {
+    fn history_state(&self) -> Option<Rc<crate::Serialized>> {
         None
     }
 
@@ -2252,12 +2813,7 @@ pub trait EngineHost: Any {
     /// URL becomes `url` (absolute, serialized; `None` keeps it) and the
     /// current entry's state `state`, at once; the page adds or replaces
     /// the history entry when the task ends. No load, no `hashchange`.
-    fn push_state(
-        &mut self,
-        state: std::rc::Rc<crate::Serialized>,
-        url: Option<&str>,
-        replace: bool,
-    ) {
+    fn push_state(&mut self, state: Rc<crate::Serialized>, url: Option<&str>, replace: bool) {
         let _ = (state, url, replace);
     }
 
@@ -2335,9 +2891,29 @@ pub trait LentDocuments {
     fn lent_host(&mut self, key: crate::runtime::DocumentKey) -> Option<&mut dyn EngineHost>;
 }
 
+/// The bit of the number of a window of another page, above those of
+/// [`FrameHost`]'s frames. (Bit 30 marks a `Location`, and bit 31 is not free in a
+/// `WindowProxy` of `swb-js`.)
+pub const WINDOW_BIT: u32 = 1 << 29;
+
+/// What `window.open()` asks for ([`FrameHost::open_window`]).
+#[derive(Clone, Copy, Debug)]
+pub struct OpenWindow<'a> {
+    /// The frame of the caller's document.
+    pub source: u32,
+    /// The URL, absolute and serialized.
+    pub url: &'a str,
+    /// The name; empty for `_blank`.
+    pub name: &'a str,
+    /// The new window has no `opener`.
+    pub no_opener: bool,
+    /// The page there does not learn who opened it.
+    pub no_referrer: bool,
+}
+
 /// The frame tree of the page as natives see it (ADR 0031 section 5). The page
 /// shares its registry with the runtime; a native borrows it for one call and
-/// never across a call into script. A frame has a number below 2^30 (the
+/// never across a call into script. A frame has a number below 2^29 (the
 /// binding state uses the next bit, `window_proxy.rs`); the top level has 0. A
 /// number of a destroyed frame finds nothing.
 pub trait FrameHost {
@@ -2448,6 +3024,51 @@ pub trait FrameHost {
     /// for a name without a frame (a new context in other browsers) and for a
     /// frame that the rules refuse.
     fn choose_frame(&self, source: u32, name: &str) -> Option<u32>;
+
+    // Windows of other pages (ADR 0171). The number of one has [`WINDOW_BIT`]; the
+    // members above answer for it as for a frame of another origin without frames.
+
+    /// True if the page knows the windows of other pages: the front end has tabs.
+    fn knows_windows(&self) -> bool;
+
+    /// `window.open()` makes a new window when the task ends. The number of its frame,
+    /// or `None` if the caller does not know it: no opener was asked for, the rules
+    /// refuse the window, or the front end has no tabs.
+    fn open_window(&mut self, window: &OpenWindow<'_>) -> Option<u32>;
+
+    /// The window of another page with the name `name` that the document of frame
+    /// `source` reaches.
+    fn find_window(&self, source: u32, name: &str) -> Option<u32>;
+
+    /// The document of frame `source` is the opener of the window `number` now.
+    fn adopt_window(&mut self, number: u32, source: u32);
+
+    /// The frame that opened the page of the top level `frame`, if it is there: a
+    /// frame of this page, or of another one.
+    fn opener(&self, frame: u32) -> Option<u32>;
+
+    /// `opener = null` of the top level `frame`.
+    fn disown(&mut self, frame: u32);
+
+    /// True after `close()` of the top level `frame`, until it goes.
+    fn is_closing(&self, frame: u32) -> bool;
+
+    /// `close()` of the top level `frame` by the document of frame `source`. Nothing
+    /// happens if no page opened it, or if `source` may not.
+    fn close_window(&mut self, frame: u32, source: u32);
+
+    /// `focus()` of the window `number`: its tab comes to the front.
+    fn focus_window(&mut self, number: u32);
+
+    /// The URL and the name of the window `number`, if its document has the origin of
+    /// the running runtime.
+    fn same_origin_window(&self, number: u32) -> Option<(url::Url, String)>;
+
+    /// `location.reload()` of the window `number`, for the document of `source`.
+    fn reload_window(&mut self, number: u32);
+
+    /// The document of `source` sends `message` to the window `number`.
+    fn send_to_window(&mut self, number: u32, source: u32, message: crate::WindowMessage);
 
     /// The frame that holds the page's focus (the top level if none does).
     fn focused_frame(&self) -> u32;

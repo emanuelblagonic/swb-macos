@@ -1,7 +1,7 @@
 //! The other event interfaces that `createEvent` names or that forms
 //! fire: `SubmitEvent` (HTML §4.10.21.3), `HashChangeEvent`,
 //! `MessageEvent`, `StorageEvent`, `BeforeUnloadEvent`,
-//! `TransitionEvent`, `AnimationEvent` (CSS Animations 1 §5.1, ADR 0044
+//! `CloseEvent` (`WebSocket`), `TransitionEvent`, `AnimationEvent` (CSS Animations 1 §5.1, ADR 0044
 //! section 6), `DeviceMotionEvent`, `DeviceOrientationEvent` and
 //! `ToggleEvent` (HTML §6.5.1, ADR 0037).
 //! <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#submitevent>
@@ -19,9 +19,10 @@ use super::{Extra, base, construct, this_data, this_data_mut};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    AnimationEventInit, DeviceMotionEventInit, DeviceOrientationEventInit, FormDataEventInit,
-    HashChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit, StorageEventInit,
-    SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
+    AnimationEventInit, AnimationPlaybackEventInit, CloseEventInit, DeviceMotionEventInit,
+    DeviceOrientationEventInit, FormDataEventInit, HashChangeEventInit, IDBVersionChangeEventInit,
+    MessageEventInit, PopStateEventInit, ProgressEventInit, StorageEventInit, SubmitEventInit,
+    ToggleEventInit, TrackEventInit, TransitionEventInit,
 };
 use crate::state::WebState;
 
@@ -70,6 +71,11 @@ pub(crate) enum Other {
         elapsed_time: f64,
         pseudo_element: String,
     },
+    /// `AnimationPlaybackEvent` (ADR 0044 section 24).
+    AnimationPlayback {
+        current_time: Option<f64>,
+        timeline_time: Option<f64>,
+    },
     DeviceMotion {
         interval: f64,
     },
@@ -85,6 +91,21 @@ pub(crate) enum Other {
         loaded: u64,
         total: u64,
     },
+    /// `CloseEvent` (`web_socket.rs`).
+    Close {
+        was_clean: bool,
+        code: u16,
+        reason: String,
+    },
+    /// `IDBVersionChangeEvent` (`indexed_db.rs`).
+    VersionChange {
+        old_version: u64,
+        new_version: Option<u64>,
+    },
+    /// `ClipboardEvent` (`editing/data_transfer.rs`).
+    Clipboard {
+        data: Option<Gc<Object>>,
+    },
     /// `FormDataEvent`.
     FormData {
         form_data: Gc<Object>,
@@ -94,6 +115,16 @@ pub(crate) enum Other {
         old_state: String,
         new_state: String,
         source: Option<Gc<Object>>,
+    },
+    /// `CommandEvent` (`html/command.rs`).
+    Command {
+        command: String,
+        source: Option<Gc<Object>>,
+    },
+    /// `FontFaceSetLoadEvent` (`font_loading/event.rs`): the frozen array of
+    /// the faces.
+    FontFaces {
+        faces: Gc<Object>,
     },
     /// `TrackEvent` (`text_tracks.rs`): the track that the event is about.
     Track {
@@ -164,10 +195,16 @@ impl Other {
                 source: Some(object),
                 ..
             }
+            | Other::Command {
+                source: Some(object),
+                ..
+            }
             | Other::Track {
                 track: Some(object),
-            } => tracer.object(*object),
+            }
+            | Other::Clipboard { data: Some(object) } => tracer.object(*object),
             Other::FormData { form_data } => tracer.object(*form_data),
+            Other::FontFaces { faces } => tracer.object(*faces),
             Other::PopState { state, .. } => tracer.value(*state),
             Other::Message {
                 data,
@@ -197,11 +234,13 @@ impl Other {
             } => origin.capacity() + last_event_id.capacity() + ports.capacity() * 8,
             Other::Storage { url, .. } => url.capacity(),
             Other::BeforeUnload { return_value } => return_value.capacity(),
+            Other::Close { reason, .. } => reason.capacity(),
             Other::Transition {
                 property_name,
                 pseudo_element,
                 ..
             } => property_name.capacity() + pseudo_element.capacity(),
+            Other::Command { command, .. } => command.capacity(),
             Other::Toggle {
                 old_state,
                 new_state,
@@ -212,8 +251,22 @@ impl Other {
     }
 }
 
+/// `source` of the event `this` for its getter: retargeted against the
+/// current target.
+pub(crate) fn retargeted(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    source: Option<Gc<Object>>,
+) -> b::Result<Option<Gc<Object>>> {
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    let current = this_data(cx, this)?.current_target;
+    Ok(Some(super::retarget_object(cx.rt, source, current)?))
+}
+
 /// The state of the event `this`, or `Illegal invocation`.
-fn other<'a>(cx: &'a Cx<'_>, this: Platform) -> b::Result<&'a Other> {
+pub(crate) fn other<'a>(cx: &'a Cx<'_>, this: Platform) -> b::Result<&'a Other> {
     match &this_data(cx, this)?.extra {
         Extra::Other(other) => Ok(other),
         _ => Err(VmError::type_error("Illegal invocation").into()),
@@ -229,7 +282,7 @@ fn other_mut<'a>(cx: &'a mut Cx<'_>, this: Platform) -> b::Result<&'a mut Other>
 }
 
 /// A new event of a constructor.
-fn make(
+pub(crate) fn make(
     cx: &mut Cx<'_>,
     kind: String,
     flags: (bool, bool, bool),
@@ -548,6 +601,14 @@ impl g::before_unload_event::BeforeUnloadEventImpl for WebState {
     }
 }
 
+/// `ClipboardEvent.clipboardData`.
+pub(crate) fn clipboard_data(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<Gc<Object>>> {
+    match other(cx, this)? {
+        Other::Clipboard { data } => Ok(*data),
+        _ => Ok(None),
+    }
+}
+
 impl g::progress_event::ProgressEventImpl for WebState {
     fn constructor(
         cx: &mut Cx<'_>,
@@ -584,6 +645,79 @@ impl g::progress_event::ProgressEventImpl for WebState {
             Other::Progress { total, .. } => Ok(*total),
             _ => Ok(0),
         }
+    }
+}
+
+/// <https://websockets.spec.whatwg.org/#the-closeevent-interface>
+impl g::close_event::CloseEventImpl for WebState {
+    fn constructor(cx: &mut Cx<'_>, kind: String, init: CloseEventInit) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::Close {
+            was_clean: init.was_clean,
+            code: init.code,
+            reason: init.reason,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn was_clean(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
+        match other(cx, this)? {
+            Other::Close { was_clean, .. } => Ok(*was_clean),
+            _ => Ok(false),
+        }
+    }
+
+    fn code(cx: &mut Cx<'_>, this: Platform) -> b::Result<u16> {
+        match other(cx, this)? {
+            Other::Close { code, .. } => Ok(*code),
+            _ => Ok(0),
+        }
+    }
+
+    fn reason(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        match other(cx, this)? {
+            Other::Close { reason, .. } => Ok(reason.clone()),
+            _ => Ok(String::new()),
+        }
+    }
+}
+
+impl g::idb_version_change_event::IDBVersionChangeEventImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        kind: String,
+        init: IDBVersionChangeEventInit,
+    ) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::VersionChange {
+            old_version: init.old_version,
+            new_version: init.new_version,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn old_version(cx: &mut Cx<'_>, this: Platform) -> b::Result<u64> {
+        match other(cx, this)? {
+            Other::VersionChange { old_version, .. } => Ok(*old_version),
+            _ => Ok(0),
+        }
+    }
+
+    fn new_version(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<u64>> {
+        match other(cx, this)? {
+            Other::VersionChange { new_version, .. } => Ok(*new_version),
+            _ => Ok(None),
+        }
+    }
+
+    /// Chrome reports the loss of a damaged database; swb gives a new database then without
+    /// a report.
+    fn data_loss(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+        Ok("none".to_owned())
+    }
+
+    fn data_loss_message(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+        Ok(String::new())
     }
 }
 
@@ -645,11 +779,7 @@ impl g::toggle_event::ToggleEventImpl for WebState {
             Other::Toggle { source, .. } => *source,
             _ => None,
         };
-        let Some(source) = source else {
-            return Ok(None);
-        };
-        let current = this_data(cx, this)?.current_target;
-        Ok(Some(super::retarget_object(cx.rt, source, current)?))
+        retargeted(cx, this, source)
     }
 }
 
@@ -700,6 +830,35 @@ impl g::transition_event::TransitionEventImpl for WebState {
         match other(cx, this)? {
             Other::Transition { pseudo_element, .. } => Ok(pseudo_element.clone()),
             _ => Ok(String::new()),
+        }
+    }
+}
+
+impl g::animation_playback_event::AnimationPlaybackEventImpl for WebState {
+    fn constructor(
+        cx: &mut Cx<'_>,
+        kind: String,
+        init: AnimationPlaybackEventInit,
+    ) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::AnimationPlayback {
+            current_time: init.current_time,
+            timeline_time: init.timeline_time,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn current_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
+        match other(cx, this)? {
+            Other::AnimationPlayback { current_time, .. } => Ok(*current_time),
+            _ => Ok(None),
+        }
+    }
+
+    fn timeline_time(cx: &mut Cx<'_>, this: Platform) -> b::Result<Option<f64>> {
+        match other(cx, this)? {
+            Other::AnimationPlayback { timeline_time, .. } => Ok(*timeline_time),
+            _ => Ok(None),
         }
     }
 }

@@ -36,11 +36,12 @@ use swb_style::cssom::resolved::layout_unit;
 use swb_style::{Display, Position};
 use swb_web::{
     DomRect, EventOrigins, ObservedBox, ObservedPosition, OffsetMetrics, ScrollAlign,
-    ScrollMetrics, ScrollRequest,
+    ScrollMetrics, ScrollMotion, ScrollRequest,
 };
 
 use super::DocumentState;
 use crate::scrollers::Align;
+use crate::snap::SnapFrom;
 
 /// The first box fragment of an element in the fragment tree: the children
 /// list that holds it and its index (`None` for the root fragment).
@@ -55,10 +56,17 @@ pub(crate) struct BoxGeometry {
     first: Rect,
     /// The union of the border boxes of all its box fragments.
     union: Rect,
-    /// The borders of the first fragment (top, right, bottom, left).
+    /// The size of the border box: that of the first fragment, or of the
+    /// whole box if it continues in several columns (`client*`, the
+    /// observers and `getComputedStyle` see one high box, as in Chrome 159).
+    size: Size,
+    /// The borders of the first fragment (top, right, bottom, left), of the
+    /// whole box for one in several columns.
     border: [f32; 4],
-    /// The paddings of the first fragment.
+    /// The paddings, as `border`.
     padding: [f32; 4],
+    /// True if the box continues in several columns.
+    sliced: bool,
     /// True if the first fragment is a part of an inline box (not an
     /// atomic inline).
     inline: bool,
@@ -169,7 +177,7 @@ fn finite(value: f64) -> f32 {
 impl DocumentState {
     /// The layout flush of a geometry query; false if there is no layout
     /// or `node` is not in the document.
-    fn geometry_flush(&mut self, node: NodeId) -> bool {
+    pub(super) fn geometry_flush(&mut self, node: NodeId) -> bool {
         self.geometry_layout() && self.dom.is_connected(node)
     }
 
@@ -412,7 +420,8 @@ impl DocumentState {
         self.dom.flat_ancestors(node).find(|&ancestor| {
             // The `filter` of the root element is not one (Chromium 148).
             styles.get(ancestor).is_some_and(|s| {
-                s.has_transform() || (s.is_filter_containing_block() && Some(ancestor) != root)
+                s.is_transform_containing_block()
+                    || (s.is_filter_containing_block() && Some(ancestor) != root)
             })
         })
     }
@@ -448,7 +457,7 @@ impl DocumentState {
             // The `filter` of the root element is not a containing block.
             if styles.get(ancestor).is_some_and(|s| {
                 s.position != Position::Static
-                    || s.has_transform()
+                    || s.is_transform_containing_block()
                     || (s.is_filter_containing_block() && Some(ancestor) != root)
                     // Layout and paint containment make a containing block
                     // (measured in Chromium 148, `cv-hidden-boxes`).
@@ -509,8 +518,8 @@ impl DocumentState {
         let [top, right, bottom, left] = g.border.map(unit);
         let size = viewport.unwrap_or_else(|| {
             Size::new(
-                unit(g.first.width) - left - right,
-                unit(g.first.height) - top - bottom,
+                unit(g.size.width) - left - right,
+                unit(g.size.height) - top - bottom,
             )
         });
         [
@@ -543,6 +552,11 @@ impl DocumentState {
             b.scroll_size
         } else {
             match self.box_geometry(node) {
+                // Departure: without the content that overflows the box.
+                Some(g) if g.sliced => {
+                    let [top, right, bottom, left] = g.border;
+                    Size::new(g.size.width - left - right, g.size.height - top - bottom)
+                }
                 Some(g) if !g.inline => match &g.at {
                     Some((children, index)) => match children.get(*index) {
                         Some(Fragment::Box(b)) => scrolling_area(b),
@@ -577,8 +591,7 @@ impl DocumentState {
             return;
         }
         let current = self.scrollers.offset(node);
-        let target = scroll_target(current, request);
-        self.set_element_scroll(node, target);
+        self.script_scroll(node, current, request);
     }
 
     /// Scrolls the viewport as `window.scrollTo` and `scrollBy` do.
@@ -586,8 +599,18 @@ impl DocumentState {
         if !self.geometry_layout() {
             return;
         }
-        let target = scroll_target(self.scroll, request);
-        self.with_lent_fonts(|doc, fonts| doc.scroll_to(target, fonts));
+        self.script_scroll(NodeId::DOCUMENT, self.scroll, request);
+    }
+
+    /// Scrolls a scroll container from `current` as a script asks.
+    fn script_scroll(&mut self, node: NodeId, current: Point, request: ScrollRequest) {
+        let from = if request.by {
+            SnapFrom::Offset(current)
+        } else {
+            SnapFrom::Position
+        };
+        let target = scroll_target(current, request);
+        self.scroll_container(node, target, from, request.motion);
     }
 
     /// `scrollIntoView` (CSSOM View "scroll an element into view"): every
@@ -598,6 +621,7 @@ impl DocumentState {
         node: NodeId,
         block: ScrollAlign,
         inline: ScrollAlign,
+        motion: ScrollMotion,
     ) {
         if !self.geometry_flush(node) {
             return;
@@ -609,7 +633,7 @@ impl DocumentState {
             return;
         };
         self.pending_scroll = None;
-        self.reveal(node, rect, align(inline), align(block));
+        self.reveal(node, rect, align(inline), align(block), motion);
     }
 
     /// The scroll into view of `focus()` without `preventScroll`. Chromium
@@ -702,8 +726,8 @@ impl DocumentState {
         let [pt, pr, pb, pl] = g.padding.map(|v| f64::from(unit(v)));
         let [rbt, rbr, rbb, rbl] = g.border;
         let [rpt, rpr, rpb, rpl] = g.padding;
-        let content_width = f64::from(unit((g.first.width - rbl - rbr - rpl - rpr).max(0.0)));
-        let content_height = f64::from(unit((g.first.height - rbt - rbb - rpt - rpb).max(0.0)));
+        let content_width = f64::from(unit((g.size.width - rbl - rbr - rpl - rpr).max(0.0)));
+        let content_height = f64::from(unit((g.size.height - rbt - rbb - rpt - rpb).max(0.0)));
         Some(ObservedBox {
             border_size: (
                 content_width + bl + br + pl + pr,
@@ -713,13 +737,15 @@ impl DocumentState {
             padding_origin: (pl, pt),
             border_widths: [bt, br, bb, bl],
             inline: g.inline,
+            sliced: g.sliced,
             position: match style.position {
                 Position::Absolute => ObservedPosition::Absolute,
                 Position::Fixed => ObservedPosition::Fixed,
                 Position::Static => ObservedPosition::Static,
                 _ => ObservedPosition::Relative,
             },
-            transformed: style.has_transform() || style.is_filter_containing_block(),
+            transformed: style.is_transform_containing_block()
+                || style.is_filter_containing_block(),
             clips: style.clips_x() || style.clips_y(),
         })
     }
@@ -734,8 +760,8 @@ impl DocumentState {
         let g = self.box_geometry(node)?;
         let [top, right, bottom, left] = g.border;
         let [pt, pr, pb, pl] = g.padding;
-        let width = unit(g.first.width) - unit(left) - unit(right) - unit(pl) - unit(pr);
-        let height = unit(g.first.height) - unit(top) - unit(bottom) - unit(pt) - unit(pb);
+        let width = unit(g.size.width) - unit(left) - unit(right) - unit(pl) - unit(pr);
+        let height = unit(g.size.height) - unit(top) - unit(bottom) - unit(pt) - unit(pb);
         Some((f64::from(width.max(0.0)), f64::from(height.max(0.0))))
     }
 
@@ -857,6 +883,7 @@ fn align(position: ScrollAlign) -> Align {
         ScrollAlign::Center => Align::Center,
         ScrollAlign::End => Align::End,
         ScrollAlign::Nearest => Align::Nearest,
+        ScrollAlign::CenterIfNeeded => Align::CenterIfNeeded(None),
     }
 }
 
@@ -870,6 +897,27 @@ fn index_geometry(tree: &swb_layout::FragmentTree) -> GeometryIndex {
     index
 }
 
+/// The geometry of the element whose first box fragment is `b` at `rect`.
+fn first_geometry(b: &BoxFragment, rect: Rect, at: FragmentAt) -> BoxGeometry {
+    let (mut border, mut padding) = (b.border, b.padding);
+    let mut size = Size::new(rect.width, rect.height);
+    if let Some(slice) = b.slice() {
+        (border, padding) = slice.whole_edges(&b.border, &b.padding);
+        size.height = slice.total();
+    }
+    let sides = |e: swb_layout::Edges| [e.top, e.right, e.bottom, e.left];
+    BoxGeometry {
+        first: rect,
+        union: rect,
+        size,
+        border: sides(border),
+        padding: sides(padding),
+        sliced: b.slice().is_some(),
+        inline: b.is_inline,
+        at,
+    }
+}
+
 /// Adds box `b` (whose parent's border box is at `origin`) and its
 /// descendants to `index`. The depth of the fragment tree is bounded by
 /// layout's box depth limit.
@@ -879,19 +927,7 @@ fn add_box(b: &BoxFragment, origin: Point, at: FragmentAt, index: &mut GeometryI
         index
             .entry(node)
             .and_modify(|g| g.union = g.union.union(&rect))
-            .or_insert_with(|| BoxGeometry {
-                first: rect,
-                union: rect,
-                border: [b.border.top, b.border.right, b.border.bottom, b.border.left],
-                padding: [
-                    b.padding.top,
-                    b.padding.right,
-                    b.padding.bottom,
-                    b.padding.left,
-                ],
-                inline: b.is_inline,
-                at,
-            });
+            .or_insert_with(|| first_geometry(b, rect, at));
     }
     // The content of a closed `details` counts (see `index_rects`).
     for list in std::iter::once(&b.children).chain(b.hidden.iter()) {

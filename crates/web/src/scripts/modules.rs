@@ -108,10 +108,20 @@ pub(super) fn start_module_fetch(
         credentials,
         quiet: false,
     };
-    match module_map::request(rt, url, Waiter::Element(node), options)? {
+    let integrity = integrity_of(rt, node)?;
+    let waiter = Waiter::Element(node);
+    match module_map::request_with(rt, url, waiter, options, integrity.as_deref())? {
         Lookup::Later => Ok(()),
         Lookup::Now(_) => queue_task(rt, Task::ModuleReady(node)),
     }
+}
+
+/// The `integrity` attribute that the element `node` had when it was prepared.
+fn integrity_of(rt: &Runtime, node: NodeId) -> VmResult<Option<String>> {
+    Ok(scripts(rt)?
+        .elements
+        .get(&node)
+        .and_then(|el| el.integrity.clone()))
 }
 
 /// Steps 33 and 34 of "prepare" for an inline module script (HTML "fetch
@@ -282,7 +292,11 @@ pub(crate) fn element_root_ready(
         credentials,
         quiet: false,
     };
-    let done = match module_map::request(rt, &key, Waiter::Element(node), options)? {
+    // The map can have dropped the entry (the page stopped): the new fetch wants
+    // the same hashes.
+    let integrity = integrity_of(rt, node)?;
+    let waiter = Waiter::Element(node);
+    let done = match module_map::request_with(rt, &key, waiter, options, integrity.as_deref())? {
         Lookup::Later => false,
         Lookup::Now(Ok(root)) => start_graph(rt, node, root)?,
         Lookup::Now(Err(error)) => {

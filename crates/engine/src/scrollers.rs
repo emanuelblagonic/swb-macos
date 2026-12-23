@@ -9,7 +9,8 @@ use std::collections::{HashMap, HashSet};
 
 use swb_dom::{Document, NodeId};
 use swb_layout::{
-    FragmentRef, FragmentTree, Point, Rect, Size, clamp_scroll_offset, is_fixed_containing_block,
+    FragmentRef, FragmentTree, Point, Rect, Size, SnapContainer, clamp_scroll_offset,
+    is_fixed_containing_block, is_snap_container, snap_containers,
 };
 use swb_style::{Display, Overflow, Position, StyleMap};
 
@@ -42,6 +43,12 @@ pub(crate) struct Scrollers {
     /// absolutely positioned and fixed boxes), as layout decides it
     /// (`swb_layout::is_fixed_containing_block`: not inline boxes).
     transformed: HashSet<NodeId>,
+    /// The scroll containers that snap (`scroll-snap-type`), from the last
+    /// layout; the document is the viewport.
+    snap: Vec<(NodeId, SnapContainer)>,
+    /// The elements that a snap container is snapped to on the horizontal
+    /// and the vertical axis: a new layout keeps them in place.
+    snapped: HashMap<NodeId, [Option<NodeId>; 2]>,
 }
 
 impl Scrollers {
@@ -66,6 +73,7 @@ impl Scrollers {
     pub(crate) fn update(&mut self, tree: &FragmentTree) {
         self.boxes.clear();
         self.transformed.clear();
+        let mut snaps = false;
         tree.walk(|fragment, _| {
             if let FragmentRef::Box(b) = fragment
                 && is_fixed_containing_block(b)
@@ -73,6 +81,9 @@ impl Scrollers {
                 && let Some(node) = b.node
             {
                 self.transformed.insert(node);
+            }
+            if let FragmentRef::Box(b) = fragment {
+                snaps |= is_snap_container(b);
             }
             if let FragmentRef::Box(b) = fragment
                 && let (Some(node), Some(overflow)) = (b.scroll_node(), b.scrollable_overflow)
@@ -90,6 +101,18 @@ impl Scrollers {
                 );
             }
         });
+        self.snap.clear();
+        if snaps {
+            self.snap = snap_containers(tree)
+                .into_iter()
+                .map(|c| (c.node.unwrap_or(NodeId::DOCUMENT), c))
+                .collect();
+        }
+        if !self.snapped.is_empty() {
+            let snap = &self.snap;
+            self.snapped
+                .retain(|node, _| snap.iter().any(|(n, _)| n == node));
+        }
         let boxes = &self.boxes;
         self.offsets.retain(|node, offset| match boxes.get(node) {
             Some(b) => {
@@ -117,6 +140,36 @@ impl Scrollers {
             self.offsets.insert(node, new);
         }
         true
+    }
+
+    /// True if a scroll container of the last layout snaps.
+    pub(crate) fn has_snap_containers(&self) -> bool {
+        !self.snap.is_empty()
+    }
+
+    /// The scroll containers that snap.
+    pub(crate) fn snapping_nodes(&self) -> Vec<NodeId> {
+        self.snap.iter().map(|(node, _)| *node).collect()
+    }
+
+    /// The snap areas of `node`, if it snaps.
+    pub(crate) fn snap_container(&self, node: NodeId) -> Option<&SnapContainer> {
+        self.snap.iter().find(|(n, _)| *n == node).map(|(_, c)| c)
+    }
+
+    /// The elements that `node` is snapped to on each axis.
+    pub(crate) fn snapped_to(&self, node: NodeId) -> [Option<NodeId>; 2] {
+        self.snapped.get(&node).copied().unwrap_or_default()
+    }
+
+    /// Notes the elements that `node` is snapped to.
+    pub(crate) fn note_snap(&mut self, node: NodeId, to: [Option<NodeId>; 2]) {
+        self.snapped.insert(node, to);
+    }
+
+    /// `node` scrolls: it is not snapped to an element any more.
+    pub(crate) fn forget_snap(&mut self, node: NodeId) {
+        self.snapped.remove(&node);
     }
 
     /// The offset that the user scrolls `node` to with a delta of (`dx`,

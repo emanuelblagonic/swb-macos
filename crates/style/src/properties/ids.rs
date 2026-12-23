@@ -8,10 +8,12 @@
 
 use std::sync::Arc;
 
+use super::border_image;
 use super::clip_path::SpecifiedClipPath;
 use super::effects::{SpecifiedShadows, SpecifiedTranslate};
 use super::filter::SpecifiedFilter;
 use super::mask::SpecifiedMaskImage;
+use super::rare::{self, SnapType};
 use super::specified::{
     SpecifiedBackgroundSize, SpecifiedContainIntrinsic, SpecifiedContent, SpecifiedFlexBasis,
     SpecifiedFontSize, SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPosition, SpecifiedSize,
@@ -27,19 +29,22 @@ use crate::animation::{Easing, FillMode, PlaybackDirection, Time};
 use crate::font_settings::{FontFeatureSettings, FontVariationSettings};
 use crate::parse::image::SpecifiedImage;
 use crate::values::{
-    Alignment, Appearance, AspectRatio, BackgroundAttachment, BackgroundBox,
-    BackgroundRepeatKeyword, BorderCollapse, BorderStyle, BoxOrient, BoxSizing, CaptionSide, Clear,
-    Color, CompositeOperator, Contain, ContainerName, ContainerType, ContentVisibility,
+    Alignment, Appearance, AspectRatio, BackfaceVisibility, BackgroundAttachment, BackgroundBox,
+    BackgroundRepeatKeyword, BorderCollapse, BorderImageRepeat, BorderImageSlice, BorderStyle,
+    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, ColumnFill,
+    ColumnSpan, CompositeOperator, Contain, ContainerName, ContainerType, ContentVisibility,
     CornerShape, CounterList, Cursor, Direction, Display, DominantBaseline, EmptyCells,
-    FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontSmoothing, FontStyle,
-    FontVariantCaps, FontVariantLigatures, FontVariantNumeric, GridAutoFlow, GridLine,
-    GridTemplateAreas, Hyphens, ImageRendering, InterpolateSize, Isolation, LineBreak,
-    ListStylePosition, ListStyleType, MaskClip, MaskMode, MixBlendMode, ObjectFit, OutlineStyle,
-    Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PointerEvents, Position,
-    Resize, Rotate, Scale, ScrollbarWidth, ShapeRendering, SpaceCollapse,
-    SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize, StrokeLinecap,
-    StrokeLinejoin, SvgPaint, TableLayout, TextAnchor, TextDecorationLine, TextDecorationStyle,
-    TextOverflow, TextSizeAdjust, TextTransform, TextWrapStyle, UnicodeBidi, UserSelect,
+    FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontOpticalSizing,
+    FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric,
+    ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, ImageRendering,
+    InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode,
+    MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay,
+    OverscrollBehavior, PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes, Resize,
+    Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering, SnapAlign,
+    SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
+    SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
+    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
+    TextSizeAdjust, TextTransform, TextWrapStyle, TransformStyle, UnicodeBidi, UserSelect,
     VectorEffect, Visibility, WordBreak, ZIndex,
 };
 
@@ -66,19 +71,23 @@ macro_rules! longhands {
      ;
      $($iid:ident $iname:literal: $ispec:ty;)+
      ;
-     $($aid:ident $aname:literal: $aspec:ty;)+) => {
+     $($aid:ident $aname:literal: $aspec:ty;)+
+     ;
+     $($rid:ident $rname:literal $rkind:ident $rec:ident $rfield:ident: $rspec:ty;)+) => {
         /// A longhand property.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub(crate) enum LonghandId {
             $($id,)+
             $($iid,)+
-            $($aid),+
+            $($aid,)+
+            $($rid),+
         }
 
         impl LonghandId {
             /// All longhands, in declaration order.
             pub(crate) const ALL: &'static [LonghandId] =
-                &[$(LonghandId::$id,)+ $(LonghandId::$iid,)+ $(LonghandId::$aid),+];
+                &[$(LonghandId::$id,)+ $(LonghandId::$iid,)+ $(LonghandId::$aid,)+
+                    $(LonghandId::$rid),+];
 
             /// The number of longhands.
             pub(crate) const COUNT: usize = Self::ALL.len();
@@ -89,6 +98,7 @@ macro_rules! longhands {
                     $($name => Some(LonghandId::$id),)+
                     $($iname => Some(LonghandId::$iid),)+
                     $($aname => Some(LonghandId::$aid),)+
+                    $($rname => Some(LonghandId::$rid),)+
                     _ => None,
                 }
             }
@@ -98,7 +108,8 @@ macro_rules! longhands {
                 match self {
                     $(LonghandId::$id => $name,)+
                     $(LonghandId::$iid => $iname,)+
-                    $(LonghandId::$aid => $aname),+
+                    $(LonghandId::$aid => $aname,)+
+                    $(LonghandId::$rid => $rname),+
                 }
             }
 
@@ -107,7 +118,8 @@ macro_rules! longhands {
                 match self {
                     $(LonghandId::$id => longhands!(@inherited $kind),)+
                     $(LonghandId::$iid => false,)+
-                    $(LonghandId::$aid => false),+
+                    $(LonghandId::$aid => false,)+
+                    $(LonghandId::$rid => longhands!(@inherited $rkind)),+
                 }
             }
 
@@ -120,6 +132,12 @@ macro_rules! longhands {
                     $(LonghandId::$aid)|+ => {
                         crate::animation::properties::copy_value(self, from, to);
                     }
+                    $(LonghandId::$rid => {
+                        if from.$rec.is_some() || to.$rec.is_some() {
+                            let value = &rare::get(from.$rec.as_ref()).$rfield;
+                            rare::update(&mut to.$rec, |r| r.$rfield.clone_from(value));
+                        }
+                    })+
                 }
                 // `white-space-collapse` and `text-wrap-mode` share one
                 // computed field: each copies only its half.
@@ -142,6 +160,12 @@ macro_rules! longhands {
         }
 
         impl LonghandId {
+            /// True if the value is in one of the shared records of
+            /// `rare.rs`.
+            pub(crate) fn is_rare(self) -> bool {
+                matches!(self, $(LonghandId::$rid)|+)
+            }
+
             /// True if `a` and `b` have the same computed value of this
             /// property (the comparison of the before- and after-change
             /// styles of a transition).
@@ -166,6 +190,9 @@ macro_rules! longhands {
                     $(LonghandId::$aid)|+ => {
                         a.animations == b.animations && a.transitions == b.transitions
                     }
+                    $(LonghandId::$rid => {
+                        rare::get(a.$rec.as_ref()).$rfield == rare::get(b.$rec.as_ref()).$rfield
+                    })+
                 }
             }
         }
@@ -191,6 +218,7 @@ macro_rules! longhands {
                     $(LonghandId::$aid)|+ => {
                         Arc::new((style.animations.clone(), style.transitions.clone()))
                     }
+                    $(LonghandId::$rid => Arc::new(rare::get(style.$rec.as_ref()).$rfield.clone()),)+
                 })
             }
 
@@ -248,6 +276,13 @@ macro_rules! longhands {
                             style.transitions.clone_from(t);
                         }
                     }
+                    $(LonghandId::$rid => {
+                        let v = value.downcast_ref();
+                        fits(v.is_some());
+                        if let Some(v) = v {
+                            rare::update(&mut style.$rec, |r| r.$rfield.clone_from(v));
+                        }
+                    })+
                 }
             }
         }
@@ -257,7 +292,8 @@ macro_rules! longhands {
         pub(crate) enum LonghandValue {
             $($id($spec),)+
             $($iid($ispec),)+
-            $($aid($aspec)),+
+            $($aid($aspec),)+
+            $($rid($rspec)),+
         }
 
         impl LonghandValue {
@@ -266,7 +302,8 @@ macro_rules! longhands {
                 match self {
                     $(LonghandValue::$id(_) => LonghandId::$id,)+
                     $(LonghandValue::$iid(_) => LonghandId::$iid,)+
-                    $(LonghandValue::$aid(_) => LonghandId::$aid),+
+                    $(LonghandValue::$aid(_) => LonghandId::$aid,)+
+                    $(LonghandValue::$rid(_) => LonghandId::$rid),+
                 }
             }
         }
@@ -287,6 +324,7 @@ longhands! {
     FontVariantCaps "font-variant-caps" inherited font_variant_caps: FontVariantCaps;
     FontVariantLigatures "font-variant-ligatures" inherited font_variant_ligatures: FontVariantLigatures;
     FontVariantNumeric "font-variant-numeric" inherited font_variant_numeric: FontVariantNumeric;
+    AccentColor "accent-color" inherited accent_color: Option<Color>;
     TapHighlightColor "-webkit-tap-highlight-color" inherited tap_highlight_color: Color;
     TextSizeAdjust "text-size-adjust" inherited text_size_adjust: TextSizeAdjust;
     FontSmoothing "-webkit-font-smoothing" inherited font_smoothing: FontSmoothing;
@@ -526,6 +564,43 @@ longhands! {
     TransitionDelay "transition-delay": Arc<[Time]>;
     TransitionTimingFunction "transition-timing-function": Arc<[Easing]>;
     TransitionBehavior "transition-behavior": Arc<[bool]>;
+
+    // The properties that few elements set, in the shared records
+    // `ComputedStyle::rare` (not inherited) and `rare_inherited`
+    // (`rare.rs`).
+    ;
+    ScrollBehavior "scroll-behavior" reset rare scroll_behavior: ScrollBehavior;
+    ScrollSnapType "scroll-snap-type" reset rare scroll_snap_type: Option<SnapType>;
+    ScrollSnapAlign "scroll-snap-align" reset rare scroll_snap_align: [SnapAlign; 2];
+    ScrollSnapStop "scroll-snap-stop" reset rare scroll_snap_stop: SnapStop;
+    BackfaceVisibility "backface-visibility" reset rare backface_visibility: BackfaceVisibility;
+    TransformStyle "transform-style" reset rare transform_style: TransformStyle;
+    BorderImageSource "border-image-source" reset rare border_image_source: Option<SpecifiedImage>;
+    BorderImageSlice "border-image-slice" reset rare border_image_slice: BorderImageSlice;
+    BorderImageWidth "border-image-width" reset rare border_image_width: border_image::Sides<Lp>;
+    BorderImageOutset "border-image-outset" reset rare border_image_outset: border_image::Sides<Lp>;
+    BorderImageRepeat "border-image-repeat" reset rare border_image_repeat: [BorderImageRepeat; 2];
+    BackgroundBlendMode "background-blend-mode" reset rare background_blend_mode: Arc<[MixBlendMode]>;
+    ScrollbarGutter "scrollbar-gutter" reset rare scrollbar_gutter: ScrollbarGutter;
+    BreakBefore "break-before" reset rare break_before: BreakBetween;
+    BreakAfter "break-after" reset rare break_after: BreakBetween;
+    BreakInside "break-inside" reset rare break_inside: BreakInside;
+    ColumnFill "column-fill" reset rare column_fill: ColumnFill;
+    ColumnSpan "column-span" reset rare column_span: ColumnSpan;
+    ColumnRuleWidth "column-rule-width" reset rare column_rule_width: Lp;
+    ColumnRuleStyle "column-rule-style" reset rare column_rule_style: BorderStyle;
+    ColumnRuleColor "column-rule-color" reset rare column_rule_color: Color;
+    CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;
+    ScrollbarColor "scrollbar-color" inherited rare_inherited scrollbar_color: Option<[Color; 2]>;
+    TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;
+    Quotes "quotes" inherited rare_inherited quotes: Quotes;
+    PaintOrder "paint-order" inherited rare_inherited paint_order: PaintOrder;
+    PrintColorAdjust "print-color-adjust" inherited rare_inherited print_color_adjust: PrintColorAdjust;
+    TextRendering "text-rendering" inherited rare_inherited text_rendering: TextRendering;
+    FontOpticalSizing "font-optical-sizing" inherited rare_inherited font_optical_sizing: FontOpticalSizing;
+    Orphans "orphans" inherited rare_inherited orphans: i32;
+    Widows "widows" inherited rare_inherited widows: i32;
+    ForcedColorAdjust "forced-color-adjust" inherited rare_inherited forced_color_adjust: ForcedColorAdjust;
 }
 
 impl LonghandId {

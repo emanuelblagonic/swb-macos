@@ -1,0 +1,51 @@
+[package]
+name = "swb-macos"
+description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the menu bar, URLs from other applications (ADR 0162). Empty on other systems."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+log.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
+objc2-io-surface.workspace = true
+objc2-quartz-core.workspace = true
+raw-window-handle.workspace = true
+thiserror.workspace = true
+
+# A copy of the workspace tables (root Cargo.toml) with `unsafe_code`
+# allowed, as in `swb-media-ffi` (ADR 0047 section 4, ADR 0162).
+[lints.rust]
+unsafe_code = "allow"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+similar_names = "allow"
+float_cmp = "allow"
+struct_excessive_bools = "allow"
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+missing_safety_doc = "deny"

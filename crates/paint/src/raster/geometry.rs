@@ -12,7 +12,7 @@ use crate::image::MAX_DIMENSION;
 use crate::svg::MAX_RENDER_PIXELS;
 
 /// True if `area` extends past `tile`, so that the tile repeats.
-pub(super) fn is_tiled(area: Rect, tile: Rect) -> bool {
+pub(crate) fn is_tiled(area: Rect, tile: Rect) -> bool {
     // How far the area may extend past the tile and still count as one
     // tile (CSS px).
     const EPSILON: f32 = 0.01;
@@ -72,7 +72,7 @@ pub(super) fn clip_mask(clip: Rect, surface: Rect) -> Option<Mask> {
 
 /// Rounds the edges of a rectangle to whole pixels. A rectangle that is
 /// not empty stays at least one pixel wide and high.
-pub(super) fn snap(r: Rect) -> Rect {
+pub(crate) fn snap(r: Rect) -> Rect {
     let snap_axis = |start: f32, size: f32| {
         let a = start.round();
         let mut b = (start + size).round();
@@ -89,7 +89,7 @@ pub(super) fn snap(r: Rect) -> Rect {
 /// Rounds the origin and the size of a rectangle to whole pixels, each by
 /// itself (a video frame; [`super::ImageSource::rounds_size`]). A rectangle
 /// that is not empty stays at least one pixel wide and high.
-pub(super) fn snap_by_size(r: Rect) -> Rect {
+pub(crate) fn snap_by_size(r: Rect) -> Rect {
     let snap_axis = |start: f32, size: f32| {
         let width = size.round();
         (start.round(), if size > 0.0 { width.max(1.0) } else { 0.0 })
@@ -100,7 +100,7 @@ pub(super) fn snap_by_size(r: Rect) -> Rect {
 }
 
 /// The smallest rectangle with whole-pixel edges that contains `r`.
-pub(super) fn snap_out(r: Rect) -> Rect {
+pub(crate) fn snap_out(r: Rect) -> Rect {
     let x = r.x.floor();
     let y = r.y.floor();
     Rect::new(x, y, r.right().ceil() - x, r.bottom().ceil() - y)
@@ -112,7 +112,7 @@ pub(super) fn skia_rect(r: Rect) -> Option<tiny_skia::Rect> {
 
 /// The pixel column and the subpixel offset in quarter pixels (0 to 3) of
 /// a glyph at device x position `x`.
-pub(super) fn subpixel_position(x: f32) -> (f32, u8) {
+pub(crate) fn subpixel_position(x: f32) -> (f32, u8) {
     let floor = x.floor();
     let quarters = ((x - floor) * 4.0).round();
     if quarters >= 4.0 {

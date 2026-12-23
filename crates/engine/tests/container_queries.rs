@@ -51,20 +51,10 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
         2,
         "`CSS.supports('at-rule(@container)')`: swb has no `at-rule()` in `@supports` (backlog)",
     ),
-    (
-        "cssom-container-rule",
-        0,
-        "`CSSStyleRule.cssRules` (CSS nesting) is undefined in swb; the rows of the container rules match",
-    ),
 ];
 
 /// Rows that wait for a later feature: (case, row, why).
 const LATER: &[(&str, usize, &str)] = &[
-    (
-        "rule-nesting",
-        4,
-        "CSS nesting (`#t5 { @container ... }`): swb drops nested rules",
-    ),
     (
         "style-query-recorded",
         0,

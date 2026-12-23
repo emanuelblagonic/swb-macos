@@ -5,7 +5,7 @@
 //! times by discarding all results before each render. After them, the
 //! interaction stages move the pointer over a grid (hover) and turn the
 //! wheel (scroll), each step with a render, through the page's input paths
-//! as the GUI's frame does. The hover and animation steps render with
+//! as the GUI's frame does. All these steps render with
 //! damage into the kept pixmap (`Page::render_update`), as the GUI does, so
 //! that their raster times are those of the damage (ADR 0044 section 18).
 //! The output is JSON (format: docs/performance.md).
@@ -241,12 +241,14 @@ fn interaction(page: &mut Page, pixmap: &mut Pixmap, runs: usize) -> serde_json:
     let rounds = runs.min(MAX_HOVER_ROUNDS);
     let animation = animation_stage(page, pixmap);
     let hover = hover_stage(page, pixmap, rounds);
-    let scroll = scroll_stage(page, pixmap);
+    let scroll = scroll_stage(page, pixmap, Render::Damage);
+    let scroll_full = scroll_stage(page, pixmap, Render::Full);
     let cache = page.raster_cache_stats();
     json!({
         "animation": animation,
         "hover": hover,
         "scroll": scroll,
+        "scroll_full": scroll_full,
         // The raster cache of the document after the stages (ADR 0044
         // section 19).
         "raster_cache": {
@@ -376,7 +378,10 @@ fn hover_stage(page: &mut Page, pixmap: &mut Pixmap, rounds: usize) -> serde_jso
 /// of the page or [`MAX_WHEEL_STEPS`] steps, then the same number up
 /// (or until the top); each step is `Page::wheel` at the middle of the
 /// viewport and a render.
-fn scroll_stage(page: &mut Page, pixmap: &mut Pixmap) -> serde_json::Value {
+///
+/// With [`Render::Full`], every step is a full raster: what a scroll costs
+/// without the move of the kept pixels.
+fn scroll_stage(page: &mut Page, pixmap: &mut Pixmap, how: Render) -> serde_json::Value {
     let viewport = page.viewport();
     let (x, y) = (viewport.width / 2.0, viewport.height / 2.0);
     page.scroll_to(Point::new(0.0, 0.0));
@@ -385,7 +390,7 @@ fn scroll_stage(page: &mut Page, pixmap: &mut Pixmap) -> serde_json::Value {
     for direction in [1.0, -1.0] {
         for _ in 0..MAX_WHEEL_STEPS {
             let before = page.scroll_position();
-            steps.push(Step::run(page, pixmap, Render::Full, |p| {
+            steps.push(Step::run(page, pixmap, how, |p| {
                 p.wheel(x, y, 0.0, direction * WHEEL_STEP)
             }));
             if page.scroll_position() == before {
@@ -403,7 +408,9 @@ fn scroll_stage(page: &mut Page, pixmap: &mut Pixmap) -> serde_json::Value {
         total.layout_time += s.flushes.layout_time;
         total
     });
+    let rendered: Vec<&Step> = steps.iter().collect();
     json!({
+        "render": raster_json(&rendered),
         "steps": steps.len(),
         "median_ms": ms(median(times.clone())),
         "p90_ms": ms(percentile(times, 0.9)),

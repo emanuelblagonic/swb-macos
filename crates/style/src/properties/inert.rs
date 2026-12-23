@@ -1,12 +1,12 @@
-//! Properties that layout and paint ignore: `will-change` (CSS Will
+//! Properties with little or no effect of their own: `will-change` (CSS Will
 //! Change 1), `touch-action` (Pointer Events 3), `perspective` and
 //! `perspective-origin` (CSS Transforms 2), with the `-webkit-` aliases that
 //! Chromium has; and `scroll-margin-*` and `scroll-padding-*` (CSS Scroll
-//! Snap 1), which only the scroll to an element reads.
+//! Snap 1), which scrolling reads.
 //!
 //! swb parses them with their grammar, cascades and computes them, and
 //! shows them to scripts (`element.style`, `getComputedStyle`,
-//! `CSS.supports`), but draws no perspective. Pages test and write these
+//! `CSS.supports`). Layout reads the perspective (ADR 0175). Pages test and write these
 //! properties (Leaflet's tests for the 3D support). The scroll margin and padding
 //! are read by the scroll to a fragment, `scrollIntoView()` and focus
 //! scrolling ([`InertStyle::scroll_margin`], [`InertStyle::scroll_padding`]).

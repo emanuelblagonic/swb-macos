@@ -126,17 +126,21 @@ pub(crate) fn layout_cell(
         height: content_height,
     };
     let mut markers = Vec::new();
-    let children = TableCache::percent_free(ctx, |ctx| {
+    let mut children = TableCache::percent_free(ctx, |ctx| {
         layout_contents(ctx, ib, content_cb, SizeLimits::NONE, &mut markers)
     });
     let height = children.content_height + sum.vertical();
-    let fragment = finish_fragment(
+    let flow = children.take_flow(ctx.columns.is_some());
+    let mut fragment = finish_fragment(
         &ib.base,
         Rect::new(0.0, 0.0, width, height),
         edges,
         children.fragments,
         children.baselines.offset(sum.top),
     );
+    if let Some(flow) = flow {
+        fragment.record_flow(flow, false);
+    }
     ctx.layouts.insert(key, fragment.clone());
     fragment
 }
@@ -329,6 +333,7 @@ pub(crate) fn align_cell(fragment: &mut BoxFragment, height: f32, row_baseline: 
         CellAlign::Baseline => row_baseline - cell_baseline(fragment),
     };
     fragment.border_rect.height = height;
+    fragment.move_flow(offset, free > 0.0);
     if offset != 0.0 {
         for child in Arc::make_mut(&mut fragment.children) {
             child.move_by(0.0, offset);

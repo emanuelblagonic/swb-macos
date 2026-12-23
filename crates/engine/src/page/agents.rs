@@ -31,10 +31,14 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use swb_net::Origin;
-use swb_web::{AgentShared, DocumentKey, HEAP_LIMIT, MailTarget, SCRIPT_BUDGET, ScriptRuntime};
+use swb_web::{
+    AgentShared, BroadcastGroup, Databases, DocumentKey, HEAP_LIMIT, MailTarget, SCRIPT_BUDGET,
+    ScriptRuntime,
+};
 
 use super::Page;
 use crate::frames::{AgentId, FrameId, FrameScript};
@@ -121,6 +125,11 @@ pub(super) struct Agents {
     warned: bool,
     /// What the runtimes share.
     pub(super) shared: Option<AgentShared>,
+    /// The pages whose `BroadcastChannel`s this page reaches.
+    pub(super) broadcasts: Option<BroadcastGroup>,
+    /// The databases of `IndexedDB`: those of all tabs, or the page's own, which stay from
+    /// one document to the next.
+    pub(super) databases: Option<Databases>,
     /// The long tasks of the runtimes that have gone.
     spent: Duration,
     /// True after the warning about the page's long tasks.
@@ -152,6 +161,20 @@ impl Agents {
         self.stopped_warned = false;
         self.lowered = false;
         self.dirty = false;
+    }
+
+    /// The runtimes of the page share `shared` from now on: `wake` wakes the page's loop, and
+    /// the `BroadcastChannel`s and the databases reach the other pages.
+    pub(super) fn share(&mut self, shared: AgentShared, wake: Arc<dyn Fn() + Send + Sync>) {
+        shared.set_page_waker(wake);
+        if let Some(group) = &self.broadcasts {
+            shared.join_broadcasts(group);
+        }
+        let databases = self
+            .databases
+            .get_or_insert_with(swb_web::databases_in_memory);
+        shared.set_databases(databases);
+        self.shared = Some(shared);
     }
 
     /// Gives a new runtime of the top level its limits of time.
@@ -329,16 +352,11 @@ impl Page {
         if self.runtime_count() >= MAX_AGENTS {
             return None;
         }
-        let workers = &self.workers;
-        let shared = self
-            .agents
-            .shared
-            .get_or_insert_with(|| {
-                let shared = AgentShared::default();
-                shared.set_page_waker(workers.waker());
-                shared
-            })
-            .clone();
+        if self.agents.shared.is_none() {
+            let wake = self.workers.waker();
+            self.agents.share(AgentShared::default(), wake);
+        }
+        let shared = self.agents.shared.clone().unwrap_or_default();
         let secure = self.frames.is_secure_context(frame);
         let mut runtime =
             match ScriptRuntime::for_frame(self.clock.clone(), frame.number(), &shared, secure) {

@@ -53,9 +53,12 @@
 //! is before any input; `focus({focusVisible})` overrides. A text field
 //! matches whenever it has the focus (`swb_style`).
 //!
-//! Departures: elements with `contenteditable` are not focusable in swb
-//! (`crates/engine/src/focus.rs`); `focus()` scrolls the
-//! element into view when the task ends, not at once.
+//! An editing host (`contenteditable`) that gets the focus gets the caret at
+//! its start, before the `focus` event, unless the selection is in it
+//! (measured; ADR 0168).
+//!
+//! Departure: `focus()` scrolls the element into view when the task ends, not
+//! at once.
 
 use swb_dom::NodeId;
 use swb_js::{Runtime, VmResult};
@@ -138,6 +141,10 @@ fn move_focus_to(
     if let Some(new) = new {
         engine_mut(rt)?.set_focus(Some(new), visible);
         super::selection_events::focused(rt, new)?;
+        if dom(rt)?.is_editing_host(new) {
+            engine_mut(rt)?.enter_editing_host(new);
+            super::selection_events::note_document_change(rt)?;
+        }
         fire(rt, "focus", new, old, false)?;
         if focused(rt)? != Some(new) {
             return Ok(());

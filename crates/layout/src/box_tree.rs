@@ -44,6 +44,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::control::FormControls;
 use crate::media::Media;
+use crate::positioned::ALIGN_STATIC_POSITIONS;
 use crate::source_map::{CharSource, SourceMap};
 use crate::svg::{SvgBudget, SvgContent};
 use crate::{NaturalSize, ReplacedSizes};
@@ -413,6 +414,9 @@ pub(crate) struct BuildState {
     generated_cut: bool,
     /// The limits of inline SVG content.
     svg: SvgBudget,
+    /// True for the content of a multi-column container: `column-span`
+    /// applies.
+    in_columns: bool,
 }
 
 impl BuildState {
@@ -602,7 +606,13 @@ pub(crate) fn build_independent(
         Display::Table | Display::InlineTable => {
             IndependentContents::Table(crate::table::build_table(ctx, &base, state))
         }
-        _ => IndependentContents::Flow(build_block_container(ctx, &base, state)),
+        _ => {
+            let in_columns = state.in_columns;
+            state.in_columns = crate::columns::is_multicol(&base.style);
+            let contents = build_block_container(ctx, &base, state);
+            state.in_columns = in_columns;
+            IndependentContents::Flow(contents)
+        }
     };
     IndependentBox {
         base,
@@ -1160,7 +1170,11 @@ impl ContainerBuilder {
             // fragments (it needs no `in_positioned_inline` mark). After a
             // float it stays inline too: it keeps its place in tree order,
             // and its static position is next to the float.
-            if self.inline.has_content()
+            // A box that was inline-level is on the line of the text after it;
+            // `flush_inline` takes it out again if there is no text.
+            let on_line = ALIGN_STATIC_POSITIONS && style.original_display.is_inline_level();
+            if on_line
+                || self.inline.has_content()
                 || self.inline.has_float()
                 || !self.open_inline_boxes.is_empty()
             {
@@ -1333,10 +1347,10 @@ fn build_block_level(
 ) -> BlockLevelBox {
     let style = &base.style;
     // A multi-column container establishes a new block formatting context
-    // (CSS Multicol 1 §2); its content is laid out in one column (no
-    // multi-column layout yet), which is what Chromium shows when only one
-    // column fits.
-    let multicol = style.column_width.is_some() || style.column_count.is_some();
+    // (CSS Multicol 1 §2), and so does a box that spans the columns
+    // (§6.1).
+    let multicol = crate::columns::is_multicol(style)
+        || state.in_columns && style.rare().column_span == swb_style::ColumnSpan::All;
     let establishes_bfc = !matches!(style.display, Display::Block | Display::ListItem)
         || style.overflow_x.is_scroll_container()
         || style.overflow_y.is_scroll_container()

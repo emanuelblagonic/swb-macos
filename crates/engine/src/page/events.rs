@@ -668,7 +668,8 @@ impl Page {
             // Chromium on Linux fires `contextmenu` when the button goes
             // down, also at a disabled control (measured, `disabled-events-*`
             // of `tools/probes/web-nested-activation.json`).
-            self.fire_mouse("contextmenu", target, point, None, index, 0, (0.0, 0.0));
+            self.menu_canceled =
+                !self.fire_mouse("contextmenu", target, point, None, index, 0, (0.0, 0.0));
         }
         allowed
     }

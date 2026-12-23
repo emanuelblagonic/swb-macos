@@ -293,6 +293,20 @@ impl Network {
         Arc::clone(&self.loader)
     }
 
+    /// Opens the connection of a `WebSocket`, whose events signal `wake`.
+    pub(super) fn open_socket(
+        &self,
+        request: swb_net::SocketRequest,
+        wake: &Arc<swb_net::BodyWake>,
+    ) -> Option<swb_net::Socket> {
+        self.loader.open_socket(request, wake)
+    }
+
+    /// True if the requests go to servers.
+    pub(super) fn is_live(&self) -> bool {
+        self.loader.is_live()
+    }
+
     /// [`Network::start`] for the fetch `module` of the module map. False if the queue does
     /// not take it.
     pub(super) fn start_module(&mut self, request: Request, now: f64, module: u64) -> bool {
@@ -517,7 +531,13 @@ mod tests {
         let mut runtime = ScriptRuntime::for_worker(clock.clone(), "").unwrap();
         let url = Url::parse("http://a.test/w.js").unwrap();
         let origin = WorkerOrigin {
-            origin: url.origin(),
+            storage: super::super::StorageOwner::first_party(&url),
+            source: crate::referrer::Initiator {
+                origin: url.origin(),
+                url: url.clone(),
+                policy: swb_net::ReferrerPolicy::default(),
+                partition: None,
+            },
             site_for_cookies: None,
         };
         let host = HostNetwork {

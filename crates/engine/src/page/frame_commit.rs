@@ -96,13 +96,25 @@ impl Page {
         let Some(frame) = self.frames.get_mut(id) else {
             return;
         };
-        let url = match frame.pending.take() {
-            Some(PendingNavigation::Request { url, .. }) => url,
+        let (url, slot) = match frame.pending.take() {
+            Some(PendingNavigation::Request { url, download, .. }) => (url, download),
             other => {
                 frame.pending = other;
                 return;
             }
         };
+        if let Ok(response) = &result
+            && self.downloads.takes(response)
+        {
+            // The frame keeps its document.
+            let sandbox = self.frames.get(id).map(|f| f.pending_sandbox);
+            if !sandbox.is_some_and(Sandbox::downloads_allowed) {
+                log::info!("{id}: not saving a file from the sandbox");
+            } else if let Ok(response) = result {
+                self.keep_response(slot, response);
+            }
+            return;
+        }
         let sandbox = self.take_pending_sandbox(id);
         let opaque = |o: Origin| {
             if sandbox.opaque_origin() {
@@ -254,19 +266,15 @@ impl Page {
         let Some(frame) = self.frames.get(id) else {
             return;
         };
-        let Some(parent) = frame.parent else {
+        let (Some(parent), viewport) = (frame.parent, frame.viewport) else {
             return;
         };
-        let viewport = frame.viewport;
         for child in frame.children.clone() {
             self.destroy_frame(child);
         }
         let (fallback_base, creator_url) = self.creator_of_commit(parent, &url, &origin);
-        let history = self
-            .doc
-            .as_deref()
-            .map(|d| d.history.clone())
-            .unwrap_or_default();
+        let referrer_policy = self.policy_of_commit(parent, &url, parsed.referrer_policy);
+        let history = self.doc.as_deref().map(|d| d.history.clone());
         let Surroundings {
             sandboxed,
             storage_site,
@@ -286,18 +294,19 @@ impl Page {
             images,
             fallback_base,
             creator_url,
-            history,
+            history: history.unwrap_or_default(),
             node_room: Rc::clone(&self.frames.node_room),
             sandboxed_origin: sandboxed,
+            modals: self.sandbox_of(id).modals_allowed(),
             storage_partition,
             referrer,
+            referrer_policy,
         });
         doc.frame_id = id;
+        doc.refresh_header = parsed.refresh;
         doc.fullscreen_allowed = self.fullscreen_allowed_for(id, &origin);
         doc.display_fullscreen = self.is_fullscreen();
-        let refresh = doc
-            .declarative_refresh()
-            .map(|r| (self.clock.now() + r.delay_s * 1000.0, r.url));
+        let refresh = doc.declarative_refresh().map(|r| r.due(self.clock.now()));
         let client = doc.client;
         let Some(frame) = self.frames.get_mut(id) else {
             return;
@@ -393,6 +402,22 @@ impl Page {
         (fallback_base, creator_url)
     }
 
+    /// The referrer policy of a document at `url` in a frame of `parent`: that of its
+    /// response, and for `about:blank` and `about:srcdoc` that of its creator.
+    fn policy_of_commit(
+        &self,
+        parent: FrameId,
+        url: &Url,
+        response: Option<swb_net::ReferrerPolicy>,
+    ) -> swb_net::ReferrerPolicy {
+        response
+            .or_else(|| {
+                let creator = self.doc_of(parent).filter(|_| url.scheme() == "about")?;
+                Some(creator.initiator().policy)
+            })
+            .unwrap_or_default()
+    }
+
     /// What the document that frame `id` commits at `url` has of its surroundings: whether
     /// its sandbox gives it an opaque origin, its site and storage partition, and its
     /// referrer.
@@ -430,17 +455,21 @@ impl Page {
             .frames
             .get_mut(id)
             .and_then(|f| f.pending_source.take());
-        let Some(source) =
-            started_by.or_else(|| self.doc_of(parent).map(|d| d.cookie_url().clone()))
-        else {
+        let Some(source) = started_by.or_else(|| self.initiator_of(parent)) else {
             return String::new();
         };
         let target = match url.as_str() {
             "about:srcdoc" => crate::referrer::Target::Srcdoc,
             _ if url.scheme() == "about" => crate::referrer::Target::Blank,
+            _ if swb_net::SENDS_REFERRER
+                && (source.policy != swb_net::ReferrerPolicy::default()
+                    || !source.origin.is_tuple()) =>
+            {
+                return source.referrer(url);
+            }
             _ => crate::referrer::Target::Url(url),
         };
-        crate::referrer::referrer(&source, target)
+        crate::referrer::referrer(&source.url, target)
     }
 
     /// The document that a commit replaced: with a realm it stays in the

@@ -27,10 +27,9 @@
 //!   must hold under load); the pixels after play (the player bar) equal Chromium's.
 //!
 //! The page's Socket.IO client opens a `WebSocket` after the click for the "now playing" data.
-//! swb has the polling transport only (Engine.IO over XHR long polling, tested in the engine's
-//! `engineio_polling.rs`, M16 step 2d) and no `WebSocket` for pages, so the client never tries
-//! polling and the data is a known miss (works item 9, backlog `WebSocket` for pages). The test
-//! does not look at it.
+//! In a replay the socket fails at once (ADR 0165 section 8) and the client does not go on to
+//! polling (the engine's `engineio_polling.rs`), as in Chromium's replay. The test does not look
+//! at it.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -327,7 +326,10 @@ fn play_stop_and_play_again_go_as_in_chromium() {
         }
         assert_eq!(problems, Vec::<String>::new());
         assert_eq!(dump(&mut page)["elements"], chromium["elements"]);
-        assert_eq!(console_errors(&page), Vec::<String>::new());
+        // The replay refuses the page's socket, and the page and swb say so, as in Chromium.
+        let mut errors = console_errors(&page);
+        errors.retain(|line| !line.to_lowercase().contains("websocket"));
+        assert_eq!(errors, Vec::<String>::new());
         // Each `Audio` of the page asked the station for the stream (the ones that the stop
         // makes load as `auto`, too); a connection that the page dropped is closed by it.
         assert!(station.requests.load(Ordering::Relaxed) >= 3);

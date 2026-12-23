@@ -25,6 +25,7 @@ impl FragmentTree {
         }
         if self.viewport_overflow != other.viewport_overflow
             || self.viewport_scrollbar_hidden != other.viewport_scrollbar_hidden
+            || self.viewport_scrollbar_colors != other.viewport_scrollbar_colors
             || self.viewport != other.viewport
         {
             return Some("the viewport state".to_owned());
@@ -148,6 +149,9 @@ fn box_difference(a: &BoxFragment, b: &BoxFragment, path: &mut Vec<usize>) -> Op
     {
         return at("baselines or flags");
     }
+    if a.slice() != b.slice() || a.column_rules() != b.column_rules() {
+        return at("columns");
+    }
     if !overflow_near(a.scrollable_overflow, b.scrollable_overflow) {
         return at(&format!(
             "scrollable overflow {:?} against {:?}",
@@ -178,6 +182,7 @@ fn text_difference(a: &TextFragment, b: &TextFragment, path: &mut Vec<usize>) ->
         || a.font != b.font
         || a.font_size != b.font_size
         || a.glyphs != b.glyphs
+        || a.symbol != b.symbol
         || a.carets != b.carets
         || a.line_top != b.line_top
         || a.line_height != b.line_height

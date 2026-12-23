@@ -92,7 +92,7 @@ pub(crate) fn labeled_control(dom: &Document, label: NodeId) -> Option<NodeId> {
                         .attr("type")
                         .is_some_and(|t| t.eq_ignore_ascii_case("hidden")),
                     "button" | "meter" | "output" | "progress" | "select" | "textarea" => true,
-                    _ => false,
+                    _ => e.is_form_associated(),
                 }
         })
     };

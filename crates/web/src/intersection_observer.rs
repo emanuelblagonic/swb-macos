@@ -38,7 +38,7 @@ use swb_js::{
     Gc, GenericData, HostData, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult,
 };
 
-use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
 use crate::cssom_view::{bounding_client_rect, new_rect_read_only};
 use crate::event_loop::{Task, queue_task};
 use crate::generated as g;
@@ -91,6 +91,9 @@ impl GenericData for ObserverData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        if let Some(root) = self.config.root {
+            tracer.note_word(b::word_of(self.document, root));
+        }
         tracer.object(self.callback);
     }
 
@@ -163,6 +166,14 @@ impl IoState {
         }
     }
 
+    /// The observed nodes and the roots.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        self.observers.values().flat_map(|observer| {
+            let targets = observer.targets.values().map(|t| t.node);
+            targets.chain(observer.config.root)
+        })
+    }
+
     /// True if an observer has targets.
     pub(crate) fn is_observing(&self) -> bool {
         !self.observers.is_empty()
@@ -191,6 +202,7 @@ impl GenericData for EntryData {
     }
 
     fn trace(&self, tracer: &mut Tracer<'_>) {
+        tracer.note_word(b::word_of(self.document, self.entry.target));
         for rect in [self.root_bounds, self.bounding, self.intersection]
             .into_iter()
             .flatten()
@@ -374,7 +386,13 @@ impl g::intersection_observer::IntersectionObserverImpl for WebState {
         Ok(cx.new_instance::<WebState>(data)?)
     }
 
-    fn observe(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn observe(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        // Departure: an element of another document of the page (a frame) is
+        // not observed. Chromium observes it.
+        let Some(target) = target.here(cx.rt) else {
+            log::debug!("an intersection observer does not observe other documents");
+            return Ok(());
+        };
         let id = observer_data(cx.rt, this)?.id;
         let new_config = if state(cx.rt)?.doc.io.observers.contains_key(&id) {
             None
@@ -425,7 +443,10 @@ impl g::intersection_observer::IntersectionObserverImpl for WebState {
         Ok(())
     }
 
-    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        let Some(target) = target.here(cx.rt) else {
+            return Ok(());
+        };
         let id = observer_data(cx.rt, this)?.id;
         let io = &mut state_mut(cx.rt)?.doc.io;
         let Some(observer) = io.observers.get_mut(&id) else {
@@ -636,9 +657,19 @@ impl Update {
         if rects.is_empty() {
             return Ok(not_intersecting(zero));
         }
-        let bounding = bounding_client_rect(rt, target)?;
+        let mut bounding = bounding_client_rect(rt, target)?;
         // The containing block chain from the target up to the root.
         let own = engine_mut(rt)?.observed_box(target);
+        // A box in several columns counts as one high box in its first
+        // column (measured in Chrome 159).
+        if let (Some(own), Some(first)) = (own.filter(|b| b.sliced), rects.first()) {
+            let (width, height) = own.border_size;
+            bounding = DomRect {
+                width,
+                height,
+                ..*first
+            };
+        }
         let mut mode = own.map_or(ObservedPosition::Static, |b| b.position);
         let document_element = crate::state::dom(rt)?.document_element();
         let body = crate::state::dom(rt)?.body();

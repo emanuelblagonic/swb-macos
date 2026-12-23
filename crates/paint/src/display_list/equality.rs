@@ -49,6 +49,7 @@ impl PartialEq for DisplayItem {
                     size,
                     glyphs,
                     color,
+                    smoothing,
                 },
                 D::Text {
                     origin: o2,
@@ -56,8 +57,16 @@ impl PartialEq for DisplayItem {
                     size: s2,
                     glyphs: g2,
                     color: c2,
+                    smoothing: sm2,
                 },
-            ) => origin == o2 && font == f2 && size == s2 && color == c2 && same(glyphs, g2),
+            ) => {
+                origin == o2
+                    && font == f2
+                    && size == s2
+                    && color == c2
+                    && smoothing == sm2
+                    && same(glyphs, g2)
+            }
             (
                 D::TextStroke {
                     origin,
@@ -66,6 +75,7 @@ impl PartialEq for DisplayItem {
                     glyphs,
                     width,
                     color,
+                    smoothing,
                 },
                 D::TextStroke {
                     origin: o2,
@@ -74,6 +84,7 @@ impl PartialEq for DisplayItem {
                     glyphs: g2,
                     width: w2,
                     color: c2,
+                    smoothing: sm2,
                 },
             ) => {
                 origin == o2
@@ -81,6 +92,7 @@ impl PartialEq for DisplayItem {
                     && size == s2
                     && width == w2
                     && color == c2
+                    && smoothing == sm2
                     && same(glyphs, g2)
             }
             (
@@ -126,6 +138,24 @@ impl PartialEq for DisplayItem {
                     current_color,
                 },
                 D::RadialGradient {
+                    rect: r2,
+                    tile: t2,
+                    clip: c2,
+                    gradient: g2,
+                    current_color: k2,
+                },
+            ) => {
+                rect == r2 && tile == t2 && clip == c2 && current_color == k2 && same(gradient, g2)
+            }
+            (
+                D::ConicGradient {
+                    rect,
+                    tile,
+                    clip,
+                    gradient,
+                    current_color,
+                },
+                D::ConicGradient {
                     rect: r2,
                     tile: t2,
                     clip: c2,

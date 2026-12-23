@@ -33,6 +33,7 @@ impl Page {
             doc.update_layout(fonts);
         }
         self.layout_frames();
+        self.check_loaded_without_script();
     }
 
     /// Renders the viewport into `target` (device pixels). The target size
@@ -49,9 +50,10 @@ impl Page {
     /// rasterizes only what changed since the last render (ADR 0044 section
     /// 18): `target` must hold the pixels of the last [`Page::render`] or
     /// `render_update` of this page, at the same size. The first frame of a
-    /// document, a frame after a scroll of the viewport or a change of the
-    /// viewport or the scale, and a frame whose damage covers more than half
-    /// of the viewport rasterize everything. Returns what was rasterized.
+    /// document, a frame after a change of the viewport or the scale, and a
+    /// frame whose damage covers more than half of the viewport rasterize
+    /// everything. After a scroll of the viewport the kept pixels move first
+    /// (section 23). Returns what was rasterized.
     pub fn render_update(&mut self, target: &mut Pixmap) -> FrameDamage {
         self.render_frame(target, true)
     }
@@ -70,6 +72,7 @@ impl Page {
             Some((doc, fonts)) => {
                 doc.update_display_list(fonts);
                 self.prepare_frames();
+                self.check_loaded_without_script();
                 match self.doc.as_deref_mut() {
                     Some(doc) => doc.render_frame(target, kept, &mut self.fonts, &self.frames),
                     None => FrameDamage::default(),
@@ -360,6 +363,7 @@ impl Page {
         let resized = viewport != self.view.viewport;
         self.view.viewport = viewport;
         self.view.scale = scale;
+        self.fonts.set_device_scale(scale);
         // Image sources (selected at the next style computation) and media
         // queries may change, so styles are recomputed.
         if let Some(doc) = self.doc.as_deref_mut() {

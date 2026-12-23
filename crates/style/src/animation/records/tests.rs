@@ -35,7 +35,7 @@ fn timing(delay: f64, duration: f64, iterations: f64) -> Timing {
 fn a_new_animation_plays_at_the_next_update() {
     let mut r = AnimationRecord::new(1, owner(), Arc::from("a"), 0, 0);
     r.timing = timing(0.0, 1000.0, 1.0);
-    r.play(100.0);
+    r.play(100.0, true).expect("plays");
     assert_eq!(r.current_time(100.0), Some(0.0));
     assert!(r.pending());
     assert_eq!(r.play_state(100.0), AnimationPlayState::Running);
@@ -50,19 +50,19 @@ fn a_new_animation_plays_at_the_next_update() {
 #[test]
 fn pause_seek_and_play() {
     let mut r = running(timing(0.0, 1000.0, 1.0), 0.0);
-    r.pause(300.0);
+    r.pause(300.0).expect("pauses");
     assert_eq!(r.play_state(300.0), AnimationPlayState::Paused);
     assert_eq!(r.current_time(900.0), Some(300.0));
     // A seek completes the pending pause.
-    r.set_current_time(700.0, 900.0);
+    r.set_current_time(Some(700.0), 900.0).expect("seeks");
     assert!(!r.pending());
     assert_eq!(r.current_time(5000.0), Some(700.0));
     assert_eq!(r.next_time(5000.0, true), None);
-    r.play(5000.0);
+    r.play(5000.0, true).expect("plays");
     r.resolve_pending(5000.0);
     assert_eq!(r.current_time(5100.0), Some(800.0));
     // A seek of a running animation moves its start time.
-    r.set_current_time(100.0, 5100.0);
+    r.set_current_time(Some(100.0), 5100.0).expect("seeks");
     assert_eq!(r.current_time(5200.0), Some(200.0));
 }
 
@@ -71,7 +71,7 @@ fn finished_animations_restart_on_play() {
     let mut r = running(timing(0.0, 1000.0, 1.0), 0.0);
     assert_eq!(r.play_state(1000.0), AnimationPlayState::Finished);
     assert_eq!(r.next_time(1000.0, true), None);
-    r.play(2000.0);
+    r.play(2000.0, true).expect("plays");
     r.resolve_pending(2000.0);
     assert_eq!(r.current_time(2500.0), Some(500.0));
 }
@@ -85,9 +85,9 @@ fn relevance_follows_the_phase_and_the_fill() {
     assert!(r.is_relevant(1500.0));
     // Paused past the end without a fill: not relevant (Chromium 148).
     r.timing.fill = FillMode::None;
-    r.pause(1500.0);
+    r.pause(1500.0).expect("pauses");
     assert!(!r.is_relevant(1500.0));
-    r.set_current_time(-10.0, 1500.0);
+    r.set_current_time(Some(-10.0), 1500.0).expect("seeks");
     assert!(r.is_relevant(1500.0));
 }
 
@@ -158,19 +158,19 @@ fn update_marks_owners_whose_output_changes() {
         .expect("below the limit");
     if let Some(r) = animations.records.get_mut(&id) {
         r.timing = timing(0.0, 1000.0, 1.0);
-        r.play(0.0);
+        r.play(0.0, true).expect("plays");
     }
     assert!(animations.update(0.0));
     assert_eq!(animations.take_marked(), vec![NodeId::DOCUMENT]);
     assert!(animations.update(100.0));
     animations.take_marked();
     // Paused: the output stays.
-    animations.pause(id);
+    animations.pause(id).expect("pauses");
     animations.take_marked();
     assert!(!animations.update(200.0));
     assert!(!animations.has_marked());
     // A seek marks the owner at once.
-    animations.set_current_time(id, 50.0);
+    animations.set_current_time(id, Some(50.0)).expect("seeks");
     assert!(animations.has_marked());
     // A paused animation needs no update (once its start event went).
     animations.take_events();
@@ -290,7 +290,7 @@ fn the_next_time_is_cached_until_a_record_changes() {
     let id = animations.create(owner(), "a", 0, 0).expect("created");
     if let Some(r) = animations.records.get_mut(&id) {
         r.timing = timing(0.0, 1000.0, f64::INFINITY);
-        r.play(0.0);
+        r.play(0.0, true).expect("plays");
     }
     animations.update(0.0);
     // The start event waits for the update that dispatches it.
@@ -306,12 +306,12 @@ fn the_next_time_is_cached_until_a_record_changes() {
     animations.invalidate();
     assert_eq!(animations.next_time(false), Some(500.0));
     // A script's pause invalidates it.
-    animations.pause(id);
+    animations.pause(id).expect("pauses");
     assert_eq!(animations.next_time(true), Some(0.0));
     animations.update(16.0);
     assert_eq!(animations.next_time(true), None);
     // A play resumes it.
-    animations.play(id);
+    animations.play(id).expect("plays");
     animations.update(32.0);
     assert!(animations.next_time(false).is_some());
 }
@@ -322,7 +322,7 @@ fn a_catch_up_runs_when_settled_not_when_requested() {
     let id = animations.create(owner(), "a", 0, 0).expect("created");
     if let Some(r) = animations.records.get_mut(&id) {
         r.timing = timing(0.0, 1000.0, f64::INFINITY);
-        r.play(0.0);
+        r.play(0.0, true).expect("plays");
     }
     animations.update(0.0);
     assert!(!animations.unsettled());
@@ -349,7 +349,7 @@ fn playing(timing: Timing) -> (DocumentAnimations, AnimationId) {
     animations.owners.insert(owner(), vec![id]);
     if let Some(r) = animations.records.get_mut(&id) {
         r.timing = timing;
-        r.play(0.0);
+        r.play(0.0, true).expect("plays");
     }
     animations.update(0.0);
     (animations, id)
@@ -437,7 +437,7 @@ fn a_cancel_by_a_script_queues_its_event_and_stays() {
     assert_eq!(queued(&mut animations), vec![]);
     assert_eq!(animations.next_time(true), None);
     // `play()` starts it again from 0.
-    animations.play(id);
+    animations.play(id).expect("plays");
     animations.update(300.0);
     assert_eq!(
         queued(&mut animations),
@@ -482,14 +482,14 @@ fn a_released_record_wakes_the_next_update() {
 #[test]
 fn finish_jumps_to_the_end_and_refuses_an_infinite_one() {
     let (mut animations, id) = playing(timing(1000.0, 2000.0, 3.0));
-    animations.pause(id);
-    assert!(animations.finish(id));
+    animations.pause(id).expect("pauses");
+    assert!(animations.finish(id).is_ok());
     let r = animations.record(id).expect("kept");
     assert_eq!(r.current_time(0.0), Some(7000.0));
     assert!(!r.pending());
     assert_eq!(r.play_state(0.0), AnimationPlayState::Finished);
     let (mut animations, id) = playing(timing(0.0, 1000.0, f64::INFINITY));
-    assert!(!animations.finish(id));
+    assert!(animations.finish(id).is_err());
     let r = animations.record(id).expect("kept");
     assert_eq!(r.play_state(0.0), AnimationPlayState::Running);
 }
@@ -509,10 +509,10 @@ fn the_start_and_the_end_after_finish_keep_their_order() {
     animations.owners.insert(owner(), vec![id]);
     if let Some(r) = animations.records.get_mut(&id) {
         r.timing = timing(0.0, 60.0, 1.0);
-        r.play(0.0);
+        r.play(0.0, true).expect("plays");
     }
     animations.update(100.0137);
-    assert!(animations.finish(id));
+    assert!(animations.finish(id).is_ok());
     animations.update(100.0137 + 1000.0 / 60.0);
     let events = queued(&mut animations);
     assert_eq!(
@@ -530,7 +530,7 @@ fn setting_the_start_time_ends_a_pending_task() {
     let id = animations.create(owner(), "a", 0, 0).expect("created");
     if let Some(r) = animations.records.get_mut(&id) {
         r.timing = timing(0.0, 1000.0, 1.0);
-        r.play(0.0);
+        r.play(0.0, true).expect("plays");
     }
     animations.set_start_time(id, Some(-250.0));
     let r = animations.record(id).expect("kept");
@@ -555,7 +555,7 @@ fn a_rotating_pseudo_element_has_the_clip_reach_at_its_element() {
         if let Some(r) = animations.records.get_mut(&id) {
             r.timing = timing(0.0, 1000.0, f64::INFINITY);
             r.reach = Reach::Rotation;
-            r.play(0.0);
+            r.play(0.0, true).expect("plays");
         }
         animations.update(0.0);
         assert_eq!(animations.bounds_requests(), vec![(NodeId::DOCUMENT, want)]);
@@ -594,7 +594,7 @@ fn the_state_epoch_changes_with_the_play_state_only() {
     animations.set_visible([NodeId::DOCUMENT].into_iter().collect(), HashSet::new());
     assert_eq!(animations.state_epoch(), epoch);
     // A command changes it.
-    animations.pause(id);
+    animations.pause(id).expect("pauses");
     assert_ne!(animations.state_epoch(), epoch);
     // A finite animation changes it when it ends, in the update.
     let (mut animations, _) = playing(timing(0.0, 100.0, 1.0));

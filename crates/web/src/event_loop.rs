@@ -28,8 +28,9 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use swb_js::{Runtime, ScriptError, Tracer, Value, VmError, VmResult};
+use swb_js::{Gc, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult};
 
+use crate::generated::types::BlobCallback;
 use crate::state::{DocKey, state, state_mut};
 
 /// A task of the event loop.
@@ -43,6 +44,9 @@ pub(crate) enum Task {
     /// Give the entries that were queued to the `PerformanceObserver`
     /// objects (HTML "queue a `PerformanceObserver` task").
     PerformanceObservers,
+    /// The resource timing buffer is full (Resource Timing "fire a buffer
+    /// full event").
+    PerformanceBufferFull,
     /// Give the queued entries to the `IntersectionObserver` objects (HTML
     /// "queue an intersection observer task").
     IntersectionObservers,
@@ -57,6 +61,9 @@ pub(crate) enum Task {
     /// canvas and fire `webglcontextrestored` (WebGL 1 §5.15.3; `webgl/`).
     #[cfg(feature = "webgl")]
     WebGlContextRestore(swb_dom::NodeId),
+    /// Call the callback of a `toBlob()` (`canvas_blob.rs`): its id in
+    /// [`EventLoop::blobs`].
+    CanvasBlob(u64),
     /// Run the cleanup of a finalization registry.
     FinalizationCleanup,
     /// The time of an `AbortSignal.timeout()` signal is over (`abort.rs`).
@@ -74,6 +81,16 @@ pub(crate) enum Task {
     /// the next part of a staged body (the networking task source,
     /// `fetch/network.rs`): the tag of the body.
     BodyPart(u64),
+    /// The next event of the databases (`indexed_db.rs`).
+    IndexedDb,
+    /// A call of `WebAssembly.compile()`, `instantiate()` or their streaming
+    /// versions compiles or instantiates its module (`wasm/module.rs`).
+    WebAssembly(u64),
+    /// The next event of a `WebSocket` (`web_socket.rs`): its place in the table.
+    Socket(u64),
+    /// The next event of an `EventSource`, or the end of the time before its
+    /// next connection (`event_source.rs`): its place in the table.
+    EventSource { id: u64, reconnect: bool },
     /// A step of a `FileReader` read (`file_api/reader.rs`): `finish` false
     /// fires `loadstart`, true the rest.
     FileReader {
@@ -192,6 +209,10 @@ pub(crate) type TaskKey = (Due, u64);
 #[derive(Debug, Default)]
 pub(crate) struct TaskQueue {
     queue: BTreeMap<TaskKey, (DocKey, Task)>,
+    /// The timers of scripts, apart from the other tasks: those can run without them.
+    timers: BTreeMap<TaskKey, (DocKey, Task)>,
+    /// True while the timers wait whatever their due times.
+    timers_held: bool,
     /// The sequence counter, which the runtimes of a page share (ADR 0031
     /// section 6): tasks of different runtimes run in the order of queuing.
     next_seq: Rc<Cell<u64>>,
@@ -226,8 +247,32 @@ impl TaskQueue {
     pub(crate) fn push(&mut self, due: f64, task: Task) -> TaskKey {
         let seq = self.take_seq();
         let key = (Due(due), seq);
-        self.queue.insert(key, (self.document, task));
+        let document = self.document;
+        self.queue_of(&task).insert(key, (document, task));
         key
+    }
+
+    fn queue_of(&mut self, task: &Task) -> &mut BTreeMap<TaskKey, (DocKey, Task)> {
+        if matches!(task, Task::Timer { .. }) {
+            &mut self.timers
+        } else {
+            &mut self.queue
+        }
+    }
+
+    /// Lets the timers wait, or go on.
+    pub(crate) fn hold_timers(&mut self, held: bool) {
+        self.timers_held = held;
+    }
+
+    /// The key of the first task.
+    fn first(&self) -> Option<TaskKey> {
+        let task = self.queue.first_key_value().map(|(key, _)| *key);
+        let timer = self.timers.first_key_value().map(|(key, _)| *key);
+        match (task, timer.filter(|_| !self.timers_held)) {
+            (Some(task), Some(timer)) => Some(task.min(timer)),
+            (task, timer) => task.or(timer),
+        }
     }
 
     /// Queues `task` at a place that [`TaskQueue::take_seq`] reserved earlier, with the due
@@ -235,30 +280,32 @@ impl TaskQueue {
     /// reservation (the focus fixup task: it runs before the timers that the task that
     /// caused it queued).
     pub(crate) fn push_reserved(&mut self, due: f64, seq: u64, task: Task) {
-        self.queue.insert((Due(due), seq), (self.document, task));
+        self.push_for(self.document, due, seq, task);
     }
 
     /// Queues `task` of the document `document` at the place that the due time `due` and
     /// the number `seq` ([`TaskQueue::take_seq`]) give.
-    pub(crate) fn push_for(&mut self, document: DocKey, due: f64, seq: u64, task: Task) {
-        self.queue.insert((Due(due), seq), (document, task));
+    pub(crate) fn push_for(&mut self, document: DocKey, due: f64, seq: u64, task: Task) -> TaskKey {
+        let key = (Due(due), seq);
+        self.queue_of(&task).insert(key, (document, task));
+        key
     }
 
     /// Removes the task of `key` (a cleared timer).
     pub(crate) fn remove(&mut self, key: TaskKey) {
-        self.queue.remove(&key);
+        if self.timers.remove(&key).is_none() {
+            self.queue.remove(&key);
+        }
     }
 
     /// The due time of the first task.
     pub(crate) fn next_due(&self) -> Option<f64> {
-        self.queue.first_key_value().map(|((due, _), _)| due.0)
+        self.first().map(|(due, _)| due.0)
     }
 
     /// The key of the first task: its due time and its sequence number.
     pub(crate) fn next_key(&self) -> Option<(f64, u64)> {
-        self.queue
-            .first_key_value()
-            .map(|((due, seq), _)| (due.0, *seq))
+        self.first().map(|(due, seq)| (due.0, seq))
     }
 
     /// Takes the first task if it is due at `now` and comes before `before`
@@ -268,8 +315,7 @@ impl TaskQueue {
         now: f64,
         before: Option<(f64, u64)>,
     ) -> Option<(DocKey, Task)> {
-        let entry = self.queue.first_entry()?;
-        let (due, seq) = *entry.key();
+        let key @ (due, seq) = self.first()?;
         if due.0 > now {
             return None;
         }
@@ -278,7 +324,7 @@ impl TaskQueue {
         {
             return None;
         }
-        Some(entry.remove())
+        self.timers.remove(&key).or_else(|| self.queue.remove(&key))
     }
 }
 
@@ -306,6 +352,10 @@ pub(crate) struct EventLoop {
     /// The promises of evaluations that wait for their settlement.
     pub(crate) evaluations: Vec<(u64, Value)>,
     pub(crate) next_evaluation: u64,
+    /// The callbacks and blobs of the `toBlob()` calls that wait for their
+    /// task.
+    pub(crate) blobs: HashMap<u64, (BlobCallback, Option<Gc<Object>>)>,
+    pub(crate) next_blob: u64,
 }
 
 impl EventLoop {
@@ -315,6 +365,12 @@ impl EventLoop {
         }
         for (_, value) in &self.evaluations {
             tracer.value(*value);
+        }
+        for (callback, blob) in self.blobs.values() {
+            tracer.object(callback.0);
+            if let Some(blob) = blob {
+                tracer.object(*blob);
+            }
         }
     }
 }
@@ -366,6 +422,7 @@ pub(crate) fn microtask_checkpoint(rt: &mut Runtime) -> Result<(), ScriptError> 
     // section 3: one flush per task).
     #[cfg(feature = "webgl")]
     crate::webgl::end_of_task(rt);
+    crate::indexed_db::clean_up(rt);
     result?;
     note_rejections(rt).map_err(crate::runtime::task_error)
 }

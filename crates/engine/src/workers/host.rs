@@ -22,7 +22,8 @@ use swb_web::{
 
 use super::network::{LocalModule, Network, Source, Waited};
 use super::script::{self, Kind, NoScript};
-use super::{Held, WorkerOrigin, WorkerPool};
+use super::{Held, StorageOwner, WorkerOrigin, WorkerPool};
+use crate::document::canvas_hooks;
 
 /// The network of a worker, which its loop and its natives use.
 pub(super) struct HostNetwork {
@@ -52,6 +53,10 @@ pub struct WorkerHost {
     origin: WorkerOrigin,
     /// `None` for a worker without a thread: each request fails.
     network: Option<HostNetwork>,
+    /// The budgets of the worker's canvases (`OffscreenCanvas`).
+    canvas_budget: swb_canvas::DocumentCanvasState,
+    /// The system's fonts for canvas text, loaded at the first use.
+    canvas_fonts: Option<swb_text::FontContext>,
 }
 
 impl WorkerHost {
@@ -59,7 +64,13 @@ impl WorkerHost {
     /// (tests).
     pub fn new(url: Url, origin: Origin) -> WorkerHost {
         let origin = WorkerOrigin {
-            origin,
+            storage: StorageOwner::first_party(&url),
+            source: crate::referrer::Initiator {
+                origin,
+                url: url.clone(),
+                policy: swb_net::ReferrerPolicy::default(),
+                partition: None,
+            },
             site_for_cookies: None,
         };
         WorkerHost {
@@ -67,6 +78,8 @@ impl WorkerHost {
             url,
             origin,
             network: None,
+            canvas_budget: swb_canvas::DocumentCanvasState::default(),
+            canvas_fonts: None,
         }
     }
 
@@ -77,6 +90,8 @@ impl WorkerHost {
             url,
             origin,
             network: Some(network),
+            canvas_budget: swb_canvas::DocumentCanvasState::default(),
+            canvas_fonts: None,
         }
     }
 
@@ -106,7 +121,19 @@ impl EngineHost for WorkerHost {
     }
 
     fn origin_text(&self) -> String {
-        self.origin.origin.ascii_serialization()
+        self.origin.source.origin.ascii_serialization()
+    }
+
+    fn storage_url(&self) -> String {
+        self.origin.storage.url.clone()
+    }
+
+    fn storage_partition(&self) -> swb_web::StoragePartition {
+        self.origin.storage.partition.clone()
+    }
+
+    fn sandboxed_origin(&self) -> bool {
+        self.origin.storage.sandboxed
     }
 
     fn base_url(&mut self) -> String {
@@ -122,6 +149,46 @@ impl EngineHost for WorkerHost {
         "UTF-8"
     }
 
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        Some(self.canvas_budget.clone())
+    }
+
+    fn begin_task(&mut self) {
+        self.canvas_budget.begin_task();
+    }
+
+    fn with_canvas_fonts(&mut self, f: &mut dyn FnMut(&mut swb_text::FontContext)) -> bool {
+        f(self
+            .canvas_fonts
+            .get_or_insert_with(swb_text::FontContext::system));
+        true
+    }
+
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        _element: Option<NodeId>,
+    ) -> Option<swb_canvas::FilterState> {
+        canvas_hooks::filter_state(value, &swb_style::ComputedStyle::initial())
+    }
+
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        canvas_hooks::svg_path(data)
+    }
+
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        canvas_hooks::decode_image(data)
+    }
+
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        canvas_hooks::encode_image(pixels, mime, quality)
+    }
+
     fn content_type(&self) -> &'static str {
         "text/javascript"
     }
@@ -133,6 +200,19 @@ impl EngineHost for WorkerHost {
 
     fn body_wake(&mut self) -> Option<Arc<swb_net::BodyWake>> {
         self.network.as_ref()?.body_wake.clone()
+    }
+
+    fn open_socket(&mut self, mut request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        let host = self.network.as_ref()?;
+        let wake = host.body_wake.as_ref()?;
+        self.origin.sign(&mut request.http);
+        host.network.borrow().open_socket(request, wake)
+    }
+
+    fn is_live(&self) -> bool {
+        self.network
+            .as_ref()
+            .is_some_and(|host| host.network.borrow().is_live())
     }
 
     fn cancel_api_fetch(&mut self, id: u64) {
@@ -172,8 +252,9 @@ impl EngineHost for WorkerHost {
         );
         match loaded {
             Ok(script) => ScriptImport::Script(ImportedScript {
-                muted: script::has_muted_errors(&script.url, &self.origin.origin),
+                muted: script::has_muted_errors(&script.url, &self.origin.source.origin),
                 source: script.source,
+                timing: script.timing,
                 held: Box::new(script.held),
             }),
             Err(NoScript::Failed) => ScriptImport::Failed,
@@ -221,6 +302,7 @@ impl EngineHost for WorkerHost {
         }
         let mut request = Request::get(url, Destination::Script);
         request.mode = RequestMode::Cors;
+        request.integrity = options.integrity;
         request.credentials = match host.credentials {
             CredentialsMode::SameOrigin if options.credentials => CredentialsMode::Include,
             credentials => credentials,

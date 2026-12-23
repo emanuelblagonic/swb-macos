@@ -172,6 +172,11 @@ pub trait Element: Sized + Clone {
     fn has_children(&self) -> bool;
     /// The dynamic state.
     fn state(&self) -> ElementState;
+    /// True if the element has the custom state `name` (`:state(name)`).
+    fn has_custom_state(&self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
     /// True if `self` and `other` are the same element.
     fn same_element(&self, other: &Self) -> bool;
     /// A key that identifies the element in its document (for example its
@@ -689,6 +694,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
                 .is_some_and(|value| self.id_and_class_case().eq(value, id)),
             Component::Class(class) => element.has_class(class, self.id_and_class_case()),
             Component::Attribute(attr) => match_attribute(attr, element),
+            Component::Nesting => self.match_pseudo_class(&PseudoClass::Scope, element),
             Component::PseudoClass(pc) => self.match_pseudo_class(pc, element),
         }
     }
@@ -742,6 +748,7 @@ impl<E: Element, const SHADOW: bool> Matcher<'_, '_, E, SHADOW> {
             }
             PseudoClass::Has(relative) => relative.iter().any(|r| self.match_relative(r, element)),
             PseudoClass::Lang(ranges) => match_lang(element, ranges),
+            PseudoClass::CustomState(name) => element.has_custom_state(name),
             PseudoClass::Dir(dir) => match_dir(element, *dir),
             PseudoClass::Host(_) | PseudoClass::HostContext(_) => {
                 SHADOW && self.match_host_pseudo_class(pc, element)

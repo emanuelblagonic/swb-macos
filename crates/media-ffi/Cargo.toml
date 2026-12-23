@@ -14,6 +14,7 @@ publish.workspace = true
 ffmpeg = ["dep:cc", "dep:log", "dep:thiserror"]
 # The PipeWire output (libpipewire, dynamic, MIT; ADR 0047 sections 3 and
 # 8): `csrc/pipewire.c` and the safe stream type. Found with pkg-config.
+# On macOS: the same functions over Core Audio, `csrc/coreaudio.c`.
 pipewire = ["dep:cc", "dep:pkg-config", "dep:thiserror"]
 # A global allocator that counts the calls of tracked threads, for tests of
 # real-time code (dev-dependencies only; needs `unsafe`, which only this

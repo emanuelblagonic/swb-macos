@@ -1,24 +1,24 @@
 //! Drawing the gradients of a display list: one gradient in a box, and the
 //! tiles of a gradient layer (CSS Images 3 §3.1, `background-image` and
-//! mask layers). The color math is in `gradient.rs` (linear) and
-//! `radial.rs`.
+//! mask layers). The color math is in `gradient.rs` (linear), `radial.rs`
+//! and `conic.rs`.
 
 use swb_layout::{Point, Rect};
 use swb_style::Rgba;
 use tiny_skia::{FilterQuality, IntSize, Paint, Pattern, SpreadMode, Transform};
 
 use super::gradient::{GradientRef, degenerate_color, gradient_line, gradient_shader};
-use super::radial::RadialShader;
+use super::shaded::PointShader;
 use super::{ROW_COST_PIXELS, Rasterizer, is_tiled, render_size, skia_rect, snap};
 use crate::svg::MAX_RENDER_PIXELS;
 
 /// The most visible tiles of a gradient mask layer that are drawn one by
 /// one; with more, one tile is rendered and repeated as an image.
-pub(super) const MAX_GRADIENT_TILES: i64 = 16;
+pub(crate) const MAX_GRADIENT_TILES: i64 = 16;
 
-/// The most pixels of a radial gradient that are rendered at once, in a
+/// The most pixels of a radial or conic gradient that are rendered at once, in a
 /// band of rows (4 MB).
-const RADIAL_BAND_PIXELS: f64 = 1_048_576.0;
+const SHADED_BAND_PIXELS: f64 = 1_048_576.0;
 
 impl Rasterizer<'_> {
     /// Fills the part of `rect` inside `clip` with a linear gradient. The
@@ -94,24 +94,26 @@ impl Rasterizer<'_> {
     fn gradient_copy(&mut self, rect: Rect, clip: Rect, gradient: GradientRef<'_>, current: Rgba) {
         match gradient {
             GradientRef::Linear(g) => self.linear_gradient(rect, clip, g, current),
-            GradientRef::Radial(g) => self.radial_gradient(rect, clip, g, current),
+            GradientRef::Radial(_) | GradientRef::Conic(_) => {
+                self.shaded_gradient(rect, clip, gradient, current);
+            }
         }
     }
 
-    /// Fills the part of `rect` inside `clip` with a radial gradient: the
-    /// color of each device pixel is the one at its center
-    /// ([`RadialShader`]), in bands that bound the memory.
-    fn radial_gradient(
+    /// Fills the part of `rect` inside `clip` with a radial or conic
+    /// gradient: the color of each device pixel is the one at its center
+    /// ([`PointShader`]), in bands that bound the memory.
+    fn shaded_gradient(
         &mut self,
         rect: Rect,
         clip: Rect,
-        gradient: &swb_style::RadialGradient,
+        gradient: GradientRef<'_>,
         current: Rgba,
     ) {
         let Some(fill) = rect.intersection(&clip) else {
             return;
         };
-        let Some(shader) = RadialShader::new(gradient, current, rect.width, rect.height) else {
+        let Some(shader) = PointShader::new(gradient, current, rect.width, rect.height) else {
             return;
         };
         if let Some(color) = shader.solid() {
@@ -125,18 +127,18 @@ impl Rasterizer<'_> {
         let scale = f64::from(self.params.scale);
         for piece in self.pieces(snap(self.to_device(fill))) {
             if let Some(piece) = piece.intersection(&visible) {
-                self.radial_piece(&shader, piece, (origin, scale));
+                self.shaded_piece(&shader, piece, (origin, scale));
             }
         }
     }
 
-    /// Draws the device pixels of `piece` (whole pixels) of a radial
+    /// Draws the device pixels of `piece` (whole pixels) of a shaded
     /// gradient whose box starts at the device point `origin` and is scaled
     /// by `scale`.
-    fn radial_piece(&mut self, shader: &RadialShader, piece: Rect, (origin, scale): (Point, f64)) {
+    fn shaded_piece(&mut self, shader: &PointShader, piece: Rect, (origin, scale): (Point, f64)) {
         let width = piece.width.max(1.0);
-        // At most `RADIAL_BAND_PIXELS` pixels in memory at a time.
-        let rows = ((RADIAL_BAND_PIXELS / f64::from(width)).floor() as f32).max(1.0);
+        // At most `SHADED_BAND_PIXELS` pixels in memory at a time.
+        let rows = ((SHADED_BAND_PIXELS / f64::from(width)).floor() as f32).max(1.0);
         let mut y = piece.y;
         while y < piece.bottom() {
             let height = rows.min(piece.bottom() - y);
