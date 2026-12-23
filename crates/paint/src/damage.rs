@@ -47,6 +47,7 @@ use std::hash::{Hash, Hasher};
 
 use swb_layout::{GroupTransform, Matrix, Point, Rect, StickyCache};
 
+use crate::border_image::BorderImageSource;
 use crate::display_list::{DisplayItem, DisplayList, ImageRef};
 use crate::filter;
 use crate::mask::MaskLayerImage;
@@ -119,6 +120,10 @@ pub fn media_keys(list: &DisplayList, images: &dyn ImageSource) -> MediaKeys {
 pub(crate) fn item_media_key(item: &DisplayItem, images: &dyn ImageSource) -> Option<[u64; 2]> {
     match item {
         DisplayItem::Image { image, .. } => Some(image_key(image, images)),
+        DisplayItem::BorderImage { image, .. } => match &image.source {
+            BorderImageSource::Image(image) => Some(image_key(image, images)),
+            _ => None,
+        },
         DisplayItem::Frame { node, .. } => Some(images.frame(*node).map_or([0, 0], |f| {
             [
                 f.generation,
@@ -313,6 +318,7 @@ impl Lists<'_> {
     fn same_keys(&self, i: usize, j: usize, item: &DisplayItem) -> bool {
         match item {
             DisplayItem::Image { .. }
+            | DisplayItem::BorderImage { .. }
             | DisplayItem::Frame { .. }
             | DisplayItem::PushMask { .. } => self.old.keys.get(i) == self.new.keys.get(j),
             _ => true,
@@ -652,7 +658,7 @@ impl Walk<'_> {
     /// Adds the area that the drawing item `item` draws in.
     fn item(&mut self, item: &DisplayItem, state: State) {
         if let Some(bounds) = item.bounds() {
-            let device = self.device(&state).map_rect(&bounds);
+            let device = self.device(&state).map_visible(&bounds);
             self.add(device, state.clip, state.resampled);
         }
     }
@@ -666,7 +672,7 @@ impl Walk<'_> {
         // enclosing clips do not clip it.
         let fixed = |walk: &mut Walk<'_>, f: Option<Rect>, grow: &dyn Fn(Rect) -> Rect| {
             if let Some(f) = f {
-                let at = walk.base.map_rect(&grow(f.translate(viewport_scroll)));
+                let at = walk.base.map_visible(&grow(f.translate(viewport_scroll)));
                 walk.add(at, None, state.resampled);
             }
         };
@@ -679,7 +685,7 @@ impl Walk<'_> {
             } => {
                 let m = self.resolve(transform, &state, which);
                 let resampled = state.resampled || !m.is_translation();
-                let rect = self.base.multiply(&m).map_rect(bounds);
+                let rect = self.base.multiply(&m).map_visible(bounds);
                 if fixed_bounds.is_some() {
                     self.add(rect, None, resampled);
                 } else {
@@ -694,7 +700,7 @@ impl Walk<'_> {
                 ..
             } => {
                 let clip = if *escapes_clips { None } else { state.clip };
-                self.add(device.map_rect(bounds), clip, state.resampled);
+                self.add(device.map_visible(bounds), clip, state.resampled);
                 fixed(self, *fixed_bounds, &|r| r);
             }
             DisplayItem::PushFilter {
@@ -706,11 +712,11 @@ impl Walk<'_> {
             } => {
                 let clip = if *escapes_clips { None } else { state.clip };
                 let grown = filter::css_output(*bounds, filter);
-                self.add(device.map_rect(&grown), clip, state.resampled);
+                self.add(device.map_visible(&grown), clip, state.resampled);
                 fixed(self, *fixed_bounds, &|r| filter::css_output(r, filter));
             }
             DisplayItem::PushMask { bounds, .. } | DisplayItem::PushSvgClip { bounds, .. } => {
-                self.add(device.map_rect(bounds), state.clip, state.resampled);
+                self.add(device.map_visible(bounds), state.clip, state.resampled);
             }
             _ => {}
         }
@@ -740,7 +746,7 @@ impl Walk<'_> {
                 }
             }
             DisplayItem::PushClip(rect) => {
-                let device = round_out(self.device(&state).map_rect(rect));
+                let device = round_out(self.device(&state).map_visible(rect));
                 let clip = match state.clip {
                     Some(c) => c
                         .intersection(&device)
@@ -963,12 +969,12 @@ pub fn backdrop_boxes(list: &DisplayList, keys: &MediaKeys, params: RasterParams
                 }
             }
             DisplayItem::BackdropFilter { rect, .. } => {
-                boxes.push(base.multiply(&matrix).map_rect(rect).outset(grow));
+                boxes.push(base.multiply(&matrix).map_visible(rect).outset(grow));
             }
             DisplayItem::Frame { rect, .. }
                 if keys.get(i).is_some_and(|k| k[1] == FRAME_READS_PIXELS) =>
             {
-                boxes.push(base.multiply(&matrix).map_rect(rect).outset(grow));
+                boxes.push(base.multiply(&matrix).map_visible(rect).outset(grow));
             }
             _ => {}
         }

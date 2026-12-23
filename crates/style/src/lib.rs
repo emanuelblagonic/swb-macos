@@ -99,6 +99,7 @@ pub use font_settings::{FontFeatureSettings, FontTag, FontVariationSettings, MAX
 pub use font_units::{FontUnitKey, FontUnitRatios, FontUnits};
 pub use paint::{PaintDelta, copy_inherited_paint_properties, copy_paint_properties, paint_change};
 pub use properties::inert::InertStyle;
+pub use properties::rare::{RareInherited, RareStyle, SnapType};
 pub use query::{Matcher, parse_selectors};
 pub use style_map::{InstanceId, PseudoKind, StyleMap};
 pub use stylist::{SCOPE_BYTES, SCOPE_RULE_BYTES, Stylist};

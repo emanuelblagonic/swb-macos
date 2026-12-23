@@ -12,6 +12,7 @@ use swb_dom::{Boundary, Document, NodeId, QuirksMode, local_name};
 use swb_layout::{FragmentRef, FragmentTree, Point, Rect, ScrollOffsets, Size, scroll_range};
 use swb_style::{ComputedStyle, InertStyle, Overflow, StyleMap, Visibility};
 use swb_text::FontContext;
+use swb_web::ScrollMotion;
 
 use super::DocumentState;
 use crate::focus;
@@ -19,6 +20,7 @@ use crate::forms::{ControlType, InputType};
 use crate::hit_test::{self, DocumentHit};
 use crate::scrollers::{Align, snap_scroll_offset};
 use crate::selection::{self, Selection, Snap, TextPosition};
+use crate::snap::SnapFrom;
 
 /// The scroll state of an element, as the DOM's `scrollLeft`,
 /// `scrollTop`, `scrollWidth`, `scrollHeight`, `clientWidth` and
@@ -155,6 +157,8 @@ impl DocumentState {
     pub fn scroll_to(&mut self, p: Point, fonts: &mut FontContext) -> bool {
         self.update_layout(fonts);
         self.pending_scroll = None;
+        self.scroll_animations.stop(NodeId::DOCUMENT);
+        self.scrollers.forget_snap(NodeId::DOCUMENT);
         let before = self.scroll;
         self.scroll = p;
         self.clamp_scroll();
@@ -288,6 +292,8 @@ impl DocumentState {
     /// then the display list is built again (the layout stays).
     pub(crate) fn set_element_scroll(&mut self, node: NodeId, offset: Point) -> bool {
         self.pending_scroll = None;
+        self.scroll_animations.stop(node);
+        self.scrollers.forget_snap(node);
         if !self.scrollers.set(node, offset) {
             return false;
         }
@@ -313,6 +319,7 @@ impl DocumentState {
             rect,
             Align::CenterIfNeeded(Some(32.0)),
             Align::CenterIfNeeded(None),
+            ScrollMotion::Auto,
         )
     }
 
@@ -325,10 +332,21 @@ impl DocumentState {
     /// What each container reveals is the box with the `scroll-margin` of
     /// `node` added, placed in the container's scrollport without its
     /// `scroll-padding` (the root element's for the viewport; CSS Scroll
-    /// Snap 1, ADR 0028 "Feature 12 notes"). Returns true if something
-    /// scrolled.
-    pub(crate) fn reveal(&mut self, node: NodeId, rect: Rect, x: Align, y: Align) -> bool {
+    /// Snap 1, ADR 0028 "Feature 12 notes"). Each container scrolls at once
+    /// or smoothly, by `motion` and its `scroll-behavior`. Returns true if
+    /// something scrolled now.
+    pub(crate) fn reveal(
+        &mut self,
+        node: NodeId,
+        rect: Rect,
+        x: Align,
+        y: Align,
+        motion: ScrollMotion,
+    ) -> bool {
+        // A scroll to the fragment that waits stays.
+        let pending = self.pending_scroll.take();
         let (Some(styles), Some(tree)) = (&self.styles, &self.fragments) else {
+            self.pending_scroll = pending;
             return false;
         };
         let (chain, fixed) = self
@@ -382,23 +400,20 @@ impl DocumentState {
                     (padding[0], padding[2]),
                 ),
             );
-            if self.scrollers.set(scroller, to) {
-                changed = true;
-                self.note_scrolled(scroller);
-                self.display_list = None;
-                let new = self.scrollers.offset(scroller);
-                rect = rect.translate(Point::new(offset.x - new.x, offset.y - new.y));
-            }
+            // Where the container will be, also if it moves there smoothly.
+            let (new, moved) = self.scroll_container(scroller, to, SnapFrom::Position, motion);
+            changed |= moved;
+            rect = rect.translate(Point::new(offset.x - new.x, offset.y - new.y));
             rect = rect.intersection(&port).unwrap_or(rect);
         }
         // A scroll of the viewport does not move a box fixed to it (as in
         // Chromium, also when it is partly outside the viewport).
         if fixed {
+            self.pending_scroll = pending;
             return changed;
         }
-        let before = self.scroll;
         let (scroll, viewport) = (self.scroll, self.view.viewport);
-        self.scroll = Point::new(
+        let to = Point::new(
             x.position_padded(
                 rect.x - margin[3],
                 rect.width + margin[1] + margin[3],
@@ -414,11 +429,9 @@ impl DocumentState {
                 (root_padding[0], root_padding[2]),
             ),
         );
-        self.clamp_scroll();
-        if self.scroll != before {
-            self.note_scrolled(NodeId::DOCUMENT);
-        }
-        changed || self.scroll != before
+        let (_, moved) = self.scroll_container(NodeId::DOCUMENT, to, SnapFrom::Position, motion);
+        self.pending_scroll = pending;
+        changed || moved
     }
 
     /// The area that the scroll containers of `node` leave visible: the
@@ -450,7 +463,7 @@ impl DocumentState {
             return false;
         }
         self.pending_scroll = None;
-        self.reveal_fragment(fragment)
+        self.reveal_fragment(fragment, ScrollMotion::Auto)
     }
 
     /// Scrolls to what a fragment indicates, if anything
@@ -458,8 +471,8 @@ impl DocumentState {
     /// the target element at the top of each scroll container and of the
     /// viewport (CSSOM View `scrollIntoView` with `block: "start"` and
     /// `inline: "nearest"`), or the top of the document. Returns true if
-    /// something scrolled.
-    pub(crate) fn reveal_fragment(&mut self, fragment: &str) -> bool {
+    /// something scrolled now.
+    pub(crate) fn reveal_fragment(&mut self, fragment: &str, motion: ScrollMotion) -> bool {
         let Some(tree) = &self.fragments else {
             return false;
         };
@@ -471,12 +484,15 @@ impl DocumentState {
                 else {
                     return false;
                 };
-                self.reveal(node, rect, Align::Nearest, Align::Start)
+                self.reveal(node, rect, Align::Nearest, Align::Start, motion)
             }
             None if decoded.is_empty() || decoded.eq_ignore_ascii_case("top") => {
-                let before = self.scroll;
-                self.scroll = Point::default();
-                self.scroll != before
+                let pending = self.pending_scroll.take();
+                let top = Point::default();
+                let (_, moved) =
+                    self.scroll_container(NodeId::DOCUMENT, top, SnapFrom::Position, motion);
+                self.pending_scroll = pending;
+                moved
             }
             None => false,
         }

@@ -19,8 +19,8 @@
 //! headless Chromium, `colorDepth` 24, orientation `landscape-primary` at
 //! angle 0); `outerWidth` and `outerHeight` equal the viewport; `screenX`
 //! and `screenY` are 0. The coordinates of the scroll methods are
-//! normalized (NaN and the infinities are 0) and clamped by the engine;
-//! `behavior: 'smooth'` scrolls at once (Chromium animates: a departure).
+//! normalized (NaN and the infinities are 0) and clamped by the engine,
+//! which also moves the smooth scrolls (ADR 0075).
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError, VmResult};
@@ -28,9 +28,10 @@ use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError, VmResu
 use crate::bindings::{self as b, Cx, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    BooleanOrScrollIntoViewOptions, DOMRectInit, ScrollLogicalPosition, ScrollToOptions,
+    BooleanOrScrollIntoViewOptions, DOMRectInit, ScrollBehavior, ScrollLogicalPosition,
+    ScrollToOptions,
 };
-use crate::host::{DomRect, ScrollAlign, ScrollRequest};
+use crate::host::{DomRect, ScrollAlign, ScrollMotion, ScrollRequest};
 use crate::state::WebState;
 
 // ----- DOMRect -----
@@ -433,6 +434,7 @@ pub(crate) fn options_request(options: &ScrollToOptions, by: bool) -> ScrollRequ
         x: options.left,
         y: options.top,
         by,
+        motion: motion(options.behavior),
     }
 }
 
@@ -442,6 +444,15 @@ pub(crate) fn point_request(x: f64, y: f64, by: bool) -> ScrollRequest {
         x: Some(x),
         y: Some(y),
         by,
+        motion: ScrollMotion::Auto,
+    }
+}
+
+fn motion(behavior: ScrollBehavior) -> ScrollMotion {
+    match behavior {
+        ScrollBehavior::Auto => ScrollMotion::Auto,
+        ScrollBehavior::Instant => ScrollMotion::Instant,
+        ScrollBehavior::Smooth => ScrollMotion::Smooth,
     }
 }
 
@@ -461,14 +472,16 @@ pub(crate) fn scroll_into_view(
     element: NodeId,
     arg: BooleanOrScrollIntoViewOptions,
 ) -> b::Result<()> {
+    let mut behavior = ScrollMotion::Auto;
     let (block, inline) = match arg {
         BooleanOrScrollIntoViewOptions::Boolean(true) => (ScrollAlign::Start, ScrollAlign::Nearest),
         BooleanOrScrollIntoViewOptions::Boolean(false) => (ScrollAlign::End, ScrollAlign::Nearest),
         BooleanOrScrollIntoViewOptions::ScrollIntoViewOptions(options) => {
+            behavior = motion(options.behavior);
             (scroll_align(options.block), scroll_align(options.inline))
         }
     };
-    crate::state::engine_laid_out(rt)?.scroll_into_view(element, block, inline);
+    crate::state::engine_laid_out(rt)?.scroll_into_view(element, block, inline, behavior);
     rt.check_time()?;
     Ok(())
 }

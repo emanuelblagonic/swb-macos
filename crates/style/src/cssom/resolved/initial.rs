@@ -16,7 +16,6 @@
 /// Name and value, sorted by name. `currentcolor` stands for the element's
 /// color.
 static INITIAL: &[(&str, &str)] = &[
-    ("-webkit-backface-visibility", "visible"),
     ("-webkit-box-align", "stretch"),
     ("-webkit-box-decoration-break", "slice"),
     ("-webkit-box-direction", "normal"),
@@ -33,7 +32,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("-webkit-column-span", "none"),
     ("-webkit-hyphenate-character", "auto"),
     ("-webkit-line-break", "auto"),
-    ("-webkit-print-color-adjust", "economy"),
     ("-webkit-ruby-position", "before"),
     ("-webkit-shape-image-threshold", "0"),
     ("-webkit-shape-margin", "0px"),
@@ -44,18 +42,11 @@ static INITIAL: &[(&str, &str)] = &[
     ("-webkit-text-emphasis-position", "over"),
     ("-webkit-text-emphasis-style", "none"),
     ("-webkit-text-orientation", "vertical-right"),
-    ("-webkit-transform-style", "flat"),
     ("-webkit-user-drag", "auto"),
     ("-webkit-writing-mode", "horizontal-tb"),
-    ("backface-visibility", "visible"),
-    ("background-blend-mode", "normal"),
     ("baseline-source", "auto"),
     ("box-decoration-break", "slice"),
-    ("break-after", "auto"),
-    ("break-before", "auto"),
-    ("break-inside", "auto"),
     ("caret-animation", "auto"),
-    ("caret-color", "currentcolor"),
     ("caret-shape", "auto"),
     ("column-fill", "balance"),
     ("column-rule", "3px currentcolor"),
@@ -65,7 +56,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("column-span", "none"),
     ("font-kerning", "auto"),
     ("font-language-override", "normal"),
-    ("font-optical-sizing", "auto"),
     ("font-palette", "normal"),
     ("font-size-adjust", "none"),
     ("font-synthesis", "weight style small-caps"),
@@ -76,33 +66,19 @@ static INITIAL: &[(&str, &str)] = &[
     ("font-variant-east-asian", "normal"),
     ("font-variant-emoji", "normal"),
     ("font-variant-position", "normal"),
-    ("forced-color-adjust", "auto"),
     ("hyphenate-character", "auto"),
     ("hyphenate-limit-chars", "auto"),
     ("image-orientation", "from-image"),
     ("math-depth", "0"),
     ("math-shift", "normal"),
     ("math-style", "normal"),
-    ("orphans", "2"),
     ("page", "auto"),
-    ("page-break-after", "auto"),
-    ("page-break-before", "auto"),
-    ("page-break-inside", "auto"),
-    ("print-color-adjust", "economy"),
-    ("quotes", "auto"),
     ("ruby-align", "space-around"),
     ("ruby-overhang", "auto"),
     ("ruby-position", "over"),
-    ("scroll-behavior", "auto"),
-    ("scroll-snap-align", "none"),
-    ("scroll-snap-stop", "normal"),
-    ("scroll-snap-type", "none"),
-    ("scrollbar-color", "auto"),
-    ("scrollbar-gutter", "auto"),
     ("shape-image-threshold", "0"),
     ("shape-margin", "0px"),
     ("shape-outside", "none"),
-    ("text-align-last", "auto"),
     ("text-autospace", "no-autospace"),
     ("text-decoration-inset", "0px"),
     ("text-emphasis", "none currentcolor"),
@@ -111,11 +87,8 @@ static INITIAL: &[(&str, &str)] = &[
     ("text-emphasis-style", "none"),
     ("text-justify", "auto"),
     ("text-orientation", "mixed"),
-    ("text-rendering", "auto"),
     ("text-spacing-trim", "normal"),
     ("transform-box", "view-box"),
-    ("transform-style", "flat"),
-    ("widows", "2"),
     ("writing-mode", "horizontal-tb"),
     ("zoom", "1"),
 ];
@@ -149,7 +122,10 @@ mod tests {
     fn values() {
         let value = |name| value(name, "rgb(1, 2, 3)");
         assert_eq!(value("writing-mode").as_deref(), Some("horizontal-tb"));
-        assert_eq!(value("caret-color").as_deref(), Some("rgb(1, 2, 3)"));
+        assert_eq!(
+            value("text-emphasis-color").as_deref(),
+            Some("rgb(1, 2, 3)")
+        );
         assert_eq!(value("column-rule").as_deref(), Some("3px rgb(1, 2, 3)"));
         assert_eq!(value("anchor-name"), None);
         assert_eq!(value("no-such-property"), None);

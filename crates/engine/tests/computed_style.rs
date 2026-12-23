@@ -117,18 +117,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         "swb parses `-apple-system` and `BlinkMacSystemFont` as `system-ui`",
     ),
     (
-        "values-longhand-transforms",
-        0,
-        r#"["none => none","translate(10px, 20px) => matrix(1, 0, 0, 1, 10, 20)","translate(10px,20px) => matrix(1, 0, 0, 1, 10, 20)","translateX(10px) => matrix(1, 0, 0, 1, 10, 0)","translate(10px) => matrix(1, 0, 0, 1, 10, 0)","rotate(45deg) => matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)","scale(2) => matrix(2, 0, 0, 2, 0, 0)","scale(1.5, 2) => matrix(1.5, 0, 0, 2, 0, 0)","matrix(1,0,0,1,0,0) => matrix(1, 0, 0, 1, 0, 0)","translate3d(1px,2px,3px) => matrix(1, 0, 0, 1, 1, 2)","translate3d(10px, 20px, 0) => matrix(1, 0, 0, 1, 10, 20)","rotate(0.5turn) => matrix(-1, 0, 0, -1, 0, 0)","skewX(10deg) => matrix(1, 0, 0.176327, 1, 0, 0)","translate(0) => matrix(1, 0, 0, 1, 0, 0)","translateX(0) => matrix(1, 0, 0, 1, 0, 0)","translate(10px) rotate(5deg) => matrix(0.996195, 0.0871557, -0.0871557, 0.996195, 10, 0)","TRANSLATE(1PX) => matrix(1, 0, 0, 1, 1, 0)","rotate(0) => matrix(1, 0, 0, 1, 0, 0)","scale3d(1,2,3) => matrix(1, 0, 0, 2, 0, 0)","matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1) => none","perspective(100px) => none","translateY(-50%) => matrix(1, 0, 0, 1, 0, 0)","rotateX(10deg) => none","rotateZ(1rad) => matrix(0.540302, 0.841471, -0.841471, 0.540302, 0, 0)","skew(10deg, 20deg) => matrix(1, 0.36397, 0.176327, 1, 0, 0)","skew(10deg) => matrix(1, 0, 0.176327, 1, 0, 0)","scaleX(-1) => matrix(-1, 0, 0, 1, 0, 0)","translate(calc(10px + 5px)) => matrix(1, 0, 0, 1, 15, 0)","rotate(90grad) => matrix(0.156434, 0.987688, -0.987688, 0.156434, 0, 0)"]"#,
-        "swb has no 3D transforms",
-    ),
-    (
-        "values-longhand-transforms",
-        2,
-        r#"["center => 200px 0px","left top => 0px 0px","top left => 0px 0px","10px 20px => 10px 20px","50% 50% 0 => 200px 0px","50% 50% => 200px 0px","right => 400px 0px","bottom => 200px 0px","0 0 => 0px 0px","center center => 200px 0px","left 10px => 0px 10px","10px 20px 5px => 10px 20px"]"#,
-        "swb's `transform-origin` has no z",
-    ),
-    (
         "values-longhand-images",
         0,
         r#"["url(a.png) => url(\"file:///a.png\")","url(\"a.png\") => url(\"file:///a.png\")","url('a b.png') => url(\"file:///a%20b.png\")","none => none","linear-gradient(red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(to right, red 0%, blue 100%) => linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)","linear-gradient(45deg,red,blue) => linear-gradient(45deg, rgb(255, 0, 0), rgb(0, 0, 255))","radial-gradient(circle, red, blue) => radial-gradient(circle, rgb(255, 0, 0), rgb(0, 0, 255))","url(a.png), none => url(\"file:///a.png\"), none","url(data:image/png;base64,AA==) => url(\"data:image/png;base64,AA==\")","url() => none","image-set(url(a.png) 1x) => url(\"file:///a.png\")","-webkit-linear-gradient(top, red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","repeating-linear-gradient(red 0, blue 10px) => repeating-linear-gradient(rgb(255, 0, 0) 0px, rgb(0, 0, 255) 10px)","conic-gradient(red, blue) => none","linear-gradient(rgba(0,0,0,.5), #fff) => linear-gradient(rgba(0, 0, 0, 0.5), rgb(255, 255, 255))"]"#,
@@ -257,8 +245,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 289","::before  =>   0"," ::before => rgb(0, 128, 0) normal 289",":after => rgb(0, 0, 255) none 289","::-webkit-scrollbar => rgb(0, 128, 0) normal 289",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 289",":first-line => rgb(0, 128, 0) normal 289","::backdrop => rgb(0, 128, 0) normal 289","::part(x) => rgb(0, 128, 0) normal 289","::slotted(p) => rgb(0, 128, 0) normal 289","::details-content => rgb(0, 128, 0) normal 289"]"#,
-        "a declaration lists swb's properties (289; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 311","::before  =>   0"," ::before => rgb(0, 128, 0) normal 311",":after => rgb(0, 0, 255) none 311","::-webkit-scrollbar => rgb(0, 128, 0) normal 311",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 311",":first-line => rgb(0, 128, 0) normal 311","::backdrop => rgb(0, 128, 0) normal 311","::part(x) => rgb(0, 128, 0) normal 311","::slotted(p) => rgb(0, 128, 0) normal 311","::details-content => rgb(0, 128, 0) normal 311"]"#,
+        "a declaration lists swb's properties (311; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -269,7 +257,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,283,-1]"#,
+        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,305,-1]"#,
         "a declaration lists swb's properties (Chromium also `-webkit-border-image`, `mask-position`, ...)",
     ),
     (

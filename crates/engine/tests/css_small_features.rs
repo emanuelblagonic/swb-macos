@@ -86,11 +86,6 @@ const DEPARTURES: &[(&str, &[usize], &str)] = &[
 /// Rows that wait for a later feature: (case, rows, why).
 const LATER: &[(&str, &[usize], &str)] = &[
     (
-        "cm-prop-caret_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
         "cm-prop-box_shadow",
         &[0],
         "swb has no computed value for this property (backlog)",
@@ -144,11 +139,6 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "cm-prop-border_image_source",
         &[0],
         "gradient stops: swb writes a `color-mix()` with `currentcolor` unresolved",
-    ),
-    (
-        "cm-inheritance-caret",
-        &[0],
-        "swb has no computed `caret-color` and `-webkit-text-fill-color` (backlog)",
     ),
     (
         "cm-currentcolor-nested",

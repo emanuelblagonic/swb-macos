@@ -6,15 +6,14 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::{BoxKind, Resolver, UsedBox, layout_px, number, px, rgba, snap};
-use crate::animation::interpolate::transform::{IDENTITY, multiply};
-use crate::properties::LonghandId;
+use crate::properties::{LonghandId, rare};
 use crate::values::LegacyBox;
 use crate::values::{
     Alignment, BackgroundBox, BackgroundRepeatKeyword, BackgroundSize, BoxSizing, ClipPath, Color,
     CompositeOperator, ComputedCalc, Content, ContentItem, CounterList, Direction, FlexBasis,
     FontFamily, FontStyle, GenericFamily, GridLine, Image, LengthPercentage,
-    LengthPercentageOrAuto, LineHeight, ListStyleType, MaskClip, MaskImage, MaskMode, MaxSize,
-    Position, PositionComponent, Size, SvgPaint, TextAlign, TextSizeAdjust, TrackBreadth,
+    LengthPercentageOrAuto, LineHeight, ListStyleType, MaskClip, MaskImage, MaskMode, Matrix4,
+    MaxSize, Position, PositionComponent, Size, SvgPaint, TextAlign, TextSizeAdjust, TrackBreadth,
     TrackList, TrackListValue, TrackSize, TransformFunction, VerticalAlign, ZIndex,
 };
 use crate::{ComputedStyle, InertStyle, PseudoKind};
@@ -189,10 +188,9 @@ fn used_value(name: &str, style: &ComputedStyle, used: &UsedBox) -> Option<Strin
         "transform-origin" => {
             let (w, h) = reference_box(used);
             let origin = &style.transform_origin;
-            Some(format!(
-                "{} {}",
-                px(origin.x.resolve(w)),
-                px(origin.y.resolve(h))
+            Some(with_origin_z(
+                format!("{} {}", px(origin.x.resolve(w)), px(origin.y.resolve(h))),
+                origin.z,
             ))
         }
         "perspective-origin" => {
@@ -430,15 +428,36 @@ pub(super) fn transform_of(style: &ComputedStyle, (w, h): (f32, f32)) -> String 
     if style.transform.is_empty() {
         return "none".to_owned();
     }
-    let mut m = IDENTITY;
-    for f in style.transform.iter() {
-        m = multiply(&m, &function_matrix(f, w, h));
-    }
-    let parts: Vec<String> = m
+    let m = style
+        .transform
         .iter()
-        .map(|&v| super::super::value::format_number(v))
-        .collect();
-    format!("matrix({})", parts.join(", "))
+        .filter_map(|f| f.matrix(Some((w, h))))
+        .fold(Matrix4::IDENTITY, |m, f| m.multiply(&f));
+    matrix_text(&m)
+}
+
+/// `matrix()` for a 2D transform, else `matrix3d()`.
+fn matrix_text(m: &Matrix4) -> String {
+    let list = |values: &[f64]| {
+        let parts: Vec<String> = values
+            .iter()
+            .map(|&v| super::super::value::format_number(v))
+            .collect();
+        parts.join(", ")
+    };
+    match m.as_affine() {
+        Some(flat) => format!("matrix({})", list(&flat)),
+        None => format!("matrix3d({})", list(&m.0)),
+    }
+}
+
+/// `transform-origin` with its z offset, which is written when it is not 0.
+fn with_origin_z(text: String, z: f32) -> String {
+    if z == 0.0 {
+        text
+    } else {
+        format!("{text} {}", px(z))
+    }
 }
 
 /// The functions of the computed `transform`; `None` if one has no text of
@@ -463,6 +482,34 @@ pub(super) fn transform_functions(style: &ComputedStyle) -> Option<String> {
             TransformFunction::Skew(x, y) => {
                 format!("skew({}deg, {}deg)", number(*x), number(*y))
             }
+            TransformFunction::Translate3d(x, y, z) if zero(x) && zero(y) => {
+                format!("translateZ({})", px(*z))
+            }
+            TransformFunction::Translate3d(x, y, z) => {
+                format!("translate3d({}, {}, {})", lp(x), lp(y), px(*z))
+            }
+            TransformFunction::Scale3d([x, y, z]) => {
+                format!("scale3d({}, {}, {})", number(*x), number(*y), number(*z))
+            }
+            TransformFunction::Rotate3d([1.0, 0.0, 0.0], a) => {
+                format!("rotateX({}deg)", number(*a))
+            }
+            TransformFunction::Rotate3d([0.0, 1.0, 0.0], a) => {
+                format!("rotateY({}deg)", number(*a))
+            }
+            TransformFunction::Rotate3d([x, y, z], a) => format!(
+                "rotate3d({}, {}, {}, {}deg)",
+                number(*x),
+                number(*y),
+                number(*z),
+                number(*a)
+            ),
+            TransformFunction::Perspective(None) => "perspective(none)".to_owned(),
+            TransformFunction::Perspective(Some(d)) => format!("perspective({})", px(*d)),
+            TransformFunction::Matrix3d(m) => {
+                let parts: Vec<String> = m.0.iter().map(|&v| number(v as f32)).collect();
+                format!("matrix3d({})", parts.join(", "))
+            }
             TransformFunction::Interpolated(_) => return None,
         });
     }
@@ -470,52 +517,6 @@ pub(super) fn transform_functions(style: &ComputedStyle) -> Option<String> {
         return Some("none".to_owned());
     }
     Some(out.join(" "))
-}
-
-/// The matrix `[a, b, c, d, e, f]` of a transform function.
-fn function_matrix(function: &TransformFunction, width: f32, height: f32) -> [f64; 6] {
-    match function {
-        TransformFunction::Matrix(v) => v.map(f64::from),
-        TransformFunction::Translate(tx, ty) => [
-            1.0,
-            0.0,
-            0.0,
-            1.0,
-            f64::from(tx.resolve(width)),
-            f64::from(ty.resolve(height)),
-        ],
-        TransformFunction::Scale(sx, sy) => [f64::from(*sx), 0.0, 0.0, f64::from(*sy), 0.0, 0.0],
-        TransformFunction::Rotate(deg) => {
-            let (sin, cos) = sin_cos(f64::from(*deg));
-            [cos, sin, -sin, cos, 0.0, 0.0]
-        }
-        TransformFunction::Skew(ax, ay) => [
-            1.0,
-            f64::from(*ay).to_radians().tan(),
-            f64::from(*ax).to_radians().tan(),
-            1.0,
-            0.0,
-            0.0,
-        ],
-        // An animated pair with a percentage, made with the layout box.
-        TransformFunction::Interpolated(i) => i.matrix(width, height),
-    }
-}
-
-/// The sine and cosine of an angle in degrees, exact for multiples of 90
-/// degrees (as in Chromium: `rotate(0.5turn)` is `matrix(-1, 0, 0, -1, 0,
-/// 0)`).
-fn sin_cos(deg: f64) -> (f64, f64) {
-    let quarter = deg / 90.0;
-    if quarter.fract() == 0.0 {
-        return match quarter.rem_euclid(4.0) as u8 {
-            0 => (0.0, 1.0),
-            1 => (1.0, 0.0),
-            2 => (0.0, -1.0),
-            _ => (-1.0, 0.0),
-        };
-    }
-    deg.to_radians().sin_cos()
 }
 
 // ----- Computed values -----
@@ -676,11 +677,14 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         },
         "color-scheme" => s.color_scheme.as_deref().unwrap_or("normal").to_owned(),
         // Without a box Chromium gives `none`.
-        "transform" | "border-image-source" => "none".to_owned(),
-        "transform-origin" => format!(
-            "{} {}",
-            lp(&s.transform_origin.x),
-            lp(&s.transform_origin.y)
+        "transform" => "none".to_owned(),
+        "transform-origin" => with_origin_z(
+            format!(
+                "{} {}",
+                lp(&s.transform_origin.x),
+                lp(&s.transform_origin.y)
+            ),
+            s.transform_origin.z,
         ),
         "clip" => match s.clip {
             None => "auto".to_owned(),
@@ -956,11 +960,9 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
                 .as_ref()
                 .map_or_else(|| "auto".to_owned(), lp)
         }),
-        "border-image-slice" => "100%".to_owned(),
-        "border-image-width" => "1".to_owned(),
-        "border-image-outset" => "0".to_owned(),
-        "border-image-repeat" => "stretch".to_owned(),
-        _ => String::new(),
+        _ => LonghandId::from_name(name)
+            .and_then(|id| rare::text(s, id))
+            .unwrap_or_default(),
     }
 }
 
@@ -1176,7 +1178,7 @@ fn stop_text(color: Color, stop: Option<&LengthPercentage>) -> String {
     }
 }
 
-pub(super) fn image(i: &Image) -> String {
+pub(crate) fn image(i: &Image) -> String {
     match i {
         Image::Url(u) => url(u),
         Image::LinearGradient(g) => {
@@ -1498,8 +1500,7 @@ fn content(c: &Content, pseudo: Option<PseudoKind>) -> String {
                         out.push(')');
                         out
                     }
-                    ContentItem::OpenQuote => "open-quote".to_owned(),
-                    ContentItem::CloseQuote => "close-quote".to_owned(),
+                    ContentItem::Quote { kind, .. } => kind.as_str().to_owned(),
                     ContentItem::String(_) => String::new(),
                 });
             }

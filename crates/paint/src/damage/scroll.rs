@@ -229,7 +229,7 @@ pub fn overlay_damage(old: &DisplayList, new: &DisplayList, shift: Shift, scale:
     let areas = |list: &DisplayList, dx: f32, dy: f32| -> Vec<Rect> {
         let map = Matrix::new(scale, 0.0, 0.0, scale, -dx, -dy);
         let bounds = list.items.iter().filter_map(DisplayItem::bounds);
-        bounds.map(|b| map.map_rect(&b)).collect()
+        bounds.map(|b| map.map_visible(&b)).collect()
     };
     let mut rects = areas(old, shift.dx as f32, shift.dy as f32);
     rects.extend(areas(new, 0.0, 0.0));
@@ -403,7 +403,7 @@ impl Walk<'_> {
             }
             // The layer holds the visible part of the group, and content
             // fixed to the viewport moves in it.
-            let device = self.device(&inside).map_rect(bounds).outset(4.0);
+            let device = self.device(&inside).map_visible(bounds).outset(4.0);
             let whole_group = match scrolled.part(&state, device) {
                 Part::Outside => false,
                 Part::Inside => {
@@ -461,7 +461,7 @@ impl Walk<'_> {
                 Group::Moves(inside)
             }
             DisplayItem::PushMask { bounds, .. } => {
-                let device = self.device(&state).map_rect(bounds);
+                let device = self.device(&state).map_visible(bounds);
                 match scrolled.part(&state, device) {
                     Part::Cut => Group::Whole,
                     Part::Inside | Part::Outside => Group::Moves(inside),
@@ -486,7 +486,7 @@ impl Walk<'_> {
         let kept = scrolled.kept(&state.cut);
         let s = scrolled.scale;
         let empty = |r: &Rect| r.width <= 0.0 || r.height <= 0.0;
-        let page = Some(self.device(state).map_rect(&bounds)).filter(|r| !empty(r));
+        let page = Some(self.device(state).map_visible(&bounds)).filter(|r| !empty(r));
         let fixed = Rect::new(fixed.x * s, fixed.y * s, fixed.width * s, fixed.height * s);
         let layer = |moved: Point| {
             let fixed = Some(fixed.translate(moved)).filter(|r| !empty(r));
@@ -520,7 +520,7 @@ impl Walk<'_> {
             return Group::Moves(inside);
         };
         let device = self.device(&state);
-        match scrolled.part(&state, device.map_rect(bounds)) {
+        match scrolled.part(&state, device.map_visible(bounds)) {
             Part::Outside => return Group::Moves(inside),
             _ if !scrolled.moves_exactly(&state, transform) => return Group::Whole,
             Part::Inside => return Group::Moves(inside),
@@ -585,6 +585,8 @@ impl Walk<'_> {
                 }
                 same(*rect)
             }
+            // The scales of the parts follow from the snapped area.
+            DisplayItem::BorderImage { image, .. } => same(image.area) && !cut,
             DisplayItem::Border { rect, .. } => {
                 if same(*rect) {
                     self.scrolled_border(&scrolled, &state, item, placed(*rect)[1]);

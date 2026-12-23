@@ -111,8 +111,8 @@ pub fn animation_bounds<S: std::hash::BuildHasher>(
             FragmentRef::Box(b) => &b.style,
             FragmentRef::Text(t) => &t.style,
         };
-        let grown = matrix.map_rect(&visual_rect(style, rect));
-        let plain = matrix.map_rect(&rect);
+        let grown = matrix.map_visible(&visual_rect(style, rect));
+        let plain = matrix.map_visible(&rect);
         for &(key, grow) in &found {
             let r = if grow { grown } else { plain };
             bounds
@@ -190,7 +190,10 @@ fn is_similarity(matrix: &Matrix) -> bool {
         f64::from(matrix.d),
     );
     let (long, short) = (a * a + b * b, c * c + d * d);
-    long > 1e-12 && (long - short).abs() <= 1e-3 * long && (a * c + b * d).abs() <= 1e-3 * long
+    matrix.is_affine()
+        && long > 1e-12
+        && (long - short).abs() <= 1e-3 * long
+        && (a * c + b * d).abs() <= 1e-3 * long
 }
 
 #[cfg(test)]

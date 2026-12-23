@@ -462,7 +462,22 @@ impl App {
     /// last batch of events: over the page, the innermost scroll container
     /// under the pointer that can scroll in that direction, else the page;
     /// over the toolbar, the page.
+    ///
+    /// The page hears of the start of a trackpad gesture before the scroll
+    /// and of its end after it.
     fn apply_wheel(&mut self) {
+        let gesture = self.batch.take_gesture();
+        if gesture == Some(true) {
+            self.page.wheel_gesture(true);
+        }
+        self.scroll_by_wheel();
+        if gesture == Some(false) {
+            self.page.wheel_gesture(false);
+        }
+    }
+
+    /// The scroll of [`Self::apply_wheel`].
+    fn scroll_by_wheel(&mut self) {
         let (whole_x, whole_y) = self.batch.take_wheel();
         if whole_x == 0.0 && whole_y == 0.0 {
             return;
@@ -1645,6 +1660,8 @@ impl ApplicationHandler<UserEvent> for App {
                 // belongs to the page.
                 if !focused {
                     self.swallow_escape_release = false;
+                    // The end of a gesture may go to another window.
+                    self.page.wheel_gesture(false);
                 }
                 self.window_focused = focused;
                 self.read_minimized();
@@ -1709,9 +1726,13 @@ impl ApplicationHandler<UserEvent> for App {
                 self.before_input(Input::Button);
                 self.handle_mouse_button(button, state);
             }
-            WindowEvent::MouseWheel { delta, .. } => {
+            WindowEvent::MouseWheel { delta, phase, .. } => {
                 self.frame_log.counts_mut().wheels += 1;
                 self.before_input(Input::Wheel);
+                // Only macOS says for sure when a gesture ends.
+                if cfg!(target_os = "macos") {
+                    self.batch.note_phase(phase);
+                }
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (-x * LINE_SCROLL, -y * LINE_SCROLL),
                     MouseScrollDelta::PixelDelta(p) => {

@@ -25,6 +25,7 @@ impl FragmentTree {
         }
         if self.viewport_overflow != other.viewport_overflow
             || self.viewport_scrollbar_hidden != other.viewport_scrollbar_hidden
+            || self.viewport_scrollbar_colors != other.viewport_scrollbar_colors
             || self.viewport != other.viewport
         {
             return Some("the viewport state".to_owned());

@@ -185,7 +185,7 @@ impl DocumentState {
             rect.height,
         );
         let align = Align::CenterIfNeeded(None);
-        self.reveal(parent, rect, align, align)
+        self.reveal(parent, rect, align, align, swb_web::ScrollMotion::Auto)
     }
 }
 

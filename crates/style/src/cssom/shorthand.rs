@@ -56,7 +56,8 @@ pub(crate) fn expand(
             .map(|texts| texts.into_iter().map(Value::Text).collect()),
         Kind::AnimationRange => crate::animation::properties::expand_range(tokens)
             .map(|texts| texts.into_iter().map(Value::Text).collect()),
-        Kind::BorderImage | Kind::Opaque => None,
+        Kind::BorderImage => cx.border_image(tokens),
+        Kind::Opaque => None,
     };
     values
         .filter(|v| v.len() == def.longhands.len())
@@ -160,6 +161,57 @@ impl Parts<'_> {
             .enumerate()
             .map(|(i, &j)| Some(self.text(i, p.get(j)?)))
             .collect()
+    }
+
+    /// `border-image`: the source, `slice [/ width [/ outset]]` and the
+    /// repeat in any order.
+    fn border_image(&self, tokens: &[ComponentValue]) -> Option<Vec<Value>> {
+        let mut values: Vec<Option<Vec<ComponentValue>>> = vec![None; 5];
+        // The longhand that takes the next side values: slice, width, outset.
+        let mut side = 1;
+        let mut after_slash = false;
+        for part in parts(tokens) {
+            if is_slash(part) {
+                side += 1;
+                after_slash = true;
+                continue;
+            }
+            let i = if side < 4 && (after_slash || side == 1) && self.accepts(self.name(side), part)
+                || (side == 1
+                    && matches!(part, [ComponentValue::Ident(i)] if i.eq_ignore_ascii_case("fill")))
+            {
+                side
+            } else {
+                // Another component ends the sides.
+                after_slash = false;
+                if self.accepts("border-image-repeat", part) {
+                    4
+                } else {
+                    0
+                }
+            };
+            let value = values.get_mut(i)?.get_or_insert_default();
+            if !value.is_empty() {
+                value.push(ComponentValue::Whitespace);
+            }
+            value.extend(part.iter().cloned());
+        }
+        Some(
+            values
+                .iter()
+                .zip(BORDER_IMAGE_INITIAL)
+                .enumerate()
+                .map(|(i, (v, initial))| match v {
+                    Some(v) => self.text(i, v),
+                    None => Value::Text((*initial).to_owned()),
+                })
+                .collect(),
+        )
+    }
+
+    /// The name of longhand `i`.
+    fn name(&self, i: usize) -> &'static str {
+        self.def.longhands.get(i).copied().unwrap_or("")
     }
 
     /// One or two values. `contain-intrinsic-size` keeps `auto` with the
@@ -756,15 +808,35 @@ pub(crate) fn value_of(index: usize, def: &Shorthand, values: &[&Value]) -> Stri
         Kind::Transition => transition_value(&t),
         Kind::Animation => crate::animation::properties::animation_value(&t),
         Kind::AnimationRange => crate::animation::properties::range_value(get(0), get(1)),
-        Kind::BorderImage => {
-            if t.iter().all(|s| *s == "initial") {
-                "initial".to_owned()
-            } else {
-                String::new()
-            }
-        }
+        Kind::BorderImage => border_image(&t),
         Kind::Opaque => String::new(),
     }
+}
+
+/// The initial values of the `border-image` longhands.
+pub(super) const BORDER_IMAGE_INITIAL: [&str; 5] = ["none", "100%", "1", "0", "stretch"];
+
+/// `border-image` from its longhands: `none` if all are initial (`initial`
+/// after `border`), the source alone if the others are (Chrome 159), else
+/// all of them.
+fn border_image(t: &[&str]) -> String {
+    if t.iter().all(|s| *s == "initial") {
+        return "initial".to_owned();
+    }
+    let mut parts = BORDER_IMAGE_INITIAL;
+    for (part, v) in parts.iter_mut().zip(t) {
+        if *v != "initial" {
+            *part = v;
+        }
+    }
+    if parts == BORDER_IMAGE_INITIAL {
+        return "none".to_owned();
+    }
+    if parts[1..] == BORDER_IMAGE_INITIAL[1..] {
+        return parts[0].to_owned();
+    }
+    let [source, slice, width, outset, repeat] = parts;
+    format!("{source} {slice} / {width} / {outset} {repeat}")
 }
 
 /// `font-variant` from its longhands: the parts that are not `normal`;
@@ -821,7 +893,7 @@ pub(crate) fn white_space_value(collapse: &str, wrap: &str) -> String {
 }
 
 /// The shortest form of four side values.
-fn sides<S: AsRef<str> + PartialEq>(t: &[S]) -> String {
+pub(super) fn sides<S: AsRef<str> + PartialEq>(t: &[S]) -> String {
     let [top, right, bottom, left] = t else {
         return String::new();
     };
@@ -844,9 +916,10 @@ fn border(def: &Shorthand, t: &[&str]) -> String {
     let mut width = None;
     let mut style = None;
     let mut color = None;
+    let mut image = BORDER_IMAGE_INITIAL.iter();
     for (l, v) in def.longhands.iter().zip(t) {
         let slot = if l.starts_with("border-image") {
-            if *v != "initial" {
+            if image.next() != Some(v) && *v != "initial" {
                 return String::new();
             }
             continue;

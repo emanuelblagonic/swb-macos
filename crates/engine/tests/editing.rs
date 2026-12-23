@@ -1651,6 +1651,8 @@ fn the_caret_is_painted() {
         assert_eq!(caret_places(&mut page), []);
         run(&mut page, "h.focus();h.style.color='blue';0");
         assert_eq!(caret_places(&mut page), []);
+        run(&mut page, "h.style.caretColor='red';0");
+        assert_eq!(caret_places(&mut page), [(0, 0)]);
     });
 }
 

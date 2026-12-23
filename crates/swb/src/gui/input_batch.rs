@@ -11,6 +11,7 @@
 //! updated at once for every move.
 
 use winit::dpi::PhysicalPosition;
+use winit::event::TouchPhase;
 
 /// An input event, as far as the order rules care.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +38,9 @@ pub(crate) struct InputBatch {
     /// list is built at most once per batch. The fraction of a pixel stays
     /// here (scroll offsets are whole pixels, as in Chromium).
     pending_wheel: (f32, f32),
+    /// The last start (`true`) or end of a trackpad gesture that the page
+    /// has not seen.
+    gesture: Option<bool>,
 }
 
 impl InputBatch {
@@ -67,6 +71,23 @@ impl InputBatch {
         }
     }
 
+    /// Notes the phase of a wheel event of a trackpad: fingers or momentum
+    /// start or end. The momentum starts right after the fingers' end, so
+    /// only the last phase of a batch counts.
+    pub(crate) fn note_phase(&mut self, phase: TouchPhase) {
+        match phase {
+            TouchPhase::Started => self.gesture = Some(true),
+            TouchPhase::Ended | TouchPhase::Cancelled => self.gesture = Some(false),
+            // Also the phase of a mouse wheel, which has none.
+            TouchPhase::Moved => {}
+        }
+    }
+
+    /// Takes the start or end of a gesture.
+    pub(crate) fn take_gesture(&mut self) -> Option<bool> {
+        self.gesture.take()
+    }
+
     /// Takes the whole pixels of the wheel delta; the fraction stays for
     /// the next call.
     pub(crate) fn take_wheel(&mut self) -> (f32, f32) {
@@ -90,6 +111,23 @@ pub(crate) fn split_wheel((dx, dy): (f32, f32)) -> ((f32, f32), (f32, f32)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_phase_of_a_batch_counts() {
+        let mut batch = InputBatch::default();
+        batch.note_phase(TouchPhase::Moved);
+        assert_eq!(batch.take_gesture(), None, "a mouse wheel");
+        batch.note_phase(TouchPhase::Started);
+        batch.note_phase(TouchPhase::Moved);
+        assert_eq!(batch.take_gesture(), Some(true));
+        // The fingers go up and the momentum starts.
+        batch.note_phase(TouchPhase::Ended);
+        batch.note_phase(TouchPhase::Started);
+        assert_eq!(batch.take_gesture(), Some(true));
+        batch.note_phase(TouchPhase::Cancelled);
+        assert_eq!(batch.take_gesture(), Some(false));
+        assert_eq!(batch.take_gesture(), None);
+    }
 
     fn at(x: f64, y: f64) -> Input {
         Input::Move(PhysicalPosition::new(x, y))

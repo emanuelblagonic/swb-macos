@@ -79,3 +79,4 @@ whole file before you rely on a section.
 | 0070 | [WebAssembly: an interpreter, and its link with the JavaScript heap](0070-webassembly.md) | 2026-12-23 | accepted |
 | 0071 | [Windows that know each other](0071-windows-that-know-each-other.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0072 | [The HTTP cache and `link rel=preload`](0072-http-cache-and-preload.md) | 2026-12-23 | accepted |
+| 0075 | [CSS properties, second set](0075-css-properties-second-set.md) | 2026-12-23 | accepted (amends earlier ADRs) |

@@ -28,7 +28,7 @@
 mod effects;
 pub(crate) mod initial;
 mod longhand;
-pub(crate) use longhand::lp as length_percentage_text;
+pub(crate) use longhand::{image as image_text, lp as length_percentage_text};
 mod shape;
 mod shorthand;
 #[cfg(test)]
@@ -257,12 +257,10 @@ fn canonical(name: &str) -> Option<Canonical> {
     match table.lookup(name) {
         Some(Property::Longhand(i)) => Some(Canonical::Longhand(table.longhand_name(i))),
         Some(Property::Shorthand(i)) => table.shorthand(i).map(|s| Canonical::Shorthand(s.name)),
-        // The longhands that only shorthands set, and `border-image`
-        // (swb does not parse it: its value is always the initial one).
-        None => match table.longhand(name) {
-            Some(i) => Some(Canonical::Longhand(table.longhand_name(i))),
-            None => (name == "border-image").then_some(Canonical::Shorthand("border-image")),
-        },
+        // The longhands that only shorthands set.
+        None => table
+            .longhand(name)
+            .map(|i| Canonical::Longhand(table.longhand_name(i))),
     }
 }
 

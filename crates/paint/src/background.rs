@@ -268,6 +268,12 @@ pub(crate) fn object_rect(
     )
 }
 
+/// The size of an image in an area of the size of `area`: its natural size,
+/// with the area as the default object size.
+pub(crate) fn concrete_size(area: Rect, natural: &NaturalSize) -> (f32, f32) {
+    tile_size(&BackgroundSize::Auto, area, natural)
+}
+
 fn offset(p: &PositionComponent, free: f32) -> f32 {
     let v = p.offset.resolve(free);
     if p.from_end { free - v } else { v }

@@ -62,6 +62,7 @@ mod scroll;
 mod shape;
 #[cfg(test)]
 mod small_features_tests;
+mod snap;
 mod source_map;
 #[cfg(test)]
 mod static_css_tests;
@@ -100,7 +101,7 @@ pub use paint_restyle::Unsupported;
 pub use positioned::{
     Ancestry, GroupTransform, Placeholder, StickyCache, StickyConstraints, clip_property_area,
     forms_stacking_context, has_transform, is_absolute_containing_block, is_fixed_containing_block,
-    transform_matrix,
+    makes_transform_context, preserves_3d, transform_matrix,
 };
 pub use replaced::{DEFAULT_OBJECT_SIZE, NaturalSize};
 pub use scroll::{
@@ -109,6 +110,7 @@ pub use scroll::{
 pub use shape::{
     CornerRadii, ShapeGeometry, box_geometry, has_rounded_corner, rounded_path, shape_geometry,
 };
+pub use snap::{SnapArea, SnapContainer, is_snap_container, snap_containers};
 
 use block::ContainingBlock;
 use box_tree::{BuildContext, InlineFormattingContext};
@@ -396,6 +398,11 @@ pub(crate) fn layout_with(input: &LayoutInput<'_>, ctx: &mut LayoutContext<'_>) 
             .document_element()
             .and_then(|root| input.styles.get(root))
             .is_some_and(|s| s.scrollbar_width == swb_style::ScrollbarWidth::None),
+        viewport_scrollbar_colors: input
+            .document
+            .document_element()
+            .and_then(|root| input.styles.get(root))
+            .and_then(|s| s.scrollbar_colors()),
         viewport: input.viewport,
     }
 }

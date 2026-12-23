@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use swb_layout::Rect;
-use swb_style::{BackgroundBox, CompositeOperator};
+use swb_style::{BackgroundBox, CompositeOperator, MixBlendMode};
 
 use super::{Builder, DisplayItem, MaskLayer, Radii, rounded_clip};
 use crate::mask::MaskLayerImage;
@@ -31,6 +31,8 @@ pub(super) struct Piece {
     /// The rounded painting area and its radii, if the clip box has a
     /// rounded corner: the item is clipped by it.
     pub(super) round: Option<(Rect, Radii)>,
+    /// The `background-blend-mode` of the layer.
+    pub(super) blend: MixBlendMode,
     /// What paints the layer.
     pub(super) item: DisplayItem,
 }
@@ -142,7 +144,9 @@ impl Builder<'_> {
                 }]),
             });
         }
-        self.list.extend(items.map(|piece| piece.item));
+        for Piece { item, blend, .. } in items {
+            self.emit_item(item, blend);
+        }
         if text.is_some() && extent.is_some() {
             self.list.push(DisplayItem::PopMask);
         }
@@ -150,11 +154,37 @@ impl Builder<'_> {
 
     /// Paints the items clipped to `only`.
     fn emit_part(&mut self, items: &[Piece], only: Rect) {
-        for Piece { item, .. } in items {
+        for Piece { item, blend, .. } in items {
             if let Some(clipped) = clipped_to(item, &only) {
-                self.list.push(clipped);
+                self.emit_item(clipped, *blend);
             }
         }
+    }
+
+    /// Paints one layer, blended with those below it.
+    fn emit_item(&mut self, item: DisplayItem, blend: MixBlendMode) {
+        let bounds = match blend {
+            MixBlendMode::Normal => None,
+            _ => item.bounds(),
+        };
+        let Some(bounds) = bounds else {
+            self.list.push(item);
+            return;
+        };
+        self.list.push(blend_group(blend, bounds));
+        self.list.push(item);
+        self.list.push(DisplayItem::PopOpacity);
+    }
+}
+
+/// The start of a group that blends with `blend`.
+pub(super) fn blend_group(blend: MixBlendMode, bounds: Rect) -> DisplayItem {
+    DisplayItem::PushOpacity {
+        opacity: 1.0,
+        blend,
+        bounds,
+        fixed_bounds: None,
+        escapes_clips: false,
     }
 }
 

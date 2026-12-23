@@ -151,28 +151,8 @@ fn rest(a: &[Item], b: &[Item], p: f64) -> Option<String> {
         let list: Vec<TransformFunction> = items.iter().map(|i| i.1.clone()).collect();
         transform::list_matrix(&list, None)
     };
-    let [a, b, c, d, e, f] =
-        transform::interpolate_matrices(&matrix(a)?, &matrix(b)?, p).map(|v| number(to_f32(v)));
-    let zero = "0".to_owned();
-    let one = "1".to_owned();
-    let cells = [
-        a,
-        b,
-        zero.clone(),
-        zero.clone(),
-        c,
-        d,
-        zero.clone(),
-        zero.clone(),
-        zero.clone(),
-        zero.clone(),
-        one.clone(),
-        zero.clone(),
-        e,
-        f,
-        zero,
-        one,
-    ];
+    let m = transform::mix_matrices(&matrix(a)?, &matrix(b)?, p);
+    let cells: Vec<String> = m.0.iter().map(|v| number(to_f32(*v))).collect();
     Some(format!("matrix3d({})", cells.join(", ")))
 }
 

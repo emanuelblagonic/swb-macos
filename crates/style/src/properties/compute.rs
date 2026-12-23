@@ -358,6 +358,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         | V::TransitionDelay(_)
         | V::TransitionTimingFunction(_)
         | V::TransitionBehavior(_) => crate::animation::properties::apply(value, cx, s),
+        _ => super::rare::apply(value, cx, s),
     }
 }
 

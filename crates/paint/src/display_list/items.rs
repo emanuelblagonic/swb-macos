@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::border_image::BorderImage;
 use crate::hit_path::HitWork;
 use swb_dom::NodeId;
 use swb_layout::svg::{ClipPath, StrokeStyle, SvgPath};
@@ -49,6 +50,15 @@ pub enum DisplayItem {
         styles: [BorderStyle; 4],
         /// Outer corner radii.
         radii: Radii,
+    },
+    /// Draw a border image (`border-image`), instead of the border styles.
+    BorderImage {
+        /// The image with its used values.
+        image: Arc<BorderImage>,
+        /// `image-rendering: pixelated` or `crisp-edges`.
+        pixelated: bool,
+        /// The current color for `currentColor` stops.
+        current_color: Rgba,
     },
     /// Draw glyphs.
     Text {
@@ -364,6 +374,7 @@ impl DisplayItem {
             | DisplayItem::Border { rect, .. }
             | DisplayItem::BackdropFilter { rect, .. }
             | DisplayItem::Frame { rect, .. } => Some(*rect),
+            DisplayItem::BorderImage { image, .. } => Some(image.area),
             DisplayItem::Image { rect, clip, .. }
             | DisplayItem::LinearGradient { rect, clip, .. }
             | DisplayItem::RadialGradient { rect, clip, .. } => rect.intersection(clip),
@@ -703,7 +714,7 @@ impl DisplayList {
                     ..
                 } => {
                     let m = transform.resolve_with(&matrix, scroll, &mut sticky);
-                    let p = m.invert().map(|inverse| inverse.apply(point));
+                    let p = m.invert().and_then(|inverse| inverse.apply_visible(point));
                     // A group whose bounds the point misses has no region
                     // there: skip it (and its nested groups).
                     let near = inside(hit_bounds, p)

@@ -400,7 +400,7 @@ fn visit(
         display: style.display,
         row: style.flex_direction.is_row(),
         positioned: style.position != Position::Static,
-        transformed: style.has_transform() || style.is_filter_containing_block(),
+        transformed: style.is_transform_containing_block() || style.is_filter_containing_block(),
         scroll_container: style.overflow_x.is_scroll_container()
             || style.overflow_y.is_scroll_container(),
     });

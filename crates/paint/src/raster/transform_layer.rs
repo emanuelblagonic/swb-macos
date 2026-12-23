@@ -4,7 +4,9 @@
 //! with the group's transform.
 
 use swb_layout::{Matrix, Point, Rect};
-use tiny_skia::{FilterQuality, Paint, Pattern, Pixmap, SpreadMode, Transform};
+use tiny_skia::{
+    FilterQuality, Paint, Pattern, Pixmap, PremultipliedColorU8, SpreadMode, Transform,
+};
 
 use super::region::Region;
 use super::{
@@ -52,7 +54,7 @@ pub(super) fn layer_part(
         region.width + 4.0,
         region.height + 4.0,
     );
-    let local = to_device.invert()?.map_rect(&grown);
+    let local = to_device.invert()?.map_visible(&grown);
     let m = 2.0 / k;
     let local = Rect::new(
         local.x - m,
@@ -250,16 +252,16 @@ impl Rasterizer<'_> {
         let visible = self.visible_area()?;
         let visible_part = to_device
             .invert()?
-            .map_rect(&visible)
+            .map_visible(&visible)
             .intersection(&bounds)?;
         // The scale for the visible part; the margin of the grid can lower
         // it a little, and the area is snapped with the final scale.
-        let k = transform_scale(visible_part, s * m.max_scale())?;
+        let k = transform_scale(visible_part, s * m.max_scale_in(&visible_part))?;
         let k = transform_scale(grid_area(visible_part, bounds, k), k)?;
         let area = grid_area(visible_part, bounds, k);
         let (width, height) = transform_size(area, k)?;
         let covered = to_device
-            .map_rect(&area)
+            .map_visible(&area)
             .intersection(&visible)
             .map_or(0, |r| (r.width as u64).saturating_mul(r.height as u64));
         let work = (u64::from(width) * u64::from(height)).saturating_add(covered);
@@ -277,11 +279,15 @@ impl Rasterizer<'_> {
     /// device px), bilinear filtering and anti-aliased edges
     /// (`draw_pixmap` does not anti-alias them), with the opacity `alpha`.
     pub(super) fn draw_transformed(&mut self, layer: &Pixmap, to_target: &Matrix, alpha: f32) {
+        if !to_target.is_affine() {
+            self.draw_projected(layer, to_target, alpha);
+            return;
+        }
         let (width, height) = (layer.width() as f32, layer.height() as f32);
         let Some(rect) = tiny_skia::Rect::from_xywh(0.0, 0.0, width, height) else {
             return;
         };
-        let device_bounds = to_target.map_rect(&Rect::new(0.0, 0.0, width, height));
+        let device_bounds = to_target.map_visible(&Rect::new(0.0, 0.0, width, height));
         let paint = Paint {
             shader: Pattern::new(
                 layer.as_ref(),
@@ -305,4 +311,67 @@ impl Rasterizer<'_> {
             p.fill_rect(rect, &paint, t.pre_concat(layer_transform), mask);
         });
     }
+
+    /// [`Rasterizer::draw_transformed`] for a transform with a perspective:
+    /// each device pixel in reach takes the bilinear value of the layer at
+    /// the place that it shows. The layer is transparent outside its
+    /// pixels, which smooths the edges.
+    fn draw_projected(&mut self, layer: &Pixmap, to_target: &Matrix, alpha: f32) {
+        let whole = Rect::new(0.0, 0.0, layer.width() as f32, layer.height() as f32);
+        let (Some(inverse), Some(visible)) = (to_target.invert(), self.visible_area()) else {
+            return;
+        };
+        let reach = to_target.map_visible(&whole).outset(1.0);
+        let Some(area) = reach.intersection(&visible).map(snap_out) else {
+            return;
+        };
+        let Some(mut shown) = self.layer_pixmap(area.width as u32, area.height as u32) else {
+            return;
+        };
+        let width = shown.width() as usize;
+        for (y, row) in shown.pixels_mut().chunks_exact_mut(width).enumerate() {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let at = Point::new(area.x + x as f32 + 0.5, area.y + y as f32 + 0.5);
+                if let Some(p) = inverse.apply_visible(at) {
+                    *pixel = bilinear(layer, p);
+                }
+            }
+        }
+        self.draw_transformed(&shown, &Matrix::translate(area.x, area.y), alpha);
+        self.release(&shown);
+    }
+}
+
+/// The bilinear value of `layer` at `p` (its pixels are transparent
+/// outside).
+fn bilinear(layer: &Pixmap, p: Point) -> PremultipliedColorU8 {
+    let (x, y) = (p.x - 0.5, p.y - 0.5);
+    let (left, top) = (x.floor(), y.floor());
+    let (width, height) = (layer.width() as f32, layer.height() as f32);
+    if !(left >= -1.0 && top >= -1.0 && left < width && top < height) {
+        return PremultipliedColorU8::TRANSPARENT;
+    }
+    let (fx, fy) = (x - left, y - top);
+    let mut sum = [0.0f32; 4];
+    for (dx, dy, weight) in [
+        (0.0, 0.0, (1.0 - fx) * (1.0 - fy)),
+        (1.0, 0.0, fx * (1.0 - fy)),
+        (0.0, 1.0, (1.0 - fx) * fy),
+        (1.0, 1.0, fx * fy),
+    ] {
+        let (px, py) = (left + dx, top + dy);
+        if px < 0.0 || py < 0.0 {
+            continue;
+        }
+        if let Some(c) = layer.pixel(px as u32, py as u32) {
+            let values = [c.red(), c.green(), c.blue(), c.alpha()];
+            for (total, v) in sum.iter_mut().zip(values) {
+                *total += f32::from(v) * weight;
+            }
+        }
+    }
+    let [red, green, blue, alpha] = sum.map(|v| v.round() as u8);
+    // The rounding keeps the order of the values: no color exceeds alpha.
+    PremultipliedColorU8::from_rgba(red.min(alpha), green.min(alpha), blue.min(alpha), alpha)
+        .unwrap_or(PremultipliedColorU8::TRANSPARENT)
 }

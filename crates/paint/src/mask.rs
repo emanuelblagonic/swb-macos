@@ -230,7 +230,7 @@ impl ClippedInk {
     fn feed(&mut self, item: &DisplayItem) {
         match item {
             DisplayItem::PushClip(rect) => {
-                let rect = self.matrix.map_rect(rect);
+                let rect = self.matrix.map_visible(rect);
                 let clip = match self.clips.last() {
                     None => Some(rect),
                     Some(outer) => outer.and_then(|c| c.intersection(&rect)),
@@ -251,7 +251,7 @@ impl ClippedInk {
             }
             _ => {
                 let ink = item.ink_bounds().and_then(|b| {
-                    let b = self.matrix.map_rect(&b);
+                    let b = self.matrix.map_visible(&b);
                     match self.clips.last() {
                         None => Some(b),
                         Some(clip) => clip.and_then(|c| b.intersection(&c)),

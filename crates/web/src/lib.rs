@@ -221,9 +221,9 @@ pub use host::{
     KeyframeInfo, LentDocuments, MediaCommand, MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask,
     MseError, MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame, ObservedBox,
     ObservedPosition, OffsetMetrics, OpenWindow, PlayRejection, PlayStart, PointerCaptureError,
-    RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey,
-    SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
-    SvgTimelineCommand, Viewport, WINDOW_BIT,
+    RangeTextMode, RetiredFrame, ScrollAlign, ScrollMetrics, ScrollMotion, ScrollRequest,
+    SelectionKey, SelectionRange, SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo,
+    SourceState, SvgTimelineCommand, Viewport, WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};

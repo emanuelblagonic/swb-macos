@@ -12,7 +12,9 @@
 //!
 //! `scrollbar-width: none` on a scroll container (on the root element for
 //! the viewport) hides its indicators; scrolling still works. `thin` is
-//! drawn as `auto`: the indicator is already thin.
+//! drawn as `auto`: the indicator is already thin. `scrollbar-color` sets
+//! the color of the thumb; an overlay indicator has no track, so the color
+//! of the track shows nothing.
 //!
 //! The resize handle of a text area is not an indicator: see
 //! `resize_handle.rs`.
@@ -41,13 +43,14 @@ const OUTLINE: Rgba = Rgba::new(255, 255, 255, 150);
 /// display list) whose content has the size `content` and is scrolled to
 /// `offset`. `user_x` and `user_y` say on which axes the user can scroll
 /// (not with `overflow: hidden`). Nothing is drawn on an axis without a
-/// scroll range or where the port is too small.
+/// scroll range or where the port is too small. `colors` is the used
+/// `scrollbar-color`.
 pub fn scroll_indicators(
     port: Rect,
     content: Size,
     offset: Point,
-    user_x: bool,
-    user_y: bool,
+    (user_x, user_y): (bool, bool),
+    colors: Option<[Rgba; 2]>,
 ) -> Vec<DisplayItem> {
     // The scroll range in whole pixels, as the engine scrolls.
     let max = scroll_range(content, Size::new(port.width, port.height));
@@ -62,6 +65,7 @@ pub fn scroll_indicators(
             let x = port.right() - MARGIN - THICKNESS;
             push_thumb(
                 &mut items,
+                colors,
                 Rect::new(x, port.y + MARGIN + start, THICKNESS, length),
             );
         }
@@ -72,6 +76,7 @@ pub fn scroll_indicators(
             let y = port.bottom() - MARGIN - THICKNESS;
             push_thumb(
                 &mut items,
+                colors,
                 Rect::new(port.x + MARGIN + start, y, length, THICKNESS),
             );
         }
@@ -98,8 +103,11 @@ pub(crate) fn element_scroll_indicators(
         rect.inset(&b.border),
         Size::new(overflow.width, overflow.height),
         b.scroll_offset(offsets),
-        b.style.overflow_x != Overflow::Hidden,
-        b.style.overflow_y != Overflow::Hidden,
+        (
+            b.style.overflow_x != Overflow::Hidden,
+            b.style.overflow_y != Overflow::Hidden,
+        ),
+        b.style.scrollbar_colors(),
     )
 }
 
@@ -117,13 +125,17 @@ fn thumb(track: f32, view: f32, content: f32, offset: f32, max: f32) -> Option<(
     Some((start, length))
 }
 
-fn push_thumb(items: &mut Vec<DisplayItem>, rect: Rect) {
+fn push_thumb(items: &mut Vec<DisplayItem>, colors: Option<[Rgba; 2]>, rect: Rect) {
     let radius = (THICKNESS / 2.0, THICKNESS / 2.0);
     items.push(DisplayItem::Rect {
         rect,
         radii: [radius; 4],
-        color: FILL,
+        color: colors.map_or(FILL, |[thumb, _]| thumb),
     });
+    // The outline is for the contrast of the own color.
+    if colors.is_some() {
+        return;
+    }
     items.push(DisplayItem::Border {
         rect,
         widths: [1.0; 4],
@@ -148,6 +160,18 @@ mod tests {
     }
 
     #[test]
+    fn the_colors_of_the_page_replace_the_own_ones() {
+        let port = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let colors = Some([Rgba::new(1, 2, 3, 255), Rgba::new(4, 5, 6, 255)]);
+        let tall = Size::new(100.0, 400.0);
+        let items = scroll_indicators(port, tall, Point::default(), (true, true), colors);
+        let [DisplayItem::Rect { color, .. }] = items.as_slice() else {
+            panic!("{items:?}");
+        };
+        assert_eq!(*color, Rgba::new(1, 2, 3, 255));
+    }
+
+    #[test]
     fn thumb_length_and_position_follow_the_scroll_offset() {
         let port = Rect::new(0.0, 0.0, 100.0, 104.0);
         let content = Size::new(100.0, 400.0);
@@ -155,8 +179,8 @@ mod tests {
             port,
             content,
             Point::default(),
-            true,
-            true,
+            (true, true),
+            None,
         ));
         // The track is 100 px; the view shows 104 of 400 px.
         assert_eq!(top, vec![Rect::new(93.0, 2.0, 5.0, 26.0)]);
@@ -164,8 +188,8 @@ mod tests {
             port,
             content,
             Point::new(0.0, 296.0),
-            true,
-            true,
+            (true, true),
+            None,
         ));
         assert_eq!(bottom, vec![Rect::new(93.0, 76.0, 5.0, 26.0)]);
     }
@@ -175,29 +199,29 @@ mod tests {
         let port = Rect::new(0.0, 0.0, 100.0, 100.0);
         let tall = Size::new(100.0, 400.0);
         assert_eq!(
-            scroll_indicators(port, tall, Point::default(), true, false),
+            scroll_indicators(port, tall, Point::default(), (true, false), None),
             Vec::new()
         );
         assert_eq!(
-            scroll_indicators(port, port_size(port), Point::default(), true, true),
+            scroll_indicators(port, port_size(port), Point::default(), (true, true), None),
             Vec::new()
         );
         // 0.4 px more than the port: no range in whole pixels.
         let almost = Size::new(100.0, 100.4);
         assert_eq!(
-            scroll_indicators(port, almost, Point::default(), true, true),
+            scroll_indicators(port, almost, Point::default(), (true, true), None),
             Vec::new()
         );
         // Too small for a thumb.
         let tiny = Rect::new(0.0, 0.0, 10.0, 10.0);
         assert_eq!(
-            scroll_indicators(tiny, tall, Point::default(), true, true),
+            scroll_indicators(tiny, tall, Point::default(), (true, true), None),
             Vec::new()
         );
         // Non-finite sizes draw nothing.
         let nan = Size::new(f32::NAN, f32::NAN);
         assert_eq!(
-            scroll_indicators(port, nan, Point::default(), true, true),
+            scroll_indicators(port, nan, Point::default(), (true, true), None),
             Vec::new()
         );
     }
@@ -205,7 +229,13 @@ mod tests {
     #[test]
     fn two_thumbs_leave_the_corner_free() {
         let port = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let items = scroll_indicators(port, Size::new(400.0, 400.0), Point::default(), true, true);
+        let items = scroll_indicators(
+            port,
+            Size::new(400.0, 400.0),
+            Point::default(),
+            (true, true),
+            None,
+        );
         let r = rects(&items);
         assert_eq!(r.len(), 2);
         assert!(r[0].bottom() <= 100.0 - THICKNESS - MARGIN);

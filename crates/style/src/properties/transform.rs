@@ -1,12 +1,12 @@
 //! Parsing and computing `transform`, `transform-origin` (CSS Transforms 1,
-//! <https://www.w3.org/TR/css-transforms-1/>) and `clip` (CSS 2.2 §11.1.2,
-//! <https://www.w3.org/TR/CSS22/visufx.html#clipping>).
+//! <https://www.w3.org/TR/css-transforms-1/>, and 2,
+//! <https://drafts.csswg.org/css-transforms-2/>) and `clip` (CSS 2.2
+//! §11.1.2, <https://www.w3.org/TR/CSS22/visufx.html#clipping>).
 //!
-//! Only 2D transforms are supported. The 3D functions that look the same
-//! as a 2D function without `perspective` (`translate3d()`,
-//! `translateZ()`, `scale3d()`, `scaleZ()`, `rotateZ()`) are accepted as
-//! that function (`translateZ()` and `scaleZ()` as the identity); the
-//! other 3D functions make the declaration invalid.
+//! A 3D function that does nothing in the third dimension
+//! (`translate3d(x, y, 0)`, `translateZ(0)`, `scale3d(x, y, 1)`,
+//! `rotateZ()`) computes to the 2D function, so that the common ways to get
+//! a layer cost nothing more than a 2D transform.
 
 use std::sync::Arc;
 
@@ -16,10 +16,10 @@ use super::compute::ComputeContext;
 use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::parse::{ParseResult, parse_angle, parse_number};
 use crate::values::{
-    ClipRect, SpecifiedLengthPercentage as Lp, TransformFunction, TransformOrigin,
+    ClipRect, Matrix4, SpecifiedLengthPercentage as Lp, TransformFunction, TransformOrigin,
 };
 
-/// A specified 2D transform function (lengths not computed yet).
+/// A specified transform function (lengths not computed yet).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SpecifiedTransformFunction {
     /// `matrix()`.
@@ -32,13 +32,23 @@ pub(crate) enum SpecifiedTransformFunction {
     Rotate(f32),
     /// `skew()` and its one-axis forms, in degrees.
     Skew(f32, f32),
+    /// `translate3d()`, `translateZ()`.
+    Translate3d(Lp, Lp, Lp),
+    /// `scale3d()`, `scaleZ()`.
+    Scale3d([f32; 3]),
+    /// `rotate3d()`, `rotateX()`, `rotateY()`.
+    Rotate3d([f32; 3], f32),
+    /// `perspective()`; `None` for `none`.
+    Perspective(Option<Lp>),
+    /// `matrix3d()`.
+    Matrix3d(Arc<Matrix4>),
 }
 
 /// A specified `transform`: the functions in order; empty for `none`.
 pub(crate) type SpecifiedTransform = Arc<[SpecifiedTransformFunction]>;
 
-/// A specified `transform-origin`: horizontal and vertical offsets.
-pub(crate) type SpecifiedTransformOrigin = (Lp, Lp);
+/// A specified `transform-origin`: horizontal, vertical and z offsets.
+pub(crate) type SpecifiedTransformOrigin = (Lp, Lp, Lp);
 
 /// A specified `clip`: `None` for `auto`, else the four edges of
 /// `rect()` (top, right, bottom, left), `None` for `auto`.
@@ -60,10 +70,7 @@ pub(crate) fn parse_transform(p: &mut Parser<'_>) -> ParseResult<SpecifiedTransf
     Ok(Arc::from(functions))
 }
 
-/// One transform function. A function without a 2D effect
-/// (`translateZ()`, `scaleZ()`) is the identity: the box still counts as
-/// transformed (a stacking context and a containing block), as in
-/// browsers (`translateZ(0)` is a common way to get both).
+/// One transform function.
 fn parse_transform_function(p: &mut Parser<'_>) -> ParseResult<SpecifiedTransformFunction> {
     use SpecifiedTransformFunction as F;
     let (name, mut args) = p.expect_function()?;
@@ -96,17 +103,14 @@ fn parse_transform_function(p: &mut Parser<'_>) -> ParseResult<SpecifiedTransfor
                 a.expect_comma()?;
                 let y = translation(a)?;
                 a.expect_comma()?;
-                parse_length_percentage(a, LengthOptions::LENGTH)?;
-                F::Translate(x, y)
+                F::Translate3d(x, y, parse_length_percentage(a, LengthOptions::LENGTH)?)
             }
-            "translatez" | "scalez" => {
-                if name == "translatez" {
-                    parse_length_percentage(a, LengthOptions::LENGTH)?;
-                } else {
-                    scale_factor(a)?;
-                }
-                F::Translate(Lp::ZERO, Lp::ZERO)
-            }
+            "translatez" => F::Translate3d(
+                Lp::ZERO,
+                Lp::ZERO,
+                parse_length_percentage(a, LengthOptions::LENGTH)?,
+            ),
+            "scalez" => F::Scale3d([1.0, 1.0, scale_factor(a)?]),
             "scale" => {
                 let x = scale_factor(a)?;
                 let y = if a.expect_comma().is_ok() {
@@ -123,8 +127,32 @@ fn parse_transform_function(p: &mut Parser<'_>) -> ParseResult<SpecifiedTransfor
                 a.expect_comma()?;
                 let y = scale_factor(a)?;
                 a.expect_comma()?;
-                scale_factor(a)?;
-                F::Scale(x, y)
+                F::Scale3d([x, y, scale_factor(a)?])
+            }
+            "rotatex" => F::Rotate3d([1.0, 0.0, 0.0], parse_angle(a, true)?),
+            "rotatey" => F::Rotate3d([0.0, 1.0, 0.0], parse_angle(a, true)?),
+            "rotate3d" => {
+                let mut axis = [0.0; 3];
+                for v in &mut axis {
+                    *v = parse_number(a)?;
+                    a.expect_comma()?;
+                }
+                F::Rotate3d(axis, parse_angle(a, true)?)
+            }
+            "perspective" if a.expect_ident_matching("none").is_ok() => F::Perspective(None),
+            "perspective" => F::Perspective(Some(parse_length_percentage(
+                a,
+                LengthOptions::NON_NEGATIVE_LENGTH,
+            )?)),
+            "matrix3d" => {
+                let mut m = [0.0; 16];
+                for (i, v) in m.iter_mut().enumerate() {
+                    if i > 0 {
+                        a.expect_comma()?;
+                    }
+                    *v = f64::from(parse_number(a)?);
+                }
+                F::Matrix3d(Arc::new(Matrix4(m)))
             }
             "rotate" | "rotatez" => F::Rotate(parse_angle(a, true)?),
             "skew" => {
@@ -156,21 +184,22 @@ fn scale_factor(p: &mut Parser<'_>) -> ParseResult<f32> {
     parse_number(p)
 }
 
-/// `transform-origin`: one to three values; the third (z) is a length and
-/// is ignored. <https://www.w3.org/TR/css-transforms-1/#transform-origin-property>
+/// `transform-origin`: one to three values; the third (z) is a length.
+/// <https://www.w3.org/TR/css-transforms-1/#transform-origin-property>
 pub(crate) fn parse_transform_origin(p: &mut Parser<'_>) -> ParseResult<SpecifiedTransformOrigin> {
     let first = origin_item(p)?;
     let second = p.try_parse(origin_item).ok();
-    if second.is_some() {
-        // The z offset.
-        let _ = p.try_parse(|p| parse_length_percentage(p, LengthOptions::LENGTH));
-    }
+    let z = second
+        .is_some()
+        .then(|| p.try_parse(|p| parse_length_percentage(p, LengthOptions::LENGTH)))
+        .and_then(Result::ok)
+        .unwrap_or(Lp::ZERO);
     let center = || Lp::Percentage(0.5);
     let Some(second) = second else {
         return Ok(match first {
-            OriginItem::Vertical(y) => (center(), y),
-            OriginItem::Horizontal(x) | OriginItem::Length(x) => (x, center()),
-            OriginItem::Center => (center(), center()),
+            OriginItem::Vertical(y) => (center(), y, z),
+            OriginItem::Horizontal(x) | OriginItem::Length(x) => (x, center(), z),
+            OriginItem::Center => (center(), center(), z),
         });
     };
     // Two keywords may come in either order (`top left`); a length may
@@ -180,22 +209,22 @@ pub(crate) fn parse_transform_origin(p: &mut Parser<'_>) -> ParseResult<Specifie
     let swapped = keywords
         && (matches!(first, OriginItem::Vertical(_))
             || matches!(second, OriginItem::Horizontal(_)));
-    let (x, y) = if swapped {
+    let (across, down) = if swapped {
         (second, first)
     } else {
         (first, second)
     };
-    let x = match x {
-        OriginItem::Horizontal(v) | OriginItem::Length(v) => v,
+    let x = match across {
+        OriginItem::Horizontal(left) | OriginItem::Length(left) => left,
         OriginItem::Center => center(),
         OriginItem::Vertical(_) => return Err(ParseError::Invalid),
     };
-    let y = match y {
-        OriginItem::Vertical(v) | OriginItem::Length(v) => v,
+    let y = match down {
+        OriginItem::Vertical(top) | OriginItem::Length(top) => top,
         OriginItem::Center => center(),
         OriginItem::Horizontal(_) => return Err(ParseError::Invalid),
     };
-    Ok((x, y))
+    Ok((x, y, z))
 }
 
 /// One value of `transform-origin`.
@@ -269,9 +298,18 @@ pub(crate) fn compute_transform(
         .map(|f| match f {
             S::Matrix(m) => TransformFunction::Matrix(*m),
             S::Translate(x, y) => TransformFunction::Translate(cx.lp(x), cx.lp(y)),
-            S::Scale(x, y) => TransformFunction::Scale(*x, *y),
+            S::Scale(x, y) | S::Scale3d([x, y, 1.0]) => TransformFunction::Scale(*x, *y),
             S::Rotate(a) => TransformFunction::Rotate(*a),
             S::Skew(x, y) => TransformFunction::Skew(*x, *y),
+            S::Translate3d(x, y, z) => match (cx.lp(x), cx.lp(y), cx.px(z)) {
+                (x, y, 0.0) => TransformFunction::Translate(x, y),
+                (x, y, z) => TransformFunction::Translate3d(x, y, z),
+            },
+            S::Scale3d(v) => TransformFunction::Scale3d(*v),
+            S::Rotate3d([0.0, 0.0, z], a) if *z > 0.0 => TransformFunction::Rotate(*a),
+            S::Rotate3d(axis, a) => TransformFunction::Rotate3d(*axis, *a),
+            S::Perspective(d) => TransformFunction::Perspective(d.as_ref().map(|d| cx.px(d))),
+            S::Matrix3d(m) => TransformFunction::Matrix3d(Arc::clone(m)),
         })
         .collect()
 }
@@ -284,6 +322,7 @@ pub(crate) fn compute_transform_origin(
     TransformOrigin {
         x: cx.lp(&value.0),
         y: cx.lp(&value.1),
+        z: cx.px(&value.2),
     }
 }
 
@@ -336,12 +375,33 @@ mod tests {
             transform("scale(50%, 2) translateZ(5px) rotateZ(0.5turn)"),
             Some(vec![
                 F::Scale(0.5, 2.0),
-                F::Translate(Lp::ZERO, Lp::ZERO),
+                F::Translate3d(Lp::ZERO, Lp::ZERO, px(5.0)),
                 F::Rotate(180.0)
             ])
         );
-        assert_eq!(transform("rotateX(10deg)"), None);
-        assert_eq!(transform("perspective(10px)"), None);
+        assert_eq!(
+            transform("perspective(10px) rotateX(10deg) rotate3d(1, 2, 3, 0) scaleZ(2)"),
+            Some(vec![
+                F::Perspective(Some(px(10.0))),
+                F::Rotate3d([1.0, 0.0, 0.0], 10.0),
+                F::Rotate3d([1.0, 2.0, 3.0], 0.0),
+                F::Scale3d([1.0, 1.0, 2.0]),
+            ])
+        );
+        assert_eq!(
+            transform("perspective(none)"),
+            Some(vec![F::Perspective(None)])
+        );
+        for invalid in [
+            "perspective(-1px)",
+            "translateZ(10%)",
+            "scale3d(1, 2)",
+            "matrix3d(1)",
+            "rotateX(10px)",
+            "rotate3d(1, 1, 45deg)",
+        ] {
+            assert_eq!(transform(invalid), None, "{invalid}");
+        }
         assert_eq!(transform("matrix(1, 0, 0, 1, 5)"), None);
         assert_eq!(transform("translate(1px 2px)"), None);
         assert_eq!(transform("rotate(10px)"), None);
@@ -353,12 +413,13 @@ mod tests {
         let origin = |css: &str| parse_with(css, parse_transform_origin).ok();
         let px = |v: f32| Lp::Length(crate::values::Length::px(v));
         let pct = Lp::Percentage;
-        assert_eq!(origin("left"), Some((pct(0.0), pct(0.5))));
-        assert_eq!(origin("bottom"), Some((pct(0.5), pct(1.0))));
-        assert_eq!(origin("top left"), Some((pct(0.0), pct(0.0))));
-        assert_eq!(origin("10px 20%"), Some((px(10.0), pct(0.2))));
-        assert_eq!(origin("right 5px 3px"), Some((pct(1.0), px(5.0))));
-        assert_eq!(origin("center top"), Some((pct(0.5), pct(0.0))));
+        let zero = || Lp::ZERO;
+        assert_eq!(origin("left"), Some((pct(0.0), pct(0.5), zero())));
+        assert_eq!(origin("bottom"), Some((pct(0.5), pct(1.0), zero())));
+        assert_eq!(origin("top left"), Some((pct(0.0), pct(0.0), zero())));
+        assert_eq!(origin("10px 20%"), Some((px(10.0), pct(0.2), zero())));
+        assert_eq!(origin("right 5px 3px"), Some((pct(1.0), px(5.0), px(3.0))));
+        assert_eq!(origin("center top"), Some((pct(0.5), pct(0.0), zero())));
         assert_eq!(origin("top 10px"), None);
         assert_eq!(origin("left right"), None);
     }

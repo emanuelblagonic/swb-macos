@@ -67,6 +67,7 @@ mod script_actions;
 mod script_forms;
 mod script_validity;
 mod scripts;
+mod scrolling;
 mod shadow_styles;
 mod smil;
 #[cfg(test)]
@@ -387,6 +388,8 @@ pub struct DocumentState {
     pub(crate) pending_scroll: Option<ScrollTarget>,
     /// The scroll containers and their scroll offsets.
     pub(crate) scrollers: Scrollers,
+    /// The scrolls that run (`scroll-behavior: smooth`, snapping).
+    pub(crate) scroll_animations: crate::scroll_animation::ScrollAnimations,
     /// The element states that selectors see (hover, focus, form control
     /// states, ...).
     pub(crate) states: ElementStates,
@@ -648,6 +651,7 @@ impl DocumentState {
             scroll: Point::default(),
             pending_scroll: init.scroll_target,
             scrollers: Scrollers::default(),
+            scroll_animations: crate::scroll_animation::ScrollAnimations::default(),
             states: ElementStates::default(),
             keyboard_modality: true,
             frame_focus: None,
@@ -1567,8 +1571,9 @@ impl swb_web::EngineHost for DocumentState {
         element: NodeId,
         block: swb_web::ScrollAlign,
         inline: swb_web::ScrollAlign,
+        motion: swb_web::ScrollMotion,
     ) {
-        self.script_scroll_into_view(element, block, inline);
+        self.script_scroll_into_view(element, block, inline, motion);
     }
 
     fn scrolling_element(&mut self) -> Option<NodeId> {
@@ -1828,6 +1833,7 @@ impl DocumentState {
         self.parser_links = Vec::new();
         self.script_requests = ScriptRequests::default();
         self.scrolled = Vec::new();
+        self.scroll_animations = crate::scroll_animation::ScrollAnimations::default();
     }
 
     /// Unloads the document's web font faces, while the page's font context

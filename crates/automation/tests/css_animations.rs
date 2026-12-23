@@ -48,8 +48,8 @@ const SWB_ROWS: &[(&str, usize, &str, &str)] = &[
 
 /// The lines of rows of registered `<transform-list>` properties with a 3D
 /// function (`translate3d()`, `scale3d()`, `rotateX()`, `matrix3d()`,
-/// `perspective()`, `translateZ()`): swb's transforms are 2D, so such a
-/// pair is discrete (ADR 0044 section 14, a departure of feature 3a).
+/// `perspective()`, `translateZ()`): in a registered property such a pair
+/// is discrete (ADR 0044 section 14, a departure of feature 3a).
 /// (case, the names of the lines `TIME NAME VALUE`).
 const SWB_3D_LINES: &[(&str, &[&str])] = &[
     (

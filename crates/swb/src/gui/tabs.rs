@@ -574,6 +574,8 @@ impl App {
         self.last_press = None;
         self.close_find();
         self.page.mouse_leave();
+        // The end of a trackpad gesture goes to the next tab.
+        self.page.wheel_gesture(false);
         self.page.exit_fullscreen_fully();
         self.page.set_window_hidden(true);
         self.page.set_window_focus(false);

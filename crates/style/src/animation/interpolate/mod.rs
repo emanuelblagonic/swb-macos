@@ -476,7 +476,8 @@ fn interpolate_typed(
         L::TransformOrigin => {
             let x = lp(&a.transform_origin.x, &b.transform_origin.x, p, false);
             let y = lp(&a.transform_origin.y, &b.transform_origin.y, p, false);
-            s.transform_origin = crate::values::TransformOrigin { x, y };
+            let z = lerp(a.transform_origin.z, b.transform_origin.z, p);
+            s.transform_origin = crate::values::TransformOrigin { x, y, z };
             true
         }
         L::ObjectPosition => {

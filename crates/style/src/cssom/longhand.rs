@@ -39,6 +39,12 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
         Ser::Plain | Ser::Content => serialize(tokens, Style::PLAIN),
         Ser::Length => serialize(tokens, Style::LENGTH),
         Ser::Color => color_text(tokens),
+        Ser::Colors => tokens
+            .split(|t| matches!(t, ComponentValue::Whitespace))
+            .filter(|w| !w.is_empty())
+            .map(color_text)
+            .collect::<Vec<_>>()
+            .join(" "),
         Ser::FontFamily => font_family(tokens),
         Ser::Position => position(&words(tokens, Style::LENGTH)),
         Ser::Repeat => per_layer(tokens, |w| repeat(&words(w, Style::PLAIN))),
@@ -52,6 +58,15 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
         Ser::AspectRatio => aspect_ratio(tokens),
         Ser::Counter(default) => counter(tokens, default),
         Ser::FontFeatures => per_layer(tokens, font_feature),
+        Ser::BorderImageSides => {
+            let mut w = words(tokens, Style::PLAIN);
+            let count = w.len();
+            w.retain(|w| w != "fill");
+            let fill = w.len() < count;
+            let side = |i: usize| w.get(i).or(w.get(i / 3)).or(w.first()).map_or("", |s| s);
+            let text = super::shorthand::sides(&[side(0), side(1), side(2), side(3)]);
+            if fill { format!("{text} fill") } else { text }
+        }
         Ser::Radius => {
             let w = words(tokens, Style::LENGTH);
             match w.as_slice() {
@@ -121,6 +136,8 @@ pub(crate) fn serialize_longhand(ser: Ser, tokens: &[ComponentValue]) -> String 
             declared("touch-action", tokens).unwrap_or_else(|| serialize(tokens, Style::PLAIN))
         }
         Ser::Animation(name) => crate::animation::properties::declared_text(name, tokens)
+            .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
+        Ser::Rare(name) => crate::properties::rare::declared_text(name, tokens)
             .unwrap_or_else(|| serialize(tokens, Style::PLAIN)),
         Ser::Names => match tokens {
             [ComponentValue::Ident(n)] if n.eq_ignore_ascii_case("none") => "none".to_owned(),

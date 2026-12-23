@@ -26,12 +26,18 @@
 //! a value with more than [`MAX_NODES`] interpolated values in it would cost
 //! too much per frame, and such a pair is discrete instead.
 //!
-//! The model has no 3D transforms, so the decomposition is 2D only.
+//! 3D functions (ADR 0075, measured in Chrome 159): a 2D function and its
+//! 3D form are one primitive; two rotations around different axes go the
+//! short way over the sphere, unless one of the angles is 0; the
+//! reciprocals of the distances of `perspective()` interpolate; and two
+//! matrices of which one is 3D use the 4 x 4 decomposition
+//! ([`Matrix4::interpolate`]), or flip at 0.5 when one is singular.
 
 use std::sync::Arc;
 
 use super::{Blend, lerp, lp, to_f32};
-use crate::values::{InterpolatedTransform, LengthPercentage, TransformFunction};
+use crate::values::matrix4::Quaternion;
+use crate::values::{InterpolatedTransform, LengthPercentage, Matrix4, TransformFunction};
 
 /// The most interpolated values that one [`InterpolatedTransform`] may hold,
 /// itself included. Making its matrix resolves each of them once, so a
@@ -144,65 +150,56 @@ pub fn interpolate_matrices(from: &Matrix2, to: &Matrix2, progress: f64) -> Matr
     })
 }
 
-/// The matrix of a function in the reference box `(width, height)`;
-/// without a box, `None` for a function with a percentage.
-fn function_matrix(f: &TransformFunction, reference: Option<(f32, f32)>) -> Option<Matrix2> {
-    Some(match f {
-        TransformFunction::Matrix(m) => m.map(f64::from),
-        TransformFunction::Translate(x, y) => {
-            let resolve = |v: &LengthPercentage, basis: Option<f32>| match v {
-                LengthPercentage::Px(px) => Some(f64::from(*px)),
-                _ => basis.map(|b| f64::from(v.resolve(b))),
-            };
-            [
-                1.0,
-                0.0,
-                0.0,
-                1.0,
-                resolve(x, reference.map(|r| r.0))?,
-                resolve(y, reference.map(|r| r.1))?,
-            ]
-        }
-        TransformFunction::Interpolated(i) => {
-            let (width, height) = reference?;
-            i.matrix(width, height)
-        }
-        TransformFunction::Scale(x, y) => [f64::from(*x), 0.0, 0.0, f64::from(*y), 0.0, 0.0],
-        TransformFunction::Rotate(deg) => {
-            let (sin, cos) = f64::from(*deg).to_radians().sin_cos();
-            [cos, sin, -sin, cos, 0.0, 0.0]
-        }
-        TransformFunction::Skew(x, y) => [
-            1.0,
-            f64::from(*y).to_radians().tan(),
-            f64::from(*x).to_radians().tan(),
-            1.0,
-            0.0,
-            0.0,
-        ],
-    })
-}
-
 /// The matrix of a list of functions (without a box, `None` with a
 /// percentage).
 pub(super) fn list_matrix(
     list: &[TransformFunction],
     reference: Option<(f32, f32)>,
-) -> Option<Matrix2> {
-    list.iter().try_fold(IDENTITY, |m, f| {
-        Some(multiply(&m, &function_matrix(f, reference)?))
+) -> Option<Matrix4> {
+    list.iter().try_fold(Matrix4::IDENTITY, |m, f| {
+        Some(m.multiply(&f.matrix(reference)?))
     })
 }
 
+/// The matrix between `from` and `to` at `progress`: 2D matrices by their
+/// 2D decomposition, others by the 3D one. A matrix that cannot be
+/// decomposed makes the pair discrete.
+pub(super) fn mix_matrices(from: &Matrix4, to: &Matrix4, progress: f64) -> Matrix4 {
+    if let (Some(a), Some(b)) = (from.as_affine(), to.as_affine()) {
+        return Matrix4::affine(interpolate_matrices(&a, &b, progress));
+    }
+    let mixed = from.interpolate(to, progress).filter(Matrix4::is_finite);
+    mixed.unwrap_or(if progress < 0.5 { *from } else { *to })
+}
+
+/// A matrix as a function.
+pub(super) fn matrix_function(m: &Matrix4) -> TransformFunction {
+    match m.as_affine() {
+        Some(flat) => TransformFunction::Matrix(flat.map(to_f32)),
+        None => TransformFunction::Matrix3d(Arc::new(Matrix4(m.0.map(|v| f64::from(to_f32(v)))))),
+    }
+}
+
 impl InterpolatedTransform {
-    /// The matrix `[a, b, c, d, e, f]` in a reference box of `width` ×
-    /// `height` px: both lists as matrices, interpolated as decomposed 2D
-    /// matrices.
-    pub fn matrix(&self, width: f32, height: f32) -> Matrix2 {
+    /// The matrix in a reference box of `width` x `height` px: both lists
+    /// as matrices, decomposed and interpolated.
+    pub fn matrix(&self, width: f32, height: f32) -> Matrix4 {
         let reference = Some((width, height));
-        let from = list_matrix(&self.from, reference).unwrap_or(IDENTITY);
-        let to = list_matrix(&self.to, reference).unwrap_or(IDENTITY);
-        interpolate_matrices(&from, &to, self.progress).map(|v| f64::from(to_f32(v)))
+        let from = list_matrix(&self.from, reference).unwrap_or(Matrix4::IDENTITY);
+        let to = list_matrix(&self.to, reference).unwrap_or(Matrix4::IDENTITY);
+        Matrix4(
+            mix_matrices(&from, &to, self.progress)
+                .0
+                .map(|v| f64::from(to_f32(v))),
+        )
+    }
+
+    /// True if one of the lists has a 3D function.
+    pub fn is_3d(&self) -> bool {
+        self.from
+            .iter()
+            .chain(self.to.iter())
+            .any(TransformFunction::is_3d)
     }
 }
 
@@ -228,6 +225,13 @@ pub(super) fn identity_of(f: &TransformFunction) -> TransformFunction {
         TransformFunction::Scale(..) => TransformFunction::Scale(1.0, 1.0),
         TransformFunction::Rotate(_) => TransformFunction::Rotate(0.0),
         TransformFunction::Skew(..) => TransformFunction::Skew(0.0, 0.0),
+        TransformFunction::Translate3d(..) => {
+            TransformFunction::Translate3d(LengthPercentage::ZERO, LengthPercentage::ZERO, 0.0)
+        }
+        TransformFunction::Scale3d(_) => TransformFunction::Scale3d([1.0; 3]),
+        TransformFunction::Rotate3d(axis, _) => TransformFunction::Rotate3d(*axis, 0.0),
+        TransformFunction::Perspective(_) => TransformFunction::Perspective(None),
+        TransformFunction::Matrix3d(_) => TransformFunction::Matrix([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
     }
 }
 
@@ -249,8 +253,79 @@ pub(super) fn function_pair(
         }
         (T::Rotate(x), T::Rotate(y)) => T::Rotate(lerp(*x, *y, p)),
         (T::Skew(ax, ay), T::Skew(bx, by)) => T::Skew(lerp(*ax, *bx, p), lerp(*ay, *by, p)),
-        _ => return None,
+        (T::Perspective(a), T::Perspective(b)) => {
+            let near = |d: &Option<f32>| d.map_or(0.0, |d| 1.0 / d.max(1.0));
+            let mixed = lerp(near(a), near(b), p);
+            T::Perspective((mixed > 0.0).then(|| 1.0 / mixed))
+        }
+        _ => {
+            if let (Some((ax, ay, az)), Some((bx, by, bz))) = (translate3(a), translate3(b)) {
+                T::Translate3d(lp(ax, bx, p, false), lp(ay, by, p, false), lerp(az, bz, p))
+            } else if let (Some(a), Some(b)) = (scale3(a), scale3(b)) {
+                T::Scale3d(std::array::from_fn(|i| {
+                    to_f32(p.of_factors(f64::from(a[i]), f64::from(b[i])))
+                }))
+            } else {
+                rotation_pair(rotate3(a)?, rotate3(b)?, p)?
+            }
+        }
     })
+}
+
+/// The offsets of a `translate()` in 2D or 3D.
+fn translate3(f: &TransformFunction) -> Option<(&LengthPercentage, &LengthPercentage, f32)> {
+    match f {
+        TransformFunction::Translate(x, y) => Some((x, y, 0.0)),
+        TransformFunction::Translate3d(x, y, z) => Some((x, y, *z)),
+        _ => None,
+    }
+}
+
+/// The factors of a `scale()` in 2D or 3D.
+fn scale3(f: &TransformFunction) -> Option<[f32; 3]> {
+    match f {
+        TransformFunction::Scale(x, y) => Some([*x, *y, 1.0]),
+        TransformFunction::Scale3d(v) => Some(*v),
+        _ => None,
+    }
+}
+
+/// The axis (of the length 1) and the angle of a `rotate()` in 2D or 3D.
+fn rotate3(f: &TransformFunction) -> Option<([f64; 3], f32)> {
+    let (axis, angle) = match f {
+        TransformFunction::Rotate(angle) => ([0.0, 0.0, 1.0], *angle),
+        TransformFunction::Rotate3d(axis, angle) => (axis.map(f64::from), *angle),
+        _ => return None,
+    };
+    let length = axis[0].hypot(axis[1]).hypot(axis[2]);
+    if length == 0.0 || !length.is_finite() {
+        return Some(([0.0, 0.0, 1.0], 0.0));
+    }
+    Some((axis.map(|v| v / length), angle))
+}
+
+/// Two rotations (CSS Transforms 2 §12.3, "Interpolation of primitives and
+/// derived transform functions"): the angles around one axis (a rotation by
+/// 0 has every axis), else over the sphere. `None` for a sum around two
+/// axes.
+fn rotation_pair(
+    (axis_a, a): ([f64; 3], f32),
+    (axis_b, b): ([f64; 3], f32),
+    p: Blend,
+) -> Option<TransformFunction> {
+    let same = axis_a.iter().zip(axis_b).all(|(x, y)| (x - y).abs() < 1e-6);
+    if same || a == 0.0 || b == 0.0 {
+        let axis = if a == 0.0 { axis_b } else { axis_a };
+        let axis = axis.map(to_f32);
+        return Some(TransformFunction::Rotate3d(axis, lerp(a, b, p)));
+    }
+    let Blend::Between(progress) = p else {
+        return None;
+    };
+    let (axis, angle) = Quaternion::of(axis_a, f64::from(a))
+        .interpolate(Quaternion::of(axis_b, f64::from(b)), progress)
+        .axis_angle();
+    Some(TransformFunction::Rotate3d(axis.map(to_f32), to_f32(angle)))
 }
 
 /// Two computed `transform` lists at `p`; `None` if the pair is discrete
@@ -287,8 +362,8 @@ pub(super) fn interpolate_lists(
 /// §12.2, <https://drafts.csswg.org/css-transforms-2/#combining-transform-lists>):
 /// function by function while the kinds match, a shorter list padded with
 /// the identity, and from the first pair that does not match as decomposed
-/// matrices. Matrices that need the reference box (percentages) add as
-/// lists instead.
+/// matrices. Matrices that need the reference box (percentages) and 3D
+/// matrices add as lists instead.
 pub(super) fn accumulate_lists(
     a: &Arc<[TransformFunction]>,
     b: &Arc<[TransformFunction]>,
@@ -310,7 +385,8 @@ pub(super) fn accumulate_lists(
         }
         let rest_a = a.get(i..).unwrap_or(&[]);
         let rest_b = b.get(i..).unwrap_or(&[]);
-        match (list_matrix(rest_a, None), list_matrix(rest_b, None)) {
+        let flat = |l| list_matrix(l, None).and_then(|m| m.as_affine());
+        match (flat(rest_a), flat(rest_b)) {
             (Some(ma), Some(mb)) => out.push(TransformFunction::Matrix(
                 accumulate_matrices(&ma, &mb).map(to_f32),
             )),
@@ -348,8 +424,7 @@ fn rest_pair(
     p: f64,
 ) -> Option<TransformFunction> {
     if let (Some(ma), Some(mb)) = (list_matrix(a, None), list_matrix(b, None)) {
-        let m = interpolate_matrices(&ma, &mb, p);
-        return Some(TransformFunction::Matrix(m.map(to_f32)));
+        return Some(matrix_function(&mix_matrices(&ma, &mb, p)));
     }
     let count = nodes(a).saturating_add(nodes(b)).saturating_add(1);
     if count > MAX_NODES {
@@ -375,6 +450,10 @@ mod tests {
         super::super::tests::style(&format!("transform: {css}")).transform
     }
 
+    fn flat(m: &Matrix4) -> Matrix2 {
+        m.as_affine().expect("a 2D matrix")
+    }
+
     fn matrix_of(l: &[TransformFunction]) -> Matrix2 {
         let resolved: Vec<TransformFunction> = l
             .iter()
@@ -386,7 +465,7 @@ mod tests {
                 other => other.clone(),
             })
             .collect();
-        list_matrix(&resolved, None).expect("no percentage")
+        flat(&list_matrix(&resolved, None).expect("no percentage"))
     }
 
     fn close(got: &Matrix2, want: &Matrix2) -> bool {
@@ -548,6 +627,265 @@ mod tests {
         }
     }
 
+    /// The values between 3D transforms (Chrome 159, a 100 x 80 px box).
+    #[test]
+    #[allow(clippy::too_many_lines)] // One row per case.
+    fn chrome_3d_matrices() {
+        let rows: [(&str, &str, f64, [f64; 16]); 21] = [
+            (
+                "none",
+                "rotateY(180deg)",
+                0.5,
+                [
+                    0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "none",
+                "rotateY(180deg)",
+                0.25,
+                [
+                    0.707107, 0.0, -0.707107, 0.0, 0.0, 1.0, 0.0, 0.0, 0.707107, 0.0, 0.707107,
+                    0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "rotateY(0deg)",
+                "rotateY(360deg)",
+                0.25,
+                [
+                    0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "rotateX(0deg)",
+                "rotateY(180deg)",
+                0.25,
+                [
+                    0.707107, 0.0, -0.707107, 0.0, 0.0, 1.0, 0.0, 0.0, 0.707107, 0.0, 0.707107,
+                    0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "rotateX(20deg)",
+                "rotateY(60deg)",
+                0.5,
+                [
+                    0.865074, 0.0468593, -0.499451, 0.0, 0.0468593, 0.983726, 0.173457, 0.0,
+                    0.499451, -0.173457, 0.8488, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "rotateX(20deg)",
+                "rotateX(60deg)",
+                0.5,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 0.766044, 0.642788, 0.0, 0.0, -0.642788, 0.766044,
+                    0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "rotate(20deg)",
+                "rotateX(60deg)",
+                0.5,
+                [
+                    0.983726, 0.173457, 0.0468593, 0.0, -0.173457, 0.8488, 0.499451, 0.0,
+                    0.0468593, -0.499451, 0.865074, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "perspective(100px)",
+                "perspective(300px)",
+                0.5,
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    -0.00666667,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ],
+            ),
+            (
+                "perspective(none)",
+                "perspective(100px)",
+                0.5,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, -0.005, 0.0, 0.0, 0.0,
+                    1.0,
+                ],
+            ),
+            (
+                "none",
+                "perspective(100px)",
+                0.5,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, -0.005, 0.0, 0.0, 0.0,
+                    1.0,
+                ],
+            ),
+            (
+                "translateZ(10px)",
+                "translate(20px,4px)",
+                0.5,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, 2.0, 5.0, 1.0,
+                ],
+            ),
+            (
+                "translateX(10px)",
+                "translate3d(20px,50%,8px)",
+                0.5,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 15.0, 20.0, 4.0,
+                    1.0,
+                ],
+            ),
+            (
+                "scale(2)",
+                "scaleZ(3)",
+                0.5,
+                [
+                    1.5, 0.0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "scale3d(1,2,3)",
+                "none",
+                0.5,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 1.5, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,5,6,7,1)",
+                "rotateY(90deg)",
+                0.5,
+                [
+                    0.707107, 0.0, -0.707107, 0.0, 0.0, 1.0, 0.0, 0.0, 0.707107, 0.0, 0.707107,
+                    0.0, 2.5, 3.0, 3.5, 1.0,
+                ],
+            ),
+            (
+                "rotateX(90deg) translateZ(10px)",
+                "translateZ(10px) rotateX(90deg)",
+                0.5,
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    2.22045e-16,
+                    1.0,
+                    0.0,
+                    0.0,
+                    -1.0,
+                    2.22045e-16,
+                    0.0,
+                    0.0,
+                    -5.0,
+                    5.0,
+                    1.0,
+                ],
+            ),
+            (
+                "perspective(200px) rotateY(40deg)",
+                "rotateY(40deg) scale(2)",
+                0.3,
+                [
+                    0.995858,
+                    0.0,
+                    -0.835624,
+                    0.00292468,
+                    0.0,
+                    1.3,
+                    0.0,
+                    0.0,
+                    0.642788,
+                    0.0,
+                    0.766044,
+                    -0.00268116,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ],
+            ),
+            (
+                "rotateY(180deg)",
+                "matrix(1,0,0,1,0,0)",
+                0.5,
+                [
+                    2.22045e-16,
+                    0.0,
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    2.22045e-16,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ],
+            ),
+            (
+                "rotate3d(1,1,0,90deg)",
+                "rotate3d(2,2,0,30deg)",
+                0.5,
+                [
+                    0.75, 0.25, -0.612372, 0.0, 0.25, 0.75, 0.612372, 0.0, 0.612372, -0.612372,
+                    0.5, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+            ),
+            (
+                "rotateY(40deg) skewX(20deg) scale3d(2,3,4)",
+                "translateZ(3px) scaleX(-1)",
+                0.4,
+                [
+                    0.677499, 0.260224, -0.336568, 0.0, 0.714312, 0.532073, 1.12256, 0.0, 0.84142,
+                    -1.7874, 0.311782, 0.0, 0.0, 0.0, 1.2, 1.0,
+                ],
+            ),
+            (
+                "perspective(200px) rotateY(120deg)",
+                "perspective(200px) rotateX(0deg) translateY(50%)",
+                0.5,
+                [
+                    0.5, 0.0, -0.866025, 0.00433013, 0.0, 1.0, 0.0, 0.0, 0.866025, 0.0, 0.5,
+                    -0.0025, 0.0, 20.0, 0.0, 1.0,
+                ],
+            ),
+        ];
+        for (a, b, p, want) in rows {
+            let got = interpolate_lists(&list(a), &list(b), p).expect("interpolable");
+            let m = list_matrix(&got, Some((100.0, 80.0))).expect("a box");
+            let near = m.0.iter().zip(want).all(|(x, y)| (x - y).abs() < 2e-5);
+            assert!(near, "{a} to {b} at {p}: {m:?} != {want:?}");
+        }
+        // A singular matrix flips.
+        let (a, b) = (list("rotateX(20deg) scale(0)"), list("skewX(4deg)"));
+        let got = |p| list_matrix(&interpolate_lists(&a, &b, p).expect("a pair"), None);
+        assert!(got(0.4).is_some_and(|m| m.as_affine().is_none()));
+        assert!(got(0.6).is_some_and(|m| m.as_affine().is_some()));
+    }
+
     /// A matrix pair with a percentage keeps both rests; the matrix in a
     /// 200 × 4 px box is that of the lists with the percentage resolved
     /// (`matrix-percent` of `tools/probes/css-animations-3a.json`).
@@ -599,7 +937,7 @@ mod tests {
     }
 
     fn matrix_in_box(l: &[TransformFunction]) -> Matrix2 {
-        list_matrix(l, Some((200.0, 4.0))).expect("a box resolves every function")
+        flat(&list_matrix(l, Some((200.0, 4.0))).expect("a box resolves every function"))
     }
 
     /// An interpolated value is the start of another interpolation, on

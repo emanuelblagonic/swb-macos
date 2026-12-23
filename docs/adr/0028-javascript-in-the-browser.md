@@ -2880,7 +2880,7 @@ with the cases in `geometry/cases.rs` and the departures in
 - **Departures.** Chromium 148 returns a rejected promise when an argument
   of a scroll method does not convert (`scrollTo(5)`, `behavior: 'fast'`);
   swb throws the `TypeError` of the specification's IDL. `behavior:
-  'smooth'` scrolls at once (Chromium animates). An inline box without
+  'smooth'` scrolls at once (Chromium animates; since ADR 0075 swb does too). An inline box without
   borders, padding and background gets one rectangle per line in swb;
   Chromium gives the rectangles of its children (a culled inline). swb's
   layout does not snap each length to layout units (flex shares, `right:

@@ -768,7 +768,7 @@ impl<'a> Styler<'a> {
             map.set(node, style);
         }
         self.expand_uses(&mut map);
-        crate::counters::resolve(self.doc, &mut map);
+        let _ = crate::counters::resolve(self.doc, &mut map);
         map.set_container_log(self.containers.take_log());
         map
     }

@@ -22,8 +22,10 @@ mod page;
 mod referrer;
 mod request_queue;
 mod resources;
+mod scroll_animation;
 mod scrollers;
 mod selection;
+mod snap;
 mod web_fonts;
 #[cfg(feature = "webgl")]
 mod webgl;

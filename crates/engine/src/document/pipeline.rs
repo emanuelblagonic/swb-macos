@@ -817,7 +817,7 @@ impl DocumentState {
             // Scrolling by the user cancels it.
             match self.pending_scroll.clone() {
                 Some(ScrollTarget::Fragment(fragment)) => {
-                    self.reveal_fragment(&fragment);
+                    self.reveal_fragment(&fragment, swb_web::ScrollMotion::Instant);
                 }
                 Some(ScrollTarget::Position(position)) => self.scroll = position,
                 None => {}
@@ -826,6 +826,7 @@ impl DocumentState {
             if !self.is_loading() {
                 self.pending_scroll = None;
             }
+            self.snap_after_layout();
         }
     }
 

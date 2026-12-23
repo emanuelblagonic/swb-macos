@@ -12,13 +12,13 @@ use swb_layout::svg::{ClipPath, SvgPath};
 use swb_layout::{
     Ancestry, BoxContent, BoxFragment, CollapsedEdge, Fragment, FragmentTree, GroupTransform,
     ListSymbol, ListSymbolShape, Matrix, Point, Rect, ScrollOffsets, ScrollState, TextFragment,
-    clip_property_area, forms_stacking_context, has_rounded_corner, has_transform,
-    is_absolute_containing_block, is_fixed_containing_block, rounded_path,
+    clip_property_area, forms_stacking_context, has_rounded_corner, is_absolute_containing_block,
+    is_fixed_containing_block, makes_transform_context, preserves_3d, rounded_path,
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
-    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, FontSmoothing, Image, Position,
-    Rgba, TextDecorationLine, Visibility, ZIndex,
+    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, FontSmoothing, Image,
+    MixBlendMode, Position, Rgba, TextDecorationLine, Visibility, ZIndex,
 };
 
 use swb_text::Smoothing;
@@ -28,6 +28,7 @@ use super::items::{
     SELECTION_BACKGROUND, SELECTION_TEXT, Scrolling,
 };
 use crate::background::{BackgroundAreas, PaintingArea};
+use crate::border_image::BorderImage;
 use crate::group_bounds::finish_groups;
 use crate::mask::{self, MaskBoxes, MaskLayer};
 use crate::resize_handle::resize_handle;
@@ -55,6 +56,7 @@ pub fn build_display_list(
         images,
         highlights,
         caret: highlights.caret(),
+        planes: Vec::new(),
         contexts: Vec::new(),
         tree_order: positioned_tree_order(tree.roots()),
         backdrop_roots: backdrop_roots(tree),
@@ -144,11 +146,12 @@ enum PaintKind {
 
 fn paint_kind(b: &BoxFragment) -> PaintKind {
     let style = &b.style;
-    // A transformed box counts as positioned (CSS Transforms 1 §3). So
+    // A transformed box counts as positioned (CSS Transforms 1 §3; also
+    // one with a `perspective` or a 3D space, measured in Chrome 159). So
     // does a flex or grid item with an integer `z-index`: it paints in
     // z-index order although it is static.
     if style.position != Position::Static
-        || has_transform(b)
+        || makes_transform_context(b)
         || (style.flex_or_grid_item && style.z_index != ZIndex::Auto)
     {
         PaintKind::Positioned
@@ -189,11 +192,34 @@ struct Deferred {
     /// phases find them in another order.
     order: u32,
     items: ItemRope,
+    /// For a box in the 3D space of the stacking context, its planes and
+    /// those of the boxes in its own space, in paint order; `items` is
+    /// empty then.
+    planes: Vec<Plane>,
     /// The number of clips that the items repeat around the box: they
     /// start with a `PushViewportClip` (for a box fixed to the viewport)
     /// and the `PushClip`s of the clips that apply to the box, and end with
     /// as many `PopClip`s.
     clips: usize,
+}
+
+/// What a box paints in its own plane of a 3D rendering context (CSS
+/// Transforms 2 §4.1).
+struct Plane {
+    /// How near the plane is ([`Ancestry::depth`]).
+    depth: f64,
+    /// The items with the transform group of the plane, in the coordinates
+    /// around the context.
+    items: ItemRope,
+}
+
+/// Sorts the planes of a 3D rendering context for painting: the farthest
+/// first, planes at one depth in paint order (measured in Chrome 159).
+/// Whole planes, by their centres: planes that cross are not split, a
+/// departure.
+fn sort_planes(planes: &mut [Plane]) {
+    // Rounding errors do not decide between planes at one place.
+    planes.sort_by_cached_key(|p| (p.depth * 1024.0).round() as i64);
 }
 
 /// The index in tree order (pre-order) of each positioned or transformed
@@ -209,7 +235,9 @@ fn positioned_tree_order<'a>(
         for child in b.children.iter() {
             if let Fragment::Box(cb) = child {
                 *next = next.saturating_add(1);
-                if paint_kind(cb) == PaintKind::Positioned {
+                // A box that hides its back can be a plane in a 3D space,
+                // which paints as a positioned box does.
+                if paint_kind(cb) == PaintKind::Positioned || cb.style.hides_back() {
                     order.insert(std::ptr::from_ref(cb), *next);
                 }
                 visit(cb, next, order);
@@ -323,6 +351,9 @@ struct Builder<'a> {
     /// One entry per open stacking context: its positioned descendants, in
     /// the order the paint phases find them.
     contexts: Vec<Vec<Deferred>>,
+    /// The planes of the box in a 3D space that [`Builder::box_contents`]
+    /// painted last, for its place in the stacking context.
+    planes: Vec<Plane>,
     /// The tree order of the positioned boxes (see
     /// [`positioned_tree_order`]).
     tree_order: HashMap<*const BoxFragment, u32>,
@@ -390,9 +421,10 @@ impl Builder<'_> {
         let origin = self.scroll.origin_of(b, origin);
         let style = &b.style;
         let positioned = style.position != Position::Static;
-        // Only positioned and transformed boxes, and flex and grid items
-        // with a `z-index`, come here (`walk`).
-        debug_assert!(positioned || has_transform(b) || style.z_index_applies());
+        let plane = ancestry.is_plane(b);
+        // Only positioned and transformed boxes, planes, and flex and grid
+        // items with a `z-index`, come here (`walk`).
+        debug_assert!(positioned || makes_transform_context(b) || plane || style.z_index_applies());
         // A positioned or transformed box is painted after the normal-flow
         // content of the enclosing stacking context, in z-index order
         // (`auto` as 0; a transformed box counts as positioned, CSS
@@ -402,7 +434,7 @@ impl Builder<'_> {
             ZIndex::Integer(z) if style.z_index_applies() => z,
             _ => 0,
         };
-        let context = forms_stacking_context(b);
+        let context = plane || forms_stacking_context(b);
         // The clips between the stacking context and the box still apply,
         // if they belong to the box's containing block chain; the `clip`
         // properties of ancestors also apply to fixed boxes (Chromium). A
@@ -410,7 +442,9 @@ impl Builder<'_> {
         // `clip` properties.
         let viewport_fixed = ancestry.is_viewport_fixed(b);
         let depth = self.contexts.len();
+        // (The parent of a plane has no clip.)
         let applies = |i: usize, c: &OpenClip| match style.position {
+            _ if plane => false,
             _ if viewport_fixed => c.property,
             Position::Absolute => i < self.absolute_clips && c.context_depth == depth,
             Position::Fixed => (i < self.fixed_clips || c.property) && c.context_depth == depth,
@@ -436,6 +470,7 @@ impl Builder<'_> {
                 z,
                 order,
                 items: ItemRope::default(),
+                planes: Vec::new(),
                 // The viewport clip and the repeated clips.
                 clips: clips.len() + usize::from(viewport_fixed),
             });
@@ -462,7 +497,22 @@ impl Builder<'_> {
             .and_then(|(slot, context)| context.get_mut(slot))
         {
             deferred.items = self.list.split_off(start);
+            deferred.planes = std::mem::take(&mut self.planes);
         }
+    }
+
+    /// Takes the planes of the boxes in the 3D space of the open stacking
+    /// context: those with a negative `z-index`, and the others, in paint
+    /// order.
+    fn take_planes(&mut self) -> (Vec<Plane>, Vec<Plane>) {
+        let mut boxes: Vec<Deferred> = self.contexts.last_mut().map_or_else(Vec::new, |c| {
+            c.extract_if(.., |d| !d.planes.is_empty()).collect()
+        });
+        boxes.sort_by_key(|d| (d.z, d.order));
+        let split = boxes.partition_point(|d| d.z < 0);
+        let front = boxes.split_off(split);
+        let planes = |v: Vec<Deferred>| v.into_iter().flat_map(|d| d.planes).collect();
+        (planes(boxes), planes(front))
     }
 
     /// Paints a box of the top layer (ADR 0037 section 8): a stacking
@@ -502,7 +552,23 @@ impl Builder<'_> {
         stacking_context: bool,
     ) {
         let rect = b.border_rect.translate(origin);
+        // A box of a 3D rendering context: a plane in the space of its
+        // parent, or one whose children are planes, or both.
+        let (plane, space) = (ancestry.is_plane(b), preserves_3d(b));
+        let turned_away = ancestry.is_turned_away(b, rect);
+        if turned_away && !space {
+            return;
+        }
         let groups = ancestry.group_transforms(b, rect);
+        // The groups around the context (a fixed or sticky box); the planes
+        // are inside them, each with its whole transform.
+        let around = match groups.last() {
+            Some(GroupTransform::Matrix(_)) if plane || space => groups.len() - 1,
+            _ if plane || space => groups.len(),
+            _ => 0,
+        };
+        let context_groups = self.open_transforms(groups.get(..around).unwrap_or(&[]), false);
+        let plane_start = self.list.len();
         // A blend must apply to the transformed box: its group encloses the
         // transform layer, which is transparent around the box.
         let early = blends_outside_transform(b, &groups).then(|| self.push_opacity(b));
@@ -514,7 +580,7 @@ impl Builder<'_> {
                 })
             })
         });
-        let transforms = self.open_transforms(&groups, composited);
+        let transforms = self.open_transforms(groups.get(around..).unwrap_or(&[]), composited);
         let group = self.open_group(b, origin, stacking_context, early);
         let is_root = group.outer_depth == 0;
         // The clips of a stacking context root belong to the context: its
@@ -552,6 +618,11 @@ impl Builder<'_> {
         if clipped {
             self.pop_clip();
         }
+        let (behind, before) = if space {
+            self.take_planes()
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let positioned = if group.context {
             self.paint_deferred(negative_z_at, mask::needs_positioned_area(&b.style))
         } else {
@@ -570,6 +641,26 @@ impl Builder<'_> {
         self.close_transforms(transforms);
         if group.hoisted {
             self.list.push(DisplayItem::PopOpacity);
+        }
+        if plane || space {
+            let items = self.list.split_off(plane_start);
+            let mut planes = behind;
+            if !turned_away {
+                planes.push(Plane {
+                    depth: ancestry.depth(b, rect),
+                    items,
+                });
+            }
+            planes.extend(before);
+            if plane {
+                self.planes = planes;
+                return;
+            }
+            sort_planes(&mut planes);
+            for p in planes {
+                self.list.append(p.items);
+            }
+            self.close_transforms(context_groups);
         }
     }
 
@@ -632,6 +723,7 @@ impl Builder<'_> {
                 Fragment::Box(cb) => cb,
             };
             let kind = match paint_kind(cb) {
+                _ if ancestry.is_plane(cb) => PaintKind::Positioned,
                 PaintKind::Block if items => PaintKind::Atomic,
                 kind => kind,
             };
@@ -1200,10 +1292,13 @@ impl Builder<'_> {
             pieces.push(Piece {
                 clip: color_clip,
                 round,
+                blend: MixBlendMode::Normal,
                 item,
             });
         }
         // Layers are painted bottom (last) to top (first).
+        let blend_modes = &style.rare().background_blend_mode;
+        let mut blended = false;
         for (i, image) in style.background_image.iter().enumerate().rev() {
             let (Some(image), Some(&origin), Some(&clip)) = (
                 image,
@@ -1238,11 +1333,28 @@ impl Builder<'_> {
                 }
             };
             if let Some(item) = item {
+                blended |= layer_value(blend_modes, i).is_some_and(|m| *m != MixBlendMode::Normal);
                 let round = own.then(|| areas.clip_shape(clip, radii)).and_then(rounded);
-                pieces.push(Piece { clip, round, item });
+                pieces.push(Piece {
+                    clip,
+                    round,
+                    blend: layer_value(blend_modes, i).copied().unwrap_or_default(),
+                    item,
+                });
             }
         }
+        // The layers blend with the background below them, not with what is
+        // below the box (Compositing 1 §8.1): the background is one group.
+        if blended {
+            self.list.push(layers::blend_group(
+                MixBlendMode::Normal,
+                areas.painting_area(BackgroundBox::BorderBox),
+            ));
+        }
         self.emit_pieces(&mut pieces, text, areas.border, kinds);
+        if blended {
+            self.list.push(DisplayItem::PopOpacity);
+        }
         self.pieces = pieces;
     }
 
@@ -1367,6 +1479,16 @@ impl Builder<'_> {
     fn border(&mut self, b: &BoxFragment, rect: Rect, radii: Radii) {
         let s = &b.style;
         let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
+        if s.rare().border_image_source.is_some()
+            && let Some(image) = BorderImage::new(s, rect, widths, |i| self.images.size(i))
+        {
+            self.list.push(DisplayItem::BorderImage {
+                image: Arc::new(image),
+                pixelated: s.image_rendering.nearest(),
+                current_color: s.color,
+            });
+            return;
+        }
         if widths.iter().all(|w| *w <= 0.0) {
             return;
         }
@@ -1483,17 +1605,17 @@ impl Builder<'_> {
             self.text_shadows(t, baseline);
         }
         let fill = color.unwrap_or_else(|| style.text_fill_color.resolve(style.color));
-        self.list.push(DisplayItem::Text {
+        let text = DisplayItem::Text {
             origin: baseline,
             font: t.font,
             size: t.font_size,
             glyphs: Arc::clone(&t.glyphs),
             color: fill,
             smoothing: text_smoothing(style, fill),
-        });
+        };
         let stroke = style.text_stroke_color.resolve(style.color);
         if color.is_none() && style.text_stroke_width > 0.0 && !stroke.is_transparent() {
-            self.list.push(DisplayItem::TextStroke {
+            let stroke = DisplayItem::TextStroke {
                 origin: baseline,
                 font: t.font,
                 size: t.font_size,
@@ -1501,7 +1623,15 @@ impl Builder<'_> {
                 width: style.text_stroke_width,
                 color: stroke,
                 smoothing: text_smoothing(style, stroke),
-            });
+            };
+            let items = if style.rare_inherited().paint_order.stroke_first() {
+                [stroke, text]
+            } else {
+                [text, stroke]
+            };
+            self.list.extend(items);
+        } else {
+            self.list.push(text);
         }
         for d in decorations {
             if d.lines.contains(TextDecorationLine::LINE_THROUGH) {
@@ -1857,6 +1987,6 @@ fn caret_item(caret: &CaretRect, style: &ComputedStyle, origin: Point) -> Displa
     DisplayItem::Rect {
         rect: caret.rect.translate(origin),
         radii: [(0.0, 0.0); 4],
-        color: style.color,
+        color: style.caret_color(),
     }
 }

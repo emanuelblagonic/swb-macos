@@ -1357,7 +1357,7 @@ findings to the area where they belong.
 - Text: `white-space: break-spaces` does not wrap; with `text-align: right |
   center`, trailing `pre-wrap` spaces that fit are left out of the line
   width. (M3)
-- Floats: `shape-outside`; right-to-left; fragmentation. Collapsed spaces
+- Floats: `shape-outside` (also not parsed); right-to-left; fragmentation. Collapsed spaces
   lose their soft wrap opportunity before a float (only an empty span's 0×0
   box differs). A float inside an inline box paints its positioned
   descendants before that box (Chromium: after). An abspos box after a
@@ -1378,7 +1378,8 @@ findings to the area where they belong.
   inline boxes use the next containing block; text selection in transformed,
   stuck sticky and scrolled fixed boxes uses layout positions; rotated,
   skewed and scaled text is a resampled layer (glyph outlines would keep it
-  sharp); 3D transforms, `perspective`, `transform-box`; `will-change` and
+  sharp); planes of a 3D context that cross are not split, the scrollable
+  overflow leaves out the perspective (ADR 0075); `transform-box`; `will-change` and
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
@@ -1427,9 +1428,9 @@ findings to the area where they belong.
 
 #### Scrolling, columns and visibility
 
-- Scrolling: wheel-gesture latching; `overscroll-behavior`, smooth
-  scrolling, snapping; classic scrollbars that take space,
-  `scrollbar-gutter`, dragging the indicators; `background-attachment:
+- Scrolling: wheel-gesture latching; `overscroll-behavior`; classic
+  scrollbars that take space (then `scrollbar-gutter` gets an effect and
+  `scrollbar-color` a track), dragging the indicators; `background-attachment:
   local`; table cells as scroll containers; keyboard-focusable scrollers;
   element offsets in history; autoscroll while drag-selecting;
   right-to-left, vertical writing modes and the start-edge overflow of
@@ -1445,7 +1446,8 @@ findings to the area where they belong.
   offset 0, none for changes below or inside the viewport, none with
   `overflow-anchor: none` on `html` or `body`). (M9 feature 8)
 - Layout: multi-column layout (`column-width`, `column-count`, column
-  balancing). On Wikipedia, after "unpin" of the table of contents, Chromium
+  balancing; with it `column-rule`, `column-span: all` and the effect of
+  `break-inside: avoid`, which ADR 0075 only keeps). On Wikipedia, after "unpin" of the table of contents, Chromium
   sets the references (`.mw-references-wrap`, `column-width: 30em`) in 2
   columns and swb in 1, so the page is 271 px longer. The default layout at
   1280 px is 1 column in both. `implementer-hard`. (M8 feature 12)
@@ -1505,7 +1507,7 @@ findings to the area where they belong.
   them to a probe file before a change. (M8 6b review)
 - `style`: swb's parsers differ from Chromium's. Chromium accepts and swb
   rejects: hashless colors in quirks mode, `display: math`, `tab-size:
-  <length>`, `fill: context-fill`, `subgrid`, 3D transforms. swb accepts and
+  <length>`, `fill: context-fill`, `subgrid`. swb accepts and
   Chromium rejects: `width: fit-content(10px)`, `position: -webkit-sticky`,
   `text-align: match-parent`. `font-tech()` is false in `@supports`. (M8
   CSSOM probe in feature 7a1)
@@ -1640,13 +1642,13 @@ findings to the area where they belong.
   `css-videojs-6.json`). (M13 feature 2b, feature 6)
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
-  keywords (`historical-forms` computes to `normal`). Also no `caret-color`,
+  keywords (`historical-forms` computes to `normal`). Also no
   `column-rule-color`, `text-emphasis-color`, `stop-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
   the initial style; a gradient with a `currentcolor` mix is written
-  unresolved. `getComputedStyle` lists 243 names, Chromium 456. No
+  unresolved. `getComputedStyle` lists 311 names, Chromium 456. No
   `isolation` property (a page cannot isolate a blend group; Chromium
   "auto"). None is on a target page. (M13 feature 2b, M10 7b, M12 feature 3
   and 4)
@@ -1678,13 +1680,15 @@ findings to the area where they belong.
   gives `scrollLeft` 800 where Chromium gives -20 (the positive `scrollLeft`
   of RTL containers may be an older difference). (M8 12a review)
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
-- `scrollbar-color`: does not exist. videojs.org sets `* { scrollbar-color:
-  var(--color-manila-dark) transparent }`, and the two `kbd` elements of the
-  search button have `transition: all`, so Chromium starts a
-  `scrollbar-color` transition at each change of the inherited value (a
-  departure of the exit test). It needs an inherited typed property (`auto |
-  <color>{2}`), its computed value, the CSSOM, the interpolation of the
-  color pair and the scrollbar paint (about 10 files). (M13 feature 6)
+- `scrollbar-color` (ADR 0075) changes in the middle of a transition;
+  Chromium interpolates the two colors. videojs.org sets it on `*`, and the
+  two `kbd` elements of the search button have `transition: all`.
+- Left of ADR 0075: `zoom` on elements (a factor of all lengths in the
+  computed values); `text-emphasis`; `shape-outside`;
+  the quotation marks of the languages for `quotes: auto`;
+  the interpolation of `border-image`; the middle that
+  `-webkit-border-image` always fills. Snapping after a real trackpad
+  gesture is not tried by hand. (macOS, 2026-12-23)
 
 #### Counters, containment and element rules
 
@@ -3978,8 +3982,7 @@ findings to the area where they belong.
   `fetch` and `XMLHttpRequest`). Tests count requests in their fetcher
   instead; `plog.py moments` request times have no swb counterpart. (M22
   step 3.1, M20 step 6b, M15 step 6b)
-- `web`: no `window.visualViewport` (Chromium has it). `behavior: 'smooth'`
-  is instant (Chromium animates). There is no `scrollIntoViewIfNeeded`
+- `web`: no `window.visualViewport` (Chromium has it). There is no `scrollIntoViewIfNeeded`
   (Chromium only, used by some sites), `caretPositionFromPoint` or
   `caretRangeFromPoint`; `Screen` has no `onchange` or `isExtended`;
   `screen` is the viewport, also in the GUI. The table's `clientWidth` and
@@ -4034,9 +4037,7 @@ findings to the area where they belong.
   percentage heights of the children of a `<button>` in block layout do not
   resolve against its definite height. (macOS, 2026-12-23, review)
 - `web`/`style`: `DOMQuad` and Chromium's `SVGMatrix`, `SVGPoint`,
-  `SVGTransform` interfaces are missing. `transform-style` and
-  `backface-visibility` (with `-webkit-`) could be inert properties in the
-  same record. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
+  `SVGTransform` interfaces are missing. Times do not accept `calc()` (Chromium: `calc(1s + 2s)` is
   `calc(3s)`), timing functions do not accept `linear()`, and matrix strings
   do not accept `calc()`; names in `transition-property` are lower-cased
   only for the properties that swb knows (Chromium knows more). An explicit
@@ -5166,8 +5167,8 @@ findings to the area where they belong.
 
 ### GUI and input
 
-- Editable content (ADR 0068), missing: a blinking caret and `caret-color` (text
-  fields lack them too), a second caret place at the end of a line that wraps,
+- Editable content (ADR 0068), missing: a blinking caret (text
+  fields lack it too), a second caret place at the end of a line that wraps,
   drag and drop of text, `DataTransfer.items` and `files` (images that are
   pasted), HTML on the clipboard after a copy, the underline of a composed text
   and the place of the accent menu (`set_ime_cursor_area`), compositions with
@@ -6276,6 +6277,8 @@ findings to the area where they belong.
     `frames.rs` `the_deserialization_of_a_message_is_no_long_task_of_its_target` (2 of 3 alone);
     `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
     `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone).
+  - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
+    once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
     beside four other test programs; 2 of 2 alone);
     `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,

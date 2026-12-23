@@ -1133,7 +1133,7 @@ impl Page {
             let fragment_target = self.set_target(commit.url.fragment());
             self.set_document_url(commit.url.clone());
             if !manual_scroll {
-                self.scroll_to(scroll);
+                self.restore_scroll(scroll);
             }
             self.focus_fragment_target(fragment_target);
             self.sync_history_info();

@@ -36,11 +36,12 @@ use swb_style::cssom::resolved::layout_unit;
 use swb_style::{Display, Position};
 use swb_web::{
     DomRect, EventOrigins, ObservedBox, ObservedPosition, OffsetMetrics, ScrollAlign,
-    ScrollMetrics, ScrollRequest,
+    ScrollMetrics, ScrollMotion, ScrollRequest,
 };
 
 use super::DocumentState;
 use crate::scrollers::Align;
+use crate::snap::SnapFrom;
 
 /// The first box fragment of an element in the fragment tree: the children
 /// list that holds it and its index (`None` for the root fragment).
@@ -412,7 +413,8 @@ impl DocumentState {
         self.dom.flat_ancestors(node).find(|&ancestor| {
             // The `filter` of the root element is not one (Chromium 148).
             styles.get(ancestor).is_some_and(|s| {
-                s.has_transform() || (s.is_filter_containing_block() && Some(ancestor) != root)
+                s.is_transform_containing_block()
+                    || (s.is_filter_containing_block() && Some(ancestor) != root)
             })
         })
     }
@@ -448,7 +450,7 @@ impl DocumentState {
             // The `filter` of the root element is not a containing block.
             if styles.get(ancestor).is_some_and(|s| {
                 s.position != Position::Static
-                    || s.has_transform()
+                    || s.is_transform_containing_block()
                     || (s.is_filter_containing_block() && Some(ancestor) != root)
                     // Layout and paint containment make a containing block
                     // (measured in Chromium 148, `cv-hidden-boxes`).
@@ -577,8 +579,7 @@ impl DocumentState {
             return;
         }
         let current = self.scrollers.offset(node);
-        let target = scroll_target(current, request);
-        self.set_element_scroll(node, target);
+        self.script_scroll(node, current, request);
     }
 
     /// Scrolls the viewport as `window.scrollTo` and `scrollBy` do.
@@ -586,8 +587,18 @@ impl DocumentState {
         if !self.geometry_layout() {
             return;
         }
-        let target = scroll_target(self.scroll, request);
-        self.with_lent_fonts(|doc, fonts| doc.scroll_to(target, fonts));
+        self.script_scroll(NodeId::DOCUMENT, self.scroll, request);
+    }
+
+    /// Scrolls a scroll container from `current` as a script asks.
+    fn script_scroll(&mut self, node: NodeId, current: Point, request: ScrollRequest) {
+        let from = if request.by {
+            SnapFrom::Offset(current)
+        } else {
+            SnapFrom::Position
+        };
+        let target = scroll_target(current, request);
+        self.scroll_container(node, target, from, request.motion);
     }
 
     /// `scrollIntoView` (CSSOM View "scroll an element into view"): every
@@ -598,6 +609,7 @@ impl DocumentState {
         node: NodeId,
         block: ScrollAlign,
         inline: ScrollAlign,
+        motion: ScrollMotion,
     ) {
         if !self.geometry_flush(node) {
             return;
@@ -609,7 +621,7 @@ impl DocumentState {
             return;
         };
         self.pending_scroll = None;
-        self.reveal(node, rect, align(inline), align(block));
+        self.reveal(node, rect, align(inline), align(block), motion);
     }
 
     /// The scroll into view of `focus()` without `preventScroll`. Chromium
@@ -719,7 +731,8 @@ impl DocumentState {
                 Position::Static => ObservedPosition::Static,
                 _ => ObservedPosition::Relative,
             },
-            transformed: style.has_transform() || style.is_filter_containing_block(),
+            transformed: style.is_transform_containing_block()
+                || style.is_filter_containing_block(),
             clips: style.clips_x() || style.clips_y(),
         })
     }

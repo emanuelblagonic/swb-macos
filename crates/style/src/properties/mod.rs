@@ -10,6 +10,7 @@
 //! Unknown and unsupported properties are dropped (logged at trace level:
 //! real pages have hundreds of them).
 
+pub(crate) mod border_image;
 pub(crate) mod clip_path;
 pub(crate) mod compute;
 pub(crate) mod effects;
@@ -19,6 +20,7 @@ pub(crate) mod inert;
 pub(crate) mod longhand;
 pub(crate) mod mask;
 pub(crate) mod path_data;
+pub(crate) mod rare;
 pub(crate) mod set;
 pub(crate) mod shorthand;
 pub(crate) mod specified;
@@ -306,6 +308,12 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-text-size-adjust" => L::TextSizeAdjust,
         "-webkit-background-clip" => L::BackgroundClip,
         "-webkit-perspective" => L::Perspective,
+        "-webkit-backface-visibility" => L::BackfaceVisibility,
+        "-webkit-print-color-adjust" => L::PrintColorAdjust,
+        "page-break-before" => L::BreakBefore,
+        "page-break-after" => L::BreakAfter,
+        "page-break-inside" => L::BreakInside,
+        "-webkit-transform-style" => L::TransformStyle,
         "-webkit-perspective-origin" => L::PerspectiveOrigin,
         "-webkit-animation-name" => L::AnimationName,
         "-webkit-animation-duration" => L::AnimationDuration,
@@ -1323,7 +1331,7 @@ mod tests {
                 style: ListStyleType::UpperRoman
             }
         );
-        assert_eq!(items[3], ContentItem::OpenQuote);
+        assert!(matches!(items[3], ContentItem::Quote { .. }));
         assert_eq!(style("content: none").content, Content::None);
         assert_eq!(style("content: normal").content, Content::Normal);
         assert_eq!(
@@ -1623,7 +1631,8 @@ mod tests {
             s.transform_origin,
             TransformOrigin {
                 x: LengthPercentage::Percent(1.0),
-                y: LengthPercentage::Px(20.0)
+                y: LengthPercentage::Px(20.0),
+                z: 0.0
             }
         );
         assert_eq!(
@@ -1638,7 +1647,10 @@ mod tests {
         assert!(style("-webkit-transform: scale(2)").has_transform());
         assert!(!style("transform: none").has_transform());
         assert!(style("transform: translateZ(0)").has_transform());
-        assert!(!valid("transform", "rotateY(10deg)"));
+        assert!(!style("transform: translateZ(0)").transform[0].is_3d());
+        assert!(style("transform: rotateY(10deg)").transform[0].is_3d());
+        let s = style("-webkit-transform-style: preserve-3d; -webkit-backface-visibility: hidden");
+        assert!(s.is_transform_containing_block() && s.hides_back());
     }
 
     #[test]
@@ -1737,7 +1749,9 @@ mod tests {
         ));
         let (ok, out) = parse("border", "var(--b) solid");
         assert!(ok);
-        assert_eq!(out.len(), 12);
+        // The 12 longhands of the edges and the 5 of `border-image`, which
+        // `border` resets.
+        assert_eq!(out.len(), 17);
         assert!(
             matches!(&out[0], PropertyDeclaration::WithVariables(LonghandId::BorderTopWidth, u) if u.property == PropertyId::Shorthand(ShorthandId::Border))
         );

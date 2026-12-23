@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use swb_layout::Rect;
 
+use crate::border_image::BorderImageSource;
 use crate::display_list::{DisplayItem, DisplayList, ImageRef};
 
 /// The images that `list` draws in `view` or within one viewport size of it (a margin, so that
@@ -33,6 +34,14 @@ pub fn images_near(list: &DisplayList, view: Rect) -> Vec<ImageRef> {
                 let near_view =
                     rect.intersection(&near).is_some() && clip.intersection(&near).is_some();
                 if (depth > 0 || near_view) && seen.insert(image) {
+                    found.push(image.clone());
+                }
+            }
+            DisplayItem::BorderImage { image: b, .. } => {
+                if let BorderImageSource::Image(image) = &b.source
+                    && (depth > 0 || b.area.intersection(&near).is_some())
+                    && seen.insert(image)
+                {
                     found.push(image.clone());
                 }
             }

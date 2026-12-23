@@ -111,7 +111,7 @@ pub(crate) fn caret(
     Some(DisplayItem::Rect {
         rect: caret.translate(origin),
         radii: [(0.0, 0.0); 4],
-        color: style.color,
+        color: style.caret_color(),
     })
 }
 

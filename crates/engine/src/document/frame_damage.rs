@@ -234,10 +234,11 @@ impl DocumentState {
         let viewport = self.view.viewport;
         let port = Rect::new(0.0, 0.0, viewport.width, viewport.height);
         // No indicator on axes with `overflow: hidden`.
-        let (user_x, user_y) = self.viewport_user_axes();
+        let user = self.viewport_user_axes();
+        let colors = fragments.viewport_scrollbar_colors;
         let size = fragments.scroll_size;
         DisplayList {
-            items: swb_paint::scroll_indicators(port, size, self.scroll, user_x, user_y),
+            items: swb_paint::scroll_indicators(port, size, self.scroll, user, colors),
         }
     }
 

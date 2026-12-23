@@ -1207,7 +1207,12 @@ impl Page {
         let by_viewport = delta(self.view.viewport)?;
         let by_viewport = if viewport { by_viewport } else { (0.0, 0.0) };
         let start = start.or(self.focused_element()).or(self.input.last_press);
-        Some(self.user_scroll(start, |port| delta(port).unwrap_or_default(), by_viewport))
+        Some(self.user_scroll(
+            super::scroll::UserInput::Key,
+            start,
+            |port| delta(port).unwrap_or_default(),
+            by_viewport,
+        ))
     }
 
     // ----- Helpers -----

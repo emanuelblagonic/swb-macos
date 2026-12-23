@@ -27,6 +27,7 @@
 mod animation_bounds;
 mod avif;
 mod background;
+mod border_image;
 mod box_shadow;
 mod canvas_export;
 mod clip_path;
@@ -52,6 +53,7 @@ mod svg;
 mod visible_images;
 
 pub use animation_bounds::{AnimationBounds, Keys, Pivot, animation_bounds, rotation_bound};
+pub use border_image::{BorderImage, BorderImageSource};
 pub use canvas_export::{CanvasFilter, encode_jpeg, encode_webp};
 pub use damage::{
     Damage, ListDamage, MAX_RECTS, MAX_SCROLL_RECTS, MediaKeys, Shift, Side, backdrop_boxes,

@@ -42,6 +42,26 @@ in commit messages, ADRs and other docs.
 - Text fields: `execCommand` works in them, Cmd+Z too; the rest is as before.
 - Missing: see the roadmap ("GUI and input").
 
+## 2026-12-23: CSS properties, second set
+
+ADR 0075. All of it is the same on all systems, with values measured in Chrome 159.
+
+- `scroll-behavior`, smooth `scrollTo()` and its relatives, `scrollend`, and scroll snapping
+  with `scroll-padding` and `scroll-margin`.
+- 3D transforms: all functions, `perspective`, `transform-style: preserve-3d`,
+  `backface-visibility`, with hit testing and interpolation.
+- `border-image`, `background-blend-mode`, `caret-color`, `scrollbar-color`,
+  `text-align-last`, `quotes` with nested marks, `paint-order` on text.
+- Kept without an effect: `scrollbar-gutter`, `break-*`, `page-break-*`, `orphans`, `widows`,
+  `print-color-adjust`, `text-rendering`, `font-optical-sizing`, `forced-color-adjust`.
+- Rare properties live in two shared records now; a page without them pays two empty pointers
+  per style.
+- Learned: Chrome snaps to an area larger than the port at every position in which the area
+  covers the port, and it moves a scroll by a delta only in the direction of the delta. After
+  the wheel the nearest position wins, whatever the direction was.
+- Left: multi-column layout (with `column-rule` and `column-span`), `zoom`, `text-emphasis`,
+  `shape-outside`, `image-orientation: none`.
+
 ## 2026-12-23: WebAssembly
 
 - Pages and workers have `WebAssembly` (ADR 0070): `validate`, `compile`,
