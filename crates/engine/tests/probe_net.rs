@@ -453,7 +453,7 @@ const IMAGE_DEPARTURES: &[Departure] = &[
     (
         "new-image",
         10,
-        r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,referrerPolicy,decoding,loading,fetchPriority,decode,constructor"]"#,
+        r#"["alt,src,srcset,sizes,crossOrigin,useMap,isMap,width,height,naturalWidth,naturalHeight,complete,currentSrc,referrerPolicy,decoding,loading,fetchPriority,name,lowsrc,align,hspace,vspace,longDesc,border,decode,constructor"]"#,
         "the generator sorts the members of the IDL and lacks the non-standard members of Chromium",
     ),
     (

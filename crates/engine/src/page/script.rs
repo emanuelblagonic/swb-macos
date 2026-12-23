@@ -1362,6 +1362,9 @@ impl Page {
             if let Some(due) = self.gpu_due() {
                 until = until.min(due);
             }
+            if self.late_waits_for_the_count() {
+                until = until.min(Instant::now() + super::late::LATE_POLL);
+            }
             let wait = until.saturating_duration_since(Instant::now());
             if let Some(completion) = self.loader.recv_timeout(wait) {
                 self.accept_completion(completion);

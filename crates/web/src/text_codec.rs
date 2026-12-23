@@ -25,6 +25,10 @@ use crate::state::{NOT_A_NODE, WebState};
 /// The most input bytes of one `decode` call.
 pub(crate) const MAX_DECODE_BYTES: usize = 64 << 20;
 
+/// Chromium's message of a stream chunk that is not a buffer source.
+pub(crate) const NOT_A_BUFFER: &str =
+    "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.";
+
 /// The bytes that one step of the decoder takes.
 const CHUNK: usize = 1 << 20;
 

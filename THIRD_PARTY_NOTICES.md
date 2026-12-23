@@ -176,6 +176,10 @@ https://streams.spec.whatwg.org/: `ReadableStream`, `WritableStream`,
 `TransformStream`, their default readers, writers and controllers, the
 pipe options, the queuing strategies and `GenericTransformStream`,
 copied on 18 December 2026),
+`crates/web/idl/compression.idl` (the Compression Standard,
+https://compression.spec.whatwg.org/, 23 December 2026),
+`crates/web/idl/html-obsolete.idl` (the HTML Living Standard, section
+"Obsolete features", 23 December 2026),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,
@@ -442,6 +446,18 @@ the section of W3C High Resolution Time below.
 > and Resize Observer Module Level 1,
 > https://drafts.csswg.org/resize-observer/. Copyright © 2026 World Wide
 > Web Consortium. https://www.w3.org/copyright/software-license-2023/
+
+## W3C Accessible Rich Internet Applications (WAI-ARIA): IDL (W3C Software and Document License)
+
+`crates/web/idl/aria.idl` contains the interface mixin `ARIAMixin` of
+WAI-ARIA 1.3 (Editor's Draft, https://w3c.github.io/aria/, 2026-12-23)
+without the members that reflect element references. The license text is in
+the section of W3C High Resolution Time below.
+
+> This software or document includes material copied from or derived
+> from Accessible Rich Internet Applications (WAI-ARIA) 1.3,
+> https://w3c.github.io/aria/. Copyright © 2026 World Wide Web
+> Consortium. https://www.w3.org/copyright/software-license-2023/
 
 ## W3C File API and Beacon: IDL (W3C Software and Document License)
 

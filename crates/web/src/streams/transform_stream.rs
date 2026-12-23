@@ -88,6 +88,8 @@ pub(crate) enum Transformer {
     Decoder(Gc<Object>),
     /// A `TextEncoderStream`: the object.
     Encoder(Gc<Object>),
+    /// A `CompressionStream` or a `DecompressionStream`: the object.
+    Codec(Gc<Object>),
 }
 
 impl Transformer {
@@ -104,7 +106,9 @@ impl Transformer {
                     tracer.object(*function);
                 }
             }
-            Transformer::Decoder(object) | Transformer::Encoder(object) => tracer.object(*object),
+            Transformer::Decoder(object)
+            | Transformer::Encoder(object)
+            | Transformer::Codec(object) => tracer.object(*object),
         }
     }
 }
@@ -237,9 +241,9 @@ fn set_up_controller(
 
 /// "Set up" a new `TransformStream` of `realm` for another standard
 /// (Streams §9.3.1) with the transform and flush algorithms of `owner` (a
-/// `TextDecoderStream` or a `TextEncoderStream`: `make` is
-/// [`Transformer::Decoder`] or [`Transformer::Encoder`]).
-pub(crate) fn set_up_text(
+/// `TextDecoderStream`, a `TextEncoderStream` or a compression stream: `make`
+/// is the variant of [`Transformer`]).
+pub(crate) fn set_up_for(
     rt: &mut Runtime,
     realm: u32,
     owner: Gc<Object>,
@@ -358,6 +362,10 @@ fn transform_algorithm(
             let owner = *owner;
             return super::text_streams::encode_and_enqueue(rt, owner, chunk);
         }
+        Transformer::Codec(owner) => {
+            let owner = *owner;
+            return super::compression::transform(rt, owner, chunk);
+        }
     };
     match function {
         Some(function) => TransformerTransformCallback(function)
@@ -387,6 +395,10 @@ fn flush_algorithm(rt: &mut Runtime, controller: Gc<Object>) -> VmResult<Gc<Obje
         Transformer::Encoder(owner) => {
             let owner = *owner;
             return super::text_streams::flush_encoder(rt, owner);
+        }
+        Transformer::Codec(owner) => {
+            let owner = *owner;
+            return super::compression::flush(rt, owner);
         }
     };
     match function {

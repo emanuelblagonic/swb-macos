@@ -482,3 +482,13 @@ the head. A connection that breaks in the body then rejects `text()`, not
   cap. The review confirmed that the weak links are safe: a heap handle
   carries the generation of its slot, every access compares it, and the
   realm index stays valid.
+
+## Note of 2026-12-23: compression streams
+
+`CompressionStream` and `DecompressionStream` came later
+(`streams/deflate.rs`, `streams/compression.rs`), because the live examples of
+MDN need them. They are transform streams with a native transformer, like the
+text streams. `flate2` (already a dependency of `swb-net`) does raw DEFLATE;
+swb makes and checks the frames of zlib and gzip itself, so that a wrong
+checksum, a wrong length and data after the end are different errors, as in
+Chrome 159. One chunk of input gives at most 256 MiB of output.

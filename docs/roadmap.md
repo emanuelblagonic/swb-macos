@@ -596,7 +596,7 @@ Accepted 2026-12-20.
   web platform tests (4,634 pass; 437 before).
 - Not in M22: the rest of `crypto.subtle`, `SharedWorker`, service
   workers, `SharedArrayBuffer`, `OffscreenCanvas`, WebAssembly, byte
-  streams, `CompressionStream`, streams as request bodies.
+  streams, streams as request bodies.
 - Exit: `crates/automation/tests/m22_exit.rs`. Items 1 to 8 met (2, 4,
   5, 6 with departures); item 9 met by the owner's try (git.kernel.org,
   YouTube playback, videojs.org live). Hostile set 845 cases, 68 new:
@@ -2134,7 +2134,9 @@ findings to the area where they belong.
 - `<img>` and video posters with `border-radius`: `replaced_image` clips to
   the content rectangle, not by the radius, so they are not clipped by it;
   the video's content is. The same clip would fix `<img>`; check it with a
-  probe first. (M14 feature 7a; M13 feature 2c)
+  probe first. (M14 feature 7a; M13 feature 2c) Done for `<img>` on macOS
+  (`content_radii`, 2026-12-23, compared with Chrome); other systems are left
+  as they were by the rule of the port.
 - `createImageBitmap` does not exist (ADR 0051 lists it as missing);
   `OffscreenCanvas` is in the backlog. (M12 "Not in M12")
 
@@ -3953,8 +3955,7 @@ findings to the area where they belong.
   (the probe rows read it and `visualViewport`; the test defines a stand-in
   for `visualViewport`). (M15 step 5)
 - Interfaces that YouTube's scripts test for and swb lacks: `AudioContext`,
-  `ClipboardItem` (also no `onclipboardchange`), `CompressionStream`,
-  `DecompressionStream`, `DOMError`, `GeolocationPositionError`,
+  `ClipboardItem` (also no `onclipboardchange`), `DOMError`, `GeolocationPositionError`,
   `IDBKeyRange`, `MediaMetadata`, `Notification`, `OfflineAudioContext`,
   `OffscreenCanvas`, `Path2D`, `PressureObserver`, `Profiler`,
   `ReadableStreamBYOBReader`, `SharedWorker`, `SuppressedError`,
@@ -6157,24 +6158,23 @@ findings to the area where they belong.
     differs"; twice); `network_frames`, `osm_zagreb`, `bbc.rs` and
     `probe_net` module graph (M16 step 2c, load average about 16);
     `media_element.rs`; `rts_game.rs`.
-  - On the Mac (2026-12-23, one full run): `slow_replay.rs`
-    `after_and_count_choose_the_late_requests`,
-    `aborted_stalled_requests_release_their_responses` (both passed 3 of 3
-    alone) and `an_abort_controller_cancels_a_late_fetch` (2 of 3 alone).
+  - Fixed on 2026-12-23 (two tests of `slow_replay.rs`,
+    `aborted_stalled_requests_release_their_responses` and
+    `an_abort_controller_cancels_a_late_fetch`): the page read the last
+    completion before the worker counted it as sent and then waited for ever
+    (`Page::late_waits_for_the_count`; 5 of 6 runs on the Mac failed), and
+    the second asked for idleness before the
+    answer had to be there.
   - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
     ms run after a lazy image; a wait for an idle page would remove the
     race; also on macOS, 2 of 4 runs beside other tests or a build).
-  - `slow_replay.rs` `aborted_stalled_requests_release_their_responses` and
-    `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
-    beside four other test programs; the second passed 2 of 2 alone);
+  - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
+    beside four other test programs; 2 of 2 alone);
     `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,
     macOS, beside other test programs and a build; 3 of 3 alone);
     `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does` and the
     `swb-net` test `a_failed_resource_still_serves_its_cache` (once each, macOS).
-  - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
-    or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3, M23 step 4d, and on macOS; a test that waits for the
-    abort's rejection instead of 30 ms of quiet would close it) and
+  - `slow_replay.rs`
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone).
@@ -6197,9 +6197,6 @@ findings to the area where they belong.
     7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
     alone) and M18 steps 2b and 4; M14 feature 4; often on macOS (four of
     four times alone in a media build during a backup, 2026-12-22)).
-  - `slow_replay.rs` `aborted_stalled_requests_release_their_responses` (288
-    MiB of responses in 2 s of real time; on macOS during a backup it failed
-    4 of 10 times with media and 6 of 10 without, 2026-12-22).
   - `media_frame_loop.rs` `a_video_outside_the_viewport_converts_no_frames`
     (11 frames in one second of real time instead of at least 12, beside
     other tests on macOS; 3 of 3 alone, 2026-12-22).

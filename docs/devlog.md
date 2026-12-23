@@ -18,6 +18,18 @@ in commit messages, ADRs and other docs.
 - `accent-color` is parsed on all systems and colors the controls on macOS.
 - Web fonts with the axis `opsz` get the optical size of the text on macOS, so
   the headings of MDN are as wide as in Chrome.
+- `CompressionStream` and `DecompressionStream` (`streams/deflate.rs`: raw
+  DEFLATE of `flate2`, the frames of zlib and gzip in swb). The live examples of
+  MDN need them.
+- `border-radius` clips images on macOS.
+- The obsolete members that reflect attributes (`html-obsolete.idl`) and
+  `ARIAMixin` (`aria.idl`) exist. MDN marks the current section with
+  `ariaCurrent`.
+- Two tests of `slow_replay.rs` that failed "under load" had a real race: a
+  worker sends its completion before it counts it as sent, and a page that woke
+  between the two waited for ever (virtual time only).
+- Learned: a decoder of DEFLATE can read the whole input and hold output back, so
+  only a call that gives nothing ends its loop.
 - Learned: the referrer of a request must be fixed before each redirect, or a
   later response with `unsafe-url` gets the full URL that the first policy hid.
 - Learned: the constructor of a document without scripts already starts its

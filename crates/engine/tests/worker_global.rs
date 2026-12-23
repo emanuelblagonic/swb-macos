@@ -48,8 +48,8 @@ const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
     BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
     CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
-    CloseEvent CompressionStream CreateMonitor CropTarget \
-    DOMQuad DOMStringList DecompressionStream DisposableStack EncodedAudioChunk \
+    CloseEvent CreateMonitor CropTarget \
+    DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
     EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
     FileSystemWritableFileStream FontFace GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
@@ -142,7 +142,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ("worker-global-scope", "/bc", "\"undefined\"", NO_API),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
     ("worker-global-scope", "/cib", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/ds", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
     ("worker-global-scope", "/off", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),

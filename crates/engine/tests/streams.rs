@@ -90,48 +90,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
     (
         "bodies",
         "stream-globals",
-        "[0].CompressionStream[0]",
-        r#""undefined""#,
-        NO_COMPRESSION,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].CompressionStream[1]",
-        "null",
-        NO_COMPRESSION,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].CompressionStream[2]",
-        "null",
-        NO_COMPRESSION,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].DecompressionStream[0]",
-        r#""undefined""#,
-        NO_BYTE_STREAMS,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].DecompressionStream[1]",
-        "null",
-        NO_BYTE_STREAMS,
-    ),
-    (
-        "bodies",
-        "stream-globals",
-        "[0].DecompressionStream[2]",
-        "null",
-        NO_BYTE_STREAMS,
-    ),
-    (
-        "bodies",
-        "stream-globals",
         "[0].ReadableByteStreamController[0]",
         r#""undefined""#,
         NO_BYTE_STREAMS,
@@ -238,10 +196,6 @@ const DEPARTURES: &[(&str, &str, &str, &str, &str)] = &[
 
 /// Why swb has no byte streams.
 const NO_BYTE_STREAMS: &str = "no byte streams (ADR 0058 section 1): the BYOB reader, the byte stream controller and the BYOB request do not exist";
-
-/// Why swb has no compression streams.
-const NO_COMPRESSION: &str =
-    "`CompressionStream` and `DecompressionStream` are not in swb (ADR 0058 section 1)";
 
 /// Why a request with a stream as its body is refused.
 const NO_REQUEST_STREAMS: &str = "a `ReadableStream` as the body of a `Request` or of `fetch()` is a `TypeError` in swb (ADR 0058 section 1: no request streams; axios tests for them inside `try`). Chromium sends it with `duplex: 'half'` (and `fetch()` fails over HTTP/1.1); its messages for `keepalive` and `no-cors` differ too";

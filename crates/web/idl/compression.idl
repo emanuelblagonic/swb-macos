@@ -1,0 +1,25 @@
+// Source: Compression Standard, https://compression.spec.whatwg.org/, the
+// interfaces CompressionStream and DecompressionStream, copied on 2026-12-23.
+//
+// Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). The standard is
+// licensed under the Creative Commons Attribution 4.0 International
+// License; "to the extent portions of it are incorporated into source
+// code, such portions in the source code are licensed under the BSD
+// 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
+// THIRD_PARTY_NOTICES.md for the license text.
+//
+// GenericTransformStream is in streams.idl. `format` is a DOMString here, not
+// the enumeration CompressionFormat, because Chromium has its own message for
+// another value.
+
+[Exposed=*]
+interface CompressionStream {
+  constructor(DOMString format);
+};
+CompressionStream includes GenericTransformStream;
+
+[Exposed=*]
+interface DecompressionStream {
+  constructor(DOMString format);
+};
+DecompressionStream includes GenericTransformStream;

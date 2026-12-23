@@ -23,7 +23,7 @@ use encoding_rs::Encoding;
 use swb_dom::{Document, HtmlParser};
 use swb_net::{Response, Url, escape_html};
 
-use super::late::LateWait;
+use super::late::{LATE_POLL, LateWait};
 use super::{LoadState, Page, about_blank};
 use crate::document::{DocumentInit, DocumentState, indicated};
 use crate::resources::{ImageState, Images, Pending};
@@ -193,6 +193,9 @@ impl Page {
             {
                 self.run_due_tasks();
                 continue;
+            }
+            if self.late_waits_for_the_count() {
+                remaining = remaining.min(LATE_POLL);
             }
             if let Some(completion) = self.loader.recv_timeout(remaining) {
                 match completion.late {
