@@ -631,6 +631,9 @@ impl Page {
                 doc.release_own_fonts(&mut self.fonts);
             }
             self.forget_frame_everywhere(id);
+            if let Some(seat) = &self.seat {
+                seat.forget_frame(id);
+            }
             if let Some(script) = frame.script {
                 let nodes = frame.doc.as_ref().map_or(0, |d| d.node_count());
                 self.retire_in_agent(script, frame.doc.take(), nodes);

@@ -61,8 +61,6 @@ pub(crate) struct ScriptRequests {
     /// order; the page applies them before it acts on `navigation` and
     /// `traversal`.
     pub(crate) state_changes: Vec<super::history_api::StateChange>,
-    /// The URLs of the windows that `window.open()` opens.
-    pub(crate) windows: Vec<(Url, Option<swb_net::ReferrerPolicy>)>,
     /// The links with `download` that scripts clicked.
     pub(crate) downloads: Vec<LinkDownload>,
     /// The control that shows its picker: one for a task.
@@ -99,20 +97,15 @@ pub(crate) const MAX_DOWNLOADS: usize = 10;
 pub(crate) const MAX_PENDING_TRAVERSALS: usize = 64;
 
 impl DocumentState {
-    /// `window.open(url)`: a window opens when the task ends if the user
-    /// activated the page, and uses the activation up (HTML "consume user
-    /// activation"), so the list has at most one entry for each activation.
-    pub(crate) fn script_open_window(&mut self, url: &str, no_referrer: bool, now: f64) -> bool {
-        let Ok(url) = Url::parse(url) else {
-            return false;
-        };
+    /// `window.open()`: a window opens if the user activated the page, and uses the
+    /// activation up (HTML "consume user activation"), so a script opens at most one
+    /// for each activation.
+    pub(crate) fn script_may_open_window(&mut self, now: f64) -> bool {
         if self.retired || !self.activation_state(now).1 {
             log::info!("window.open() without a click or a key: not opening a window");
             return false;
         }
         self.activations.consume();
-        let policy = no_referrer.then_some(swb_net::ReferrerPolicy::NoReferrer);
-        self.script_requests.windows.push((url, policy));
         true
     }
 

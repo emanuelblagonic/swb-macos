@@ -201,6 +201,10 @@ pub(crate) type TaskKey = (Due, u64);
 #[derive(Debug, Default)]
 pub(crate) struct TaskQueue {
     queue: BTreeMap<TaskKey, (DocKey, Task)>,
+    /// The timers of scripts, apart from the other tasks: those can run without them.
+    timers: BTreeMap<TaskKey, (DocKey, Task)>,
+    /// True while the timers wait whatever their due times.
+    timers_held: bool,
     /// The sequence counter, which the runtimes of a page share (ADR 0031
     /// section 6): tasks of different runtimes run in the order of queuing.
     next_seq: Rc<Cell<u64>>,
@@ -235,8 +239,32 @@ impl TaskQueue {
     pub(crate) fn push(&mut self, due: f64, task: Task) -> TaskKey {
         let seq = self.take_seq();
         let key = (Due(due), seq);
-        self.queue.insert(key, (self.document, task));
+        let document = self.document;
+        self.queue_of(&task).insert(key, (document, task));
         key
+    }
+
+    fn queue_of(&mut self, task: &Task) -> &mut BTreeMap<TaskKey, (DocKey, Task)> {
+        if matches!(task, Task::Timer { .. }) {
+            &mut self.timers
+        } else {
+            &mut self.queue
+        }
+    }
+
+    /// Lets the timers wait, or go on.
+    pub(crate) fn hold_timers(&mut self, held: bool) {
+        self.timers_held = held;
+    }
+
+    /// The key of the first task.
+    fn first(&self) -> Option<TaskKey> {
+        let task = self.queue.first_key_value().map(|(key, _)| *key);
+        let timer = self.timers.first_key_value().map(|(key, _)| *key);
+        match (task, timer.filter(|_| !self.timers_held)) {
+            (Some(task), Some(timer)) => Some(task.min(timer)),
+            (task, timer) => task.or(timer),
+        }
     }
 
     /// Queues `task` at a place that [`TaskQueue::take_seq`] reserved earlier, with the due
@@ -244,32 +272,32 @@ impl TaskQueue {
     /// reservation (the focus fixup task: it runs before the timers that the task that
     /// caused it queued).
     pub(crate) fn push_reserved(&mut self, due: f64, seq: u64, task: Task) {
-        self.queue.insert((Due(due), seq), (self.document, task));
+        self.push_for(self.document, due, seq, task);
     }
 
     /// Queues `task` of the document `document` at the place that the due time `due` and
     /// the number `seq` ([`TaskQueue::take_seq`]) give.
     pub(crate) fn push_for(&mut self, document: DocKey, due: f64, seq: u64, task: Task) -> TaskKey {
         let key = (Due(due), seq);
-        self.queue.insert(key, (document, task));
+        self.queue_of(&task).insert(key, (document, task));
         key
     }
 
     /// Removes the task of `key` (a cleared timer).
     pub(crate) fn remove(&mut self, key: TaskKey) {
-        self.queue.remove(&key);
+        if self.timers.remove(&key).is_none() {
+            self.queue.remove(&key);
+        }
     }
 
     /// The due time of the first task.
     pub(crate) fn next_due(&self) -> Option<f64> {
-        self.queue.first_key_value().map(|((due, _), _)| due.0)
+        self.first().map(|(due, _)| due.0)
     }
 
     /// The key of the first task: its due time and its sequence number.
     pub(crate) fn next_key(&self) -> Option<(f64, u64)> {
-        self.queue
-            .first_key_value()
-            .map(|((due, seq), _)| (due.0, *seq))
+        self.first().map(|(due, seq)| (due.0, seq))
     }
 
     /// Takes the first task if it is due at `now` and comes before `before`
@@ -279,8 +307,7 @@ impl TaskQueue {
         now: f64,
         before: Option<(f64, u64)>,
     ) -> Option<(DocKey, Task)> {
-        let entry = self.queue.first_entry()?;
-        let (due, seq) = *entry.key();
+        let key @ (due, seq) = self.first()?;
         if due.0 > now {
             return None;
         }
@@ -289,7 +316,7 @@ impl TaskQueue {
         {
             return None;
         }
-        Some(entry.remove())
+        self.timers.remove(&key).or_else(|| self.queue.remove(&key))
     }
 }
 

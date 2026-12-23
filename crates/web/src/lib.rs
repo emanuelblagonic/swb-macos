@@ -209,14 +209,15 @@ pub use host::{
     FullscreenRejection, FullscreenSettle, ImageDraw, ImageInfo, ImagePixels, KeyframeInfo,
     LentDocuments, MediaCommand, MediaDelivery, MediaErrorInfo, MediaInfo, MediaTask, MseError,
     MseId, MseTarget, NavigationInfo, NavigationKind, NewFrame, ObservedBox, ObservedPosition,
-    OffsetMetrics, PlayRejection, PlayStart, PointerCaptureError, RangeTextMode, RetiredFrame,
-    ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey, SelectionRange, SourceBufferCommand,
-    SourceBufferInfo, SourceCommand, SourceInfo, SourceState, SvgTimelineCommand, Viewport,
+    OffsetMetrics, OpenWindow, PlayRejection, PlayStart, PointerCaptureError, RangeTextMode,
+    RetiredFrame, ScrollAlign, ScrollMetrics, ScrollRequest, SelectionKey, SelectionRange,
+    SourceBufferCommand, SourceBufferInfo, SourceCommand, SourceInfo, SourceState,
+    SvgTimelineCommand, Viewport, WINDOW_BIT,
 };
 pub use idle_callbacks::IDLE_PERIOD_MS;
 pub use import_scripts::{ImportedScript, ScriptImport};
 pub use message_port::{PortMail, PortMailbox, WorkerPort};
-pub use messaging::{Mail, MailTarget};
+pub use messaging::{Mail, MailTarget, MessageRoom, WindowMessage};
 pub use runtime::{
     AgentShared, ConsoleMessage, DocumentKey, EVALUATION_TIMEOUT, Evaluation, EvaluationId,
     EvaluationStart, HEAP_LIMIT, JsonForm, PageShared, SCRIPT_BUDGET, ScriptRuntime,

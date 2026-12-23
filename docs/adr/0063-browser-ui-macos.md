@@ -36,9 +36,8 @@ processes or threads per tab need a design of their own.
 `Page::set_opens_windows`, a link with a new target, a click with Command, Shift
 or the middle button, and `window.open` during a user activation put a
 `NewWindow` in a list, which the shell takes. Without it nothing changes.
-`window.open` returns `null` and the new page has no `opener`: the script heaps
-of pages are separate. Sites that sign in through a popup that talks to its
-opener do not work.
+The new page has its opener, and the result of `window.open` is its window (ADR
+0071); the script heaps of pages are separate.
 
 **Commands.** `gui/command.rs` has one table of the commands with their keys. The
 menu bar shows it, and a key that the menu does not take goes through the same
@@ -67,7 +66,5 @@ can be tested without the permission of macOS to control other applications.
   cancel the command. The other keys of the menu do not reach it.
 - A new window from a sandboxed frame needs `allow-popups-to-escape-sandbox`: tabs
   cannot have the flags of a sandbox yet.
-- `window.open()` returns `null`, so a page that takes this for a blocked window and
-  then navigates itself does both.
 - A font context per tab costs a few MB and the time of the first lookups.
 - Pages follow the light or dark appearance of macOS.

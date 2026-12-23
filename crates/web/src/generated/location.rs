@@ -73,7 +73,7 @@ pub trait LocationImpl: b::Host {
 
 fn get_href<H: LocationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Getter("Location", "href"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::LOCATION)?;
+        let this = b::glue::this_platform_cross_origin(rt, call, super::LOCATION)?;
         let result = <H as LocationImpl>::href(&mut b::Cx::new(rt, call, super::LOCATION), this)?;
         Ok(b::to_js::string(rt, &result)?)
     })
@@ -225,7 +225,7 @@ fn set_hash<H: LocationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall
 
 fn op_assign<H: LocationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Location", "assign"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::LOCATION)?;
+        let this = b::glue::this_platform_cross_origin(rt, call, super::LOCATION)?;
         b::glue::require_arguments(call, 1)?;
         let v = rt.arg(call, 0);
         let a0 = b::convert::usv_string(rt, v).map_err(|e| e.argument(0))?;
@@ -247,7 +247,7 @@ fn op_replace<H: LocationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCa
 
 fn op_reload<H: LocationImpl>(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn> {
     b::glue::run(rt, call, b::Context::Operation("Location", "reload"), super::DOM_EXCEPTION, |rt| {
-        let this = b::glue::this_platform(rt, call, super::LOCATION)?;
+        let this = b::glue::this_platform_cross_origin(rt, call, super::LOCATION)?;
         <H as LocationImpl>::reload(&mut b::Cx::new(rt, call, super::LOCATION), this)?;
         Ok(swb_js::Value::Undefined)
     })
@@ -281,8 +281,11 @@ pub fn define<H: LocationImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::
 /// its function, with its `length`.
 pub fn cross_origin_native<H: LocationImpl>(name: &str) -> Option<(u32, swb_js::NativeFn)> {
     match name {
+        "get href" => Some((0, get_href::<H> as swb_js::NativeFn)),
         "set href" => Some((1, set_href::<H> as swb_js::NativeFn)),
+        "assign" => Some((1, op_assign::<H> as swb_js::NativeFn)),
         "replace" => Some((1, op_replace::<H> as swb_js::NativeFn)),
+        "reload" => Some((0, op_reload::<H> as swb_js::NativeFn)),
         _ => None,
     }
 }

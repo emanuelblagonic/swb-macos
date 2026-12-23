@@ -225,6 +225,7 @@ pub(crate) fn run(
             audio: audio_output.then(swb_media::output::Output::pipewire),
             local_storage: None,
             broadcasts: swb_engine::BroadcastGroup::default(),
+            windows: swb_engine::WindowGroup::default(),
             #[cfg(target_os = "macos")]
             dialogs: native.as_ref().map(mac::Native::dialogs),
             #[cfg(not(target_os = "macos"))]
@@ -1513,6 +1514,7 @@ impl ApplicationHandler<UserEvent> for App {
         self.choose_files();
         self.show_choices();
         let parked = self.pump_parked();
+        self.follow_window_requests();
         self.save_downloads();
         // A script may have changed the cursor under a still pointer
         // (the game sets `canvas.style.cursor` in its frames).

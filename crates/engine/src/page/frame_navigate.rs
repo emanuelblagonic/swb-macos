@@ -121,6 +121,7 @@ impl Page {
         let LinkTarget {
             name: target,
             policy,
+            opener: _,
         } = target;
         let allows = if by_script {
             Sandbox::script_top_navigation_allowed

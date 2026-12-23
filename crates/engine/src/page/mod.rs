@@ -383,9 +383,14 @@ struct PendingNavigation {
     /// The document that started the navigation is in a sandbox without
     /// `allow-downloads`: a file is not saved.
     no_file: bool,
+    /// `Cross-Origin-Opener-Policy` of the response.
+    opener_policy: crate::windows::Policy,
     /// The user typed the URL or chose it in the browser: a script of the document,
     /// which goes on meanwhile, does not replace it.
     by_user: bool,
+    /// The user went there in the browser (the address field, a bookmark), and not back,
+    /// forward or to the same page again.
+    from_browser: bool,
 }
 
 /// A page.
@@ -508,6 +513,9 @@ pub struct Page {
     found: Option<(crate::selection::Selection, usize)>,
     /// The windows that the page asked for (`new_window.rs`).
     new_windows: new_window::NewWindows,
+    /// The place of the page among the windows of the front end (ADR 0071); the registry
+    /// has it too.
+    seat: Option<Rc<crate::windows::Seat>>,
     downloads: downloads::Downloads,
     file_chooser: files::FileChooser,
     choices: choices::Choices,
@@ -573,17 +581,11 @@ impl Page {
             workers: Arc::clone(workers.pool()),
         });
         let view = View::plain(viewport, scale);
-        let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry {
-            frames: new_frames(),
-            maker: Rc::clone(&maker),
-            settings: crate::frames::registry::FrameSettings {
-                javascript: false,
-                view,
-            },
-            after_task: crate::frames::registry::AfterTask::default(),
-            agent: None,
-            origin: None,
-        }));
+        let registry = Rc::new(RefCell::new(crate::frames::registry::FrameRegistry::new(
+            new_frames(),
+            Rc::clone(&maker),
+            view,
+        )));
         Page {
             loader,
             storage,
@@ -626,6 +628,7 @@ impl Page {
             deferred_navigations: Vec::new(),
             found: None,
             new_windows: new_window::NewWindows::default(),
+            seat: None,
             downloads: downloads::Downloads::default(),
             file_chooser: files::FileChooser::default(),
             choices: choices::Choices::default(),
@@ -833,6 +836,9 @@ impl Page {
         }
         self.start_navigation(url, None, HistoryHandling::Push, None, None);
         self.note_user_navigation();
+        if let Some(pending) = &mut self.pending {
+            pending.from_browser = true;
+        }
     }
 
     /// The pending navigation is the user's.
@@ -949,6 +955,11 @@ impl Page {
             if pending.no_file {
                 self.forbid_file();
             }
+            // It is still the navigation of the user (`windows.rs`: it cuts the pair).
+            if let Some(again) = &mut self.pending {
+                again.by_user = pending.by_user;
+                again.from_browser = pending.from_browser;
+            }
             return;
         }
         if let Some(entry) = self.history.current().cloned() {
@@ -1057,7 +1068,9 @@ impl Page {
             response: None,
             download: None,
             no_file: false,
+            opener_policy: crate::windows::Policy::default(),
             by_user: false,
+            from_browser: false,
         });
         self.url = Some(commit.url);
         self.show_message(
@@ -1176,7 +1189,9 @@ impl Page {
             response: None,
             download: slot.clone(),
             no_file: false,
+            opener_policy: crate::windows::Policy::default(),
             by_user: false,
+            from_browser: false,
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;

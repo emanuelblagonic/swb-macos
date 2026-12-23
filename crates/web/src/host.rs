@@ -1389,12 +1389,17 @@ pub trait EngineHost: Any {
         (false, false)
     }
 
-    /// `window.open()` of a new window with `url` (absolute, serialized), at the
-    /// page time `now` (milliseconds). It opens when the task ends, if the
-    /// window has a transient activation, which it consumes. True if it does.
-    /// `no_referrer`: the page there does not learn who opened it.
-    fn open_window(&mut self, url: &str, no_referrer: bool, now: f64) -> bool {
-        let _ = (url, no_referrer, now);
+    /// `window.open()` of a new window at the page time `now` (milliseconds): true if
+    /// the window has a transient activation, which this consumes.
+    fn may_open_window(&mut self, now: f64) -> bool {
+        let _ = now;
+        false
+    }
+
+    /// True if a script may bring another window to the front at the page time `now`
+    /// (milliseconds): once for each activation of the user.
+    fn may_focus_window(&mut self, now: f64) -> bool {
+        let _ = now;
         false
     }
 
@@ -2378,9 +2383,29 @@ pub trait LentDocuments {
     fn lent_host(&mut self, key: crate::runtime::DocumentKey) -> Option<&mut dyn EngineHost>;
 }
 
+/// The bit of the number of a window of another page, above those of
+/// [`FrameHost`]'s frames. (Bit 30 marks a `Location`, and bit 31 is not free in a
+/// `WindowProxy` of `swb-js`.)
+pub const WINDOW_BIT: u32 = 1 << 29;
+
+/// What `window.open()` asks for ([`FrameHost::open_window`]).
+#[derive(Clone, Copy, Debug)]
+pub struct OpenWindow<'a> {
+    /// The frame of the caller's document.
+    pub source: u32,
+    /// The URL, absolute and serialized.
+    pub url: &'a str,
+    /// The name; empty for `_blank`.
+    pub name: &'a str,
+    /// The new window has no `opener`.
+    pub no_opener: bool,
+    /// The page there does not learn who opened it.
+    pub no_referrer: bool,
+}
+
 /// The frame tree of the page as natives see it (ADR 0031 section 5). The page
 /// shares its registry with the runtime; a native borrows it for one call and
-/// never across a call into script. A frame has a number below 2^30 (the
+/// never across a call into script. A frame has a number below 2^29 (the
 /// binding state uses the next bit, `window_proxy.rs`); the top level has 0. A
 /// number of a destroyed frame finds nothing.
 pub trait FrameHost {
@@ -2491,6 +2516,51 @@ pub trait FrameHost {
     /// for a name without a frame (a new context in other browsers) and for a
     /// frame that the rules refuse.
     fn choose_frame(&self, source: u32, name: &str) -> Option<u32>;
+
+    // Windows of other pages (ADR 0071). The number of one has [`WINDOW_BIT`]; the
+    // members above answer for it as for a frame of another origin without frames.
+
+    /// True if the page knows the windows of other pages: the front end has tabs.
+    fn knows_windows(&self) -> bool;
+
+    /// `window.open()` makes a new window when the task ends. The number of its frame,
+    /// or `None` if the caller does not know it: no opener was asked for, the rules
+    /// refuse the window, or the front end has no tabs.
+    fn open_window(&mut self, window: &OpenWindow<'_>) -> Option<u32>;
+
+    /// The window of another page with the name `name` that the document of frame
+    /// `source` reaches.
+    fn find_window(&self, source: u32, name: &str) -> Option<u32>;
+
+    /// The document of frame `source` is the opener of the window `number` now.
+    fn adopt_window(&mut self, number: u32, source: u32);
+
+    /// The frame that opened the page of the top level `frame`, if it is there: a
+    /// frame of this page, or of another one.
+    fn opener(&self, frame: u32) -> Option<u32>;
+
+    /// `opener = null` of the top level `frame`.
+    fn disown(&mut self, frame: u32);
+
+    /// True after `close()` of the top level `frame`, until it goes.
+    fn is_closing(&self, frame: u32) -> bool;
+
+    /// `close()` of the top level `frame` by the document of frame `source`. Nothing
+    /// happens if no page opened it, or if `source` may not.
+    fn close_window(&mut self, frame: u32, source: u32);
+
+    /// `focus()` of the window `number`: its tab comes to the front.
+    fn focus_window(&mut self, number: u32);
+
+    /// The URL and the name of the window `number`, if its document has the origin of
+    /// the running runtime.
+    fn same_origin_window(&self, number: u32) -> Option<(url::Url, String)>;
+
+    /// `location.reload()` of the window `number`, for the document of `source`.
+    fn reload_window(&mut self, number: u32);
+
+    /// The document of `source` sends `message` to the window `number`.
+    fn send_to_window(&mut self, number: u32, source: u32, message: crate::WindowMessage);
 
     /// The frame that holds the page's focus (the top level if none does).
     fn focused_frame(&self) -> u32;

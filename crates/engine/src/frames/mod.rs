@@ -58,6 +58,13 @@ pub const DEFAULT_FRAME_VIEWPORT: Size = Size {
     height: 150.0,
 };
 
+/// True if a document in `sandbox` may open a window. It needs
+/// `allow-popups-to-escape-sandbox` too: a new window cannot have the flags of the frame
+/// that opened it yet, and a window without them would be a way out of the sandbox.
+pub(crate) fn may_open_windows(sandbox: Sandbox) -> bool {
+    sandbox.popups_allowed() && sandbox.popups_escape()
+}
+
 /// Identifies a frame of a page. A stale id (of a destroyed frame) finds
 /// nothing, not another frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -88,7 +95,7 @@ impl FrameId {
     }
 
     /// The number of the frame in the script runtime ([`swb_web::FrameHost`]):
-    /// below 2^30, and unique over the life of the arena, because a slot whose
+    /// below 2^29 ([`swb_web::WINDOW_BIT`]), and unique over the life of the arena, because a slot whose
     /// generation reaches [`MAX_GENERATION`] is not used again.
     pub fn number(self) -> u32 {
         (self.generation << INDEX_BITS) | self.index
@@ -109,7 +116,7 @@ impl FrameId {
 const INDEX_BITS: u32 = 10;
 
 /// The first generation that a slot does not get; see [`FrameId::number`].
-const MAX_GENERATION: u32 = 1 << (30 - INDEX_BITS);
+const MAX_GENERATION: u32 = 1 << (29 - INDEX_BITS);
 
 impl std::fmt::Display for FrameId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -428,6 +435,8 @@ pub(crate) struct ActivationLog {
     latest: Cell<u64>,
     /// The activations up to this number are consumed.
     consumed: Cell<u64>,
+    /// The activations up to this number brought another window to the front.
+    focused: Cell<u64>,
 }
 
 impl ActivationLog {
@@ -446,6 +455,17 @@ impl ActivationLog {
     /// Consumes the transient activation of every window.
     pub(crate) fn consume(&self) {
         self.consumed.set(self.latest.get());
+    }
+
+    /// True if the activation `seq` did not bring another window to the front yet; from now
+    /// on it did. The activation stays for the rest (`focus()` in Chrome 159 leaves
+    /// `navigator.userActivation.isActive` true).
+    pub(crate) fn take_focus(&self, seq: u64) -> bool {
+        let free = seq > self.focused.get();
+        if free {
+            self.focused.set(seq);
+        }
+        free
     }
 
     /// True if the activation `seq` is consumed.
@@ -506,6 +526,12 @@ impl Frames {
             !self.activations.spent(f.activation_seq)
                 && f.activation.is_some_and(|time| now - time <= ACTIVATION_MS)
         })
+    }
+
+    /// [`ActivationLog::take_focus`] with the last activation of `frame`.
+    pub(crate) fn take_focus(&self, frame: FrameId) -> bool {
+        self.get(frame)
+            .is_some_and(|f| self.activations.take_focus(f.activation_seq))
     }
 
     /// A tree with the top-level frame only.

@@ -619,6 +619,14 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
   `gui/command.rs` has the commands and their keys, `gui/mac.rs` the menus,
   `gui/zoom.rs` the zoom of each host. A page asks for a new window through
   `Page::take_new_windows` (`page/new_window.rs`).
+- The pages of the tabs know each other through a `WindowGroup`
+  (`engine/src/windows.rs`, ADR 0071), which the front end owns. A page has a `Seat` in it; its
+  drop closes the window for the others. The frame registry of a page answers for the numbers of
+  other pages' windows (`swb_web::WINDOW_BIT`), so `window.opener` and the result of
+  `window.open()` are cross-origin proxies (`web/src/window_proxy.rs`). Messages
+  (`swb_web::WindowMessage`) and navigations wait in the hub until the turn of their page
+  (`Page::take_window_mail`). The front end asks `Page::wants_close` and
+  `Page::take_focus_request`.
 - On macOS the window keeps a profile on the disk (ADR 0064): `gui/profile.rs` has
   the files, `gui/remember.rs` moves data between them and the window. A page
   hands over files through `Page::take_downloads` (`page/downloads.rs`);

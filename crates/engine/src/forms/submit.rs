@@ -114,6 +114,7 @@ pub(crate) fn form_submission_with(
     let target = LinkTarget {
         name: target,
         policy: crate::referrer::element_policy(doc, form),
+        opener: crate::hit_test::opener_rule(doc, form),
     };
     let mut url = action_url(cx, attr("formaction", "action").unwrap_or(""))?;
     // `method` and `enctype` are enumerated attributes: matched ASCII

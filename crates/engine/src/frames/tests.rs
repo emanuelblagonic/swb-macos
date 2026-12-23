@@ -11,8 +11,8 @@ fn frame_ids_round_trip_and_stale_ids_find_nothing() {
     };
     assert_eq!(FrameId::from_u64(id.to_u64()), id);
     assert_eq!(FrameId::from_u64(0), FrameId::TOP);
-    // The number in the script runtime: below 2^30 (bit 30 names a `Location`), the
-    // top level is 0.
+    // The number in the script runtime: below 2^29 (bit 29 names a window of
+    // another page, bit 30 a `Location`), the top level is 0.
     assert_eq!(FrameId::from_number(id.number()), id);
     assert_eq!(FrameId::TOP.number(), 0);
     let last = FrameId {
@@ -20,7 +20,7 @@ fn frame_ids_round_trip_and_stale_ids_find_nothing() {
         generation: MAX_GENERATION - 1,
     };
     assert_eq!(FrameId::from_number(last.number()), last);
-    assert!(last.number() < 1 << 30);
+    assert!(last.number() < swb_web::WINDOW_BIT);
     let frames = Frames::new();
     assert!(frames.get(FrameId::TOP).is_some());
     assert!(

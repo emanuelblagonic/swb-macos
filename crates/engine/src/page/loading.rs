@@ -21,11 +21,12 @@ use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
 use swb_dom::{Document, HtmlParser};
-use swb_net::{Response, Url, escape_html};
+use swb_net::{Origin, Response, Url, escape_html};
 
 use super::late::{LATE_POLL, LateWait};
 use super::{LoadState, Page, about_blank};
 use crate::document::{DocumentInit, DocumentState, indicated};
+use crate::referrer::Initiator;
 use crate::resources::{ImageState, Images, Pending};
 
 /// A parsed or new document and its parser.
@@ -296,6 +297,10 @@ impl Page {
             return;
         }
         self.set_response(response.status, response.body.len() as u64);
+        if let Some(pending) = &mut self.pending {
+            pending.opener_policy =
+                crate::windows::Policy::of_response(&response.url, &response.headers);
+        }
         if let Some(parsed) = self.media_document(&response) {
             self.set_document(parsed, response.url, Images::default());
             return;
@@ -433,6 +438,9 @@ impl Page {
         let navigation = self.navigation_info();
         let pending = self.pending.as_ref();
         let initiator = pending.and_then(|p| p.initiator.clone());
+        let opener_policy = pending.map(|p| p.opener_policy).unwrap_or_default();
+        let from_browser = pending.is_some_and(|p| p.from_browser);
+        let (creator_origin, creator_url) = creator_of_blank(&url, initiator.as_ref());
         let scroll_target = self.commit_navigation(&url);
         // The old document and its frames see `pagehide` and `unload` first.
         self.unload_frames();
@@ -476,11 +484,11 @@ impl Page {
             scroll_target,
             parse: parsed.parse,
             client: self.loader.new_client(),
-            origin: None,
+            origin: creator_origin,
             site_for_cookies: None,
             frame: false,
-            fallback_base: None,
-            creator_url: None,
+            fallback_base: creator_url.clone(),
+            creator_url,
             style_budget: None,
             body_budget: None,
             font_budget: None,
@@ -515,6 +523,12 @@ impl Page {
             top.activation_seq = 0;
         }
         doc.refresh_header = parsed.refresh;
+        if let Some(seat) = &self.seat {
+            let by_user = from_browser && !stays;
+            if seat.commit(doc.url(), &doc.origin(), opener_policy, by_user) {
+                top.name.clear();
+            }
+        }
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
@@ -523,7 +537,7 @@ impl Page {
         self.maker.dialogs.page_changed(&doc.origin());
         doc.workers = Some(Arc::clone(self.workers.pool()));
         top.origin = Some(doc.origin());
-        top.trustworthy = swb_net::is_potentially_trustworthy(doc.url());
+        top.trustworthy = swb_net::is_potentially_trustworthy(doc.cookie_url());
         top.storage_site = site;
         self.doc = Some(Box::new(doc));
         self.start_scripts();
@@ -533,6 +547,21 @@ impl Page {
         }
         self.update_frames(super::FrameId::TOP);
     }
+}
+
+/// The origin of a top-level document at `url` that it does not get from its URL, and the
+/// URL for its storage and its base URL: `about:blank` has those of the document that asked
+/// for it (HTML "determining the origin").
+fn creator_of_blank(url: &Url, initiator: Option<&Initiator>) -> (Option<Origin>, Option<Url>) {
+    let Some(creator) = initiator.filter(|_| crate::windows::is_about_blank(url)) else {
+        return (None, None);
+    };
+    let creator_url = if creator.url.scheme() == "about" {
+        Url::parse(&creator.origin.ascii_serialization()).ok()
+    } else {
+        Some(creator.url.clone())
+    };
+    (Some(creator.origin.clone()), creator_url)
 }
 
 /// The encoding of an encoding name from the decoder.

@@ -157,6 +157,8 @@ pub(crate) struct WebState {
     pub(crate) console_frame: Rc<Cell<u32>>,
     /// True after a warning about the budget of realms (ADR 0031 section 11).
     pub(crate) realm_budget_warned: bool,
+    /// True after a warning about a member of a window of another tab (ADR 0071).
+    pub(crate) other_page_warned: bool,
     /// The realm of the objects that the running native makes, if `this` lives
     /// in another realm than its document's: a node that moved keeps its realm
     /// (measured, ADR 0031 "Done (feature 12b2)"). [`NO_RECEIVER`] otherwise.

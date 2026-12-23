@@ -646,6 +646,9 @@ impl Page {
             if !self.agents.others.is_empty() {
                 self.forget_frame_everywhere(id);
             }
+            if let Some(seat) = &self.seat {
+                seat.forget_frame(id);
+            }
         }
         // A parent before its children (measured, case `agents-removal`).
         for retired in after_task.retired_elsewhere.into_iter().rev() {
@@ -657,7 +660,14 @@ impl Page {
             }
         }
         self.made_in_task.clear();
+        for window in after_task.windows {
+            self.script_opens_window(window);
+        }
         for (id, navigation) in after_task.navigations {
+            if id.number() & swb_web::WINDOW_BIT != 0 {
+                self.navigate_other_window(id.number(), navigation);
+                continue;
+            }
             log::info!("a script navigates {id}: {}", navigation.url);
             if id == FrameId::TOP {
                 if self.location_navigate(navigation.url, navigation.replace) {
@@ -746,7 +756,6 @@ impl Page {
             navigation,
             scroll_into_view,
             state_changes,
-            windows,
             downloads,
             picker,
             traversals,
@@ -768,9 +777,6 @@ impl Page {
                     p.focus_fragment_target(target);
                 });
             }
-        }
-        for (url, policy) in &windows {
-            self.script_opens_window(id, url, *policy);
         }
         match navigation.or(self.save_links(id, downloads)) {
             Some(ScriptNavigation::Link(url, target)) => {
@@ -885,9 +891,6 @@ impl Page {
         if self.doc.as_deref().is_some_and(|d| !d.scrolled.is_empty()) {
             self.update_hover(false);
             self.note_scroll(None);
-        }
-        for (url, policy) in &requests.windows {
-            self.script_opens_window(FrameId::TOP, url, *policy);
         }
         if let Some(node) = requests.picker {
             self.show_picker(FrameId::TOP, node);
@@ -1011,6 +1014,7 @@ impl Page {
         changed |= self.run_traversal();
         changed |= self.run_frame();
         changed |= self.release_lazy_without_frames();
+        self.note_window_url();
         // Step 4 of the event loop: idle callbacks, if nothing else ran.
         if !changed {
             changed |= self.run_idle();
@@ -1021,12 +1025,29 @@ impl Page {
         }
     }
 
+    /// [`Page::pump`] while the timers of the scripts wait: for a page that the user does
+    /// not see, whose timers are slow, when messages or the network have news for it.
+    pub fn pump_without_timers(&mut self) -> Pump {
+        for runtime in self.all_runtimes_mut() {
+            runtime.hold_timers(true);
+        }
+        let pump = self.pump();
+        for runtime in self.all_runtimes_mut() {
+            runtime.hold_timers(false);
+        }
+        Pump {
+            next: self.next_task_instant(),
+            ..pump
+        }
+    }
+
     /// Runs the tasks that are due now (at most [`PUMP_BUDGET`]). Returns
     /// how many ran.
     pub(super) fn run_due_tasks(&mut self) -> usize {
         if !self.lent {
             // What other threads left since the last turn; they woke the loop.
             self.hand_over_mail();
+            self.take_window_mail();
             self.poll_bodies();
             // What the GPU process reported (ADR 0060 section 5).
             #[cfg(feature = "webgl")]
@@ -1159,7 +1180,10 @@ impl Page {
 
     /// The page time of the next task of the document.
     pub(super) fn next_task_time(&self) -> Option<f64> {
-        if !self.traversals.is_empty() || !self.frame_navigations.is_empty() {
+        if !self.traversals.is_empty()
+            || !self.frame_navigations.is_empty()
+            || self.has_window_mail()
+        {
             return Some(self.clock.now());
         }
         // A completion that a slow replay made late comes due like a timer
@@ -1249,6 +1273,7 @@ impl Page {
             || self.media_pending()
             || self.has_late()
             || self.has_mail()
+            || self.has_window_mail()
         {
             return false;
         }

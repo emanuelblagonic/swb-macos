@@ -1032,8 +1032,12 @@ impl swb_web::EngineHost for DocumentState {
         self.activation_state(now)
     }
 
-    fn open_window(&mut self, url: &str, no_referrer: bool, now: f64) -> bool {
-        self.script_open_window(url, no_referrer, now)
+    fn may_open_window(&mut self, now: f64) -> bool {
+        self.script_may_open_window(now)
+    }
+
+    fn may_focus_window(&mut self, now: f64) -> bool {
+        self.activation_state(now).1 && self.activations.take_focus(self.activation_seq)
     }
 
     fn page_hidden(&self) -> bool {

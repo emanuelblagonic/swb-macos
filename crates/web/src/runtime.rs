@@ -305,7 +305,7 @@ impl ScriptRuntime {
     }
 
     /// The runtime of another origin of a page: its first document belongs to
-    /// the frame `frame` (below 2^30), and it shares `shared` with the other
+    /// the frame `frame` (below 2^29), and it shares `shared` with the other
     /// runtimes of the page (ADR 0031 section 5). The page lends it no
     /// document: a task borrows them from the frame registry.
     pub fn for_frame(
@@ -972,6 +972,17 @@ impl ScriptRuntime {
         }
     }
 
+    /// A message of another page for the document `document` (ADR 0071), between tasks.
+    pub fn receive_window_message(&mut self, document: DocumentKey, message: crate::WindowMessage) {
+        if self.stopped {
+            return;
+        }
+        let result = crate::messaging::receive_from_window(&mut self.rt, document.raw(), message);
+        if let Err(error) = result {
+            log::warn!("cannot queue a message of another page: {error:?}");
+        }
+    }
+
     /// The loop of this runtime hands it a mail of another thread, between tasks. A stopped
     /// runtime, and a worker that closes, run no task, so the mail goes.
     pub fn receive_port_mail(&mut self, mail: PortMail) {
@@ -1007,6 +1018,14 @@ impl ScriptRuntime {
             .event_loop
             .tasks
             .next_key()
+    }
+
+    /// Lets the timers of the scripts wait whatever their due times, or go on: the page
+    /// runs its other tasks between two turns of the timers.
+    pub fn hold_timers(&mut self, held: bool) {
+        if let Ok(state) = state_mut(&mut self.rt) {
+            state.event_loop.tasks.hold_timers(held);
+        }
     }
 
     /// The number of active timers.

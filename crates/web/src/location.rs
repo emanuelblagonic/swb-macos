@@ -204,7 +204,10 @@ fn change(cx: &mut Cx<'_>, apply: impl FnOnce(&mut Url)) -> b::Result<()> {
 }
 
 impl g::location::LocationImpl for WebState {
-    fn href(cx: &mut Cx<'_>, _this: Platform) -> b::Result<String> {
+    fn href(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        if b::glue::is_cross_origin_this(this) {
+            return crate::window_proxy::remote_href(cx.rt, this.object);
+        }
         Ok(engine(cx.rt)?.url())
     }
 
@@ -290,7 +293,10 @@ impl g::location::LocationImpl for WebState {
         navigate(cx, &copy, false)
     }
 
-    fn assign(cx: &mut Cx<'_>, _this: Platform, url: String) -> b::Result<()> {
+    fn assign(cx: &mut Cx<'_>, this: Platform, url: String) -> b::Result<()> {
+        if b::glue::is_cross_origin_this(this) {
+            return crate::window_proxy::assign(cx.rt, this.object, &url);
+        }
         assign_url(cx, &url, false)
     }
 
@@ -301,7 +307,10 @@ impl g::location::LocationImpl for WebState {
         assign_url(cx, &url, true)
     }
 
-    fn reload(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
+    fn reload(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        if b::glue::is_cross_origin_this(this) {
+            return crate::window_proxy::reload(cx.rt, this.object);
+        }
         engine_mut(cx.rt)?.request_reload();
         Ok(())
     }

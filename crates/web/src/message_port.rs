@@ -116,7 +116,7 @@ mod thread_tests;
 pub(crate) mod worker_ends;
 
 use hub::{COLLECT_EVERY, Content, IdBuild, MAX_PORTS, MAX_WAITING, Message, PortPlace, Pump};
-pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag, WorkerReport};
+pub(crate) use hub::{Charge, MessageBudget, PortHub, RuntimeTag, WAITING_OVERHEAD, WorkerReport};
 pub use hub::{PortMail, PortMailbox};
 use worker_ends::Role;
 pub use worker_ends::WorkerPort;
@@ -245,7 +245,7 @@ impl Ports {
     /// event); `what` names it in the warning.
     pub(crate) fn admit_as(&self, bytes: usize, what: &str) -> Option<Charge> {
         self.budget
-            .admit(bytes.saturating_add(hub::WAITING_OVERHEAD), what)
+            .admit(bytes.saturating_add(WAITING_OVERHEAD), what)
     }
 
     /// Reports the port objects that the collector must keep (see the module comment).

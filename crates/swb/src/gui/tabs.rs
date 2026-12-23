@@ -21,6 +21,9 @@ use super::{App, ShownCursor, UserEvent, earliest};
 const HIDDEN_TURN: Duration = Duration::from_secs(1);
 /// The same while it plays sound: its next data must arrive in time.
 const HIDDEN_MEDIA_TURN: Duration = Duration::from_millis(100);
+/// How often such a page runs for messages and the network between two turns of its
+/// timers: two pages can answer each other without end.
+const HIDDEN_ROUNDS: u32 = 50;
 /// How many closed tabs can be opened again.
 const MAX_CLOSED: usize = 25;
 
@@ -39,6 +42,8 @@ pub(super) struct PageMaker {
     pub(super) local_storage: Option<swb_engine::SharedStorage>,
     /// The `BroadcastChannel`s of the tabs reach each other.
     pub(super) broadcasts: swb_engine::BroadcastGroup,
+    /// The windows that the pages open know each other.
+    pub(super) windows: swb_engine::WindowGroup,
     /// Shows the dialogs of scripts.
     pub(super) dialogs: Option<swb_engine::DialogHandler>,
 }
@@ -75,6 +80,9 @@ impl PageMaker {
         page.set_shows_choices(super::BROWSER_UI);
         page.set_dialogs(self.dialogs.clone());
         page.set_broadcast_group(&self.broadcasts);
+        if super::BROWSER_UI {
+            page.set_window_group(&self.windows);
+        }
         match &self.local_storage {
             Some(store) => page.set_local_storage(store),
             None => self.local_storage = Some(std::rc::Rc::clone(page.local_storage())),
@@ -92,6 +100,44 @@ pub(super) struct Parked {
     visited: Option<String>,
     /// When its event loop runs next.
     turn: Option<Instant>,
+    pace: Pace,
+}
+
+/// How fast a parked page runs: its timers at a low rate, messages of other windows and
+/// news of the network at once, but not without end.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pace {
+    /// The next turn with timers: `None` for at once.
+    timers: Option<Instant>,
+    /// The turns since the last one with timers.
+    rounds: u32,
+}
+
+/// What a parked page does at a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    All,
+    WithoutTimers,
+    /// It waits until then.
+    Wait(Instant),
+}
+
+impl Pace {
+    fn turn(&mut self, now: Instant) -> Turn {
+        match self.timers {
+            Some(timers) if timers > now => {
+                if self.rounds >= HIDDEN_ROUNDS {
+                    return Turn::Wait(timers);
+                }
+                self.rounds += 1;
+                Turn::WithoutTimers
+            }
+            _ => {
+                self.rounds = 0;
+                Turn::All
+            }
+        }
+    }
 }
 
 /// The place of a page in the tab strip.
@@ -344,7 +390,16 @@ impl App {
         let mut next = None;
         for (_, parked) in self.tabs.parked_mut() {
             if parked.turn.is_some_and(|turn| turn <= now) {
-                parked.page.pump();
+                let turn = parked.pace.turn(now);
+                match turn {
+                    Turn::All => parked.page.pump(),
+                    Turn::WithoutTimers => parked.page.pump_without_timers(),
+                    Turn::Wait(until) => {
+                        parked.turn = Some(until);
+                        next = earliest(next, parked.turn);
+                        continue;
+                    }
+                };
                 // A page that the user does not see opens no windows.
                 parked.page.take_new_windows();
                 if parked.page.take_file_request().is_some() {
@@ -358,7 +413,17 @@ impl App {
                 } else {
                     HIDDEN_TURN
                 };
-                parked.turn = parked.page.next_task_instant().map(|t| t.max(now + wait));
+                if turn == Turn::All || wait.is_zero() {
+                    parked.pace.timers = Some(now + wait);
+                }
+                parked.turn = if parked.page.has_window_messages() {
+                    // They are not timers: a sign-in goes on.
+                    Some(now)
+                } else {
+                    let timers = parked.pace.timers;
+                    let next = parked.page.next_task_instant();
+                    next.map(|next| timers.map_or(next, |timers| next.max(timers)))
+                };
             }
             next = earliest(next, parked.turn);
         }
@@ -380,6 +445,7 @@ impl App {
             focused: false,
             visited: None,
             turn: Some(Instant::now()),
+            pace: Pace::default(),
         };
         let index = self.tabs.slots.add(id, parked, by_page);
         if foreground {
@@ -424,6 +490,29 @@ impl App {
         for window in self.page.take_new_windows() {
             self.open_window(window);
         }
+    }
+
+    /// Closes the tabs that scripts closed, and shows the one that a page asked for.
+    pub(super) fn follow_window_requests(&mut self) {
+        while let Some(index) = self.tab_where(Page::wants_close) {
+            if self.tabs.slots.len() == 1 {
+                // A script does not end the browser.
+                self.new_tab();
+            }
+            self.close_tab(index);
+        }
+        if let Some(index) = self.tab_where(Page::take_focus_request) {
+            self.show_tab(index);
+        }
+    }
+
+    /// The first tab for whose page `test` holds.
+    fn tab_where(&self, test: impl Fn(&Page) -> bool) -> Option<usize> {
+        self.tabs
+            .slots
+            .list
+            .iter()
+            .position(|slot| test(slot.parked.as_ref().map_or(&self.page, |p| &p.page)))
     }
 
     /// Asks the user for the files that the page wants. The panel can take the release
@@ -493,6 +582,7 @@ impl App {
             std::mem::swap(&mut parked.focused, &mut self.toolbar.focused);
             std::mem::swap(&mut parked.visited, &mut self.visited);
             parked.turn = Some(Instant::now());
+            parked.pace = Pace::default();
         });
 
         self.page.set_window_hidden(false);
@@ -550,6 +640,22 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parked_page_has_slow_timers_and_a_limit_of_rounds() {
+        let start = Instant::now();
+        let mut pace = Pace::default();
+        assert_eq!(pace.turn(start), Turn::All);
+        let timers = start + HIDDEN_TURN;
+        pace.timers = Some(timers);
+        for _ in 0..HIDDEN_ROUNDS {
+            assert_eq!(pace.turn(start), Turn::WithoutTimers);
+        }
+        assert_eq!(pace.turn(start), Turn::Wait(timers));
+        assert_eq!(pace.turn(timers), Turn::All);
+        pace.timers = Some(timers + HIDDEN_TURN);
+        assert_eq!(pace.turn(timers), Turn::WithoutTimers);
+    }
 
     /// Tabs with letters as pages; the window has the page of the active one.
     struct Window {

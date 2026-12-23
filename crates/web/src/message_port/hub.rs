@@ -51,7 +51,7 @@ pub(crate) const MAX_BYTES: usize = 256 << 20;
 /// What the budget counts for a waiting message besides its record: the message, its
 /// origin text, its task and their table entries (measured: about 430 bytes). So messages
 /// without a payload also reach [`MAX_BYTES`].
-pub(super) const WAITING_OVERHEAD: usize = 512;
+pub(crate) const WAITING_OVERHEAD: usize = 512;
 
 /// At the port limit, a collection is forced after this many new channels
 /// since the last forced one.
@@ -122,7 +122,7 @@ impl MessageBudget {
     /// Counts a message of `bytes` that is about to wait; `what` names it in the warning.
     /// `None` (with one warning per full queue) if a bound is reached: the caller drops
     /// the message.
-    pub(super) fn admit(self: &Arc<Self>, bytes: usize, what: &str) -> Option<Charge> {
+    pub(crate) fn admit(self: &Arc<Self>, bytes: usize, what: &str) -> Option<Charge> {
         let bytes = bytes as u64;
         // The bytes of the page first: `waiting` then never counts a message that is
         // refused, and `release` sees the last one that waits.
@@ -164,7 +164,7 @@ impl MessageBudget {
     }
 
     /// The messages that this runtime sent and that wait.
-    pub(super) fn waiting(&self) -> usize {
+    pub(crate) fn waiting(&self) -> usize {
         (self.waiting.load(Ordering::Relaxed) / ONE_MESSAGE) as usize
     }
 

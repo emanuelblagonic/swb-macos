@@ -4,6 +4,28 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: windows that know each other
+
+- `window.open()` returns the new window, and the page there has its `opener`, so sign-ins with
+  a window (Google, Apple, PayPal) can end: messages in both directions, `closed`,
+  `close()`, `focus()`, `location`, names, `rel=opener`, `Cross-Origin-Opener-Policy` (ADR 0071).
+- The pages of two tabs keep their own runtimes. Each sees the other as a window of another
+  origin, through a hub of the front end (`engine/src/windows.rs`). For a window of the same
+  origin a script can also read the `Location` and the name, and reload it.
+- A review found that every frame of a page could navigate the windows that the page opened,
+  and every frame of a window its opener. The frame that asks counts now, as measured, also for
+  `close()`. The user's own way to another site cuts the pair.
+- A tab behind the active one gets messages at once, but its timers stay slow. A window that
+  closes itself shows the tab that opened it.
+- Only front ends with tabs have the hub (macOS); elsewhere everything is as before.
+- Missing: `popup.document`, `opener.callback()`, `MessagePort`s between tabs, the copy of
+  `sessionStorage` (roadmap, "GUI and input").
+- Checked in the real window with local pages: a sign-in in a window ended 53 ms after
+  `window.open()`, the tab closed, and `focus()` showed the opener. Not checked: the sign-in
+  of a real provider.
+- Learned from Chrome 159: `open(url, '')` opens a window, `open('', name)` makes the
+  caller the opener of the window that it finds, and a window may navigate the frame that opened it but not the page around it.
+
 ## 2026-12-23: review fixes of the 2D canvas
 
 - A source without a bitmap and a huge size (`createImageBitmap`, `createPattern`) aborted

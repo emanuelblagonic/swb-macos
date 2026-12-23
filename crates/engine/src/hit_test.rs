@@ -128,7 +128,22 @@ pub(crate) fn navigation_target(doc: &Document, node: NodeId) -> LinkTarget {
     LinkTarget {
         name: target_name(doc, node),
         policy: crate::referrer::element_policy(doc, node),
+        opener: opener_rule(doc, node),
     }
+}
+
+/// What the `rel` attribute of the link or form `node` says about the opener of a new
+/// window (HTML "get an element's noopener"): `None` if nothing.
+pub(crate) fn opener_rule(doc: &Document, node: NodeId) -> Option<bool> {
+    let rel = doc.element(node)?.attr("rel")?;
+    let has = |wanted: &str| {
+        rel.split_ascii_whitespace()
+            .any(|token| token.eq_ignore_ascii_case(wanted))
+    };
+    if has("noopener") || has("noreferrer") {
+        return Some(false);
+    }
+    has("opener").then_some(true)
 }
 
 /// How a link or form navigates.
@@ -138,6 +153,9 @@ pub(crate) struct LinkTarget {
     pub(crate) name: Option<String>,
     /// The referrer policy that the element sets.
     pub(crate) policy: Option<swb_net::ReferrerPolicy>,
+    /// Whether a new window gets an opener, if the element says so. Else a window with a
+    /// name gets one, and `_blank` does not.
+    pub(crate) opener: Option<bool>,
 }
 
 fn target_name(doc: &Document, node: NodeId) -> Option<String> {

@@ -31,9 +31,10 @@ use std::rc::Rc;
 
 use swb_dom::NodeId;
 use swb_js::{Gc, Object, Runtime, Value, VmError, VmResult};
+use url::Url;
 
 use crate::events::{DispatchTarget, TrustedEvent};
-use crate::host::FrameHost;
+use crate::host::{FrameHost, OpenWindow, WINDOW_BIT};
 use crate::state::{self, DocKey, dom, engine_mut, state, state_mut};
 
 /// The most realms that a runtime makes over its life (ADR 0031 section 11):
@@ -92,8 +93,31 @@ pub(crate) fn window_of_frame(rt: &mut Runtime, frame: u32) -> VmResult<Option<G
         return Ok(state(rt)?.window_proxies.get(&frame).copied());
     }
     let proxy = rt.new_window_proxy(frame, None)?;
+    if frame & WINDOW_BIT != 0 {
+        forget_closed_windows(rt)?;
+    }
     state_mut(rt)?.window_proxies.insert(frame, proxy);
     Ok(Some(proxy))
+}
+
+/// The table of proxies loses those of the windows of other pages that are gone, now and
+/// then: a page can meet any number of them. A script that holds such a proxy keeps it.
+fn forget_closed_windows(rt: &mut Runtime) -> VmResult<()> {
+    let count = state(rt)?.window_proxies.len();
+    if count < 64 || !count.is_power_of_two() {
+        return Ok(());
+    }
+    let numbers = state(rt)?.window_proxies.keys().copied();
+    let numbers: Vec<u32> = numbers.filter(|n| n & WINDOW_BIT != 0).collect();
+    let gone = read(rt, |f| {
+        let gone = numbers.into_iter().filter(|&n| !f.is_alive(n));
+        gone.collect::<Vec<_>>()
+    })?;
+    let proxies = &mut state_mut(rt)?.window_proxies;
+    for number in gone.into_iter().flatten() {
+        proxies.remove(&number);
+    }
+    Ok(())
 }
 
 /// Makes the realm of the document of frame `frame`, whose parse is complete
@@ -199,9 +223,22 @@ fn window_is_closed(rt: &Runtime) -> VmResult<bool> {
     Ok(read(rt, |f| !f.is_alive(frame))?.unwrap_or(false))
 }
 
-/// `window.closed`.
+/// `window.closed`: true from the call of `close()` on (measured).
 pub(crate) fn closed(rt: &Runtime) -> VmResult<bool> {
-    window_is_closed(rt)
+    Ok(window_is_closed(rt)? || closing(rt, state(rt)?.doc.frame)?)
+}
+
+/// `closed` of the cross-origin `Window` of the frame `frame`.
+pub(crate) fn remote_closed(rt: &Runtime, frame: u32) -> VmResult<bool> {
+    Ok(!frame_alive(rt, frame)? || closing(rt, frame)?)
+}
+
+/// True after `close()` of the page of the top level `frame`.
+fn closing(rt: &Runtime, frame: u32) -> VmResult<bool> {
+    if frame != 0 && frame & WINDOW_BIT == 0 {
+        return Ok(false);
+    }
+    Ok(read(rt, |f| f.is_closing(frame))?.unwrap_or(false))
 }
 
 /// `window.length`: the number of child frames.
@@ -350,6 +387,10 @@ pub(crate) fn top_of_remote(
     }
     if frame == 0 {
         return Ok(Some(proxy));
+    }
+    if frame & WINDOW_BIT != 0 {
+        // The registry has the top level of another page as the parent of all its frames.
+        return parent_of_remote(rt, proxy, frame);
     }
     window_of_frame(rt, 0)
 }
@@ -614,6 +655,9 @@ pub(crate) fn focus_enters_remote(rt: &mut Runtime, frame: u32) -> VmResult<()> 
     if !frame_alive(rt, frame)? {
         return Ok(());
     }
+    if frame & WINDOW_BIT != 0 {
+        return focus_window(rt, frame);
+    }
     let Some(old) = read(rt, |f| f.focused_frame())? else {
         return Ok(());
     };
@@ -731,7 +775,94 @@ pub(crate) fn script_target(rt: &mut Runtime, target: &str) -> VmResult<ScriptTa
     })
 }
 
-/// The value of `window.opener`: swb has no auxiliary browsing contexts.
-pub(crate) fn opener() -> Value {
-    Value::Null
+// ----- Windows of other pages (ADR 0071) -----
+
+/// `window.opener` of the current document's window.
+pub(crate) fn opener(rt: &mut Runtime) -> VmResult<Value> {
+    if window_is_closed(rt)? {
+        return Ok(Value::Null);
+    }
+    let frame = state(rt)?.doc.frame;
+    opener_of(rt, frame)
+}
+
+/// `opener` of the frame `frame`: only a top level has one. `null` when the window that
+/// opened it is gone (measured).
+pub(crate) fn opener_of(rt: &mut Runtime, frame: u32) -> VmResult<Value> {
+    let Some(opener) = read(rt, |f| f.opener(frame))?.flatten() else {
+        return Ok(Value::Null);
+    };
+    Ok(window_of_frame(rt, opener)?.map_or(Value::Null, Value::Object))
+}
+
+/// `opener = null` of the frame `frame`.
+pub(crate) fn disown(rt: &Runtime, frame: u32) -> VmResult<()> {
+    change(rt, |f| f.disown(frame)).map(drop)
+}
+
+/// `close()` of the frame `frame`: the front end closes the tab after the task if a page
+/// opened it.
+pub(crate) fn close(rt: &Runtime, frame: u32) -> VmResult<()> {
+    if frame != 0 && frame & WINDOW_BIT == 0 {
+        log::debug!("window.close(): a frame does not close");
+        return Ok(());
+    }
+    let source = state(rt)?.doc.frame;
+    change(rt, |f| f.close_window(frame, source)).map(drop)
+}
+
+/// True if the page knows the windows of other pages.
+pub(crate) fn knows_windows(rt: &Runtime) -> VmResult<bool> {
+    Ok(read(rt, |f| f.knows_windows())?.unwrap_or(false))
+}
+
+/// The window of another page named `name` that the current document reaches.
+pub(crate) fn find_window(rt: &Runtime, name: &str) -> VmResult<Option<u32>> {
+    let source = state(rt)?.doc.frame;
+    Ok(read(rt, |f| f.find_window(source, name))?.flatten())
+}
+
+/// The current document is the opener of the window `number` from now on.
+pub(crate) fn adopt_window(rt: &Runtime, number: u32) -> VmResult<()> {
+    let source = state(rt)?.doc.frame;
+    change(rt, |f| f.adopt_window(number, source)).map(drop)
+}
+
+/// A new window opens after the task; its number, if the caller gets to know it.
+pub(crate) fn open_window(rt: &Runtime, window: &OpenWindow<'_>) -> VmResult<Option<u32>> {
+    Ok(change(rt, |f| f.open_window(window))?.flatten())
+}
+
+/// The tab of the window `number` comes to the front if the user acts in this page: once
+/// for each activation.
+pub(crate) fn focus_window(rt: &mut Runtime, number: u32) -> VmResult<()> {
+    let now = state(rt)?.doc.clock.page_now();
+    if engine_mut(rt)?.may_focus_window(now) {
+        change(rt, |f| f.focus_window(number))?;
+    }
+    Ok(())
+}
+
+/// The URL and the name of the window `number` if its document has the origin of this
+/// runtime.
+pub(crate) fn same_origin_window(rt: &Runtime, number: u32) -> VmResult<Option<(Url, String)>> {
+    if number & WINDOW_BIT == 0 {
+        return Ok(None);
+    }
+    Ok(read(rt, |f| f.same_origin_window(number))?.flatten())
+}
+
+/// `location.reload()` of the window `number`.
+pub(crate) fn reload_window(rt: &Runtime, number: u32) -> VmResult<()> {
+    change(rt, |f| f.reload_window(number)).map(drop)
+}
+
+/// Hands `message` of the frame `source` to the page of the window `number`.
+pub(crate) fn send_to_window(
+    rt: &Runtime,
+    number: u32,
+    source: u32,
+    message: crate::WindowMessage,
+) -> VmResult<()> {
+    change(rt, |f| f.send_to_window(number, source, message)).map(drop)
 }

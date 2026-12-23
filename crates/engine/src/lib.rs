@@ -26,6 +26,7 @@ mod selection;
 mod web_fonts;
 #[cfg(feature = "webgl")]
 mod webgl;
+mod windows;
 mod workers;
 
 pub use boxes::{ElementBox, element_boxes};
@@ -66,4 +67,5 @@ pub use swb_web::{
 };
 #[cfg(feature = "webgl")]
 pub use webgl::WebGlHost;
+pub use windows::WindowGroup;
 pub use workers::{WorkerHost, WorkerLimits, WorkerThreads};

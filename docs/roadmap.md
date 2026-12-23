@@ -4961,9 +4961,8 @@ findings to the area where they belong.
 - Mixed content: an `http:` frame in an `https:` page loads in swb;
   Chromium blocks it. (M22 step 4)
 - A top-level navigation of an insecure page to `about:blank` gives a
-  secure document (the URL has no ancestor, and no creator is asked). swb
-  has no `window.open`, so no script of the insecure page can reach it;
-  Chromium not measured. `foo.localhost` is secure in swb, as the
+  document with the page's origin; its `isSecureContext` is that of the page (ADR
+  0071); Chromium not measured. `foo.localhost` is secure in swb, as the
   specification allows; Chromium not measured. (M22 step 4 review)
 - `engine`: a script or a link can navigate the top-level document to a
   `data:` URL (`is_loadable`); Chromium blocks such navigations. (M8 8a1
@@ -5063,7 +5062,6 @@ findings to the area where they belong.
   of a retired `Storage` object differs for `delete S.k` and
   `JSON.stringify(S)`; a lone surrogate in a value is U+FFFD in the event
   (Chromium keeps it), because the store holds UTF-8. Older than 14b:
-  `target=_blank` gives the new window an `opener` (Chromium: none);
   `history.back()` to an earlier document of a frame does not run that
   document again; a `<meta http-equiv=refresh>` in a frame with a later
   script is not followed. (M9 feature 14b)
@@ -5213,6 +5211,18 @@ findings to the area where they belong.
   beyond the viewport; `::selection` styles; `text-transform` in the copied
   text; the tint of selected images (Chromium turns white into the selection
   color; the blend is not a plain alpha overlay). (M1)
+
+- Windows (ADR 0071): a message of `postMessage()` belongs to the frame, not to the document
+  that was there at the call: a page that commits in the same turn gets a `"*"` message of
+  the page before it.
+- Windows of tabs (ADR 0071), what is missing: the whole window for pages of one origin
+  (`popup.document.write()`, `opener.callback()`: one runtime for two pages); `MessagePort`s
+  and streams in messages to another tab (one port hub for all pages); the copy of
+  `sessionStorage` for a new window; `pagehide` and `unload` when a tab closes; windows with
+  `width` and `height`; `length` and the frames of another window; the
+  `Cross-Origin-Opener-Policy` of redirects and its reports; `open(url, name)` with the name of
+  the page's own window, which opens another one; windows that a sandbox opens without
+  `allow-popups-to-escape-sandbox`. (macOS port)
 
 ### Performance
 
@@ -6223,6 +6233,10 @@ findings to the area where they belong.
     three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
     where `dep.js` arrives after `load`; both cases failed in runs of older
     commits too)).
+  - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
+    `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
+    `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,
+    2026-12-23, beside builds with a load average of 40 to 90; each 3 of 3 alone).
   - `media_playback.rs`
     `removal_play_after_a_seek_to_the_end_autoplay_and_pause_during_a_seek_match_chromium`
     (macOS, 2026-12-23, all test binaries at once: a position of 0.5 s instead

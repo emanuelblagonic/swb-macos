@@ -221,16 +221,23 @@ impl g::window::WindowImpl for WebState {
         Ok(crate::frames::frame_element(cx.rt)?)
     }
 
-    /// `window.opener`: swb has no auxiliary browsing contexts (ADR 0031
-    /// section 13).
-    fn opener(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<Value> {
-        Ok(crate::frames::opener())
+    /// `window.opener` (ADR 0071).
+    fn opener(cx: &mut Cx<'_>, this: Platform) -> b::Result<Value> {
+        if let Some(frame) = remote_frame(cx, this) {
+            return Ok(crate::frames::opener_of(cx.rt, frame)?);
+        }
+        Ok(crate::frames::opener(cx.rt)?)
     }
 
     /// HTML: `null` disowns; another value becomes a data property of the
     /// window (measured: `window.opener = 7` reads 7).
     fn set_opener(cx: &mut Cx<'_>, _this: Platform, value: Value) -> b::Result<()> {
         if matches!(value, Value::Null) {
+            let doc = &state(cx.rt)?.doc;
+            let (frame, retired) = (doc.frame, doc.retired);
+            if !retired {
+                crate::frames::disown(cx.rt, frame)?;
+            }
             return Ok(());
         }
         let global = crate::state::window_global(cx.rt)?;
@@ -249,16 +256,20 @@ impl g::window::WindowImpl for WebState {
 
     fn closed(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
         if let Some(frame) = remote_frame(cx, this) {
-            return Ok(!crate::frames::frame_alive(cx.rt, frame)?);
+            return Ok(crate::frames::remote_closed(cx.rt, frame)?);
         }
         Ok(crate::frames::closed(cx.rt)?)
     }
 
-    /// `window.close()`: does nothing, because no script opened a window (swb
-    /// has no auxiliary browsing contexts; measured, also for a frame's window).
-    fn close(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
-        log::debug!("window.close(): only a window that a script opened can close");
-        Ok(())
+    /// `window.close()`: closes a tab that a page opened; nothing for a frame's
+    /// window (measured).
+    fn close(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
+        let frame = match remote_frame(cx, this) {
+            Some(frame) => frame,
+            None if state(cx.rt)?.doc.retired => return Ok(()),
+            None => state(cx.rt)?.doc.frame,
+        };
+        Ok(crate::frames::close(cx.rt, frame)?)
     }
 
     /// `self.origin`: the serialized origin of the document (`"null"` for an
