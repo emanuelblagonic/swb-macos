@@ -161,7 +161,7 @@ pub(crate) const MAX_HELD_SCRIPT_BYTES: usize = 256 << 20;
 /// The fetch options of a module script fetch (ADR 0034 section 8): the
 /// engine fetches the module with `cors`, the JavaScript MIME type check
 /// and UTF-8 ([`crate::EngineHost::fetch_module`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleFetch {
     /// The credentials mode `include` (the root's
     /// `crossorigin=use-credentials`, inherited by its descendants); else
@@ -170,6 +170,8 @@ pub struct ModuleFetch {
     /// True if the fetch delays the `load` event: the fetches of a script
     /// element's graph do, those of `import()` do not.
     pub delays_load: bool,
+    /// The hashes that the element or the import map wants of the module.
+    pub integrity: Option<std::sync::Arc<swb_net::Integrity>>,
 }
 
 /// HTML "result" of a script element.
@@ -229,6 +231,9 @@ pub(crate) struct ScriptElement {
     /// The credentials mode `include` of a module script
     /// (`crossorigin=use-credentials`).
     credentials: bool,
+    /// The `integrity` attribute of an external module script when it was
+    /// prepared; without it the import map decides.
+    integrity: Option<String>,
     /// True while the graph of a module script loads (its promise has the
     /// reaction of the page).
     graph_pending: bool,
@@ -252,6 +257,7 @@ impl ScriptElement {
             module_key: None,
             inline_name: None,
             credentials: false,
+            integrity: None,
             graph_pending: false,
             loaded_graph: None,
         }
@@ -597,6 +603,7 @@ pub(crate) fn prepare(
         .attr("crossorigin")
         .is_some_and(|v| v.eq_ignore_ascii_case("use-credentials"));
     let cors = element.has_attr("crossorigin");
+    let integrity = element.attr("integrity").map(str::to_owned);
     let scripts = scripts_mut(rt)?;
     let el = scripts.elements.entry(node).or_insert_with(|| {
         let mut el = ScriptElement::new();
@@ -635,6 +642,7 @@ pub(crate) fn prepare(
     el.already_started = true;
     el.prepared_in_document = found.in_document;
     el.cors = cors;
+    el.integrity = integrity;
     // Scripting is disabled for an element of another document (the inert
     // documents of template contents) and in a sandbox without `allow-scripts`.
     if scripting_disabled || !found.in_document || nomodule || !event_for {

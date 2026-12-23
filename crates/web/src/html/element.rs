@@ -348,7 +348,8 @@ const MAX_RENDERED_IMAGE_SIZE: f64 = 33_554_428.0;
 
 /// `img.width` or `img.height` (HTML §4.8.4.4): the rendered size of the
 /// content box of a rendered image in whole px (a layout flush), at most
-/// Chromium's limit, else the content attribute.
+/// Chromium's limit. Without a box: the content attribute if it is a number, else
+/// the natural size (measured; scripts size a canvas for a `new Image()` with it).
 fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b::Result<u32> {
     let size = crate::state::engine_laid_out(cx.rt)?.content_size(this);
     cx.rt.check_time()?;
@@ -357,13 +358,16 @@ fn image_size(cx: &mut Cx<'_>, this: NodeId, name: &str, horizontal: bool) -> b:
         // `as` saturates.
         return Ok((value + 0.5).floor().min(MAX_RENDERED_IMAGE_SIZE) as u32);
     }
-    b::reflect::get_unsigned_long::<WebState>(
-        cx,
-        this,
-        name,
-        b::reflect::UnsignedLimit::Range(0, u32::MAX),
-        None,
-    )
+    let given = attribute(cx, this, name)?.and_then(|text| swb_dom::parse_non_negative_u32(&text));
+    if let Some(value) = given {
+        return Ok(value);
+    }
+    let info = engine_mut(cx.rt)?.image_info(this);
+    Ok(if horizontal {
+        info.natural_width
+    } else {
+        info.natural_height
+    })
 }
 
 impl g::html_image_element::HTMLImageElementImpl for WebState {

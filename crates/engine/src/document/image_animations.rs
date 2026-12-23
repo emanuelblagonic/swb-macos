@@ -9,8 +9,8 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use crate::access::ImageKey;
 use swb_layout::Rect;
-use swb_net::Url;
 
 use super::DocumentState;
 use crate::image_animations::{ADVANCE_WORK, MAX_FLUSH_WORK};
@@ -24,7 +24,7 @@ impl DocumentState {
     }
 
     /// The URLs of the animated images that the last display list draws in view (or near it).
-    fn animated_in_view(&self) -> Rc<HashSet<Url>> {
+    fn animated_in_view(&self) -> Rc<HashSet<ImageKey>> {
         let Some(list) = self.display_list.as_deref() else {
             return Rc::default();
         };

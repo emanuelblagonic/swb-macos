@@ -31,6 +31,7 @@ use super::{Completion, Job};
 use crate::budget::Reservation;
 use crate::cors::ResponseKind;
 use crate::error::NetError;
+use crate::integrity::Integrity;
 use crate::request::{CredentialsMode, Request, RequestMode};
 use crate::response::Response;
 use crate::slow::Late;
@@ -80,6 +81,9 @@ pub(super) struct Outcome {
     pub(super) result: Result<Response, NetError>,
     pub(super) kind: ResponseKind,
     pub(super) late: Option<Late>,
+    /// The integrity that the response has: the one of the leading request, if it
+    /// passed.
+    pub(super) checked: Option<Arc<Integrity>>,
     /// The memory of the document that the kept body holds.
     held: Option<Arc<Reservation>>,
 }
@@ -93,6 +97,7 @@ impl Outcome {
             },
             kind: self.kind,
             late: self.late,
+            checked: self.checked.clone(),
             held: self.held.clone(),
         }
     }
@@ -163,7 +168,12 @@ impl SharedDownload {
 
     /// The leading request completed with `completion`: the completion that
     /// its owner gets, and the followers with their results.
-    pub(super) fn complete(&self, completion: Completion) -> (Completion, Vec<(Job, Outcome)>) {
+    /// `checked` is the integrity that the response passed.
+    pub(super) fn complete(
+        &self,
+        completion: Completion,
+        checked: Option<Arc<Integrity>>,
+    ) -> (Completion, Vec<(Job, Outcome)>) {
         let mut state = self.lock();
         let waiting = match std::mem::replace(&mut *state, State::Over) {
             State::Loading(waiting) => waiting,
@@ -176,6 +186,7 @@ impl SharedDownload {
             result: completion.result,
             kind: completion.kind,
             late: completion.late,
+            checked,
             held: completion.reservation.clone(),
         };
         let own = if self.keep {

@@ -26,11 +26,14 @@ use std::sync::Arc;
 use encoding_rs::Encoding;
 use swb_dom::NodeId;
 use swb_layout::{FragmentRef, FragmentTree};
-use swb_net::{Destination, NetError, Request, Reservation, Response, ResponseKind, Url};
+use swb_net::{
+    Destination, Integrity, NetError, Request, Reservation, Response, ResponseKind, Url,
+};
 use swb_text::{FontContext, WebFaceId};
 
 use super::DocumentState;
 use super::changes::LoadPlan;
+use crate::access::{Access, ImageKey};
 use crate::image_source;
 use crate::resources::{AutoSizes, ImageState, Pending, Requests};
 use crate::web_fonts::{FACE_COST, FontFile, LOCAL_FACE_COST, Source, web_font_face};
@@ -45,12 +48,14 @@ impl DocumentState {
         fonts: &mut FontContext,
     ) {
         match pending {
-            Pending::Stylesheet { owner, serial } => self.stylesheet_arrived(owner, serial, result),
+            Pending::Stylesheet { owner, serial } => {
+                self.stylesheet_arrived(owner, serial, result, kind);
+            }
             Pending::Font { url } => self.font_file_arrived(&url, result, fonts),
             Pending::Script { target, mode } => self.script_arrived(target, mode, result),
             Pending::Preload { key, serial } => self.preload_arrived(&key, serial, &result),
             Pending::Prefetch { serial } => self.prefetch_arrived(serial, &result),
-            Pending::Image { url } => {
+            Pending::Image { key: url } => {
                 self.images.note_origin(&url, &self.origin(), &result, kind);
                 let too_big = matches!(&result, Ok(r) if self.images.exceeds_budget(&r.body));
                 let source_bytes = result.as_ref().map_or(0, |r| r.body.len());
@@ -64,7 +69,7 @@ impl DocumentState {
                     log::warn!("image {url}: the images of frame documents have no room left");
                     ImageState::Failed
                 } else {
-                    ImageState::from_fetch(&url, result, &self.images.counting)
+                    ImageState::from_fetch(&url.url, result, &self.images.counting)
                 };
                 self.images.by_url.insert(url.clone(), state);
                 if let Some(animation) = animation {
@@ -84,6 +89,7 @@ impl DocumentState {
         owner: NodeId,
         serial: u64,
         result: Result<Response, NetError>,
+        kind: ResponseKind,
     ) {
         let Some(sheet) = self.sheets.of(owner).filter(|s| s.serial == serial) else {
             // The element left the document or loads another sheet now.
@@ -112,6 +118,7 @@ impl DocumentState {
                 let charset = response.content_type().and_then(|c| c.charset);
                 sheet.set_css(Some(decode_css(&response.body, charset.as_deref())), false);
                 sheet.base_url = response.url;
+                sheet.kind = kind;
                 self.sheet_event(owner, true);
             }
             Ok(response) => {
@@ -163,7 +170,11 @@ impl DocumentState {
             self.load_log.push(format!("style {url}"));
             let mut request = Request::get(url, Destination::Style);
             request.referrer_policy = crate::referrer::element_policy(&self.dom, owner);
-            self.share_element_download(&mut request, Some(owner));
+            if let Some(link) = self.dom.element(owner) {
+                Access::of_element(link).apply(&mut request);
+                request.integrity = link.attr("integrity").and_then(Integrity::of_element);
+            }
+            self.share_request_download(&mut request);
             let id = self.start_subresource(request);
             self.requests
                 .pending
@@ -191,12 +202,12 @@ impl DocumentState {
             // `stop` cancels requests but leaves their images `Loading`
             // (`stop_loading` forgets them); this is a safety net for a
             // full selection, which walks the document anyway.
-            let in_flight: HashSet<&Url> = self
+            let in_flight: HashSet<&ImageKey> = self
                 .requests
                 .pending
                 .values()
                 .filter_map(|p| match p {
-                    Pending::Image { url } => Some(url),
+                    Pending::Image { key } => Some(key),
                     _ => None,
                 })
                 .collect();
@@ -241,7 +252,7 @@ impl DocumentState {
             // specification returns early), but it loads nothing more.
             match selection.image {
                 Some(image) => {
-                    let url = image.url.clone();
+                    let url = image.key.clone();
                     if self.images.reselect(node, image) {
                         loads.push((node, url));
                     } else if self.images.by_url.contains_key(&url) {
@@ -298,28 +309,29 @@ impl DocumentState {
         }
     }
 
-    /// Starts loading the image at `url`, unless it is known already or
+    /// Starts loading the image of `key`, unless it is known already or
     /// the document may not load it (then it fails).
     /// `node` is the element that shows it, if one does.
-    pub(crate) fn start_image(&mut self, url: Url, node: Option<NodeId>) {
-        if self.images.by_url.contains_key(&url) {
+    pub(crate) fn start_image(&mut self, key: ImageKey, node: Option<NodeId>) {
+        if self.images.by_url.contains_key(&key) {
             return;
         }
-        if !self.may_load(&url) {
-            self.images.by_url.insert(url.clone(), ImageState::Failed);
-            self.images.load_ended(&url);
+        if !self.may_load(&key.url) {
+            self.images.by_url.insert(key.clone(), ImageState::Failed);
+            self.images.load_ended(&key);
             return;
         }
-        log::debug!("image request: {url}");
+        log::debug!("image request: {key}");
         #[cfg(test)]
-        self.load_log.push(format!("image {url}"));
-        self.images.by_url.insert(url.clone(), ImageState::Loading);
-        let mut request = Request::get(url.clone(), Destination::Image);
+        self.load_log.push(format!("image {key}"));
+        self.images.by_url.insert(key.clone(), ImageState::Loading);
+        let mut request = Request::get(key.url.clone(), Destination::Image);
+        key.access.apply(&mut request);
         request.referrer_policy =
             node.and_then(|node| crate::referrer::element_policy(&self.dom, node));
-        self.share_element_download(&mut request, node);
+        self.share_request_download(&mut request);
         let id = self.start_subresource(request);
-        self.requests.pending.insert(id, Pending::Image { url });
+        self.requests.pending.insert(id, Pending::Image { key });
     }
 
     /// True if every stylesheet that blocks rendering arrived or failed:
@@ -385,8 +397,8 @@ impl DocumentState {
         let nodes: Vec<NodeId> = self.images.auto.iter().map(|(node, _)| *node).collect();
         let widths = content_widths(tree, &nodes);
         let (doc, base) = (&self.dom, self.base_url.value());
-        let mut loads: Vec<(NodeId, Url)> = Vec::new();
-        let mut known: Vec<(NodeId, Url)> = Vec::new();
+        let mut loads: Vec<(NodeId, ImageKey)> = Vec::new();
+        let mut known: Vec<(NodeId, ImageKey)> = Vec::new();
         for (index, node) in nodes.into_iter().enumerate() {
             let Some((_, state)) = self.images.auto.get_mut(index) else {
                 continue;
@@ -398,7 +410,7 @@ impl DocumentState {
             let Some(image) = image_source::select_auto_image(doc, base, node, &env, width) else {
                 continue;
             };
-            let url = image.url.clone();
+            let url = image.key.clone();
             if self.images.reselect(node, image) {
                 loads.push((node, url));
             } else if self.images.by_url.contains_key(&url) {

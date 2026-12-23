@@ -441,6 +441,7 @@ pub(crate) fn to_net_request(
         RequestCache::ForceCache => swb_net::CacheMode::ForceCache,
         RequestCache::OnlyIfCached => swb_net::CacheMode::OnlyIfCached,
     };
+    request.integrity = swb_net::Integrity::of_fetch(&data.integrity);
     request.exposed_to_script = true;
     Ok(Some(request))
 }

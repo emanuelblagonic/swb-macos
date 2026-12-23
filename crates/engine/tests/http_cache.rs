@@ -35,6 +35,10 @@ fn body(path: &str) -> (&'static str, String) {
             "text/javascript",
             "globalThis.n=(globalThis.n||0)+1".to_owned(),
         ),
+        "svg" => (
+            "image/svg+xml",
+            "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>".to_owned(),
+        ),
         "html" => ("text/html", PAGE.to_owned()),
         "frames" => (
             "text/html",
@@ -172,6 +176,31 @@ fn run(page: &mut Page, script: &str) -> String {
         page.run_event_loop(Duration::from_millis(20), Duration::from_secs(1));
     });
     value(page, "out").trim_matches('"').to_owned()
+}
+
+/// A stored image that came without CORS does not pass for a request with CORS
+/// unless its own headers allow it (ADR 0076).
+#[test]
+fn a_stored_image_and_crossorigin() {
+    on_page_thread(|| {
+        let site = Site::start();
+        let mut page = caching_page();
+        page.navigate(site.url("empty"));
+        load(&mut page);
+        site.requests();
+        let steps = |file: &str| {
+            format!(
+                "const u='http://localhost:'+location.port+'/{file}?max-age=1000';const out=[];\
+                 for(const c of [null,'',null])out.push(await new Promise(r=>{{const i=new Image();\
+                 i.crossOrigin=c;i.onload=()=>r('load');i.onerror=()=>r('error');i.src=u}}));\
+                 return out.join(' ')"
+            )
+        };
+        assert_eq!(run(&mut page, &steps("closed.svg")), "load error load");
+        assert_eq!(site.requests(), ["/closed.svg"]);
+        assert_eq!(run(&mut page, &steps("open.svg")), "load load load");
+        assert_eq!(site.requests(), ["/open.svg"]);
+    });
 }
 
 #[test]

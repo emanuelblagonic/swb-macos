@@ -26,13 +26,17 @@
 //! `tools/probes/web-module-scripts.json`, case `encoding-page`; HTML says
 //! UTF-8 only).
 
+use std::sync::Arc;
+
 use encoding_rs::Encoding;
 use swb_dom::NodeId;
-use swb_net::{CredentialsMode, Destination, NetError, Request, RequestMode, Response, Url};
+use swb_net::{
+    CredentialsMode, Destination, Integrity, NetError, Request, RequestMode, Response, Url,
+};
 use swb_web::{ModuleFetch, ScriptFetchMode};
 
 use super::DocumentState;
-use crate::resources::{MAX_SCRIPT_FETCHES, Pending, ScriptTarget};
+use crate::resources::{MAX_SCRIPT_FETCHES, Pending, ScriptFetch, ScriptTarget};
 
 /// True if a response may not run as a script because of its MIME type (the module
 /// comment), with a warning. A module needs a JavaScript type (HTML "fetch a single module
@@ -76,7 +80,12 @@ impl DocumentState {
     /// Starts the fetch of the script at `url` for the script element
     /// `node`, or queues it. False if the document may not load it.
     pub(crate) fn fetch_script(&mut self, node: NodeId, url: &str, mode: ScriptFetchMode) -> bool {
-        self.fetch_script_for(ScriptTarget::Element(node), url, mode)
+        let integrity = self
+            .dom
+            .element(node)
+            .and_then(|element| element.attr("integrity"))
+            .and_then(Integrity::of_element);
+        self.fetch_script_for(ScriptTarget::Element(node), url, mode, integrity)
     }
 
     /// Starts the fetch of a module of the runtime's module map (`id`), or
@@ -89,7 +98,7 @@ impl DocumentState {
         let mode = ScriptFetchMode::Module {
             credentials: options.credentials,
         };
-        self.fetch_script_for(target, url, mode)
+        self.fetch_script_for(target, url, mode, options.integrity)
     }
 
     /// Makes the module fetch `id`, in flight or queued, delay the `load`
@@ -114,7 +123,7 @@ impl DocumentState {
                 return;
             }
         }
-        for (target, _, _) in &mut fetches.queued {
+        for ScriptFetch { target, .. } in &mut fetches.queued {
             if let ScriptTarget::Module {
                 id: fetch,
                 delays_load,
@@ -130,7 +139,13 @@ impl DocumentState {
         }
     }
 
-    fn fetch_script_for(&mut self, target: ScriptTarget, url: &str, mode: ScriptFetchMode) -> bool {
+    fn fetch_script_for(
+        &mut self,
+        target: ScriptTarget,
+        url: &str,
+        mode: ScriptFetchMode,
+        integrity: Option<Arc<Integrity>>,
+    ) -> bool {
         if self.retired {
             return false;
         }
@@ -141,21 +156,34 @@ impl DocumentState {
             log::warn!("not allowed to load the script {url}");
             return false;
         }
+        let fetch = ScriptFetch {
+            target,
+            url,
+            mode,
+            integrity,
+        };
         if self.script_fetches.in_flight >= MAX_SCRIPT_FETCHES {
             if target.is_quiet() {
                 self.script_fetches.quiet_queued += 1;
             }
-            self.script_fetches.queued.push_back((target, url, mode));
+            self.script_fetches.queued.push_back(fetch);
         } else {
-            self.start_script_fetch(target, url, mode);
+            self.start_script_fetch(fetch);
         }
         true
     }
 
-    fn start_script_fetch(&mut self, target: ScriptTarget, url: Url, mode: ScriptFetchMode) {
+    fn start_script_fetch(&mut self, fetch: ScriptFetch) {
+        let ScriptFetch {
+            target,
+            url,
+            mode,
+            integrity,
+        } = fetch;
         #[cfg(test)]
         self.load_log.push(format!("script {url}"));
         let mut request = Request::get(url, Destination::Script);
+        request.integrity = integrity;
         if let ScriptFetchMode::Module { credentials }
         | ScriptFetchMode::ClassicCors { credentials } = mode
         {
@@ -201,12 +229,12 @@ impl DocumentState {
             }
         };
         self.script_fetches.arrived.push((target, script));
-        if let Some((next, url, next_mode)) = self.script_fetches.queued.pop_front() {
-            if next.is_quiet() {
+        if let Some(next) = self.script_fetches.queued.pop_front() {
+            if next.target.is_quiet() {
                 let fetches = &mut self.script_fetches;
                 fetches.quiet_queued = fetches.quiet_queued.saturating_sub(1);
             }
-            self.start_script_fetch(next, url, next_mode);
+            self.start_script_fetch(next);
         }
     }
 

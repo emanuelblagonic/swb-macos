@@ -347,6 +347,7 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         redirect_distance: request.redirect_distance,
         download: None,
         share: None,
+        integrity: None,
         cache: crate::request::CacheMode::NoStore,
         partition: None,
         event_stream: false,

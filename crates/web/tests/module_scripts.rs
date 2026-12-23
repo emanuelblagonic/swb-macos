@@ -130,11 +130,12 @@ fn descendants_inherit_the_fetch_options_and_import_does_not_delay_load() {
         let options: Vec<(String, ModuleFetch)> = fetches
             .borrow()
             .iter()
-            .map(|f| (f.1.clone(), f.2))
+            .map(|f| (f.1.clone(), f.2.clone()))
             .collect();
         let with = |credentials, delays_load| ModuleFetch {
             credentials,
             delays_load,
+            integrity: None,
         };
         assert_eq!(
             options,

@@ -1,5 +1,7 @@
 //! Unit tests of the loader.
 
+mod integrity;
+
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 

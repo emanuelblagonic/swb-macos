@@ -19,6 +19,7 @@ use swb_paint::{
 use swb_style::Length;
 use swb_style::cssom::sheet::{SheetRef, StyleMemory, StyleSheet};
 
+use crate::access::ImageKey;
 use crate::image_animations::ImageAnimations;
 use crate::image_source::SelectedImage;
 use crate::media::controls::ControlsKey;
@@ -31,7 +32,7 @@ pub(crate) enum Pending {
     /// a response for an older load of the element is ignored.
     Stylesheet { owner: NodeId, serial: u64 },
     /// An image.
-    Image { url: Url },
+    Image { key: ImageKey },
     /// A web font file.
     Font { url: Url },
     /// The script of a script element, classic or module, or a module of
@@ -125,6 +126,9 @@ pub(crate) struct SheetSlot {
     /// What the loaded text holds of the page's budget for the style sheets
     /// of frame documents (ADR 0031 section 11); returns with the slot.
     pub(crate) held: Option<Arc<Reservation>>,
+    /// How the text of a `link` arrived: scripts may read the rules of a sheet
+    /// of another origin only after a CORS request (`document/cssom.rs`).
+    pub(crate) kind: ResponseKind,
 }
 
 impl SheetSlot {
@@ -145,6 +149,7 @@ impl SheetSlot {
             parse_pending: false,
             script_made: false,
             held: None,
+            kind: ResponseKind::Basic,
         }
     }
 
@@ -165,6 +170,7 @@ impl SheetSlot {
             parse_pending: false,
             script_made: false,
             held: None,
+            kind: ResponseKind::Basic,
         }
     }
 
@@ -435,10 +441,8 @@ impl Sheets {
 /// `document` is the document's origin (`DocumentState::origin`: opaque for
 /// a sandboxed frame without `allow-same-origin`, the creator's for
 /// `about:blank` and `srcdoc`), not its URL. An opaque origin is never the
-/// same, so a `file:` URL in a `file:` page taints. The caller also taints
-/// when the fetch marked the response opaque (a redirect chain that left the
-/// origin and returned). Departure: the images are fetched without CORS, so
-/// `crossorigin` does not clear the flag.
+/// same, so a `file:` URL in a `file:` page taints. This is the rule for a
+/// request without CORS; [`Images::note_origin`] adds what the fetch found.
 pub(crate) fn response_origin_clean(document: &Origin, response: &Url) -> bool {
     if response.scheme() == "data" {
         return true;
@@ -562,12 +566,11 @@ const SVG_MEMORY_FACTOR: usize = 8;
 /// Images of a page, by URL, and which elements use them.
 #[derive(Default)]
 pub(crate) struct Images {
-    /// The state of each image URL that the page uses.
-    pub(crate) by_url: HashMap<Url, ImageState>,
-    /// The request URLs in `by_url` whose responses (after the redirects)
-    /// are cross-origin to the document; they taint a canvas that they are
-    /// drawn into (see [`Images::note_origin`]).
-    cross_origin: HashSet<Url>,
+    /// The state of each image that the page uses.
+    pub(crate) by_url: HashMap<ImageKey, ImageState>,
+    /// The images in `by_url` whose pixels the page may read: the others
+    /// taint a canvas that they are drawn into (see [`Images::note_origin`]).
+    clean: HashSet<ImageKey>,
     /// The image of each `<img>` element (its URL and pixel density) and
     /// the poster of each `<video>` element (density 1).
     pub(crate) by_node: HashMap<NodeId, SelectedImage>,
@@ -578,7 +581,7 @@ pub(crate) struct Images {
     /// The elements that wait in `pending`, by URL. An entry can be stale
     /// (the element waits for another URL now); `load_ended` skips those.
     /// A set, so that an element is in it at most once per URL.
-    waiting: HashMap<Url, HashSet<NodeId>>,
+    waiting: HashMap<ImageKey, HashSet<NodeId>>,
     /// True if a viewport or scale change happened after the last
     /// selection of image sources.
     pub(crate) sources_outdated: bool,
@@ -649,7 +652,12 @@ struct VideoImage {
 impl Images {
     /// Starts the animation of the image at `url` (already loaded) at the page time `now`
     /// (ms): the image becomes its first frame (ADR 0056).
-    pub(crate) fn start_animation(&mut self, url: &Url, animation: swb_paint::Animation, now: f64) {
+    pub(crate) fn start_animation(
+        &mut self,
+        url: &ImageKey,
+        animation: swb_paint::Animation,
+        now: f64,
+    ) {
         let Some(ImageState::Loaded(current)) = self.by_url.get(url) else {
             return;
         };
@@ -670,7 +678,7 @@ impl Images {
     pub(crate) fn advance_animations(
         &mut self,
         now: f64,
-        in_view: &HashSet<Url>,
+        in_view: &HashSet<ImageKey>,
         work: u64,
     ) -> (bool, usize) {
         let (changed, behind) = self.animated.advance(now, in_view, work);
@@ -688,19 +696,19 @@ impl Images {
     }
 
     /// The URLs of the animated images that the elements and backgrounds in `refs` show.
-    pub(crate) fn animated_urls(&self, refs: &[ImageRef]) -> HashSet<Url> {
+    pub(crate) fn animated_urls(&self, refs: &[ImageRef]) -> HashSet<ImageKey> {
         let mut urls = HashSet::new();
         for image in refs {
             match image {
                 ImageRef::Node(node) => {
                     if let Some(selected) = self.by_node.get(node)
-                        && self.animated.has(&selected.url)
+                        && self.animated.has(&selected.key)
                     {
-                        urls.insert(selected.url.clone());
+                        urls.insert(selected.key.clone());
                     }
                 }
                 ImageRef::Url(url) => {
-                    if let Ok(url) = Url::parse(url)
+                    if let Ok(url) = Url::parse(url).map(ImageKey::no_cors)
                         && self.animated.has(&url)
                     {
                         urls.insert(url);
@@ -749,7 +757,7 @@ impl Images {
         self.budget = Some(budget);
         self.vector_cache = vectors;
         self.raster_cache = raster;
-        let loaded: Vec<Url> = self
+        let loaded: Vec<ImageKey> = self
             .by_url
             .iter()
             .filter(|(_, state)| matches!(state, ImageState::Loaded(_)))
@@ -782,7 +790,7 @@ impl Images {
     /// costs its pixels, an animated one what its animation holds
     /// ([`swb_paint::Animation::memory`]), an SVG image [`SVG_MEMORY_FACTOR`] times its `source_bytes`.
     /// Returns true if the image is loaded.
-    pub(crate) fn admit(&mut self, url: &Url, source_bytes: usize) -> bool {
+    pub(crate) fn admit(&mut self, url: &ImageKey, source_bytes: usize) -> bool {
         let Some(ImageState::Loaded(image)) = self.by_url.get(url) else {
             return false;
         };
@@ -829,15 +837,15 @@ impl Images {
         }
         self.pending.remove(&node);
         if self.by_node.get(&node) == Some(&image) {
-            return !self.by_url.contains_key(&image.url);
+            return !self.by_url.contains_key(&image.key);
         }
-        let state = self.by_url.get(&image.url);
+        let state = self.by_url.get(&image.key);
         let unknown = state.is_none();
         let has_image = self.by_node.contains_key(&node);
         match state {
             None | Some(ImageState::Loading) if has_image => {
                 self.waiting
-                    .entry(image.url.clone())
+                    .entry(image.key.clone())
                     .or_default()
                     .insert(node);
                 self.pending.insert(node, image);
@@ -854,7 +862,7 @@ impl Images {
     /// (their requests were cancelled by `Page::stop` or a navigation),
     /// and the selections that wait for them, so that a new selection or
     /// style computation requests them again.
-    pub(crate) fn forget_cancelled(&mut self, in_flight: &HashSet<&Url>) {
+    pub(crate) fn forget_cancelled(&mut self, in_flight: &HashSet<&ImageKey>) {
         #[cfg(test)]
         {
             self.forget_calls += 1;
@@ -862,21 +870,21 @@ impl Images {
         self.by_url
             .retain(|url, state| !matches!(state, ImageState::Loading) || in_flight.contains(url));
         let by_url = &self.by_url;
-        self.cross_origin.retain(|url| by_url.contains_key(url));
+        self.clean.retain(|url| by_url.contains_key(url));
         self.waiting.retain(|url, _| by_url.contains_key(url));
         self.pending
-            .retain(|_, image| by_url.contains_key(&image.url));
+            .retain(|_, image| by_url.contains_key(&image.key));
     }
 
     /// Gives the elements that wait for `url` their new image, after its
     /// load ended. If the load failed, they keep their current image.
-    pub(crate) fn load_ended(&mut self, url: &Url) {
+    pub(crate) fn load_ended(&mut self, url: &ImageKey) {
         let Some(nodes) = self.waiting.remove(url) else {
             return;
         };
         let loaded = matches!(self.by_url.get(url), Some(ImageState::Loaded(_)));
         for node in nodes {
-            if self.pending.get(&node).is_some_and(|p| &p.url == url)
+            if self.pending.get(&node).is_some_and(|p| &p.key == url)
                 && let Some(image) = self.pending.remove(&node)
                 && loaded
             {
@@ -888,15 +896,16 @@ impl Images {
     /// The decoded raster pixels that the `<img>` element `node` shows now,
     /// shared (`None`: no image loaded for it, or an SVG image). An element
     /// that is not in the document shows nothing yet (the paint does not know
-    /// it), so the image of its current request `url` is the answer then.
+    /// it), so the image of its current request `key` is the answer then.
     ///
-    /// The flag is true if the image leaves a canvas origin-clean: its
-    /// response is not cross-origin to the document ([`Images::note_origin`]).
-    /// It is a lookup in a set, decided when the load completed.
+    /// The flag is true if the image leaves a canvas origin-clean
+    /// ([`Images::note_origin`]). It is that of the request that brought these
+    /// pixels, whatever `crossorigin` says now: a lookup in a set, decided when
+    /// the load completed.
     pub(crate) fn draw_raster(
         &self,
         node: NodeId,
-        url: &str,
+        key: Option<&ImageKey>,
     ) -> Option<(Arc<swb_paint::Pixmap>, bool)> {
         if let Some(image) = self.get(&ImageRef::Node(node)) {
             let pixels = image.shared_raster()?;
@@ -905,47 +914,69 @@ impl Images {
             let clean = self
                 .by_node
                 .get(&node)
-                .is_some_and(|selected| !self.cross_origin.contains(&selected.url));
+                .is_some_and(|selected| self.clean.contains(&selected.key));
             return Some((pixels, clean));
         }
-        let url = Url::parse(url).ok()?;
-        match self.by_url.get(&url)? {
-            ImageState::Loaded(image) => {
-                let clean = !self.cross_origin.contains(&url);
-                Some((image.shared_raster()?, clean))
-            }
+        let key = key?;
+        match self.by_url.get(key)? {
+            ImageState::Loaded(image) => Some((image.shared_raster()?, self.clean.contains(key))),
             _ => None,
         }
     }
 
-    /// Records whether the image requested at `url` came from another origin
-    /// than the document with the origin `document`: by the URL of the
-    /// response after the redirects, or by `kind` (the fetch's response
-    /// tainting: opaque after a hop to another origin, also when the chain
-    /// returns). HTML "origin-clean": a request for `url` that redirects to
-    /// another origin taints a canvas. Call it when the load completes.
+    /// Records whether scripts of the document with the origin `document` may
+    /// read the image of `key`, by the `kind` of its response (the fetch's
+    /// response tainting) and the URL after the redirects. HTML "origin-clean":
+    ///
+    /// - a CORS request whose checks passed on every hop is clean, whatever its
+    ///   origin (one that did not pass is an error and has no image);
+    /// - without CORS, a chain of redirects that left the document's origin
+    ///   taints, also when it returns.
+    ///
+    /// An image that nothing is recorded for taints. Call it when the load
+    /// completes.
     pub(crate) fn note_origin(
         &mut self,
-        url: &Url,
+        key: &ImageKey,
         document: &Origin,
         result: &Result<Response, NetError>,
         kind: ResponseKind,
     ) {
-        self.cross_origin.remove(url);
-        if let Ok(response) = result
-            && (kind == ResponseKind::Opaque || !response_origin_clean(document, &response.url))
-        {
-            self.cross_origin.insert(url.clone());
+        let clean = match (result, kind) {
+            // Only the request of this key may say so.
+            (Ok(_), ResponseKind::Cors) => key.access.cors,
+            (Ok(response), ResponseKind::Basic) => response_origin_clean(document, &response.url),
+            _ => false,
+        };
+        if clean {
+            self.clean.insert(key.clone());
+        } else {
+            self.clean.remove(key);
+        }
+    }
+
+    /// Records the image of an image document: the document has the origin of
+    /// the image's final URL, so scripts of that origin may read it.
+    pub(crate) fn note_own_image(&mut self, key: &ImageKey) {
+        if response_origin_clean(&key.url.origin(), &key.url) {
+            self.clean.insert(key.clone());
         }
     }
 
     /// True if an image (raster or SVG) is loaded for the `<img>` element
-    /// `node` or, for an element that is not in the document, for the request
-    /// `url`.
-    pub(crate) fn is_loaded(&self, node: NodeId, url: &str) -> bool {
+    /// `node` or, for an element that is not in the document, for its request
+    /// `key`.
+    pub(crate) fn is_loaded(&self, node: NodeId, key: Option<&ImageKey>) -> bool {
         self.get(&ImageRef::Node(node)).is_some()
-            || Url::parse(url)
-                .is_ok_and(|url| matches!(self.by_url.get(&url), Some(ImageState::Loaded(_))))
+            || key.is_some_and(|key| matches!(self.by_url.get(key), Some(ImageState::Loaded(_))))
+    }
+
+    /// The natural size of the image of `key`, if it is loaded.
+    pub(crate) fn natural_size_of(&self, key: &ImageKey) -> Option<NaturalSize> {
+        match self.by_url.get(key)? {
+            ImageState::Loaded(image) => Some(image.natural_size()),
+            _ => None,
+        }
     }
 
     fn get(&self, image: &ImageRef) -> Option<&Arc<DecodedImage>> {
@@ -961,9 +992,9 @@ impl Images {
                 {
                     return video.frame.as_ref().map(|(_, image)| image);
                 }
-                self.by_node.get(node)?.url.clone()
+                self.by_node.get(node)?.key.clone()
             }
-            ImageRef::Url(url) => Url::parse(url).ok()?,
+            ImageRef::Url(url) => ImageKey::no_cors(Url::parse(url).ok()?),
         };
         match self.by_url.get(&url)? {
             ImageState::Loaded(image) => Some(image),
@@ -1229,6 +1260,16 @@ pub(crate) struct Requests {
 /// section 16); the next ones wait in a queue.
 pub(crate) const MAX_SCRIPT_FETCHES: usize = 64;
 
+/// A fetch of a script that is to start.
+#[derive(Clone, Debug)]
+pub(crate) struct ScriptFetch {
+    pub(crate) target: ScriptTarget,
+    pub(crate) url: Url,
+    pub(crate) mode: swb_web::ScriptFetchMode,
+    /// The hashes that the page wants of it.
+    pub(crate) integrity: Option<Arc<swb_net::Integrity>>,
+}
+
 /// The fetches of the scripts of script elements and of the module map
 /// beyond the requests.
 #[derive(Debug, Default)]
@@ -1239,7 +1280,7 @@ pub(crate) struct ScriptFetches {
     /// ([`ScriptTarget::is_quiet`]); they are in the requests too.
     pub(crate) quiet_in_flight: usize,
     /// The fetches that wait for a free place, in order.
-    pub(crate) queued: VecDeque<(ScriptTarget, Url, swb_web::ScriptFetchMode)>,
+    pub(crate) queued: VecDeque<ScriptFetch>,
     /// The queued fetches that do not delay the `load` event.
     pub(crate) quiet_queued: usize,
     /// The scripts that arrived (`None`: the fetch failed) and wait for the
@@ -1309,10 +1350,57 @@ mod tests {
         });
         let mut images = Images::default();
         // The chain a.test -> b.test -> a.test ends at the document's origin.
-        images.note_origin(&url, &doc, &result, ResponseKind::Opaque);
-        assert!(images.cross_origin.contains(&url));
-        images.note_origin(&url, &doc, &result, ResponseKind::Basic);
-        assert!(!images.cross_origin.contains(&url));
+        let key = ImageKey::no_cors(url);
+        images.note_origin(&key, &doc, &result, ResponseKind::Opaque);
+        assert!(!images.clean.contains(&key));
+        images.note_origin(&key, &doc, &result, ResponseKind::Basic);
+        assert!(images.clean.contains(&key));
+        // The kinds that no image request has.
+        images.note_origin(&key, &doc, &result, ResponseKind::Cors);
+        assert!(!images.clean.contains(&key));
+    }
+
+    /// The flag of an answer to a CORS request is that of its key alone, and an
+    /// image that nothing is known of taints.
+    #[test]
+    fn the_flag_belongs_to_the_url_and_the_mode() {
+        let (_, state) = raster();
+        let (_, again) = raster();
+        let doc = Url::parse("https://a.test/p").unwrap().origin();
+        let url = Url::parse("https://b.test/x.png").unwrap();
+        let result = Ok(Response {
+            url: url.clone(),
+            status: 200,
+            headers: swb_net::Headers::new(),
+            body: Vec::new(),
+            redirected: false,
+        });
+        let plain = ImageKey::no_cors(url.clone());
+        let cors = ImageKey {
+            url,
+            access: crate::access::Access::ANONYMOUS,
+        };
+        let mut images = Images::default();
+        images.by_url.insert(plain.clone(), state);
+        images.by_url.insert(cors.clone(), again);
+        // An element that is not in the document.
+        let node = NodeId::DOCUMENT;
+        let clean = |images: &Images, key| images.draw_raster(node, Some(key)).unwrap().1;
+        assert!(!clean(&images, &cors));
+        images.note_origin(&cors, &doc, &result, ResponseKind::Cors);
+        assert!(clean(&images, &cors));
+        assert!(!clean(&images, &plain));
+        images.note_origin(&plain, &doc, &result, ResponseKind::Opaque);
+        assert!(clean(&images, &cors) && !clean(&images, &plain));
+        // A new load of the image that fails takes the flag back.
+        images.note_origin(
+            &cors,
+            &doc,
+            &Err(NetError::Timeout(String::new())),
+            ResponseKind::Cors,
+        );
+        assert!(!clean(&images, &cors));
+        assert!(images.draw_raster(node, None).is_none());
     }
 
     #[test]
@@ -1390,7 +1478,7 @@ mod tests {
         let shown = ImageRef::Node(node);
         let mut images = Images::default();
         let poster = image("p.png", 1.0);
-        images.by_url.insert(poster.url.clone(), loaded());
+        images.by_url.insert(poster.key.clone(), loaded());
         images.by_node.insert(node, poster);
         // The poster is 4 x 2; the stream is 320 x 240.
         let size = |images: &Images| {
@@ -1446,7 +1534,7 @@ mod tests {
         let shown = ImageRef::Node(node);
         let mut images = Images::default();
         let poster = image("missing.png", 1.0);
-        images.by_url.insert(poster.url.clone(), ImageState::Failed);
+        images.by_url.insert(poster.key.clone(), ImageState::Failed);
         images.by_node.insert(node, poster);
         assert!(images.set_video(node, Some((320, 240)), true, Some(frame(320, 240))));
         assert!(images.image(&shown).is_none(), "the frame stays hidden");
@@ -1456,7 +1544,7 @@ mod tests {
 
     fn image(name: &str, density: f32) -> SelectedImage {
         SelectedImage {
-            url: Url::parse(&format!("https://example.com/{name}")).unwrap(),
+            key: ImageKey::no_cors(Url::parse(&format!("https://example.com/{name}")).unwrap()),
             density,
         }
     }
@@ -1468,7 +1556,7 @@ mod tests {
     }
 
     fn current(images: &Images, node: NodeId) -> Option<&str> {
-        images.by_node.get(&node).map(|i| i.url.path())
+        images.by_node.get(&node).map(|i| i.key.url.path())
     }
 
     #[test]
@@ -1476,7 +1564,7 @@ mod tests {
         let node = NodeId::from_index(5).unwrap();
         let mut images = Images::default();
         let (a, b, c) = (image("a", 1.0), image("b", 2.0), image("c", 3.0));
-        images.by_url.insert(a.url.clone(), loaded());
+        images.by_url.insert(a.key.clone(), loaded());
         images.by_node.insert(node, a.clone());
         // The same image: nothing to do.
         assert!(!images.reselect(node, a.clone()));
@@ -1484,17 +1572,17 @@ mod tests {
         assert!(images.reselect(node, b.clone()));
         assert!(!images.reselect(node, b.clone()));
         assert_eq!(current(&images, node), Some("/a"));
-        images.by_url.insert(b.url.clone(), ImageState::Loading);
-        images.load_ended(&a.url);
+        images.by_url.insert(b.key.clone(), ImageState::Loading);
+        images.load_ended(&a.key);
         assert_eq!(current(&images, node), Some("/a"));
-        images.by_url.insert(b.url.clone(), loaded());
-        images.load_ended(&b.url);
+        images.by_url.insert(b.key.clone(), loaded());
+        images.load_ended(&b.key);
         assert_eq!(current(&images, node), Some("/b"));
         assert_eq!(images.by_node[&node].density, 2.0);
         // A failed load keeps the current image.
         assert!(images.reselect(node, c.clone()));
-        images.by_url.insert(c.url.clone(), ImageState::Failed);
-        images.load_ended(&c.url);
+        images.by_url.insert(c.key.clone(), ImageState::Failed);
+        images.load_ended(&c.key);
         assert_eq!(current(&images, node), Some("/b"));
         assert!(!images.reselect(node, c.clone()));
         assert_eq!(current(&images, node), Some("/b"));
@@ -1509,9 +1597,9 @@ mod tests {
         let node = NodeId::from_index(5).unwrap();
         let mut images = Images::default();
         let (a, b) = (image("a", 1.0), image("b", 2.0));
-        images.by_url.insert(a.url.clone(), loaded());
+        images.by_url.insert(a.key.clone(), loaded());
         images.by_node.insert(node, a.clone());
-        images.by_url.insert(b.url.clone(), ImageState::Loading);
+        images.by_url.insert(b.key.clone(), ImageState::Loading);
         for _ in 0..100 {
             images.reselect(node, b.clone());
             images.reselect(node, a.clone());
@@ -1525,22 +1613,22 @@ mod tests {
         let other = NodeId::from_index(6).unwrap();
         let mut images = Images::default();
         let (a, b) = (image("a", 1.0), image("b", 2.0));
-        images.by_url.insert(a.url.clone(), loaded());
+        images.by_url.insert(a.key.clone(), loaded());
         images.by_node.insert(node, a.clone());
         // `other` shows `b`, which is loading; `node` waits for it.
-        images.by_url.insert(b.url.clone(), ImageState::Loading);
+        images.by_url.insert(b.key.clone(), ImageState::Loading);
         images.by_node.insert(other, b.clone());
         assert!(!images.reselect(node, b.clone()));
         // The request for `b` was cancelled.
         images.forget_cancelled(&HashSet::new());
         assert!(images.pending.is_empty() && images.waiting.is_empty());
-        assert!(images.by_url.contains_key(&a.url));
+        assert!(images.by_url.contains_key(&a.key));
         assert!(images.reselect(node, b.clone()));
         assert!(images.reselect(other, b.clone()));
         // A request that is in flight stays.
-        images.by_url.insert(b.url.clone(), ImageState::Loading);
-        images.forget_cancelled(&[&b.url].into_iter().collect());
-        assert!(images.by_url.contains_key(&b.url));
+        images.by_url.insert(b.key.clone(), ImageState::Loading);
+        images.forget_cancelled(&[&b.key].into_iter().collect());
+        assert!(images.by_url.contains_key(&b.key));
         assert_eq!(current(&images, node), Some("/a"));
     }
 
@@ -1549,18 +1637,18 @@ mod tests {
         let node = NodeId::from_index(5).unwrap();
         let mut images = Images::default();
         let (a, b, c) = (image("a", 1.0), image("b", 2.0), image("c", 3.0));
-        images.by_url.insert(a.url.clone(), loaded());
+        images.by_url.insert(a.key.clone(), loaded());
         images.by_node.insert(node, a.clone());
         assert!(images.reselect(node, b.clone()));
-        images.by_url.insert(b.url.clone(), ImageState::Loading);
+        images.by_url.insert(b.key.clone(), ImageState::Loading);
         assert!(images.reselect(node, c.clone()));
-        images.by_url.insert(c.url.clone(), ImageState::Loading);
+        images.by_url.insert(c.key.clone(), ImageState::Loading);
         // `b` arrives, but the element waits for `c` now.
-        images.by_url.insert(b.url.clone(), loaded());
-        images.load_ended(&b.url);
+        images.by_url.insert(b.key.clone(), loaded());
+        images.load_ended(&b.key);
         assert_eq!(current(&images, node), Some("/a"));
-        images.by_url.insert(c.url.clone(), loaded());
-        images.load_ended(&c.url);
+        images.by_url.insert(c.key.clone(), loaded());
+        images.load_ended(&c.key);
         assert_eq!(current(&images, node), Some("/c"));
         // An element without an image gets the new one at once.
         let other = NodeId::from_index(6).unwrap();
@@ -1584,9 +1672,10 @@ mod tests {
         let mut second = Images::default();
         first.attach_budget(Arc::clone(&budget), Arc::default(), Arc::default());
         second.attach_budget(Arc::clone(&budget), Arc::default(), Arc::default());
-        let urls: Vec<Url> = ["a", "b", "c"]
+        let urls: Vec<ImageKey> = ["a", "b", "c"]
             .iter()
             .map(|n| Url::parse(&format!("https://example.com/{n}.png")).unwrap())
+            .map(ImageKey::no_cors)
             .collect();
         // Two images of 24 bytes fit in 60 bytes, a third does not (the
         // header check says so before the decode).
@@ -1613,10 +1702,10 @@ mod tests {
     /// An animated GIF of 4 x 2 px: a canvas of 32 bytes, an animation of 128 bytes.
     const ANIMATED: &[u8] = include_bytes!("../../paint/tests/data/animated/gif-timing.gif");
 
-    fn animated_images(budget: &Arc<ByteBudget>) -> (Images, Url) {
+    fn animated_images(budget: &Arc<ByteBudget>) -> (Images, ImageKey) {
         let mut images = Images::default();
         images.attach_budget(Arc::clone(budget), Arc::default(), Arc::default());
-        let url = Url::parse("https://example.com/a.gif").unwrap();
+        let url = ImageKey::no_cors(Url::parse("https://example.com/a.gif").unwrap());
         let decoded = swb_paint::decode(ANIMATED).unwrap();
         images
             .by_url
@@ -1659,7 +1748,9 @@ mod tests {
             let image = swb_paint::decode_with_type(svg, Some("image/svg+xml")).unwrap();
             ImageState::Loaded(Arc::new(image))
         };
-        let url = |n: &str| Url::parse(&format!("https://example.com/{n}.svg")).unwrap();
+        let url = |n: &str| {
+            ImageKey::no_cors(Url::parse(&format!("https://example.com/{n}.svg")).unwrap())
+        };
         images.by_url.insert(url("a"), decode());
         assert!(images.admit(&url("a"), 100));
         assert_eq!(budget.used(), 100 * SVG_MEMORY_FACTOR);

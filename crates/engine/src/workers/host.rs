@@ -301,6 +301,7 @@ impl EngineHost for WorkerHost {
         }
         let mut request = Request::get(url, Destination::Script);
         request.mode = RequestMode::Cors;
+        request.integrity = options.integrity;
         request.credentials = match host.credentials {
             CredentialsMode::SameOrigin if options.credentials => CredentialsMode::Include,
             credentials => credentials,

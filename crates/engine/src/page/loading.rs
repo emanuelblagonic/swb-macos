@@ -25,6 +25,7 @@ use swb_net::{Origin, Response, Url, escape_html};
 
 use super::late::{LATE_POLL, LateWait};
 use super::{LoadState, Page, about_blank};
+use crate::access::ImageKey;
 use crate::document::{DocumentInit, DocumentState, indicated};
 use crate::referrer::Initiator;
 use crate::resources::{ImageState, Images, Pending};
@@ -353,9 +354,11 @@ impl Page {
             // The image is already here; the generated <img> uses it
             // without fetching it again.
             let state = ImageState::decode(&response.url, response, &images.counting);
-            images.by_url.insert(response.url.clone(), state);
+            let key = ImageKey::no_cors(response.url.clone());
+            images.by_url.insert(key.clone(), state);
+            images.note_own_image(&key);
             if let Some(animation) = swb_paint::Animation::probe(&response.body) {
-                images.start_animation(&response.url, animation, 0.0);
+                images.start_animation(&key, animation, 0.0);
             }
             Parsed::complete(
                 swb_dom::parse_html_with(

@@ -62,6 +62,22 @@ ADR 0075. All of it is the same on all systems, with values measured in Chrome 1
 - Left: multi-column layout (with `column-rule` and `column-span`), `zoom`, `text-emphasis`,
   `shape-outside`, `image-orientation: none`.
 
+## 2026-12-23: Subresource Integrity, and images with CORS
+
+- `integrity` is checked (ADR 0076): scripts, style sheets, their preloads, modules, import
+  maps and `fetch()`, in pages and workers. A file with another hash does not run and gives
+  `error`, or a `TypeError` for `fetch()`.
+- `crossorigin` of an image, a poster or a style sheet makes a CORS request. A page can read an
+  image of another origin back from a canvas if its server allows it, and the rules
+  of a style sheet too. Without the header, the image or the sheet fails, as in Chrome.
+- The images of a document have the mode of their request in their key. An image that came
+  without CORS stays unclean, whatever the page does with the same URL.
+- Compared with Chrome 159 on two origins of a local server.
+- `width` and `height` of an image without a box are its natural size, not 0. The world
+  map of stripe.com, which reads its dots back from a canvas, needs both.
+- Not done from the same plan: Resource Timing (measured, not written),
+  `DOMException.stack`, and text in SVG `<mask>` and `<clipPath>`.
+
 ## 2026-12-23: WebAssembly
 
 - Pages and workers have `WebAssembly` (ADR 0070): `validate`, `compile`,

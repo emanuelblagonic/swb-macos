@@ -141,8 +141,9 @@ impl DocumentState {
         if !info.complete {
             return ImageDraw::Nothing;
         }
-        let Some((pixels, origin_clean)) = self.images.draw_raster(node, &info.current_src) else {
-            let loaded = self.images.is_loaded(node, &info.current_src);
+        let Some((pixels, origin_clean)) = self.images.draw_raster(node, self.image_request(node))
+        else {
+            let loaded = self.images.is_loaded(node, self.image_request(node));
             return if loaded || info.current_src.is_empty() {
                 ImageDraw::Nothing
             } else {

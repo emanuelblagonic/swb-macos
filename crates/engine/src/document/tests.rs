@@ -110,7 +110,7 @@ fn discovered(doc: &DocumentState) -> String {
         .images
         .by_node
         .iter()
-        .map(|(node, image)| (*node, image.url.as_str(), image.density))
+        .map(|(node, image)| (*node, image.key.url.as_str(), image.density))
         .collect();
     images.sort_by_key(|(node, _, _)| *node);
     let mut sources: Vec<_> = doc.states.dimension_sources.iter().collect();
@@ -413,7 +413,7 @@ fn images_follow_their_attributes() {
     // HTML pending request).
     doc.change_dom(|dom| dom.set_attr(img, "src", "b.png"))
         .unwrap();
-    assert_eq!(doc.images.by_node[&img].url.path(), "/dir/a.png");
+    assert_eq!(doc.images.by_node[&img].key.url.path(), "/dir/a.png");
     assert_eq!(loads(&doc, "image").len(), 3);
     doc.change_dom(|dom| dom.remove_attr(video, "poster"));
     assert!(!doc.images.by_node.contains_key(&video));
@@ -432,7 +432,7 @@ fn images_follow_their_attributes() {
     })
     .unwrap();
     let j = element(&doc, "j");
-    assert_eq!(doc.images.by_node[&j].url.path(), "/dir/s.png");
+    assert_eq!(doc.images.by_node[&j].key.url.path(), "/dir/s.png");
     // A changed source selects again (and loads the new image).
     let source = doc.dom().prev_sibling_element(j).unwrap();
     doc.change_dom(|dom| dom.set_attr(source, "srcset", "t.png"))
@@ -900,7 +900,7 @@ fn finished_image_watches_of_detached_images_make_room() {
     };
     // They finish. The table is full of finished watches of images in the
     // document: nothing can go, the next image gets no watch.
-    let image = Url::parse("https://a.test/dir/a.png").unwrap();
+    let image = crate::access::ImageKey::no_cors(Url::parse("https://a.test/dir/a.png").unwrap());
     doc.image_done(&image, true);
     let first = new_image(&mut doc);
     assert!(!doc.image_is_watched(first));
@@ -1068,6 +1068,7 @@ fn module_map_fetches_and_the_load_event() {
     let quiet = ModuleFetch {
         credentials: true,
         delays_load: false,
+        integrity: None,
     };
     assert!(doc.fetch_module(7, "https://b.test/q.js", quiet));
     assert!(!doc.is_loading());
@@ -1075,6 +1076,7 @@ fn module_map_fetches_and_the_load_event() {
     let loud = ModuleFetch {
         credentials: false,
         delays_load: true,
+        integrity: None,
     };
     assert!(doc.fetch_module(8, "https://b.test/l.js", loud));
     assert!(doc.is_loading());
@@ -1133,8 +1135,9 @@ fn a_module_fetch_that_a_script_element_joins_delays_the_load_event() {
     let quiet = ModuleFetch {
         credentials: false,
         delays_load: false,
+        integrity: None,
     };
-    assert!(doc.fetch_module(7, "https://b.test/q.js", quiet));
+    assert!(doc.fetch_module(7, "https://b.test/q.js", quiet.clone()));
     assert!(doc.fetch_module(8, "https://b.test/r.js", quiet));
     assert!(!doc.is_loading());
     // An unknown id changes nothing.

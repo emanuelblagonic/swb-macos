@@ -133,7 +133,7 @@ fn forgiving_base64_decode(input: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The value of a character in the base64 alphabet (RFC 4648, table 1).
-fn base64_value(byte: u8) -> Option<u8> {
+pub(crate) fn base64_value(byte: u8) -> Option<u8> {
     match byte {
         b'A'..=b'Z' => Some(byte - b'A'),
         b'a'..=b'z' => Some(byte - b'a' + 26),

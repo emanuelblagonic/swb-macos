@@ -11,6 +11,7 @@ use crate::download::DownloadSlot;
 use crate::fetch_metadata::SiteDistance;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
+use crate::integrity::Integrity;
 use crate::loader::Share;
 use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
 
@@ -405,6 +406,10 @@ pub struct Request {
     /// too. A request with [`Destination::Document`] needs none: it makes the
     /// top-level document. `None`: the request does not use the cache.
     pub partition: Option<Arc<str>>,
+    /// The hashes that the page wants of the body. [`Loader`](crate::Loader) checks
+    /// them and fails the request with [`NetError::Integrity`](crate::NetError);
+    /// the fetchers do not look at them.
+    pub integrity: Option<Arc<Integrity>>,
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -445,6 +450,7 @@ impl Request {
             share: None,
             cache: CacheMode::Default,
             partition: None,
+            integrity: None,
         }
     }
 

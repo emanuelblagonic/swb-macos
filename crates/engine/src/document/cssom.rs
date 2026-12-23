@@ -5,7 +5,7 @@
 //! of the rules that the next style flush uses.
 
 use swb_dom::{NodeId, QuirksMode};
-use swb_net::Url;
+use swb_net::{ResponseKind, Url};
 use swb_style::cssom::sheet::SheetRef;
 
 use super::DocumentState;
@@ -19,7 +19,11 @@ impl DocumentState {
         let slot = self.sheets.cssom_slot(index)?;
         let clean = match &slot.source {
             SheetSource::Inline => true,
-            SheetSource::Link(_) => origin_clean(&self.url, &slot.base_url),
+            SheetSource::Link(_) => match slot.kind {
+                ResponseKind::Cors => true,
+                ResponseKind::Opaque => false,
+                _ => origin_clean(&self.url, &slot.base_url),
+            },
         };
         slot.sheet(quirks, clean, &self.style_memory)
     }

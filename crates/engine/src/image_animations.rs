@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use swb_net::Url;
+use crate::access::ImageKey;
 use swb_paint::{Animation, Pixmap};
 
 /// The most memory that the decoders and frames of one document's animations may hold: an
@@ -49,12 +49,12 @@ pub(crate) type ViewKey = (u64, [u32; 4], usize);
 /// The animations of a document, by image URL.
 #[derive(Default)]
 pub(crate) struct ImageAnimations {
-    entries: HashMap<Url, Entry>,
+    entries: HashMap<ImageKey, Entry>,
     /// What the entries hold ([`Animation::memory`]).
     bytes: usize,
     /// The URLs in view for a key: the scan of a long display list is not made at each frame
     /// decision.
-    in_view: RefCell<Option<(ViewKey, Rc<HashSet<Url>>)>>,
+    in_view: RefCell<Option<(ViewKey, Rc<HashSet<ImageKey>>)>>,
 }
 
 impl ImageAnimations {
@@ -62,8 +62,8 @@ impl ImageAnimations {
     pub(crate) fn in_view(
         &self,
         key: ViewKey,
-        compute: impl FnOnce() -> HashSet<Url>,
-    ) -> Rc<HashSet<Url>> {
+        compute: impl FnOnce() -> HashSet<ImageKey>,
+    ) -> Rc<HashSet<ImageKey>> {
         let mut cached = self.in_view.borrow_mut();
         if let Some((at, urls)) = cached.as_ref()
             && *at == key
@@ -91,7 +91,7 @@ impl ImageAnimations {
     /// replaced.
     pub(crate) fn start(
         &mut self,
-        url: &Url,
+        url: &ImageKey,
         mut animation: Animation,
         now: f64,
     ) -> Option<Arc<Pixmap>> {
@@ -122,7 +122,7 @@ impl ImageAnimations {
     }
 
     /// Stops the animation of `url`.
-    pub(crate) fn forget(&mut self, url: &Url) {
+    pub(crate) fn forget(&mut self, url: &ImageKey) {
         if let Some(entry) = self.entries.remove(url) {
             self.bytes = self.bytes.saturating_sub(entry.animation.memory());
         }
@@ -136,10 +136,10 @@ impl ImageAnimations {
     pub(crate) fn advance(
         &mut self,
         now: f64,
-        in_view: &HashSet<Url>,
+        in_view: &HashSet<ImageKey>,
         mut work: u64,
-    ) -> (Vec<(Url, Arc<Pixmap>)>, usize) {
-        let mut order: Vec<(f64, Url)> = self
+    ) -> (Vec<(ImageKey, Arc<Pixmap>)>, usize) {
+        let mut order: Vec<(f64, ImageKey)> = self
             .entries
             .iter()
             .filter(|(url, _)| in_view.contains(*url))
@@ -147,7 +147,7 @@ impl ImageAnimations {
             .collect();
         order.sort_by(|a, b| {
             a.0.total_cmp(&b.0)
-                .then_with(|| a.1.as_str().cmp(b.1.as_str()))
+                .then_with(|| a.1.url.as_str().cmp(b.1.url.as_str()))
         });
         let mut changed = Vec::new();
         let mut behind = 0;
@@ -188,7 +188,7 @@ impl ImageAnimations {
 
     /// The page time at which the next frame of an animation in `in_view` is due; `None` if
     /// none is (no animation in view, or all have ended).
-    pub(crate) fn next_due(&self, in_view: &HashSet<Url>) -> Option<f64> {
+    pub(crate) fn next_due(&self, in_view: &HashSet<ImageKey>) -> Option<f64> {
         self.entries
             .iter()
             .filter(|(url, _)| in_view.contains(url))
@@ -197,12 +197,12 @@ impl ImageAnimations {
     }
 
     /// What the animation of `url` holds ([`Animation::memory`]), if the image animates.
-    pub(crate) fn memory_of(&self, url: &Url) -> Option<usize> {
+    pub(crate) fn memory_of(&self, url: &ImageKey) -> Option<usize> {
         self.entries.get(url).map(|e| e.animation.memory())
     }
 
     /// True if the image at `url` animates.
-    pub(crate) fn has(&self, url: &Url) -> bool {
+    pub(crate) fn has(&self, url: &ImageKey) -> bool {
         self.entries.contains_key(url)
     }
 }
@@ -216,11 +216,11 @@ mod tests {
     /// Red and green for 200 ms each, played twice.
     const LOOP_1: &[u8] = include_bytes!("../../paint/tests/data/animated/gif-loop-1.gif");
 
-    fn url(name: &str) -> Url {
-        Url::parse(&format!("https://site.test/{name}")).unwrap()
+    fn url(name: &str) -> ImageKey {
+        ImageKey::no_cors(swb_net::Url::parse(&format!("https://site.test/{name}")).unwrap())
     }
 
-    fn started(data: &[u8], name: &str, at: f64) -> (ImageAnimations, Url) {
+    fn started(data: &[u8], name: &str, at: f64) -> (ImageAnimations, ImageKey) {
         let mut set = ImageAnimations::default();
         let url = url(name);
         let animation = Animation::probe(data).unwrap();
@@ -232,12 +232,12 @@ mod tests {
     fn advance(
         set: &mut ImageAnimations,
         now: f64,
-        in_view: &HashSet<Url>,
-    ) -> Vec<(Url, Arc<Pixmap>)> {
+        in_view: &HashSet<ImageKey>,
+    ) -> Vec<(ImageKey, Arc<Pixmap>)> {
         set.advance(now, in_view, u64::MAX).0
     }
 
-    fn view(url: &Url) -> HashSet<Url> {
+    fn view(url: &ImageKey) -> HashSet<ImageKey> {
         HashSet::from([url.clone()])
     }
 
@@ -318,7 +318,7 @@ mod tests {
             let animation = Animation::probe(TIMING).unwrap();
             assert!(set.start(url, animation, at).is_some());
         }
-        let in_view: HashSet<Url> = urls.iter().cloned().collect();
+        let in_view: HashSet<ImageKey> = urls.iter().cloned().collect();
         // One frame costs 4,096 units (a tiny canvas). A limit of one frame still decodes one
         // frame of the first due animation, `c`, and leaves the two others behind.
         let (changed, behind) = set.advance(400.0, &in_view, 1);
@@ -347,7 +347,7 @@ mod tests {
         assert_eq!(behind, 1);
     }
 
-    fn url_other(set: &mut ImageAnimations) -> Url {
+    fn url_other(set: &mut ImageAnimations) -> ImageKey {
         let other = url("f.gif");
         assert!(
             set.start(&other, Animation::probe(TIMING).unwrap(), 0.0)

@@ -44,6 +44,7 @@ mod file_types;
 pub mod fixture;
 mod headers;
 mod incoming;
+mod integrity;
 mod loader;
 pub mod media;
 mod mime;
@@ -78,6 +79,7 @@ pub use fetch_metadata::{SENDS_FETCH_METADATA, SiteDistance};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
 pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
+pub use integrity::Integrity;
 pub use loader::{
     API_WORKERS, ClientId, Completion, CompletionSink, KEPT_PREFIX, Loader, LoaderHandle,
     NO_CLIENT, RequestId, Share, SharedDownload, WAKE_CLIENT,

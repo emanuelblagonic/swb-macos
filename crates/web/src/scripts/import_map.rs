@@ -24,8 +24,11 @@
 //!   [`MAX_RESOLVED`] records and [`MAX_RESOLVED_BYTES`] bytes, a record of
 //!   more than [`MAX_RESOLVED_RECORD_BYTES`] is not kept: a departure, later
 //!   resolutions are not recorded, so a later map's rule may change them).
-//! - **Budget.** At most [`MAX_ENTRIES`] entries after the merge (imports and
-//!   all scopes); later entries are ignored, with one warning.
+//! - **Integrity.** The key `integrity` maps URLs to the hashes that the modules
+//!   must have (HTML "normalize a module integrity map"); the first map that names
+//!   a URL wins ([`ImportMap::integrity`]).
+//! - **Budget.** At most [`MAX_ENTRIES`] entries after the merge (imports, all
+//!   scopes and the integrity); later entries are ignored, with one warning.
 //!
 //! Chromium 148's messages and rules were measured in
 //! `tools/probes/web-module-graph.json` (`importmap-*`, `msg-importmap-*`).
@@ -204,6 +207,8 @@ pub(crate) struct ParsedMap {
     scopes: HashMap<String, SpecifierMap>,
     /// The prefixes of `scopes` in the order of their first insertion.
     scope_order: Vec<String>,
+    /// The integrity metadata by the serialization of the URL, in order.
+    integrity: Vec<(String, String)>,
 }
 
 /// HTML "resolve a URL-like module specifier": the URL of a specifier that
@@ -265,6 +270,27 @@ fn normalize_map(entries: &[(String, Node)], base: &Url, warnings: &mut Warnings
     map
 }
 
+/// HTML "normalize a module integrity map".
+fn normalize_integrity(
+    entries: &[(String, Node)],
+    base: &Url,
+    warnings: &mut Warnings,
+) -> Vec<(String, String)> {
+    let mut map = Vec::new();
+    for (key, value) in entries {
+        let Some(url) = resolve_url_like(key, base) else {
+            warnings.warn(&format!("the integrity key {key:?} is not a URL"));
+            continue;
+        };
+        let Node::String(metadata) = value else {
+            warnings.warn(&format!("the integrity of {key:?} is not a string"));
+            continue;
+        };
+        map.push((url.to_string(), metadata.clone()));
+    }
+    map
+}
+
 /// HTML "parse an import map string": `text` is the script's text, `base` the
 /// document's base URL when the script was prepared.
 pub(crate) fn parse(text: &str, base: &Url) -> Result<ParsedMap, ParseError> {
@@ -275,10 +301,12 @@ pub(crate) fn parse(text: &str, base: &Url) -> Result<ParsedMap, ParseError> {
     let mut warnings = Warnings::default();
     let mut imports = None;
     let mut scopes = None;
+    let mut integrity = None;
     for (key, value) in &top {
         match key.as_str() {
             "imports" => imports = Some(value),
             "scopes" => scopes = Some(value),
+            "integrity" => integrity = Some(value),
             other => warnings.warn(&format!("the top-level key {other:?} is ignored")),
         }
     }
@@ -300,7 +328,19 @@ pub(crate) fn parse(text: &str, base: &Url) -> Result<ParsedMap, ParseError> {
             ));
         }
     };
+    let integrity_object = match integrity {
+        None => None,
+        Some(Node::Object(entries)) => Some(entries),
+        Some(_) => {
+            return Err(ParseError::Type(
+                "\"integrity\" top-level key must be a JSON object.".to_owned(),
+            ));
+        }
+    };
     let mut parsed = ParsedMap::default();
+    if let Some(entries) = integrity_object {
+        parsed.integrity = normalize_integrity(entries, base, &mut warnings);
+    }
     if let Some(entries) = imports_object {
         parsed.imports = normalize_map(entries, base, &mut warnings);
     }
@@ -469,7 +509,9 @@ impl SpecifierMap {
 pub(crate) struct ImportMap {
     imports: SpecifierMap,
     scopes: HashMap<String, SpecifierMap>,
-    /// The entries of `imports` and of all scopes.
+    /// The integrity metadata of modules by URL.
+    integrity: HashMap<String, String>,
+    /// The entries of `imports`, of all scopes and of `integrity`.
     entries: usize,
     /// HTML "resolved module set": (serialized base URL, normalized
     /// specifier).
@@ -500,6 +542,35 @@ impl ImportMap {
         self.entries
     }
 
+    /// HTML "resolving a module integrity metadata": what the maps want of the
+    /// module at `url`.
+    pub(crate) fn integrity(&self, url: &str) -> Option<&str> {
+        self.integrity.get(url).map(String::as_str)
+    }
+
+    /// Adds the integrity of a new map: a URL that an earlier map names keeps
+    /// what it has.
+    fn merge_integrity(&mut self, new: Vec<(String, String)>, dropped: &mut usize) {
+        // In one map the last of two keys with the same URL counts.
+        let earlier: HashSet<String> = new
+            .iter()
+            .filter(|(url, _)| self.integrity.contains_key(url))
+            .map(|(url, _)| url.clone())
+            .collect();
+        for (url, metadata) in new {
+            if earlier.contains(&url) {
+                log::warn!("import map: the integrity of {url} is already in an earlier map");
+            } else if self.integrity.contains_key(&url) {
+                self.integrity.insert(url, metadata);
+            } else if self.entries >= MAX_ENTRIES {
+                *dropped += 1;
+            } else {
+                self.integrity.insert(url, metadata);
+                self.entries += 1;
+            }
+        }
+    }
+
     /// True if the map has no rule (the lookups are skipped).
     fn is_empty(&self) -> bool {
         self.entries == 0
@@ -510,6 +581,8 @@ impl ImportMap {
     pub(crate) fn register(&mut self, mut new: ParsedMap) {
         self.drop_resolved(&mut new);
         let mut dropped = 0;
+        // First: a page past the limit loses rules, not checks.
+        self.merge_integrity(std::mem::take(&mut new.integrity), &mut dropped);
         let imports = std::mem::take(&mut new.imports);
         let room = MAX_ENTRIES.saturating_sub(self.entries);
         self.entries += self.imports.merge(imports, room, &mut dropped);
@@ -1007,6 +1080,48 @@ mod tests {
         // A scope with a rule stays.
         map.register(parse(r#"{"scopes": {"/x/": {"y": "/y.js"}}}"#, &base()).unwrap());
         assert_eq!(map.scopes.len(), 1);
+    }
+
+    /// The keys are URLs; the first map that names one wins, in one map the last.
+    #[test]
+    fn the_integrity_of_modules() {
+        let map = registered(&[
+            r#"{"integrity": {"./a.js": "sha256-1", "/b.js": "", "bare": "sha256-2",
+                "c.js": "sha256-3", "/d.js": 5, "https://b.test/e.js#f": "sha256-4",
+                "/g.js": "sha256-5", "https://example.com/g.js": "sha256-6"}}"#,
+            r#"{"integrity": {"/app/a.js": "sha256-7", "/b.js": "sha256-8", "/h.js": "sha256-9"}}"#,
+        ]);
+        let of = |url: &str| map.integrity(url);
+        assert_eq!(of("https://example.com/app/a.js"), Some("sha256-1"));
+        assert_eq!(of("https://example.com/b.js"), Some(""));
+        assert_eq!(of("https://b.test/e.js#f"), Some("sha256-4"));
+        assert_eq!(of("https://b.test/e.js"), None);
+        assert_eq!(of("https://example.com/g.js"), Some("sha256-6"));
+        assert_eq!(of("https://example.com/h.js"), Some("sha256-9"));
+        assert_eq!(map.integrity.len(), 5);
+        assert_eq!(map.entries, 5);
+        for value in ["[]", "null", "\"x\""] {
+            let text = format!("{{\"integrity\": {value}}}");
+            assert!(matches!(
+                parse(&text, &base()),
+                Err(ParseError::Type(message))
+                    if message == "\"integrity\" top-level key must be a JSON object."
+            ));
+        }
+    }
+
+    /// The limit counts the hashes, and they go before the rules of their map.
+    #[test]
+    fn the_integrity_counts_in_the_limit() {
+        let mut text = String::from("{\"imports\": {\"x\": \"/x.js\"}, \"integrity\": {");
+        for i in 0..MAX_ENTRIES {
+            let comma = if i == 0 { "" } else { "," };
+            write!(text, "{comma}\"/{i}\": \"sha256-1\"").unwrap();
+        }
+        text.push_str("}}");
+        let mut map = registered(&[&text]);
+        assert_eq!(map.integrity.len(), MAX_ENTRIES);
+        assert_eq!(url(&mut map, "x"), "none");
     }
 
     #[test]

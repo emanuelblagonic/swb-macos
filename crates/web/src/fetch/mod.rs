@@ -121,6 +121,7 @@ enum Local {
         url: swb_net::Url,
         bytes: crate::file_api::BlobBytes,
         kind: String,
+        integrity: Option<Arc<swb_net::Integrity>>,
     },
     /// The answer of the network to a request of a worker.
     Answer(Box<swb_net::Completion>),
@@ -388,6 +389,7 @@ pub(crate) fn start_request(rt: &mut Runtime, request: swb_net::Request) -> VmRe
             url: request.url,
             bytes,
             kind,
+            integrity: request.integrity,
         },
         // A revoked or unknown URL, one of another origin, a method other than `GET`.
         _ => Local::Done(Err(swb_net::NetError::UnsupportedScheme("blob".to_owned()))),
@@ -519,13 +521,23 @@ pub(crate) fn local_completed(rt: &mut Runtime, id: u64) -> VmResult<()> {
             // A body of a `fetch()` keeps the reservation until it is read.
             return complete(rt, id, result, kind, reservation);
         }
-        Local::Blob { url, bytes, kind } => {
+        Local::Blob {
+            url,
+            bytes,
+            kind,
+            integrity,
+        } => {
             state.doc.fetches.local_blobs = state.doc.fetches.local_blobs.saturating_sub(1);
             // The copy happens here, one request at a time; its owner (an
             // XHR or a `Response`) charges it to the heap.
             let response = blob_response(url, &bytes, kind);
             state.held_blobs.release(&bytes);
-            Ok(response)
+            match integrity {
+                Some(integrity) => integrity
+                    .check(&response.url, swb_net::ResponseKind::Basic, &response.body)
+                    .map(|()| response),
+                None => Ok(response),
+            }
         }
     };
     complete(rt, id, result, swb_net::ResponseKind::Basic, None)

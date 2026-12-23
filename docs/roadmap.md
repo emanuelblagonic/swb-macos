@@ -1809,8 +1809,9 @@ findings to the area where they belong.
   queued `select` and dialog `close` events do not hold a detached tree.
 - stripe.com shows its page since 2026-12-23. Open there: the "Sign in" button
   is white without its text, React reports hydration errors (#418, #425, #422:
-  the page does not match the HTML of the server), and `getImageData()` throws a
-  `SecurityError` on a tainted canvas. The causes are not known.
+  the page does not match the HTML of the server; the cause is not known). The button
+  is a mask with `<text>`: text in SVG `<mask>` and `<clipPath>` does not cut the
+  shape.
 - `interpolate-size: allow-keywords`: no interpolation (ADR 0044 section 20:
   keep the keyword, the length and the progress, resolve in layout; a
   reversal needs a nested mix or the kept triple; its frames need layout).
@@ -2231,9 +2232,7 @@ findings to the area where they belong.
   anti-aliased below one pixel is measured at 0.5 and 1.2 only; the choice
   of `medium` or `high` for a scale up on one axis and down on the other is
   not measured; rotated image edges; SVG `<img>`, `<video>`, `ImageBitmap`
-  and `OffscreenCanvas` sources draw nothing or do not exist; images are
-  fetched without CORS, so a cross-origin image with `crossorigin` taints
-  the canvas (Chromium does not when the server allows it); a canvas drawn
+  and `OffscreenCanvas` sources draw nothing or do not exist; a canvas drawn
   into itself copies the whole bitmap (the source rectangle and 2 px
   would do). (M18 step 2b)
 - Canvas 2D gradient dither: the pattern is anchored at the canvas's device
@@ -5132,16 +5131,16 @@ findings to the area where they belong.
   fetches its sheet again; a small cache of sheet text by URL (as Chromium's
   memory cache) would avoid it. With the HTTP cache (macOS) a fresh sheet
   comes from there. (M8)
-- Subresource integrity: `integrity` of scripts, sheets and `fetch()` is stored, not
-  checked. Measured in Chrome 159: `fetch()` with a wrong hash is a `TypeError` and uses a
-  preload up; a script with `integrity` does not take a preload whose link has none.
+- Subresource Integrity and CORS images, the rest (ADR 0076): Ed25519 signatures
+  (`ed25519-...`; swb refuses such files); `mask-image` and `shape-outside` of another
+  origin need CORS by the standards; an image with an error status fails although its body is
+  an image (Chrome shows it).
 - HTTP cache and preload, the rest (ADR 0072): `stale-while-revalidate`;
   `Range` requests answered from a stored response (Chrome does); preloads from
   `Link:` headers; `rel=prefetch` in frame documents; a preload link whose
   `media` begins to match when the window changes; Chrome also requests a
   preload link that the script removes at once; the favicon does not use the
-  cache; the cache on Linux (needs a profile there). Found on the way: `crossorigin` has no
-  effect on the requests of `img` and `link`, and web fonts load
+  cache; the cache on Linux (needs a profile there). Web fonts load
   without CORS, so their preloads need no `crossorigin` as in Chrome.
 - Engine: `traverse_to_post` cancels the loader's requests without clearing
   the old document's request map or forgetting its loading images;
@@ -5178,6 +5177,8 @@ findings to the area where they belong.
   `DataTransfer` as one array, `line-break: after-white-space`, `white-space: normal`
   on the text of a `<p>` that a deletion joins to a `pre-wrap` block (its line breaks in
   the markup show then).
+- `drawImage` of an `img` of another document (a same-origin frame) throws a `TypeError`;
+  Chrome draws it.
 - `document.hasFocus()` stays true after a script removed the frame that had the focus; in
   Chrome 159 it is false until the next focus (12 cases of frames that take the focus and
   go: all else is the same, also that a frame of another origin may take it while the user
@@ -6269,7 +6270,9 @@ findings to the area where they belong.
   - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; once, macOS, all
     test binaries at once; 3 of 3 alone).
   - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
-    once at a load average of 120, 3 of 3 alone).
+    once at a load average of 120, 3 of 3 alone), and
+    `mse_lifecycle_matches_chromium` (`end-of-stream` #2, the ready state; once on macOS
+    beside other builds, 3 of 3 alone).
   - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
     order of two `load` events; 2 of 6 pass at a load average of 90).
   - macOS, 2026-12-23, beside the builds of other agents (load averages of 50 to 400):

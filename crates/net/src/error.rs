@@ -134,6 +134,12 @@ pub enum NetError {
     #[error("{0}")]
     Blocked(String),
 
+    /// The body does not have the hash that the page wants, or it cannot be
+    /// checked ([`Integrity`](crate::Integrity)). The text is Chromium's console
+    /// message.
+    #[error("{0}")]
+    Integrity(String),
+
     /// The memory budget of the document's API requests ran out
     /// ([`ByteBudget`](crate::ByteBudget)): the request or the response
     /// body does not fit.
@@ -170,6 +176,7 @@ impl NetError {
         match self {
             NetError::Cors(error) => NetError::Cors(error.clone()),
             NetError::Blocked(text) => NetError::Blocked(text.clone()),
+            NetError::Integrity(text) => NetError::Integrity(text.clone()),
             NetError::OverBudget { limit } => NetError::OverBudget { limit: *limit },
             NetError::NotInFixture(url) => NetError::NotInFixture(url.clone()),
             NetError::Timeout(text) => NetError::Timeout(text.clone()),
@@ -192,7 +199,7 @@ impl NetError {
                 error.preflight,
                 &error.failure,
             )),
-            NetError::Blocked(message) => Some(message.clone()),
+            NetError::Blocked(message) | NetError::Integrity(message) => Some(message.clone()),
             _ => None,
         }
     }

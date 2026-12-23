@@ -393,12 +393,10 @@ bindings in `crates/web/src/canvas_2d.rs`. The rules are Chromium's, measured
   clears it, `reset()` does not; a draw under a singular matrix has a
   rectangle and still taints (not measured; the standard taints at the draw).
   The flag of an `<img>` is decided once, when its load completes
-  (`Images::note_origin`: a set of the request URLs whose response is
-  cross-origin), so a same-origin URL that redirects to another origin taints,
-  and a draw does no URL parsing. swb fetches images without CORS: a
-  cross-origin image taints the canvas also with `crossorigin` set
-  (Chromium allows it when the server permits it); a departure on the safe
-  side. A node without a selected image counts as not clean (fail closed).
+  (`Images::note_origin`: a set of the images that are clean), so a
+  same-origin URL that redirects to another origin taints, and a draw does no
+  URL parsing. An image with `crossorigin` is a CORS request and leaves the
+  canvas clean if the server allows it (ADR 0076). A node without a selected image counts as not clean (fail closed).
 - **The rectangles.** The 3, 5 and 9 (or more) argument forms; non-finite
   numbers, an empty source or destination rectangle and a source rectangle
   outside the image draw nothing and throw nothing. Negative sizes are
@@ -978,8 +976,7 @@ did not cause it; the case's limit is 1,100 MiB now.
   bicubic `high` and `medium` filters apply when the image is scaled up along
   both axes (Chromium's switch for a scale up in one axis and down in the other
   is not measured); a destination smaller than a pixel is anti-aliased, the
-  boundary between that and the rounded pixels is a guess; an image of another
-  origin taints the canvas also with `crossorigin` (no CORS for images); SVG
+  boundary between that and the rounded pixels is a guess; SVG
   images and video elements as sources draw nothing; a node of another
   document as the source is a `TypeError`; `ImageBitmap`, `OffscreenCanvas` and
   `createImageBitmap` do not exist.

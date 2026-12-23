@@ -40,6 +40,7 @@ use swb_net::Url;
 use super::DocumentState;
 use super::derived::{base_url, document_title};
 use super::frames::{FrameAttributeSet, FrameChanges};
+use crate::access::{Access, ImageKey};
 use crate::frames::Sandbox;
 use crate::image_source::SelectedImage;
 use crate::resources::{SheetSlot, SheetSource};
@@ -107,7 +108,7 @@ pub(super) struct LoadPlan {
     /// External stylesheets: owner, load serial, URL.
     pub(super) sheets: Vec<(NodeId, u64, Url)>,
     /// Video posters.
-    pub(super) posters: Vec<Url>,
+    pub(super) posters: Vec<ImageKey>,
     /// The `img` elements whose sources are selected, in tree order.
     pub(super) images: Vec<NodeId>,
 }
@@ -496,7 +497,11 @@ impl DocumentState {
                                 _ => {}
                             }
                         }
-                        if kind == Kind::Img && matches!(&*name.local, "src" | "srcset" | "sizes") {
+                        if kind == Kind::Img
+                            && (matches!(&*name.local, "src" | "srcset" | "sizes")
+                                || &*name.local == "crossorigin"
+                                    && self.image_access_changed(element))
+                        {
                             batch.attr_images.insert(element);
                         }
                         if kind == Kind::Img && &*name.local == "loading" {
@@ -948,19 +953,22 @@ impl DocumentState {
     fn reconcile_poster(&mut self, node: NodeId, plan: &mut LoadPlan) {
         // Whether the video shows its poster depends on the attribute.
         self.media_poster_changed(node);
-        let poster = self
-            .dom
-            .element(node)
+        let element = self.dom.element(node);
+        // Chromium asks for the poster as `crossorigin` says (measured; HTML has
+        // no CORS here).
+        let access = element.map_or(Access::NO_CORS, Access::of_element);
+        let poster = element
             .and_then(|e| e.attr("poster"))
             .map(|s| s.trim_matches(is_html_whitespace))
             .filter(|s| !s.is_empty())
             .and_then(|src| self.base_url.value().join(src).ok());
         match poster {
             Some(url) => {
-                plan.posters.push(url.clone());
+                let key = ImageKey { url, access };
+                plan.posters.push(key.clone());
                 self.images
                     .by_node
-                    .insert(node, SelectedImage { url, density: 1.0 });
+                    .insert(node, SelectedImage { key, density: 1.0 });
             }
             None => {
                 self.images.by_node.remove(&node);

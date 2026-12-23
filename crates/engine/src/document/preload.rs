@@ -12,6 +12,11 @@
 //!   store it: one download. The one after it asks the network again. All
 //!   this is measured in Chromium, also that preloads do not delay the
 //!   window's `load`.
+//! - `integrity` counts for scripts and style sheets (ADR 0076): a request that
+//!   wants other hashes than the preload loads the file again, and one that wants
+//!   none gets those of the preload with its response. The links of other files
+//!   are not checked; a `fetch()` that takes one checks its own hashes. All
+//!   measured.
 //! - Two requests for one script or style sheet that are in flight at the
 //!   same time share the download if the page's fetcher has an HTTP cache. A
 //!   document without one (headless runs, tests) keeps its number of
@@ -32,11 +37,12 @@ use std::sync::{Arc, Weak};
 
 use swb_dom::{ElementData, NodeId, is_html_whitespace};
 use swb_net::{
-    CredentialsMode, Destination, Method, NetError, RedirectMode, Request, RequestMode, Response,
-    Share, SharedDownload, Url,
+    Destination, Integrity, Method, NetError, RedirectMode, Request, Response, Share,
+    SharedDownload, Url,
 };
 
 use super::DocumentState;
+use crate::access::{Access, ImageKey};
 use crate::image_source;
 use crate::resources::{ImageState, Pending};
 
@@ -49,63 +55,6 @@ const MAX_HELD_BYTES: usize = 64 << 20;
 
 /// The most prefetches of a document at once.
 const MAX_PREFETCHES: usize = 2;
-
-/// The mode and the credentials of a request, which decide whether it can take
-/// the response of another one (measured: they must be the same, also in the
-/// mode `no-cors`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Access {
-    cors: bool,
-    credentials: CredentialsMode,
-}
-
-impl Access {
-    /// Of the requests of elements without `crossorigin`.
-    const NO_CORS: Access = Access {
-        cors: false,
-        credentials: CredentialsMode::Include,
-    };
-    /// Of web fonts and of `crossorigin=anonymous`.
-    const ANONYMOUS: Access = Access {
-        cors: true,
-        credentials: CredentialsMode::SameOrigin,
-    };
-
-    /// What the `crossorigin` attribute of an element says.
-    /// <https://html.spec.whatwg.org/multipage/urls-and-fetching.html#cors-settings-attributes>
-    fn of_attribute(value: Option<&str>) -> Access {
-        match value {
-            None => Access::NO_CORS,
-            Some(v) if v.eq_ignore_ascii_case("use-credentials") => Access {
-                cors: true,
-                credentials: CredentialsMode::Include,
-            },
-            Some(_) => Access::ANONYMOUS,
-        }
-    }
-
-    /// Of `request`; `None` for a mode that shares nothing.
-    fn of_request(request: &Request) -> Option<Access> {
-        let cors = match request.mode {
-            RequestMode::NoCors => false,
-            RequestMode::Cors => true,
-            _ => return None,
-        };
-        Some(Access {
-            cors,
-            credentials: request.credentials,
-        })
-    }
-
-    fn apply(self, request: &mut Request) {
-        request.mode = if self.cors {
-            RequestMode::Cors
-        } else {
-            RequestMode::NoCors
-        };
-        request.credentials = self.credentials;
-    }
-}
 
 /// What two requests must have in common to share a download.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -137,6 +86,8 @@ struct Preload {
     ok: Option<bool>,
     /// The bytes that it adds to [`Preloads::held`].
     held: usize,
+    /// The hashes that its `link` wants.
+    integrity: Option<Arc<Integrity>>,
 }
 
 /// What a `link` asked for when it was processed last. Another value
@@ -199,6 +150,23 @@ impl Preloads {
         self.last_serial
     }
 
+    /// Takes the preload for `key` out of the table, if a request that wants
+    /// `integrity` may have it.
+    fn take_for(&mut self, key: &Key, integrity: Option<&Arc<Integrity>>) -> Option<Preload> {
+        let preload = self.unused.get(key)?;
+        if has_integrity(key.destination)
+            && integrity.is_some()
+            && integrity != preload.integrity.as_ref()
+        {
+            log::warn!(
+                "the preload of {} is not used: the integrity does not match",
+                key.url
+            );
+            return None;
+        }
+        self.take(key)
+    }
+
     /// Takes the preload for `key` out of the table.
     fn take(&mut self, key: &Key) -> Option<Preload> {
         let preload = self.unused.remove(key)?;
@@ -240,6 +208,11 @@ fn destination(name: &str) -> Option<Destination> {
         .iter()
         .find(|(n, _)| n.eq_ignore_ascii_case(name))
         .map(|&(_, destination)| destination)
+}
+
+/// True if the `integrity` of a preload with this destination counts.
+fn has_integrity(destination: Destination) -> bool {
+    matches!(destination, Destination::Script | Destination::Style)
 }
 
 /// True if swb can use a resource of the MIME type `value` (the `type`
@@ -375,7 +348,7 @@ impl DocumentState {
             Some(url) => url,
             None => link_url(element, base)?,
         };
-        let access = Access::of_attribute(element.attr("crossorigin"));
+        let access = Access::of_element(element);
         Some((url, destination, access))
     }
 
@@ -396,13 +369,30 @@ impl DocumentState {
             return;
         }
         if destination == Destination::Image
-            && matches!(self.images.by_url.get(&url), Some(ImageState::Loaded(_)))
+            && matches!(
+                self.images.by_url.get(&ImageKey {
+                    url: url.clone(),
+                    access
+                }),
+                Some(ImageState::Loaded(_))
+            )
         {
             self.sheet_event(node, true);
             return;
         }
         let key = Key::new(&url, destination, access);
-        if let Some(preload) = self.preloads.unused.get(&key) {
+        let integrity = self
+            .dom
+            .element(node)
+            .filter(|_| has_integrity(destination))
+            .and_then(|element| element.attr("integrity"))
+            .and_then(Integrity::of_element);
+        if let Some(preload) = self
+            .preloads
+            .unused
+            .get(&key)
+            .filter(|preload| preload.integrity == integrity)
+        {
             // The same preload again: one download, an event for each link.
             let (serial, ok) = (preload.serial, preload.ok);
             if let Some(ok) = ok {
@@ -415,6 +405,7 @@ impl DocumentState {
         }
         let mut request = Request::get(url, destination);
         access.apply(&mut request);
+        request.integrity.clone_from(&integrity);
         request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
         if let Some(download) = self.preloads.running(&key) {
             // The document loads it already.
@@ -429,6 +420,8 @@ impl DocumentState {
         let download = SharedDownload::new(true);
         request.share = Some(Share::lead(&download));
         let serial = self.start_preload(node, request, key.clone());
+        // One with other hashes goes.
+        self.preloads.take(&key);
         self.preloads.unused.insert(
             key,
             Preload {
@@ -436,6 +429,7 @@ impl DocumentState {
                 serial,
                 ok: None,
                 held: 0,
+                integrity,
             },
         );
     }
@@ -508,17 +502,6 @@ impl DocumentState {
 
     // ----- The requests that take a response -----
 
-    /// Lets `request` of the element `node` share a download: see
-    /// [`Self::share_download`].
-    pub(super) fn share_element_download(&mut self, request: &mut Request, node: Option<NodeId>) {
-        // swb sends the requests of these elements in the mode `no-cors`; the
-        // attribute says which preload is meant. One that takes it has its mode.
-        let value = node
-            .and_then(|node| self.dom.element(node))
-            .and_then(|element| element.attr("crossorigin"));
-        self.share_download(request, Access::of_attribute(value));
-    }
-
     /// Lets the request of a web font share a download.
     pub(super) fn share_font_download(&mut self, request: &mut Request) {
         self.share_download(request, Access::ANONYMOUS);
@@ -556,8 +539,11 @@ impl DocumentState {
             return;
         }
         let key = Key::new(&request.url, request.destination, access);
-        if let Some(preload) = preloads.take(&key) {
+        if let Some(preload) = preloads.take_for(&key, request.integrity.as_ref()) {
             access.apply(request);
+            if request.integrity.is_none() {
+                request.integrity = preload.integrity;
+            }
             request.share = Some(Share::follow(&preload.download));
             if joins && preload.ok.is_none() {
                 preloads.note_in_flight(key, &preload.download);

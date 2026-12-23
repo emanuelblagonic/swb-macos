@@ -49,6 +49,10 @@
 //! follows another one uses no worker; it completes with the other's
 //! response ([`SharedDownload`]).
 //!
+//! *Integrity* (ADR 0076): [`Request::integrity`] is checked here, for each
+//! request that has it, whoever loaded the response. A body in parts cannot be
+//! taken back when its last byte is wrong, so the whole body comes first.
+//!
 //! *Handles* (ADR 0057 section 5): a script that runs on another thread (a
 //! worker) starts its requests through a [`LoaderHandle`]
 //! ([`Loader::handle`]), so that a long task of the page does not stop them.
@@ -438,8 +442,17 @@ impl Shared {
                 .result
                 .and_then(|response| with_redirect_mode(&request, response, outcome.kind))
         };
-        let (mut response, kind) = match result {
-            Ok((response, kind)) => (filtered(&request, response, kind), kind),
+        let result = result.and_then(|(response, kind)| {
+            // Often a preload and its use want the same: one hash is enough.
+            if let Some(integrity) = &request.integrity
+                && (kind != outcome.kind || outcome.checked.as_ref() != Some(integrity))
+            {
+                integrity.check(&request.url, kind, &response.body)?;
+            }
+            Ok((filtered(&request, response, kind), kind))
+        });
+        let (response, kind) = match result {
+            Ok(result) => result,
             Err(error) => {
                 self.complete_request(&owner, Completion::failed(id, client, error));
                 return;
@@ -458,17 +471,9 @@ impl Shared {
             reservation: None,
         };
         if let Some(incoming) = &request.incoming {
-            // The body is here: no thread reads it, so nothing waits for the
-            // page and nothing is to cancel.
-            let body = std::mem::take(&mut response.body);
-            let reads = incoming.begin(reservation, Box::new(|| {}), Box::new(|| false));
             completion.result = Ok(response);
-            self.complete_request(&owner, completion);
-            if reads {
-                incoming.push(body);
-            }
-            incoming.finish(BodyEnd::Complete);
-            incoming.release_thread();
+            completion.reservation = reservation;
+            self.complete_whole(&owner, completion, incoming);
             return;
         }
         completion.result = match &reservation {
@@ -481,6 +486,26 @@ impl Shared {
             completion.reservation = reservation;
         }
         self.complete_request(&owner, completion);
+    }
+
+    /// Completes a request whose body was to arrive in parts, `incoming`, but is
+    /// here already.
+    fn complete_whole(&self, owner: &Owner, mut completion: Completion, incoming: &Incoming) {
+        // No thread reads the body, so nothing waits for the page and nothing is
+        // to cancel.
+        let reservation = completion.reservation.take();
+        let Ok(response) = &mut completion.result else {
+            self.complete_request(owner, completion);
+            return;
+        };
+        let body = std::mem::take(&mut response.body);
+        let reads = incoming.begin(reservation, Box::new(|| {}), Box::new(|| false));
+        self.complete_request(owner, completion);
+        if reads {
+            incoming.push(body);
+        }
+        incoming.finish(BodyEnd::Complete);
+        incoming.release_thread();
     }
 
     /// `job` if somebody waits for its completion, and whether it was
@@ -1404,9 +1429,15 @@ impl Worker {
             }
             let share = request.share.clone().filter(|share| share.leads);
             let started = self.begin(id);
-            if started && let Some(incoming) = request.incoming.clone() {
+            let integrity = request.integrity.clone();
+            let url = integrity.is_some().then(|| request.url.clone());
+            let incoming = request.incoming.clone();
+            if started
+                && integrity.is_none()
+                && let Some(incoming) = &incoming
+            {
                 // The body arrives in parts: the head is the completion.
-                self.stream(id, client, &owner, request, claim, &incoming);
+                self.stream(id, client, &owner, request, claim, incoming);
                 if self.end_job(id) {
                     return;
                 }
@@ -1419,12 +1450,25 @@ impl Worker {
                 // before it started.
                 Completion::failed(id, client, NetError::Aborted)
             };
-            let (completion, followers) = match &share {
-                Some(share) => share.download.complete(completion),
+            let refused = integrity.as_deref().zip(url).and_then(|(integrity, url)| {
+                let response = completion.result.as_ref().ok()?;
+                integrity.check(&url, completion.kind, &response.body).err()
+            });
+            // The others get the response, not the answer of this check: each has
+            // its own.
+            let checked = integrity.filter(|_| refused.is_none());
+            let (mut completion, followers) = match &share {
+                Some(share) => share.download.complete(completion, checked),
                 None => (completion, Vec::new()),
             };
+            if let Some(error) = refused {
+                completion = Completion::failed(id, client, error);
+            }
             let state = self.shared.finish(id);
-            self.shared.complete_request(&owner, completion);
+            match &incoming {
+                Some(incoming) => self.shared.complete_whole(&owner, completion, incoming),
+                None => self.shared.complete_request(&owner, completion),
+            }
             for (job, outcome) in followers {
                 self.shared.answer(job, outcome);
             }

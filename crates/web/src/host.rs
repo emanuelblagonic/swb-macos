@@ -1065,7 +1065,8 @@ pub trait EngineHost: Any {
 
     /// Starts the fetch of the script at `url` (absolute, from
     /// [`EngineHost::parse_url`]) for the script element `node`, as a
-    /// classic script or a module script (`mode`); the engine hands the
+    /// classic script or a module script (`mode`), with the element's
+    /// `integrity`; the engine hands the
     /// result to [`crate::ScriptRuntime::script_fetched`]. False if the
     /// document may not load the URL (the fetch fails at once).
     fn fetch_script(&mut self, node: NodeId, url: &str, mode: crate::ScriptFetchMode) -> bool {
