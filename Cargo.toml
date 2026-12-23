@@ -51,6 +51,15 @@ url = "2.5"
 # rules, the system zone. Without the bundled database (the system's
 # /usr/share/zoneinfo is read) and without the other formats and parsers.
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# `Intl` (ADR 0066): ICU4X of the Unicode Consortium, Unicode-3.0, with its
+# compiled data. The 2.3 line has CLDR 48 and Unicode 17, as Chrome 159 and
+# the tables of js-text; upgrade the icu_* crates together (`url` uses some).
+fixed_decimal = { version = "0.7.3", default-features = false }
+icu_collator = { version = "~2.3", features = ["latin1"] }
+icu_list = "~2.3"
+icu_locale = "~2.3"
+icu_plurals = { version = "~2.3", features = ["unstable"] }
+icu_segmenter = { version = "~2.3", default-features = false, features = ["auto", "compiled_data"] }
 
 # swb (the GUI): the stack limit of the process (`getrlimit`), ADR 0028
 # section 2. Already in the tree through winit; safe API, no `unsafe`.

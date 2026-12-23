@@ -177,6 +177,13 @@ pub(crate) enum Intrinsic {
     StringIteratorNext,
     RegExpStringIteratorNext,
     GeneratorNext,
+    /// `%Intl.Locale.prototype%` (ECMA-402 §14.3),
+    /// `%IntlSegmentsPrototype%` (§18.5.2) and
+    /// `%IntlSegmentIteratorPrototype%` (§18.6.2), set when the built-in
+    /// functions are installed.
+    IntlLocalePrototype,
+    IntlSegmentsPrototype,
+    IntlSegmentIteratorPrototype,
 }
 
 /// The number of typed array element types (Table 71): the length of
@@ -184,7 +191,7 @@ pub(crate) enum Intrinsic {
 pub(crate) const TYPED_ARRAY_TYPES: usize = 12;
 
 /// The number of [`Intrinsic`] values.
-const INTRINSIC_COUNT: usize = 74;
+const INTRINSIC_COUNT: usize = 77;
 
 /// A binding of the global declarative record.
 #[derive(Clone, Copy, Debug)]

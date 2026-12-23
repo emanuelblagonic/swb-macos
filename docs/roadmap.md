@@ -2663,18 +2663,25 @@ findings to the area where they belong.
   when the system's `tzdata.zi` is newer than 2026b. Measure the zone with a
   Chromium that has the new rules, then remove the skip. (M10 5c-2,
   2026-11-12)
-- `Intl`: `toLocaleString` of arrays and typed arrays passes no `locales`
-  and `options` to the elements (ECMA-402 section 19.5.1); `formatRange` and
-  `formatRangeToParts`; compact and scientific notation and the rounding
-  options of `NumberFormat`; `dayPeriod`; generic zone names
-  (`shortGeneric`, `longGeneric`); `PluralRules`, `Collator` (Wikipedia's
-  table sort), `Locale`, `ListFormat`, `DisplayNames`, `Segmenter`; locales
-  other than `en`, `en-US` and `en-GB`. `Intl.DateTimeFormat`,
-  `NumberFormat` and `RelativeTimeFormat` exist (M9 feature 3, M10). The
+- Left from the reviews of ADR 0066: a tag with more than about 25 variants is a
+  `RangeError` a little earlier than in Chromium (the limit counts the language, script and
+  region too); `Segments.prototype.containing` that goes backwards through a long text
+  without line feeds is slow when the text is not ASCII (220 calls in 1.1 million
+  characters: 3.2 s); `Reflect.construct` of an `Intl` constructor with a `newTarget` of
+  another realm without a prototype object takes the prototype of the wrong realm.
+- `Intl` (ADR 0066): calendars other than the Gregorian one (the default of
+  `fa`, `th` and `ar-SA`); the locales `ak`, `am`, `kok`, `ml`, `pa`, `sd`, `te`
+  and `uz` in the formats; the generic zone names in English
+  (`shortGeneric`, `longGeneric`); the default locale from the system's
+  settings, together with `navigator.language` and `Accept-Language`;
+  `toLocaleLowerCase` and `toLocaleUpperCase` with `tr`, `az` and `lt`; the
+  symbols of another numbering system in a locale without them (`en` with
+  `arab`); locales beyond English in the formats on Linux
+  (`intl::locale::EXTENDED`). The
   `TypeError` messages for a primitive receiver of the `format` getter and
-  of `formatToParts` are not measured. Language tags: extensions, keywords
-  and variants are not sorted, `-true` values are kept, aliases
-  (`en-us-posix`) are not replaced. Zone names that differed before `Intl`
+  of `formatToParts` are not measured. Language tags: on Linux the older
+  functions do not sort extensions, keywords and variants and do not replace
+  aliases (`en-us-posix`). Zone names that differed before `Intl`
   too: `Australia/Lord_Howe` at 1970 (swb "Lord Howe Standard Time",
   Chromium "Australian Eastern Standard Time"), the short name of
   `Europe/Dublin` at 1970 (swb `GMT`, Chromium `GMT+1`). (M9 feature 3)
@@ -2689,8 +2696,8 @@ findings to the area where they belong.
   string; `js_text::number` parses without the copy. (M7 4)
 - `localeCompare`: a small table of alphabet positions for the extended
   Cyrillic letters (Ђ, Ѓ, Ї and others; ICU puts Ђ after д) and for other
-  scripts, which now go by code point. `locales` and `options`
-  (`sensitivity`, `numeric`) need `Intl.Collator`. (M7 5d)
+  scripts, which go by code point when the call has no `locales` and
+  `options` (with them, `Intl.Collator` has the order of CLDR). (M7 5d)
 - `encodeURI` checks the room for the worst case of the rest of its input,
   so near the length limit it throws "Invalid string length" up to about 36
   KiB early (M7 5b).
@@ -6176,7 +6183,11 @@ findings to the area where they belong.
     `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does` (twice) and the
     `swb-net` test `a_failed_resource_still_serves_its_cache` (once), macOS;
     `frames` `a_port_message_near_the_limit_leaves_the_top_level_running` (once, macOS,
-    load average 25; passes alone).
+    load average 25; passes alone); `frames` `the_bytes_of_waiting_events_count` (once,
+    macOS, load average 50; passes alone).
+  - `swb-js` `locale_compare_of_long_strings`, `a_million_iterators…` and `swb-web`
+    `an_element_with_many_attributes…`, `many_ranges_made…` (time limits of 1 to 3 s; macOS,
+    load average up to 98; they pass on a quieter machine).
   - `slow_replay.rs`
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a

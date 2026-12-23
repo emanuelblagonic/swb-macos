@@ -313,6 +313,7 @@ impl Runtime {
             native_caller: None,
             terminating: None,
             lazy_functions: config.lazy_functions,
+            collator_cache: None,
         };
         let mut runtime = Runtime {
             heap,

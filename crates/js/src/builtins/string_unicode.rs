@@ -27,6 +27,8 @@ use swb_js_text::unicode::collate;
 use swb_js_text::unicode::normalize::{self, Form, MAX_DECOMPOSITION, Normalizer};
 use swb_js_text::{Str16, String16};
 
+use crate::intl::locale::EXTENDED;
+
 use super::string::{Builder, INVALID_STRING_LENGTH, string_result};
 use crate::heap::Gc;
 use crate::runtime::Runtime;
@@ -208,11 +210,17 @@ fn normalized_text(
 
 // --- localeCompare ---
 
-/// `String.prototype.localeCompare(that)` (§22.1.3.12): -1, 0 or 1 by
-/// the order of `swb_js_text::unicode::collate`.
+/// `String.prototype.localeCompare(that [, locales [, options]])`
+/// (§22.1.3.12): -1, 0 or 1 by the order of `swb_js_text::unicode::collate`,
+/// or of an `Intl.Collator` for the arguments (ECMA-402 §19.1.1) where
+/// [`EXTENDED`] says so.
 pub(super) fn locale_compare(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
     let this = rt.this_string(call, "String.prototype.localeCompare")?;
     let that = rt.string_arg(call, 0)?;
+    let plain = rt.arg(call, 1).is_undefined() && rt.arg(call, 2).is_undefined();
+    if EXTENDED && !plain {
+        return super::intl_collator::locale_compare(rt, call, this, that);
+    }
     rt.flatten(this)?;
     rt.flatten(that)?;
     if this == that {

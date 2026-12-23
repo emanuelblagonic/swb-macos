@@ -58,6 +58,7 @@ pub use hooks::{
 };
 pub use inspect::Slots;
 pub use interface::{Attributes, Interface};
+pub(crate) use lazy::LAZY_INTL;
 pub use lazy::{GlobalHook, InterfaceHook, LazyHooks};
 pub use ops::ScriptIterator;
 

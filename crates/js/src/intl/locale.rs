@@ -1,28 +1,116 @@
 //! Language tags and locale negotiation (ECMA-402 §6,
 //! <https://tc39.es/ecma402/#sec-case-sensitivity-and-case-mapping>, §9.2).
 //!
-//! The data has two locales, `en-US` and `en-GB` (ADR 0027 section 10). A
-//! request for `en` or `en-US` resolves to `en` or `en-US` with the
-//! `en-US` data, `en-GB` to `en-GB`; any other locale is not available
-//! and the negotiation falls back to the default, `en-US`. Chromium 148
-//! has many more locales (`de` gives `de`); that difference is the
-//! departure of the ADR.
+//! The locales `en`, `en-US` and `en-GB` have generated tables (ADR 0027
+//! section 10). Where [`EXTENDED`] says so, the locales of the pack are
+//! available too (ADR 0066); elsewhere any other locale is not available
+//! and the negotiation falls back to the default, `en-US`.
 
+use super::cldr;
 use super::data::{EN_GB, EN_US};
+use super::info::{self, DateInfo, Language, NumberInfo};
+use super::regions;
 use super::tables::LocaleData;
+use super::tags::{self, Service};
 
 /// The locale that is used when a request names no available locale.
 pub(crate) const DEFAULT_TAG: &str = "en-US";
+
+/// Whether the functions of `Intl` that were there before ADR 0066
+/// (`NumberFormat`, `DateTimeFormat`, `RelativeTimeFormat`,
+/// `getCanonicalLocales` and the `toLocale...String` methods) have the data
+/// of all locales. Linux keeps `en-US` and `en-GB` there
+/// (`docs/macos-port.md`). The other constructors have all locales on all
+/// systems.
+pub(crate) const EXTENDED: bool = cfg!(target_os = "macos");
 
 /// The result of the negotiation: the data and the tag to report.
 #[derive(Clone, Debug)]
 pub(crate) struct Resolved {
     /// The tag of `resolvedOptions().locale`.
     pub(crate) tag: String,
+    /// The tag without keywords.
+    pub(crate) found: String,
     /// The data of the locale.
-    pub(crate) data: &'static LocaleData,
-    /// The value of the keyword `hc` of the tag (`en-u-hc-h23`).
+    pub(crate) language: Language,
+    /// The numbering system and its symbols and patterns.
+    pub(crate) system: &'static str,
+    /// See `system`.
+    pub(crate) numbers: &'static NumberInfo,
+    /// The values of the keywords `hc`, `nu` and `ca` of the request.
     pub(crate) hour_cycle: Option<String>,
+    /// See `hour_cycle`.
+    numbering: Option<String>,
+    /// See `hour_cycle`.
+    calendar: Option<String>,
+}
+
+/// The numbering systems that a format can have: those with ten digits.
+/// The names are kept as static text.
+fn known_system(name: &str) -> Option<&'static str> {
+    if name == "latn" {
+        return Some("latn");
+    }
+    info::system_digits(name)?;
+    regions::supported_values("numberingSystem")?.find(|system| *system == name)
+}
+
+impl Resolved {
+    /// The locale with one of the generated tables.
+    fn english(tag: &str, data: &'static LocaleData) -> Resolved {
+        let language = Language {
+            cldr: cldr::find(tag).unwrap_or_else(cldr::english),
+            english: Some(data),
+        };
+        Resolved {
+            tag: tag.to_owned(),
+            found: tag.to_owned(),
+            language,
+            system: "latn",
+            numbers: info::numbers(language, "latn"),
+            hour_cycle: None,
+            numbering: None,
+            calendar: None,
+        }
+    }
+
+    /// The dates of the locale.
+    pub(crate) fn dates(&self) -> &'static DateInfo {
+        info::dates(self.language)
+    }
+
+    /// Takes the numbering system of the option, of the keyword `nu` or of
+    /// the locale, in this order (`ResolveLocale`, §9.2.7), and sets the
+    /// keywords of the tag. `date` is whether the format has a calendar and
+    /// an hour cycle; `cycle` is whether the keyword `hc` is in use.
+    pub(crate) fn settle(&mut self, option: Option<&str>, date: bool, cycle: bool) {
+        if !EXTENDED {
+            return;
+        }
+        let keyword = self.numbering.as_deref().and_then(known_system);
+        let default = regions::of_language("nu", &self.found)
+            .and_then(known_system)
+            .unwrap_or("latn");
+        self.system = option.and_then(known_system).or(keyword).unwrap_or(default);
+        self.numbers = info::numbers(self.language, self.system);
+        let mut tag = self.found.clone();
+        let mut add = |key: &str, value: &str| {
+            tag.push_str(if tag.contains("-u-") { "-" } else { "-u-" });
+            tag.push_str(key);
+            tag.push('-');
+            tag.push_str(value);
+        };
+        if date && self.calendar.as_deref() == Some("gregory") {
+            add("ca", "gregory");
+        }
+        if let Some(value) = self.hour_cycle.as_deref().filter(|_| date && cycle) {
+            add("hc", value);
+        }
+        if keyword == Some(self.system) {
+            add("nu", self.system);
+        }
+        self.tag = tag;
+    }
 }
 
 /// The value of the Unicode extension keyword `hc` in a canonical tag. The
@@ -74,7 +162,7 @@ fn alnum(s: &str) -> bool {
 /// lower case, a script in title case, a region in upper case, the other
 /// subtags in lower case. The aliases and the variant order of the full
 /// canonicalization are not applied.
-pub(crate) fn canonicalize(tag: &str) -> Result<String, InvalidTag> {
+pub(crate) fn canonical_case(tag: &str) -> Result<String, InvalidTag> {
     let parts: Vec<&str> = tag.split('-').collect();
     let language = parts[0];
     let valid_language = all_alpha(language) && matches!(language.len(), 2 | 3 | 5..=8);
@@ -154,6 +242,15 @@ pub(crate) fn canonicalize(tag: &str) -> Result<String, InvalidTag> {
     Ok(out.join("-"))
 }
 
+/// The canonical form of a tag for the older functions of `Intl`: with the
+/// aliases of UTS #35 where [`EXTENDED`] says so.
+pub(crate) fn canonicalize(tag: &str) -> Result<String, InvalidTag> {
+    if EXTENDED {
+        return tags::parse(tag).map(|locale| locale.to_string());
+    }
+    canonical_case(tag)
+}
+
 /// The tag without its extensions (`-u-ca-gregory`).
 fn without_extensions(tag: &str) -> &str {
     let mut end = tag.len();
@@ -167,48 +264,78 @@ fn without_extensions(tag: &str) -> &str {
     &tag[..end]
 }
 
-/// The data and the reported tag for a canonical tag, if it is available.
-fn available(tag: &str) -> Option<Resolved> {
-    match without_extensions(tag) {
-        "en" => Some(Resolved {
-            tag: "en".to_owned(),
-            data: &EN_US,
-            hour_cycle: hour_cycle_keyword(tag),
-        }),
-        "en-US" => Some(Resolved {
-            tag: "en-US".to_owned(),
-            data: &EN_US,
-            hour_cycle: hour_cycle_keyword(tag),
-        }),
-        "en-GB" => Some(Resolved {
-            tag: "en-GB".to_owned(),
-            data: &EN_GB,
-            hour_cycle: hour_cycle_keyword(tag),
-        }),
+/// The generated tables of a tag without extensions.
+fn english_tables(tag: &str) -> Option<&'static LocaleData> {
+    match tag {
+        "en" | "en-US" => Some(&EN_US),
+        "en-GB" => Some(&EN_GB),
         _ => None,
     }
+}
+
+/// The data and the reported tag for a canonical tag, if it is available.
+fn available(tag: &str) -> Option<Resolved> {
+    let short = without_extensions(tag);
+    let mut resolved = Resolved::english(short, english_tables(short)?);
+    resolved.hour_cycle = hour_cycle_keyword(tag);
+    Some(resolved)
+}
+
+/// The locale of the pack that serves a list of canonical tags.
+fn of_pack(requested: &[String]) -> Option<Resolved> {
+    let locales: Vec<_> = requested
+        .iter()
+        .filter_map(|tag| tags::parse(tag).ok())
+        .collect();
+    let negotiated = tags::negotiate(Service::Formats, &locales);
+    let found = negotiated.found.clone();
+    let mut resolved = if let Some(data) = english_tables(&found) {
+        Resolved::english(&found, data)
+    } else {
+        let language = Language {
+            cldr: cldr::find(&found)?,
+            english: None,
+        };
+        Resolved {
+            tag: found.clone(),
+            found,
+            language,
+            system: "latn",
+            numbers: info::numbers(language, "latn"),
+            hour_cycle: None,
+            numbering: None,
+            calendar: None,
+        }
+    };
+    resolved.hour_cycle = negotiated
+        .keyword("hc")
+        .filter(|value| ["h11", "h12", "h23", "h24"].contains(&value.as_str()));
+    resolved.numbering = negotiated.keyword("nu");
+    resolved.calendar = negotiated.keyword("ca");
+    Some(resolved)
 }
 
 /// The negotiation (`ResolveLocale`, §9.2.7) for a list of canonical tags:
 /// the first available one, else the default.
 pub(crate) fn resolve(requested: &[String]) -> Resolved {
-    requested
-        .iter()
-        .find_map(|tag| available(tag))
-        .unwrap_or_else(|| Resolved {
-            tag: DEFAULT_TAG.to_owned(),
-            data: &EN_US,
-            hour_cycle: None,
-        })
+    let found = if EXTENDED {
+        of_pack(requested)
+    } else {
+        requested.iter().find_map(|tag| available(tag))
+    };
+    found.unwrap_or_else(|| Resolved::english(DEFAULT_TAG, &EN_US))
 }
 
 /// The tags of `requested` that are available (`SupportedLocales`, §9.2.9).
 pub(crate) fn supported(requested: &[String]) -> Vec<String> {
-    requested
-        .iter()
-        .filter(|tag| available(tag).is_some())
-        .cloned()
-        .collect()
+    let has = |tag: &&String| {
+        if EXTENDED {
+            tags::parse(tag).is_ok_and(|locale| tags::is_supported(Service::Formats, &locale))
+        } else {
+            available(tag).is_some()
+        }
+    };
+    requested.iter().filter(has).cloned().collect()
 }
 
 #[cfg(test)]
@@ -217,33 +344,33 @@ mod tests {
 
     #[test]
     fn canonical_forms() {
-        assert_eq!(canonicalize("EN-gb").unwrap(), "en-GB");
-        assert_eq!(canonicalize("en-latn-us").unwrap(), "en-Latn-US");
+        assert_eq!(canonical_case("EN-gb").unwrap(), "en-GB");
+        assert_eq!(canonical_case("en-latn-us").unwrap(), "en-Latn-US");
         assert_eq!(
-            canonicalize("en-US-u-ca-gregory").unwrap(),
+            canonical_case("en-US-u-ca-gregory").unwrap(),
             "en-US-u-ca-gregory"
         );
-        assert_eq!(canonicalize("de").unwrap(), "de");
-        assert!(canonicalize("i").is_err());
-        assert!(canonicalize("en_US").is_err());
-        assert!(canonicalize("").is_err());
-        assert!(canonicalize("en-").is_err());
-        assert!(canonicalize("en-u").is_err());
-        assert!(canonicalize("en-US-a").is_err());
+        assert_eq!(canonical_case("de").unwrap(), "de");
+        assert!(canonical_case("i").is_err());
+        assert!(canonical_case("en_US").is_err());
+        assert!(canonical_case("").is_err());
+        assert!(canonical_case("en-").is_err());
+        assert!(canonical_case("en-u").is_err());
+        assert!(canonical_case("en-US-a").is_err());
     }
 
     #[test]
     fn repeats_are_invalid() {
-        assert!(canonicalize("en-a-bb-a-cc").is_err());
-        assert!(canonicalize("en-A-bb-a-cc").is_err());
-        assert!(canonicalize("en-1996-1996").is_err());
-        assert!(canonicalize("en-fonipa-FONIPA").is_err());
+        assert!(canonical_case("en-a-bb-a-cc").is_err());
+        assert!(canonical_case("en-A-bb-a-cc").is_err());
+        assert!(canonical_case("en-1996-1996").is_err());
+        assert!(canonical_case("en-fonipa-FONIPA").is_err());
         // Different singletons and variants, and `x` inside private use.
-        assert_eq!(canonicalize("en-a-bb-b-cc").unwrap(), "en-a-bb-b-cc");
-        assert_eq!(canonicalize("en-1996-fonipa").unwrap(), "en-1996-fonipa");
-        assert_eq!(canonicalize("en-x-a-x-b").unwrap(), "en-x-a-x-b");
-        assert!(!canonicalize("en-GB-oed").unwrap_err().lowercase);
-        assert!(canonicalize("EN-u").unwrap_err().lowercase);
+        assert_eq!(canonical_case("en-a-bb-b-cc").unwrap(), "en-a-bb-b-cc");
+        assert_eq!(canonical_case("en-1996-fonipa").unwrap(), "en-1996-fonipa");
+        assert_eq!(canonical_case("en-x-a-x-b").unwrap(), "en-x-a-x-b");
+        assert!(!canonical_case("en-GB-oed").unwrap_err().lowercase);
+        assert!(canonical_case("EN-u").unwrap_err().lowercase);
     }
 
     #[test]
@@ -269,11 +396,15 @@ mod tests {
         assert_eq!(resolve(&tags(&["en-GB"])).tag, "en-GB");
         assert_eq!(resolve(&tags(&["xx", "en-GB"])).tag, "en-GB");
         assert_eq!(resolve(&tags(&["en"])).tag, "en");
-        assert_eq!(resolve(&tags(&["de"])).tag, "en-US");
+        assert_eq!(
+            resolve(&tags(&["de"])).tag,
+            if EXTENDED { "de" } else { "en-US" }
+        );
+        assert_eq!(resolve(&tags(&["te"])).tag, "en-US");
         assert_eq!(resolve(&tags(&["en-US-u-ca-gregory"])).tag, "en-US");
         assert_eq!(resolve(&[]).tag, "en-US");
         assert_eq!(
-            supported(&tags(&["en", "de", "en-GB"])),
+            supported(&tags(&["en", "xx", "en-GB"])),
             tags(&["en", "en-GB"])
         );
     }

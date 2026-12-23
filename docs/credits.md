@@ -789,6 +789,13 @@ Format: source, license (for code), what it influenced.
   the pattern selection were fitted to black-box measurements of
   Chromium 148 (`tools/probes/js-intl.json`); no source of ICU, ICU4X,
   any engine or browser was read. ADR 0027 section 10.
+- `Intl` for all languages (ADR 0066, `crates/js/src/intl/`): ECMA-402
+  (all sections), UTS #35 (numbers with compact patterns and plural ranges,
+  dates with day periods and intervals, time zone names, locale display names,
+  the canonical form of tags), UAX #29 and UTS #10. The libraries are the
+  ICU4X crates (their API documentation); the data is CLDR, through
+  `rhoella-cldr`. The results were fitted to black-box measurements in
+  Chrome 159; no source of ICU, a browser or an engine was read.
 - Unicode (M7 feature 5d, `js-text/src/unicode/case.rs`, `normalize.rs`,
   `collate.rs`, `tools/swbtools/js_case_tables.py`, `js_norm_tables.py`),
   written from the Unicode Standard 17.0 and no library read: chapter 3

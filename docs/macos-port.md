@@ -154,6 +154,23 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   without them.
 - **CSS nesting** is on all systems: it is a new feature by the specification, and the
   rules that it reads were dropped before.
+- **Languages of `Intl`**: `DateTimeFormat`, `NumberFormat`,
+  `RelativeTimeFormat`, `DurationFormat` and the `toLocaleString` methods have
+  77 locales on macOS only (`swb_js`: `intl::locale::EXTENDED`), because
+  results of existing calls must not change on Linux. The same constant
+  gates what else would change there:
+  - `localeCompare` uses its `locales` and `options`;
+  - `Array.prototype.toLocaleString` and the one of typed arrays pass `locales`
+    and `options` to the elements;
+  - English numbers with a currency code and no digit have no space (`USDNaN`,
+    `-USD∞`; Linux writes `USD NaN`);
+  - English compound units without a name of their own use the short forms of
+    their parts (`5 MB/s`; Linux writes `5 megabyte-per-second`).
+
+  Set the constant to `true` to have all of it there. On all systems: the other
+  constructors with all locales, and the new options of the existing ones
+  (`notation`, the rounding options, `formatRange`, and `dayPeriod` of
+  `DateTimeFormat`, which had no effect before) (ADR 0066).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`

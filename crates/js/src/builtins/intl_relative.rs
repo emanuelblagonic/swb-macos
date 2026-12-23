@@ -46,7 +46,7 @@ fn constructor_fn(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn>
             "Constructor Intl.RelativeTimeFormat requires 'new'",
         ));
     }
-    let locale = resolve_locale(rt, rt.arg(call, 0))?;
+    let mut locale = resolve_locale(rt, rt.arg(call, 0))?;
     let options = Options::new(
         rt,
         rt.arg(call, 1),
@@ -54,7 +54,8 @@ fn constructor_fn(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn>
         "Intl.RelativeTimeFormat called on null or undefined",
     )?;
     options.string(rt, "localeMatcher", &["lookup", "best fit"])?;
-    options.numbering_system(rt)?;
+    let numbering = options.numbering_system(rt)?;
+    locale.settle(numbering.as_deref(), false, false);
     let style = match options
         .string(rt, "style", &["long", "short", "narrow"])?
         .as_deref()
@@ -137,6 +138,6 @@ fn resolved_options(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeRetur
         "numeric",
         if f.auto { "auto" } else { "always" },
     )?;
-    set_text(rt, object, "numberingSystem", "latn")?;
+    set_text(rt, object, "numberingSystem", f.locale.system)?;
     Ok(NativeReturn::Value(object.into()))
 }

@@ -72,3 +72,4 @@ whole file before you rely on a section.
 | 0063 | [Tabs and the browser UI on macOS](0063-browser-ui-macos.md) | 2026-12-22 | accepted |
 | 0064 | [The profile on macOS: history, bookmarks, cookies, downloads](0064-profile.md) | 2026-12-22 | accepted |
 | 0065 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0065-websocket-and-event-source.md) | 2026-12-23 | accepted |
+| 0066 | [`Intl` for all languages: ICU4X and a pack of CLDR data](0066-intl-data.md) | 2026-12-23 | accepted |

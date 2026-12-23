@@ -103,41 +103,78 @@ fn chromium_cases_lord_howe() {
 
 #[test]
 fn departures_are_the_documented_ones() {
-    // Locales other than en, en-US and en-GB resolve to en-US; the other
-    // Intl constructors do not exist; compact notation, calendars and
-    // `formatRange` are not there (ADR 0027 section 10).
+    // Generic names of time zones in English are the offset, and there is
+    // no calendar but the Gregorian one (ADR 0027 section 10, ADR 0066).
+    check_cases(&[
+        (
+            "print(new Intl.DateTimeFormat('en-US', {timeZone: 'UTC', timeZoneName: 'shortGeneric', hour: 'numeric'}).format(0))",
+            "12 AM GMT+0",
+        ),
+        (
+            "print(new Intl.DateTimeFormat('en-u-ca-buddhist').resolvedOptions().calendar)",
+            "gregory",
+        ),
+    ]);
+}
+
+/// The existing functions have only English there (docs/macos-port.md).
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn other_locales_are_english() {
     check_cases(&[
         (
             "print(new Intl.DateTimeFormat('de').resolvedOptions().locale)",
             "en-US",
         ),
-        (
-            "print(typeof Intl.Collator + typeof Intl.PluralRules)",
-            "undefinedundefined",
-        ),
         ("print((1234.5).toLocaleString('de-DE'))", "1,234.5"),
         (
-            "print(new Intl.NumberFormat('en', {notation: 'compact'}).format(1234))",
-            "1,234",
+            "print([1234.5].toLocaleString('en', {style: 'percent'}))",
+            "1,234.5",
         ),
         (
-            "print(typeof Intl.DateTimeFormat.prototype.formatRange)",
-            "undefined",
+            "print('a10'.localeCompare('a9', 'en', {numeric: true}))",
+            "-1",
+        ),
+        // Chromium gives `USDNaN` and `5 MB/s`.
+        (
+            "print(new Intl.NumberFormat('en', {style: 'currency', currency: 'USD', currencyDisplay: 'code'}).format(NaN))",
+            "USD\u{a0}NaN",
         ),
         (
-            "print(new Intl.DateTimeFormat('en-US', {timeZone: 'UTC', timeZoneName: 'shortGeneric', hour: 'numeric'}).format(0))",
-            "12 AM GMT+0",
-        ),
-        // `dayPeriod` has no effect and does not count as a time field.
-        (
-            "print(new Date(0).toLocaleString('en', {dayPeriod: 'long', timeZone: 'UTC'}))",
-            "1/1/1970, 12:00:00 AM",
-        ),
-        (
-            "print(new Date(0).toLocaleString('en', {dayPeriod: 'long', hour: 'numeric', timeZone: 'UTC'}))",
-            "12 AM",
+            "print(new Intl.NumberFormat('en', {style: 'unit', unit: 'megabyte-per-second'}).format(5))",
+            "5 megabyte-per-second",
         ),
     ]);
+}
+
+/// `Intl` is made at its first read; no operation shows it.
+#[test]
+fn the_object_is_created_at_the_first_read() {
+    for (first, expected) in [
+        ("typeof Intl", "object"),
+        (
+            "[Object.getOwnPropertyNames(globalThis).includes('Intl'), Object.keys(globalThis).includes('Intl')].join()",
+            "true,false",
+        ),
+        (
+            "JSON.stringify(Object.getOwnPropertyDescriptor(globalThis, 'Intl'))",
+            "{\"value\":{},\"writable\":true,\"enumerable\":false,\"configurable\":true}",
+        ),
+        ("Object.freeze(globalThis).Intl === Intl", "true"),
+        (
+            "(gc(), 'Intl' in globalThis && globalThis.Intl.DateTimeFormat === Intl.DateTimeFormat)",
+            "true",
+        ),
+        ("(Intl = 5, Intl)", "5"),
+        ("(delete globalThis.Intl, typeof Intl)", "undefined"),
+        (
+            "((1.5).toLocaleString('en'), new Date(0).toLocaleDateString('en', {timeZone: 'UTC'}))",
+            "1/1/1970",
+        ),
+    ] {
+        let source = format!("print({first})");
+        check_cases(&[(source.as_str(), expected)]);
+    }
 }
 
 #[test]

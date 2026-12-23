@@ -7,8 +7,12 @@
 //! and [`DateTimeFormat::format_to_parts`] fills it. The pattern letters
 //! are those of UTS #35 part 4 (`G y M E d a h H K k m s S z O v`).
 
+use super::cldr::{self, Section};
+use super::info::width_row;
 use super::locale::Resolved;
+use super::number::localized_digits;
 use super::pattern::{self, Kind, Pattern, Skeleton, Token};
+use super::regions;
 use super::tables::CalendarData;
 use crate::date::time_value::{Fields, fields};
 use crate::date::{TimeZone, gmt_format};
@@ -98,13 +102,23 @@ impl HourCycle {
     }
 
     /// The letter of the hour field.
-    fn letter(self) -> char {
+    pub(crate) fn letter(self) -> char {
         match self {
             HourCycle::H11 => 'K',
             HourCycle::H12 => 'h',
             HourCycle::H23 => 'H',
             HourCycle::H24 => 'k',
         }
+    }
+
+    fn of_name(name: &str) -> Option<HourCycle> {
+        Some(match name {
+            "h11" => HourCycle::H11,
+            "h12" => HourCycle::H12,
+            "h23" => HourCycle::H23,
+            "h24" => HourCycle::H24,
+            _ => return None,
+        })
     }
 
     fn of_letter(letter: char) -> Option<HourCycle> {
@@ -165,6 +179,8 @@ pub(crate) struct Components {
     pub(crate) month: Option<Width>,
     /// `day`.
     pub(crate) day: Option<Width>,
+    /// `dayPeriod`.
+    pub(crate) day_period: Option<Width>,
     /// `hour`.
     pub(crate) hour: Option<Width>,
     /// `minute`.
@@ -311,6 +327,9 @@ fn skeleton_of(components: &Components, cycle: HourCycle) -> Skeleton {
     add('M', components.month);
     add('E', components.weekday);
     add('d', components.day);
+    // The 24-hour clock has no part of the day (measured).
+    let has_part = components.hour.is_none() || cycle.is_12();
+    add('B', components.day_period.filter(|_| has_part));
     add(cycle.letter(), components.hour);
     add('m', components.minute);
     add('s', components.second);
@@ -329,17 +348,18 @@ fn skeleton_of(components: &Components, cycle: HourCycle) -> Skeleton {
 /// The pattern of a time style with the hour cycle of the request: the
 /// pattern of the data, or, for another cycle, the pattern of its skeleton
 /// with the other hour letter (UTS #35: the styles are only the defaults).
-fn time_style_pattern(
-    cal: &CalendarData,
-    style: Style,
-    cycle: HourCycle,
-    default: HourCycle,
-) -> Pattern {
+fn time_style_pattern(cal: &CalendarData, style: Style, cycle: HourCycle) -> Pattern {
     let base = pattern::parse(cal.time_formats[style.index()]);
-    if cycle == default {
+    let mut skeleton = Skeleton::of_pattern(&base);
+    if skeleton
+        .get(Kind::Hour)
+        .is_some_and(|hour| hour.0 == cycle.letter())
+    {
         return base;
     }
-    let mut skeleton = Skeleton::of_pattern(&base);
+    skeleton
+        .0
+        .retain(|field| field.0 != Kind::DayPart || cycle.is_12());
     for field in &mut skeleton.0 {
         if field.0 == Kind::Hour {
             field.1 = cycle.letter();
@@ -356,19 +376,9 @@ impl DateTimeFormat {
         zone_id: String,
         request: &Request,
     ) -> DateTimeFormat {
-        let cal = &locale.data.calendar;
-        let default = if locale.data.hour12 {
-            HourCycle::H12
-        } else {
-            HourCycle::H23
-        };
-        let keyword = locale.hour_cycle.as_deref().and_then(|name| match name {
-            "h11" => Some(HourCycle::H11),
-            "h12" => Some(HourCycle::H12),
-            "h23" => Some(HourCycle::H23),
-            "h24" => Some(HourCycle::H24),
-            _ => None,
-        });
+        let cal = locale.dates().calendar;
+        let default = default_cycle(&locale);
+        let keyword = locale.hour_cycle.as_deref().and_then(HourCycle::of_name);
         let cycle = match (request.hour12, request.hour_cycle.or(keyword)) {
             (Some(true), _) => HourCycle::H12,
             (Some(false), _) => HourCycle::H23,
@@ -382,7 +392,7 @@ impl DateTimeFormat {
                 .map(|s| pattern::parse(cal.date_formats[s.index()]));
             let time = request
                 .time_style
-                .map(|s| time_style_pattern(cal, s, cycle, default));
+                .map(|s| time_style_pattern(cal, s, cycle));
             let pattern = match (date, time) {
                 (Some(d), Some(t)) => {
                     let style = request.date_style.map_or(3, Style::index);
@@ -408,7 +418,7 @@ impl DateTimeFormat {
                 Some(digits) if !has_seconds => pattern::with_fraction(cal, &skeleton, digits),
                 Some(digits) => {
                     let mut pattern = pattern::best_pattern(cal, &skeleton);
-                    add_fraction(&mut pattern, digits);
+                    add_fraction(&mut pattern, digits, locale.numbers.decimal);
                     pattern
                 }
                 None => pattern::best_pattern(cal, &skeleton),
@@ -436,16 +446,15 @@ impl DateTimeFormat {
     }
 
     /// The fields of the time `t` (finite, within the time range) in the
-    /// zone, and the offset in milliseconds.
-    fn local_fields(&self, t: i64) -> (Fields, i64) {
-        let offset = self.zone.offset_at_utc(t);
-        (fields(t + offset), offset)
+    /// zone.
+    pub(crate) fn local_fields(&self, t: i64) -> Fields {
+        fields(t + self.zone.offset_at_utc(t))
     }
 
     /// `FormatDateTimePattern` (§11.5.5): the parts of the time `t`, an
     /// integral time value within the range.
     pub(crate) fn format_to_parts(&self, t: i64) -> Vec<Part> {
-        let (local, _) = self.local_fields(t);
+        let local = self.local_fields(t);
         let mut parts: Vec<Part> = Vec::new();
         let mut push = |kind: PartKind, text: String| match parts.last_mut() {
             Some(last) if kind == PartKind::Literal && last.kind == PartKind::Literal => {
@@ -474,23 +483,30 @@ impl DateTimeFormat {
             .collect()
     }
 
-    fn field(&self, letter: char, width: u8, f: &Fields, t: i64) -> Option<(PartKind, String)> {
-        let cal = &self.locale.data.calendar;
-        let name_row = |width: u8| match width {
-            0..=3 => 1,
-            4 => 0,
-            _ => 2,
+    /// The text of a field of the pattern.
+    pub(crate) fn field(
+        &self,
+        letter: char,
+        width: u8,
+        f: &Fields,
+        t: i64,
+    ) -> Option<(PartKind, String)> {
+        let names = &self.locale.dates().names;
+        let row = width_row(width);
+        let localized = |digits: String| match &self.locale.numbers.digits {
+            None => digits,
+            Some(system) => localized_digits(&digits, system),
         };
         let number = |value: i64, width: u8| {
             let digits = value.unsigned_abs().to_string();
             let pad = usize::from(width).saturating_sub(digits.len());
-            format!("{}{digits}", "0".repeat(pad))
+            localized(format!("{}{digits}", "0".repeat(pad)))
         };
         let hour = i64::from(f.hour);
         Some(match letter {
             'G' => {
                 let era = usize::from(f.year > 0);
-                (PartKind::Era, cal.eras[name_row(width)][era].to_owned())
+                (PartKind::Era, names.eras[row][era].to_owned())
             }
             'y' => {
                 let year = if f.year > 0 { f.year } else { 1 - f.year };
@@ -504,18 +520,23 @@ impl DateTimeFormat {
             'M' | 'L' => {
                 let text = match width {
                     1 | 2 => number(i64::from(f.month) + 1, width),
-                    _ => cal.months[name_row(width)][usize::from(f.month)].to_owned(),
+                    _ => names.months[usize::from(letter == 'L')][row][usize::from(f.month)]
+                        .to_owned(),
                 };
                 (PartKind::Month, text)
             }
             'E' | 'c' => (
                 PartKind::Weekday,
-                cal.weekdays[name_row(width)][usize::from(f.weekday)].to_owned(),
+                names.weekdays[usize::from(letter == 'c')][row][usize::from(f.weekday)].to_owned(),
             ),
             'd' => (PartKind::Day, number(i64::from(f.day), width)),
             'a' => (
                 PartKind::DayPeriod,
-                cal.day_periods[usize::from(f.hour >= 12)].to_owned(),
+                names.halves[usize::from(f.hour >= 12)].to_owned(),
+            ),
+            'B' => (
+                PartKind::DayPeriod,
+                self.day_part(&names.parts[row], f)?.to_owned(),
             ),
             'h' => (
                 PartKind::Hour,
@@ -533,7 +554,7 @@ impl DateTimeFormat {
                 let digits = format!("{:03}", f.ms);
                 (
                     PartKind::Fraction,
-                    digits[..usize::from(width).min(3)].to_owned(),
+                    localized(digits[..usize::from(width).min(3)].to_owned()),
                 )
             }
             'z' | 'O' | 'v' => (PartKind::Zone, self.zone_text(letter, width, t)),
@@ -541,12 +562,109 @@ impl DateTimeFormat {
         })
     }
 
+    /// The name of the part of the day (UTS #35 part 4, "dayPeriods").
+    fn day_part(&self, parts: &[(usize, &'static str)], f: &Fields) -> Option<&'static str> {
+        /// The half hour of noon.
+        const NOON: usize = 24;
+        let half = usize::from(f.hour) * 2 + usize::from(f.minute >= 30);
+        let at = parts
+            .partition_point(|part| part.0 <= half)
+            .checked_sub(1)?;
+        // Noon is the moment, or the hour if the pattern has no minutes.
+        let minutes = self
+            .pattern
+            .iter()
+            .any(|token| matches!(token, Token::Field('m', _)));
+        let after_noon = minutes && f.hour == 12 && f.minute != 0 && parts[at].0 == NOON;
+        let next = parts.get(at + 1).filter(|part| part.0 == NOON + 2);
+        Some(next.filter(|_| after_noon).unwrap_or(&parts[at]).1)
+    }
+
+    /// The place of the zone for its generic name (UTS #35 part 4, "Time
+    /// Zone Format Terminology", the generic location format): the country
+    /// if it has only this zone, else the city.
+    fn zone_place(&self) -> Option<String> {
+        let pack = self.locale.language.cldr;
+        if let Some(code) = regions::country_of_zone(&self.zone_id) {
+            return Some(pack.get(Section::Names, &format!("t.{code}"))?.to_owned());
+        }
+        if let Some(city) = pack.get(Section::Zones, &self.zone_id) {
+            return Some(city.to_owned());
+        }
+        let (_, city) = self.zone_id.rsplit_once('/')?;
+        Some(city.replace('_', " "))
+    }
+
+    /// The text of a time zone field for a locale of the pack.
+    fn pack_zone_text(&self, letter: char, long: bool, t: i64) -> String {
+        let facts = self.zone.name_facts(t);
+        let pack = self.locale.language.cldr;
+        let named = !self.zone_id.starts_with(['+', '-']);
+        if letter != 'O' && named {
+            let zone = match self.zone_id.as_str() {
+                "UTC" => "Etc/UTC",
+                other => other,
+            };
+            let width = if long { "l" } else { "s" };
+            let names = |key: &str| pack.fields::<3>(Section::Zones, &format!("{key}.{width}"));
+            let metazone = cldr::shared(Section::Zones, zone);
+            let wanted = |names: [&'static str; 3]| {
+                let own = usize::from(facts.daylight) + 1;
+                // The generic name; a zone may have only the other two.
+                let name = match letter {
+                    'v' if !names[0].is_empty() => names[0],
+                    _ => names[own],
+                };
+                (!name.is_empty()).then_some(name)
+            };
+            let own = names(zone).and_then(wanted);
+            let name = own.or_else(|| names(metazone?).and_then(wanted));
+            if let Some(name) = name {
+                return name.to_owned();
+            }
+        }
+        if letter == 'v'
+            && named
+            && let Some(place) = self.zone_place()
+        {
+            let format = pack.get(Section::Zones, "region").unwrap_or("{0}");
+            return format.replace("{0}", &place);
+        }
+        // The localized GMT format (UTS #35 part 4, "Time Zone Format
+        // Terminology"): `GMT+5:30`, with the signs and separators of the
+        // locale.
+        let get = |key: &str, default| pack.get(Section::Zones, key).unwrap_or(default);
+        let (positive, negative) = get("hours", "+HH:mm;-HH:mm")
+            .split_once(';')
+            .unwrap_or(("+HH:mm", "-HH:mm"));
+        let form = if facts.offset < 0 { negative } else { positive };
+        let total = facts.offset.unsigned_abs();
+        let (hours, minutes) = (total / 3600, total / 60 % 60);
+        let sign = form.split(['H', 'm']).next().unwrap_or("+");
+        let separator = form.rsplit('H').next().unwrap_or(":").trim_end_matches('m');
+        let offset = if long {
+            format!("{sign}{hours:02}{separator}{minutes:02}")
+        } else if minutes == 0 {
+            format!("{sign}{hours}")
+        } else {
+            format!("{sign}{hours}{separator}{minutes:02}")
+        };
+        let offset = match &self.locale.numbers.digits {
+            None => offset,
+            Some(system) => localized_digits(&offset, system),
+        };
+        get("gmt", "GMT{0}").replace("{0}", &offset)
+    }
+
     /// The text of a time zone field (`z`: the name, `O`: the offset, `v`:
     /// the generic name, which is the offset here: ADR 0027 section 10).
     fn zone_text(&self, letter: char, width: u8, t: i64) -> String {
-        let facts = self.zone.name_facts(t);
-        let cal = &self.locale.data.calendar;
         let long = width >= 4;
+        if self.locale.language.english.is_none() {
+            return self.pack_zone_text(letter, long, t);
+        }
+        let facts = self.zone.name_facts(t);
+        let cal = self.locale.dates().calendar;
         // A zone given as an offset has no name of its own, except the
         // offset zero, which is Greenwich Mean Time.
         let offset_zone = self.zone_id.starts_with(['+', '-']) && self.zone_id != "+00:00";
@@ -590,14 +708,30 @@ fn offset_text(seconds: i32, long: bool) -> String {
     }
 }
 
+/// The hour cycle of a locale without a request: that of its region
+/// (`timeData` of CLDR).
+fn default_cycle(locale: &Resolved) -> HourCycle {
+    if let Some(data) = locale.language.english {
+        return if data.hour12 {
+            HourCycle::H12
+        } else {
+            HourCycle::H23
+        };
+    }
+    HourCycle::of_name(regions::hour_cycle(&locale.found)).unwrap_or(HourCycle::H23)
+}
+
 /// Inserts the fraction after the seconds: `ss` becomes `ss.SSS`.
-fn add_fraction(pattern: &mut Pattern, digits: u8) {
+fn add_fraction(pattern: &mut Pattern, digits: u8, decimal: &str) {
     let at = pattern
         .iter()
         .position(|t| matches!(t, Token::Field('s', _)));
     match at {
         Some(index) => {
-            let tail = [Token::Literal(".".to_owned()), Token::Field('S', digits)];
+            let tail = [
+                Token::Literal(decimal.to_owned()),
+                Token::Field('S', digits),
+            ];
             for (offset, token) in tail.into_iter().enumerate() {
                 pattern.insert(index + 1 + offset, token);
             }
@@ -625,6 +759,7 @@ fn components_of(pattern: &Pattern, fraction: Option<u8>) -> Components {
             }
             Some(Kind::Weekday) => c.weekday = Some(name_width(*count)),
             Some(Kind::Day) => c.day = Some(width_of(*count)),
+            Some(Kind::DayPart) => c.day_period = Some(name_width(*count)),
             Some(Kind::Hour) => c.hour = Some(width_of(*count)),
             Some(Kind::Minute) => c.minute = Some(width_of(*count)),
             Some(Kind::Second) => c.second = Some(width_of(*count)),

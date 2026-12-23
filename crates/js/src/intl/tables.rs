@@ -64,7 +64,7 @@ pub(crate) struct NumberData {
 pub(crate) type RelativeTable = [[RelativeData; 8]; WIDTHS];
 
 /// The calendar data of a locale.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct CalendarData {
     /// The names of the months (wide, abbreviated, narrow).
     pub(crate) months: [[&'static str; 12]; WIDTHS],

@@ -93,6 +93,30 @@ in commit messages, ADRs and other docs.
 - Found: stripe.com replaces itself with an error page, because
   `Element.animate` does not exist.
 
+## 2026-12-23: `Intl` for all languages
+
+- `Intl.Segmenter`, `Locale`, `Collator`, `PluralRules`, `ListFormat`,
+  `DisplayNames`, `DurationFormat` and `supportedValuesOf` exist, with ICU4X
+  2.3 (ADR 0066). x.com, Spotify and Notion stopped without them.
+- On macOS the dates, numbers and relative times are in 77 locales, from a
+  pack of CLDR data. There `localeCompare` and the `toLocaleString` of arrays
+  use their locales and options too; on Linux they ignore them as before.
+- `NumberFormat` has compact, scientific and engineering notation, all
+  rounding options and `formatRange`; `DateTimeFormat` has `dayPeriod`, the
+  hour cycle of the locale and `formatRange`.
+- The shell `swb-js` grows by 5.6 MB (5.0 to 10.7 MB). `localeCompare` without
+  arguments is as fast as before; sorting with a `Collator` is three times faster.
+- Learned: CLDR changes between two releases in many small places. The package
+  was one release newer than Chrome; samples of each pattern measured in Chrome
+  corrected it better than any rule.
+- Learned: a parser that keeps its lists sorted is quadratic: a language tag
+  with 100,000 variants took 10 s.
+- Learned: `icu_collator` is quadratic after an equal start without a boundary
+  (16 s for 200,000 units). swb skips the equal start itself; random texts
+  against the crate found the two mistakes in the first version.
+- `Intl` is created at its first read: its constructors made the heap of a new
+  page larger than the goal in `lazy_interfaces.rs`.
+
 ## 2026-12-23: macOS, dialogs, the referrer and form controls
 
 - `alert()`, `confirm()` and `prompt()` ask the user in the window on macOS

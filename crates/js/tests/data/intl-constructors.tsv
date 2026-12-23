@@ -1,0 +1,774 @@
+Object.getOwnPropertyNames(Intl.Segmenter).join()	"length,name,prototype,supportedLocalesOf"
+Object.getOwnPropertyNames(Intl.Segmenter.prototype).map(k=>{const d=Object.getOwnPropertyDescriptor(Intl.Segmenter.prototype,k);return k+(d.get?'(get)':typeof d.value=='function'?d.value.length:'')}).join()	"constructor0,resolvedOptions0,segment1"
+Intl.Segmenter.length+Intl.Segmenter.name+Intl.Segmenter.prototype[Symbol.toStringTag]	"0SegmenterIntl.Segmenter"
+Intl.Segmenter()	TypeError: Constructor Intl.Segmenter requires 'new'
+new Intl.Segmenter()	{}
+new Intl.Segmenter('en',null)	TypeError: invalid_argument
+new Intl.Segmenter('en',5)	TypeError: invalid_argument
+new Intl.Segmenter('en_US')	RangeError: Invalid language tag: en_US
+new Intl.Segmenter(5)	{}
+Intl.Segmenter.supportedLocalesOf(['hr','xx','bs','is','sr-Latn','ar-EG'])	["hr","bs","is","sr-Latn","ar-EG"]
+Intl.Segmenter.prototype.resolvedOptions.call({})	TypeError: Method Intl.Segmenter.prototype.resolvedOptions called on incompatible receiver #<Object>
+Intl.Segmenter.prototype.resolvedOptions.call(5)	TypeError: Method Intl.Segmenter.prototype.resolvedOptions called on incompatible receiver 5
+new Intl.Segmenter('hr-HR-u-nu-latn-ca-buddhist-co-phonebk-kn-hc-h12',{type:'language',style:undefined}).resolvedOptions()	{"locale":"hr-HR","granularity":"grapheme"}
+Object.getOwnPropertyNames(Intl.Locale).join()	"length,name,prototype"
+Object.getOwnPropertyNames(Intl.Locale.prototype).map(k=>{const d=Object.getOwnPropertyDescriptor(Intl.Locale.prototype,k);return k+(d.get?'(get)':typeof d.value=='function'?d.value.length:'')}).join()	"constructor1,toString0,maximize0,minimize0,language(get),script(get),region(get),variants(get),baseName(get),calendar(get),caseFirst(get),collation(get),firstDayOfWeek(get),hourCycle(get),numeric(get),numberingSystem(get),getCalendars0,getCollations0,getHourCycles0,getNumberingSystems0,getTimeZones0,getTextInfo0,getWeekInfo0"
+Intl.Locale.length+Intl.Locale.name+Intl.Locale.prototype[Symbol.toStringTag]	"1LocaleIntl.Locale"
+Intl.Locale()	TypeError: Constructor Intl.Locale requires 'new'
+new Intl.Locale()	TypeError: First argument to Intl.Locale constructor can't be empty or missing
+new Intl.Locale('en',null)	TypeError: Intl.Locale called on null or undefined
+new Intl.Locale('en',5)	{}
+new Intl.Locale('en_US')	RangeError: Incorrect locale information provided
+new Intl.Locale(5)	TypeError: First argument to Intl.Locale constructor can't be empty or missing
+Object.getOwnPropertyNames(Intl.Collator).join()	"length,name,prototype,supportedLocalesOf"
+Object.getOwnPropertyNames(Intl.Collator.prototype).map(k=>{const d=Object.getOwnPropertyDescriptor(Intl.Collator.prototype,k);return k+(d.get?'(get)':typeof d.value=='function'?d.value.length:'')}).join()	"constructor0,resolvedOptions0,compare(get)"
+Intl.Collator.length+Intl.Collator.name+Intl.Collator.prototype[Symbol.toStringTag]	"0CollatorIntl.Collator"
+Intl.Collator()	{}
+new Intl.Collator()	{}
+new Intl.Collator('en',null)	TypeError: Intl.Collator called on null or undefined
+new Intl.Collator('en',5)	{}
+new Intl.Collator('en_US')	RangeError: Invalid language tag: en_US
+new Intl.Collator(5)	{}
+Intl.Collator.supportedLocalesOf(['hr','xx','bs','is','sr-Latn','ar-EG'])	["hr","sr-Latn","ar-EG"]
+Intl.Collator.prototype.resolvedOptions.call({})	TypeError: Method Intl.Collator.prototype.resolvedOptions called on incompatible receiver #<Object>
+Intl.Collator.prototype.resolvedOptions.call(5)	TypeError: Method Intl.Collator.prototype.resolvedOptions called on incompatible receiver 5
+new Intl.Collator('hr-HR-u-nu-latn-ca-buddhist-co-phonebk-kn-hc-h12',{type:'language',style:undefined}).resolvedOptions()	{"locale":"hr-u-kn","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":true,"caseFirst":"false"}
+Object.getOwnPropertyNames(Intl.PluralRules).join()	"length,name,prototype,supportedLocalesOf"
+Object.getOwnPropertyNames(Intl.PluralRules.prototype).map(k=>{const d=Object.getOwnPropertyDescriptor(Intl.PluralRules.prototype,k);return k+(d.get?'(get)':typeof d.value=='function'?d.value.length:'')}).join()	"constructor0,resolvedOptions0,select1,selectRange2"
+Intl.PluralRules.length+Intl.PluralRules.name+Intl.PluralRules.prototype[Symbol.toStringTag]	"0PluralRulesIntl.PluralRules"
+Intl.PluralRules()	TypeError: Constructor Intl.PluralRules requires 'new'
+new Intl.PluralRules()	{}
+new Intl.PluralRules('en',null)	TypeError: Intl.PluralRules called on null or undefined
+new Intl.PluralRules('en',5)	{}
+new Intl.PluralRules('en_US')	RangeError: Invalid language tag: en_US
+new Intl.PluralRules(5)	{}
+Intl.PluralRules.supportedLocalesOf(['hr','xx','bs','is','sr-Latn','ar-EG'])	["hr","bs","is","sr-Latn","ar-EG"]
+Intl.PluralRules.prototype.resolvedOptions.call({})	TypeError: Method Intl.PluralRules.prototype.resolvedOptions called on incompatible receiver #<Object>
+Intl.PluralRules.prototype.resolvedOptions.call(5)	TypeError: Method Intl.PluralRules.prototype.resolvedOptions called on incompatible receiver 5
+new Intl.PluralRules('hr-HR-u-nu-latn-ca-buddhist-co-phonebk-kn-hc-h12',{type:'language',style:undefined}).resolvedOptions()	RangeError: Value language out of range for Intl.PluralRules options property type
+Object.getOwnPropertyNames(Intl.ListFormat).join()	"length,name,prototype,supportedLocalesOf"
+Object.getOwnPropertyNames(Intl.ListFormat.prototype).map(k=>{const d=Object.getOwnPropertyDescriptor(Intl.ListFormat.prototype,k);return k+(d.get?'(get)':typeof d.value=='function'?d.value.length:'')}).join()	"constructor0,resolvedOptions0,format1,formatToParts1"
+Intl.ListFormat.length+Intl.ListFormat.name+Intl.ListFormat.prototype[Symbol.toStringTag]	"0ListFormatIntl.ListFormat"
+Intl.ListFormat()	TypeError: Constructor Intl.ListFormat requires 'new'
+new Intl.ListFormat()	{}
+new Intl.ListFormat('en',null)	TypeError: invalid_argument
+new Intl.ListFormat('en',5)	TypeError: invalid_argument
+new Intl.ListFormat('en_US')	RangeError: Invalid language tag: en_US
+new Intl.ListFormat(5)	{}
+Intl.ListFormat.supportedLocalesOf(['hr','xx','bs','is','sr-Latn','ar-EG'])	["hr","bs","sr-Latn","ar-EG"]
+Intl.ListFormat.prototype.resolvedOptions.call({})	TypeError: Method Intl.ListFormat.prototype.resolvedOptions called on incompatible receiver #<Object>
+Intl.ListFormat.prototype.resolvedOptions.call(5)	TypeError: Method Intl.ListFormat.prototype.resolvedOptions called on incompatible receiver 5
+new Intl.ListFormat('hr-HR-u-nu-latn-ca-buddhist-co-phonebk-kn-hc-h12',{type:'language',style:undefined}).resolvedOptions()	RangeError: Value language out of range for Intl.ListFormat options property type
+Object.getOwnPropertyNames(Object.getPrototypeOf(new Intl.Segmenter().segment(''))).join()	"containing"
+Object.getPrototypeOf(new Intl.Segmenter().segment(''))[Symbol.toStringTag]	undefined
+Object.getOwnPropertyNames(Object.getPrototypeOf(new Intl.Segmenter().segment('')[Symbol.iterator]())).join()	"next"
+Object.getPrototypeOf(new Intl.Segmenter().segment('')[Symbol.iterator]())[Symbol.toStringTag]	"Segmenter String Iterator"
+Object.prototype.toString.call(new Intl.Segmenter().segment(''))	"[object Object]"
+new Intl.Segmenter().segment('a')[Symbol.iterator].name	"[Symbol.iterator]"
+new Intl.Segmenter().segment.length	1
+[...new Intl.Segmenter().segment('áb')]	[{"segment":"á","index":0,"input":"áb"},{"segment":"b","index":2,"input":"áb"}]
+[...new Intl.Segmenter('en',{granularity:'word'}).segment('Hi, 3.5 you’re')]	[{"segment":"Hi","index":0,"input":"Hi, 3.5 you’re","isWordLike":true},{"segment":",","index":2,"input":"Hi, 3.5 you’re","isWordLike":false},{"segment":" ","index":3,"input":"Hi, 3.5 you’re","isWordLike":false},{"segment":"3.5","index":4,"input":"Hi, 3.5 you’re","isWordLike":true},{"segment":" ","index":7,"input":"Hi, 3.5 you’re","isWordLike":false},{"segment":"you’re","index":8,"input":"Hi, 3.5 you’re","isWordLike":true}]
+[...new Intl.Segmenter('en',{granularity:'sentence'}).segment('Hi. You there? Dr. Who')]	[{"segment":"Hi. ","index":0,"input":"Hi. You there? Dr. Who"},{"segment":"You there? ","index":4,"input":"Hi. You there? Dr. Who"},{"segment":"Dr. ","index":15,"input":"Hi. You there? Dr. Who"},{"segment":"Who","index":19,"input":"Hi. You there? Dr. Who"}]
+new Intl.Segmenter('en',{granularity:'word'}).segment('Hi there').containing(4)	{"segment":"there","index":3,"input":"Hi there","isWordLike":true}
+new Intl.Segmenter('en').segment('Hi there').containing(4)	{"segment":"h","index":4,"input":"Hi there"}
+new Intl.Segmenter('en').segment('Hi').containing()	{"segment":"H","index":0,"input":"Hi"}
+new Intl.Segmenter('en').segment('Hi').containing(-1)	undefined
+String(new Intl.Segmenter('en').segment('Hi').containing(2))	"undefined"
+new Intl.Segmenter('en').segment('Hi').containing(1n)	TypeError: Cannot convert a BigInt value to a number
+new Intl.Segmenter('en',{granularity:'x'})	RangeError: Value x out of range for Intl.Segmenter options property granularity
+new Intl.Segmenter('en').segment(Symbol())	TypeError: Cannot convert a Symbol value to a string
+Intl.Segmenter.prototype.segment.call({},'')	TypeError: Method Intl.Segmenter.prototype.segment called on incompatible receiver #<Object>
+new Intl.Segmenter('en').segment('').containing.call({})	TypeError: Method %Segments.prototype%.containing called on incompatible receiver #<Object>
+new Intl.Segmenter('en').segment('')[Symbol.iterator].call({})	TypeError: Method %SegmentIsPrototype%[@@iterator] called on incompatible receiver #<Object>
+new Intl.Segmenter('en').segment('')[Symbol.iterator]().next.call({})	TypeError: Method %SegmentIterator.prototype%.next called on incompatible receiver #<Object>
+new Intl.Segmenter('en').segment('').containing(0)===undefined	true
+Object.getPrototypeOf(Object.getPrototypeOf(new Intl.Segmenter().segment('')[Symbol.iterator]()))===Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()))	true
+new Intl.Locale(undefined)	TypeError: First argument to Intl.Locale constructor can't be empty or missing
+new Intl.Locale(null)	TypeError: First argument to Intl.Locale constructor can't be empty or missing
+new Intl.Locale('')	RangeError: First argument to Intl.Locale constructor can't be empty or missing
+new Intl.Locale('en',{language:'x'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{script:'x'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{region:'xxx'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{calendar:'x'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{collation:'x'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{numberingSystem:'x'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{hourCycle:'x'})	RangeError: Value x out of range for locale options property hourCycle
+new Intl.Locale('en',{caseFirst:'x'})	RangeError: Value x out of range for locale options property caseFirst
+new Intl.Locale('en',{variants:'x'})	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{firstDayOfWeek:'x'}).firstDayOfWeek	RangeError: Incorrect locale information provided
+Intl.Locale.prototype.toString.call({})	TypeError: Method Intl.Locale.prototype.toString called on incompatible receiver #<Object>
+Intl.Locale.prototype.maximize.call({})	TypeError: Method Intl.Locale.prototype.maximize called on incompatible receiver #<Object>
+Object.getOwnPropertyDescriptor(Intl.Locale.prototype,'language').get.call({})	TypeError: Method Intl.Locale.prototype.language called on incompatible receiver #<Object>
+Intl.Locale('en')	TypeError: Constructor Intl.Locale requires 'new'
+(l=>({s:l.toString(),bn:l.baseName,la:l.language,sc:l.script,re:l.region,va:l.variants,ca:l.calendar,co:l.collation,hc:l.hourCycle,cf:l.caseFirst,nu:l.numeric,ns:l.numberingSystem,fd:l.firstDayOfWeek}))(new Intl.Locale('en-latn-us-u-ca-gregory-co-phonebk-hc-h12-kf-upper-kn-nu-arab-fw-mon'))	{"s":"en-Latn-US-u-ca-gregory-co-phonebk-fw-mon-hc-h12-kf-upper-kn-nu-arab","bn":"en-Latn-US","la":"en","sc":"Latn","re":"US","ca":"gregory","co":"phonebk","hc":"h12","cf":"upper","nu":true,"ns":"arab","fd":"mon"}
+(l=>({s:l.toString(),bn:l.baseName,la:l.language,sc:String(l.script),re:String(l.region),va:String(l.variants),ca:String(l.calendar),co:String(l.collation),hc:String(l.hourCycle),cf:String(l.caseFirst),nu:l.numeric,ns:String(l.numberingSystem),fd:String(l.firstDayOfWeek)}))(new Intl.Locale('hr'))	{"s":"hr","bn":"hr","la":"hr","sc":"undefined","re":"undefined","va":"undefined","ca":"undefined","co":"undefined","hc":"undefined","cf":"undefined","nu":false,"ns":"undefined","fd":"undefined"}
+String(JSON.stringify(new Intl.Locale('hr').getCalendars()))	"[\"gregory\"]"
+String(JSON.stringify(new Intl.Locale('hr-HR').getCalendars()))	"[\"gregory\"]"
+String(JSON.stringify(new Intl.Locale('en-US').getCalendars()))	"[\"gregory\"]"
+String(JSON.stringify(new Intl.Locale('ar-EG').getCalendars()))	"[\"gregory\",\"coptic\",\"islamic\",\"islamic-civil\",\"islamic-tbla\"]"
+String(JSON.stringify(new Intl.Locale('ja').getCalendars()))	"[\"gregory\",\"japanese\"]"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getCalendars()))	"[\"buddhist\"]"
+String(JSON.stringify(new Intl.Locale('fa-IR').getCalendars()))	"[\"persian\",\"gregory\",\"islamic\",\"islamic-civil\",\"islamic-tbla\"]"
+String(JSON.stringify(new Intl.Locale('zh-TW').getCalendars()))	"[\"gregory\",\"roc\",\"chinese\"]"
+String(JSON.stringify(new Intl.Locale('he-IL').getCalendars()))	"[\"gregory\",\"hebrew\",\"islamic\",\"islamic-civil\",\"islamic-tbla\"]"
+String(JSON.stringify(new Intl.Locale('th-TH').getCalendars()))	"[\"buddhist\",\"gregory\"]"
+String(JSON.stringify(new Intl.Locale('xx').getCalendars()))	"[\"gregory\"]"
+String(JSON.stringify(new Intl.Locale('hr').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('hr-HR').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('en-US').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('ar-EG').getCollations()))	"[\"compat\",\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('ja').getCollations()))	"[\"emoji\",\"eor\",\"unihan\"]"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getCollations()))	"[\"phonebk\"]"
+String(JSON.stringify(new Intl.Locale('fa-IR').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('zh-TW').getCollations()))	"[\"emoji\",\"eor\",\"pinyin\",\"stroke\",\"zhuyin\"]"
+String(JSON.stringify(new Intl.Locale('he-IL').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('th-TH').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('xx').getCollations()))	"[\"emoji\",\"eor\"]"
+String(JSON.stringify(new Intl.Locale('hr').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('hr-HR').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('en-US').getHourCycles()))	"[\"h12\"]"
+String(JSON.stringify(new Intl.Locale('ar-EG').getHourCycles()))	"[\"h12\"]"
+String(JSON.stringify(new Intl.Locale('ja').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getHourCycles()))	"[\"h12\"]"
+String(JSON.stringify(new Intl.Locale('fa-IR').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('zh-TW').getHourCycles()))	"[\"h12\"]"
+String(JSON.stringify(new Intl.Locale('he-IL').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('th-TH').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('xx').getHourCycles()))	"[\"h23\"]"
+String(JSON.stringify(new Intl.Locale('hr').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('hr-HR').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('en-US').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('ar-EG').getNumberingSystems()))	"[\"arab\"]"
+String(JSON.stringify(new Intl.Locale('ja').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getNumberingSystems()))	"[\"arab\"]"
+String(JSON.stringify(new Intl.Locale('fa-IR').getNumberingSystems()))	"[\"arabext\"]"
+String(JSON.stringify(new Intl.Locale('zh-TW').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('he-IL').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('th-TH').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('xx').getNumberingSystems()))	"[\"latn\"]"
+String(JSON.stringify(new Intl.Locale('hr').getTimeZones()))	"undefined"
+String(JSON.stringify(new Intl.Locale('hr-HR').getTimeZones()))	"[\"Europe/Zagreb\"]"
+String(JSON.stringify(new Intl.Locale('en-US').getTimeZones()))	"[\"America/Adak\",\"America/Anchorage\",\"America/Boise\",\"America/Chicago\",\"America/Denver\",\"America/Detroit\",\"America/Indiana/Knox\",\"America/Indiana/Marengo\",\"America/Indiana/Petersburg\",\"America/Indiana/Tell_City\",\"America/Indiana/Vevay\",\"America/Indiana/Vincennes\",\"America/Indiana/Winamac\",\"America/Indianapolis\",\"America/Juneau\",\"America/Kentucky/Monticello\",\"America/Los_Angeles\",\"America/Louisville\",\"America/Menominee\",\"America/Metlakatla\",\"America/New_York\",\"America/Nome\",\"America/North_Dakota/Beulah\",\"America/North_Dakota/Center\",\"America/North_Dakota/New_Salem\",\"America/Phoenix\",\"America/Sitka\",\"America/Yakutat\",\"Pacific/Honolulu\"]"
+String(JSON.stringify(new Intl.Locale('ar-EG').getTimeZones()))	"[\"Africa/Cairo\"]"
+String(JSON.stringify(new Intl.Locale('ja').getTimeZones()))	"undefined"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getTimeZones()))	"undefined"
+String(JSON.stringify(new Intl.Locale('fa-IR').getTimeZones()))	"[\"Asia/Tehran\"]"
+String(JSON.stringify(new Intl.Locale('zh-TW').getTimeZones()))	"[\"Asia/Taipei\"]"
+String(JSON.stringify(new Intl.Locale('he-IL').getTimeZones()))	"[\"Asia/Jerusalem\"]"
+String(JSON.stringify(new Intl.Locale('th-TH').getTimeZones()))	"[\"Asia/Bangkok\"]"
+String(JSON.stringify(new Intl.Locale('xx').getTimeZones()))	"undefined"
+String(JSON.stringify(new Intl.Locale('hr').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('hr-HR').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('en-US').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('ar-EG').getTextInfo()))	"{\"direction\":\"rtl\"}"
+String(JSON.stringify(new Intl.Locale('ja').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('fa-IR').getTextInfo()))	"{\"direction\":\"rtl\"}"
+String(JSON.stringify(new Intl.Locale('zh-TW').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('he-IL').getTextInfo()))	"{\"direction\":\"rtl\"}"
+String(JSON.stringify(new Intl.Locale('th-TH').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('xx').getTextInfo()))	"{\"direction\":\"ltr\"}"
+String(JSON.stringify(new Intl.Locale('hr').getWeekInfo()))	"{\"firstDay\":1,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('hr-HR').getWeekInfo()))	"{\"firstDay\":1,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('en-US').getWeekInfo()))	"{\"firstDay\":7,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('ar-EG').getWeekInfo()))	"{\"firstDay\":6,\"weekend\":[5,6]}"
+String(JSON.stringify(new Intl.Locale('ja').getWeekInfo()))	"{\"firstDay\":7,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('de-u-ca-buddhist-co-phonebk-hc-h12-nu-arab-fw-tue').getWeekInfo()))	"{\"firstDay\":2,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('fa-IR').getWeekInfo()))	"{\"firstDay\":6,\"weekend\":[5]}"
+String(JSON.stringify(new Intl.Locale('zh-TW').getWeekInfo()))	"{\"firstDay\":7,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('he-IL').getWeekInfo()))	"{\"firstDay\":7,\"weekend\":[5,6]}"
+String(JSON.stringify(new Intl.Locale('th-TH').getWeekInfo()))	"{\"firstDay\":7,\"weekend\":[6,7]}"
+String(JSON.stringify(new Intl.Locale('xx').getWeekInfo()))	"{\"firstDay\":1,\"weekend\":[6,7]}"
+new Intl.Locale('en').maximize().toString()	"en-Latn-US"
+new Intl.Locale('en').minimize().toString()	"en"
+new Intl.Locale('zh').maximize().toString()	"zh-Hans-CN"
+new Intl.Locale('zh').minimize().toString()	"zh"
+new Intl.Locale('zh-TW').maximize().toString()	"zh-Hant-TW"
+new Intl.Locale('zh-TW').minimize().toString()	"zh-TW"
+new Intl.Locale('sr').maximize().toString()	"sr-Cyrl-RS"
+new Intl.Locale('sr').minimize().toString()	"sr"
+new Intl.Locale('und').maximize().toString()	"en-Latn-US"
+new Intl.Locale('und').minimize().toString()	"en"
+new Intl.Locale('hr-HR').maximize().toString()	"hr-Latn-HR"
+new Intl.Locale('hr-HR').minimize().toString()	"hr"
+new Intl.Locale('en-Latn-US').maximize().toString()	"en-Latn-US"
+new Intl.Locale('en-Latn-US').minimize().toString()	"en"
+new Intl.Locale('sr-Cyrl-RS').maximize().toString()	"sr-Cyrl-RS"
+new Intl.Locale('sr-Cyrl-RS').minimize().toString()	"sr"
+new Intl.Locale('pt').maximize().toString()	"pt-Latn-BR"
+new Intl.Locale('pt').minimize().toString()	"pt"
+new Intl.Locale('und-US').maximize().toString()	"en-Latn-US"
+new Intl.Locale('und-US').minimize().toString()	"en"
+new Intl.Locale('de-u-ca-buddhist').maximize().toString()	"de-Latn-DE-u-ca-buddhist"
+new Intl.Locale('de-u-ca-buddhist').minimize().toString()	"de-u-ca-buddhist"
+new Intl.Locale('xx').maximize().toString()	"xx"
+new Intl.Locale('xx').minimize().toString()	"xx"
+new Intl.Locale('iw').maximize().toString()	"he-Hebr-IL"
+new Intl.Locale('iw').minimize().toString()	"he"
+new Intl.Locale('no').maximize().toString()	"no-Latn-NO"
+new Intl.Locale('no').minimize().toString()	"no"
+new Intl.Locale('sh').maximize().toString()	"sr-Latn-RS"
+new Intl.Locale('sh').minimize().toString()	"sr-Latn"
+new Intl.Locale('en-GB-oxendict').maximize().toString()	"en-Latn-GB-oxendict"
+new Intl.Locale('en-GB-oxendict').minimize().toString()	"en-GB-oxendict"
+new Intl.Locale('und-Latn-HR').maximize().toString()	"hr-Latn-HR"
+new Intl.Locale('und-Latn-HR').minimize().toString()	"hr"
+new Intl.Locale('en-US',{language:'hr',region:'hr',script:'latn',calendar:'islamicc',numeric:true,caseFirst:'false',hourCycle:'h23',collation:'standard',numberingSystem:'latn'}).toString()	"hr-Latn-HR-u-ca-islamic-civil-co-standard-hc-h23-kf-false-kn-nu-latn"
+new Intl.Locale(new Intl.Locale('hr-u-kn'),{numeric:false}).toString()	"hr-u-kn-false"
+new Intl.Locale('en',{firstDayOfWeek:1}).toString()	"en-u-fw-mon"
+new Intl.Locale('en',{firstDayOfWeek:7}).firstDayOfWeek	"sun"
+new Intl.Locale('en',{firstDayOfWeek:'0'}).firstDayOfWeek	"sun"
+Intl.getCanonicalLocales('sr-ME')	["sr-ME"]
+Intl.getCanonicalLocales('no')	["no"]
+Intl.getCanonicalLocales('zh-cmn')	RangeError: Invalid language tag: zh-cmn
+Intl.getCanonicalLocales('i-klingon')	RangeError: Invalid language tag: i-klingon
+Intl.getCanonicalLocales('de-u-tz-gmt')	["de-u-tz-gmt"]
+Intl.getCanonicalLocales(new Intl.Locale('hr-u-kn'))	["hr-u-kn"]
+Intl.getCanonicalLocales([new Intl.Locale('hr')])	["hr"]
+Intl.supportedValuesOf('x')	RangeError: Invalid key : x
+Intl.supportedValuesOf()	RangeError: Invalid key : undefined
+Intl.supportedValuesOf('collation')	["compat","emoji","eor","phonebk","pinyin","searchjl","stroke","trad","unihan","zhuyin"]
+Intl.supportedValuesOf('numberingSystem')	["adlm","ahom","arab","arabext","bali","beng","bhks","brah","cakm","cham","deva","diak","fullwide","gara","gong","gonm","gujr","gukh","guru","hanidec","hmng","hmnp","java","kali","kawi","khmr","knda","krai","lana","lanatham","laoo","latn","lepc","limb","mathbold","mathdbl","mathmono","mathsanb","mathsans","mlym","modi","mong","mroo","mtei","mymr","mymrepka","mymrpao","mymrshan","mymrtlng","nagm","newa","nkoo","olck","onao","orya","osma","outlined","rohg","saur","segment","shrd","sind","sinh","sora","sund","sunu","takr","talu","tamldec","telu","thai","tibt","tirh","tnsa","tols","vaii","wara","wcho"]
+Intl.supportedValuesOf('unit')	["acre","bit","byte","celsius","centimeter","day","degree","fahrenheit","fluid-ounce","foot","gallon","gigabit","gigabyte","gram","hectare","hour","inch","kilobit","kilobyte","kilogram","kilometer","liter","megabit","megabyte","meter","microsecond","mile","mile-scandinavian","milliliter","millimeter","millisecond","minute","month","nanosecond","ounce","percent","petabyte","pound","second","stone","terabit","terabyte","week","yard","year"]
+Intl.supportedValuesOf('timeZone').length+Intl.supportedValuesOf('timeZone').join()	"418Africa/Abidjan,Africa/Accra,Africa/Addis_Ababa,Africa/Algiers,Africa/Asmera,Africa/Bamako,Africa/Bangui,Africa/Banjul,Africa/Bissau,Africa/Blantyre,Africa/Brazzaville,Africa/Bujumbura,Africa/Cairo,Africa/Casablanca,Africa/Ceuta,Africa/Conakry,Africa/Dakar,Africa/Dar_es_Salaam,Africa/Djibouti,Africa/Douala,Africa/El_Aaiun,Africa/Freetown,Africa/Gaborone,Africa/Harare,Africa/Johannesburg,Africa/Juba,Africa/Kampala,Africa/Khartoum,Africa/Kigali,Africa/Kinshasa,Africa/Lagos,Africa/Libreville,Africa/Lome,Africa/Luanda,Africa/Lubumbashi,Africa/Lusaka,Africa/Malabo,Africa/Maputo,Africa/Maseru,Africa/Mbabane,Africa/Mogadishu,Africa/Monrovia,Africa/Nairobi,Africa/Ndjamena,Africa/Niamey,Africa/Nouakchott,Africa/Ouagadougou,Africa/Porto-Novo,Africa/Sao_Tome,Africa/Tripoli,Africa/Tunis,Africa/Windhoek,America/Adak,America/Anchorage,America/Anguilla,America/Antigua,America/Araguaina,America/Argentina/La_Rioja,America/Argentina/Rio_Gallegos,America/Argentina/Salta,America/Argentina/San_Juan,America/Argentina/San_Luis,America/Argentina/Tucuman,America/Argentina/Ushuaia,America/Aruba,America/Asuncion,America/Bahia,America/Bahia_Banderas,America/Barbados,America/Belem,America/Belize,America/Blanc-Sablon,America/Boa_Vista,America/Bogota,America/Boise,America/Buenos_Aires,America/Cambridge_Bay,America/Campo_Grande,America/Cancun,America/Caracas,America/Catamarca,America/Cayenne,America/Cayman,America/Chicago,America/Chihuahua,America/Ciudad_Juarez,America/Coral_Harbour,America/Cordoba,America/Costa_Rica,America/Coyhaique,America/Creston,America/Cuiaba,America/Curacao,America/Danmarkshavn,America/Dawson,America/Dawson_Creek,America/Denver,America/Detroit,America/Dominica,America/Edmonton,America/Eirunepe,America/El_Salvador,America/Fort_Nelson,America/Fortaleza,America/Glace_Bay,America/Godthab,America/Goose_Bay,America/Grand_Turk,America/Grenada,America/Guadeloupe,America/Guatemala,America/Guayaquil,America/Guyana,America/Halifax,America/Havana,America/Hermosillo,America/Indiana/Knox,America/Indiana/Marengo,America/Indiana/Petersburg,America/Indiana/Tell_City,America/Indiana/Vevay,America/Indiana/Vincennes,America/Indiana/Winamac,America/Indianapolis,America/Inuvik,America/Iqaluit,America/Jamaica,America/Jujuy,America/Juneau,America/Kentucky/Monticello,America/Kralendijk,America/La_Paz,America/Lima,America/Los_Angeles,America/Louisville,America/Lower_Princes,America/Maceio,America/Managua,America/Manaus,America/Marigot,America/Martinique,America/Matamoros,America/Mazatlan,America/Mendoza,America/Menominee,America/Merida,America/Metlakatla,America/Mexico_City,America/Miquelon,America/Moncton,America/Monterrey,America/Montevideo,America/Montserrat,America/Nassau,America/New_York,America/Nome,America/Noronha,America/North_Dakota/Beulah,America/North_Dakota/Center,America/North_Dakota/New_Salem,America/Ojinaga,America/Panama,America/Paramaribo,America/Phoenix,America/Port-au-Prince,America/Port_of_Spain,America/Porto_Velho,America/Puerto_Rico,America/Punta_Arenas,America/Rankin_Inlet,America/Recife,America/Regina,America/Resolute,America/Rio_Branco,America/Santarem,America/Santiago,America/Santo_Domingo,America/Sao_Paulo,America/Scoresbysund,America/Sitka,America/St_Barthelemy,America/St_Johns,America/St_Kitts,America/St_Lucia,America/St_Thomas,America/St_Vincent,America/Swift_Current,America/Tegucigalpa,America/Thule,America/Tijuana,America/Toronto,America/Tortola,America/Vancouver,America/Whitehorse,America/Winnipeg,America/Yakutat,Antarctica/Casey,Antarctica/Davis,Antarctica/DumontDUrville,Antarctica/Macquarie,Antarctica/Mawson,Antarctica/McMurdo,Antarctica/Palmer,Antarctica/Rothera,Antarctica/Syowa,Antarctica/Troll,Antarctica/Vostok,Arctic/Longyearbyen,Asia/Aden,Asia/Almaty,Asia/Amman,Asia/Anadyr,Asia/Aqtau,Asia/Aqtobe,Asia/Ashgabat,Asia/Atyrau,Asia/Baghdad,Asia/Bahrain,Asia/Baku,Asia/Bangkok,Asia/Barnaul,Asia/Beirut,Asia/Bishkek,Asia/Brunei,Asia/Calcutta,Asia/Chita,Asia/Colombo,Asia/Damascus,Asia/Dhaka,Asia/Dili,Asia/Dubai,Asia/Dushanbe,Asia/Famagusta,Asia/Gaza,Asia/Hebron,Asia/Hong_Kong,Asia/Hovd,Asia/Irkutsk,Asia/Jakarta,Asia/Jayapura,Asia/Jerusalem,Asia/Kabul,Asia/Kamchatka,Asia/Karachi,Asia/Katmandu,Asia/Khandyga,Asia/Krasnoyarsk,Asia/Kuala_Lumpur,Asia/Kuching,Asia/Kuwait,Asia/Macau,Asia/Magadan,Asia/Makassar,Asia/Manila,Asia/Muscat,Asia/Nicosia,Asia/Novokuznetsk,Asia/Novosibirsk,Asia/Omsk,Asia/Oral,Asia/Phnom_Penh,Asia/Pontianak,Asia/Pyongyang,Asia/Qatar,Asia/Qostanay,Asia/Qyzylorda,Asia/Rangoon,Asia/Riyadh,Asia/Saigon,Asia/Sakhalin,Asia/Samarkand,Asia/Seoul,Asia/Shanghai,Asia/Singapore,Asia/Srednekolymsk,Asia/Taipei,Asia/Tashkent,Asia/Tbilisi,Asia/Tehran,Asia/Thimphu,Asia/Tokyo,Asia/Tomsk,Asia/Ulaanbaatar,Asia/Urumqi,Asia/Ust-Nera,Asia/Vientiane,Asia/Vladivostok,Asia/Yakutsk,Asia/Yekaterinburg,Asia/Yerevan,Atlantic/Azores,Atlantic/Bermuda,Atlantic/Canary,Atlantic/Cape_Verde,Atlantic/Faeroe,Atlantic/Madeira,Atlantic/Reykjavik,Atlantic/South_Georgia,Atlantic/St_Helena,Atlantic/Stanley,Australia/Adelaide,Australia/Brisbane,Australia/Broken_Hill,Australia/Darwin,Australia/Eucla,Australia/Hobart,Australia/Lindeman,Australia/Lord_Howe,Australia/Melbourne,Australia/Perth,Australia/Sydney,Europe/Amsterdam,Europe/Andorra,Europe/Astrakhan,Europe/Athens,Europe/Belgrade,Europe/Berlin,Europe/Bratislava,Europe/Brussels,Europe/Bucharest,Europe/Budapest,Europe/Busingen,Europe/Chisinau,Europe/Copenhagen,Europe/Dublin,Europe/Gibraltar,Europe/Guernsey,Europe/Helsinki,Europe/Isle_of_Man,Europe/Istanbul,Europe/Jersey,Europe/Kaliningrad,Europe/Kiev,Europe/Kirov,Europe/Lisbon,Europe/Ljubljana,Europe/London,Europe/Luxembourg,Europe/Madrid,Europe/Malta,Europe/Mariehamn,Europe/Minsk,Europe/Monaco,Europe/Moscow,Europe/Oslo,Europe/Paris,Europe/Podgorica,Europe/Prague,Europe/Riga,Europe/Rome,Europe/Samara,Europe/San_Marino,Europe/Sarajevo,Europe/Saratov,Europe/Simferopol,Europe/Skopje,Europe/Sofia,Europe/Stockholm,Europe/Tallinn,Europe/Tirane,Europe/Ulyanovsk,Europe/Vaduz,Europe/Vatican,Europe/Vienna,Europe/Vilnius,Europe/Volgograd,Europe/Warsaw,Europe/Zagreb,Europe/Zurich,Indian/Antananarivo,Indian/Chagos,Indian/Christmas,Indian/Cocos,Indian/Comoro,Indian/Kerguelen,Indian/Mahe,Indian/Maldives,Indian/Mauritius,Indian/Mayotte,Indian/Reunion,Pacific/Apia,Pacific/Auckland,Pacific/Bougainville,Pacific/Chatham,Pacific/Easter,Pacific/Efate,Pacific/Enderbury,Pacific/Fakaofo,Pacific/Fiji,Pacific/Funafuti,Pacific/Galapagos,Pacific/Gambier,Pacific/Guadalcanal,Pacific/Guam,Pacific/Honolulu,Pacific/Kiritimati,Pacific/Kosrae,Pacific/Kwajalein,Pacific/Majuro,Pacific/Marquesas,Pacific/Midway,Pacific/Nauru,Pacific/Niue,Pacific/Norfolk,Pacific/Noumea,Pacific/Pago_Pago,Pacific/Palau,Pacific/Pitcairn,Pacific/Ponape,Pacific/Port_Moresby,Pacific/Rarotonga,Pacific/Saipan,Pacific/Tahiti,Pacific/Tarawa,Pacific/Tongatapu,Pacific/Truk,Pacific/Wake,Pacific/Wallis"
+Intl.supportedValuesOf.length	1
+(1).constructor.name	"Number"
+new Intl.PluralRules('hr',{type:'ordinal'}).resolvedOptions()	{"locale":"hr","type":"ordinal","notation":"standard","minimumIntegerDigits":1,"minimumFractionDigits":0,"maximumFractionDigits":3,"pluralCategories":["other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}
+new Intl.PluralRules('ar').resolvedOptions().pluralCategories	["zero","one","two","few","many","other"]
+new Intl.PluralRules('en',{type:'ordinal'}).resolvedOptions().pluralCategories	["one","two","few","other"]
+new Intl.PluralRules('en',{maximumSignificantDigits:3}).resolvedOptions()	{"locale":"en","type":"cardinal","notation":"standard","minimumIntegerDigits":1,"minimumSignificantDigits":1,"maximumSignificantDigits":3,"pluralCategories":["one","other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"auto","trailingZeroDisplay":"auto"}
+new Intl.PluralRules('en',{notation:'compact'}).resolvedOptions()	{"locale":"en","type":"cardinal","notation":"compact","compactDisplay":"short","minimumIntegerDigits":1,"minimumSignificantDigits":1,"maximumSignificantDigits":2,"pluralCategories":["one","other"],"roundingIncrement":1,"roundingMode":"halfExpand","roundingPriority":"morePrecision","trailingZeroDisplay":"auto"}
+[0,1,2,3,5,21,22,1.5,-1,NaN,Infinity,1e6].map(n=>new Intl.PluralRules('hr').select(n))	["other","one","few","few","other","one","few","other","one","other","other","other"]
+['0','1','1.0','2'].map(n=>new Intl.PluralRules('en').select(n))	["other","one","one","other"]
+new Intl.PluralRules('en',{minimumFractionDigits:1}).select(1)	"other"
+[1,2,3,4,11,12,13,21,22,23,101].map(n=>new Intl.PluralRules('en',{type:'ordinal'}).select(n))	["one","two","few","other","other","other","other","one","two","few","one"]
+[1e6,1.5e6,2e6].map(n=>new Intl.PluralRules('fr',{notation:'compact'}).select(n))	["many","many","many"]
+[1e6,1.5e6,2e6].map(n=>new Intl.PluralRules('fr').select(n))	["many","other","many"]
+new Intl.PluralRules('en').selectRange(1,2)	"other"
+new Intl.PluralRules('hr').selectRange(1,3)	"few"
+new Intl.PluralRules('sl').selectRange(102,201)	"few"
+new Intl.PluralRules('en').selectRange(1)	TypeError: Invalid endRange : undefined
+new Intl.PluralRules('en').selectRange(NaN,1)	RangeError: Invalid startRange : NaN
+new Intl.PluralRules('en').selectRange(3,1)	"other"
+new Intl.PluralRules('en').selectRange()	TypeError: Invalid startRange : undefined
+new Intl.PluralRules('en').select(1n)	TypeError: Cannot convert a BigInt value to a number
+new Intl.PluralRules('en').select(Symbol())	TypeError: Cannot convert a Symbol value to a number
+Intl.PluralRules.prototype.select.call({},1)	TypeError: Method Intl.PluralRules.prototype.select called on incompatible receiver #<Object>
+new Intl.PluralRules('en').select()	"other"
+new Intl.ListFormat('hr').format(['a','b','c'])	"a, b i c"
+new Intl.ListFormat('en',{type:'disjunction',style:'short'}).format(['a','b','c'])	"a, b, or c"
+new Intl.ListFormat('en',{type:'unit',style:'narrow'}).format(['a','b','c'])	"a b c"
+new Intl.ListFormat('es').format(['a','iglesia'])	"a e iglesia"
+new Intl.ListFormat('es',{type:'disjunction'}).format(['a','ocho'])	"a u ocho"
+new Intl.ListFormat('he').format(['a','b'])	"a ו-b"
+new Intl.ListFormat('ja').format(['a','b','c'])	"a、b、c"
+new Intl.ListFormat('en').formatToParts(['a','b','c'])	[{"type":"element","value":"a"},{"type":"literal","value":", "},{"type":"element","value":"b"},{"type":"literal","value":", and "},{"type":"element","value":"c"}]
+new Intl.ListFormat('en').format([])	""
+new Intl.ListFormat('en').format()	""
+new Intl.ListFormat('en').format(null)	TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
+new Intl.ListFormat('en').format(5)	TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator))
+new Intl.ListFormat('en').format({})	TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+new Intl.ListFormat('en').format('abc')	"a, b, and c"
+new Intl.ListFormat('en').format(['a',5])	TypeError: Iterable yielded 5 which is not a string
+new Intl.ListFormat('en').format([undefined])	TypeError: Iterable yielded undefined which is not a string
+new Intl.ListFormat('en').format([{}])	TypeError: Iterable yielded #<Object> which is not a string
+new Intl.ListFormat('en').format(new Set(['x','y']))	"x and y"
+Intl.ListFormat.prototype.format.call({},[])	TypeError: Method Intl.ListFormat.prototype.format called on incompatible receiver #<Object>
+new Intl.ListFormat('en',{type:'x'})	RangeError: Value x out of range for Intl.ListFormat options property type
+new Intl.ListFormat('en',{style:'x'})	RangeError: Value x out of range for Intl.ListFormat options property style
+new Intl.ListFormat('en',{localeMatcher:'x'})	RangeError: Value x out of range for Intl.ListFormat options property localeMatcher
+new Intl.ListFormat('hr',{type:'conjunction',style:'narrow'}).resolvedOptions()	{"locale":"hr","type":"conjunction","style":"narrow"}
+new Intl.Collator('de').resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-co-phonebk-kn-kf-upper').resolvedOptions()	{"locale":"de-u-co-phonebk-kf-upper-kn","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"phonebk","numeric":true,"caseFirst":"upper"}
+new Intl.Collator('de',{collation:'phonebk',numeric:true,caseFirst:'upper',sensitivity:'base',usage:'search',ignorePunctuation:true}).resolvedOptions()	{"locale":"de","usage":"search","sensitivity":"base","ignorePunctuation":true,"collation":"default","numeric":true,"caseFirst":"upper"}
+new Intl.Collator('de-u-co-phonebk',{collation:'pinyin'}).resolvedOptions()	{"locale":"de-u-co-phonebk","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"phonebk","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-co-standard').resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-co-search').resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-kn-false').resolvedOptions()	{"locale":"de-u-kn-false","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('th').resolvedOptions()	{"locale":"th","usage":"sort","sensitivity":"variant","ignorePunctuation":true,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('da').resolvedOptions()	{"locale":"da","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"upper"}
+new Intl.Collator('zh-TW').resolvedOptions()	{"locale":"zh-TW","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"stroke","numeric":false,"caseFirst":"false"}
+new Intl.Collator('zh-u-co-stroke').resolvedOptions()	{"locale":"zh-u-co-stroke","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"stroke","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-kn-true-ks-level1').resolvedOptions()	{"locale":"de-u-kn","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":true,"caseFirst":"false"}
+new Intl.Collator('de-u-kn',{numeric:true}).resolvedOptions()	{"locale":"de-u-kn","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":true,"caseFirst":"false"}
+new Intl.Collator('de-u-kn',{numeric:false}).resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-kf-upper',{caseFirst:'lower'}).resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"lower"}
+new Intl.Collator('de',{usage:'x'})	RangeError: Value x out of range for Intl.Collator options property usage
+new Intl.Collator('de',{sensitivity:'x'})	RangeError: Value x out of range for Intl.Collator options property sensitivity
+new Intl.Collator('de',{caseFirst:'x'})	RangeError: Value x out of range for Intl.Collator options property caseFirst
+new Intl.Collator('de',{collation:'x'})	RangeError: Invalid collation : x
+new Intl.Collator('de',{collation:'xyz'}).resolvedOptions().collation	"default"
+new Intl.Collator('en').compare.length+new Intl.Collator('en').compare.name	"2"
+new Intl.Collator('en').compare()	0
+new Intl.Collator('en').compare('a')	-1
+new Intl.Collator('en').compare(1,2)	-1
+Object.getOwnPropertyDescriptor(Intl.Collator.prototype,'compare').get.call({})	TypeError: Method get Intl.Collator.prototype.compare called on incompatible receiver #<Object>
+(c=>c.compare===c.compare)(new Intl.Collator)	true
+['a10','a9','A9','ä9','b'].sort(new Intl.Collator('de',{numeric:true}).compare)	["a9","A9","ä9","a10","b"]
+['ä','a','z','Z','A'].sort(new Intl.Collator('sv').compare)	["a","A","z","Z","ä"]
+['čaj','cvijet','ćup','dan','đak','džep','lav','ljubav','luk','njuška','noć','šah','sok','žaba','zec'].sort(new Intl.Collator('hr').compare)	["cvijet","čaj","ćup","dan","džep","đak","lav","luk","ljubav","noć","njuška","sok","šah","zec","žaba"]
+[['a','b'],['a','á'],['a','A']].map(([x,y])=>new Intl.Collator('en',{sensitivity:'base'}).compare(x,y))	[-1,0,0]
+[['a','b'],['a','á'],['a','A']].map(([x,y])=>new Intl.Collator('en',{sensitivity:'accent'}).compare(x,y))	[-1,-1,0]
+[['a','b'],['a','á'],['a','A']].map(([x,y])=>new Intl.Collator('en',{sensitivity:'case'}).compare(x,y))	[-1,0,-1]
+[['a','b'],['a','á'],['a','A']].map(([x,y])=>new Intl.Collator('en',{sensitivity:'variant'}).compare(x,y))	[-1,-1,-1]
+'a'.localeCompare('B','en',{sensitivity:'base'})	-1
+'a-b'.localeCompare('ab')	-1
+'résumé'.localeCompare('resume')	1
+['A','a','B','b'].sort(new Intl.Collator('en',{caseFirst:'upper'}).compare)	["A","a","B","b"]
+['中','文','阿','一'].sort(new Intl.Collator('zh').compare)	["阿","文","一","中"]
+['中','文','阿','一'].sort(new Intl.Collator('zh-u-co-stroke').compare)	["一","中","文","阿"]
+['ö','oe','of','o'].sort(new Intl.Collator('de-u-co-phonebk').compare)	["o","oe","ö","of"]
+new Intl.PluralRules('en-US').resolvedOptions().locale	"en"
+new Intl.Collator('en-GB').resolvedOptions().locale	"en"
+new Intl.Collator('hr-HR').resolvedOptions().locale	"hr"
+new Intl.Segmenter('de-DE-u-ca-buddhist').resolvedOptions().locale	"de-DE"
+new Intl.Segmenter('sr-Latn-HR').resolvedOptions().locale	"sr-Latn"
+Intl.supportedValuesOf('calendar') instanceof Array	true
+new Intl.Collator('zh-TW-u-co-pinyin').resolvedOptions()	{"locale":"zh-TW-u-co-pinyin","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"pinyin","numeric":false,"caseFirst":"false"}
+new Intl.Collator('zh-u-co-pinyin').resolvedOptions()	{"locale":"zh-u-co-pinyin","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"pinyin","numeric":false,"caseFirst":"false"}
+new Intl.Collator('zh-u-co-pinyin',{collation:'stroke'}).resolvedOptions()	{"locale":"zh","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"stroke","numeric":false,"caseFirst":"false"}
+new Intl.Collator('zh',{collation:'stroke'}).resolvedOptions()	{"locale":"zh-u-co-stroke","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"stroke","numeric":false,"caseFirst":"false"}
+new Intl.Collator('zh-u-co-stroke',{collation:'zhuyin'}).resolvedOptions()	{"locale":"zh","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"zhuyin","numeric":false,"caseFirst":"false"}
+new Intl.Collator('zh-TW-u-co-stroke').resolvedOptions()	{"locale":"zh-TW-u-co-stroke","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"stroke","numeric":false,"caseFirst":"false"}
+new Intl.Collator('en-u-co-emoji').resolvedOptions()	{"locale":"en-u-co-emoji","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"emoji","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-co-eor').resolvedOptions()	{"locale":"de-u-co-eor","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"eor","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-kf-false').resolvedOptions()	{"locale":"de-u-kf-false","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('da-u-kf-false').resolvedOptions()	{"locale":"da-u-kf-false","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-kf').resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-co-phonebk',{usage:'search'}).resolvedOptions()	{"locale":"de-u-co-phonebk","usage":"search","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de',{usage:'search'}).resolvedOptions()	{"locale":"de","usage":"search","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de',{numeric:false}).resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('ko-u-co-searchjl').resolvedOptions()	{"locale":"ko-u-co-searchjl","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"searchjl","numeric":false,"caseFirst":"false"}
+new Intl.Collator('de-u-kn-foo').resolvedOptions()	{"locale":"de","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"default","numeric":false,"caseFirst":"false"}
+new Intl.Collator('en',{ignorePunctuation:true}).compare('a-b!','ab')	0
+new Intl.Collator('en',{ignorePunctuation:true}).compare('a$','a')	1
+new Intl.Collator('en',{usage:'search'}).compare('Å','A')	1
+new Intl.Collator('de',{usage:'search',sensitivity:'base'}).compare('ä','a')	1
+new Intl.Collator('de',{usage:'search',sensitivity:'base'}).compare('ä','ae')	0
+new Intl.Collator('de',{usage:'search',sensitivity:'base'}).compare('ß','ss')	0
+Intl.Collator('de') instanceof Intl.Collator	true
+new Intl.Collator(['xx','de']).resolvedOptions().locale	"de"
+Intl.Collator.supportedLocalesOf(['hr-HR','xx','de-u-co-phonebk'])	["hr-HR","de-u-co-phonebk"]
+Intl.Collator.supportedLocalesOf('de',{localeMatcher:'x'})	RangeError: Value x out of range for Intl.Collator.supportedLocalesOf options property localeMatcher
+Intl.Collator.supportedLocalesOf('de',null)	TypeError: Intl.Collator.supportedLocalesOf called on null or undefined
+Intl.Segmenter.supportedLocalesOf('de',5)	["de"]
+Intl.Segmenter.supportedLocalesOf('de',null)	TypeError: Intl.Segmenter.supportedLocalesOf called on null or undefined
+new Intl.Collator('de',{collation:''})	RangeError: Invalid collation : 
+new Intl.Collator('de',{collation:'phonebk'}).resolvedOptions()	{"locale":"de-u-co-phonebk","usage":"sort","sensitivity":"variant","ignorePunctuation":false,"collation":"phonebk","numeric":false,"caseFirst":"false"}
+Intl.getCanonicalLocales('en-u-ca-gregorian')	RangeError: Invalid language tag: en-u-ca-gregorian
+Intl.getCanonicalLocales('en-u-co-phonebook')	RangeError: Invalid language tag: en-u-co-phonebook
+Intl.getCanonicalLocales('en-u-co-dictionary')	RangeError: Invalid language tag: en-u-co-dictionary
+Intl.getCanonicalLocales('en-u-co-traditional')	RangeError: Invalid language tag: en-u-co-traditional
+Intl.getCanonicalLocales('en-u-co-gb2312han')	RangeError: Invalid language tag: en-u-co-gb2312han
+Intl.getCanonicalLocales('en-u-sd-frma')	["en-u-sd-frma"]
+Intl.getCanonicalLocales('en-US-1996-posix')	["en-US-1996-posix"]
+new Intl.Collator('sv',{usage:'search',sensitivity:'base'}).compare('ä','a')	1
+new Intl.Collator('hr',{usage:'search',sensitivity:'base'}).compare('č','c')	1
+new Intl.Collator('hr',{usage:'search',sensitivity:'base'}).compare('đ','d')	1
+new Intl.Collator('da',{usage:'search',sensitivity:'base'}).compare('å','aa')	0
+new Intl.Collator('es',{usage:'search',sensitivity:'base'}).compare('ñ','n')	1
+new Intl.Collator('ja',{usage:'search',sensitivity:'base'}).compare('あ','ア')	0
+new Intl.Collator('ko',{usage:'search',sensitivity:'base'}).compare('가','ㄱ')	1
+new Intl.Collator('ar',{usage:'search',sensitivity:'base'}).compare('أ','ا')	0
+new Intl.Collator('zh',{usage:'search'}).compare('阿','一')	1
+new Intl.Collator('en',{usage:'search',sensitivity:'base'}).compare('ß','ss')	0
+new Intl.Collator('de',{usage:'search',sensitivity:'base'}).compare('ö','oe')	0
+new Intl.Collator('de',{usage:'search'}).compare('ä','az')	-1
+new Intl.Collator('de',{usage:'search'}).compare('ü','u')	1
+new Intl.Collator('fi',{usage:'search',sensitivity:'base'}).compare('v','w')	-1
+new Intl.Collator('tr',{usage:'search',sensitivity:'base'}).compare('ı','i')	-1
+new Intl.Locale('und-Cyrl').maximize().toString()	"ru-Cyrl-RU"
+new Intl.Locale('und-DE').maximize().toString()	"de-Latn-DE"
+new Intl.Locale('und-Cyrl-RS').maximize().toString()	"sr-Cyrl-RS"
+new Intl.Locale('und-Latn-RU').maximize().toString()	"krl-Latn-RU"
+new Intl.Locale('und-Latn').minimize().toString()	"en"
+new Intl.Locale('und-419').maximize().toString()	"es-Latn-419"
+new Intl.Locale('und-Arab-CN').maximize().toString()	"ug-Arab-CN"
+new Intl.Locale('zh-Latn').maximize().toString()	"zh-Latn-CN"
+new Intl.Locale('und-ZZ').maximize().toString()	"en-Latn-US"
+new Intl.Locale('en-Zzzz').maximize().toString()	"en-Latn-US"
+new Intl.Locale('sr-Latn').minimize().toString()	"sr-Latn"
+new Intl.Locale('en-150').maximize().toString()	"en-Latn-150"
+new Intl.Locale('und').getWeekInfo()	{"firstDay":7,"weekend":[6,7]}
+new Intl.Locale('und').getHourCycles()	["h12"]
+new Intl.Locale('und').language	"und"
+new Intl.Locale('en',{language:'xx'}).toString()	"xx"
+new Intl.Locale('en',{language:'engl'}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{language:''}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{script:''}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{variants:''}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{variants:'fonipa-1996'}).toString()	"en-1996-fonipa"
+new Intl.Locale('en',{variants:'fonipa-fonipa'}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{calendar:'ab'}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{calendar:'gregory-'}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{calendar:'islamic-civil'}).toString()	"en-u-ca-islamic-civil"
+new Intl.Locale('en',{firstDayOfWeek:'monday'}).toString()	"en-u-fw-monday"
+new Intl.Locale('en',{firstDayOfWeek:'mon'}).getWeekInfo()	{"firstDay":1,"weekend":[6,7]}
+new Intl.Locale('en',{firstDayOfWeek:8}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{firstDayOfWeek:''}).toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('en',{firstDayOfWeek:'abc'}).getWeekInfo()	{"firstDay":7,"weekend":[6,7]}
+new Intl.Locale('en',{caseFirst:'false'}).caseFirst	"false"
+new Intl.Locale('en-u-kf').caseFirst	""
+new Intl.Locale('en-u-kn').numeric	true
+new Intl.Locale('en-u-kn-false').numeric	false
+new Intl.Locale('en-u-kn-foo').numeric	false
+new Intl.Locale('en-u-ca').calendar	"true"
+new Intl.Locale('en-u-hc-h25').hourCycle	"h25"
+new Intl.Locale('en-u-hc-h25').getHourCycles()	["h25"]
+new Intl.Locale('en-u-ca-foobar').getCalendars()	["foobar"]
+new Intl.Locale('en-u-nu-foobar').getNumberingSystems()	["foobar"]
+new Intl.Locale('en-u-co-standard').getCollations()	["standard"]
+new Intl.Locale('en-u-co-search').getCollations()	["search"]
+new Intl.Locale('en-u-fw-foo').getWeekInfo()	{"firstDay":7,"weekend":[6,7]}
+new Intl.Locale('en-u-rg-hrzzzz').getWeekInfo()	{"firstDay":1,"weekend":[6,7]}
+new Intl.Locale('en-US',{numeric:'x'}).toString()	"en-US-u-kn"
+new Intl.Locale({toString(){return 'hr'}}).toString()	"hr"
+new Intl.Locale('en-a-foo-x-bar',{calendar:'buddhist'}).toString()	"en-a-foo-u-ca-buddhist-x-bar"
+new Intl.Locale('hr').maximize() instanceof Intl.Locale	true
+Object.keys(new Intl.Locale('hr'))	[]
+JSON.stringify(new Intl.Locale('hr'))	"{}"
+new Intl.Locale('sl-rozaj-biske-1994').toString()	"sl-1994-biske-rozaj"
+new Intl.Locale('art-lojban').toString()	"jbo"
+new Intl.Locale('zh-min-nan').toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('sgn-BE-FR').toString()	RangeError: Incorrect locale information provided
+new Intl.Locale('ja-latn-hepburn-heploc').toString()	"ja-Latn-alalc97"
+Array.from(new Intl.Segmenter('hr',{granularity:'grapheme'}).segment("Dobar dan! Kako ste? Danas je 3. prosinca 2026. g. i cijena je 1.234,56 \u20ac (npr. za kruh). \"\u0160to?\" re\u010de dr. Horvat... Ne-znam, e-mail: a.b@c.hr; http://swb.hr/x?y=1"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"D|o|b|a|r| |d|a|n|!| |K|a|k|o| |s|t|e|?| |D|a|n|a|s| |j|e| |3|.| |p|r|o|s|i|n|c|a| |2|0|2|6|.| |g|.| |i| |c|i|j|e|n|a| |j|e| |1|.|2|3|4|,|5|6| |€| |(|n|p|r|.| |z|a| |k|r|u|h|)|.| |\"|Š|t|o|?|\"| |r|e|č|e| |d|r|.| |H|o|r|v|a|t|.|.|.| |N|e|-|z|n|a|m|,| |e|-|m|a|i|l|:| |a|.|b|@|c|.|h|r|;| |h|t|t|p|:|/|/|s|w|b|.|h|r|/|x|?|y|=|1"
+Array.from(new Intl.Segmenter('hr',{granularity:'word'}).segment("Dobar dan! Kako ste? Danas je 3. prosinca 2026. g. i cijena je 1.234,56 \u20ac (npr. za kruh). \"\u0160to?\" re\u010de dr. Horvat... Ne-znam, e-mail: a.b@c.hr; http://swb.hr/x?y=1"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Dobar+| -|dan+|!-| -|Kako+| -|ste+|?-| -|Danas+| -|je+| -|3+|.-| -|prosinca+| -|2026+|.-| -|g+|.-| -|i+| -|cijena+| -|je+| -|1.234,56+| -|€-| -|(-|npr+|.-| -|za+| -|kruh+|)-|.-| -|\"-|Što+|?-|\"-| -|reče+| -|dr+|.-| -|Horvat+|.-|.-|.-| -|Ne+|--|znam+|,-| -|e+|--|mail+|:-| -|a+|.-|b+|@-|c+|.-|hr+|;-| -|http+|:-|/-|/-|swb+|.-|hr+|/-|x+|?-|y+|=-|1+"
+Array.from(new Intl.Segmenter('hr',{granularity:'sentence'}).segment("Dobar dan! Kako ste? Danas je 3. prosinca 2026. g. i cijena je 1.234,56 \u20ac (npr. za kruh). \"\u0160to?\" re\u010de dr. Horvat... Ne-znam, e-mail: a.b@c.hr; http://swb.hr/x?y=1"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Dobar dan! |Kako ste? |Danas je 3. prosinca 2026. g. i cijena je 1.234,56 € (npr. za kruh). |\"Što?\" |reče dr. |Horvat... |Ne-znam, e-mail: a.b@c.hr; http://swb.hr/x?|y=1"
+Array.from(new Intl.Segmenter('th',{granularity:'grapheme'}).segment("\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35\u0e04\u0e23\u0e31\u0e1a \u0e27\u0e31\u0e19\u0e19\u0e35\u0e49\u0e2d\u0e32\u0e01\u0e32\u0e28\u0e14\u0e35\u0e21\u0e32\u0e01\u0e41\u0e25\u0e30\u0e40\u0e23\u0e32\u0e08\u0e30\u0e44\u0e1b\u0e40\u0e17\u0e35\u0e48\u0e22\u0e27\u0e17\u0e30\u0e40\u0e25\u0e01\u0e31\u0e19 \u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22\u0e44\u0e21\u0e48\u0e21\u0e35\u0e0a\u0e48\u0e2d\u0e07\u0e27\u0e48\u0e32\u0e07\u0e23\u0e30\u0e2b\u0e27\u0e48\u0e32\u0e07\u0e04\u0e33 123 \u0e1a\u0e32\u0e17"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"ส|วั|ส|ดี|ค|รั|บ| |วั|น|นี้|อ|า|ก|า|ศ|ดี|ม|า|ก|แ|ล|ะ|เ|ร|า|จ|ะ|ไ|ป|เ|ที่|ย|ว|ท|ะ|เ|ล|กั|น| |ภ|า|ษ|า|ไ|ท|ย|ไ|ม่|มี|ช่|อ|ง|ว่|า|ง|ร|ะ|ห|ว่|า|ง|คำ| |1|2|3| |บ|า|ท"
+Array.from(new Intl.Segmenter('th',{granularity:'sentence'}).segment("\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35\u0e04\u0e23\u0e31\u0e1a \u0e27\u0e31\u0e19\u0e19\u0e35\u0e49\u0e2d\u0e32\u0e01\u0e32\u0e28\u0e14\u0e35\u0e21\u0e32\u0e01\u0e41\u0e25\u0e30\u0e40\u0e23\u0e32\u0e08\u0e30\u0e44\u0e1b\u0e40\u0e17\u0e35\u0e48\u0e22\u0e27\u0e17\u0e30\u0e40\u0e25\u0e01\u0e31\u0e19 \u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22\u0e44\u0e21\u0e48\u0e21\u0e35\u0e0a\u0e48\u0e2d\u0e07\u0e27\u0e48\u0e32\u0e07\u0e23\u0e30\u0e2b\u0e27\u0e48\u0e32\u0e07\u0e04\u0e33 123 \u0e1a\u0e32\u0e17"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"สวัสดีครับ วันนี้อากาศดีมากและเราจะไปเที่ยวทะเลกัน ภาษาไทยไม่มีช่องว่างระหว่างคำ 123 บาท"
+Array.from(new Intl.Segmenter('ja',{granularity:'grapheme'}).segment("\u79c1\u306f\u6628\u65e5\u3001\u6771\u4eac\u30bf\u30ef\u30fc\u3078\u884c\u304d\u307e\u3057\u305f\u3002\u3068\u3066\u3082\u697d\u3057\u304b\u3063\u305f\u3067\u3059\uff01\u6b21\u306f\u3069\u3053\u306b\u884c\u304d\u307e\u3059\u304b\uff1f\u30ab\u30bf\u30ab\u30ca\u3068\u3072\u3089\u304c\u306aABC123\u3002"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"私|は|昨|日|、|東|京|タ|ワ|ー|へ|行|き|ま|し|た|。|と|て|も|楽|し|か|っ|た|で|す|！|次|は|ど|こ|に|行|き|ま|す|か|？|カ|タ|カ|ナ|と|ひ|ら|が|な|A|B|C|1|2|3|。"
+Array.from(new Intl.Segmenter('ja',{granularity:'sentence'}).segment("\u79c1\u306f\u6628\u65e5\u3001\u6771\u4eac\u30bf\u30ef\u30fc\u3078\u884c\u304d\u307e\u3057\u305f\u3002\u3068\u3066\u3082\u697d\u3057\u304b\u3063\u305f\u3067\u3059\uff01\u6b21\u306f\u3069\u3053\u306b\u884c\u304d\u307e\u3059\u304b\uff1f\u30ab\u30bf\u30ab\u30ca\u3068\u3072\u3089\u304c\u306aABC123\u3002"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"私は昨日、東京タワーへ行きました。|とても楽しかったです！|次はどこに行きますか？|カタカナとひらがなABC123。"
+Array.from(new Intl.Segmenter('zh',{granularity:'grapheme'}).segment("\u6211\u6628\u5929\u53bb\u4e86\u5317\u4eac\u5927\u5b66\u3002\u4eca\u5929\u5929\u6c14\u5f88\u597d\uff01\u4e2d\u534e\u4eba\u6c11\u5171\u548c\u56fd\u6210\u7acb\u4e8e1949\u5e74\u3002\u7814\u7a76\u751f\u547d\u7684\u8d77\u6e90\uff1f"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"我|昨|天|去|了|北|京|大|学|。|今|天|天|气|很|好|！|中|华|人|民|共|和|国|成|立|于|1|9|4|9|年|。|研|究|生|命|的|起|源|？"
+Array.from(new Intl.Segmenter('zh',{granularity:'sentence'}).segment("\u6211\u6628\u5929\u53bb\u4e86\u5317\u4eac\u5927\u5b66\u3002\u4eca\u5929\u5929\u6c14\u5f88\u597d\uff01\u4e2d\u534e\u4eba\u6c11\u5171\u548c\u56fd\u6210\u7acb\u4e8e1949\u5e74\u3002\u7814\u7a76\u751f\u547d\u7684\u8d77\u6e90\uff1f"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"我昨天去了北京大学。|今天天气很好！|中华人民共和国成立于1949年。|研究生命的起源？"
+Array.from(new Intl.Segmenter('ko',{granularity:'grapheme'}).segment("\uc548\ub155\ud558\uc138\uc694. \uc800\ub294 \uc5b4\uc81c \uc11c\uc6b8\uc5d0 \uac14\uc2b5\ub2c8\ub2e4! \uc815\ub9d0 \uc7ac\ubbf8\uc788\uc5c8\uc5b4\uc694?"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"안|녕|하|세|요|.| |저|는| |어|제| |서|울|에| |갔|습|니|다|!| |정|말| |재|미|있|었|어|요|?"
+Array.from(new Intl.Segmenter('ko',{granularity:'word'}).segment("\uc548\ub155\ud558\uc138\uc694. \uc800\ub294 \uc5b4\uc81c \uc11c\uc6b8\uc5d0 \uac14\uc2b5\ub2c8\ub2e4! \uc815\ub9d0 \uc7ac\ubbf8\uc788\uc5c8\uc5b4\uc694?"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"안녕하세요+|.-| -|저는+| -|어제+| -|서울에+| -|갔습니다+|!-| -|정말+| -|재미있었어요+|?-"
+Array.from(new Intl.Segmenter('ko',{granularity:'sentence'}).segment("\uc548\ub155\ud558\uc138\uc694. \uc800\ub294 \uc5b4\uc81c \uc11c\uc6b8\uc5d0 \uac14\uc2b5\ub2c8\ub2e4! \uc815\ub9d0 \uc7ac\ubbf8\uc788\uc5c8\uc5b4\uc694?"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"안녕하세요. |저는 어제 서울에 갔습니다! |정말 재미있었어요?"
+Array.from(new Intl.Segmenter('km',{granularity:'grapheme'}).segment("\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a\u1798\u17b7\u1793\u1798\u17b6\u1793\u1785\u1793\u17d2\u179b\u17c4\u17c7\u179a\u179c\u17b6\u1784\u1796\u17b6\u1780\u17d2\u1799\u1791\u17c1\u17d4 \u179f\u17bd\u179f\u17d2\u178f\u17b8\u1796\u17b7\u1797\u1796\u179b\u17c4\u1780"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"ភា|សា|ខ្មែ|រ|មិ|ន|មា|ន|ច|ន្លោះ|រ|វា|ង|ពា|ក្យ|ទេ|។| |សួ|ស្តី|ពិ|ភ|ព|លោ|ក"
+Array.from(new Intl.Segmenter('km',{granularity:'sentence'}).segment("\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a\u1798\u17b7\u1793\u1798\u17b6\u1793\u1785\u1793\u17d2\u179b\u17c4\u17c7\u179a\u179c\u17b6\u1784\u1796\u17b6\u1780\u17d2\u1799\u1791\u17c1\u17d4 \u179f\u17bd\u179f\u17d2\u178f\u17b8\u1796\u17b7\u1797\u1796\u179b\u17c4\u1780"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"ភាសាខ្មែរមិនមានចន្លោះរវាងពាក្យទេ។ |សួស្តីពិភពលោក"
+Array.from(new Intl.Segmenter('my',{granularity:'grapheme'}).segment("\u1019\u103c\u1014\u103a\u1019\u102c\u1018\u102c\u101e\u102c\u1005\u1000\u102c\u1038\u101e\u100a\u103a \u1005\u1000\u102c\u1038\u101c\u102f\u1036\u1038\u1019\u103b\u102c\u1038\u1000\u103c\u102c\u1038 \u1014\u1031\u101b\u102c\u1019\u101b\u103e\u102d\u1015\u102b\u104b"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"မြ|န်|မ|ာ|ဘ|ာ|သ|ာ|စ|က|ာ|း|သ|ည်| |စ|က|ာ|း|လုံ|း|မျ|ာ|း|ကြ|ာ|း| |နေ|ရ|ာ|မ|ရှိ|ပ|ါ|။"
+Array.from(new Intl.Segmenter('my',{granularity:'sentence'}).segment("\u1019\u103c\u1014\u103a\u1019\u102c\u1018\u102c\u101e\u102c\u1005\u1000\u102c\u1038\u101e\u100a\u103a \u1005\u1000\u102c\u1038\u101c\u102f\u1036\u1038\u1019\u103b\u102c\u1038\u1000\u103c\u102c\u1038 \u1014\u1031\u101b\u102c\u1019\u101b\u103e\u102d\u1015\u102b\u104b"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"မြန်မာဘာသာစကားသည် စကားလုံးများကြား နေရာမရှိပါ။"
+Array.from(new Intl.Segmenter('lo',{granularity:'grapheme'}).segment("\u0e9e\u0eb2\u0eaa\u0eb2\u0ea5\u0eb2\u0ea7\u0e9a\u0ecd\u0ec8\u0ea1\u0eb5\u0e8a\u0ec8\u0ead\u0e87\u0eab\u0ea7\u0ec8\u0eb2\u0e87\u0ea5\u0eb0\u0eab\u0ea7\u0ec8\u0eb2\u0e87\u0e84\u0ecd\u0eb2"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"ພ|າ|ສ|າ|ລ|າ|ວ|ບໍ່|ມີ|ຊ່|ອ|ງ|ຫ|ວ່|າ|ງ|ລ|ະ|ຫ|ວ່|າ|ງ|ຄໍ|າ"
+Array.from(new Intl.Segmenter('lo',{granularity:'sentence'}).segment("\u0e9e\u0eb2\u0eaa\u0eb2\u0ea5\u0eb2\u0ea7\u0e9a\u0ecd\u0ec8\u0ea1\u0eb5\u0e8a\u0ec8\u0ead\u0e87\u0eab\u0ea7\u0ec8\u0eb2\u0e87\u0ea5\u0eb0\u0eab\u0ea7\u0ec8\u0eb2\u0e87\u0e84\u0ecd\u0eb2"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"ພາສາລາວບໍ່ມີຊ່ອງຫວ່າງລະຫວ່າງຄໍາ"
+Array.from(new Intl.Segmenter('hi',{granularity:'grapheme'}).segment("\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u0941\u0928\u093f\u092f\u093e\u0964 \u0915\u094d\u0937\u0924\u094d\u0930\u093f\u092f \u0914\u0930 \u091c\u094d\u091e\u093e\u0928 \u0915\u0940 \u0938\u094d\u0925\u093f\u0924\u093f \u0915\u094d\u092f\u093e \u0939\u0948? \u0967\u0968\u0969"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"न|म|स्ते| |दु|नि|या|।| |क्ष|त्रि|य| |औ|र| |ज्ञा|न| |की| |स्थि|ति| |क्या| |है|?| |१|२|३"
+Array.from(new Intl.Segmenter('hi',{granularity:'word'}).segment("\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u0941\u0928\u093f\u092f\u093e\u0964 \u0915\u094d\u0937\u0924\u094d\u0930\u093f\u092f \u0914\u0930 \u091c\u094d\u091e\u093e\u0928 \u0915\u0940 \u0938\u094d\u0925\u093f\u0924\u093f \u0915\u094d\u092f\u093e \u0939\u0948? \u0967\u0968\u0969"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"नमस्ते+| -|दुनिया+|।-| -|क्षत्रिय+| -|और+| -|ज्ञान+| -|की+| -|स्थिति+| -|क्या+| -|है+|?-| -|१२३+"
+Array.from(new Intl.Segmenter('hi',{granularity:'sentence'}).segment("\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u0941\u0928\u093f\u092f\u093e\u0964 \u0915\u094d\u0937\u0924\u094d\u0930\u093f\u092f \u0914\u0930 \u091c\u094d\u091e\u093e\u0928 \u0915\u0940 \u0938\u094d\u0925\u093f\u0924\u093f \u0915\u094d\u092f\u093e \u0939\u0948? \u0967\u0968\u0969"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"नमस्ते दुनिया। |क्षत्रिय और ज्ञान की स्थिति क्या है? |१२३"
+Array.from(new Intl.Segmenter('ar',{granularity:'grapheme'}).segment("\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645! \u0643\u064a\u0641 \u062d\u0627\u0644\u0643\u061f \u0627\u0644\u064a\u0648\u0645 \u0663 \u062f\u064a\u0633\u0645\u0628\u0631 \u0662\u0660\u0662\u0666."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"م|ر|ح|ب|ا| |ب|ا|ل|ع|ا|ل|م|!| |ك|ي|ف| |ح|ا|ل|ك|؟| |ا|ل|ي|و|م| |٣| |د|ي|س|م|ب|ر| |٢|٠|٢|٦|."
+Array.from(new Intl.Segmenter('ar',{granularity:'word'}).segment("\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645! \u0643\u064a\u0641 \u062d\u0627\u0644\u0643\u061f \u0627\u0644\u064a\u0648\u0645 \u0663 \u062f\u064a\u0633\u0645\u0628\u0631 \u0662\u0660\u0662\u0666."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"مرحبا+| -|بالعالم+|!-| -|كيف+| -|حالك+|؟-| -|اليوم+| -|٣+| -|ديسمبر+| -|٢٠٢٦+|.-"
+Array.from(new Intl.Segmenter('ar',{granularity:'sentence'}).segment("\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645! \u0643\u064a\u0641 \u062d\u0627\u0644\u0643\u061f \u0627\u0644\u064a\u0648\u0645 \u0663 \u062f\u064a\u0633\u0645\u0628\u0631 \u0662\u0660\u0662\u0666."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"مرحبا بالعالم! |كيف حالك؟ |اليوم ٣ ديسمبر ٢٠٢٦."
+Array.from(new Intl.Segmenter('he',{granularity:'grapheme'}).segment("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd! \u05de\u05d4 \u05e9\u05dc\u05d5\u05de\u05da? \u05e6\u05d4\"\u05dc \u05d5\u05d2'\u05d9\u05e8\u05e4\u05d4 3.5"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"ש|ל|ו|ם| |ע|ו|ל|ם|!| |מ|ה| |ש|ל|ו|מ|ך|?| |צ|ה|\"|ל| |ו|ג|'|י|ר|פ|ה| |3|.|5"
+Array.from(new Intl.Segmenter('he',{granularity:'word'}).segment("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd! \u05de\u05d4 \u05e9\u05dc\u05d5\u05de\u05da? \u05e6\u05d4\"\u05dc \u05d5\u05d2'\u05d9\u05e8\u05e4\u05d4 3.5"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"שלום+| -|עולם+|!-| -|מה+| -|שלומך+|?-| -|צה\"ל+| -|וג'ירפה+| -|3.5+"
+Array.from(new Intl.Segmenter('he',{granularity:'sentence'}).segment("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd! \u05de\u05d4 \u05e9\u05dc\u05d5\u05de\u05da? \u05e6\u05d4\"\u05dc \u05d5\u05d2'\u05d9\u05e8\u05e4\u05d4 3.5"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"שלום עולם! |מה שלומך? |צה\"ל וג'ירפה 3.5"
+Array.from(new Intl.Segmenter('el',{granularity:'grapheme'}).segment("\u039a\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1 \u03ba\u03cc\u03c3\u03bc\u03b5; \u03a4\u03b9 \u03ba\u03ac\u03bd\u03b5\u03b9\u03c2; \u039f \u03ba. \u03a0\u03b1\u03c0\u03b1\u03b4\u03cc\u03c0\u03bf\u03c5\u03bb\u03bf\u03c2 \u03b5\u03af\u03bd\u03b1\u03b9 \u03b5\u03b4\u03ce."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Κ|α|λ|η|μ|έ|ρ|α| |κ|ό|σ|μ|ε|;| |Τ|ι| |κ|ά|ν|ε|ι|ς|;| |Ο| |κ|.| |Π|α|π|α|δ|ό|π|ο|υ|λ|ο|ς| |ε|ί|ν|α|ι| |ε|δ|ώ|."
+Array.from(new Intl.Segmenter('el',{granularity:'word'}).segment("\u039a\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1 \u03ba\u03cc\u03c3\u03bc\u03b5; \u03a4\u03b9 \u03ba\u03ac\u03bd\u03b5\u03b9\u03c2; \u039f \u03ba. \u03a0\u03b1\u03c0\u03b1\u03b4\u03cc\u03c0\u03bf\u03c5\u03bb\u03bf\u03c2 \u03b5\u03af\u03bd\u03b1\u03b9 \u03b5\u03b4\u03ce."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Καλημέρα+| -|κόσμε+|;-| -|Τι+| -|κάνεις+|;-| -|Ο+| -|κ+|.-| -|Παπαδόπουλος+| -|είναι+| -|εδώ+|.-"
+Array.from(new Intl.Segmenter('el',{granularity:'sentence'}).segment("\u039a\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1 \u03ba\u03cc\u03c3\u03bc\u03b5; \u03a4\u03b9 \u03ba\u03ac\u03bd\u03b5\u03b9\u03c2; \u039f \u03ba. \u03a0\u03b1\u03c0\u03b1\u03b4\u03cc\u03c0\u03bf\u03c5\u03bb\u03bf\u03c2 \u03b5\u03af\u03bd\u03b1\u03b9 \u03b5\u03b4\u03ce."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Καλημέρα κόσμε; |Τι κάνεις; |Ο κ. |Παπαδόπουλος είναι εδώ."
+Array.from(new Intl.Segmenter('sv',{granularity:'grapheme'}).segment("Sveriges kaka:kaka \u00e4r god. Hon sa: \"Hej!\" kl. 10:30 EU:s"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"S|v|e|r|i|g|e|s| |k|a|k|a|:|k|a|k|a| |ä|r| |g|o|d|.| |H|o|n| |s|a|:| |\"|H|e|j|!|\"| |k|l|.| |1|0|:|3|0| |E|U|:|s"
+Array.from(new Intl.Segmenter('sv',{granularity:'word'}).segment("Sveriges kaka:kaka \u00e4r god. Hon sa: \"Hej!\" kl. 10:30 EU:s"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Sveriges+| -|kaka+|:-|kaka+| -|är+| -|god+|.-| -|Hon+| -|sa+|:-| -|\"-|Hej+|!-|\"-| -|kl+|.-| -|10+|:-|30+| -|EU+|:-|s+"
+Array.from(new Intl.Segmenter('sv',{granularity:'sentence'}).segment("Sveriges kaka:kaka \u00e4r god. Hon sa: \"Hej!\" kl. 10:30 EU:s"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Sveriges kaka:kaka är god. |Hon sa: \"Hej!\" |kl. |10:30 EU:s"
+Array.from(new Intl.Segmenter('fi',{granularity:'grapheme'}).segment("EU:n p\u00e4\u00e4t\u00f6s tuli klo 10.30. Linja-auto l\u00e4hti."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"E|U|:|n| |p|ä|ä|t|ö|s| |t|u|l|i| |k|l|o| |1|0|.|3|0|.| |L|i|n|j|a|-|a|u|t|o| |l|ä|h|t|i|."
+Array.from(new Intl.Segmenter('fi',{granularity:'word'}).segment("EU:n p\u00e4\u00e4t\u00f6s tuli klo 10.30. Linja-auto l\u00e4hti."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"EU+|:-|n+| -|päätös+| -|tuli+| -|klo+| -|10.30+|.-| -|Linja+|--|auto+| -|lähti+|.-"
+Array.from(new Intl.Segmenter('fi',{granularity:'sentence'}).segment("EU:n p\u00e4\u00e4t\u00f6s tuli klo 10.30. Linja-auto l\u00e4hti."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"EU:n päätös tuli klo 10.30. |Linja-auto lähti."
+Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment("Mr. Smith's dog can't jump; it's 3.14 years old, isn't it? \"Yes!\" she said. U.S.A. e.g. this. Hello_world foo-bar (baz) $5.00 #tag @user 50% a1b2\r\nNew line\n\nPara."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"M|r|.| |S|m|i|t|h|'|s| |d|o|g| |c|a|n|'|t| |j|u|m|p|;| |i|t|'|s| |3|.|1|4| |y|e|a|r|s| |o|l|d|,| |i|s|n|'|t| |i|t|?| |\"|Y|e|s|!|\"| |s|h|e| |s|a|i|d|.| |U|.|S|.|A|.| |e|.|g|.| |t|h|i|s|.| |H|e|l|l|o|_|w|o|r|l|d| |f|o|o|-|b|a|r| |(|b|a|z|)| |$|5|.|0|0| |#|t|a|g| |@|u|s|e|r| |5|0|%| |a|1|b|2|\r\n|N|e|w| |l|i|n|e|\n|\n|P|a|r|a|."
+Array.from(new Intl.Segmenter('en',{granularity:'word'}).segment("Mr. Smith's dog can't jump; it's 3.14 years old, isn't it? \"Yes!\" she said. U.S.A. e.g. this. Hello_world foo-bar (baz) $5.00 #tag @user 50% a1b2\r\nNew line\n\nPara."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Mr+|.-| -|Smith's+| -|dog+| -|can't+| -|jump+|;-| -|it's+| -|3.14+| -|years+| -|old+|,-| -|isn't+| -|it+|?-| -|\"-|Yes+|!-|\"-| -|she+| -|said+|.-| -|U+|.-|S+|.-|A+|.-| -|e+|.-|g+|.-| -|this+|.-| -|Hello_world+| -|foo+|--|bar+| -|(-|baz+|)-| -|$-|5.00+| -|#-|tag+| -|@-|user+| -|50+|%-| -|a1b2+|\r\n-|New+| -|line+|\n-|\n-|Para+|.-"
+Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment("Mr. Smith's dog can't jump; it's 3.14 years old, isn't it? \"Yes!\" she said. U.S.A. e.g. this. Hello_world foo-bar (baz) $5.00 #tag @user 50% a1b2\r\nNew line\n\nPara."),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"Mr. |Smith's dog can't jump; it's 3.14 years old, isn't it? |\"Yes!\" |she said. |U.S.A. e.g. this. |Hello_world foo-bar (baz) $5.00 #tag @user 50% a1b2\r\n|New line\n|\n|Para."
+Array.from(new Intl.Segmenter('en',{granularity:'grapheme'}).segment("\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66\ud83d\udc4d\ud83c\udffd\ud83c\udded\ud83c\uddf7\ud83c\udde9\ud83c\uddea\ud83c\udff3\ufe0f\u200d\ud83c\udf08e\u0301a\u0300\ud83e\udd37\ud83c\udfff\u200d\u2640\ufe0f1\ufe0f\u20e3\u263a\ufe0f\u2764\ufe0f\u200d\ud83d\udd25\u200d\ud83e\uddd1\u200d\ud83d\udcbb \ud83d x \udc00y"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"👨‍👩‍👧‍👦|👍🏽|🇭🇷|🇩🇪|🏳️‍🌈|é|à|🤷🏿‍♀️|1️⃣|☺️|❤️‍🔥‍🧑‍💻| |\ud83d| |x| |\udc00|y"
+Array.from(new Intl.Segmenter('en',{granularity:'word'}).segment("\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66\ud83d\udc4d\ud83c\udffd\ud83c\udded\ud83c\uddf7\ud83c\udde9\ud83c\uddea\ud83c\udff3\ufe0f\u200d\ud83c\udf08e\u0301a\u0300\ud83e\udd37\ud83c\udfff\u200d\u2640\ufe0f1\ufe0f\u20e3\u263a\ufe0f\u2764\ufe0f\u200d\ud83d\udd25\u200d\ud83e\uddd1\u200d\ud83d\udcbb \ud83d x \udc00y"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"👨‍👩‍👧‍👦-|👍🏽-|🇭🇷-|🇩🇪-|🏳️‍🌈-|éà+|🤷🏿‍♀️-|1️⃣+|☺️-|❤️‍🔥‍🧑‍💻-| -|\ud83d-| -|x+| -|\udc00-|y+"
+Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment("\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66\ud83d\udc4d\ud83c\udffd\ud83c\udded\ud83c\uddf7\ud83c\udde9\ud83c\uddea\ud83c\udff3\ufe0f\u200d\ud83c\udf08e\u0301a\u0300\ud83e\udd37\ud83c\udfff\u200d\u2640\ufe0f1\ufe0f\u20e3\u263a\ufe0f\u2764\ufe0f\u200d\ud83d\udd25\u200d\ud83e\uddd1\u200d\ud83d\udcbb \ud83d x \udc00y"),s=>s.segment+(s.isWordLike?'+':s.isWordLike===false?'-':'')).join('|')	"👨‍👩‍👧‍👦👍🏽🇭🇷🇩🇪🏳️‍🌈éà🤷🏿‍♀️1️⃣☺️❤️‍🔥‍🧑‍💻 \ud83d x \udc00y"
+new Intl.DateTimeFormat('ja',{hour:'numeric',hour12:true}).resolvedOptions().hourCycle	"h12"
+new Intl.DateTimeFormat('hr',{hour:'numeric',hour12:true}).resolvedOptions().hourCycle	"h12"
+new Intl.DateTimeFormat('en-US',{hour:'numeric',hour12:false}).resolvedOptions().hourCycle	"h23"
+new Intl.DateTimeFormat('ja',{hour:'numeric',hour12:false}).resolvedOptions().hourCycle	"h23"
+new Intl.DateTimeFormat('en-US-u-hc-h23',{hour:'numeric',hourCycle:'h11'}).resolvedOptions()	{"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"Europe/Zagreb","hourCycle":"h11","hour12":true,"hour":"numeric"}
+new Intl.DateTimeFormat('en-US-u-hc-h23',{hour:'numeric',hour12:true}).resolvedOptions()	{"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"Europe/Zagreb","hourCycle":"h12","hour12":true,"hour":"numeric"}
+new Intl.DateTimeFormat('en-US',{dayPeriod:'long',timeZone:'UTC'}).format(0)	"in the morning"
+new Intl.DateTimeFormat('en-US',{dayPeriod:'long',timeZone:'UTC'}).resolvedOptions()	{"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","dayPeriod":"long"}
+new Intl.DateTimeFormat('en-US',{dayPeriod:'long',hour:'numeric',timeZone:'UTC'}).resolvedOptions()	{"locale":"en-US","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h12","hour12":true,"dayPeriod":"long","hour":"numeric"}
+new Intl.DateTimeFormat('en-US',{dayPeriod:'short',hour:'numeric',minute:'numeric',timeZone:'UTC'}).format(5e7)	"1:53 in the afternoon"
+new Intl.DateTimeFormat('en-US',{dayPeriod:'narrow',hour:'numeric',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(5e7)	"January 1, 1970 at 1 in the afternoon"
+new Intl.DateTimeFormat('en-US',{dayPeriod:'narrow',day:'numeric',timeZone:'UTC'}).format(5e7)	"1, in the afternoon"
+new Intl.DateTimeFormat('en-GB',{dayPeriod:'short',hour:'numeric',timeZone:'UTC'}).format(5e7)	"13"
+new Intl.DateTimeFormat('en-GB',{dayPeriod:'short',hour:'numeric',timeZone:'UTC'}).resolvedOptions()	{"locale":"en-GB","calendar":"gregory","numberingSystem":"latn","timeZone":"UTC","hourCycle":"h23","hour12":false,"hour":"2-digit"}
+new Intl.DateTimeFormat('en-GB',{dayPeriod:'short',timeZone:'UTC'}).format(5e7)	"in the afternoon"
+['en','en-US','en-GB','zh-Hant','zh-Hans','zh-Hant-TW','sr-Latn','sr-Latn-RS','de-AT','fr-CA','es-419','pt-BR','nl-BE','xx','en-XX','en-u-nu-arab','ca-valencia','en-Latn-US','sh','root','und','EN-us','en_US','a','','hr-HR-x-foo','de-CH','ar-001','en-US-posix','ro-MD','zh-Hans-CN','no','nb','cmn'].map(c=>{try{return new Intl.DisplayNames('en',{type:'language'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"English|American English|British English|Traditional Chinese|Simplified Chinese|Chinese (Traditional, Taiwan)|Serbian (Latin)|Serbian (Latin, Serbia)|Austrian German|Canadian French|Latin American Spanish|Brazilian Portuguese|Flemish|xx|English (XX)|RangeError: invalid_argument|Catalan (VALENCIA)|English (Latin, United States)|Serbian (Latin)|RangeError: invalid_argument|root|American English|RangeError: invalid_argument|RangeError: invalid_argument|RangeError: invalid_argument|RangeError: invalid_argument|Swiss High German|Modern Standard Arabic|American English (POSIX)|Moldavian|Chinese (Simplified, China)|Norwegian|Norwegian Bokmål|Chinese"
+['en-US','zh-Hant','zh-Hans-CN','sr-Latn-RS','es-419','nl-BE'].map(c=>{try{return new Intl.DisplayNames('en',{type:'language',languageDisplay:'standard'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"English (United States)|Chinese (Traditional)|Chinese (Simplified, China)|Serbian (Latin, Serbia)|Spanish (Latin America)|Dutch (Belgium)"
+['en','hr','en-US','sr-Latn-RS','zh-Hant','de-AT','xx','sr-Cyrl'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'language'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"engleski|hrvatski|američki engleski|srpski (latinica, Srbija)|kineski (tradicionalni)|austrijski njemački|xx|srpski (ćirilica)"
+['en-US','zh-Hant'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'language',languageDisplay:'standard'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"engleski (Sjedinjene Američke Države)|kineski (tradicionalno pismo)"
+['en','en-XX','sr-Latn-RS','zh-Hans'].map(c=>{try{return new Intl.DisplayNames('ja',{type:'language'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"英語|英語 (XX)|セルビア語 (ラテン文字、セルビア)|簡体中国語"
+['en-US','en-GB','az','zh-Hans','en-AU'].map(c=>{try{return new Intl.DisplayNames('en',{type:'language',style:'short'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"US English|UK English|Azeri|Simplified Chinese|Australian English"
+['en-US','en-GB','az'].map(c=>{try{return new Intl.DisplayNames('en',{type:'language',style:'narrow'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"US English|UK English|Azeri"
+['US','GB','HR','us','UN','419','001','XX','ZZ','EU','A','840','150','HK','BA','CI','MM','PS','TR','AN','SU'].map(c=>{try{return new Intl.DisplayNames('en',{type:'region'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"United States|United Kingdom|Croatia|us|United Nations|Latin America|001|XX|Unknown Region|European Union|RangeError: invalid_argument|840|150|Hong Kong|Bosnia & Herzegovina|Côte d’Ivoire|Myanmar (Burma)|Palestine|Türkiye|Curaçao|Russia"
+['US','GB','HK','BA','PS','MO','UN','MM'].map(c=>{try{return new Intl.DisplayNames('en',{type:'region',style:'short'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"US|UK|Hong Kong|Bosnia|Palestine|Macao|UN|Myanmar"
+['US','GB','HK','BA'].map(c=>{try{return new Intl.DisplayNames('en',{type:'region',style:'narrow'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"US|UK|Hong Kong|Bosnia"
+['HR','US','XX','GB'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'region'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"Hrvatska|Sjedinjene Američke Države|XX|Ujedinjeno Kraljevstvo"
+['HR','US','XX','GB','HK'].map(c=>{try{return new Intl.DisplayNames('de',{type:'region',style:'short'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"Kroatien|USA|XX|UK|Hongkong"
+['Latn','Cyrl','Hans','Hant','latn','Zzzz','Xxxx','Arab','Lat'].map(c=>{try{return new Intl.DisplayNames('en',{type:'script'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"Latin|Cyrillic|Simplified|Traditional|latn|Unknown Script|Xxxx|Arabic|RangeError: invalid_argument"
+['Latn','Hans','Xxxx'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'script'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"latinica|pojednostavljeno pismo|Xxxx"
+['Latn','Hans','Hant'].map(c=>{try{return new Intl.DisplayNames('de',{type:'script'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"Lateinisch|Vereinfacht|Traditionell"
+['Hans','Cans'].map(c=>{try{return new Intl.DisplayNames('en',{type:'script',style:'short'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"Simplified|UCAS"
+['USD','EUR','usd','XXX','ABC','AB','HRK','DEM'].map(c=>{try{return new Intl.DisplayNames('en',{type:'currency'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"US Dollar|Euro|US Dollar|XXX|ABC|RangeError: invalid_argument|Croatian Kuna|DEM"
+['USD','EUR','ABC'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'currency'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"američki dolar|euro|ABC"
+['USD','EUR','ABC'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'currency',style:'short'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"američki dolar|euro|ABC"
+['USD','EUR','JPY'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'currency',style:'narrow'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"američki dolar|euro|japanski jen"
+['gregory','buddhist','iso8601','islamic-umalqura','foo','gregorian','ethioaa','japanese','a','islamic-civil','dangi','GREGORY','islamic'].map(c=>{try{return new Intl.DisplayNames('en',{type:'calendar'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"Gregorian Calendar|Buddhist Calendar|Gregorian Calendar (ISO 8601 Weeks)|Hijri Calendar (Umm al-Qura)|foo|RangeError: invalid_argument|Ethiopic Amete Alem Calendar|Japanese Calendar|RangeError: invalid_argument|Hijri Calendar (tabular, civil epoch)|Dangi Calendar|GREGORY|Hijri Calendar"
+['gregory','japanese'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'calendar'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"gregorijanski kalendar|japanski kalendar"
+['era','year','quarter','month','weekOfYear','weekday','day','dayPeriod','hour','minute','second','timeZoneName','foo'].map(c=>{try{return new Intl.DisplayNames('en',{type:'dateTimeField'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"era|year|quarter|month|week|day of the week|day|AM/PM|hour|minute|second|time zone|RangeError: invalid_argument"
+['weekOfYear','dayPeriod','era'].map(c=>{try{return new Intl.DisplayNames('hr',{type:'dateTimeField',style:'short'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"tj.|AM/PM|era"
+['xx','en-XX','zz-ZZ'].map(c=>{try{return new Intl.DisplayNames('en',{type:'language',fallback:'none'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"||"
+['XX','AB'].map(c=>{try{return new Intl.DisplayNames('en',{type:'region',fallback:'none'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	"|"
+['Xxxx'].map(c=>{try{return new Intl.DisplayNames('en',{type:'script',fallback:'none'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	""
+['ABC'].map(c=>{try{return new Intl.DisplayNames('en',{type:'currency',fallback:'none'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	""
+['foo'].map(c=>{try{return new Intl.DisplayNames('en',{type:'calendar',fallback:'none'}).of(c)}catch(e){return e.name+': '+e.message}}).join('|')	""
+new Intl.DisplayNames('en',{type:'region'}).of()	RangeError: invalid_argument
+new Intl.DisplayNames('en',{type:'region'}).of(null)	RangeError: invalid_argument
+Intl.DisplayNames('en',{type:'region'})	TypeError: Constructor Intl.DisplayNames requires 'new'
+Intl.DisplayNames.prototype.of.call({},'US')	TypeError: Method Intl.DisplayNames.prototype.of called on incompatible receiver #<Object>
+new Intl.DisplayNames('en')	TypeError: invalid_argument
+new Intl.DisplayNames('en',{})	TypeError: invalid_argument
+new Intl.DisplayNames('en',null)	TypeError: invalid_argument
+new Intl.DisplayNames('en',5)	TypeError: invalid_argument
+new Intl.DisplayNames('en',{type:'foo'})	RangeError: Value foo out of range for Intl.DisplayNames options property type
+new Intl.DisplayNames('en',{type:'region',style:'x'})	RangeError: Value x out of range for Intl.DisplayNames options property style
+new Intl.DisplayNames()	TypeError: invalid_argument
+JSON.stringify(new Intl.DisplayNames('hr-u-nu-latn',{type:'region'}).resolvedOptions())	"{\"locale\":\"hr\",\"style\":\"long\",\"type\":\"region\",\"fallback\":\"code\"}"
+JSON.stringify(new Intl.DisplayNames('hr',{type:'language'}).resolvedOptions())	"{\"locale\":\"hr\",\"style\":\"long\",\"type\":\"language\",\"fallback\":\"code\",\"languageDisplay\":\"dialect\"}"
+Intl.DisplayNames.prototype.resolvedOptions.call(1)	TypeError: Method Intl.DisplayNames.prototype.resolvedOptions called on incompatible receiver 1
+Object.getOwnPropertyNames(Intl.DisplayNames).join()	"length,name,prototype,supportedLocalesOf"
+Object.getOwnPropertyNames(Intl.DisplayNames.prototype).join()	"constructor,resolvedOptions,of"
+Object.getOwnPropertyNames(Intl.DurationFormat).join()	"length,name,prototype,supportedLocalesOf"
+Object.getOwnPropertyNames(Intl.DurationFormat.prototype).join()	"constructor,resolvedOptions,format,formatToParts"
+(()=>{const l=[];const p=new Proxy({},{get(t,k){l.push(String(k));return k=='type'?'region':undefined}});new Intl.DisplayNames('en',p);return l.join()})()	"localeMatcher,style,type,fallback,languageDisplay"
+(()=>{const l=[];const p=new Proxy({},{get(t,k){l.push(String(k))}});new Intl.DurationFormat('en',p);return l.join()})()	"localeMatcher,numberingSystem,style,years,yearsDisplay,months,monthsDisplay,weeks,weeksDisplay,days,daysDisplay,hours,hoursDisplay,minutes,minutesDisplay,seconds,secondsDisplay,milliseconds,millisecondsDisplay,microseconds,microsecondsDisplay,nanoseconds,nanosecondsDisplay,fractionalDigits"
+new Intl.DurationFormat('en').format({hours:1,minutes:46,seconds:40})	"1 hr, 46 min, 40 sec"
+new Intl.DurationFormat('en').format({seconds:1,milliseconds:500})	"1 sec, 500 ms"
+new Intl.DurationFormat('en',{style:"long"}).format({years:1,months:2,weeks:3,days:4,hours:5,minutes:6,seconds:7,milliseconds:8,microseconds:9,nanoseconds:10})	"1 year, 2 months, 3 weeks, 4 days, 5 hours, 6 minutes, 7 seconds, 8 milliseconds, 9 microseconds, 10 nanoseconds"
+new Intl.DurationFormat('en',{style:"long"}).format({days:1,hours:0,minutes:5})	"1 day, 5 minutes"
+new Intl.DurationFormat('en',{style:"narrow"}).format({hours:-1,minutes:-2})	"-1h 2m"
+new Intl.DurationFormat('en',{style:"digital"}).format({hours:1,minutes:46,seconds:40})	"1:46:40"
+new Intl.DurationFormat('en',{style:"digital"}).format({seconds:1,milliseconds:500})	"0:00:01.5"
+new Intl.DurationFormat('en',{style:"digital",fractionalDigits:2}).format({years:1,months:2,weeks:3,days:4,hours:5,minutes:6,seconds:7,milliseconds:8,microseconds:9,nanoseconds:10})	"1 yr, 2 mths, 3 wks, 4 days, 5:06:07.00"
+new Intl.DurationFormat('en',{style:"digital",fractionalDigits:2}).format({days:1,hours:0,minutes:5})	"1 day, 0:05:00.00"
+new Intl.DurationFormat('en').resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"short","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"short","hoursDisplay":"auto","minutes":"short","minutesDisplay":"auto","seconds":"short","secondsDisplay":"auto","milliseconds":"short","millisecondsDisplay":"auto","microseconds":"short","microsecondsDisplay":"auto","nanoseconds":"short","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en').format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en').format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en').format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en').format({minutes:0})	""
+new Intl.DurationFormat('en').format({days:0,hours:-1})	"-1 hr"
+new Intl.DurationFormat('en').format({years:4294967295})	"4,294,967,295 yrs"
+new Intl.DurationFormat('en').format({hours:0,minutes:0,seconds:0})	""
+new Intl.DurationFormat('en').format({hours:"3"})	"3 hr"
+new Intl.DurationFormat('en',{style:"digital"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"digital","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"numeric","hoursDisplay":"always","minutes":"2-digit","minutesDisplay":"always","seconds":"2-digit","secondsDisplay":"always","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{style:"digital"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"digital"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"digital"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"digital"}).format({minutes:0})	"0:00:00"
+new Intl.DurationFormat('en',{style:"digital"}).format({days:0,hours:-1})	"-1:00:00"
+new Intl.DurationFormat('en',{style:"digital"}).format({years:4294967295})	"4,294,967,295 yrs, 0:00:00"
+new Intl.DurationFormat('en',{style:"digital"}).format({hours:0,minutes:0,seconds:0})	"0:00:00"
+new Intl.DurationFormat('en',{style:"digital"}).format({hours:"3"})	"3:00:00"
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"digital","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"2-digit","hoursDisplay":"always","minutes":"2-digit","minutesDisplay":"always","seconds":"2-digit","secondsDisplay":"always","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({minutes:0})	"00:00:00"
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({days:0,hours:-1})	"-01:00:00"
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({years:4294967295})	"4,294,967,295 yrs, 00:00:00"
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({hours:0,minutes:0,seconds:0})	"00:00:00"
+new Intl.DurationFormat('en',{style:"digital",hours:"2-digit"}).format({hours:"3"})	"03:00:00"
+new Intl.DurationFormat('en',{hours:"numeric"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"short","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"numeric","hoursDisplay":"always","minutes":"2-digit","minutesDisplay":"always","seconds":"2-digit","secondsDisplay":"always","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{hours:"numeric"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{hours:"numeric"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{hours:"numeric"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{hours:"numeric"}).format({minutes:0})	"0:00:00"
+new Intl.DurationFormat('en',{hours:"numeric"}).format({days:0,hours:-1})	"-1:00:00"
+new Intl.DurationFormat('en',{hours:"numeric"}).format({years:4294967295})	"4,294,967,295 yrs, 0:00:00"
+new Intl.DurationFormat('en',{hours:"numeric"}).format({hours:0,minutes:0,seconds:0})	"0:00:00"
+new Intl.DurationFormat('en',{hours:"numeric"}).format({hours:"3"})	"3:00:00"
+new Intl.DurationFormat('en',{minutes:"numeric"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"short","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"short","hoursDisplay":"auto","minutes":"numeric","minutesDisplay":"always","seconds":"2-digit","secondsDisplay":"always","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{minutes:"numeric"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({minutes:0})	"0:00"
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({days:0,hours:-1})	"-1 hr, 0:00"
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({years:4294967295})	"4,294,967,295 yrs, 0:00"
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({hours:0,minutes:0,seconds:0})	"0:00"
+new Intl.DurationFormat('en',{minutes:"numeric"}).format({hours:"3"})	"3 hr, 0:00"
+new Intl.DurationFormat('en',{seconds:"numeric"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"short","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"short","hoursDisplay":"auto","minutes":"short","minutesDisplay":"auto","seconds":"numeric","secondsDisplay":"always","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{seconds:"numeric"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{seconds:"numeric"}).format({hours:NaN})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{seconds:"numeric"}).format({hour:1})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{seconds:"numeric"}).format({seconds:9007199254740992})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{seconds:"numeric"}).format({hours:0,minutes:0,seconds:0})	"0"
+new Intl.DurationFormat('en',{seconds:"numeric"}).format({minutes:0,seconds:-5})	"-5"
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format(5)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({hours:NaN})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({hour:1})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({hours:1234567,minutes:5})	"1,234,567 hr, 5 min"
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({seconds:9007199254740992})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({seconds:90,milliseconds:12345})	"102.345 sec"
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({microseconds:1500})	"0.0015 sec"
+new Intl.DurationFormat('en',{milliseconds:"numeric"}).format({minutes:0,seconds:-5})	"-5 sec"
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format({})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format(5)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format({hours:Infinity})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format({hours:0})	"0.000"
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format({years:4294967296})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format({microseconds:1500})	"0.001"
+new Intl.DurationFormat('en',{style:"long",seconds:"numeric",fractionalDigits:3}).format({milliseconds:1,microseconds:1})	"0.001"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format(null)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format("PT1H")	"1:00:00"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format({hours:Infinity})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format({hours:0})	"00:00"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format({hours:-1,minutes:-2,seconds:-3,milliseconds:-4})	"-1:02:03.004"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format({years:4294967296})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format({hours:0,minutes:0,seconds:0})	"00:00"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto"}).format({hours:"3"})	"3:00:00"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"digital","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"numeric","hoursDisplay":"auto","minutes":"2-digit","minutesDisplay":"auto","seconds":"2-digit","secondsDisplay":"auto","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({minutes:0})	""
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({days:0,hours:-1})	"-1"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({years:4294967295})	"4,294,967,295 yrs"
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({hours:0,minutes:0,seconds:0})	""
+new Intl.DurationFormat('en',{style:"digital",hoursDisplay:"auto",minutesDisplay:"auto",secondsDisplay:"auto"}).format({hours:"3"})	"3"
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"long","years":"long","yearsDisplay":"always","months":"long","monthsDisplay":"auto","weeks":"long","weeksDisplay":"auto","days":"long","daysDisplay":"auto","hours":"long","hoursDisplay":"auto","minutes":"long","minutesDisplay":"auto","seconds":"long","secondsDisplay":"auto","milliseconds":"long","millisecondsDisplay":"auto","microseconds":"long","microsecondsDisplay":"auto","nanoseconds":"long","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({minutes:0})	"0 years"
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({days:0,hours:-1})	"-0 years, 1 hour"
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({years:4294967295})	"4,294,967,295 years"
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({hours:0,minutes:0,seconds:0})	"0 years"
+new Intl.DurationFormat('en',{style:"long",yearsDisplay:"always"}).format({hours:"3"})	"0 years, 3 hours"
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).resolvedOptions()	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format(undefined)	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({hours:1.5})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({hours:1,minutes:-1})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({minutes:0})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({days:0,hours:-1})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({years:4294967295})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({hours:0,minutes:0,seconds:0})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{hours:"numeric",minutes:"long"}).format({hours:"3"})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).resolvedOptions()	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format(undefined)	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({hours:1.5})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({hours:1,minutes:-1})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({minutes:0})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({days:0,hours:-1})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({years:4294967295})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({hours:0,minutes:0,seconds:0})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",millisecondsDisplay:"always"}).format({hours:"3"})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).resolvedOptions()	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format(undefined)	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({hours:1.5})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({hours:1,minutes:-1})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({minutes:0})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({days:0,hours:-1})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({years:4294967295})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({hours:0,minutes:0,seconds:0})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{milliseconds:"numeric",microseconds:"long"}).format({hours:"3"})	RangeError: Invalid object : #<Object>
+new Intl.DurationFormat('en',{fractionalDigits:10}).resolvedOptions()	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format(undefined)	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({hours:1.5})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({hours:1,minutes:-1})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({minutes:0})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({days:0,hours:-1})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({years:4294967295})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({hours:0,minutes:0,seconds:0})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:10}).format({hours:"3"})	RangeError: fractionalDigits value is out of range.
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"short","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"short","hoursDisplay":"auto","minutes":"short","minutesDisplay":"auto","seconds":"short","secondsDisplay":"auto","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto","fractionalDigits":0}
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({minutes:0})	""
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({days:0,hours:-1})	"-1 hr"
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({years:4294967295})	"4,294,967,295 yrs"
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({hours:0,minutes:0,seconds:0})	""
+new Intl.DurationFormat('en',{fractionalDigits:0,milliseconds:"numeric"}).format({hours:"3"})	"3 hr"
+new Intl.DurationFormat('en',{style:"x"}).resolvedOptions()	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format(undefined)	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({hours:1.5})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({hours:1,minutes:-1})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({minutes:0})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({days:0,hours:-1})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({years:4294967295})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({hours:0,minutes:0,seconds:0})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{style:"x"}).format({hours:"3"})	RangeError: Value x out of range for Intl.DurationFormat options property style
+new Intl.DurationFormat('en',{years:"numeric"}).resolvedOptions()	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format(undefined)	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({hours:1.5})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({hours:1,minutes:-1})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({minutes:0})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({days:0,hours:-1})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({years:4294967295})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({hours:0,minutes:0,seconds:0})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{years:"numeric"}).format({hours:"3"})	RangeError: Value numeric out of range for Intl.DurationFormat options property years
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"short","years":"short","yearsDisplay":"auto","months":"short","monthsDisplay":"auto","weeks":"short","weeksDisplay":"auto","days":"short","daysDisplay":"auto","hours":"2-digit","hoursDisplay":"always","minutes":"2-digit","minutesDisplay":"always","seconds":"2-digit","secondsDisplay":"always","milliseconds":"numeric","millisecondsDisplay":"auto","microseconds":"numeric","microsecondsDisplay":"auto","nanoseconds":"numeric","nanosecondsDisplay":"auto"}
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({minutes:0})	"00:00:00"
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({days:0,hours:-1})	"-01:00:00"
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({years:4294967295})	"4,294,967,295 yrs, 00:00:00"
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({hours:0,minutes:0,seconds:0})	"00:00:00"
+new Intl.DurationFormat('en',{hours:"2-digit",minutes:"2-digit",seconds:"numeric"}).format({hours:"3"})	"03:00:00"
+new Intl.DurationFormat('en',5).resolvedOptions()	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format(undefined)	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({hours:1.5})	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({hours:1,minutes:-1})	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({minutes:0})	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({days:0,hours:-1})	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({years:4294967295})	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({hours:0,minutes:0,seconds:0})	TypeError: invalid_argument
+new Intl.DurationFormat('en',5).format({hours:"3"})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).resolvedOptions()	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format(undefined)	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({hours:1.5})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({hours:1,minutes:-1})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({minutes:0})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({days:0,hours:-1})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({years:4294967295})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({hours:0,minutes:0,seconds:0})	TypeError: invalid_argument
+new Intl.DurationFormat('en',null).format({hours:"3"})	TypeError: invalid_argument
+new Intl.DurationFormat('en',{numberingSystem:"arab",style:"digital"}).format(undefined)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{numberingSystem:"arab",style:"digital"}).format({hours:1.5})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{numberingSystem:"arab",style:"digital"}).format({hours:1,minutes:-1})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{numberingSystem:"arab",style:"digital"}).format({years:4294967296})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{numberingSystem:"arab",style:"digital"}).format({hours:undefined})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format(5)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({hours:NaN})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({hour:1})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({hours:1234567,minutes:5})	"0 days, 1234567:05:00"
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({seconds:9007199254740992})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({seconds:90,milliseconds:12345})	"0 days, 0:00:102.345"
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({microseconds:1500})	"0 days, 0:00:00.0015"
+new Intl.DurationFormat('en',{style:"digital",days:"long"}).format({minutes:0,seconds:-5})	"-0 days, 0:00:05"
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format(5)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({hours:NaN})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({hour:1})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({hours:1234567,minutes:5})	"1,234,567 hr, 5 min"
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({seconds:9007199254740992})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({seconds:90,milliseconds:12345})	"90 sec, 12,345 ms"
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({microseconds:1500})	"1.5 ms"
+new Intl.DurationFormat('en',{microseconds:"numeric"}).format({minutes:0,seconds:-5})	"-5 sec"
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format(5)	TypeError: Temporal error: Duration argument must be Duration or string.
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({hours:NaN})	RangeError: Temporal error: Expected finite integer.
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({hour:1})	TypeError: Temporal error: Did not provide any valid Duration fields.
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({hours:1234567,minutes:5})	"1,234,567 hr, 5 min"
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({seconds:9007199254740992})	RangeError: Temporal error: Duration was not valid.
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({seconds:90,milliseconds:12345})	"90 sec, 12,345 ms"
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({microseconds:1500})	"1,500 μs"
+new Intl.DurationFormat('en',{nanoseconds:"numeric"}).format({minutes:0,seconds:-5})	"-5 sec"
+new Intl.DurationFormat('en').formatToParts({hours:-1,minutes:-2})	[{"type":"minusSign","value":"-","unit":"hour"},{"type":"integer","value":"1","unit":"hour"},{"type":"literal","value":" ","unit":"hour"},{"type":"unit","value":"hr","unit":"hour"},{"type":"literal","value":", "},{"type":"integer","value":"2","unit":"minute"},{"type":"literal","value":" ","unit":"minute"},{"type":"unit","value":"min","unit":"minute"}]
+Intl.DurationFormat()	TypeError: Constructor Intl.DurationFormat requires 'new'
+new Intl.DurationFormat('en').format()	TypeError: Temporal error: Duration argument must be Duration or string.
+Intl.DurationFormat.prototype.format.call(1,{})	TypeError: Method Intl.DurationFormat.prototype.format called on incompatible receiver 1
+Intl.DurationFormat.length	0
+Object.prototype.toString.call(new Intl.DurationFormat())	"[object Intl.DurationFormat]"
+(()=>{const l=[];const p=new Proxy({},{get(t,k){l.push(String(k));return k=='hours'?1:undefined}});new Intl.DurationFormat('en').format(p);return l.join()})()	"days,hours,microseconds,milliseconds,minutes,months,nanoseconds,seconds,weeks,years"
+new Intl.DurationFormat('en').format("x")	RangeError: Temporal error: Invalid duration designator.
+new Intl.DurationFormat('en',{style:'long',fractionalDigits:2}).resolvedOptions()	{"locale":"en","numberingSystem":"latn","style":"long","years":"long","yearsDisplay":"auto","months":"long","monthsDisplay":"auto","weeks":"long","weeksDisplay":"auto","days":"long","daysDisplay":"auto","hours":"long","hoursDisplay":"auto","minutes":"long","minutesDisplay":"auto","seconds":"long","secondsDisplay":"auto","milliseconds":"long","millisecondsDisplay":"auto","microseconds":"long","microsecondsDisplay":"auto","nanoseconds":"long","nanosecondsDisplay":"auto","fractionalDigits":2}

@@ -879,7 +879,15 @@ the Unicode Common Locale Data Repository (CLDR) 48
 patterns and names of `Intl` (`crates/js/src/intl/data.rs`) are generated
 from `common/main/en.xml`, `en_001.xml`, `en_GB.xml` and `root.xml` and
 `common/supplemental/supplementalData.xml` (the digits of currencies) of
-the same archive. Their headers say "Copyright © 1991-2025 Unicode, Inc. For
+the same archive. The locale data of `Intl` for the other languages
+(`crates/js/src/intl/cldr.pack`) is generated from the JSON form of CLDR 49
+in the crate `rhoella-cldr` 0.2.43 (https://crates.io/crates/rhoella-cldr;
+the crate's own code is BSD-2-Clause and is not used; the data is that of
+Unicode) and from measurements of the results in Chromium, whose data is CLDR
+48. The ICU4X crates (`icu_collator`, `icu_list`, `icu_locale`,
+`icu_plurals`, `icu_segmenter`, their data crates and `fixed_decimal`;
+https://github.com/unicode-org/icu4x), which are compiled into swb, have the
+same license. The headers of the CLDR files say "Copyright © 1991-2025 Unicode, Inc. For
 terms of use, see http://www.unicode.org/copyright.html" and (the files of
 `common/main/`) "SPDX-License-Identifier: Unicode-3.0", the same license as
 the UCD. The

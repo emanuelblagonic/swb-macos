@@ -420,9 +420,10 @@ pub(super) fn join(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn
 }
 
 /// `%TypedArray%.prototype.toLocaleString()`: the `toLocaleString` of each
-/// element, joined with "," (no ECMA-402: the calls get no arguments, as
-/// in `Array.prototype.toLocaleString`).
+/// element, joined with ",", with the arguments of
+/// `Array.prototype.toLocaleString`.
 pub(super) fn to_locale_string(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
+    let arguments = super::array_search::locale_arguments(rt, call);
     let (_, data, length) = validate_this(rt, call, "toLocaleString")?;
     let key = rt.heap.key_from_str("toLocaleString")?;
     let mut builder = Builder::new();
@@ -442,7 +443,7 @@ pub(super) fn to_locale_string(rt: &mut Runtime, call: &NativeCall) -> VmResult<
             if !rt.is_callable(method)? {
                 return Err(rt.not_callable(method));
             }
-            let result = rt.call(method, element, &[])?;
+            let result = rt.call(method, element, &arguments)?;
             let string = rt.to_string(result)?;
             builder.push_string(rt, string)
         })?;

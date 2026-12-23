@@ -476,6 +476,9 @@ pub(crate) struct Vm {
     /// Whether the functions of scripts and modules compile at their first
     /// call (ADR 0054; [`crate::RuntimeConfig::lazy_functions`]).
     pub(crate) lazy_functions: bool,
+    /// The collator of the last `localeCompare` with arguments
+    /// (`builtins/intl_collator.rs`).
+    pub(crate) collator_cache: Option<Box<crate::intl::collator::CollatorCache>>,
 }
 
 impl RootSource for Vm {

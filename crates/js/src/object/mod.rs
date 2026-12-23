@@ -407,6 +407,9 @@ impl ObjectKind {
                 if let Some(bound) = data.bound_format {
                     tracer.object(bound);
                 }
+                if let Some(text) = data.text {
+                    tracer.string(text);
+                }
             }
             ObjectKind::Error(data) => {
                 if let Some(data) = data {
