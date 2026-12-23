@@ -10,12 +10,21 @@
 
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd};
+#[cfg(not(target_os = "macos"))]
 use std::os::unix::fs::FileExt;
 use std::time::Duration;
 
+#[cfg(not(target_os = "macos"))]
 use rustix::fs::{MemfdFlags, SealFlags};
 
 use crate::Error;
+
+// macOS: shared memory objects instead of sealed memfds (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/shared.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::check_received_file;
 
 /// The size of each of the two command buffers of a channel.
 pub const COMMAND_BUFFER_SIZE: u64 = 1 << 20;
@@ -29,6 +38,7 @@ pub const AREA_IDLE: Duration = Duration::from_secs(10);
 /// The seals of a shared file: its size can never change, so the GPU
 /// process's mapping can never fault with `SIGBUS`; `SEAL` stops further
 /// seals.
+#[cfg(not(target_os = "macos"))]
 const SEALS: SealFlags = SealFlags::SHRINK
     .union(SealFlags::GROW)
     .union(SealFlags::SEAL);
@@ -38,12 +48,16 @@ const SEALS: SealFlags = SealFlags::SHRINK
 pub struct SharedFile {
     file: File,
     len: u64,
+    /// macOS: the file's mapping (it cannot be read by offset; ADR 0179).
+    #[cfg(target_os = "macos")]
+    memory: swb_gl_ffi::SharedMapping,
 }
 
 impl SharedFile {
     /// A new file of `len` zero bytes (more than 0), sealed against
     /// shrinking and growing, closed on `exec`. `name` shows in
     /// `/proc/PID/fd` (for debugging).
+    #[cfg(not(target_os = "macos"))]
     pub fn create(name: &str, len: u64) -> Result<SharedFile, Error> {
         if len == 0 {
             return Err(Error::OutOfRange {
@@ -87,6 +101,7 @@ impl SharedFile {
     }
 
     /// Writes `bytes` at `offset`; refused outside the file.
+    #[cfg(not(target_os = "macos"))]
     pub fn write_at(&self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
         self.check_range(offset, bytes.len())?;
         self.file.write_all_at(bytes, offset)?;
@@ -94,6 +109,7 @@ impl SharedFile {
     }
 
     /// Reads `out.len()` bytes at `offset`; refused outside the file.
+    #[cfg(not(target_os = "macos"))]
     pub fn read_at(&self, offset: u64, out: &mut [u8]) -> Result<(), Error> {
         self.check_range(offset, out.len())?;
         self.file.read_exact_at(out, offset)?;
@@ -105,6 +121,7 @@ impl SharedFile {
 /// with the seals `F_SEAL_SHRINK` and `F_SEAL_GROW` and exactly
 /// `expected_len` bytes (`swb-gl-ffi`'s `SharedMemory::map` checks the
 /// same again).
+#[cfg(not(target_os = "macos"))]
 pub fn check_received_file(file: impl AsFd, expected_len: u64) -> Result<(), Error> {
     let seals = rustix::fs::fcntl_get_seals(&file).map_err(|_| Error::NotSealed)?;
     if !seals.contains(SealFlags::SHRINK | SealFlags::GROW) {
@@ -162,10 +179,10 @@ pub fn frame_image_size(width: u32, height: u32) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        AREA_MAX, AREA_MIN, SharedFile, area_for, area_size, check_received_file, frame_image_size,
-        upload_parts,
-    };
+    use super::{AREA_MAX, AREA_MIN, area_for, area_size, frame_image_size, upload_parts};
+    #[cfg(not(target_os = "macos"))]
+    use super::{SharedFile, check_received_file};
+    #[cfg(not(target_os = "macos"))]
     use crate::Error;
 
     #[test]
@@ -197,6 +214,7 @@ mod tests {
         assert_eq!(frame_image_size(u32::MAX, u32::MAX), u64::MAX);
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn files_are_sealed_and_checked() {
         let file = SharedFile::create("swb-test", 4096).expect("memfd in tests");
@@ -221,6 +239,7 @@ mod tests {
         assert!(SharedFile::create("swb-test", 0).is_err());
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn files_without_seals_are_refused() {
         let plain = rustix::fs::memfd_create("swb-test", rustix::fs::MemfdFlags::CLOEXEC)

@@ -92,6 +92,7 @@ macro_rules! function_table {
     };
 }
 
+#[cfg(not(target_os = "macos"))]
 function_table!(EglFunctions {
     get_error: c"eglGetError" => fn() -> i32;
     query_string: c"eglQueryString" => fn(EglHandle, i32) -> *const c_char;
@@ -107,6 +108,7 @@ function_table!(EglFunctions {
 
 // `EGL_EXT_device_enumeration`; called only when the client extensions
 // name it (EGL 1.5 §3.10: an address does not mean support).
+#[cfg(not(target_os = "macos"))]
 function_table!(EglDeviceFunctions {
     query_devices: c"eglQueryDevicesEXT" => fn(i32, *mut EglHandle, *mut i32) -> u32;
 });
@@ -268,17 +270,32 @@ function_table!(GlFunctions {
 // `glGetGraphicsResetStatus` of OpenGL ES 3.2, `KHR_robustness` and
 // `EXT_robustness` (the same signature). A context uses the one that its
 // version or extensions name (`context.rs`).
+#[cfg(not(target_os = "macos"))]
 function_table!(ResetStatusCore {
     get_graphics_reset_status: c"glGetGraphicsResetStatus" => fn() -> u32;
 });
+#[cfg(not(target_os = "macos"))]
 function_table!(ResetStatusKhr {
     get_graphics_reset_status: c"glGetGraphicsResetStatusKHR" => fn() -> u32;
 });
+#[cfg(not(target_os = "macos"))]
 function_table!(ResetStatusExt {
     get_graphics_reset_status: c"glGetGraphicsResetStatusEXT" => fn() -> u32;
 });
 
+// macOS: CGL and the OpenGL framework instead of EGL (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/loader.rs"]
+mod mac;
+#[cfg(all(target_os = "macos", test))]
+pub(crate) use mac::all_signatures;
+#[cfg(all(target_os = "macos", test))]
+pub(crate) use mac::mac_signatures;
+#[cfg(target_os = "macos")]
+pub(crate) use mac::{Api, load, process_functions};
+
 /// The loaded library and its tables.
+#[cfg(not(target_os = "macos"))]
 pub(crate) struct Api {
     pub(crate) egl: EglFunctions,
     /// `None` when the library has no `eglQueryDevicesEXT`.
@@ -302,8 +319,10 @@ pub(crate) fn api() -> Result<&'static Api, Error> {
 
 /// The library name of EGL under glvnd and Mesa (the Linux OpenGL ABI:
 /// `libEGL.so.1`).
+#[cfg(not(target_os = "macos"))]
 const EGL_LIBRARY: &str = "libEGL.so.1";
 
+#[cfg(not(target_os = "macos"))]
 fn load() -> Result<Api, Error> {
     // SAFETY: opening the system's EGL library runs its initializers, as
     // any EGL program does; the name is the ABI's library name.
@@ -350,6 +369,7 @@ pub(crate) fn driver_string(pointer: *const c_char) -> String {
 
 /// Every declared signature, for the declaration test.
 #[cfg(test)]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn all_signatures() -> Vec<Signature> {
     let mut all = EglFunctions::signatures();
     all.extend(EglDeviceFunctions::signatures());

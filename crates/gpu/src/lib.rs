@@ -28,6 +28,10 @@
 
 mod drawing;
 mod execute;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub(crate) use mac::limit_memory;
 mod ids;
 mod io;
 mod server;
@@ -129,6 +133,7 @@ static LIMIT_SET: AtomicU64 = AtomicU64::new(0);
 
 /// The size in bytes of the line `VmData:` of the text of
 /// `/proc/self/status` (given in kB).
+#[cfg_attr(target_os = "macos", allow(dead_code, reason = "macOS has no /proc"))]
 fn parse_vm_data(status: &str) -> Option<u64> {
     let line = status.lines().find_map(|l| l.strip_prefix("VmData:"))?;
     let kilobytes: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
@@ -139,6 +144,7 @@ fn parse_vm_data(status: &str) -> Option<u64> {
 /// [`MEMORY_HEADROOM`], unless a limit is lower already; a `warn!` if the
 /// system refuses. Without the data size, the fixed [`MEMORY_HEADROOM`] is
 /// the limit (a `warn!`).
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn limit_memory() {
     let data = std::fs::read_to_string("/proc/self/status")
         .ok()
@@ -156,6 +162,7 @@ pub(crate) fn limit_memory() {
 }
 
 /// Sets the limit to `bytes`, or keeps a lower one.
+#[cfg(not(target_os = "macos"))]
 fn set_data_limit(data: Option<u64>, bytes: u64) {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
     let current = getrlimit(Resource::Data);
@@ -181,7 +188,10 @@ fn set_data_limit(data: Option<u64>, bytes: u64) {
 pub(crate) fn limit_note() -> String {
     match LIMIT_SET.load(Ordering::Relaxed) {
         0 => String::new(),
+        #[cfg(not(target_os = "macos"))]
         bytes => format!(" (the process's data limit is {} MiB)", bytes >> 20),
+        #[cfg(target_os = "macos")]
+        bytes => format!(" (the process's memory limit is {} MiB)", bytes >> 20),
     }
 }
 

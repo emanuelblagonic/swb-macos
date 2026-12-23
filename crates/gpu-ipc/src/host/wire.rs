@@ -67,6 +67,15 @@ pub(crate) fn receive_until(socket: &UnixStream, due: Instant) -> Receive {
     }
 }
 
+/// macOS: whether the peer closed the socket and nothing is left to read.
+#[cfg(target_os = "macos")]
+pub(crate) fn closed(socket: &UnixStream) -> bool {
+    matches!(
+        rustix::net::recv(socket, &mut [0u8; 1], RecvFlags::PEEK | RecvFlags::DONTWAIT),
+        Ok((_, 0)) | Err(Errno::CONNRESET)
+    )
+}
+
 /// Receives one message if one is there, without waiting for it to begin;
 /// a message that has begun is read with [`MESSAGE_TIMEOUT`] for the rest.
 pub(crate) fn try_receive(socket: &UnixStream) -> Receive {

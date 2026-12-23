@@ -13,6 +13,7 @@
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
+#[cfg(not(target_os = "macos"))]
 use rustix::fs::{MemfdFlags, SealFlags};
 use swb_gl_ffi::{
     Access, BufferData, Bytes, BytesMut, Display, FLOAT_LIMITS, GL_ALREADY_SIGNALED,
@@ -24,8 +25,32 @@ use swb_gl_ffi::{
     GlContext, INTEGER_LIMITS, PixelLayout, Program, SharedMemory, transfer_size,
 };
 
+/// A context on Apple's software renderer (macOS, ADR 0179); panics unless
+/// `SWB_WEBGL_RENDERER` is `software` and the renderer is that one. For a
+/// run by hand on the GPU, set `SWB_WEBGL_RENDERER=accelerated` and
+/// `SWB_DRIVER_TESTS_ON_GPU=1`.
+#[cfg(target_os = "macos")]
+fn context() -> GlContext {
+    let choice = std::env::var(swb_gl_ffi::RENDERER_ENV).unwrap_or_default();
+    let on_gpu = choice == "accelerated" && std::env::var_os("SWB_DRIVER_TESTS_ON_GPU").is_some();
+    assert!(
+        choice == "software" || on_gpu,
+        "set SWB_WEBGL_RENDERER=software (the driver tests run on Apple's software renderer only)"
+    );
+    let display = Display::open().expect("a renderer with OpenGL 4.1");
+    let context = GlContext::new(&display).expect("a context");
+    let info = context.info().expect("the context's strings");
+    assert!(
+        info.renderer.contains("Apple Software Renderer") != on_gpu,
+        "the driver tests run on Apple's software renderer only, not on {:?}",
+        info.renderer
+    );
+    context
+}
+
 /// A context on llvmpipe; panics unless glvnd is limited to Mesa's vendor
 /// file and the renderer is llvmpipe.
+#[cfg(not(target_os = "macos"))]
 fn context() -> GlContext {
     let vendor_file = std::env::var("__EGL_VENDOR_LIBRARY_FILENAMES").unwrap_or_default();
     let names_mesa =
@@ -111,7 +136,14 @@ fn target(
     (framebuffer, color)
 }
 
+/// A shared memory object of `len` bytes, as the browser makes it on macOS.
+#[cfg(target_os = "macos")]
+fn sealed_file(len: u64) -> OwnedFd {
+    swb_gl_ffi::shared_memory_file(len).expect("a shared memory object")
+}
+
 /// A sealed memfd of `len` bytes, as the browser makes it.
+#[cfg(not(target_os = "macos"))]
 fn sealed_file(len: u64) -> OwnedFd {
     let fd = rustix::fs::memfd_create("swb-test", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
         .expect("memfd");
@@ -164,9 +196,18 @@ fn the_context_has_robust_access_and_the_limits() {
     let gl = context();
     let info = gl.info().expect("info");
     assert!(info.robust_access);
-    assert!(info.lose_context_on_reset);
-    assert!(info.version.starts_with("OpenGL ES 3."), "{}", info.version);
-    assert_eq!(gl.reset_status().expect("status"), Some(GL_NO_ERROR));
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert!(info.lose_context_on_reset);
+        assert!(info.version.starts_with("OpenGL ES 3."), "{}", info.version);
+        assert_eq!(gl.reset_status().expect("status"), Some(GL_NO_ERROR));
+    }
+    // OpenGL 4.1 has no reset status (ADR 0179).
+    #[cfg(target_os = "macos")]
+    {
+        assert!(info.version.starts_with("4.1"), "{}", info.version);
+        assert_eq!(gl.reset_status().expect("status"), None);
+    }
     for &(pname, count) in INTEGER_LIMITS {
         assert_eq!(gl.integer_limit(pname).expect("limit").len(), count);
     }
@@ -423,6 +464,13 @@ fn the_layer_refuses_what_would_read_or_write_other_memory() {
     assert!(gl.draw_arrays(GL_TRIANGLES, 0, 3).is_err());
     gl.disable_vertex_attrib_array(1).expect("disable");
     assert!(gl.draw_arrays(GL_TRIANGLES, 0, 3).is_ok());
+    // The core profile of macOS gives INVALID_OPERATION for a draw without
+    // a program; OpenGL ES draws nothing and gives no error.
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        gl.get_error().expect("error"),
+        swb_gl_ffi::GL_INVALID_OPERATION
+    );
     assert!(
         gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0)
             .is_err()
@@ -1179,3 +1227,8 @@ fn occlusion_queries_are_read_after_a_fence() {
     gl.delete_query(tf).expect("delete");
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
+
+// What only the macOS layer does (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "macos/bounds.rs"]
+mod macos;

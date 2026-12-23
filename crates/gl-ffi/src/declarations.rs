@@ -21,13 +21,21 @@ use crate::loader::all_signatures;
 fn base_type(name: &str) -> Option<&'static str> {
     Some(match name {
         // The types of egl.xml (EGL 1.5 §2.1.1, eglplatform.h) and gl.xml
-        // (OpenGL ES 3.0.6 Table 2.2, khrplatform.h), by Rust type.
-        "EGLint" | "GLint" | "GLsizei" => type_name::<i32>(),
-        "EGLBoolean" | "EGLenum" | "GLenum" | "GLuint" | "GLbitfield" => type_name::<u32>(),
+        // (OpenGL ES 3.0.6 Table 2.2, khrplatform.h), by Rust type. Then
+        // the types of CGL (`OpenGL/CGLTypes.h`), for the macOS extract:
+        // three C enums and two pointers to opaque structs; and `int` and
+        // `rusage_info_t` (`void *`) of `libproc.h`.
+        "EGLint" | "GLint" | "GLsizei" | "CGLError" | "int" => type_name::<i32>(),
+        "EGLBoolean"
+        | "EGLenum"
+        | "GLenum"
+        | "GLuint"
+        | "GLbitfield"
+        | "CGLPixelFormatAttribute"
+        | "CGLContextParameter" => type_name::<u32>(),
         "EGLAttrib" | "GLsizeiptr" | "GLintptr" => type_name::<isize>(),
-        "EGLDisplay" | "EGLConfig" | "EGLContext" | "EGLSurface" | "EGLDeviceEXT" | "GLsync" => {
-            type_name::<*mut c_void>()
-        }
+        "EGLDisplay" | "EGLConfig" | "EGLContext" | "EGLSurface" | "EGLDeviceEXT" | "GLsync"
+        | "CGLPixelFormatObj" | "CGLContextObj" | "rusage_info_t" => type_name::<*mut c_void>(),
         "__eglMustCastToProperFunctionPointerType" => type_name::<Option<unsafe extern "C" fn()>>(),
         "GLboolean" | "GLubyte" => type_name::<u8>(),
         "GLfloat" => type_name::<f32>(),
@@ -97,9 +105,33 @@ fn declarations_match_the_khronos_registry() {
         text.contains("SPDX-License-Identifier: Apache-2.0"),
         "the extract keeps the registry's license notice"
     );
+    #[allow(unused_mut, reason = "changed on macOS only")]
     let mut extract = read_extract(&text);
+    // macOS declares neither EGL nor the reset status (ADR 0179).
+    #[cfg(target_os = "macos")]
+    extract.retain(|name, _| !name.starts_with("egl") && !name.contains("ResetStatus"));
+    let problems = compare(all_signatures(), extract);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The macOS tables (CGL and the functions of OpenGL 4.1 that only macOS
+/// uses) against their own extract (ADR 0179).
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_declarations_match_their_extract() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/macos-commands.txt");
+    let text = std::fs::read_to_string(path).expect("the macOS extract is readable in tests");
+    let problems = compare(crate::loader::mac_signatures(), read_extract(&text));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The differences between `signatures` and `extract`, in both directions.
+fn compare(
+    signatures: Vec<crate::loader::Signature>,
+    mut extract: BTreeMap<&str, (&str, Vec<&str>)>,
+) -> Vec<String> {
     let mut problems = Vec::new();
-    for signature in all_signatures() {
+    for signature in signatures {
         let Some((result, parameters)) = extract.remove(signature.name) else {
             problems.push(format!("{}: not in the extract", signature.name));
             continue;
@@ -131,7 +163,7 @@ fn declarations_match_the_khronos_registry() {
             "{name}: in the extract but not declared (run swbtools khronos-registry)"
         ));
     }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    problems
 }
 
 #[test]

@@ -90,6 +90,25 @@ impl From<crate::drawing::Failed> for Lost {
     }
 }
 
+/// The result of a draw call of the safe layer. A draw that would read
+/// outside a buffer is not done and gives `INVALID_OPERATION`, as WebGL
+/// says (WebGL 1.0 §6.6, "Enabled Vertex Attributes and Range Checking");
+/// the context lives on. The safe layer gives this result only where the
+/// driver has no robust buffer access (macOS, ADR 0179). Any other refusal
+/// ends the context.
+fn drawn(result: Result<(), swb_gl_ffi::Error>, env: &mut Env<'_>) -> Result<(), Lost> {
+    match result {
+        Err(swb_gl_ffi::Error::OutOfRange) => {
+            log::warn!("a draw would read outside a buffer: not done");
+            if !env.errors.contains(&ErrorCode::InvalidOperation) {
+                env.errors.push(ErrorCode::InvalidOperation);
+            }
+            Ok(())
+        }
+        other => Ok(other?),
+    }
+}
+
 /// A command that breaks a rule that the browser checks: the context ends.
 fn refuse(why: &str) -> Lost {
     log::warn!("a record breaks the driver's limits or the protocol: {why}");
@@ -550,7 +569,7 @@ impl Live {
             )?,
             Command::DrawArrays { mode, first, count } => {
                 if objects.in_use.as_ref().is_some_and(|p| p.usable) {
-                    gl.draw_arrays(mode.gl(), *first as i32, *count as i32)?;
+                    drawn(gl.draw_arrays(mode.gl(), *first as i32, *count as i32), env)?;
                 }
             }
             Command::DrawElements {
@@ -560,7 +579,11 @@ impl Live {
                 offset,
             } => {
                 if objects.in_use.as_ref().is_some_and(|p| p.usable) {
-                    gl.draw_elements(mode.gl(), *count as i32, kind.gl(), u64::from(*offset))?;
+                    let offset = u64::from(*offset);
+                    drawn(
+                        gl.draw_elements(mode.gl(), *count as i32, kind.gl(), offset),
+                        env,
+                    )?;
                 }
             }
             Command::Enable { capability } | Command::Disable { capability } => {
@@ -963,11 +986,15 @@ impl Live {
                 instances,
             } => {
                 if usable {
-                    gl.draw_arrays_instanced(
-                        mode.gl(),
-                        *first as i32,
-                        *count as i32,
-                        Some(*instances as i32),
+                    let instances = Some(*instances as i32);
+                    drawn(
+                        gl.draw_arrays_instanced(
+                            mode.gl(),
+                            *first as i32,
+                            *count as i32,
+                            instances,
+                        ),
+                        env,
                     )?;
                 }
             }
@@ -979,12 +1006,16 @@ impl Live {
                 instances,
             } => {
                 if usable {
-                    gl.draw_elements_instanced(
-                        mode.gl(),
-                        *count as i32,
-                        kind.gl(),
-                        u64::from(*offset),
-                        Some(*instances as i32),
+                    let (offset, instances) = (u64::from(*offset), Some(*instances as i32));
+                    drawn(
+                        gl.draw_elements_instanced(
+                            mode.gl(),
+                            *count as i32,
+                            kind.gl(),
+                            offset,
+                            instances,
+                        ),
+                        env,
                     )?;
                 }
             }

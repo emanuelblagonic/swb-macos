@@ -202,6 +202,7 @@ pub fn mesa_vendor_file() -> Result<PathBuf, String> {
 /// loads only Mesa, whose software renderer is llvmpipe), the software
 /// renderer (`LIBGL_ALWAYS_SOFTWARE`, so that Mesa never picks a hardware
 /// device) and two llvmpipe threads.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn test_environment() -> Result<Vec<(OsString, OsString)>, String> {
     let vendor = mesa_vendor_file()?;
     Ok(vec![
@@ -212,6 +213,48 @@ pub(crate) fn test_environment() -> Result<Vec<(OsString, OsString)>, String> {
         (OsString::from("LIBGL_ALWAYS_SOFTWARE"), OsString::from("1")),
         (OsString::from("LP_NUM_THREADS"), OsString::from("2")),
     ])
+}
+
+/// A part of the renderer string of the tests' GPU process.
+#[cfg(not(target_os = "macos"))]
+pub(crate) const TEST_RENDERER: &str = "llvmpipe";
+
+/// A part of the renderer string of the tests' GPU process on macOS:
+/// Apple's software renderer (ADR 0179).
+#[cfg(target_os = "macos")]
+pub(crate) const TEST_RENDERER: &str = "Apple Software Renderer";
+
+/// The environment of the tests' GPU process on macOS: Apple's software
+/// renderer (`SWB_WEBGL_RENDERER` of `swb-gl-ffi`, ADR 0179).
+#[cfg(target_os = "macos")]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "the signature of the Linux function, which can fail"
+)]
+pub(crate) fn test_environment() -> Result<Vec<(OsString, OsString)>, String> {
+    Ok(vec![(
+        OsString::from(swb_gl_ffi::RENDERER_ENV),
+        OsString::from("software"),
+    )])
+}
+
+/// Makes a socket pair and starts processes one at a time (macOS). macOS
+/// cannot make a socket with the close-on-exec flag in one step (no
+/// `SOCK_CLOEXEC`): the standard library sets the flag after
+/// `socketpair`. A process that another thread starts in between would
+/// inherit the socket, and the end of a GPU process would then not close
+/// its control socket. The lock closes that window for the sockets and the
+/// processes of this crate.
+#[cfg(target_os = "macos")]
+static SPAWN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// A connected pair of Unix stream sockets, both close-on-exec.
+pub(crate) fn socket_pair() -> std::io::Result<(UnixStream, UnixStream)> {
+    #[cfg(target_os = "macos")]
+    let _guard = SPAWN_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    UnixStream::pair()
 }
 
 /// Starts the child with `control` as its end of the control socket.
@@ -228,6 +271,10 @@ pub(crate) fn spawn(config: &HostConfig, control: UnixStream) -> Result<Child, S
                 .stdout(Stdio::null())
                 .stderr(Stdio::inherit())
                 .envs(config.env.iter().map(|(k, v)| (k, v)));
+            #[cfg(target_os = "macos")]
+            let _guard = SPAWN_LOCK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let child = command.spawn().map_err(|e| match e.kind() {
                 ErrorKind::NotFound => "does not exist".to_owned(),
                 ErrorKind::PermissionDenied => "is not an executable file".to_owned(),

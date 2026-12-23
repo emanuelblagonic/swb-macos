@@ -22,6 +22,11 @@ log.workspace = true
 rustix = { workspace = true, features = ["fs", "mm"] }
 thiserror.workspace = true
 
+# macOS (ADR 0179): the page size and POSIX shared memory objects
+# (`mac/shm.rs`).
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { workspace = true, features = ["param", "shm"] }
+
 [[test]]
 name = "driver"
 required-features = ["driver-tests"]

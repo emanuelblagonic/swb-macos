@@ -10,6 +10,11 @@ use crate::consts::{GL_COMPILE_STATUS, GL_INFO_LOG_LENGTH, GL_LINK_STATUS};
 use crate::context::GlContext;
 use crate::handles::{Program, Shader, UniformLocation};
 
+// macOS: the version line of the source (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/shaders.rs"]
+mod mac;
+
 /// The longest log that is read (the GPU process cuts logs at 30 KiB for
 /// its messages, ADR 0060 section 6).
 const MAX_LOG: i32 = 1 << 20;
@@ -38,6 +43,8 @@ impl GlContext {
     /// `glShaderSource` with one string of the given length (no NUL needed).
     pub fn shader_source(&self, shader: &Shader, source: &[u8]) -> Result<(), Error> {
         let name = shader.name_in(self.id)?;
+        #[cfg(target_os = "macos")]
+        let source = &*mac::for_driver(source);
         let length = i32::try_from(source.len()).map_err(|_| Error::Refused("source length"))?;
         let gl = self.gl()?;
         let pointer: *const c_char = source.as_ptr().cast();

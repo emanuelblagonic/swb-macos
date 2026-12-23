@@ -3,6 +3,13 @@
 //! (the same values as the Khronos registry's `egl.xml` and `gl.xml`).
 
 #![allow(missing_docs, reason = "the names of the specifications")]
+#![cfg_attr(
+    target_os = "macos",
+    allow(
+        dead_code,
+        reason = "macOS has no EGL and no robustness queries (ADR 0179)"
+    )
+)]
 
 // EGL 1.5 and extensions.
 pub(crate) const EGL_TRUE: u32 = 1;

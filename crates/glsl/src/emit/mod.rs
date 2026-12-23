@@ -1,5 +1,6 @@
 //! The emitted shader (ADR 0061 section 5): new GLSL ES 3.00 text from the
-//! checked tree, never the page's text.
+//! checked tree, never the page's text. (For the OpenGL of macOS the text
+//! is GLSL 4.10: `apple.rs` says what differs.)
 //!
 //! - **Header:** `#version 300 es`, a default float precision in fragment
 //!   shaders (for expressions whose precision nothing gives), the
@@ -33,7 +34,11 @@
 //! size of the tree: each node adds a bounded amount, each distinct type a
 //! helper of the size of its definition, indentation is capped.
 
+mod apple;
 mod expr;
+
+pub use apple::Dialect;
+pub(crate) use apple::Target;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -120,11 +125,12 @@ pub(crate) fn emit(
     info: &Info,
     stage: Stage,
     input_locations: &[u32],
+    target: Target<'_>,
 ) -> Result<Emitted, EmitError> {
-    let mut e = Emitter::new(tree, info, stage).ok_or(EmitError::Collision)?;
+    let mut e = Emitter::new(tree, info, stage, target).ok_or(EmitError::Collision)?;
     let interface = e.interface(input_locations);
     e.externals(input_locations);
-    let mut text = String::from("#version 300 es\n");
+    let mut text = String::from(target.dialect.version_line());
     if stage == Stage::Fragment {
         text.push_str("precision mediump float;\n");
     }
@@ -133,6 +139,7 @@ pub(crate) fn emit(
             let _ = writeln!(text, "invariant {};", v.name);
         }
     }
+    text.push_str(&e.dialect_helpers());
     text.push_str(&e.structs());
     text.push_str(&e.helpers);
     text.push_str(&e.out);
@@ -186,10 +193,14 @@ struct Emitter<'a> {
     /// The page's declarations and functions.
     out: String,
     depth: usize,
+    /// The dialect and what it needs.
+    target: Target<'a>,
+    /// The state of [`Dialect::AppleGl410`].
+    apple: apple::State,
 }
 
 impl<'a> Emitter<'a> {
-    fn new(tree: &'a Tree, info: &'a Info, stage: Stage) -> Option<Self> {
+    fn new(tree: &'a Tree, info: &'a Info, stage: Stage, target: Target<'a>) -> Option<Self> {
         let mut seen: HashMap<String, &str> = HashMap::new();
         let mut unique = |emitted: &String, page: &'a str| -> bool {
             if let Some(&p) = seen.get(emitted) {
@@ -206,7 +217,7 @@ impl<'a> Emitter<'a> {
                 !v.builtin && v.global && v.storage == Storage::In && stage == Stage::Vertex;
             input_slots.push(is_input.then_some(inputs));
             let name = match (v.builtin, v.global, v.storage, stage) {
-                (true, ..) => v.name.clone(),
+                (true, ..) => target.constant(&v.name).unwrap_or_else(|| v.name.clone()),
                 (false, true, Storage::In, Stage::Vertex) => {
                     inputs += 1;
                     format!("_a{}", inputs - 1)
@@ -272,6 +283,8 @@ impl<'a> Emitter<'a> {
             texel_helpers: HashMap::new(),
             out: String::new(),
             depth: 0,
+            target,
+            apple: apple::State::default(),
         })
     }
 
@@ -568,6 +581,9 @@ impl<'a> Emitter<'a> {
                 let _ = write!(q, "layout(location = {}) out ", var.location.unwrap_or(0));
             }
             (Storage::In, Stage::Fragment) => {
+                if self.target.invariant_inputs.contains(&var.name.as_str()) {
+                    q.push_str("invariant ");
+                }
                 interpolation(&mut q);
                 let _ = write!(q, "{centroid}in ");
             }
@@ -819,6 +835,9 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::Switch { selector, body } => {
                 let c = self.expr(*selector, 1);
+                if self.target.dialect == Dialect::AppleGl410 {
+                    return self.apple_switch(s, &c, body);
+                }
                 self.line(&format!("switch ({c}) {{"));
                 self.depth += 1;
                 for &x in body {
@@ -837,11 +856,11 @@ impl<'a> Emitter<'a> {
             StmtKind::While { cond, body } => {
                 let c = self.condition(*cond);
                 self.line(&format!("while ({c})"));
-                self.body(*body);
+                self.loop_body(*body);
             }
             StmtKind::DoWhile { body, cond } => {
                 self.line("do");
-                self.body(*body);
+                self.loop_body(*body);
                 let c = self.expr(*cond, 1);
                 self.line(&format!("while ({c});"));
             }
@@ -859,9 +878,9 @@ impl<'a> Emitter<'a> {
                 let c = cond.map_or(String::new(), |c| self.condition(c));
                 let st = step.map_or(String::new(), |e| self.expr(e, 1));
                 self.line(&format!("for ({init}; {c}; {st})"));
-                self.body(*body);
+                self.loop_body(*body);
             }
-            StmtKind::Continue => self.line("continue;"),
+            StmtKind::Continue => self.continue_stmt(),
             StmtKind::Break => self.line("break;"),
             StmtKind::Discard => self.line("discard;"),
             StmtKind::Return(e) => {

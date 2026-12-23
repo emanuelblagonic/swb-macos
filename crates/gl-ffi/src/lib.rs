@@ -91,10 +91,16 @@
 mod consts;
 mod context;
 mod data;
+#[cfg(not(target_os = "macos"))]
+mod display;
+#[cfg(target_os = "macos")]
+#[path = "mac/display.rs"]
 mod display;
 mod handles;
 mod images;
 mod loader;
+#[cfg(target_os = "macos")]
+mod mac;
 mod pixels;
 mod program;
 mod queries;
@@ -109,13 +115,19 @@ mod lint_tables;
 pub use consts::*;
 pub use context::{ContextInfo, FLOAT_LIMITS, GlContext, INTEGER_LIMITS};
 pub use data::{Bytes, BytesMut};
+#[cfg(target_os = "macos")]
+pub use display::RENDERER_ENV;
 pub use display::{Display, DisplayInfo, DisplayKind};
 pub use handles::{
     Buffer, Fence, Framebuffer, Program, Query, Renderbuffer, Sampler, Shader, Texture,
     UniformLocation, VertexArray,
 };
+#[cfg(target_os = "macos")]
+pub use mac::memory::memory_footprint;
 pub use pixels::{PixelLayout, group_size, transfer_size};
 pub use shm::{Access, SharedMemory, SharedRange};
+#[cfg(target_os = "macos")]
+pub use shm::{SharedMapping, shared_memory_file};
 pub use vertex::{AttribValue, BufferData};
 
 /// The errors of the crate.
@@ -139,6 +151,19 @@ pub enum Error {
         /// `eglGetError()`.
         code: i32,
     },
+    /// A CGL call failed with this error code (macOS).
+    #[error("{call} failed: CGL error {code}")]
+    Cgl {
+        /// The CGL function.
+        call: &'static str,
+        /// The `CGLError`.
+        code: i32,
+    },
+    /// A draw that would read past the end of a buffer; the layer did not
+    /// pass it to the driver. Only where the driver has no robust buffer
+    /// access (macOS, ADR 0179).
+    #[error("a draw would read outside a buffer")]
+    OutOfRange,
     /// A call that the safe layer refuses: it would make the driver read or
     /// write memory that the caller did not give, or it uses a value
     /// outside the subset.

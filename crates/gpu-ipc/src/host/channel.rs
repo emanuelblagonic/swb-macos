@@ -30,7 +30,9 @@ use std::time::{Duration, Instant};
 use crate::Error;
 use crate::command::{Command, Data, Encoder, MAX_TEXTURE_SIZE};
 use crate::enums::ErrorCode;
-use crate::host::wire::{Receive, end_cause, receive_until, send_within, try_receive};
+#[cfg(not(target_os = "macos"))]
+use crate::host::wire::receive_until;
+use crate::host::wire::{Receive, end_cause, send_within, try_receive};
 use crate::host::{
     Connection, EndCause, GpuHost, HostError, PAGE_BLAME_LIMIT, SharedPage, lock_page,
 };
@@ -38,6 +40,11 @@ use crate::message::{
     Area, ContextAttributes, LossReason, Message, QueryResult, ReadRequest, Ready, ToBrowser, ToGpu,
 };
 use crate::shared::{AREA_MAX, COMMAND_BUFFER_SIZE, SharedFile, area_size, frame_image_size};
+
+// macOS: the browser keeps the peer's end of a channel socket for a while.
+#[cfg(target_os = "macos")]
+#[path = "../mac/channel.rs"]
+mod mac;
 
 /// What a page learns from its channel between tasks.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,6 +131,10 @@ struct Link {
     /// The host's deadline.
     deadline: Duration,
     socket: UnixStream,
+    /// macOS: the GPU process's end of `socket`, until its first message
+    /// arrives (`mac/channel.rs`).
+    #[cfg(target_os = "macos")]
+    peer_end: Option<UnixStream>,
     ready: Arc<Ready>,
     buffers: [SharedFile; 2],
     /// The flush whose records a buffer holds until `Consumed`.
@@ -612,6 +623,11 @@ impl Channel {
                     }
                 }
                 Receive::Timeout => {
+                    #[cfg(target_os = "macos")]
+                    if self.process_gone(link) {
+                        self.end(End::Crashed);
+                        break;
+                    }
                     let now = Instant::now();
                     if link.pending.iter().any(|p| p.due <= now) {
                         self.end(End::Deadline);
@@ -680,7 +696,11 @@ impl Channel {
                 // Nothing that could make `done` true is on its way.
                 return Err(HostError::ProcessEnded);
             };
-            match receive_until(&link.socket, due) {
+            #[cfg(not(target_os = "macos"))]
+            let received = receive_until(&link.socket, due);
+            #[cfg(target_os = "macos")]
+            let received = self.receive_until(link, due);
+            match received {
                 Receive::Message(message) => self.handle(message)?,
                 Receive::Timeout => return Err(self.end(End::Deadline)),
                 Receive::Closed => return Err(self.end(End::Crashed)),
@@ -853,6 +873,8 @@ impl Link {
             info: connection.info,
             deadline,
             socket: connection.socket,
+            #[cfg(target_os = "macos")]
+            peer_end: Some(connection.peer_end),
             ready: connection.ready,
             buffers,
             in_use: [None, None],
@@ -947,6 +969,8 @@ impl Link {
     fn answer(&mut self, reply: Reply) -> bool {
         match self.pending.iter().position(|p| p.reply == reply) {
             Some(index) => {
+                #[cfg(target_os = "macos")]
+                self.peer_has_its_end();
                 self.pending.remove(index);
                 self.publish();
                 true

@@ -1,0 +1,31 @@
+# The functions that swb-gl-ffi declares for macOS only
+# (crates/gl-ffi/src/mac/loader.rs, ADR 0179): the return type and the
+# parameter types. Test data of swb-gl-ffi (the test `declarations`).
+#
+# Sources:
+#   The gl* functions: gl.xml of https://github.com/KhronosGroup/OpenGL-Registry
+#   (the commit of khronos-commands.txt). Copyright 2013-2026 The Khronos
+#   Group Inc. SPDX-License-Identifier: Apache-2.0
+#   The CGL* functions: the declarations of the macOS SDK headers
+#   OpenGL/OpenGL.h and OpenGL/CGLTypes.h (the public API of the OpenGL
+#   framework), written in the form of the registry: types and parameter
+#   order only.
+#   proc_pid_rusage: the declaration of the macOS SDK header libproc.h, in
+#   the same form. Its buffer is declared here as its target type
+#   (`rusage_info_t` is `void *`, and the function fills the struct that
+#   the pointer names).
+#
+# Format: as khronos-commands.txt (tab-separated: the name, the return
+# type, then the type of each parameter).
+CGLChoosePixelFormat	CGLError	const CGLPixelFormatAttribute *	CGLPixelFormatObj *	GLint *
+CGLCreateContext	CGLError	CGLPixelFormatObj	CGLContextObj	CGLContextObj *
+CGLGetParameter	CGLError	CGLContextObj	CGLContextParameter	GLint *
+CGLReleaseContext	void	CGLContextObj
+CGLReleasePixelFormat	void	CGLPixelFormatObj
+CGLSetCurrentContext	CGLError	CGLContextObj
+glGetActiveAttrib	void	GLuint	GLuint	GLsizei	GLsizei *	GLint *	GLenum *	GLchar *
+glGetAttribLocation	GLint	GLuint	const GLchar *
+glGetBufferParameteri64v	void	GLenum	GLenum	GLint64 *
+glGetVertexAttribPointerv	void	GLuint	GLenum	void * *
+glPrimitiveRestartIndex	void	GLuint
+proc_pid_rusage	int	int	int	rusage_info_t

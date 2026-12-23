@@ -26,6 +26,50 @@ use rustix::net::{
 use crate::Error;
 use crate::message::{MAX_PAYLOAD, Message};
 
+/// The flags of every `sendmsg`: no `SIGPIPE` for a closed peer.
+#[cfg(not(target_os = "macos"))]
+const SEND_FLAGS: SendFlags = SendFlags::NOSIGNAL;
+/// The flags of every `recvmsg`: received descriptors close on `exec`.
+#[cfg(not(target_os = "macos"))]
+const RECV_FLAGS: RecvFlags = RecvFlags::CMSG_CLOEXEC;
+
+/// macOS has neither `MSG_NOSIGNAL` nor `MSG_CMSG_CLOEXEC` (ADR 0179). A
+/// Rust program ignores `SIGPIPE`, and the standard library sets
+/// `SO_NOSIGPIPE` on the sockets that it makes, so a send to a closed peer
+/// gives `EPIPE` here too.
+#[cfg(target_os = "macos")]
+const SEND_FLAGS: SendFlags = SendFlags::empty();
+/// The receiver sets close-on-exec on each received descriptor itself
+/// ([`close_on_exec`]).
+#[cfg(target_os = "macos")]
+const RECV_FLAGS: RecvFlags = RecvFlags::empty();
+
+/// The descriptors that the buffer of one `recvmsg` has room for.
+#[cfg(not(target_os = "macos"))]
+const RECEIVE_ROOM: usize = MAX_DESCRIPTORS;
+
+/// The descriptors that the buffer of one `recvmsg` has room for on macOS:
+/// the most that one `sendmsg` can pass there (254, measured; ADR 0179),
+/// so that the kernel never cuts a control message. When macOS cuts one,
+/// it opens every descriptor in the receiver but gives only the numbers of
+/// those that fit (the others stay open for ever), and it leaves the full
+/// length in the message's header, which `rustix` trusts. With room for
+/// all, the receiver gets every descriptor and closes those that are too
+/// many.
+#[cfg(target_os = "macos")]
+const RECEIVE_ROOM: usize = 254;
+
+/// Sets the close-on-exec flag of a received descriptor (macOS). Between
+/// the `recvmsg` and this call another thread could start a process that
+/// inherits the descriptor; only the GPU process receives descriptors, and
+/// it starts no process.
+#[cfg(target_os = "macos")]
+fn close_on_exec(file: &OwnedFd) {
+    if let Err(error) = rustix::io::fcntl_setfd(file, rustix::io::FdFlags::CLOEXEC) {
+        log::warn!("a received descriptor did not get close-on-exec: {error}");
+    }
+}
+
 /// The bytes of a header: the kind and the payload length.
 pub const HEADER_LEN: usize = 8;
 /// The most descriptors that one message may bring (one is the most that
@@ -103,10 +147,10 @@ pub fn send_raw(
         };
         let slices = [IoSlice::new(head), IoSlice::new(body)];
         let result = if sent == 0 {
-            rustix::net::sendmsg(socket, &slices, &mut control, SendFlags::NOSIGNAL)
+            rustix::net::sendmsg(socket, &slices, &mut control, SEND_FLAGS)
         } else {
             let mut none = SendAncillaryBuffer::default();
-            rustix::net::sendmsg(socket, &slices, &mut none, SendFlags::NOSIGNAL)
+            rustix::net::sendmsg(socket, &slices, &mut none, SEND_FLAGS)
         };
         match result {
             Ok(0) => return Err(Error::Closed),
@@ -160,21 +204,27 @@ fn receive_exact(
 ) -> Result<(), Error> {
     let mut filled = 0;
     while filled < buffer.len() {
-        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MAX_DESCRIPTORS))];
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(RECEIVE_ROOM))];
         let mut control = RecvAncillaryBuffer::new(&mut space);
         let mut slices = [IoSliceMut::new(&mut buffer[filled..])];
-        let received = match rustix::net::recvmsg(
-            socket,
-            &mut slices,
-            &mut control,
-            RecvFlags::CMSG_CLOEXEC,
-        ) {
+        let received = match rustix::net::recvmsg(socket, &mut slices, &mut control, RECV_FLAGS) {
             Ok(received) => received,
             Err(Errno::INTR) => continue,
             Err(errno) => return Err(Error::Io(errno.into())),
         };
+        // macOS: a cut control message must not be read (see
+        // `RECEIVE_ROOM`; its header names more bytes than the buffer has).
+        // The buffer has room for every message that macOS passes, so this
+        // is a second line of defence.
+        #[cfg(target_os = "macos")]
+        if received.flags.contains(ReturnFlags::CTRUNC) {
+            std::mem::forget(control);
+            return Err(Error::TooManyDescriptors);
+        }
         for message in control.drain() {
             if let RecvAncillaryMessage::ScmRights(fds) = message {
+                #[cfg(target_os = "macos")]
+                let fds = fds.inspect(close_on_exec);
                 files.extend(fds);
             }
         }

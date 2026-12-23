@@ -210,6 +210,16 @@ pub fn link(vertex: &Shader, fragment: &Shader, bindings: &Bindings, limits: &Li
     }
 }
 
+/// The page names of the vertex outputs of the shader that are
+/// `invariant`.
+fn invariant_outputs(info: &Info) -> Vec<&str> {
+    info.variables
+        .iter()
+        .filter(|v| v.global && !v.builtin && v.invariant && v.storage == Storage::Out)
+        .map(|v| v.name.as_str())
+        .collect()
+}
+
 fn link_sides(
     vertex: &Shader,
     fragment: &Shader,
@@ -229,8 +239,20 @@ fn link_sides(
     count_samplers(v, f, limits)?;
     count_varyings(f, limits)?;
     let failed = |e: emit::EmitError| vec![e.log_line().to_owned()];
-    let vertex_text = emit::emit(v.tree, v.info, Stage::Vertex, &locations).map_err(failed)?;
-    let fragment_text = emit::emit(f.tree, f.info, Stage::Fragment, &[]).map_err(failed)?;
+    let target = emit::Target::new(limits);
+    let vertex_text =
+        emit::emit(v.tree, v.info, Stage::Vertex, &locations, target).map_err(failed)?;
+    // The dialect of macOS wants the invariance of a vertex output on the
+    // fragment input too (`emit/apple.rs`).
+    let invariant: Vec<&str> = match limits.dialect {
+        emit::Dialect::Es300 => Vec::new(),
+        emit::Dialect::AppleGl410 => invariant_outputs(v.info),
+    };
+    let target = emit::Target {
+        invariant_inputs: &invariant,
+        ..target
+    };
+    let fragment_text = emit::emit(f.tree, f.info, Stage::Fragment, &[], target).map_err(failed)?;
     check_collisions(&vertex_text, &fragment_text)?;
     let mut program = reflect::reflect(v, f, &locations);
     program.linked = true;

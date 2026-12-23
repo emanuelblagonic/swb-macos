@@ -22,6 +22,11 @@ use crate::handles::{Framebuffer, Renderbuffer, Sampler, Texture};
 use crate::loader::GlFunctions;
 use crate::pixels::{PixelLayout, transfer_size};
 
+// macOS: the formats that the core profile lacks (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/formats.rs"]
+mod mac;
+
 /// The most sample counts of a format that
 /// [`GlContext::internalformat_samples`] reads.
 pub(crate) const MAX_SAMPLE_COUNTS: i32 = 16;
@@ -214,6 +219,8 @@ impl GlContext {
             return Err(Error::Refused("fewer pixel bytes than the transfer needs"));
         }
         let [width, height, depth] = [sizei(size[0])?, sizei(size[1])?, sizei(size[2])?];
+        #[cfg(target_os = "macos")]
+        let format = mac::data_format(format);
         let gl = self.gl()?;
         apply_layout(gl, &mut self.unpack, layout, UNPACK);
         // SAFETY: no pixel unpack buffer is ever bound, so the driver reads
@@ -259,10 +266,18 @@ impl GlContext {
             return Err(Error::Refused("image height or skips in a 2D upload"));
         }
         let pointer = unpack_source(format, kind, [size[0], size[1], 1], layout, pixels)?;
+        #[cfg(target_os = "macos")]
+        let (page_internal, internal, format) = (
+            internal,
+            mac::internal_format(internal, kind),
+            mac::data_format(format),
+        );
         let internal = i32::try_from(internal).map_err(|_| Error::Refused("internal format"))?;
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
         let gl = self.gl()?;
         apply_layout(gl, &mut self.unpack, layout, UNPACK);
+        #[cfg(target_os = "macos")]
+        mac::set_swizzle(gl, target, page_internal);
         // SAFETY: no pixel unpack buffer is ever bound, so the driver reads
         // client memory at `pointer`: nothing for a null pointer, else, with
         // the unpack parameters just set, at most the bytes that
@@ -290,10 +305,18 @@ impl GlContext {
         pixels: Option<Bytes<'_>>,
     ) -> Result<(), Error> {
         let pointer = unpack_source(format, kind, size, layout, pixels)?;
+        #[cfg(target_os = "macos")]
+        let (page_internal, internal, format) = (
+            internal,
+            mac::internal_format(internal, kind),
+            mac::data_format(format),
+        );
         let internal = i32::try_from(internal).map_err(|_| Error::Refused("internal format"))?;
         let [width, height, depth] = [sizei(size[0])?, sizei(size[1])?, sizei(size[2])?];
         let gl = self.gl()?;
         apply_layout(gl, &mut self.unpack, layout, UNPACK);
+        #[cfg(target_os = "macos")]
+        mac::set_swizzle(gl, target, page_internal);
         // SAFETY: as in `tex_image_2d`; the size includes the depth and the
         // image parameters (OpenGL ES 3.0.6 §3.8.3).
         unsafe {
@@ -326,6 +349,8 @@ impl GlContext {
             return Err(Error::Refused("image height or skips in a 2D upload"));
         }
         let pointer = unpack_source(format, kind, [size[0], size[1], 1], layout, Some(pixels))?;
+        #[cfg(target_os = "macos")]
+        let format = mac::data_format(format);
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
         let gl = self.gl()?;
         apply_layout(gl, &mut self.unpack, layout, UNPACK);

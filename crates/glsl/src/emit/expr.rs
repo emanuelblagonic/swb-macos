@@ -275,7 +275,7 @@ impl Emitter<'_> {
                         parts.push(Text("texelFetchUnchecked"));
                     }
                 }
-                Some(Target::Builtin(name)) => parts.push(Text(name)),
+                Some(Target::Builtin(name)) => parts.push(Text(self.builtin_name(name))),
                 _ => {
                     // A call without a resolved target (never in a checked
                     // shader): it could be a texel fetch, so it fails.

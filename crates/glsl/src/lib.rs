@@ -11,7 +11,8 @@
 //! GLSL ES 3.00 chapter 11 that Chromium does at link, and the reflection;
 //! it writes the emitted text of both shaders (`emit`): new GLSL ES 3.00
 //! from the checked tree, with renamed names and the defensive transforms
-//! (ADR 0061 sections 4 and 5).
+//! (ADR 0061 sections 4 and 5), or GLSL 4.10 for the OpenGL of macOS
+//! ([`Dialect`], ADR 0179).
 //!
 //! Specifications: GLSL ES 3.00 revision 6
 //! (<https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>),
@@ -35,7 +36,7 @@ pub mod tree;
 pub mod types;
 
 pub use diag::{Diagnostic, Location, Severity};
-pub use emit::{Emitted, InterfaceKind, InterfaceVariable};
+pub use emit::{Dialect, Emitted, InterfaceKind, InterfaceVariable};
 pub use limits::Limits;
 pub use link::{ActiveAttribute, ActiveOutput, ActiveUniform, Bindings, Program, link};
 pub use names::{NameId, Names};
@@ -127,7 +128,7 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
 }
 
 /// The emitted text of one compiled shader without a link (ADR 0061
-/// section 5): vertex inputs at the locations that a link without
+/// section 5), in the dialect of `limits`: vertex inputs at the locations that a link without
 /// bindings gives (in declaration order where those conflict). `None` for
 /// a shader that did not compile or whose page names collide.
 pub fn emit(shader: &Shader, limits: &Limits) -> Option<Emitted> {
@@ -146,5 +147,12 @@ pub fn emit(shader: &Shader, limits: &Limits) -> Option<Emitted> {
         }
         Stage::Fragment => Vec::new(),
     };
-    emit::emit(tree, info, shader.stage, &locations).ok()
+    emit::emit(
+        tree,
+        info,
+        shader.stage,
+        &locations,
+        emit::Target::new(limits),
+    )
+    .ok()
 }

@@ -55,6 +55,11 @@ use crate::data::{Bytes, BytesMut};
 use crate::handles::{Buffer, VertexArray};
 use crate::loader::GlFunctions;
 
+// macOS: the bounds check of the draws (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/draws.rs"]
+mod mac;
+
 /// At most this many attributes are tracked (OpenGL ES 3.0 requires 16).
 const MAX_TRACKED_ATTRIBUTES: usize = 64;
 
@@ -371,7 +376,11 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: one name.
         unsafe { (gl.delete_buffers)(1, &raw const name) };
+        #[cfg(target_os = "macos")]
+        let serial = self.vertex.serial(name);
         self.vertex.deleted(name);
+        #[cfg(target_os = "macos")]
+        self.bounds_deleted(serial);
         Ok(())
     }
 
@@ -409,6 +418,8 @@ impl GlContext {
         // that many (the slice or the checked shared range), or none
         // (null).
         unsafe { (gl.buffer_data)(target, size, pointer, usage) };
+        #[cfg(target_os = "macos")]
+        self.bounds_stored(target);
         Ok(())
     }
 
@@ -424,6 +435,8 @@ impl GlContext {
         // SAFETY: the driver reads `size` bytes from the pointer, which has
         // that many (the slice or the checked shared range).
         unsafe { (gl.buffer_sub_data)(target, offset, size, data.pointer()) };
+        #[cfg(target_os = "macos")]
+        self.bounds_written(target);
         Ok(())
     }
 
@@ -445,6 +458,8 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: values only: both targets have a buffer (no address).
         unsafe { (gl.copy_buffer_sub_data)(read, write, r, w, n) };
+        #[cfg(target_os = "macos")]
+        self.bounds_written(write);
         Ok(())
     }
 
@@ -674,6 +689,8 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: one name.
         unsafe { (gl.delete_vertex_arrays)(1, &raw const name) };
+        #[cfg(target_os = "macos")]
+        self.bounds_pruned();
         if self.vertex.bound == name {
             let own = self.vertex.own;
             // SAFETY: the context's own vertex array object, which exists.
@@ -702,6 +719,8 @@ impl GlContext {
         self.vertex.check_attributes()?;
         let gl = self.gl()?;
         self.check_driver_bindings(gl, false)?;
+        #[cfg(target_os = "macos")]
+        let disabled = self.bounded_draw(gl, mac::Vertices::Arrays { first, count }, instances)?;
         match instances {
             // SAFETY: every enabled attribute reads from a buffer, inside its
             // bounds or as robust buffer access defines.
@@ -709,6 +728,8 @@ impl GlContext {
             // SAFETY: as above, for every instance.
             Some(n) => unsafe { (gl.draw_arrays_instanced)(mode, first, count, n) },
         }
+        #[cfg(target_os = "macos")]
+        GlContext::end_bounded_draw(gl, disabled);
         Ok(())
     }
 
@@ -740,6 +761,15 @@ impl GlContext {
         self.vertex.check_attributes()?;
         let gl = self.gl()?;
         self.check_driver_bindings(gl, true)?;
+        #[cfg(target_os = "macos")]
+        let disabled = {
+            let vertices = mac::Vertices::Elements {
+                count,
+                kind,
+                offset,
+            };
+            self.bounded_draw(gl, vertices, instances)?
+        };
         let indices = std::ptr::without_provenance(offset);
         match instances {
             // SAFETY: the indices come from the bound element array buffer
@@ -749,6 +779,8 @@ impl GlContext {
             // SAFETY: as above, for every instance.
             Some(n) => unsafe { (gl.draw_elements_instanced)(mode, count, kind, indices, n) },
         }
+        #[cfg(target_os = "macos")]
+        GlContext::end_bounded_draw(gl, disabled);
         Ok(())
     }
 }

@@ -267,6 +267,10 @@ pub(crate) struct Connection {
     pub(crate) generation: u64,
     pub(crate) info: SharedPage,
     pub(crate) socket: UnixStream,
+    /// macOS: the end of `socket` that went to the GPU process; the
+    /// channel keeps it open until the process has it (`mac/channel.rs`).
+    #[cfg(target_os = "macos")]
+    pub(crate) peer_end: UnixStream,
     pub(crate) ready: Arc<Ready>,
 }
 
@@ -309,8 +313,9 @@ impl GpuHost {
         let host = GpuHost::new(config);
         let ready = host.ready().unwrap_or_else(|e| panic!("{e}"));
         assert!(
-            ready.renderer.contains("llvmpipe"),
-            "the GPU process tests run on llvmpipe only, not on {:?}",
+            ready.renderer.contains(process::TEST_RENDERER),
+            "the GPU process tests run on {} only, not on {:?}",
+            process::TEST_RENDERER,
             ready.renderer
         );
         host
@@ -372,7 +377,7 @@ impl GpuHost {
             let channel = state.next_channel;
             state.next_channel = state.next_channel.wrapping_add(1).max(1);
             let process = state.process.as_ref().ok_or(HostError::ProcessEnded)?;
-            let (socket, child_end) = UnixStream::pair().map_err(crate::Error::Io)?;
+            let (socket, child_end) = process::socket_pair().map_err(crate::Error::Io)?;
             let open = ToGpu::Open { channel };
             let sent = wire::send_within(
                 &process.control,
@@ -402,6 +407,8 @@ impl GpuHost {
                         generation,
                         info: Arc::clone(info),
                         socket,
+                        #[cfg(target_os = "macos")]
+                        peer_end: child_end,
                         ready,
                     });
                 }
@@ -422,6 +429,17 @@ impl GpuHost {
         let mut state = self.lock();
         record_end(&mut state, generation, cause);
     }
+
+    /// macOS: whether the process of `generation` is the running one and
+    /// still holds its control socket (`mac/channel.rs`).
+    #[cfg(target_os = "macos")]
+    pub(crate) fn process_alive(&self, generation: u64) -> bool {
+        let state = self.lock();
+        state
+            .process
+            .as_ref()
+            .is_some_and(|p| p.generation == generation && !wire::closed(&p.control))
+    }
 }
 
 /// Starts a process unless one runs; a dead one counts as an end.
@@ -440,7 +458,7 @@ fn start_if_needed(state: &mut HostState) -> Result<(), HostError> {
             return Err(HostError::Disabled(reason.clone()));
         }
     }
-    let (control, child_end) = UnixStream::pair().map_err(crate::Error::Io)?;
+    let (control, child_end) = process::socket_pair().map_err(crate::Error::Io)?;
     let path = state.config.binary.display().to_string();
     let mut unreaped = Vec::new();
     let started = process::spawn(&state.config, child_end).and_then(|mut child| {

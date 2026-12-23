@@ -18,10 +18,18 @@ use std::ffi::c_void;
 use std::os::fd::OwnedFd;
 use std::ptr::NonNull;
 
+#[cfg(not(target_os = "macos"))]
 use rustix::fs::SealFlags;
 use rustix::mm::{MapFlags, ProtFlags};
 
 use crate::Error;
+
+// macOS: a POSIX shared memory object instead of a sealed memfd (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/shm.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::{SharedMapping, shared_memory_file};
 
 /// How a mapping may be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,16 +65,22 @@ impl SharedMemory {
     /// Maps `file`, which must be a memfd of exactly `expected_len` bytes
     /// (more than 0) with the seals `F_SEAL_SHRINK` and `F_SEAL_GROW`.
     pub fn map(file: OwnedFd, expected_len: u64, access: Access) -> Result<SharedMemory, Error> {
+        #[cfg(target_os = "macos")]
+        mac::check(&file, expected_len)?;
+        #[cfg(not(target_os = "macos"))]
         let seals = rustix::fs::fcntl_get_seals(&file)
             .map_err(|_| Error::Refused("the shared file has no seals (not a memfd)"))?;
+        #[cfg(not(target_os = "macos"))]
         if !seals.contains(SealFlags::SHRINK | SealFlags::GROW) {
             return Err(Error::Refused(
                 "the shared file is not sealed against shrinking and growing",
             ));
         }
+        #[cfg(not(target_os = "macos"))]
         let size = rustix::fs::fstat(&file)
             .map_err(|_| Error::Refused("fstat of the shared file failed"))?
             .st_size;
+        #[cfg(not(target_os = "macos"))]
         if u64::try_from(size).ok() != Some(expected_len) {
             return Err(Error::Refused(
                 "the shared file does not have the announced size",
@@ -192,7 +206,7 @@ impl Drop for SharedMemory {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use std::os::fd::OwnedFd;
 

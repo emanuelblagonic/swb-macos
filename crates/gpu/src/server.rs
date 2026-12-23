@@ -540,9 +540,13 @@ impl Server {
                 }
                 log::warn!("the test command TestCrash: aborting");
                 // No core file of a crash on purpose.
+                #[cfg(not(target_os = "macos"))]
                 let _ = rustix::process::set_dumpable_behavior(
                     rustix::process::DumpableBehavior::NotDumpable,
                 );
+                // macOS: no crash report of a crash on purpose.
+                #[cfg(target_os = "macos")]
+                crate::mac::end_process();
                 std::process::abort();
             }
         }

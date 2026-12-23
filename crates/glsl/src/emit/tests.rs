@@ -418,7 +418,11 @@ fn texel_helper_takes_the_sampler_precision() {
 /// unclamped index is written (fail closed).
 #[test]
 fn an_index_without_a_known_size_fails_closed() {
-    use super::{EmitError, emit};
+    use super::{EmitError, Target};
+    let limits = Limits::default();
+    let emit = |tree, info, stage, locations| {
+        super::emit(tree, info, stage, locations, Target::new(&limits))
+    };
     let src =
         format!("{FS}uniform int i;\nuniform float a[3];\nvoid main() {{ o = vec4(a[i]); }}\n");
     let s = shader(Stage::Fragment, &src);

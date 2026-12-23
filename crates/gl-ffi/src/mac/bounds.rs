@@ -1,0 +1,492 @@
+//! The bounds of a draw's reads (ADR 0179): what replaces robust buffer
+//! access on macOS, whose OpenGL 4.1 does not have it. Plain data and
+//! arithmetic, no driver calls; `mac/draws.rs` feeds it from the driver's
+//! state and refuses the draws that it rejects.
+//!
+//! A draw reads, for each enabled attribute, the elements `0..=last` of
+//! the attribute's array: `last` is the largest vertex index of the draw
+//! (`first + count - 1`, or the largest index of the element array that is
+//! not the primitive restart index), or `(instances - 1) / divisor` for an
+//! attribute with a divisor (OpenGL 4.1 §2.8.3, OpenGL ES 3.0.6 §2.9.3).
+//! Element `i` is the `element_size` bytes at `offset + i * stride` of the
+//! buffer (§2.8). The draw is inside the bounds when the last element of
+//! every attribute ends at or before the end of its buffer. All sums are
+//! checked: an overflow is outside the bounds.
+//!
+//! The layer keeps the size of each buffer (what the driver reported after
+//! `glBufferData`), by the buffer's serial number of `vertex.rs`, and a
+//! copy of the contents of each buffer that an indexed draw used as its
+//! element array, read back from the driver. A write to the buffer drops
+//! the copy.
+//!
+//! A deleted buffer stays attached to the vertex array objects that are
+//! not bound (OpenGL ES 3.0.6 Appendix D.1.2), and a draw through such an
+//! object reads it. So the layer keeps the size and the copy of a deleted
+//! buffer while a vertex array object still refers to it.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use crate::consts::{
+    GL_BYTE, GL_FIXED, GL_FLOAT, GL_HALF_FLOAT, GL_INT, GL_INT_2_10_10_10_REV, GL_SHORT,
+    GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
+};
+
+/// Where an attribute's array lies in its buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Layout {
+    /// The bytes of one element (the components times the type's size).
+    pub(crate) element_size: u64,
+    /// The bytes from one element to the next (never 0).
+    pub(crate) stride: u64,
+    /// The offset of element 0.
+    pub(crate) offset: u64,
+    /// The divisor; 0 for an attribute per vertex.
+    pub(crate) divisor: u32,
+}
+
+/// The bytes of one element of `size` components of the type `kind`
+/// (OpenGL ES 3.0.6 Table 2.9); `None` for a type or size outside the
+/// table.
+pub(crate) fn element_size(size: i32, kind: u32) -> Option<u64> {
+    let size = u64::try_from(size).ok().filter(|n| (1..=4).contains(n))?;
+    match kind {
+        GL_BYTE | GL_UNSIGNED_BYTE => Some(size),
+        GL_SHORT | GL_UNSIGNED_SHORT | GL_HALF_FLOAT => Some(size * 2),
+        GL_INT | GL_UNSIGNED_INT | GL_FLOAT | GL_FIXED => Some(size * 4),
+        GL_INT_2_10_10_10_REV | GL_UNSIGNED_INT_2_10_10_10_REV => Some(4),
+        _ => None,
+    }
+}
+
+/// The bytes of one index of the type `kind`; `None` for another type.
+pub(crate) fn index_size(kind: u32) -> Option<u64> {
+    match kind {
+        GL_UNSIGNED_BYTE => Some(1),
+        GL_UNSIGNED_SHORT => Some(2),
+        GL_UNSIGNED_INT => Some(4),
+        _ => None,
+    }
+}
+
+/// The primitive restart index of an index type: the type's maximum
+/// (WebGL 2 §5.18, OpenGL ES 3.0.6 §2.9.1).
+pub(crate) fn restart_index(kind: u32) -> u32 {
+    match kind {
+        GL_UNSIGNED_BYTE => 0xFF,
+        GL_UNSIGNED_SHORT => 0xFFFF,
+        _ => u32::MAX,
+    }
+}
+
+/// What a draw reads of the arrays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Reads {
+    /// The largest vertex index; `None` when the draw reads no vertex (no
+    /// vertices, or only restart indices).
+    pub(crate) last_vertex: Option<u64>,
+    /// The number of instances (1 for a draw without instances).
+    pub(crate) instances: u64,
+}
+
+impl Layout {
+    /// True if every element that a draw with `reads` takes from the array
+    /// lies inside a buffer of `buffer_size` bytes.
+    pub(crate) fn fits(&self, reads: Reads, buffer_size: u64) -> bool {
+        let last = if self.divisor == 0 {
+            reads.last_vertex
+        } else {
+            reads
+                .instances
+                .checked_sub(1)
+                .map(|n| n / u64::from(self.divisor))
+        };
+        let Some(last) = last else {
+            return true;
+        };
+        last.checked_mul(self.stride)
+            .and_then(|n| n.checked_add(self.offset))
+            .and_then(|n| n.checked_add(self.element_size))
+            .is_some_and(|end| end <= buffer_size)
+    }
+}
+
+/// The largest index of `bytes` (little-endian indices of the type `kind`)
+/// that is not the restart index; `None` if all are, or for no index.
+pub(crate) fn largest_index(bytes: &[u8], kind: u32) -> Option<u32> {
+    match kind {
+        GL_UNSIGNED_BYTE => bytes
+            .iter()
+            .map(|&b| u32::from(b))
+            .filter(|&v| v != 0xFF)
+            .max(),
+        GL_UNSIGNED_SHORT => bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u32::from(u16::from_le_bytes(*c)))
+            .filter(|&v| v != 0xFFFF)
+            .max(),
+        GL_UNSIGNED_INT => bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
+            .filter(|&v| v != u32::MAX)
+            .max(),
+        _ => None,
+    }
+}
+
+/// A range of indices in an element array.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct IndexRange {
+    /// The index type.
+    pub(crate) kind: u32,
+    /// The offset of the first index, in bytes.
+    pub(crate) offset: u64,
+    /// The number of indices.
+    pub(crate) count: u64,
+}
+
+impl IndexRange {
+    /// The bytes of the range in a buffer of `buffer_size` bytes; `None` if
+    /// the range leaves the buffer (or for another index type).
+    pub(crate) fn bytes(&self, buffer_size: u64) -> Option<std::ops::Range<usize>> {
+        let end = self
+            .count
+            .checked_mul(index_size(self.kind)?)?
+            .checked_add(self.offset)?;
+        if end > buffer_size {
+            return None;
+        }
+        Some(usize::try_from(self.offset).ok()?..usize::try_from(end).ok()?)
+    }
+}
+
+/// The ranges whose largest index a copy remembers.
+const REMEMBERED_RANGES: usize = 8;
+
+/// The contents of an element array buffer and the largest indices of the
+/// ranges that the last draws used.
+#[derive(Debug, Default)]
+struct IndexCopy {
+    data: Vec<u8>,
+    ranges: Vec<(IndexRange, Option<u32>)>,
+}
+
+/// The buffer sizes and index copies of one context; see the module docs.
+#[derive(Debug, Default)]
+pub(crate) struct Bounds {
+    /// The size and the driver's name of each buffer with storage, by
+    /// serial.
+    sizes: HashMap<u64, (u64, u32)>,
+    /// The copies of the element array buffers, by serial.
+    indices: HashMap<u64, IndexCopy>,
+    /// The deleted buffers that a vertex array object still refers to.
+    deleted: Vec<u64>,
+}
+
+impl Bounds {
+    /// Records the size of the buffer `serial`, whose name in the driver
+    /// is `name`, and drops its copy (its storage is new).
+    pub(crate) fn set_size(&mut self, serial: u64, name: u32, size: u64) {
+        if serial != 0 {
+            self.sizes.insert(serial, (size, name));
+            self.indices.remove(&serial);
+        }
+    }
+
+    /// The size of the buffer `serial`; 0 for a buffer without storage, a
+    /// forgotten buffer and no buffer.
+    pub(crate) fn size(&self, serial: u64) -> u64 {
+        self.sizes.get(&serial).map_or(0, |&(size, _)| size)
+    }
+
+    /// The driver's name of the buffer `serial`, if it has storage.
+    pub(crate) fn name(&self, serial: u64) -> Option<u32> {
+        self.sizes.get(&serial).map(|&(_, name)| name)
+    }
+
+    /// Records the deletion of the buffer `serial`. The layer forgets it
+    /// unless a vertex array object still refers to it (`referenced`).
+    pub(crate) fn delete(&mut self, serial: u64, referenced: bool) {
+        if referenced {
+            self.deleted.push(serial);
+        } else {
+            self.forget(serial);
+        }
+    }
+
+    /// Forgets the deleted buffers that `referenced` no longer names.
+    pub(crate) fn prune(&mut self, referenced: impl Fn(u64) -> bool) {
+        let (kept, gone): (Vec<u64>, Vec<u64>) = std::mem::take(&mut self.deleted)
+            .into_iter()
+            .partition(|&serial| referenced(serial));
+        self.deleted = kept;
+        for serial in gone {
+            self.forget(serial);
+        }
+    }
+
+    /// Drops the copy of the buffer `serial`: its contents changed.
+    pub(crate) fn written(&mut self, serial: u64) {
+        self.indices.remove(&serial);
+    }
+
+    /// Forgets the buffer `serial`.
+    fn forget(&mut self, serial: u64) {
+        self.sizes.remove(&serial);
+        self.indices.remove(&serial);
+    }
+
+    /// The largest index of `range` of the element array buffer `serial`
+    /// that is not the restart index (`Ok(None)` if there is none), or
+    /// `Err` if the range leaves the buffer or the contents are not known.
+    /// `read` gives the contents of the whole buffer (as many bytes as the
+    /// size that it gets) when the layer has no copy.
+    pub(crate) fn largest_index(
+        &mut self,
+        serial: u64,
+        range: IndexRange,
+        read: impl FnOnce(u64) -> Option<Vec<u8>>,
+    ) -> Result<Option<u32>, OutOfBounds> {
+        let size = self.size(serial);
+        let bytes = range.bytes(size).ok_or(OutOfBounds)?;
+        let copy = match self.indices.entry(serial) {
+            Entry::Occupied(copy) => copy.into_mut(),
+            Entry::Vacant(slot) => {
+                let data = read(size).ok_or(OutOfBounds)?;
+                if data.len() as u64 != size {
+                    return Err(OutOfBounds);
+                }
+                slot.insert(IndexCopy {
+                    data,
+                    ranges: Vec::new(),
+                })
+            }
+        };
+        if let Some(&(_, largest)) = copy.ranges.iter().find(|(r, _)| *r == range) {
+            return Ok(largest);
+        }
+        let largest = largest_index(copy.data.get(bytes).ok_or(OutOfBounds)?, range.kind);
+        if copy.ranges.len() >= REMEMBERED_RANGES {
+            copy.ranges.remove(0);
+        }
+        copy.ranges.push((range, largest));
+        Ok(largest)
+    }
+}
+
+/// A read that leaves its buffer, or that the layer cannot check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct OutOfBounds;
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Bounds, IndexRange, Layout, OutOfBounds, Reads, element_size, index_size, largest_index,
+        restart_index,
+    };
+    use crate::consts::{
+        GL_FLOAT, GL_INT_2_10_10_10_REV, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_SHORT,
+    };
+
+    fn layout(element_size: u64, stride: u64, offset: u64, divisor: u32) -> Layout {
+        Layout {
+            element_size,
+            stride,
+            offset,
+            divisor,
+        }
+    }
+
+    fn reads(last_vertex: Option<u64>, instances: u64) -> Reads {
+        Reads {
+            last_vertex,
+            instances,
+        }
+    }
+
+    #[test]
+    fn element_and_index_sizes() {
+        assert_eq!(element_size(3, GL_FLOAT), Some(12));
+        assert_eq!(element_size(4, GL_UNSIGNED_BYTE), Some(4));
+        assert_eq!(element_size(4, GL_INT_2_10_10_10_REV), Some(4));
+        assert_eq!(element_size(0, GL_FLOAT), None);
+        assert_eq!(element_size(5, GL_FLOAT), None);
+        assert_eq!(element_size(-1, GL_FLOAT), None);
+        assert_eq!(element_size(4, 0x140A), None, "GL_DOUBLE");
+        assert_eq!(index_size(GL_UNSIGNED_SHORT), Some(2));
+        assert_eq!(index_size(GL_FLOAT), None);
+        assert_eq!(restart_index(GL_UNSIGNED_BYTE), 0xFF);
+        assert_eq!(restart_index(GL_UNSIGNED_INT), u32::MAX);
+    }
+
+    #[test]
+    fn the_last_element_must_end_inside_the_buffer() {
+        // 3 vec4 of floats in 48 bytes.
+        let a = layout(16, 16, 0, 0);
+        assert!(a.fits(reads(Some(2), 1), 48));
+        assert!(!a.fits(reads(Some(3), 1), 48));
+        assert!(!a.fits(reads(Some(2), 1), 47));
+        // No vertex: nothing is read, whatever the buffer.
+        assert!(a.fits(reads(None, 1), 0));
+        // A stride larger than the element: the last element needs only
+        // its own bytes.
+        let wide = layout(16, 32, 0, 0);
+        assert!(wide.fits(reads(Some(1), 1), 48));
+        assert!(!wide.fits(reads(Some(2), 1), 79));
+        assert!(wide.fits(reads(Some(2), 1), 80));
+        // An offset.
+        assert!(!layout(16, 16, 40, 0).fits(reads(Some(0), 1), 48));
+        assert!(layout(16, 16, 32, 0).fits(reads(Some(0), 1), 48));
+    }
+
+    #[test]
+    fn a_divisor_counts_instances_not_vertices() {
+        // One float per instance in 4 bytes.
+        let per_instance = layout(4, 4, 0, 1);
+        assert!(per_instance.fits(reads(Some(1000), 1), 4));
+        assert!(!per_instance.fits(reads(Some(0), 2), 4));
+        let per_two = layout(4, 4, 0, 2);
+        assert!(per_two.fits(reads(Some(0), 2), 4));
+        assert!(!per_two.fits(reads(Some(0), 3), 4));
+        // No instance: nothing is read.
+        assert!(per_two.fits(reads(Some(0), 0), 0));
+    }
+
+    #[test]
+    fn overflow_is_outside_the_bounds() {
+        let a = layout(16, u64::from(u32::MAX), u64::MAX - 8, 0);
+        assert!(!a.fits(reads(Some(0), 1), u64::MAX));
+        let b = layout(16, u64::MAX, 0, 0);
+        assert!(!b.fits(reads(Some(2), 1), u64::MAX));
+        assert!(!layout(u64::MAX, 1, 1, 0).fits(reads(Some(0), 1), u64::MAX));
+    }
+
+    #[test]
+    fn largest_indices_skip_the_restart_index() {
+        assert_eq!(largest_index(&[1, 0xFF, 7], GL_UNSIGNED_BYTE), Some(7));
+        assert_eq!(largest_index(&[0xFF, 0xFF], GL_UNSIGNED_BYTE), None);
+        assert_eq!(largest_index(&[], GL_UNSIGNED_INT), None);
+        let shorts: Vec<u8> = [0u16, 1, 2, 0xFFFF, 9]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        assert_eq!(largest_index(&shorts, GL_UNSIGNED_SHORT), Some(9));
+        // The bytes of a short restart index are not a restart index of
+        // bytes.
+        assert_eq!(largest_index(&[0xFE, 0xFF], GL_UNSIGNED_BYTE), Some(0xFE));
+        let ints: Vec<u8> = [u32::MAX, u32::MAX - 1]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        assert_eq!(largest_index(&ints, GL_UNSIGNED_INT), Some(u32::MAX - 1));
+    }
+
+    fn range(kind: u32, offset: u64, count: u64) -> IndexRange {
+        IndexRange {
+            kind,
+            offset,
+            count,
+        }
+    }
+
+    #[test]
+    fn index_ranges_stay_inside_the_buffer() {
+        assert_eq!(range(GL_UNSIGNED_SHORT, 2, 3).bytes(8), Some(2..8));
+        assert_eq!(range(GL_UNSIGNED_SHORT, 2, 4).bytes(8), None);
+        assert_eq!(range(GL_UNSIGNED_INT, 0, u64::MAX).bytes(u64::MAX), None);
+        assert_eq!(range(GL_UNSIGNED_BYTE, u64::MAX, 1).bytes(u64::MAX), None);
+        assert_eq!(range(GL_FLOAT, 0, 1).bytes(8), None);
+        assert_eq!(range(GL_UNSIGNED_BYTE, 8, 0).bytes(8), Some(8..8));
+    }
+
+    #[test]
+    fn the_copy_is_read_once_and_dropped_on_a_write() {
+        let mut bounds = Bounds::default();
+        let data: Vec<u8> = [0u16, 1, 2, 0xFFFF, 9, 3]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        bounds.set_size(7, 70, data.len() as u64);
+        let reads = std::cell::Cell::new(0);
+        let largest = |bounds: &mut Bounds, offset, count| {
+            bounds.largest_index(7, range(GL_UNSIGNED_SHORT, offset, count), |size| {
+                reads.set(reads.get() + 1);
+                assert_eq!(size, 12);
+                Some(data.clone())
+            })
+        };
+        assert_eq!(largest(&mut bounds, 0, 3), Ok(Some(2)));
+        assert_eq!(largest(&mut bounds, 6, 1), Ok(None));
+        assert_eq!(largest(&mut bounds, 6, 2), Ok(Some(9)));
+        assert_eq!(largest(&mut bounds, 0, 3), Ok(Some(2)));
+        assert_eq!(largest(&mut bounds, 0, 7), Err(OutOfBounds));
+        assert_eq!(reads.get(), 1);
+        bounds.written(7);
+        assert_eq!(largest(&mut bounds, 0, 6), Ok(Some(9)));
+        assert_eq!(reads.get(), 2);
+        // More ranges than the copy remembers.
+        for offset in 0..6 {
+            for count in 0..2 {
+                assert!(largest(&mut bounds, offset * 2, count).is_ok());
+            }
+        }
+        assert_eq!(largest(&mut bounds, 0, 6), Ok(Some(9)));
+        assert_eq!(reads.get(), 2);
+    }
+
+    #[test]
+    fn unknown_contents_and_deleted_buffers_are_outside_the_bounds() {
+        let mut bounds = Bounds::default();
+        let one = range(GL_UNSIGNED_BYTE, 0, 1);
+        // No storage.
+        assert_eq!(
+            bounds.largest_index(1, one, |_| Some(vec![0])),
+            Err(OutOfBounds)
+        );
+        bounds.set_size(1, 10, 4);
+        assert_eq!(bounds.name(1), Some(10));
+        // The driver gave nothing, or another length.
+        assert_eq!(bounds.largest_index(1, one, |_| None), Err(OutOfBounds));
+        assert_eq!(
+            bounds.largest_index(1, one, |_| Some(vec![0; 3])),
+            Err(OutOfBounds)
+        );
+        assert_eq!(
+            bounds.largest_index(1, one, |_| Some(vec![5; 4])),
+            Ok(Some(5))
+        );
+        // New storage drops the copy and the size.
+        bounds.set_size(1, 10, 2);
+        assert_eq!(bounds.size(1), 2);
+        assert_eq!(
+            bounds.largest_index(1, one, |_| Some(vec![6; 2])),
+            Ok(Some(6))
+        );
+        // Deleted, but a vertex array object still reads it.
+        bounds.delete(1, true);
+        assert_eq!(bounds.size(1), 2);
+        assert_eq!(
+            bounds.largest_index(1, one, |_| Some(vec![0; 2])),
+            Ok(Some(6))
+        );
+        bounds.prune(|serial| serial == 1);
+        assert_eq!(bounds.size(1), 2);
+        bounds.prune(|_| false);
+        assert_eq!(bounds.size(1), 0);
+        assert_eq!(bounds.name(1), None);
+        bounds.set_size(2, 20, 8);
+        bounds.delete(2, false);
+        assert_eq!(bounds.size(2), 0);
+        assert_eq!(
+            bounds.largest_index(1, one, |_| Some(vec![0; 2])),
+            Err(OutOfBounds)
+        );
+        // No buffer.
+        bounds.set_size(0, 0, 100);
+        assert_eq!(bounds.size(0), 0);
+    }
+}

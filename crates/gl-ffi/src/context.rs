@@ -12,34 +12,48 @@
 use std::cell::Cell;
 use std::ptr::NonNull;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
+#[cfg(not(target_os = "macos"))]
+use std::sync::atomic::Ordering;
 
 use crate::Error;
+#[cfg(not(target_os = "macos"))]
 use crate::consts::{
-    EGL_OPENGL_ES_API, EGL_TRUE, GL_ALIASED_LINE_WIDTH_RANGE, GL_ALIASED_POINT_SIZE_RANGE,
-    GL_CONTEXT_ROBUST_ACCESS, GL_EXTENSIONS, GL_LOSE_CONTEXT_ON_RESET, GL_MAX_3D_TEXTURE_SIZE,
-    GL_MAX_ARRAY_TEXTURE_LAYERS, GL_MAX_COLOR_ATTACHMENTS, GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,
-    GL_MAX_COMBINED_UNIFORM_BLOCKS, GL_MAX_CUBE_MAP_TEXTURE_SIZE, GL_MAX_DRAW_BUFFERS,
-    GL_MAX_ELEMENT_INDEX, GL_MAX_ELEMENTS_INDICES, GL_MAX_ELEMENTS_VERTICES,
-    GL_MAX_FRAGMENT_INPUT_COMPONENTS, GL_MAX_FRAGMENT_UNIFORM_BLOCKS,
-    GL_MAX_FRAGMENT_UNIFORM_COMPONENTS, GL_MAX_FRAGMENT_UNIFORM_VECTORS,
-    GL_MAX_PROGRAM_TEXEL_OFFSET, GL_MAX_RENDERBUFFER_SIZE, GL_MAX_SAMPLES,
-    GL_MAX_SERVER_WAIT_TIMEOUT, GL_MAX_TEXTURE_IMAGE_UNITS, GL_MAX_TEXTURE_LOD_BIAS,
-    GL_MAX_TEXTURE_SIZE, GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS,
+    EGL_OPENGL_ES_API, EGL_TRUE, GL_CONTEXT_ROBUST_ACCESS, GL_LOSE_CONTEXT_ON_RESET, GL_RENDERER,
+    GL_RESET_NOTIFICATION_STRATEGY, GL_SHADING_LANGUAGE_VERSION, GL_VENDOR, GL_VERSION,
+};
+use crate::consts::{
+    GL_ALIASED_LINE_WIDTH_RANGE, GL_ALIASED_POINT_SIZE_RANGE, GL_EXTENSIONS,
+    GL_MAX_3D_TEXTURE_SIZE, GL_MAX_ARRAY_TEXTURE_LAYERS, GL_MAX_COLOR_ATTACHMENTS,
+    GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, GL_MAX_COMBINED_UNIFORM_BLOCKS,
+    GL_MAX_CUBE_MAP_TEXTURE_SIZE, GL_MAX_DRAW_BUFFERS, GL_MAX_ELEMENT_INDEX,
+    GL_MAX_ELEMENTS_INDICES, GL_MAX_ELEMENTS_VERTICES, GL_MAX_FRAGMENT_INPUT_COMPONENTS,
+    GL_MAX_FRAGMENT_UNIFORM_BLOCKS, GL_MAX_FRAGMENT_UNIFORM_COMPONENTS,
+    GL_MAX_FRAGMENT_UNIFORM_VECTORS, GL_MAX_PROGRAM_TEXEL_OFFSET, GL_MAX_RENDERBUFFER_SIZE,
+    GL_MAX_SAMPLES, GL_MAX_SERVER_WAIT_TIMEOUT, GL_MAX_TEXTURE_IMAGE_UNITS,
+    GL_MAX_TEXTURE_LOD_BIAS, GL_MAX_TEXTURE_SIZE, GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS,
     GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS, GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS,
     GL_MAX_UNIFORM_BLOCK_SIZE, GL_MAX_UNIFORM_BUFFER_BINDINGS, GL_MAX_VARYING_COMPONENTS,
     GL_MAX_VARYING_VECTORS, GL_MAX_VERTEX_ATTRIBS, GL_MAX_VERTEX_OUTPUT_COMPONENTS,
     GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, GL_MAX_VERTEX_UNIFORM_BLOCKS,
     GL_MAX_VERTEX_UNIFORM_COMPONENTS, GL_MAX_VERTEX_UNIFORM_VECTORS, GL_MAX_VIEWPORT_DIMS,
-    GL_MIN_PROGRAM_TEXEL_OFFSET, GL_NUM_EXTENSIONS, GL_RENDERER, GL_RESET_NOTIFICATION_STRATEGY,
-    GL_SHADING_LANGUAGE_VERSION, GL_SUBPIXEL_BITS, GL_SYNC_FLUSH_COMMANDS_BIT,
-    GL_SYNC_GPU_COMMANDS_COMPLETE, GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, GL_VENDOR, GL_VERSION,
+    GL_MIN_PROGRAM_TEXEL_OFFSET, GL_NUM_EXTENSIONS, GL_SUBPIXEL_BITS, GL_SYNC_FLUSH_COMMANDS_BIT,
+    GL_SYNC_GPU_COMMANDS_COMPLETE, GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT,
 };
-use crate::display::{Display, create_context, egl_error, gles_version};
+use crate::display::Display;
+#[cfg(not(target_os = "macos"))]
+use crate::display::{create_context, egl_error, gles_version};
 use crate::handles::Fence;
-use crate::loader::{EglHandle, GlFunctions, driver_string};
+#[cfg(not(target_os = "macos"))]
+use crate::loader::GlFunctions;
+use crate::loader::{EglHandle, driver_string};
 use crate::pixels::PixelLayout;
 use crate::vertex::VertexShadow;
+
+// macOS: a CGL context instead of an EGL context (ADR 0179).
+#[cfg(target_os = "macos")]
+#[path = "mac/context.rs"]
+mod mac;
 
 thread_local! {
     /// The id of the context that is current on this thread (0: none).
@@ -131,6 +145,7 @@ pub struct ContextInfo {
 }
 
 /// Which `glGetGraphicsResetStatus` the context calls.
+#[cfg(not(target_os = "macos"))]
 #[derive(Clone, Copy, Debug)]
 enum ResetStatus {
     None,
@@ -145,12 +160,16 @@ pub struct GlContext {
     pub(crate) display: Rc<Display>,
     raw: EglHandle,
     pub(crate) id: u64,
+    #[cfg(not(target_os = "macos"))]
     reset_status: ResetStatus,
     /// The private vertex array object and what it reads through.
     pub(crate) vertex: VertexShadow,
     /// The pack and unpack parameters that the driver has now.
     pub(crate) pack: PixelLayout,
     pub(crate) unpack: PixelLayout,
+    /// What only the macOS layer keeps (ADR 0179).
+    #[cfg(target_os = "macos")]
+    pub(crate) mac: mac::MacState,
 }
 
 impl std::fmt::Debug for GlContext {
@@ -164,6 +183,7 @@ impl std::fmt::Debug for GlContext {
 impl GlContext {
     /// A new context on `display`, with its private vertex array object
     /// bound (`vertex.rs`).
+    #[cfg(not(target_os = "macos"))]
     pub fn new(display: &Rc<Display>) -> Result<GlContext, Error> {
         let api = display.api;
         // SAFETY: selects OpenGL ES for this thread's EGL calls (the API is
@@ -200,6 +220,7 @@ impl GlContext {
 
     /// Makes the context current on this thread if it is not, and gives
     /// the functions.
+    #[cfg(not(target_os = "macos"))]
     pub(crate) fn gl(&self) -> Result<&'static GlFunctions, Error> {
         let api = self.display.api;
         if CURRENT.get() != self.id {
@@ -243,6 +264,7 @@ impl GlContext {
     }
 
     /// What the driver reports: strings, extensions, robustness.
+    #[cfg(not(target_os = "macos"))]
     pub fn info(&self) -> Result<ContextInfo, Error> {
         let gl = self.gl()?;
         let mut robust = 0;
@@ -268,6 +290,10 @@ impl GlContext {
     /// (`glGetInteger64v`); refused for other queries.
     pub fn integer_limit(&self, pname: u32) -> Result<Vec<i64>, Error> {
         let count = lookup(INTEGER_LIMITS, pname)?;
+        #[cfg(target_os = "macos")]
+        if let Some(values) = self.mac_integer_limit(pname)? {
+            return Ok(values);
+        }
         let gl = self.gl()?;
         let mut values = [0i64; 4];
         // SAFETY: the queries of the table write at most `count` <= 2
@@ -280,6 +306,8 @@ impl GlContext {
     /// (`glGetFloatv`); refused for other queries.
     pub fn float_limit(&self, pname: u32) -> Result<Vec<f32>, Error> {
         let count = lookup(FLOAT_LIMITS, pname)?;
+        #[cfg(target_os = "macos")]
+        let pname = GlContext::mac_float_query(pname);
         let gl = self.gl()?;
         let mut values = [0f32; 4];
         // SAFETY: as in `integer_limit`.
@@ -310,6 +338,7 @@ impl GlContext {
 
     /// `glGetGraphicsResetStatus`, if the context has it (OpenGL ES 3.2,
     /// `KHR_robustness` or `EXT_robustness`).
+    #[cfg(not(target_os = "macos"))]
     pub fn reset_status(&self) -> Result<Option<u32>, Error> {
         let api = self.display.api;
         let function = match self.reset_status {
@@ -560,6 +589,8 @@ impl GlContext {
     /// `glLineWidth`.
     pub fn line_width(&self, width: f32) -> Result<(), Error> {
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        let width = mac::line_width(width);
         // SAFETY: one value.
         unsafe { (gl.line_width)(width) };
         Ok(())
@@ -584,6 +615,11 @@ impl GlContext {
     /// `glHint`.
     pub fn hint(&self, target: u32, mode: u32) -> Result<(), Error> {
         let gl = self.gl()?;
+        // The core profile has no mipmap hint (ADR 0179).
+        #[cfg(target_os = "macos")]
+        if target == crate::mac::consts::GL_GENERATE_MIPMAP_HINT {
+            return Ok(());
+        }
         // SAFETY: two enums.
         unsafe { (gl.hint)(target, mode) };
         Ok(())
@@ -644,6 +680,7 @@ fn lookup(table: &[(u32, usize)], pname: u32) -> Result<usize, Error> {
         .ok_or(Error::Refused("a query outside the table"))
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Drop for GlContext {
     fn drop(&mut self) {
         let egl = &self.display.api.egl;

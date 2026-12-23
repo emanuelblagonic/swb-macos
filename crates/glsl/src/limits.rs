@@ -1,5 +1,8 @@
 //! The limits of the checker: the bounds against hostile shaders (ADR 0061
 //! section 2) and the WebGL limits that the checks use (ADR 0060 section 6).
+//! The dialect of the emitted text travels with them.
+
+use crate::Dialect;
 
 /// The limits of a compile. `Limits::default()` holds swb's values.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +58,9 @@ pub struct Limits {
     pub min_program_texel_offset: i32,
     /// `MAX_PROGRAM_TEXEL_OFFSET`.
     pub max_program_texel_offset: i32,
+    /// The dialect of the emitted text: GLSL ES 3.00 by default; a caller
+    /// whose text goes to the system's driver sets [`Dialect::native`].
+    pub dialect: Dialect,
 }
 
 impl Default for Limits {
@@ -84,6 +90,7 @@ impl Default for Limits {
             max_draw_buffers: 6,
             min_program_texel_offset: -8,
             max_program_texel_offset: 7,
+            dialect: Dialect::Es300,
         }
     }
 }

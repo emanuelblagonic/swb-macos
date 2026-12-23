@@ -49,12 +49,19 @@ fn a_message_brings_its_shared_file() {
     assert_eq!(received.message, message);
     let [file]: [OwnedFd; 1] = received.files.try_into().expect("one file");
     check_received_file(&file, 1 << 20).expect("sealed, of the announced size");
-    let mut out = [0u8; 3];
-    rustix::io::pread(&file, &mut out, 100).expect("read");
-    assert_eq!(&out, b"swb");
     // The received descriptor is closed on exec.
     let flags = rustix::io::fcntl_getfd(&file).expect("flags");
     assert!(flags.contains(rustix::io::FdFlags::CLOEXEC));
+    let mut out = [0u8; 3];
+    #[cfg(not(target_os = "macos"))]
+    rustix::io::pread(&file, &mut out, 100).expect("read");
+    // macOS: a shared memory object is read through a mapping (ADR 0179).
+    #[cfg(target_os = "macos")]
+    swb_gl_ffi::SharedMapping::map(file, 1 << 20)
+        .expect("map")
+        .read(100, &mut out)
+        .expect("read");
+    assert_eq!(&out, b"swb");
     // The other way.
     send(&gpu, &ToBrowser::Completed { sequence: 9 }, &[]).expect("send");
     assert_eq!(
@@ -107,6 +114,29 @@ type Case = (
     fn(&Error) -> bool,
 );
 
+/// macOS has no memfd: a regular file without a name, which is a file
+/// "without seals" there too (its owner can truncate it; ADR 0179).
+#[cfg(target_os = "macos")]
+fn memfd() -> OwnedFd {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let name = format!(
+        "swb-test-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
+    let path = std::env::temp_dir().join(name);
+    let file = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .expect("a temporary file");
+    std::fs::remove_file(&path).expect("unlink");
+    OwnedFd::from(file)
+}
+
+#[cfg(not(target_os = "macos"))]
 fn memfd() -> OwnedFd {
     rustix::fs::memfd_create("swb-test", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd")
 }

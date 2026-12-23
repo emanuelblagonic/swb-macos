@@ -22,5 +22,11 @@ log.workspace = true
 rustix = { workspace = true, features = ["fs", "net"] }
 thiserror.workspace = true
 
+# macOS (ADR 0179): the shared files are POSIX shared memory objects that
+# the browser maps through the safe API of `swb-gl-ffi`; the page size.
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { workspace = true, features = ["param"] }
+swb-gl-ffi.workspace = true
+
 [lints]
 workspace = true

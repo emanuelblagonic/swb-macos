@@ -3056,6 +3056,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "rustix 1.1.5",
+ "swb-gl-ffi",
  "thiserror 2.0.21",
 ]
 
