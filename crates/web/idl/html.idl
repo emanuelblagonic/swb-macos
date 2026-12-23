@@ -1287,9 +1287,9 @@ interface HTMLCanvasElement : HTMLElement {
   // types); see crates/web/src/html/canvas.rs.
   object? getContext(DOMString contextId, optional any options = null);
 
-  // M18 step 4: PNG only (every `type` gives a PNG, as the standard says for
-  // a type that is not supported); `quality` is ignored. No `toBlob`,
-  // `captureStream` or `transferControlToOffscreen` (ADR 0051).
+  // PNG, JPEG and WebP; another `type` gives a PNG, as the standard says.
+  // `toBlob` is in canvas.idl. No `captureStream` or
+  // `transferControlToOffscreen` (ADR 0067).
   DOMString toDataURL(optional DOMString type = "image/png", optional any quality);
 };
 

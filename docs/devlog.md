@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: review fixes of the 2D canvas
+
+- A source without a bitmap and a huge size (`createImageBitmap`, `createPattern`) aborted
+  swb; `transferToImageBitmap` allocated past the limits.
+- A shadow or filter layer is now the window of the shape, not the whole canvas: 300 shadowed
+  labels no longer use up the work of a task. 60 frames of 60 shadowed rectangles (blur 8) on
+  1920 x 1080 take 0.43 s in a release build.
+- Nested `addPath` no longer copies points; patterns of one image share their charge; a full
+  canvas budget collects before it fails; `toDataURL('image/jpeg')` of a canvas without a
+  context is a JPEG; the font box of `measureText` is the one of line boxes on macOS.
+
+## 2026-12-23: the rest of the 2D canvas
+
+- `measureText` (all of `TextMetrics`), `strokeText`, `letterSpacing` and the other text
+  styles, `Path2D`, `roundRect`, `createPattern`, shadows, `filter`, `toBlob` (PNG, JPEG,
+  WebP), `createImageBitmap`, `ImageBitmap` and `OffscreenCanvas` (windows and workers).
+  ADR 0067. Values from Chrome are in `engine/tests/canvas_api.rs`.
+- `toDataURL('image/jpeg')` now gives a JPEG (before: a PNG).
+- Not done: `ImageBitmap` over `postMessage`, `transferControlToOffscreen`, `drawImage` of
+  SVG images and videos.
+
 ## 2026-12-23: lists of selects, and files for file inputs
 
 - A press on a drop-down `select` opens its list as a menu of macOS, with groups, lines

@@ -60,6 +60,9 @@ pub trait WorkerGlobalScopeImpl: b::Host {
     /// `any structuredClone(any value, optional StructuredSerializeOptions options)`.
     fn structured_clone(cx: &mut b::Cx<'_>, this: b::Platform, value: swb_js::Value, options: super::types::StructuredSerializeOptions) -> b::Result<swb_js::Value>;
 
+    /// `createImageBitmap`, written by hand (`[SwbCustom]`).
+    fn create_image_bitmap(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn>;
+
     /// `Promise<Response> fetch(any input, optional RequestInit init)`.
     fn fetch(cx: &mut b::Cx<'_>, this: b::Platform, input: swb_js::Value, init: super::types::RequestInit) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -363,6 +366,7 @@ pub fn define<H: WorkerGlobalScopeImpl>(rt: &mut swb_js::Runtime, realm: u32) ->
     rt.define_method(realm, target, "btoa", 1, op_btoa::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearInterval", 0, op_clear_interval::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "clearTimeout", 0, op_clear_timeout::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "createImageBitmap", 1, <H as WorkerGlobalScopeImpl>::create_image_bitmap, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "fetch", 1, op_fetch::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "importScripts", 0, op_import_scripts::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "queueMicrotask", 1, op_queue_microtask::<H>, swb_js::Attributes::MEMBER)?;

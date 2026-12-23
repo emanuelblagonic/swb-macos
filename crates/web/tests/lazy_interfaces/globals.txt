@@ -61,6 +61,11 @@ JSON:dwc
 console:dwc
 Promise:dwc
 CanvasRenderingContext2D:dwc
+OffscreenCanvasRenderingContext2D:dwc
+TextMetrics:dwc
+CanvasPattern:dwc
+Path2D:dwc
+ImageBitmap:dwc
 CanvasGradient:dwc
 ImageData:dwc
 CompressionStream:dwc
@@ -298,6 +303,7 @@ clearInterval:dwec
 clearTimeout:dwec
 close:dwec
 confirm:dwec
+createImageBitmap:dwec
 fetch:dwec
 focus:dwec
 getComputedStyle:dwec
@@ -538,6 +544,7 @@ XMLHttpRequest:dwc
 ProgressEvent:dwc
 FormData:dwc
 FormDataEvent:dwc
+OffscreenCanvas:dwc
 Clipboard:dwc
 MediaQueryList:dwc
 MediaQueryListEvent:dwc

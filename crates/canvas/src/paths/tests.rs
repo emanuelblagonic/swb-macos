@@ -32,6 +32,7 @@ fn gradient_style(g: &std::rc::Rc<Gradient>) -> FillStyle {
         color: [0, 0, 0, 255],
         text: None,
         gradient: Some(GradientRef(std::rc::Rc::clone(g))),
+        pattern: None,
     }
 }
 

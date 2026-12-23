@@ -510,6 +510,38 @@ fn a_page_follows_its_refresh() {
     }
 }
 
+/// The header `Refresh`, as in Chromium 159: the shorter delay wins, then the element; the
+/// URL is relative to the page and not to its `base`.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_page_follows_its_refresh_header() {
+    const META: &str = "<!DOCTYPE html><meta http-equiv=refresh content='0;url=meta.html'>";
+    for (header, html, want) in [
+        ("0;url=header.html", META, "meta.html"),
+        ("x;url=header.html", META, "meta.html"),
+        ("2;url=header.html", META, "meta.html"),
+        (
+            "0;url=header.html",
+            "<!DOCTYPE html><base href=/other/>",
+            "header.html",
+        ),
+        ("0;url=header.html", "<!DOCTYPE html>x", "header.html"),
+    ] {
+        on_page_thread(move || {
+            let mut site = TestSite::default();
+            site.pages.insert(B.to_owned(), html.to_owned());
+            site.refresh.insert(B.to_owned(), header.to_owned());
+            let size = Size::new(600.0, 400.0);
+            let mut page = new_page(Arc::new(site), 2, size);
+            page.set_javascript(true);
+            page.navigate(Url::parse(B).unwrap());
+            pump_for(&mut page, Duration::from_millis(500));
+            let want = B.replace("b.html", want);
+            assert_eq!(url(&page), want, "{header} {html}");
+        });
+    }
+}
+
 /// A navigation of the user before the refresh is due ends it.
 #[cfg(target_os = "macos")]
 #[test]

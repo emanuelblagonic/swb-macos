@@ -329,6 +329,59 @@ impl Path {
         self.overflowed = false;
     }
 
+    /// The path moved by `(dx, dy)` device pixels.
+    pub(crate) fn translated(&self, dx: f64, dy: f64) -> Path {
+        let mut moved = self.clone();
+        let shift = |p: &mut Pt| {
+            p.0 += dx;
+            p.1 += dy;
+        };
+        for sub in &mut moved.subpaths {
+            sub.points.iter_mut().for_each(shift);
+            for span in &mut sub.curves {
+                match &mut span.curve {
+                    Curve::Arc { map, .. } => {
+                        map.e += dx;
+                        map.f += dy;
+                    }
+                    Curve::Quad(a, b, c) => [a, b, c].into_iter().for_each(shift),
+                    Curve::Cubic(a, b, c, d) => [a, b, c, d].into_iter().for_each(shift),
+                }
+            }
+        }
+        moved
+    }
+
+    /// The bounds of the points, `None` without a point.
+    pub(crate) fn extent(&self) -> Option<[f64; 4]> {
+        crate::layer::extent_of(self.subpaths.iter().flat_map(|s| s.points.iter().copied()))
+    }
+
+    /// Adds the subpaths of `other` (a path that `addPath` adds) after its
+    /// own; the points past the limit are dropped. The subpaths move, so
+    /// that no point is copied, and an empty path takes all of `other` at
+    /// once. Returns the number of subpaths moved one by one.
+    pub(crate) fn append(&mut self, other: Path) -> usize {
+        if self.subpaths.is_empty() {
+            let overflowed = self.overflowed || other.overflowed;
+            *self = other;
+            self.overflowed = overflowed;
+            return 0;
+        }
+        let mut moved = 0;
+        for sub in other.subpaths {
+            let spans = sub.curves.len().saturating_mul(SPAN_POINTS);
+            if !self.room(sub.points.len().saturating_add(spans)) {
+                break;
+            }
+            self.count += sub.points.len();
+            self.span_cost += spans;
+            self.subpaths.push(sub);
+            moved += 1;
+        }
+        moved
+    }
+
     /// The subpaths.
     pub(crate) fn subpaths(&self) -> &[Subpath] {
         &self.subpaths

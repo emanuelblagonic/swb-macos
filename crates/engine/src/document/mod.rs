@@ -33,6 +33,7 @@
 mod adopted_sheets;
 mod animations;
 mod api_fetches;
+pub(crate) mod canvas_hooks;
 mod canvases;
 mod changes;
 mod cssom;
@@ -329,6 +330,8 @@ pub struct DocumentState {
     pub(crate) style_budget: Option<Arc<ByteBudget>>,
     /// The policy of the response, or of the creator of a document without one.
     pub(crate) referrer_policy: swb_net::ReferrerPolicy,
+    /// The value of the response's `Refresh` header.
+    pub(crate) refresh_header: Option<String>,
     /// The dialogs of the page; `None` if a sandbox forbids them.
     pub(crate) dialogs: Option<Rc<crate::dialogs::Dialogs>>,
     /// See [`DocumentInit::body_budget`].
@@ -608,6 +611,7 @@ impl DocumentState {
             style_budget: init.style_budget,
             dialogs: None,
             referrer_policy: init.referrer_policy,
+            refresh_header: None,
             body_budget: init.body_budget,
             url,
             encoding: init.encoding,
@@ -1152,6 +1156,35 @@ impl swb_web::EngineHost for DocumentState {
         opaque: bool,
     ) -> Option<Rc<RefCell<swb_canvas::Canvas>>> {
         Some(self.canvases.create(node, size, opaque))
+    }
+
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        Some(self.canvases.budget())
+    }
+
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+    ) -> Option<swb_canvas::FilterState> {
+        DocumentState::canvas_filter(self, value, element)
+    }
+
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        canvas_hooks::svg_path(data)
+    }
+
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        canvas_hooks::decode_image(data)
+    }
+
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        canvas_hooks::encode_image(pixels, mime, quality)
     }
 
     fn blank_canvas_png(&mut self, (width, height): (u32, u32)) -> Option<Vec<u8>> {

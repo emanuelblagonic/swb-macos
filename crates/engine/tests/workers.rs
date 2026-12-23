@@ -92,12 +92,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "message-error-event",
-        ".offscreenCanvas",
-        r#""throws ReferenceError: OffscreenCanvas is not defined""#,
-        NO_API,
-    ),
-    (
-        "message-error-event",
         ".webAssemblyModule",
         r#""throws ReferenceError: WebAssembly is not defined""#,
         NO_API,

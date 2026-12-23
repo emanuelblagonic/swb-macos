@@ -183,8 +183,11 @@ https://compression.spec.whatwg.org/, 23 December 2026),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
 https://fullscreen.spec.whatwg.org/, copied on 2 December 2026),
 `crates/web/idl/canvas.idl` (the HTML Living Standard: `ImageData`,
-copied on 18 November 2026, and `CanvasRenderingContext2D` with its
-mixins and settings, copied on 7 December 2026),
+copied on 18 November 2026, `CanvasRenderingContext2D` with its
+mixins and settings, copied on 7 December 2026, and
+`OffscreenCanvas` with its context, `Path2D`, `CanvasPattern`,
+`TextMetrics`, `ImageBitmap`, `createImageBitmap` and `toBlob`, copied on
+23 December 2026),
 `crates/web/idl/workers.idl` (the HTML Living Standard, section "Web
 workers": `Worker`, copied on 18 November 2026, and the worker global
 scopes, `WorkerNavigator` and `WorkerLocation`, copied on 16 December

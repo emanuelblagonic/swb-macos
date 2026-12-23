@@ -316,6 +316,12 @@ fn not_cloneable(rt: &Runtime, value: Value) -> Exception {
             );
         }
     }
+    if rt.implements(value, g::OFFSCREEN_CANVAS) {
+        return Exception::dom(
+            "DataCloneError",
+            "An OffscreenCanvas could not be cloned because it was not transferred.",
+        );
+    }
     let text = match value {
         Value::Object(object) if crate::window_proxy::is_cross_origin_location(rt, object) => {
             "Location object".to_owned()

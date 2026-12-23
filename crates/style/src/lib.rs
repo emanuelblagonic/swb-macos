@@ -87,7 +87,7 @@ pub use color_scheme::{parse_meta_color_scheme, used_color_scheme};
 pub use computed::ComputedStyle;
 pub use container::{ContainerLog, ContainerSizes};
 pub use content::content_text;
-pub use cssom::{CanvasFont, parse_canvas_font};
+pub use cssom::{CanvasFont, parse_canvas_filter, parse_canvas_font};
 pub use custom::CustomProperties;
 pub use dom_changes::DomChanges;
 pub use element::{

@@ -47,7 +47,7 @@ const CHROMIUM: &str = include_str!("data/worker-global.json");
 const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
     BackgroundFetchRecord BackgroundFetchRegistration \
-    CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
+    CSSSkewX CSSSkewY Cache CacheStorage \
     CreateMonitor CropTarget \
     DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
     EncodedVideoChunk FileReaderSync FileSystemDirectoryHandle \
@@ -63,10 +63,10 @@ const MISSING: &str = "\
     GPUUncapturedErrorEvent GPUValidationError HID HIDConnectionEvent HIDDevice \
     HIDInputReportEvent IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex \
     IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest IDBTransaction \
-    IDBVersionChangeEvent IdleDetector ImageBitmap ImageBitmapRenderingContext \
+    IDBVersionChangeEvent IdleDetector ImageBitmapRenderingContext \
     ImageDecoder ImageTrack ImageTrackList Lock LockManager MediaCapabilities \
     MediaSource MediaSourceHandle NavigationPreloadManager NavigatorUAData Notification \
-    Observable OffscreenCanvas OffscreenCanvasRenderingContext2D Origin Path2D \
+    Observable Origin \
     PerformanceServerTiming PeriodicSyncManager PermissionStatus Permissions \
     PressureObserver PressureRecord PushManager PushSubscription PushSubscriptionOptions \
     QuotaExceededError RTCDataChannel RTCEncodedAudioFrame RTCEncodedVideoFrame \
@@ -77,7 +77,7 @@ const MISSING: &str = "\
     SerialPort ServiceWorkerRegistration SourceBuffer SourceBufferList StorageBucket \
     StorageBucketManager StorageManager Subscriber SuppressedError \
     SyncManager TaskController TaskPriorityChangeEvent TaskSignal Temporal \
-    TextMetrics TrustedHTML TrustedScript TrustedScriptURL \
+    TrustedHTML TrustedScript TrustedScriptURL \
     TrustedTypePolicy TrustedTypePolicyFactory URLPattern USB USBAlternateInterface \
     USBConfiguration USBConnectionEvent USBDevice USBEndpoint USBInTransferResult \
     USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult \
@@ -100,7 +100,6 @@ const MISSING_MEMBERS: &[(&str, &[&str])] = &[
         "WorkerGlobalScope",
         &[
             "caches",
-            "createImageBitmap",
             "crossOriginIsolated",
             "fonts",
             "indexedDB",
@@ -140,9 +139,7 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "swb records no resource entries",
     ),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/cib", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/off", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
     (
         "timers-in-worker",
@@ -577,6 +574,9 @@ fn the_members_of_the_prototypes() {
     });
 }
 
+/// Members of the standard that swb has and Chromium does not.
+const SPEC_ONLY: &[&str] = &["TextMetrics.emHeightAscent", "TextMetrics.emHeightDescent"];
+
 /// No interface has a member that Chromium's worker does not have: the
 /// members for a window only are absent.
 #[test]
@@ -602,7 +602,8 @@ fn the_members_of_the_interfaces() {
                 extra.extend(
                     names
                         .filter(|name| !known.contains(name))
-                        .map(|name| format!("{interface}.{name}")),
+                        .map(|name| format!("{interface}.{name}"))
+                        .filter(|name| !SPEC_ONLY.contains(&name.as_str())),
                 );
             }
         }

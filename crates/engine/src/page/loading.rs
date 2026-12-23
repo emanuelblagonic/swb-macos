@@ -39,6 +39,8 @@ pub(super) struct Parsed {
     pub(super) parse: Duration,
     /// The policy of the response's `Referrer-Policy` header.
     pub(super) referrer_policy: Option<swb_net::ReferrerPolicy>,
+    /// The value of the response's `Refresh` header.
+    pub(super) refresh: Option<String>,
 }
 
 impl Parsed {
@@ -52,6 +54,7 @@ impl Parsed {
             content_type: content_type.to_owned(),
             parse: Duration::ZERO,
             referrer_policy: None,
+            refresh: None,
         }
     }
 }
@@ -355,6 +358,10 @@ impl Page {
             return Err(essence.to_owned());
         };
         parsed.referrer_policy = swb_net::ReferrerPolicy::of_response(&response.headers);
+        if super::frame_load::REFRESHES_PAGES {
+            let values: Vec<&str> = response.headers.get_all("refresh").collect();
+            parsed.refresh = (!values.is_empty()).then(|| values.join(", "));
+        }
         Ok((parsed, images))
     }
 
@@ -380,6 +387,7 @@ impl Page {
                 content_type: "text/html".to_owned(),
                 parse: Duration::ZERO,
                 referrer_policy: None,
+                refresh: None,
             };
         }
         let started = Instant::now();
@@ -392,6 +400,7 @@ impl Page {
             content_type: "text/html".to_owned(),
             parse: started.elapsed(),
             referrer_policy: None,
+            refresh: None,
         }
     }
 
@@ -505,6 +514,7 @@ impl Page {
             top.activation = None;
             top.activation_seq = 0;
         }
+        doc.refresh_header = parsed.refresh;
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);

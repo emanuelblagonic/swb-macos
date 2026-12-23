@@ -15,9 +15,9 @@ use crate::document::frames::DueRefresh;
 use crate::frames::{FrameId, FrameScript, FrameTarget};
 use crate::resources::Pending;
 
-/// True if the page itself follows its `<meta http-equiv=refresh>`; the
-/// documents of frames do on all systems.
-const REFRESHES_PAGES: bool = cfg!(target_os = "macos");
+/// True if the page itself follows its `<meta http-equiv=refresh>` (the documents of
+/// frames do on all systems), and if all documents follow the header `Refresh`.
+pub(super) const REFRESHES_PAGES: bool = cfg!(target_os = "macos");
 
 impl Page {
     /// Hands a completion of a request of frame `id`'s document to it. Its

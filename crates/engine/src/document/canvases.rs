@@ -51,6 +51,11 @@ impl Canvases {
         )
     }
 
+    /// The budgets that the document's canvases share.
+    pub(crate) fn budget(&self) -> DocumentCanvasState {
+        self.budget.clone()
+    }
+
     /// The PNG of a transparent `width` by `height` image, charged to the
     /// document's work budget (`toDataURL()` of a canvas without context).
     pub(crate) fn blank_png(&self, width: u32, height: u32) -> Option<Vec<u8>> {

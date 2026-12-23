@@ -23,6 +23,7 @@ use swb_web::{
 use super::network::{LocalModule, Network, Source, Waited};
 use super::script::{self, Kind, NoScript};
 use super::{Held, WorkerOrigin, WorkerPool};
+use crate::document::canvas_hooks;
 
 /// The network of a worker, which its loop and its natives use.
 pub(super) struct HostNetwork {
@@ -52,6 +53,10 @@ pub struct WorkerHost {
     origin: WorkerOrigin,
     /// `None` for a worker without a thread: each request fails.
     network: Option<HostNetwork>,
+    /// The budgets of the worker's canvases (`OffscreenCanvas`).
+    canvas_budget: swb_canvas::DocumentCanvasState,
+    /// The system's fonts for canvas text, loaded at the first use.
+    canvas_fonts: Option<swb_text::FontContext>,
 }
 
 impl WorkerHost {
@@ -71,6 +76,8 @@ impl WorkerHost {
             url,
             origin,
             network: None,
+            canvas_budget: swb_canvas::DocumentCanvasState::default(),
+            canvas_fonts: None,
         }
     }
 
@@ -81,6 +88,8 @@ impl WorkerHost {
             url,
             origin,
             network: Some(network),
+            canvas_budget: swb_canvas::DocumentCanvasState::default(),
+            canvas_fonts: None,
         }
     }
 
@@ -124,6 +133,46 @@ impl EngineHost for WorkerHost {
     /// Workers are always UTF-8 (HTML "fetch a classic worker script").
     fn character_set(&self) -> &'static str {
         "UTF-8"
+    }
+
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        Some(self.canvas_budget.clone())
+    }
+
+    fn begin_task(&mut self) {
+        self.canvas_budget.begin_task();
+    }
+
+    fn with_canvas_fonts(&mut self, f: &mut dyn FnMut(&mut swb_text::FontContext)) -> bool {
+        f(self
+            .canvas_fonts
+            .get_or_insert_with(swb_text::FontContext::system));
+        true
+    }
+
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        _element: Option<NodeId>,
+    ) -> Option<swb_canvas::FilterState> {
+        canvas_hooks::filter_state(value, &swb_style::ComputedStyle::initial())
+    }
+
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        canvas_hooks::svg_path(data)
+    }
+
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        canvas_hooks::decode_image(data)
+    }
+
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        canvas_hooks::encode_image(pixels, mime, quality)
     }
 
     fn content_type(&self) -> &'static str {

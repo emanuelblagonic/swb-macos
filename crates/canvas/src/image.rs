@@ -279,6 +279,12 @@ impl Canvas {
     /// the call, `data` of [`Canvas::snapshot`]): the draw reads the old
     /// content and the copy that this makes is counted as work.
     pub fn draw_image(&mut self, image: &ImageSource<'_>, src: [f64; 4], dst: [f64; 4]) {
+        if self.has_effects() {
+            let extent = normalize((image.width, image.height), src, dst)
+                .and_then(|r| self.rect_extent(r.dx, r.dy, r.dw, r.dh));
+            self.with_effects(extent, false, &mut |c| c.draw_image(image, src, dst));
+            return;
+        }
         let expected = u64::from(image.width) * u64::from(image.height) * 4;
         if image.data.len() as u64 != expected {
             return;

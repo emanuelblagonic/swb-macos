@@ -28,8 +28,9 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use swb_js::{Runtime, ScriptError, Tracer, Value, VmError, VmResult};
+use swb_js::{Gc, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult};
 
+use crate::generated::types::BlobCallback;
 use crate::state::{DocKey, state, state_mut};
 
 /// A task of the event loop.
@@ -57,6 +58,9 @@ pub(crate) enum Task {
     /// canvas and fire `webglcontextrestored` (WebGL 1 §5.15.3; `webgl/`).
     #[cfg(feature = "webgl")]
     WebGlContextRestore(swb_dom::NodeId),
+    /// Call the callback of a `toBlob()` (`canvas_blob.rs`): its id in
+    /// [`EventLoop::blobs`].
+    CanvasBlob(u64),
     /// Run the cleanup of a finalization registry.
     FinalizationCleanup,
     /// The time of an `AbortSignal.timeout()` signal is over (`abort.rs`).
@@ -313,6 +317,10 @@ pub(crate) struct EventLoop {
     /// The promises of evaluations that wait for their settlement.
     pub(crate) evaluations: Vec<(u64, Value)>,
     pub(crate) next_evaluation: u64,
+    /// The callbacks and blobs of the `toBlob()` calls that wait for their
+    /// task.
+    pub(crate) blobs: HashMap<u64, (BlobCallback, Option<Gc<Object>>)>,
+    pub(crate) next_blob: u64,
 }
 
 impl EventLoop {
@@ -322,6 +330,12 @@ impl EventLoop {
         }
         for (_, value) in &self.evaluations {
             tracer.value(*value);
+        }
+        for (callback, blob) in self.blobs.values() {
+            tracer.object(callback.0);
+            if let Some(blob) = blob {
+                tracer.object(*blob);
+            }
         }
     }
 }

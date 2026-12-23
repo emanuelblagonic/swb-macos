@@ -62,6 +62,8 @@ pub(crate) struct TargetData {
     pub(crate) event_source: Option<Box<crate::event_source::SourceState>>,
     /// The state of a `BroadcastChannel` (`broadcast_channel.rs`).
     pub(crate) channel: Option<Box<crate::broadcast_channel::ChannelState>>,
+    /// The state of an `OffscreenCanvas` (`canvas_offscreen.rs`).
+    pub(crate) offscreen: Option<Box<crate::canvas_offscreen::OffscreenData>>,
 }
 
 impl TargetData {
@@ -105,6 +107,9 @@ impl GenericData for TargetData {
         if let Some(track) = &self.text_track {
             track.trace(tracer);
         }
+        if let Some(offscreen) = &self.offscreen {
+            offscreen.trace(tracer);
+        }
     }
 
     fn heap_size(&self) -> usize {
@@ -116,6 +121,7 @@ impl GenericData for TargetData {
             + self.reader.as_ref().map_or(0, |r| r.heap_size())
             + self.event_source.as_ref().map_or(0, |s| s.heap_size())
             + self.channel.as_ref().map_or(0, |c| c.heap_size())
+            + self.offscreen.as_ref().map_or(0, |o| o.heap_size())
     }
 }
 

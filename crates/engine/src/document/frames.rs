@@ -274,11 +274,15 @@ impl DocumentState {
 
     /// The declarative refresh of the document: the first `meta` element
     /// in tree order whose `http-equiv` is `refresh` (ASCII
-    /// case-insensitive) with a `content` that parses. Only frame
-    /// documents use it in swb (ADR 0031 section 2).
+    /// case-insensitive) with a `content` that parses, or the header `Refresh` if its
+    /// delay is shorter (measured in Chromium 159, which starts with the header; its URL
+    /// does not depend on a `base` element).
     pub(crate) fn declarative_refresh(&self) -> Option<Refresh> {
         let dom = &self.dom;
-        dom.descendants(NodeId::DOCUMENT)
+        let header = self.refresh_header.as_deref();
+        let header = header.and_then(|value| parse_refresh(value, &self.url, &self.url));
+        let meta = dom
+            .descendants(NodeId::DOCUMENT)
             .filter(|&n| dom.is_html_element(n, &local_name!("meta")))
             .filter_map(|n| dom.element(n))
             .filter(|e| {
@@ -286,7 +290,11 @@ impl DocumentState {
                     .is_some_and(|v| v.eq_ignore_ascii_case("refresh"))
             })
             .find_map(|e| e.attr("content"))
-            .and_then(|content| parse_refresh(content, &self.url, self.base_url()))
+            .and_then(|content| parse_refresh(content, &self.url, self.base_url()));
+        match (header, meta) {
+            (Some(header), Some(meta)) if meta.delay_s <= header.delay_s => Some(meta),
+            (header, meta) => header.or(meta),
+        }
     }
 }
 

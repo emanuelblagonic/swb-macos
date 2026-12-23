@@ -85,14 +85,24 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
         Ok(None)
     }
 
-    /// `toDataURL(type, quality)`: see [`crate::canvas_2d::to_data_url`].
+    /// `toDataURL(type, quality)`: see [`crate::canvas_blob::to_data_url`].
     fn to_data_url(
         cx: &mut Cx<'_>,
         this: NodeId,
         type_: String,
         quality: Value,
     ) -> b::Result<String> {
-        let _ = (type_, quality);
-        crate::canvas_2d::to_data_url(cx, this)
+        crate::canvas_blob::to_data_url(cx, this, &type_, quality)
+    }
+
+    /// `toBlob(callback, type, quality)`: see [`crate::canvas_blob::to_blob`].
+    fn to_blob(
+        cx: &mut Cx<'_>,
+        this: NodeId,
+        callback: crate::generated::types::BlobCallback,
+        type_: String,
+        quality: Value,
+    ) -> b::Result<()> {
+        crate::canvas_blob::to_blob(cx, this, callback, &type_, quality)
     }
 }

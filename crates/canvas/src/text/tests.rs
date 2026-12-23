@@ -363,3 +363,45 @@ fn emoji_follow_the_alpha_and_the_composite_operation_at_every_scale() {
         assert_eq!((x0, x1), (5, 44), "{op:?}: both pictures, and nothing else");
     }
 }
+
+#[test]
+fn shadowed_text_in_a_windowed_layer_equals_the_whole_layer() {
+    let draw = |full: bool| {
+        crate::layer::FULL_LAYERS.with(|f| f.set(full));
+        let (mut c, mut fonts) = canvas(120, 60);
+        c.state_mut().shadow = crate::Shadow {
+            color: [0, 0, 255, 255],
+            text: None,
+            blur: 4.0,
+            dx: 2.0,
+            dy: 3.0,
+        };
+        c.fill_text(&mut fonts, "Ay|g", -5.0, 12.0, None, false);
+        c.fill_text(&mut fonts, "wide text", 60.0, 40.0, Some(30.0), false);
+        c.state_mut().line.set_width(3.0);
+        c.stroke_text(&mut fonts, "Wj", 90.0, 55.0, None, false);
+        c.translate(60.0, 30.0);
+        c.rotate(0.5);
+        c.scale(2.5, 2.5);
+        c.fill_text(&mut fonts, "Qq", 0.0, 0.0, None, false);
+        crate::layer::FULL_LAYERS.with(|f| f.set(false));
+        c.snapshot().expect("a bitmap").data().to_vec()
+    };
+    let (windowed, whole) = (draw(false), draw(true));
+    assert!(windowed.iter().any(|&v| v != 0));
+    let differ = windowed.iter().zip(&whole).filter(|(a, b)| a != b).count();
+    assert_eq!(differ, 0);
+}
+
+/// Chrome on macOS: the font box of `10px sans-serif` (Helvetica) is 10 and
+/// 2, also for the empty text.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_font_box_is_that_of_a_line_box() {
+    let mut c = Canvas::new(10, 10, false, &DocumentCanvasState::default());
+    let mut fonts = FontContext::system();
+    for text in ["", "Hg"] {
+        let m = c.measure_text(&mut fonts, text, false);
+        assert_eq!((m.font_ascent, m.font_descent), (10.0, 2.0), "{text:?}");
+    }
+}

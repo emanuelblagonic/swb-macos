@@ -219,6 +219,9 @@ pub trait WindowImpl: b::Host {
     /// `any structuredClone(any value, optional StructuredSerializeOptions options)`.
     fn structured_clone(cx: &mut b::Cx<'_>, this: b::Platform, value: swb_js::Value, options: super::types::StructuredSerializeOptions) -> b::Result<swb_js::Value>;
 
+    /// `createImageBitmap`, written by hand (`[SwbCustom]`).
+    fn create_image_bitmap(rt: &mut swb_js::Runtime, call: &swb_js::NativeCall) -> swb_js::VmResult<swb_js::NativeReturn>;
+
     /// `Promise<Response> fetch(any input, optional RequestInit init)`.
     fn fetch(cx: &mut b::Cx<'_>, this: b::Platform, input: swb_js::Value, init: super::types::RequestInit) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
@@ -3126,6 +3129,7 @@ pub fn define<H: WindowImpl>(rt: &mut swb_js::Runtime, realm: u32) -> swb_js::Vm
     rt.define_method(realm, target, "clearTimeout", 0, op_clear_timeout::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "close", 0, op_close::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "confirm", 0, op_confirm::<H>, swb_js::Attributes::MEMBER)?;
+    rt.define_method(realm, target, "createImageBitmap", 1, <H as WindowImpl>::create_image_bitmap, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "fetch", 1, op_fetch::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "focus", 0, op_focus::<H>, swb_js::Attributes::MEMBER)?;
     rt.define_method(realm, target, "getComputedStyle", 1, op_get_computed_style::<H>, swb_js::Attributes::MEMBER)?;

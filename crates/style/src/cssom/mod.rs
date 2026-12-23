@@ -24,6 +24,7 @@
 //! of a custom property has its whitespace runs collapsed; `all` is not
 //! supported.
 
+mod canvas_filter;
 mod canvas_font;
 mod clip_path;
 mod filter;
@@ -57,6 +58,7 @@ pub(crate) fn rgba_text(c: crate::values::Rgba) -> String {
     out
 }
 
+pub use canvas_filter::parse_canvas_filter;
 pub use canvas_font::{CanvasFont, parse_canvas_font};
 pub use memory::WriteBudget;
 pub use props::{attribute_names, property_of_attribute};

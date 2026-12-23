@@ -1638,6 +1638,51 @@ pub trait EngineHost: Any {
         None
     }
 
+    /// What the canvases without an element (`OffscreenCanvas`,
+    /// `ImageBitmap`) share: the memory and work budgets of the document's
+    /// canvases. The default has no canvases.
+    fn canvas_budget(&mut self) -> Option<swb_canvas::DocumentCanvasState> {
+        None
+    }
+
+    /// The `filter` of a 2D context for the string `value`, `None` for a
+    /// value that is not a filter list. `element` is the canvas element (for
+    /// relative units and `currentcolor`).
+    fn canvas_filter(
+        &mut self,
+        value: &str,
+        element: Option<NodeId>,
+    ) -> Option<swb_canvas::FilterState> {
+        let _ = (value, element);
+        None
+    }
+
+    /// The commands of the SVG path data `data` for `Path2D`: the commands up
+    /// to the first error.
+    fn svg_path(&mut self, data: &str) -> Vec<swb_canvas::PathCommand> {
+        let _ = data;
+        Vec::new()
+    }
+
+    /// The pixels (premultiplied RGBA) of an encoded image, for
+    /// `createImageBitmap(blob)`; `None` if it cannot be decoded.
+    fn decode_image(&mut self, data: &[u8]) -> Option<Arc<swb_canvas::Pixmap>> {
+        let _ = data;
+        None
+    }
+
+    /// `pixels` (premultiplied RGBA) as a JPEG (on black) or a lossless
+    /// WebP, `None` for another type.
+    fn encode_image(
+        &mut self,
+        pixels: &swb_canvas::Pixmap,
+        mime: &str,
+        quality: Option<f64>,
+    ) -> Option<Vec<u8>> {
+        let _ = (pixels, mime, quality);
+        None
+    }
+
     /// A task of the script runtime starts in this document: the work
     /// budget of its canvases is full again (ADR 0051 section 7). The
     /// default does nothing.

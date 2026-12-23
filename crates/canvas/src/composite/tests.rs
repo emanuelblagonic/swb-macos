@@ -56,6 +56,7 @@ fn fill(canvas: &mut Canvas, rgba: [u8; 4]) {
         color: rgba,
         text: None,
         gradient: None,
+        pattern: None,
     };
     canvas.fill_rect(0.0, 0.0, 1.0, 1.0);
 }

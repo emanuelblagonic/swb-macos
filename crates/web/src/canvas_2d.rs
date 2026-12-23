@@ -24,6 +24,10 @@
     reason = "the names of the standard: a to f of a matrix, x, y, w, h"
 )]
 
+mod effects;
+mod members;
+mod path_members;
+mod pattern;
 mod styles;
 
 use std::cell::RefCell;
@@ -31,24 +35,19 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use swb_canvas::{
-    Canvas, Composite, Family, FillRule, FontSpec, Gradient, LineCap, LineJoin, Matrix, Quality,
-    Slant, TextAlign, TextBaseline, TextDirection,
-};
+use swb_canvas::{Canvas, Family, FontSpec, Slant};
 use swb_dom::{NodeId, QualName, ns};
 use swb_js::{Gc, GenericData, NativeCall, NativeReturn, Object, Runtime, Tracer, Value, VmResult};
 use swb_style::Color;
 
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
+use crate::canvas_source::{self, Pixels, Resolved};
 use crate::generated as g;
 use crate::generated::types::{
-    CanvasColorType, CanvasDirection, CanvasFillRule, CanvasLineCap, CanvasLineJoin,
-    CanvasRenderingContext2DSettings, CanvasTextAlign, CanvasTextBaseline, CanvasToneMapping,
-    CanvasToneMappingMode, DOMMatrix2DInit, ImageDataSettings, ImageSmoothingQuality,
+    CanvasColorType, CanvasRenderingContext2DSettings, CanvasToneMapping, CanvasToneMappingMode,
     PredefinedColorSpace,
 };
-use crate::state::{Slot, WebState, dom, engine_mut, set_side_object, side_object};
-use styles::{Which, get_style, new_gradient, set_style};
+use crate::state::{Slot, dom, engine_mut, set_side_object, side_object};
 
 /// The most entries of the cache of parsed `font` strings of a context; a
 /// full cache starts over.
@@ -57,8 +56,10 @@ const FONT_CACHE_ENTRIES: usize = 256;
 /// The data of a context object.
 pub(crate) struct ContextData {
     canvas: Rc<RefCell<Canvas>>,
-    /// The canvas element.
-    element: NodeId,
+    /// The canvas element, `None` for an `OffscreenCanvas`.
+    element: Option<NodeId>,
+    /// The `OffscreenCanvas` object.
+    offscreen: Option<Gc<Object>>,
     /// The settings of `getContext` that `getContextAttributes()` returns.
     settings: Settings,
     /// The parsed `fillStyle` strings (Latin-1 bytes; `None`: invalid).
@@ -78,11 +79,17 @@ pub(crate) struct ContextData {
     gradients: HashMap<usize, Gc<Object>>,
     /// The size at which the table of gradients is pruned next.
     gradients_limit: usize,
+    /// The `CanvasPattern` objects that the styles were set to, like
+    /// [`ContextData::gradients`].
+    patterns: HashMap<usize, Gc<Object>>,
+    /// The size at which the table of patterns is pruned next.
+    patterns_limit: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Settings {
-    alpha: bool,
+pub(crate) struct Settings {
+    /// False for a context with `{alpha: false}`.
+    pub(crate) alpha: bool,
     desynchronized: bool,
     will_read_frequently: bool,
     display_p3: bool,
@@ -90,15 +97,18 @@ struct Settings {
 
 impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
-        for object in self.gradients.values() {
+        for object in self.gradients.values().chain(self.patterns.values()) {
             tracer.object(*object);
+        }
+        if let Some(object) = self.offscreen {
+            tracer.object(object);
         }
     }
 
     /// The bitmap's memory counts against the document's canvas budget, not
     /// the script heap.
     fn heap_size(&self) -> usize {
-        self.colors.len() * 32 + self.gradients.len() * 24
+        self.colors.len() * 32 + (self.gradients.len() + self.patterns.len()) * 24
     }
 }
 
@@ -130,6 +140,20 @@ pub(crate) fn get_context(
     if let Some(context) = side_object(cx.rt, node, Slot::Canvas2d)? {
         return Ok(Some(context));
     }
+    let settings = read_settings(cx, options)?;
+    let size = dom(cx.rt)?
+        .element(node)
+        .map_or((300, 150), swb_dom::canvas_size);
+    let Some(canvas) = engine_mut(cx.rt)?.new_canvas(node, size, !settings.alpha) else {
+        return Ok(None);
+    };
+    let context = new_context(cx, canvas, settings, Some(node), None)?;
+    set_side_object(cx.rt, node, Slot::Canvas2d, context)?;
+    Ok(Some(context))
+}
+
+/// The settings of the options of `getContext('2d', options)`.
+pub(crate) fn read_settings(cx: &mut Cx<'_>, options: Value) -> b::Result<Settings> {
     let realm = cx.realm();
     let options = match options {
         Value::Undefined | Value::Null | Value::Object(_) => options,
@@ -137,33 +161,63 @@ pub(crate) fn get_context(
         _ => Value::Undefined,
     };
     let settings = CanvasRenderingContext2DSettings::from_js(cx.rt, realm, options)?;
-    let size = dom(cx.rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
-    let Some(canvas) = engine_mut(cx.rt)?.new_canvas(node, size, !settings.alpha) else {
-        return Ok(None);
+    Ok(Settings {
+        alpha: settings.alpha,
+        desynchronized: settings.desynchronized,
+        will_read_frequently: settings.will_read_frequently,
+        display_p3: settings.color_space == PredefinedColorSpace::DisplayP3,
+    })
+}
+
+/// A context object for `canvas`, of an element or (`offscreen`) of an
+/// `OffscreenCanvas`.
+pub(crate) fn new_context(
+    cx: &mut Cx<'_>,
+    canvas: Rc<RefCell<Canvas>>,
+    settings: Settings,
+    element: Option<NodeId>,
+    offscreen: Option<Gc<Object>>,
+) -> b::Result<Gc<Object>> {
+    let realm = cx.realm();
+    let class = if offscreen.is_some() {
+        g::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D
+    } else {
+        g::CANVAS_RENDERING_CONTEXT2_D
     };
     let data = ContextData {
         canvas,
-        element: node,
-        settings: Settings {
-            alpha: settings.alpha,
-            desynchronized: settings.desynchronized,
-            will_read_frequently: settings.will_read_frequently,
-            display_p3: settings.color_space == PredefinedColorSpace::DisplayP3,
-        },
+        element,
+        offscreen,
+        settings,
         colors: HashMap::new(),
         fonts: HashMap::new(),
         relative_font: None,
         gradients: HashMap::new(),
         gradients_limit: GRADIENTS_PRUNE,
+        patterns: HashMap::new(),
+        patterns_limit: GRADIENTS_PRUNE,
     };
     let data = cx.rt.alloc_host_data(data)?;
-    let context = cx
-        .rt
-        .new_host_object(realm, g::CANVAS_RENDERING_CONTEXT2_D, data)?;
-    set_side_object(cx.rt, node, Slot::Canvas2d, context)?;
-    Ok(Some(context))
+    Ok(cx.rt.new_host_object(realm, class, data)?)
+}
+
+/// `this` of a hand-written member: a context of either interface.
+fn this_context(rt: &Runtime, call: &NativeCall) -> b::Result<Platform> {
+    b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D).or_else(|error| {
+        b::glue::this_platform(rt, call, g::OFFSCREEN_CANVAS_RENDERING_CONTEXT2_D)
+            .map_err(|_| error)
+    })
+}
+
+/// The computed style of the canvas element of `element`, if there is one.
+fn element_style(
+    rt: &mut Runtime,
+    element: Option<NodeId>,
+) -> VmResult<Option<Arc<swb_style::ComputedStyle>>> {
+    Ok(match element {
+        Some(element) => engine_mut(rt)?.computed_style(element, None),
+        None => None,
+    })
 }
 
 /// The attribute change steps of `width` and `height` of a canvas element
@@ -197,176 +251,12 @@ pub(crate) fn size_attribute_changed(
     Ok(())
 }
 
-/// The canvas crate's fill rule.
-fn rule_of(rule: CanvasFillRule) -> FillRule {
-    match rule {
-        CanvasFillRule::Nonzero => FillRule::NonZero,
-        CanvasFillRule::Evenodd => FillRule::EvenOdd,
-    }
-}
-
 /// The `IndexSizeError` of a negative radius.
 fn negative_radius(what: &str, radius: f64) -> Exception {
     Exception::dom(
         "IndexSizeError",
         format!("The {what}radius provided ({radius}) is negative."),
     )
-}
-
-// ----- drawImage -----
-
-/// The type that Chromium names in the `TypeError` of a `drawImage` source
-/// that is no image source.
-const IMAGE_SOURCE_TYPE: &str = "(CSSImageValue or HTMLImageElement or SVGImageElement or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame)";
-
-/// What the first argument of `drawImage` is.
-enum DrawSource {
-    /// An `HTMLCanvasElement`.
-    Canvas(NodeId),
-    /// An `HTMLImageElement`.
-    Image(NodeId),
-    /// A source that draws nothing without an error (an `HTMLVideoElement`:
-    /// video frames are not drawn yet).
-    Nothing,
-}
-
-/// The kind of source of the value, or the `TypeError` for any other value.
-fn draw_source(rt: &Runtime, value: Value) -> b::Result<DrawSource> {
-    if rt.implements(value, g::HTML_CANVAS_ELEMENT) {
-        let node = b::convert::node(rt, value, g::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?;
-        return Ok(DrawSource::Canvas(node));
-    }
-    if rt.implements(value, g::HTML_IMAGE_ELEMENT) {
-        let node = b::convert::node(rt, value, g::HTML_IMAGE_ELEMENT, "HTMLImageElement")?;
-        return Ok(DrawSource::Image(node));
-    }
-    if rt.implements(value, g::HTML_VIDEO_ELEMENT) {
-        return Ok(DrawSource::Nothing);
-    }
-    Err(Exception::NotOfType(IMAGE_SOURCE_TYPE.into()))
-}
-
-/// The canvas of a context object.
-fn canvas_of_context(rt: &Runtime, context: Gc<Object>) -> Option<Rc<RefCell<Canvas>>> {
-    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(context.into())? else {
-        return None;
-    };
-    rt.heap()
-        .generic::<ContextData>(handle)
-        .ok()
-        .map(|data| Rc::clone(&data.canvas))
-}
-
-/// The pixels and size of the source, copied out of the document state so
-/// that the draw does not hold borrows of it.
-struct Resolved {
-    /// The size that the 3 and 5 argument forms draw at, in CSS pixels.
-    natural: (f64, f64),
-    /// Source pixels per CSS pixel along x and y (the density of an image).
-    scale: (f64, f64),
-    /// Which pixels.
-    pixels: ResolvedPixels,
-}
-
-enum ResolvedPixels {
-    /// The pixels are the destination canvas's own.
-    Own,
-    /// The pixels of a bitmap with the canvas's origin-clean flag.
-    Shared(Arc<swb_canvas::Pixmap>, bool),
-    /// Nothing to draw (no bitmap, no image).
-    Nothing,
-}
-
-/// Finds the pixels of the source. A canvas of width or height 0 is an
-/// `InvalidStateError`.
-fn resolve_source(rt: &mut Runtime, this: Platform, source: &DrawSource) -> b::Result<Resolved> {
-    let nothing = |natural: (f64, f64)| Resolved {
-        natural,
-        scale: (1.0, 1.0),
-        pixels: ResolvedPixels::Nothing,
-    };
-    match source {
-        DrawSource::Nothing => Ok(nothing((0.0, 0.0))),
-        DrawSource::Canvas(node) => {
-            let (w, h) = dom(rt)?
-                .element(*node)
-                .map_or((300, 150), swb_dom::canvas_size);
-            if w == 0 || h == 0 {
-                return Err(Exception::dom(
-                    "InvalidStateError",
-                    "The image argument is a canvas element with a width or height of 0.",
-                ));
-            }
-            let natural = (f64::from(w), f64::from(h));
-            #[cfg(feature = "webgl")]
-            if let Some(image) = crate::webgl::canvas_image(rt, *node)? {
-                // A WebGL canvas: its drawing buffer now (ADR 0060 section
-                // 4), which can be smaller than the canvas.
-                let Some(pixels) = image.pixels else {
-                    return Ok(nothing(natural));
-                };
-                let scale = (
-                    f64::from(pixels.width()) / natural.0,
-                    f64::from(pixels.height()) / natural.1,
-                );
-                return Ok(Resolved {
-                    natural,
-                    scale,
-                    pixels: ResolvedPixels::Shared(pixels, true),
-                });
-            }
-            let Some(context) = side_object(rt, *node, Slot::Canvas2d)? else {
-                // A canvas that never made a context is transparent.
-                return Ok(nothing(natural));
-            };
-            let Some(canvas) = canvas_of_context(rt, context) else {
-                return Ok(nothing(natural));
-            };
-            if Rc::ptr_eq(&canvas, &data_of(rt, this)?.canvas) {
-                return Ok(Resolved {
-                    natural,
-                    scale: (1.0, 1.0),
-                    pixels: ResolvedPixels::Own,
-                });
-            }
-            let canvas = canvas
-                .try_borrow()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?;
-            let pixels = canvas.snapshot().map_or(ResolvedPixels::Nothing, |bitmap| {
-                ResolvedPixels::Shared(bitmap, canvas.origin_clean())
-            });
-            Ok(Resolved {
-                natural,
-                scale: (1.0, 1.0),
-                pixels,
-            })
-        }
-        DrawSource::Image(node) => {
-            let image = match engine_mut(rt)?.image_pixels(*node) {
-                crate::ImageDraw::Pixels(image) => image,
-                crate::ImageDraw::Nothing => return Ok(nothing((0.0, 0.0))),
-                // HTML: an image in the "broken" state is an
-                // `InvalidStateError` (Chromium, measured).
-                crate::ImageDraw::Broken => {
-                    return Err(Exception::dom(
-                        "InvalidStateError",
-                        "The HTMLImageElement provided is in the 'broken' state.",
-                    ));
-                }
-            };
-            let clean = image.origin_clean;
-            let natural = (f64::from(image.width), f64::from(image.height));
-            let scale = (
-                f64::from(image.pixels.width()) / natural.0.max(1.0),
-                f64::from(image.pixels.height()) / natural.1.max(1.0),
-            );
-            Ok(Resolved {
-                natural,
-                scale,
-                pixels: ResolvedPixels::Shared(image.pixels, clean),
-            })
-        }
-    }
 }
 
 /// `drawImage()` (HTML "drawImage"; the rules are Chromium's, measured: the
@@ -381,7 +271,7 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
         Context::Operation("CanvasRenderingContext2D", "drawImage"),
         g::DOM_EXCEPTION,
         |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
+            let this = this_context(rt, call)?;
             let count = call.argc();
             if count < 3 {
                 return Err(Exception::type_error(format!(
@@ -394,7 +284,7 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 )));
             }
             let first = rt.arg(call, 0);
-            let source = draw_source(rt, first)?;
+            let source = canvas_source::source_of(rt, first)?;
             // The numbers: the extra arguments of a call with more than 9
             // are ignored (Chromium).
             let mut n = [0.0f64; 8];
@@ -402,7 +292,8 @@ fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
                 let value = rt.arg(call, i + 1);
                 *slot = b::convert::unrestricted_double(rt, value)?;
             }
-            let resolved = resolve_source(rt, this, &source)?;
+            let own = Rc::clone(&data_of(rt, this)?.canvas);
+            let resolved = canvas_source::resolve(rt, &source, Some(&own))?;
             draw_resolved(rt, this, &resolved, count, n)?;
             Ok(Value::Undefined)
         },
@@ -430,8 +321,8 @@ fn draw_resolved(
         ),
     };
     with_canvas(rt, this, |canvas| match &resolved.pixels {
-        ResolvedPixels::Nothing => {}
-        ResolvedPixels::Shared(bitmap, origin_clean) => {
+        Pixels::Nothing | Pixels::Transparent => {}
+        Pixels::Shared(bitmap, origin_clean) => {
             let image = swb_canvas::ImageSource {
                 width: bitmap.width(),
                 height: bitmap.height(),
@@ -440,7 +331,7 @@ fn draw_resolved(
             };
             canvas.draw_image(&image, src, dst);
         }
-        ResolvedPixels::Own => {
+        Pixels::Own => {
             if let Some(bitmap) = canvas.snapshot() {
                 let image = swb_canvas::ImageSource {
                     width: bitmap.width(),
@@ -451,6 +342,36 @@ fn draw_resolved(
                 canvas.draw_image(&image, src, dst);
             }
         }
+    })
+}
+
+/// The canvas of a context object.
+pub(crate) fn canvas_of_context(rt: &Runtime, context: Gc<Object>) -> Option<Rc<RefCell<Canvas>>> {
+    let (_, swb_js::HostData::Generic(handle)) = rt.host_object(context.into())? else {
+        return None;
+    };
+    rt.heap()
+        .generic::<ContextData>(handle)
+        .ok()
+        .map(|data| Rc::clone(&data.canvas))
+}
+
+/// What `getContextAttributes()` returns.
+fn attributes_of(rt: &Runtime, this: Platform) -> b::Result<CanvasRenderingContext2DSettings> {
+    let s = data_of(rt, this)?.settings;
+    Ok(CanvasRenderingContext2DSettings {
+        alpha: s.alpha,
+        color_space: if s.display_p3 {
+            PredefinedColorSpace::DisplayP3
+        } else {
+            PredefinedColorSpace::Srgb
+        },
+        color_type: CanvasColorType::Unorm8,
+        desynchronized: s.desynchronized,
+        tone_mapping: CanvasToneMapping {
+            mode: CanvasToneMappingMode::Standard,
+        },
+        will_read_frequently: s.will_read_frequently,
     })
 }
 
@@ -543,9 +464,7 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
     let spec = if let Some(spec) = data.fonts.get(value) {
         Some(Rc::clone(spec))
     } else if font_is_relative(value) {
-        let parent = engine_mut(rt)?
-            .computed_style(element, None)
-            .unwrap_or_else(swb_style::ComputedStyle::initial);
+        let parent = element_style(rt, element)?.unwrap_or_else(swb_style::ComputedStyle::initial);
         let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
         match &data.relative_font {
             Some((text, style, spec)) if text == value && Arc::ptr_eq(style, &parent) => {
@@ -561,7 +480,7 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
             }
         }
     } else {
-        let parsed = parse_font(rt, Some(element), value)?.map(Rc::new);
+        let parsed = parse_font(rt, element, value)?.map(Rc::new);
         if let Some(spec) = &parsed {
             let data = b::glue::generic_data_mut::<ContextData>(rt, this)?;
             if data.fonts.len() >= FONT_CACHE_ENTRIES {
@@ -578,8 +497,7 @@ fn set_font(rt: &mut Runtime, this: Platform, value: &str) -> b::Result<()> {
 }
 
 /// `fillText(text, x, y, maxWidth)`: the text drawn with the page's fonts
-/// (ADR 0051 section 13). `direction = 'inherit'` reads the element's
-/// `direction`.
+/// (ADR 0051 section 13).
 fn fill_text(
     rt: &mut Runtime,
     this: Platform,
@@ -587,121 +505,9 @@ fn fill_text(
     (x, y): (f64, f64),
     max_width: Option<f64>,
 ) -> b::Result<()> {
-    let data = data_of(rt, this)?;
-    let (canvas, element) = (Rc::clone(&data.canvas), data.element);
-    let inherit = canvas
-        .try_borrow()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?
-        .state()
-        .text
-        .direction
-        == TextDirection::Inherit;
-    let rtl = inherit
-        && engine_mut(rt)?
-            .computed_style(element, None)
-            .is_some_and(|style| style.direction == swb_style::Direction::Rtl);
-    let mut canvas = canvas
-        .try_borrow_mut()
-        .map_err(|_| Exception::type_error("the canvas is in use"))?;
-    engine_mut(rt)?.with_canvas_fonts(&mut |fonts| {
+    effects::with_text(rt, this, &mut |canvas, fonts, rtl| {
         canvas.fill_text(fonts, text, x, y, max_width, rtl);
-    });
-    Ok(())
-}
-
-// ----- strokes and toDataURL -----
-
-/// `strokeText()` draws nothing: swb strokes paths only (ADR 0052), and a script (the AWS WAF fingerprint of Ars Technica) that
-/// calls it must not fail. One warning per process.
-fn warn_no_stroke_text() {
-    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        log::warn!("canvas strokeText(): swb strokes no text; it draws nothing");
-    }
-}
-
-/// `stroke()`: the current path in the stroke style (ADR 0052). A call with
-/// an argument is the standard's `stroke(Path2D)`, whose argument swb cannot
-/// convert (no `Path2D`): the `TypeError` of that conversion, as Chromium
-/// gives it for `stroke(null)`.
-fn stroke(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-    b::glue::run(
-        rt,
-        call,
-        Context::Operation("CanvasRenderingContext2D", "stroke"),
-        g::DOM_EXCEPTION,
-        |rt| {
-            let this = b::glue::this_platform(rt, call, g::CANVAS_RENDERING_CONTEXT2_D)?;
-            if call.argc() > 0 {
-                return Err(Exception::type_error(
-                    "parameter 1 is not of type 'Path2D'.",
-                ));
-            }
-            with_canvas(rt, this, Canvas::stroke)?;
-            Ok(Value::Undefined)
-        },
-    )
-}
-
-/// `toDataURL()` of the canvas element `node`: `data:,` for a canvas of size
-/// 0 (HTML), a `SecurityError` for a canvas that is not origin-clean, else
-/// the PNG of the bitmap (a canvas without a context is transparent). Every
-/// `type` gives a PNG: the standard says so for a type that is not
-/// supported, and swb has no other encoder. `data:,` also for a bitmap that
-/// swb does not have (past a limit) or that the task's work does not allow
-/// to encode.
-pub(crate) fn to_data_url(cx: &mut Cx<'_>, node: NodeId) -> b::Result<String> {
-    let (w, h) = dom(cx.rt)?
-        .element(node)
-        .map_or((300, 150), swb_dom::canvas_size);
-    if w == 0 || h == 0 {
-        return Ok("data:,".to_owned());
-    }
-    #[cfg(feature = "webgl")]
-    if let Some(image) = crate::webgl::canvas_image(cx.rt, node)? {
-        // A WebGL canvas: the PNG of its drawing buffer now (ADR 0060
-        // section 4), charged to the document's canvas budget.
-        let png = match (image.pixels, image.canvas) {
-            (Some(pixels), Some(canvas)) => canvas
-                .try_borrow()
-                .map_err(|_| Exception::type_error("the canvas is in use"))?
-                .png_of(&pixels),
-            _ => engine_mut(cx.rt)?.blank_canvas_png((w, h)),
-        };
-        return Ok(data_url(png));
-    }
-    let canvas =
-        side_object(cx.rt, node, Slot::Canvas2d)?.and_then(|c| canvas_of_context(cx.rt, c));
-    let png = if let Some(canvas) = canvas {
-        let canvas = canvas
-            .try_borrow()
-            .map_err(|_| Exception::type_error("the canvas is in use"))?;
-        if !canvas.origin_clean() {
-            return Err(Exception::dom(
-                "SecurityError",
-                "Failed to execute 'toDataURL' on 'HTMLCanvasElement': Tainted canvases may not be exported.",
-            ));
-        }
-        canvas.to_png()
-    } else {
-        // No bitmap: the PNG of a transparent image, charged to the
-        // document's work budget.
-        engine_mut(cx.rt)?.blank_canvas_png((w, h))
-    };
-    Ok(data_url(png))
-}
-
-/// The `data:` URL of a PNG file; `data:,` without one.
-fn data_url(png: Option<Vec<u8>>) -> String {
-    png.map_or_else(
-        || "data:,".to_owned(),
-        |png| {
-            format!(
-                "data:image/png;base64,{}",
-                crate::base64::encode_bytes(&png)
-            )
-        },
-    )
+    })
 }
 
 /// A 2D canvas element as a texture source (WebGL 2 §5.14.8): its size and
@@ -832,646 +638,6 @@ fn new_image_data(cx: &mut Cx<'_>, w: u32, h: u32, display_p3: bool) -> b::Resul
     zeros.resize(bytes, 0u8);
     let realm = cx.realm();
     crate::image_data::create(cx.rt, realm, w, h, display_p3, zeros)
-}
-
-impl g::canvas_rendering_context2_d::CanvasRenderingContext2DImpl for WebState {
-    fn canvas(cx: &mut Cx<'_>, this: Platform) -> b::Result<NodeId> {
-        Ok(data_of(cx.rt, this)?.element)
-    }
-
-    fn global_alpha(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
-        with_canvas(cx.rt, this, |c| c.state().global_alpha)
-    }
-
-    fn set_global_alpha(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.set_global_alpha(value))
-    }
-
-    fn global_composite_operation(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        with_canvas(cx.rt, this, |c| c.state().composite.name().to_owned())
-    }
-
-    fn set_global_composite_operation(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        value: String,
-    ) -> b::Result<()> {
-        if let Some(op) = Composite::from_name(&value) {
-            with_canvas(cx.rt, this, |c| c.state_mut().composite = op)?;
-        }
-        Ok(())
-    }
-
-    fn image_smoothing_enabled(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
-        with_canvas(cx.rt, this, |c| c.state().smoothing)
-    }
-
-    fn set_image_smoothing_enabled(cx: &mut Cx<'_>, this: Platform, value: bool) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.state_mut().smoothing = value)
-    }
-
-    fn image_smoothing_quality(
-        cx: &mut Cx<'_>,
-        this: Platform,
-    ) -> b::Result<ImageSmoothingQuality> {
-        with_canvas(cx.rt, this, |c| match c.state().smoothing_quality {
-            Quality::Low => ImageSmoothingQuality::Low,
-            Quality::Medium => ImageSmoothingQuality::Medium,
-            Quality::High => ImageSmoothingQuality::High,
-        })
-    }
-
-    fn set_image_smoothing_quality(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        value: ImageSmoothingQuality,
-    ) -> b::Result<()> {
-        let quality = match value {
-            ImageSmoothingQuality::Low => Quality::Low,
-            ImageSmoothingQuality::Medium => Quality::Medium,
-            ImageSmoothingQuality::High => Quality::High,
-        };
-        with_canvas(cx.rt, this, |c| c.state_mut().smoothing_quality = quality)
-    }
-
-    fn fill_style(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        get_style(rt, call, Which::Fill)
-    }
-
-    fn set_fill_style(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        set_style(rt, call, Which::Fill)
-    }
-
-    fn stroke_style(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        get_style(rt, call, Which::Stroke)
-    }
-
-    fn set_stroke_style(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        set_style(rt, call, Which::Stroke)
-    }
-
-    // ----- line styles -----
-
-    fn line_width(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
-        with_canvas(cx.rt, this, |c| c.state().line.width())
-    }
-
-    fn set_line_width(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.state_mut().line.set_width(value))
-    }
-
-    fn line_cap(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasLineCap> {
-        with_canvas(cx.rt, this, |c| match c.state().line.cap {
-            LineCap::Butt => CanvasLineCap::Butt,
-            LineCap::Round => CanvasLineCap::Round,
-            LineCap::Square => CanvasLineCap::Square,
-        })
-    }
-
-    fn set_line_cap(cx: &mut Cx<'_>, this: Platform, value: CanvasLineCap) -> b::Result<()> {
-        let cap = match value {
-            CanvasLineCap::Butt => LineCap::Butt,
-            CanvasLineCap::Round => LineCap::Round,
-            CanvasLineCap::Square => LineCap::Square,
-        };
-        with_canvas(cx.rt, this, |c| c.state_mut().line.cap = cap)
-    }
-
-    fn line_join(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasLineJoin> {
-        with_canvas(cx.rt, this, |c| match c.state().line.join {
-            LineJoin::Miter => CanvasLineJoin::Miter,
-            LineJoin::Round => CanvasLineJoin::Round,
-            LineJoin::Bevel => CanvasLineJoin::Bevel,
-        })
-    }
-
-    fn set_line_join(cx: &mut Cx<'_>, this: Platform, value: CanvasLineJoin) -> b::Result<()> {
-        let join = match value {
-            CanvasLineJoin::Miter => LineJoin::Miter,
-            CanvasLineJoin::Round => LineJoin::Round,
-            CanvasLineJoin::Bevel => LineJoin::Bevel,
-        };
-        with_canvas(cx.rt, this, |c| c.state_mut().line.join = join)
-    }
-
-    fn miter_limit(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
-        with_canvas(cx.rt, this, |c| c.state().line.miter_limit())
-    }
-
-    fn set_miter_limit(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.state_mut().line.set_miter_limit(value))
-    }
-
-    fn line_dash_offset(cx: &mut Cx<'_>, this: Platform) -> b::Result<f64> {
-        with_canvas(cx.rt, this, |c| c.state().line.dash_offset())
-    }
-
-    fn set_line_dash_offset(cx: &mut Cx<'_>, this: Platform, value: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.state_mut().line.set_dash_offset(value))
-    }
-
-    fn set_line_dash(cx: &mut Cx<'_>, this: Platform, segments: Vec<f64>) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.set_line_dash(&segments))
-    }
-
-    fn get_line_dash(cx: &mut Cx<'_>, this: Platform) -> b::Result<Vec<f64>> {
-        with_canvas(cx.rt, this, |c| c.state().line.dash().to_vec())
-    }
-
-    fn stroke_rect(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x: f64,
-        y: f64,
-        w: f64,
-        h: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.stroke_rect(x, y, w, h))
-    }
-
-    fn get_context_attributes(
-        cx: &mut Cx<'_>,
-        this: Platform,
-    ) -> b::Result<CanvasRenderingContext2DSettings> {
-        let s = data_of(cx.rt, this)?.settings;
-        Ok(CanvasRenderingContext2DSettings {
-            alpha: s.alpha,
-            color_space: if s.display_p3 {
-                PredefinedColorSpace::DisplayP3
-            } else {
-                PredefinedColorSpace::Srgb
-            },
-            color_type: CanvasColorType::Unorm8,
-            desynchronized: s.desynchronized,
-            tone_mapping: CanvasToneMapping {
-                mode: CanvasToneMappingMode::Standard,
-            },
-            will_read_frequently: s.will_read_frequently,
-        })
-    }
-
-    fn save(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        with_canvas(cx.rt, this, Canvas::save)
-    }
-
-    fn restore(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        with_canvas(cx.rt, this, Canvas::restore)
-    }
-
-    fn reset(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        with_canvas(cx.rt, this, Canvas::reset)
-    }
-
-    fn is_context_lost(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<bool> {
-        Ok(false)
-    }
-
-    fn scale(cx: &mut Cx<'_>, this: Platform, x: f64, y: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.scale(x, y))
-    }
-
-    fn rotate(cx: &mut Cx<'_>, this: Platform, angle: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.rotate(angle))
-    }
-
-    fn translate(cx: &mut Cx<'_>, this: Platform, x: f64, y: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.translate(x, y))
-    }
-
-    fn transform(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        a: f64,
-        b: f64,
-        c: f64,
-        d: f64,
-        e: f64,
-        f: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |canvas| {
-            canvas.transform(&Matrix::new(a, b, c, d, e, f));
-        })
-    }
-
-    fn get_transform(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
-        let values = with_canvas(cx.rt, this, |c| c.state().transform.values())?;
-        let realm = cx.realm();
-        Ok(crate::dom_matrix::new_matrix_2d(cx.rt, realm, values)?)
-    }
-
-    fn set_transform_1(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        a: f64,
-        b: f64,
-        c: f64,
-        d: f64,
-        e: f64,
-        f: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |canvas| {
-            canvas.set_transform(&Matrix::new(a, b, c, d, e, f));
-        })
-    }
-
-    fn set_transform_2(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        transform: DOMMatrix2DInit,
-    ) -> b::Result<()> {
-        let [a, b, c, d, e, f] = crate::dom_matrix::values_of_2d_init(&transform)?;
-        with_canvas(cx.rt, this, |canvas| {
-            canvas.set_transform(&Matrix::new(a, b, c, d, e, f));
-        })
-    }
-
-    fn reset_transform(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.set_transform(&Matrix::IDENTITY))
-    }
-
-    fn clear_rect(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x: f64,
-        y: f64,
-        w: f64,
-        h: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.clear_rect(x, y, w, h))
-    }
-
-    fn fill_rect(cx: &mut Cx<'_>, this: Platform, x: f64, y: f64, w: f64, h: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.fill_rect(x, y, w, h))
-    }
-
-    fn draw_image(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        draw_image(rt, call)
-    }
-
-    fn create_linear_gradient(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x0: f64,
-        y0: f64,
-        x1: f64,
-        y1: f64,
-    ) -> b::Result<Gc<Object>> {
-        new_gradient(cx, this, Gradient::linear(x0, y0, x1, y1))
-    }
-
-    /// A negative radius is an `IndexSizeError`.
-    fn create_radial_gradient(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x0: f64,
-        y0: f64,
-        r0: f64,
-        x1: f64,
-        y1: f64,
-        r1: f64,
-    ) -> b::Result<Gc<Object>> {
-        for r in [r0, r1] {
-            if r < 0.0 {
-                return Err(negative_radius("", r));
-            }
-        }
-        new_gradient(cx, this, Gradient::radial(x0, y0, r0, x1, y1, r1))
-    }
-
-    fn create_conic_gradient(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        start_angle: f64,
-        x: f64,
-        y: f64,
-    ) -> b::Result<Gc<Object>> {
-        new_gradient(cx, this, Gradient::conic(start_angle, x, y))
-    }
-
-    fn begin_path(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        with_canvas(cx.rt, this, Canvas::begin_path)
-    }
-
-    fn fill(cx: &mut Cx<'_>, this: Platform, fill_rule: CanvasFillRule) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.fill(rule_of(fill_rule)))
-    }
-
-    fn clip(cx: &mut Cx<'_>, this: Platform, fill_rule: CanvasFillRule) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.clip(rule_of(fill_rule)))
-    }
-
-    fn is_point_in_path(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x: f64,
-        y: f64,
-        fill_rule: CanvasFillRule,
-    ) -> b::Result<bool> {
-        with_canvas(cx.rt, this, |c| {
-            c.is_point_in_path(x, y, rule_of(fill_rule))
-        })
-    }
-
-    // ----- text -----
-
-    fn font(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
-        with_canvas(cx.rt, this, |c| c.state().text.font.text.clone())
-    }
-
-    fn set_font(cx: &mut Cx<'_>, this: Platform, value: String) -> b::Result<()> {
-        set_font(cx.rt, this, &value)
-    }
-
-    fn text_align(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasTextAlign> {
-        with_canvas(cx.rt, this, |c| match c.state().text.align {
-            TextAlign::Start => CanvasTextAlign::Start,
-            TextAlign::End => CanvasTextAlign::End,
-            TextAlign::Left => CanvasTextAlign::Left,
-            TextAlign::Right => CanvasTextAlign::Right,
-            TextAlign::Center => CanvasTextAlign::Center,
-        })
-    }
-
-    fn set_text_align(cx: &mut Cx<'_>, this: Platform, value: CanvasTextAlign) -> b::Result<()> {
-        let align = match value {
-            CanvasTextAlign::Start => TextAlign::Start,
-            CanvasTextAlign::End => TextAlign::End,
-            CanvasTextAlign::Left => TextAlign::Left,
-            CanvasTextAlign::Right => TextAlign::Right,
-            CanvasTextAlign::Center => TextAlign::Center,
-        };
-        with_canvas(cx.rt, this, |c| c.state_mut().text.align = align)
-    }
-
-    fn text_baseline(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasTextBaseline> {
-        with_canvas(cx.rt, this, |c| match c.state().text.baseline {
-            TextBaseline::Top => CanvasTextBaseline::Top,
-            TextBaseline::Hanging => CanvasTextBaseline::Hanging,
-            TextBaseline::Middle => CanvasTextBaseline::Middle,
-            TextBaseline::Alphabetic => CanvasTextBaseline::Alphabetic,
-            TextBaseline::Ideographic => CanvasTextBaseline::Ideographic,
-            TextBaseline::Bottom => CanvasTextBaseline::Bottom,
-        })
-    }
-
-    fn set_text_baseline(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        value: CanvasTextBaseline,
-    ) -> b::Result<()> {
-        let baseline = match value {
-            CanvasTextBaseline::Top => TextBaseline::Top,
-            CanvasTextBaseline::Hanging => TextBaseline::Hanging,
-            CanvasTextBaseline::Middle => TextBaseline::Middle,
-            CanvasTextBaseline::Alphabetic => TextBaseline::Alphabetic,
-            CanvasTextBaseline::Ideographic => TextBaseline::Ideographic,
-            CanvasTextBaseline::Bottom => TextBaseline::Bottom,
-        };
-        with_canvas(cx.rt, this, |c| c.state_mut().text.baseline = baseline)
-    }
-
-    fn direction(cx: &mut Cx<'_>, this: Platform) -> b::Result<CanvasDirection> {
-        with_canvas(cx.rt, this, |c| match c.state().text.direction {
-            TextDirection::Ltr => CanvasDirection::Ltr,
-            TextDirection::Rtl => CanvasDirection::Rtl,
-            TextDirection::Inherit => CanvasDirection::Inherit,
-        })
-    }
-
-    fn set_direction(cx: &mut Cx<'_>, this: Platform, value: CanvasDirection) -> b::Result<()> {
-        let direction = match value {
-            CanvasDirection::Ltr => TextDirection::Ltr,
-            CanvasDirection::Rtl => TextDirection::Rtl,
-            CanvasDirection::Inherit => TextDirection::Inherit,
-        };
-        with_canvas(cx.rt, this, |c| c.state_mut().text.direction = direction)
-    }
-
-    fn fill_text(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        text: String,
-        x: f64,
-        y: f64,
-        max_width: Option<f64>,
-    ) -> b::Result<()> {
-        fill_text(cx.rt, this, &text, (x, y), max_width)
-    }
-
-    fn stroke_text(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        text: String,
-        x: f64,
-        y: f64,
-        max_width: Option<f64>,
-    ) -> b::Result<()> {
-        let _ = (cx, this, text, x, y, max_width);
-        warn_no_stroke_text();
-        Ok(())
-    }
-
-    fn stroke(rt: &mut Runtime, call: &NativeCall) -> VmResult<NativeReturn> {
-        stroke(rt, call)
-    }
-
-    fn close_path(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
-        with_canvas(cx.rt, this, Canvas::close_path)
-    }
-
-    fn move_to(cx: &mut Cx<'_>, this: Platform, x: f64, y: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.move_to(x, y))
-    }
-
-    fn line_to(cx: &mut Cx<'_>, this: Platform, x: f64, y: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.line_to(x, y))
-    }
-
-    fn quadratic_curve_to(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        cpx: f64,
-        cpy: f64,
-        x: f64,
-        y: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.quadratic_curve_to(cpx, cpy, x, y))
-    }
-
-    fn bezier_curve_to(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        cp1x: f64,
-        cp1y: f64,
-        cp2x: f64,
-        cp2y: f64,
-        x: f64,
-        y: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| {
-            c.bezier_curve_to(cp1x, cp1y, cp2x, cp2y, x, y);
-        })
-    }
-
-    fn arc_to(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x1: f64,
-        y1: f64,
-        x2: f64,
-        y2: f64,
-        radius: f64,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.arc_to((x1, y1), (x2, y2), radius))?
-            .map_err(|_| negative_radius("", radius))
-    }
-
-    fn rect(cx: &mut Cx<'_>, this: Platform, x: f64, y: f64, w: f64, h: f64) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| c.rect(x, y, w, h))
-    }
-
-    fn arc(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x: f64,
-        y: f64,
-        radius: f64,
-        start_angle: f64,
-        end_angle: f64,
-        counterclockwise: bool,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| {
-            c.arc((x, y), radius, (start_angle, end_angle), counterclockwise)
-        })?
-        .map_err(|_| negative_radius("", radius))
-    }
-
-    fn ellipse(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        x: f64,
-        y: f64,
-        radius_x: f64,
-        radius_y: f64,
-        rotation: f64,
-        start_angle: f64,
-        end_angle: f64,
-        counterclockwise: bool,
-    ) -> b::Result<()> {
-        with_canvas(cx.rt, this, |c| {
-            c.ellipse(
-                (x, y),
-                (radius_x, radius_y),
-                rotation,
-                (start_angle, end_angle),
-                counterclockwise,
-            )
-        })?
-        .map_err(|_| {
-            if radius_x < 0.0 {
-                negative_radius("major-axis ", radius_x)
-            } else {
-                negative_radius("minor-axis ", radius_y)
-            }
-        })
-    }
-
-    /// `createImageData(sw, sh)`: negative sizes count by their absolute
-    /// value.
-    fn create_image_data_1(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        sw: i32,
-        sh: i32,
-        settings: ImageDataSettings,
-    ) -> b::Result<Gc<Object>> {
-        let _ = data_of(cx.rt, this)?;
-        let (w, h) = (side(sw, "width")?, side(sh, "height")?);
-        let p3 = settings.color_space == Some(PredefinedColorSpace::DisplayP3);
-        new_image_data(cx, w, h, p3)
-    }
-
-    fn create_image_data_2(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        image_data: Platform,
-    ) -> b::Result<Gc<Object>> {
-        let _ = data_of(cx.rt, this)?;
-        let Some(pixels) = crate::image_data::pixels_of(cx.rt, image_data.object)? else {
-            return Err(Exception::NotOfType("ImageData".into()));
-        };
-        new_image_data(cx, pixels.width, pixels.height, pixels.display_p3)
-    }
-
-    /// `getImageData(sx, sy, sw, sh)`: a negative size flips the rectangle.
-    fn get_image_data(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        sx: i32,
-        sy: i32,
-        sw: i32,
-        sh: i32,
-        settings: ImageDataSettings,
-    ) -> b::Result<Gc<Object>> {
-        // The origin-clean flag comes first (Chromium, measured: a tainted
-        // canvas answers `getImageData(0, 0, 0, 1)` with a `SecurityError`,
-        // not an `IndexSizeError`).
-        if !with_canvas(cx.rt, this, |c| c.origin_clean())? {
-            return Err(Exception::security(
-                "The canvas has been tainted by cross-origin data.",
-            ));
-        }
-        let (w, h) = (side(sw, "width")?, side(sh, "height")?);
-        let x = if sw < 0 {
-            i64::from(sx) + i64::from(sw)
-        } else {
-            i64::from(sx)
-        };
-        let y = if sh < 0 {
-            i64::from(sy) + i64::from(sh)
-        } else {
-            i64::from(sy)
-        };
-        let bytes = image_bytes(cx.rt, w, h)?;
-        let mut out = Vec::new();
-        out.try_reserve_exact(bytes)
-            .map_err(|_| Exception::range_error("Out of memory at ImageData creation"))?;
-        out.resize(bytes, 0u8);
-        with_canvas(cx.rt, this, |c| c.read_pixels(x, y, w, h, &mut out))?;
-        let p3 = settings.color_space == Some(PredefinedColorSpace::DisplayP3);
-        let realm = cx.realm();
-        crate::image_data::create(cx.rt, realm, w, h, p3, out)
-    }
-
-    fn put_image_data_1(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        image_data: Platform,
-        dx: i32,
-        dy: i32,
-    ) -> b::Result<()> {
-        put(cx, this, image_data, (dx, dy), None)
-    }
-
-    fn put_image_data_2(
-        cx: &mut Cx<'_>,
-        this: Platform,
-        image_data: Platform,
-        dx: i32,
-        dy: i32,
-        dirty_x: i32,
-        dirty_y: i32,
-        dirty_width: i32,
-        dirty_height: i32,
-    ) -> b::Result<()> {
-        put(
-            cx,
-            this,
-            image_data,
-            (dx, dy),
-            Some((dirty_x, dirty_y, dirty_width, dirty_height)),
-        )
-    }
 }
 
 /// `putImageData()` with the dirty rectangle `dirty` (the whole image

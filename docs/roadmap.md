@@ -1948,6 +1948,13 @@ findings to the area where they belong.
 
 ### Paint, images, SVG and Canvas
 
+#### Canvas 2D
+
+- Left after ADR 0067: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
+  `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image or a video (draws
+  nothing); WebP with loss. `textBaseline` `top` and `middle` use other metrics than
+  Chromium (1 to 2 px: Chromium takes the OS/2 typographic ascent).
+
 #### Borders, outlines and shadows
 
 - Dashes of `dashed` and `dotted` borders and outlines: Chromium 148 draws

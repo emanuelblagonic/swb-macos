@@ -325,8 +325,8 @@ mod item3_strokes {
     //! except `circle_ring_r10_w3` (93: the excess is in the fill part of the case). The unit tests
     //! of `swb-canvas` (`stroke/tests.rs`: the outline, caps, the miter cutoff, dots, dashes, the
     //! transform at `stroke()` time, hairlines, curves, float32 values, the memory of dash lists;
-    //! `hairline.rs`: Chromium's hairline bytes), and `canvas_text.rs` (`stroke` draws and
-    //! `strokeText` draws nothing). `canvas-stroke-geometry.json` (the ends of dashes on circles,
+    //! `hairline.rs`: Chromium's hairline bytes), and `canvas_text.rs` (`stroke` and
+    //! `strokeText` draw). `canvas-stroke-geometry.json` (the ends of dashes on circles,
     //! found with `isPointInStroke`) holds the measurements of ADR 0052's curve rules; no test reads
     //! it. Game: the sampled canvas pixels of `rts_game.rs` (the strokes of the sprites, the
     //! selection ellipses, the health bars, the minimap's rectangle) differ at 83 of 3,660 points
@@ -352,7 +352,7 @@ mod item3_strokes {
         ),
         (
             "crates/engine/tests/canvas_text.rs",
-            "stroke_text_draws_nothing_and_stroke_draws",
+            "stroke_text_and_stroke_draw",
         ),
         (
             "crates/canvas/src/stroke/tests.rs",
