@@ -528,6 +528,41 @@ def race_drive_trace() -> tuple[list[Event], float]:
     return events, 26.0
 
 
+VOXEL_PLAY_WINDOW = (1280, 760)
+"""The window of the `voxel-play` trace: swb's toolbar (40 px) and a viewport of
+1280 x 720, the size of the voxel game's budgets (M23 works item 2)."""
+
+VOXEL_PLAY_KEYS = (
+    # (key, down at, up at) in seconds of the trace.
+    ("w", 2.0, 14.0),  # walk ahead
+    ("a", 5.0, 6.0),  # strafe left
+    ("d", 8.0, 9.0),  # strafe right
+    ("space", 11.0, 11.1),  # jump
+    ("w", 16.0, 26.0),  # walk again after a rest
+    ("d", 20.0, 21.0),
+)
+
+
+def voxel_play_trace() -> tuple[list[Event], float]:
+    """The events and the duration of the `voxel-play` trace (M23 step 8b): a
+    click on the middle of the voxel game's canvas starts the game and locks
+    the pointer (no pointer moves after it: a locked pointer has no position),
+    then the keys of `VOXEL_PLAY_KEYS` walk, strafe and jump; the game plays
+    until the end at 30 s. Run it with `--settle 8` (the world's build takes
+    about 3 s, then the title screen waits for the click)."""
+    x, y = VOXEL_PLAY_WINDOW[0] // 2, 40 + (VOXEL_PLAY_WINDOW[1] - 40) // 2
+    events = [
+        Event(0.0, "move", x=x, y=y),
+        Event(0.5, "press", button=1),
+        Event(0.58, "release", button=1),
+    ]
+    for key, down, up in VOXEL_PLAY_KEYS:
+        events.append(Event(down, "keydown", key=key))
+        events.append(Event(up, "keyup", key=key))
+    events.sort(key=lambda e: e.t)
+    return events, 30.0
+
+
 RTS_PLAY_WINDOW = (1280, 900)
 """The window of the `rts-play` trace: swb's toolbar (40 px) and a viewport of
 1280 x 860."""
@@ -621,6 +656,7 @@ def synthetic_traces() -> dict[str, tuple[str, tuple[int, int] | None, float, li
     osm_events, osm_duration = osm_map_trace()
     vjs_events, vjs_duration = videojs_page_trace()
     race_events, race_duration = race_drive_trace()
+    voxel_events, voxel_duration = voxel_play_trace()
     rts_events, rts_duration = rts_play_trace()
     yt_events, yt_duration = youtube_session_trace()
     return {
@@ -649,6 +685,14 @@ def synthetic_traces() -> dict[str, tuple[str, tuple[int, int] | None, float, li
             RACE_DRIVE_WINDOW,
             race_duration,
             race_events,
+        ),
+        "voxel-play": (
+            "synthetic: the voxel game (target 16): a click on the canvas starts the game "
+            "and locks the pointer, then W, A, D and Space for 30 s of play; run with "
+            "--settle 8 and a webgl build",
+            VOXEL_PLAY_WINDOW,
+            voxel_duration,
+            voxel_events,
         ),
         "osm-map": (
             "synthetic: drags of the map of openstreetmap.org (five drags of 200 to 400 px, "

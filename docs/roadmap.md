@@ -815,6 +815,12 @@ Steps:
      (headless and in the GUI on a private Xvfb), the ten views on the GPU
      against Chromium `gpu-egl` (works item 1), and the open GPU costs of
      step 5 (the per-draw `glGet`, the zero fill of `texStorage*`).
+   - 8c (owner, 2026-12-23, after 8b; `implementer-hard`): the GUI rasters
+     the whole page in every frame of the game, about 16 ns a pixel: 14 ms
+     at scale 1 (36 frames per second), 61 ms at scale 2 (11 frames per
+     second). Fast raster paths for canvas images drawn without scaling
+     (an opaque copy, a premultiplied blend), measured at scale 1 and 2
+     before the owner's try.
 9. Exit test, hostile cases, the owner's try; then the maintenance.
 
 ### M23 step 1: results (2026-12-21)
@@ -1372,6 +1378,35 @@ SwiftShader and llvmpipe for them.
   other target creates a WebGL 2 context: OpenStreetMap's MapLibre asks
   only for WebGL 1 (not in M23), so its layer thumbnails stay empty as
   before, and Ars Technica asks for `experimental-webgl`.
+
+### M23 step 8b: results (2026-12-23)
+
+On the NVIDIA GPU (RTX 3060, driver 620.70.06; the GPU process maps the
+NVIDIA EGL library), release `webgl` build of aeb34522, a quiet machine,
+medians of 3 runs. Chromium 148 with `--webgl gpu-egl` (the same driver).
+
+- The start (works item 2, budget 4 s; `voxel-frames.json`, headless): the
+  first world frame ends at 2.55 s (the script until 0.80 s, the world's
+  build 1.75 s); Chromium 0.38 s.
+- Play headless (30 s): idle 1,549 frames (interval mean 19.4 ms, the
+  page's callback 18.7 ms, `drawHand` 10.2 ms), walking 1,778 frames
+  (16.9 ms; Chromium 1,766 to 1,797). The adaptive resolution stays at 1.
+- Play in the GUI (`gui-latency sunvale --js --trace voxel-play`, the new
+  trace: a click, then keys for 30 s), page area 1280 x 720: 36.1 frames
+  per second (36.0 to 36.2; budget 30), interval median 26.1 ms and p90
+  32 ms, the page's render 14.2 ms, composition 0.3 ms. A window of 1280
+  x 900 gives 30.9 frames per second, scale 2 (`WINIT_X11_SCALE_FACTOR=2`,
+  3.7 megapixels) 11.0 (render 61 ms): each frame rasters the whole page
+  (step 8c). The swb process uses 88 % of a core while playing.
+- The ten views (works item 1): swb's WebGL canvas equals Chromium's on
+  the same GPU in every grid value of all ten views, and the game states
+  are equal. The HUD canvas differs at one of 880 grid points (as on
+  llvmpipe).
+- The open GPU costs of step 5: the GPU process uses 9 to 10.5 % of a
+  core in play, at most 3.4 ms a frame for all its work (the per-draw
+  `glGet` of the attribute bindings included); from its start to the
+  first world frame it uses 0.10 s of CPU, which bounds the zero fill of
+  `texStorage*`. Both backlog items are closed.
 
 ## Backlog
 
@@ -4444,11 +4479,6 @@ findings to the area where they belong.
 - The GPU process has no cap of its own on the object ids of a context
   (buffers, vertex arrays and the others); the browser's caps bound them.
   (M23 step 5b1 review)
-- The safe layer asks the driver for the buffer bindings of the enabled
-  attributes before each draw (one query each, ADR 0060 section 18). A
-  driver with a worker thread can make each query wait for it; step 8
-  measures the cost on the NVIDIA GPU with the voxel page (about 50 to
-  150 draws a frame). (M23 step 5b1)
 - WebGL texture sources not done: `HTMLVideoElement`, `ImageBitmap`,
   `VideoFrame`, `OffscreenCanvas` (ADR 0060 section 10), and the pixel
   buffer forms of `texImage*` and `texSubImage*`. (M23 step 5b2)
@@ -4459,9 +4489,6 @@ findings to the area where they belong.
   2D canvas conversions into `RGBA8UI`, `R11F_G11F_B10F` and `RGB10_A2`
   differ from Chromium's by 1 or 2. Not measured: the order of two errors
   of one texture call outside the probe pairs. (M23 step 5b2)
-- The zero fill of `texStorage*` costs one GPU process upload per MiB
-  (16 for the voxel page's depth texture); step 8 measures it.
-  (M23 step 5b2)
 - WebGL active uniforms: Chromium lists struct members first and
   samplers last; swb's checker lists them in declaration order
   (`getActiveUniform`, `getUniformIndices`). (M23 step 5b3)
@@ -6223,6 +6250,9 @@ findings to the area where they belong.
   capture at that size. (M20 step 7a)
 - `animation-cpu` (Chromium at rest) takes no window size; the swb runs
   were at 1280 x 900. (M20 step 7c)
+- `gui-latency` takes the window size from `--window`, not from the
+  trace, and its first full frame assumes a toolbar of 40 device pixels:
+  at scale 2 (`WINIT_X11_SCALE_FACTOR=2`) it finds none. (M23 step 8b)
 - `procsample` `_tree_process_cpu` keys the processes of Chromium's tree by
   PID, so a PID reused during a run merges two processes. The probe tool,
   `layout_refs`, `measure`, `linebreaks` and `font_sizes` start Chromium

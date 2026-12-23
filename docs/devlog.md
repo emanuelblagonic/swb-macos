@@ -4,6 +4,20 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: M23 step 8b, the voxel game on the NVIDIA GPU
+
+- The budgets of works item 2 are met on the GPU: the first world frame
+  at 2.55 s (budget 4 s), play in the GUI at 36 frames per second at 1280
+  x 720 (budget 30). Headless the game plays at 52 to 59 frames per
+  second.
+- swb's WebGL frames equal Chromium's on the same GPU in all ten views.
+- The GPU process needs at most 3.4 ms a frame; the per-draw `glGet` and
+  the zero fill of `texStorage*` are no problem (backlog items closed).
+- The GUI rasters the whole page in every frame of the game: 14 ms at
+  scale 1, 61 ms at scale 2 (11 frames per second). The owner chose a
+  step 8c for it before the try.
+- Next: step 8c, fast raster paths for canvas images.
+
 ## 2026-12-23: M23 step 8a, the voxel page with its own pointer lock
 
 - Step 8 has two parts: 8a runs on llvmpipe without times; 8b measures

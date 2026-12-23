@@ -1,0 +1,22 @@
+{
+  "description": "synthetic: the voxel game (target 16): a click on the canvas starts the game and locks the pointer, then W, A, D and Space for 30 s of play; run with --settle 8 and a webgl build",
+  "window": [1280, 760],
+  "duration": 30.0,
+  "events": [
+    {"t": 0.0, "kind": "move", "x": 640, "y": 400},
+    {"t": 0.5, "kind": "press", "button": 1},
+    {"t": 0.58, "kind": "release", "button": 1},
+    {"t": 2.0, "kind": "keydown", "key": "w"},
+    {"t": 5.0, "kind": "keydown", "key": "a"},
+    {"t": 6.0, "kind": "keyup", "key": "a"},
+    {"t": 8.0, "kind": "keydown", "key": "d"},
+    {"t": 9.0, "kind": "keyup", "key": "d"},
+    {"t": 11.0, "kind": "keydown", "key": "space"},
+    {"t": 11.1, "kind": "keyup", "key": "space"},
+    {"t": 14.0, "kind": "keyup", "key": "w"},
+    {"t": 16.0, "kind": "keydown", "key": "w"},
+    {"t": 20.0, "kind": "keydown", "key": "d"},
+    {"t": 21.0, "kind": "keyup", "key": "d"},
+    {"t": 26.0, "kind": "keyup", "key": "w"}
+  ]
+}

@@ -159,6 +159,19 @@ def test_key_events_parse_and_the_race_drive_trace_is_valid():
     assert {e.key for e in downs} >= {"Return", "Up", "Left", "Right", "a", "d", "Down", "Escape"}
 
 
+def test_the_voxel_play_trace_clicks_once_then_only_keys():
+    trace = traces.load_trace("voxel-play")
+    assert trace.window == traces.VOXEL_PLAY_WINDOW
+    assert [e.kind for e in trace.events[:3]] == ["move", "press", "release"]
+    # After the click the pointer is locked: no more pointer events.
+    assert {e.kind for e in trace.events[3:]} == {"keydown", "keyup"}
+    downs = sorted(e.key for e in trace.events if e.kind == "keydown")
+    ups = sorted(e.key for e in trace.events if e.kind == "keyup")
+    assert downs == ups
+    assert len(downs) == len(traces.VOXEL_PLAY_KEYS)
+    assert trace.events[-1].t < trace.duration
+
+
 def test_the_rts_play_trace_has_every_button_and_the_keys_of_the_game():
     trace = traces.load_trace("rts-play")
     assert trace.window == traces.RTS_PLAY_WINDOW
