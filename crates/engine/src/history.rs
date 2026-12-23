@@ -7,6 +7,7 @@
 //! knows the document it was committed with: entries of one document (it
 //! and its fragments) can be traversed without loading.
 
+use crate::referrer::Initiator;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -45,9 +46,9 @@ pub(crate) struct Commit {
     pub(crate) url: Url,
     /// The body of the `POST` request that loaded the document, if any.
     pub(crate) post: Option<PostData>,
-    /// The origin of the document that started the navigation (a link or
-    /// a form); `None` if the user started it.
-    pub(crate) initiator: Option<Origin>,
+    /// The document that started the navigation (a link or a form); `None`
+    /// if the user started it.
+    pub(crate) initiator: Option<Initiator>,
     /// The number of the document (see `Page`) that the entry shows.
     pub(crate) document: u64,
 }

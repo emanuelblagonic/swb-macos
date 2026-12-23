@@ -45,6 +45,7 @@ pub mod media;
 mod mime;
 mod network;
 mod range;
+mod referrer;
 mod request;
 mod response;
 mod route;
@@ -79,6 +80,7 @@ pub use media::{
     STREAM_WINDOW_SECONDS,
 };
 pub use network::{NetworkFetcher, USER_AGENT};
+pub use referrer::{ReferrerPolicy, ReferrerSource, SENDS_REFERRER, referrer_for};
 pub use request::{
     CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
 };

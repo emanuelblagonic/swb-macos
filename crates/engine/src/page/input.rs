@@ -58,6 +58,8 @@ pub(super) struct InputState {
     /// page.
     pub(super) pointer: Option<Point>,
     pub(super) press: Option<Press>,
+    /// The press on a slider (`range.rs`).
+    pub(super) slider: Option<super::range::SliderPress>,
     pub(super) hovered_link: Option<swb_net::Url>,
     pub(super) cursor: Cursor,
     /// Where sequential focus navigation starts when no element is
@@ -296,11 +298,12 @@ impl Page {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         let point = Point::new(x, y);
         self.input.pointer = Some(point);
+        let ended = self.maker.dialogs.take_asked() && self.end_lost_press(point);
         if let Some(press) = self.input.press_frame.clone() {
             return self.move_in_pressed_frame(&press, point);
         }
         let route = self.route_for_pointer(point);
-        self.move_in_frames(&route, point, true)
+        self.move_in_frames(&route, point, true) | ended
     }
 
     /// The pointer moved to `point` as the page's own document sees it
@@ -335,6 +338,9 @@ impl Page {
     /// nearest text, as in Chromium (measured, case `input-select-drag`).
     /// Returns true if a repaint is needed.
     pub(super) fn drag_press(&mut self, point: Point) -> bool {
+        if let Some(changed) = self.drag_slider(point) {
+            return changed;
+        }
         let Some(press) = &mut self.input.press else {
             return false;
         };
@@ -487,6 +493,7 @@ impl Page {
         allowed: bool,
     ) -> bool {
         self.input.pointer = Some(point);
+        self.input.slider = None;
         // Without scripts the controls take the press here (with scripts,
         // `scripted_down` did). They give the press no selection; the focus
         // goes to the element.
@@ -520,10 +527,11 @@ impl Page {
         }
         self.input.last_press = hit.as_ref().map(|h| h.node);
         // A text control gets the caret; the page selection goes away.
-        let control = focus.filter(|&n| self.is_text_control(n));
+        let slider = focus.filter(|&n| self.is_slider(n));
+        let control = focus.filter(|&n| slider.is_none() && self.is_text_control(n));
         let (selection, anchor) = match control {
             Some(_) => (None, None),
-            None if !allowed => (None, None),
+            None if !allowed || slider.is_some() => (None, None),
             None => self.press_selection(point, modifiers, click_count),
         };
         // The offset in the text as shown before the focus changes (which
@@ -581,6 +589,9 @@ impl Page {
         }
         if let (Some(control), Some(offset)) = (control, offset) {
             self.press_in_control(control, offset, modifiers.shift, click_count);
+        }
+        if allowed && let Some(slider) = slider {
+            self.press_slider(slider, point);
         }
         let made = self.selection_made();
         if let Some(press) = &mut self.input.press {
@@ -668,6 +679,17 @@ impl Page {
         self.release_in_document(point, button)
     }
 
+    /// Ends a press whose release a dialog took: the pointer moves again, and
+    /// no release came. No click follows. Returns true if a repaint is needed.
+    fn end_lost_press(&mut self, point: Point) -> bool {
+        let in_frame = self.input.press_frame.take().is_some_and(|press| {
+            self.in_frame(press.frame, |p| p.end_press(MouseButton::Primary, point))
+                .unwrap_or(false)
+        });
+        let own = self.input.press.is_some() && self.end_press(MouseButton::Primary, point);
+        in_frame | own
+    }
+
     /// Ends the press of `button` of the page's own document without a
     /// click. Returns true if a repaint is needed.
     fn end_press(&mut self, button: MouseButton, point: Point) -> bool {
@@ -680,6 +702,7 @@ impl Page {
             return false;
         }
         self.input.press = None;
+        self.release_slider();
         self.update_states(|s| s.active = None)
     }
 
@@ -707,6 +730,7 @@ impl Page {
             return (dismissed, followed);
         }
         let press = self.input.press.take();
+        self.release_slider();
         let mut changed = self.update_states(|s| s.active = None) | dismissed;
         // The release of a press on a default control of a media element.
         if self.controls_up(point) {
@@ -758,6 +782,9 @@ impl Page {
                 .is_some_and(|(doc, fonts)| !doc.selected_text(fonts).is_empty());
         let on_control = button == MouseButton::Primary && self.controls_pressed();
         let up = self.scripted_up(point, button, dragging);
+        if button == MouseButton::Primary {
+            self.release_slider();
+        }
         changed |= generation != self.dom_generation();
         let Some((target, proceed)) = up else {
             // A press on a control ended here: its picture changed.

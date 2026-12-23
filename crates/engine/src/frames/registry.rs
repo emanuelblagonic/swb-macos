@@ -65,6 +65,8 @@ pub(crate) struct DocumentMaker {
     /// The page's user activations ([`super::ActivationLog`]), shared with
     /// each new frame document.
     pub(crate) activations: Rc<super::ActivationLog>,
+    /// The dialogs of the page's scripts.
+    pub(crate) dialogs: Rc<crate::dialogs::Dialogs>,
 }
 
 /// A parsed frame document and what it starts with.
@@ -85,10 +87,13 @@ pub(crate) struct FrameDocument {
     pub(crate) node_room: Rc<Cell<usize>>,
     /// The frame's sandbox has no `allow-same-origin`.
     pub(crate) sandboxed_origin: bool,
+    /// The frame's sandbox lets it show dialogs.
+    pub(crate) modals: bool,
     /// The partition of the storage key ([`Frames::storage_partition`]).
     pub(crate) storage_partition: swb_web::StoragePartition,
     /// `document.referrer` ([`crate::referrer`]).
     pub(crate) referrer: String,
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
 }
 
 impl DocumentMaker {
@@ -105,6 +110,7 @@ impl DocumentMaker {
             Arc::clone(&self.raster),
         );
         let mut doc = Box::new(DocumentState::new(DocumentInit {
+            referrer_policy: init.referrer_policy,
             dom: init.dom,
             parser: init.parser,
             url: init.url,
@@ -137,6 +143,7 @@ impl DocumentMaker {
         doc.history = init.history;
         doc.activations = Rc::clone(&self.activations);
         doc.workers = Some(Arc::clone(&self.workers));
+        doc.dialogs = init.modals.then(|| Rc::clone(&self.dialogs));
         doc.sandboxed_origin = init.sandboxed_origin;
         doc.storage_partition = init.storage_partition;
         doc.referrer = init.referrer;
@@ -156,6 +163,8 @@ pub(crate) struct ChildInit {
     pub(crate) creator_url: Url,
     /// `document.referrer` of the initial document if it has the origin of its creator.
     pub(crate) initial_referrer: String,
+    /// The policy of the parent, which the initial document has too.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// What the attributes ask for at the insertion.
     pub(crate) target: Option<FrameTarget>,
     pub(crate) history: crate::document::HistoryInfo,
@@ -173,6 +182,7 @@ impl ChildInit {
             sandbox_attr: element.attr("sandbox").map(str::to_owned),
             base_url: doc.base_url().clone(),
             creator_url: doc.cookie_url().clone(),
+            referrer_policy: doc.initiator().policy,
             initial_referrer: crate::referrer::initial_referrer(doc.url()),
             target: attribute_target(doc, container),
             history: doc.history.clone(),
@@ -289,8 +299,10 @@ impl Frames {
             history: init.history,
             node_room: Rc::clone(&self.node_room),
             sandboxed_origin: sandbox.opaque_origin(),
+            modals: sandbox.modals_allowed(),
             storage_partition,
             referrer,
+            referrer_policy: init.referrer_policy,
         });
         let id = self.insert(parent, init.container, doc, at)?;
         let frame = self.get_mut(id)?;

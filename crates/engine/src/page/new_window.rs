@@ -28,11 +28,13 @@
 //! `window.opener` and `window.open()` returns `null` (as with `noopener`). A
 //! name is not kept: the same name opens another window.
 
-use swb_net::{Origin, Url};
+use swb_net::Url;
 
 use super::{HistoryHandling, Page, is_loadable};
 use crate::frames::FrameId;
 use crate::history::PostData;
+use crate::hit_test::LinkTarget;
+use crate::referrer::Initiator;
 
 /// The most windows that wait for the front end. More are dropped.
 const MAX_NEW_WINDOWS: usize = 16;
@@ -42,7 +44,7 @@ const MAX_NEW_WINDOWS: usize = 16;
 pub struct NewWindow {
     url: Url,
     post: Option<PostData>,
-    initiator: Option<Origin>,
+    initiator: Option<Initiator>,
     /// The opener is in a sandbox without `allow-downloads`.
     no_file: bool,
     /// The new window goes in front of the page; else it opens behind it.
@@ -148,7 +150,7 @@ impl Page {
         &mut self,
         source: FrameId,
         (url, post): (&Url, Option<&PostData>),
-        target: Option<&str>,
+        target: &LinkTarget,
         (click, by_script): (Option<Click>, bool),
     ) -> Option<bool> {
         if !self.new_windows.enabled || url.scheme() == "javascript" {
@@ -156,7 +158,7 @@ impl Page {
         }
         let foreground = match click {
             Some(Click::NewWindow { foreground }) => foreground,
-            _ if self.names_new_context(target) => true,
+            _ if self.names_new_context(target.name.as_deref()) => true,
             _ => return None,
         };
         let by_user = (click.is_some() && !by_script)
@@ -166,13 +168,18 @@ impl Page {
         if by_user {
             self.frames.activations.consume();
         }
-        Some(by_user && self.ask_new_window(source, url, post, foreground))
+        Some(by_user && self.ask_new_window(source, (url, post), target.policy, foreground))
     }
 
     /// `window.open(url)` of the document of `source`, after the task. The
     /// binding checked and consumed the activation of the user.
-    pub(super) fn script_opens_window(&mut self, source: FrameId, url: &Url) -> bool {
-        self.new_windows.enabled && self.ask_new_window(source, url, None, true)
+    pub(super) fn script_opens_window(
+        &mut self,
+        source: FrameId,
+        url: &Url,
+        policy: Option<swb_net::ReferrerPolicy>,
+    ) -> bool {
+        self.new_windows.enabled && self.ask_new_window(source, (url, None), policy, true)
     }
 
     /// The link under the pointer as a new window behind the page, for the
@@ -187,17 +194,18 @@ impl Page {
     fn ask_new_window(
         &mut self,
         source: FrameId,
-        url: &Url,
-        post: Option<&PostData>,
+        (url, post): (&Url, Option<&PostData>),
+        policy: Option<swb_net::ReferrerPolicy>,
         foreground: bool,
     ) -> bool {
-        let Some(window) = self.new_window(source, url, post, foreground) else {
+        let Some(mut window) = self.new_window(source, url, post, foreground) else {
             return false;
         };
         if self.new_windows.asked.len() >= MAX_NEW_WINDOWS {
             log::warn!("too many new windows: not opening another");
             return false;
         }
+        window.initiator = window.initiator.map(|i| i.with_policy(policy));
         self.new_windows.asked.push(window);
         true
     }
@@ -228,7 +236,7 @@ impl Page {
         Some(NewWindow {
             url: url.clone(),
             post: post.cloned(),
-            initiator: self.initiator_of(source).map(|i| i.origin),
+            initiator: self.initiator_of(source),
             no_file: !sandbox.downloads_allowed(),
             foreground,
         })

@@ -107,6 +107,20 @@ pub struct SelectionRange {
     pub backward: bool,
 }
 
+/// A simple dialog (HTML "simple dialogs").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind<'a> {
+    /// `alert()`.
+    Alert,
+    /// `confirm()`.
+    Confirm,
+    /// `prompt()`.
+    Prompt {
+        /// The text that the field starts with.
+        default: &'a str,
+    },
+}
+
 /// The `selectionMode` of `setRangeText`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RangeTextMode {
@@ -1337,8 +1351,9 @@ pub trait EngineHost: Any {
     /// `window.open()` of a new window with `url` (absolute, serialized), at the
     /// page time `now` (milliseconds). It opens when the task ends, if the
     /// window has a transient activation, which it consumes. True if it does.
-    fn open_window(&mut self, url: &str, now: f64) -> bool {
-        let _ = (url, now);
+    /// `no_referrer`: the page there does not learn who opened it.
+    fn open_window(&mut self, url: &str, no_referrer: bool, now: f64) -> bool {
+        let _ = (url, no_referrer, now);
         false
     }
 
@@ -1498,6 +1513,14 @@ pub trait EngineHost: Any {
     /// MIME type, when the task ends.
     fn save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {
         let _ = (node, content);
+    }
+
+    /// Asks the user (`alert()`, `confirm()`, `prompt()`) and waits for the answer: the
+    /// text of a `prompt()`, else an empty one. `None`: the dialog was dismissed, or the
+    /// document may not ask.
+    fn show_dialog(&mut self, kind: DialogKind<'_>, message: &str) -> Option<String> {
+        let _ = (kind, message);
+        None
     }
 
     /// The controls of `form` that fail constraint validation, in tree

@@ -19,12 +19,13 @@
 //! entry in the session history (ADR 0031 section 2); one to a fragment of the
 //! frame's own document scrolls it.
 
-use swb_net::{Origin, Url};
+use swb_net::Url;
 
-use super::frames::Initiator;
 use super::{HistoryHandling, Page, is_loadable, strip_fragment};
 use crate::frames::{FrameId, FrameTarget, Sandbox};
 use crate::history::PostData;
+use crate::hit_test::LinkTarget;
+use crate::referrer::Initiator;
 
 /// A navigation that a link or form asked for.
 #[derive(Clone, Debug)]
@@ -35,7 +36,7 @@ pub(super) struct FrameNavigation {
     /// The body of a `POST` submission.
     pub(super) post: Option<PostData>,
     /// The `target` that the link or form asks for.
-    pub(super) target: Option<String>,
+    pub(super) target: LinkTarget,
     /// True for the request of a script (`a.click()`, `form.submit()`): the
     /// `by-user-activation` token of a sandbox does not count.
     pub(super) by_script: bool,
@@ -63,7 +64,7 @@ impl Page {
         &mut self,
         url: Url,
         post: Option<PostData>,
-        target: Option<String>,
+        target: LinkTarget,
     ) -> bool {
         // A modified click on a `javascript:` link is for a new browsing context,
         // and runs nothing here (measured, ADR 0028).
@@ -112,14 +113,15 @@ impl Page {
             by_script,
             click,
         } = navigation;
-        if let Some(opened) = self.navigate_new_window(
-            source,
-            (&url, post.as_ref()),
-            target.as_deref(),
-            (click, by_script),
-        ) {
+        if let Some(opened) =
+            self.navigate_new_window(source, (&url, post.as_ref()), &target, (click, by_script))
+        {
             return opened;
         }
+        let LinkTarget {
+            name: target,
+            policy,
+        } = target;
         let allows = if by_script {
             Sandbox::script_top_navigation_allowed
         } else {
@@ -131,9 +133,11 @@ impl Page {
         let Chosen::Frame(chosen) = self.choose_navigable(source, target.as_deref(), allows) else {
             return false;
         };
-        let initiator = self.initiator_of(source);
+        let initiator = self
+            .initiator_of(source)
+            .map(|initiator| initiator.with_policy(policy));
         if chosen == FrameId::TOP {
-            let started = self.navigate_top_as(&url, post, initiator.map(|i| i.origin));
+            let started = self.navigate_top_as(&url, post, initiator);
             if started {
                 self.check_file_source(source);
             }
@@ -203,10 +207,10 @@ impl Page {
         &mut self,
         url: &Url,
         post: Option<PostData>,
-        initiator: Option<Origin>,
+        initiator: Option<Initiator>,
     ) -> bool {
         let Some(post) = post else {
-            return self.follow_link(url.clone());
+            return self.follow_link_as(url.clone(), initiator);
         };
         if !is_loadable(url) || !self.may_load_subresource(url) {
             log::warn!("not allowed to submit a form to {url}");

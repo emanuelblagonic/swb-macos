@@ -43,6 +43,7 @@ fn state_with(
     loader: Rc<Loader>,
 ) -> DocumentState {
     let mut doc = DocumentState::new(DocumentInit {
+        referrer_policy: swb_net::ReferrerPolicy::default(),
         content_type: "text/html".to_owned(),
         dom,
         parser,

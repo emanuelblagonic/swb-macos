@@ -85,7 +85,7 @@ pub(crate) struct Variations {
     pub(crate) wdth: Option<u32>,
     pub(crate) slnt: Option<u32>,
     pub(crate) ital: Option<u32>,
-    /// The optical size, for a system font that has it (`system_ui`).
+    /// The optical size, for a font that has it (`system_ui`).
     pub(crate) opsz: Option<u32>,
     /// The `font-variation-settings` of the query, applied after the
     /// axes above: an id from [`FontContext::intern_variation_set`], 0 for
@@ -876,7 +876,7 @@ impl FontContext {
 
     /// The `opsz` variation value of a loaded face for the size of `query`,
     /// if the face changes with the size.
-    fn optical_size(&self, face: usize, query: &FontQuery<'_>) -> Option<u32> {
+    pub(crate) fn optical_size(&self, face: usize, query: &FontQuery<'_>) -> Option<u32> {
         let FaceState::Loaded(loaded) = &self.faces[face].state else {
             return None;
         };

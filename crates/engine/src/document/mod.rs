@@ -150,6 +150,8 @@ pub(crate) enum ScrollTarget {
 
 /// What a new document starts with.
 pub(crate) struct DocumentInit {
+    /// The policy of the requests; the constructor already starts some.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
     /// The DOM: complete (parsed without pauses), or new and empty with
     /// `parser` set.
     pub(crate) dom: Document,
@@ -325,6 +327,10 @@ pub struct DocumentState {
     pub(crate) base_fallback: Url,
     /// See [`DocumentInit::style_budget`].
     pub(crate) style_budget: Option<Arc<ByteBudget>>,
+    /// The policy of the response, or of the creator of a document without one.
+    pub(crate) referrer_policy: swb_net::ReferrerPolicy,
+    /// The dialogs of the page; `None` if a sandbox forbids them.
+    pub(crate) dialogs: Option<Rc<crate::dialogs::Dialogs>>,
     /// See [`DocumentInit::body_budget`].
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
     pub(crate) encoding: &'static Encoding,
@@ -600,6 +606,8 @@ impl DocumentState {
             base_url: Derived::new(base_fallback.clone()),
             base_fallback,
             style_budget: init.style_budget,
+            dialogs: None,
+            referrer_policy: init.referrer_policy,
             body_budget: init.body_budget,
             url,
             encoding: init.encoding,
@@ -826,7 +834,7 @@ impl swb_web::EngineHost for DocumentState {
             return Arc::new(swb_web::NoWorker);
         };
         let origin = crate::workers::WorkerOrigin {
-            origin: self.origin(),
+            source: self.initiator(),
             site_for_cookies: self.site_for_cookies.clone(),
         };
         pool.start(start, origin, crate::workers::Source::Page(&self.loader), 1)
@@ -991,8 +999,8 @@ impl swb_web::EngineHost for DocumentState {
         self.activation_state(now)
     }
 
-    fn open_window(&mut self, url: &str, now: f64) -> bool {
-        self.script_open_window(url, now)
+    fn open_window(&mut self, url: &str, no_referrer: bool, now: f64) -> bool {
+        self.script_open_window(url, no_referrer, now)
     }
 
     fn page_hidden(&self) -> bool {
@@ -1069,6 +1077,13 @@ impl swb_web::EngineHost for DocumentState {
 
     fn blob_download(&self, node: NodeId) -> Option<String> {
         self.script_blob_download(node)
+    }
+
+    fn show_dialog(&mut self, kind: swb_web::DialogKind<'_>, message: &str) -> Option<String> {
+        let top = self.frame_id == crate::frames::FrameId::TOP;
+        self.dialogs
+            .as_ref()?
+            .ask(top, &self.origin(), kind, message)
     }
 
     fn save_blob(&mut self, node: NodeId, content: (Vec<u8>, String)) {

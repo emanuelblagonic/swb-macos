@@ -885,3 +885,29 @@ fn document_fonts_find_and_start_the_faces_of_a_query() {
     // A failed face is still found (its `load()` promise rejects).
     assert_eq!(ctx.web_faces_for(&bold, "A"), vec![ids[1]]);
 }
+
+/// The font size goes to the axis `opsz`. The widths come from Chrome 159 on macOS.
+#[cfg(target_os = "macos")]
+#[test]
+fn web_fonts_have_the_optical_size_of_the_text() {
+    let mut ctx = FontContext::for_tests();
+    ctx.set_web_fonts(vec![weighted(
+        "W",
+        "/System/Library/Fonts/SFNS.ttf",
+        (100.0, 900.0),
+    )]);
+    let families = [Named("W")];
+    let twenty = [(*b"opsz", 20.0)];
+    for (size, variations, em) in [
+        (12.0, &[][..], 13.915),
+        (20.0, &[][..], 13.563),
+        (32.0, &[][..], 12.426),
+        (32.0, &twenty[..], 13.563),
+    ] {
+        let mut q = query(&families, 400.0, FontStyle::Normal);
+        q.size = Some(size);
+        q.variations = variations;
+        let width = advance_of(&mut ctx, &q, size, "Hamburgefonstiv 0123 AVToy", &[]);
+        assert!((width / size - em).abs() < 0.01, "{size}: {}", width / size);
+    }
+}

@@ -562,6 +562,7 @@ fn computed(name: &str, r: &Resolver<'_>) -> String {
         "interpolate-size" => s.interpolate_size.as_str().to_owned(),
         "font-variant-ligatures" => s.font_variant_ligatures.as_text(),
         "font-variant-numeric" => s.font_variant_numeric.as_text(),
+        "accent-color" => s.accent_color.map_or_else(|| "auto".to_owned(), color),
         "-webkit-tap-highlight-color" => color(s.tap_highlight_color),
         "text-size-adjust" => match s.text_size_adjust {
             TextSizeAdjust::Auto => "auto".to_owned(),

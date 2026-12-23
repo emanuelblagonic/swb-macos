@@ -321,7 +321,6 @@ fn is_reserved(ident: &str) -> bool {
 const OTHER_PROPERTIES: &[&str] = &[
     "offset",
     "caret-color",
-    "accent-color",
     "text-decoration-thickness",
     "border-image",
 ];

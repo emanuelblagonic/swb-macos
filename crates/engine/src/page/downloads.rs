@@ -222,8 +222,10 @@ impl Page {
         if !self.downloads.enabled {
             return Some(link);
         }
-        let initiator = self.initiator_of(source).map(|i| i.origin);
-        let own = initiator.as_ref() == Some(&link.url.origin());
+        let initiator = self.initiator_of(source);
+        let own = initiator
+            .as_ref()
+            .is_some_and(|i| i.origin == link.url.origin());
         let local = matches!(link.url.scheme(), "data" | "blob");
         if !own && !local {
             return Some(link);
@@ -246,8 +248,11 @@ impl Page {
             // The URL of a blob that is gone.
             None if link.url.scheme() == "blob" => return None,
             None => {
-                let request =
-                    Request::get(link.url.clone(), Destination::Document).with_initiator(initiator);
+                let mut request = Request::get(link.url.clone(), Destination::Document);
+                if let Some(initiator) = initiator {
+                    let policy = link.target.policy;
+                    initiator.with_policy(policy).sign(&mut request);
+                }
                 Source::Request(Box::new(request), Arc::clone(self.loader.fetcher()))
             }
         };

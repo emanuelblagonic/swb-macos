@@ -18,6 +18,7 @@
 //! or `size` > 1) look like drop-downs; image buttons show their `alt`
 //! text instead of the image.
 
+pub(crate) mod bars;
 pub(crate) mod encode;
 mod script;
 mod select;
@@ -536,6 +537,26 @@ impl Forms {
     /// The type of control `node`.
     pub(crate) fn control_type(&self, node: NodeId) -> Option<ControlType> {
         self.get(node).map(|s| s.ty)
+    }
+
+    /// Gives slider `node` the value nearest to `value`, as a change of the user. True if
+    /// it changed.
+    pub(crate) fn set_slider(&mut self, doc: &Document, node: NodeId, value: &str) -> bool {
+        let Some(element) = doc.element(node) else {
+            return false;
+        };
+        let Some(state) = self.get_mut(node) else {
+            return false;
+        };
+        let old = sanitize_value(element, state.ty, state.edit.text());
+        let value = sanitize_value(element, state.ty, value);
+        if value == old {
+            return false;
+        }
+        state.edit.replace_text(&value);
+        state.dirty = true;
+        state.interacted = true;
+        true
     }
 
     /// True if `node` is a text field or a text area.

@@ -121,11 +121,6 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "swb has no computed value for this shorthand (backlog)",
     ),
     (
-        "cm-prop-accent_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
         "cm-prop-stop_color",
         &[0],
         "swb has no computed value for this property (backlog)",

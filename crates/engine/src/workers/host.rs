@@ -59,7 +59,11 @@ impl WorkerHost {
     /// (tests).
     pub fn new(url: Url, origin: Origin) -> WorkerHost {
         let origin = WorkerOrigin {
-            origin,
+            source: crate::referrer::Initiator {
+                origin,
+                url: url.clone(),
+                policy: swb_net::ReferrerPolicy::default(),
+            },
             site_for_cookies: None,
         };
         WorkerHost {
@@ -106,7 +110,7 @@ impl EngineHost for WorkerHost {
     }
 
     fn origin_text(&self) -> String {
-        self.origin.origin.ascii_serialization()
+        self.origin.source.origin.ascii_serialization()
     }
 
     fn base_url(&mut self) -> String {
@@ -172,7 +176,7 @@ impl EngineHost for WorkerHost {
         );
         match loaded {
             Ok(script) => ScriptImport::Script(ImportedScript {
-                muted: script::has_muted_errors(&script.url, &self.origin.origin),
+                muted: script::has_muted_errors(&script.url, &self.origin.source.origin),
                 source: script.source,
                 held: Box::new(script.held),
             }),

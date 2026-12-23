@@ -370,7 +370,7 @@ impl DocumentState {
         self.check_targeted_restyle(map);
         for url in image_urls {
             if let Ok(url) = Url::parse(&url) {
-                self.start_image(url);
+                self.start_image(url, None);
             }
         }
         Some(if path == RestylePath::Dom && !layout_free {
@@ -1216,7 +1216,7 @@ impl DocumentState {
         self.clear_element_styles();
         for url in image_urls {
             if let Ok(url) = Url::parse(&url) {
-                self.start_image(url);
+                self.start_image(url, None);
             }
         }
         if self.frame && self.update_canvas_text() {

@@ -37,6 +37,8 @@ pub(super) struct PageMaker {
     #[cfg(feature = "media")]
     pub(super) audio: Option<Arc<swb_media::output::Output>>,
     pub(super) local_storage: Option<swb_engine::SharedStorage>,
+    /// Shows the dialogs of scripts.
+    pub(super) dialogs: Option<swb_engine::DialogHandler>,
 }
 
 impl PageMaker {
@@ -67,6 +69,7 @@ impl PageMaker {
         page.set_scroll_indicators(true);
         page.set_opens_windows(super::BROWSER_UI);
         page.set_takes_downloads(super::BROWSER_UI);
+        page.set_dialogs(self.dialogs.clone());
         match &self.local_storage {
             Some(store) => page.set_local_storage(store),
             None => self.local_storage = Some(std::rc::Rc::clone(page.local_storage())),

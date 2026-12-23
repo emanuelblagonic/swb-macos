@@ -4,13 +4,14 @@
 //! <https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#dom-print>);
 //! ADR 0028 section 4, feature 11c2.
 //!
-//! swb has no user interface for dialogs and no printer. A dialog behaves
-//! as in Chromium under automation with no dialog handler (measured with
+//! The host asks the user (`EngineHost::show_dialog`) while the script waits; that time does
+//! not count for the time limit of the task. Without a front end that can ask, a dialog
+//! behaves as in Chromium under automation with no dialog handler (measured with
 //! the probe tool, whose Playwright page dismisses every dialog): the
 //! dialog is dismissed at once, so `alert()` returns `undefined`,
 //! `confirm()` returns `false` and `prompt()` returns `null`. The message
 //! goes to the log at `debug!` level, cut to [`LOG_CHARS`] characters (a
-//! script may call `alert` in a loop).
+//! script may call `alert` in a loop). swb has no printer.
 //!
 //! `print()` runs the printing steps and prints nothing: `beforeprint` and
 //! then `afterprint` fire at the window, synchronously, before `print()`
@@ -46,11 +47,14 @@
 //! The log shows the first [`LOG_DIALOGS`] dialogs of a window and then one
 //! line that says so, so a loop of dialogs writes a bounded log.
 
+use std::time::Instant;
+
 use swb_js::Runtime;
 
 use crate::bindings::{self as b, Cx};
 use crate::events::{DispatchTarget, TrustedEvent};
-use crate::state::{state, state_mut};
+use crate::host::DialogKind;
+use crate::state::{engine_mut, state, state_mut};
 
 /// The most characters of a dialog message that the log shows.
 const LOG_CHARS: usize = 200;
@@ -77,11 +81,7 @@ fn log_dialog(cx: &mut Cx<'_>, kind: &str, message: &str) {
         log::debug!("more than {LOG_DIALOGS} dialogs: the log shows no more");
         return;
     }
-    log::debug!(
-        "{kind}() dismissed: {} bytes, {:?}",
-        message.len(),
-        shorten(message)
-    );
+    log::debug!("{kind}(): {} bytes, {:?}", message.len(), shorten(message));
 }
 
 /// The first [`LOG_CHARS`] characters of `message`, with `...` if it is
@@ -94,21 +94,39 @@ fn shorten(message: &str) -> String {
     shown
 }
 
-/// `alert(message)`: dismissed at once.
-pub(crate) fn alert(cx: &mut Cx<'_>, message: &str) {
+/// Asks the user; `None` if the dialog was dismissed. A document that was unloaded asks
+/// nothing.
+fn show(cx: &mut Cx<'_>, kind: DialogKind<'_>, message: &str) -> b::Result<Option<String>> {
+    if crate::scripts::scripts(cx.rt)?.phase == crate::scripts::Phase::Unloaded {
+        return Ok(None);
+    }
+    let started = Instant::now();
+    let answer = engine_mut(cx.rt)?.show_dialog(kind, message);
+    let waited = started.elapsed();
+    if let Some(deadline) = cx.rt.deadline() {
+        cx.rt.set_deadline(deadline.checked_add(waited));
+    }
+    state_mut(cx.rt)?.message_cost.add_time(waited);
+    Ok(answer)
+}
+
+/// `alert(message)`.
+pub(crate) fn alert(cx: &mut Cx<'_>, message: &str) -> b::Result<()> {
     log_dialog(cx, "alert", message);
+    show(cx, DialogKind::Alert, message)?;
+    Ok(())
 }
 
-/// `confirm(message)`: dismissed at once, so the answer is `false`.
-pub(crate) fn confirm(cx: &mut Cx<'_>, message: &str) -> bool {
+/// `confirm(message)`: true if the user agrees.
+pub(crate) fn confirm(cx: &mut Cx<'_>, message: &str) -> b::Result<bool> {
     log_dialog(cx, "confirm", message);
-    false
+    Ok(show(cx, DialogKind::Confirm, message)?.is_some())
 }
 
-/// `prompt(message, default)`: dismissed at once, so the answer is `null`.
-pub(crate) fn prompt(cx: &mut Cx<'_>, message: &str) -> Option<String> {
+/// `prompt(message, default)`: the text of the user, `null` if they dismiss it.
+pub(crate) fn prompt(cx: &mut Cx<'_>, message: &str, default: &str) -> b::Result<Option<String>> {
     log_dialog(cx, "prompt", message);
-    None
+    show(cx, DialogKind::Prompt { default }, message)
 }
 
 /// `print()`: HTML "`print()`" steps 1 to 3. A document that was unloaded

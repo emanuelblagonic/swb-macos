@@ -136,7 +136,7 @@ impl DocumentState {
     pub(super) fn start_plan(&mut self, plan: LoadPlan, full: bool) {
         self.start_stylesheets(plan.sheets);
         for url in plan.posters {
-            self.start_image(url);
+            self.start_image(url, None);
         }
         if full {
             self.select_image_sources();
@@ -159,7 +159,9 @@ impl DocumentState {
             }
             #[cfg(test)]
             self.load_log.push(format!("style {url}"));
-            let id = self.start_subresource(Request::get(url, Destination::Style));
+            let mut request = Request::get(url, Destination::Style);
+            request.referrer_policy = crate::referrer::element_policy(&self.dom, owner);
+            let id = self.start_subresource(request);
             self.requests
                 .pending
                 .insert(id, Pending::Stylesheet { owner, serial });
@@ -295,7 +297,8 @@ impl DocumentState {
 
     /// Starts loading the image at `url`, unless it is known already or
     /// the document may not load it (then it fails).
-    pub(crate) fn start_image(&mut self, url: Url) {
+    /// `node` is the element that shows it, if one does.
+    pub(crate) fn start_image(&mut self, url: Url, node: Option<NodeId>) {
         if self.images.by_url.contains_key(&url) {
             return;
         }
@@ -308,7 +311,10 @@ impl DocumentState {
         #[cfg(test)]
         self.load_log.push(format!("image {url}"));
         self.images.by_url.insert(url.clone(), ImageState::Loading);
-        let id = self.start_subresource(Request::get(url.clone(), Destination::Image));
+        let mut request = Request::get(url.clone(), Destination::Image);
+        request.referrer_policy =
+            node.and_then(|node| crate::referrer::element_policy(&self.dom, node));
+        let id = self.start_subresource(request);
         self.requests.pending.insert(id, Pending::Image { url });
     }
 

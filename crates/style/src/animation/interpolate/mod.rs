@@ -199,6 +199,14 @@ fn interpolate_typed(
             s.color_exact = None;
             true
         }
+        L::AccentColor => {
+            // `auto` does not mix with a color.
+            let (Some(from), Some(to)) = (a.accent_color, b.accent_color) else {
+                return false;
+            };
+            s.accent_color = Some(color::mix(from, to, current, p));
+            true
+        }
         L::TapHighlightColor => color!(tap_highlight_color),
         L::TextStrokeColor => color!(text_stroke_color),
         L::TextFillColor => color!(text_fill_color),

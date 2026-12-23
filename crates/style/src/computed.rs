@@ -66,6 +66,8 @@ pub struct ComputedStyle {
     pub font_variant_ligatures: FontVariantLigatures,
     /// `font-variant-numeric`.
     pub font_variant_numeric: FontVariantNumeric,
+    /// `accent-color`; `None` is `auto`.
+    pub accent_color: Option<Color>,
     /// `-webkit-tap-highlight-color` (no effect).
     pub tap_highlight_color: Color,
     /// `text-size-adjust` (no effect).
@@ -421,6 +423,7 @@ impl ComputedStyle {
             font_variant_caps: FontVariantCaps::Normal,
             font_variant_ligatures: FontVariantLigatures::default(),
             font_variant_numeric: FontVariantNumeric::default(),
+            accent_color: None,
             tap_highlight_color: Color::Rgba(Rgba::new(0, 0, 0, 46)),
             text_size_adjust: TextSizeAdjust::Auto,
             font_smoothing: FontSmoothing::Auto,

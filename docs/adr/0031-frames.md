@@ -2307,6 +2307,9 @@ replaced and destroyed documents return their bytes).
   policy only (no target needs more; Chromium's values are in the cases `referrer-policy`
   and `referrer-policy-header`, "Done (feature 14b)"). The `document.referrer` of a
   top-level document that a link opened stays empty.
+  Update (2026-12-23): on macOS swb reads both, and `<meta name=referrer>`,
+  `rel=noreferrer` and the option of `fetch()`, and sends the `Referer` header
+  (`swb_net::SENDS_REFERRER`). A top-level document then has its referrer.
 
 ### 14. Features
 

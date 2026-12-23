@@ -12,7 +12,8 @@
 //!   context; text areas: the value, wrapped;
 //! - `<button>` elements: their DOM content (as flex or grid items with
 //!   `display: flex` or `display: grid`);
-//! - checkboxes and radio buttons: nothing (paint draws them).
+//! - checkboxes, radio buttons, sliders, `<progress>` and `<meter>`:
+//!   nothing (paint draws them).
 //!
 //! The text of a text field or a text area has caret stops: byte offsets
 //! in [`Control::text`]. Its text fragments belong to the control element.
@@ -47,6 +48,7 @@
 //!   right padding of a select 12 px wide.
 //! - Checkboxes and radio buttons are 13 × 13 px; their baseline is the
 //!   bottom of the border box.
+//! - A slider is 129 × 16 px with the same baseline (Chrome 159 on macOS).
 //!
 //! The baseline of a text field, a button or a select is the baseline of
 //! its text (the bottom of the content box for an empty `<button>`); a
@@ -101,7 +103,7 @@ impl FormControls for NoFormControls {
 }
 
 /// How a form control is laid out and painted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ControlKind {
     /// A one-line text field, `size` characters wide.
     TextField {
@@ -125,6 +127,49 @@ pub enum ControlKind {
     Radio,
     /// A drop-down `<select>`: the selected option and an arrow.
     Select,
+    /// A slider (`<input type=range>`).
+    Range {
+        /// Where the thumb is, from 0 (the start) to 1.
+        position: f32,
+    },
+    /// A `<progress>` bar.
+    Progress {
+        /// The part that is done, from 0 to 1; `None` if nobody knows.
+        done: Option<f32>,
+    },
+    /// A `<meter>`.
+    Meter {
+        /// The filled part, from 0 to 1.
+        filled: f32,
+        /// How good the value is.
+        level: MeterLevel,
+    },
+}
+
+/// The region of a `<meter>` that its value is in.
+/// <https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element>
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeterLevel {
+    /// The region of the optimum.
+    Optimum,
+    /// The region next to it.
+    Suboptimal,
+    /// The region beyond that.
+    Poor,
+}
+
+impl ControlKind {
+    /// True for the controls without text or content: paint draws them.
+    fn is_drawn(self) -> bool {
+        matches!(
+            self,
+            ControlKind::Checkbox
+                | ControlKind::Radio
+                | ControlKind::Range { .. }
+                | ControlKind::Progress { .. }
+                | ControlKind::Meter { .. }
+        )
+    }
 }
 
 /// A form control as layout sees it.
@@ -191,6 +236,9 @@ pub(crate) enum ControlContents {
 
 /// The size of checkboxes and radio buttons (Chromium's theme).
 const CHECKBOX_SIZE: f32 = 13.0;
+
+/// The content size of a slider (measured in Chrome 159 on macOS).
+const RANGE_SIZE: (f32, f32) = (129.0, 16.0);
 
 /// The width that Chromium reserves for the scroll bar of a text area, on
 /// Linux and on macOS.
@@ -306,7 +354,7 @@ pub(crate) fn build(
 ) -> Option<IndependentContents> {
     let control = ctx.controls.control(node)?;
     let contents = match control.kind {
-        ControlKind::Checkbox | ControlKind::Radio => ControlContents::None,
+        kind if kind.is_drawn() => ControlContents::None,
         ControlKind::ButtonElement => match base.style.display {
             Display::Flex | Display::InlineFlex => {
                 ControlContents::Flex(build_item_boxes(ctx, base, state))
@@ -377,6 +425,7 @@ pub(crate) fn content_sizes(
         (ControlKind::TextField { size }, _) => text_field_width(ctx, style, *size),
         (ControlKind::TextArea { cols, .. }, _) => text_area_width(ctx, style, *cols),
         (ControlKind::Checkbox | ControlKind::Radio, _) => checkbox_content_size(style, true),
+        (ControlKind::Range { .. }, _) => RANGE_SIZE.0,
         (ControlKind::Select, _) => {
             options_width(ctx, style, &control.control.options, true) + pad.left + pad.right
         }
@@ -532,7 +581,7 @@ pub(crate) fn layout(
     }
     let baseline_of = |baseline: Option<f32>| match kind {
         ControlKind::TextArea { .. } => None,
-        ControlKind::Checkbox | ControlKind::Radio => Some(height + edge_sum.vertical()),
+        kind if kind.is_drawn() => Some(height + edge_sum.vertical()),
         // A button without text: the bottom of the content box.
         ControlKind::ButtonElement if baseline.is_none() => Some(edge_sum.top + height),
         _ => baseline.map(|b| b + dy + edge_sum.top),
@@ -582,6 +631,7 @@ fn intrinsic_height(
             clamp_length(rows as f32 * line_height(ctx, style))
         }
         (ControlKind::Checkbox | ControlKind::Radio, _) => checkbox_content_size(style, false),
+        (ControlKind::Range { .. }, _) => RANGE_SIZE.1,
         (ControlKind::Select, Some((true, _))) => pad.vertical(),
         (ControlKind::Select, _) => inner_height + pad.top + pad.bottom,
         _ => inner_height,
@@ -1031,7 +1081,11 @@ pub(crate) fn has_native_look(kind: ControlKind, style: &ComputedStyle) -> bool 
         return false;
     }
     let (border_style, border_width, backgrounds): (BorderStyle, f32, &[Rgba]) = match kind {
-        ControlKind::Checkbox | ControlKind::Radio => return true,
+        // Also with an author's border or background (measured for sliders).
+        ControlKind::Checkbox | ControlKind::Radio | ControlKind::Range { .. } => return true,
+        ControlKind::Progress { .. } | ControlKind::Meter { .. } => {
+            (BorderStyle::None, 0.0, &[Rgba::TRANSPARENT])
+        }
         ControlKind::TextField { .. } => (BorderStyle::Inset, 2.0, &FIELD_BACKGROUNDS),
         ControlKind::TextArea { .. } | ControlKind::Select => {
             (BorderStyle::Solid, 1.0, &FIELD_BACKGROUNDS)

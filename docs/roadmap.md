@@ -1638,7 +1638,7 @@ findings to the area where they belong.
 - Missing properties: `font-variant-east-asian`, `-position` and
   `-alternates` do not exist; `font-variant` accepts and ignores their
   keywords (`historical-forms` computes to `normal`). Also no `caret-color`,
-  `column-rule-color`, `text-emphasis-color`, `accent-color`, `stop-color`,
+  `column-rule-color`, `text-emphasis-color`, `stop-color`,
   `flood-color`, `lighting-color`, and no computed values for `text-wrap`,
   `isolation`, `box-shadow`, `text-shadow`, the shorthands `column-rule` and
   `text-emphasis`; `getComputedStyle(details, '::details-content')` gives
@@ -1898,8 +1898,8 @@ findings to the area where they belong.
   for `size-adjust: 50%` on a 100 px font with x-height 0.5em, swb gives 500
   px). (M4)
 - `font-optical-sizing: auto`: Chromium sets the `opsz` axis from the font
-  size, also for web fonts; swb sets it only for the system font of macOS
-  (ADR 0006; neither target page has a web font with that axis). (M4)
+  size; swb does so on macOS only (the system font and web fonts, ADR 0006),
+  and has no `font-optical-sizing: none`. (M4)
 - `letter-spacing` other than 0 turns off optional ligatures in Chromium
   (`liga` and the like; `'liga' 1` in `font-feature-settings` turns them on
   again): `tools/probes/web-fonts-2.json` case `ffs-shaping` measured 602.02
@@ -4953,7 +4953,7 @@ findings to the area where they belong.
   `data:` URL (`is_loadable`); Chromium blocks such navigations. (M8 8a1
   review)
 - `net`/`web`/`engine`: `statusText` comes from the server (swb gives the
-  canonical phrase of the code); `Referer` and `Sec-Fetch-*` request
+  canonical phrase of the code); `Referer` (macOS only now) and `Sec-Fetch-*` request
   headers, and the semantics of `Request.destination`, `referrer`, `cache`
   and `keepalive`; the HTTP library refuses methods outside the nine
   standard ones and lowercase `patch` (network errors; Chromium sends them);
@@ -4985,7 +4985,7 @@ findings to the area where they belong.
   as a stream: done in M22 step 5.3) Origin and Referer: swb sends no
   `Origin` header on a same-origin request of mode `cors` (the descendants
   of a module, on pages too); Chromium does (M22 step 3.6). Media requests
-  carry no `Referer` and no `Origin` (`Request` has no referrer field);
+  carry no `Origin`;
   `crossorigin` sets the mode and the credentials (M14 feature 4).
 - `net`/`web`/`engine`: measure the three jar rules of 8b (creation time on
   replace, `Partitioned` needs `Secure`, `__Host-` with `Domain=<IP>`) and
@@ -5004,7 +5004,8 @@ findings to the area where they belong.
 - Referrer, storage and cookies of frames (rows in
   `crates/engine/tests/frames/storage.rs`, ADR 0031 "Done (feature 14b)"):
   the `referrerpolicy` attribute of `iframe` and the `Referrer-Policy`
-  header are not read (Chromium's values: cases `referrer-policy*`);
+  header are read only on macOS (`swb_net::SENDS_REFERRER`; Chromium's values:
+  cases `referrer-policy*`);
   `document.referrer` of a top-level document that a frame opens
   (`target=_top`, a form, `window.open`) is empty (Chromium: the frame's
   URL); a window that `window.open` in a frame makes did not report to its
@@ -6156,6 +6157,10 @@ findings to the area where they belong.
     differs"; twice); `network_frames`, `osm_zagreb`, `bbc.rs` and
     `probe_net` module graph (M16 step 2c, load average about 16);
     `media_element.rs`; `rts_game.rs`.
+  - On the Mac (2026-12-23, one full run): `slow_replay.rs`
+    `after_and_count_choose_the_late_requests`,
+    `aborted_stalled_requests_release_their_responses` (both passed 3 of 3
+    alone) and `an_abort_controller_cancels_a_late_fetch` (2 of 3 alone).
   - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
     ms run after a lazy image; a wait for an idle page would remove the
     race; also on macOS, 2 of 4 runs beside other tests or a build).

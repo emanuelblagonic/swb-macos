@@ -37,6 +37,8 @@ pub(super) struct Parsed {
     pub(super) content_type: String,
     /// The time of a parse to the end (a parse in steps measures itself).
     pub(super) parse: Duration,
+    /// The policy of the response's `Referrer-Policy` header.
+    pub(super) referrer_policy: Option<swb_net::ReferrerPolicy>,
 }
 
 impl Parsed {
@@ -49,6 +51,7 @@ impl Parsed {
             encoding: encoding_rs::UTF_8,
             content_type: content_type.to_owned(),
             parse: Duration::ZERO,
+            referrer_policy: None,
         }
     }
 }
@@ -313,7 +316,7 @@ impl Page {
             .as_ref()
             .map_or("text/html", |c| c.essence.as_str());
         let mut images = Images::default();
-        let parsed = if essence == "text/html" || essence == "application/xhtml+xml" {
+        let mut parsed = if essence == "text/html" || essence == "application/xhtml+xml" {
             let charset = content_type.as_ref().and_then(|c| c.charset.as_deref());
             let mut parsed = self.parse_document(&response.body, charset, steps, max_nodes);
             essence.clone_into(&mut parsed.content_type);
@@ -348,6 +351,7 @@ impl Page {
         } else {
             return Err(essence.to_owned());
         };
+        parsed.referrer_policy = swb_net::ReferrerPolicy::of_response(&response.headers);
         Ok((parsed, images))
     }
 
@@ -372,6 +376,7 @@ impl Page {
                 encoding: encoding_for(name),
                 content_type: "text/html".to_owned(),
                 parse: Duration::ZERO,
+                referrer_policy: None,
             };
         }
         let started = Instant::now();
@@ -383,6 +388,7 @@ impl Page {
             encoding: encoding_for(name),
             content_type: "text/html".to_owned(),
             parse: started.elapsed(),
+            referrer_policy: None,
         }
     }
 
@@ -413,6 +419,8 @@ impl Page {
     /// contains images that are already loaded.
     fn set_document(&mut self, parsed: Parsed, url: Url, images: Images) {
         let navigation = self.navigation_info();
+        let pending = self.pending.as_ref();
+        let initiator = pending.and_then(|p| p.initiator.clone());
         let scroll_target = self.commit_navigation(&url);
         // The old document and its frames see `pagehide` and `unload` first.
         self.unload_frames();
@@ -443,6 +451,7 @@ impl Page {
         self.input = self.input.for_new_document();
         self.state = LoadState::Complete;
         let mut doc = DocumentState::new(DocumentInit {
+            referrer_policy: parsed.referrer_policy.unwrap_or_default(),
             dom: parsed.dom,
             parser: parsed.parser,
             url,
@@ -496,6 +505,9 @@ impl Page {
         doc.user_activation = top.activation;
         doc.activation_seq = top.activation_seq;
         doc.activations = Rc::clone(&self.maker.activations);
+        doc.referrer = initiator.map_or_else(String::new, |i| i.referrer(doc.url()));
+        doc.dialogs = Some(Rc::clone(&self.maker.dialogs));
+        self.maker.dialogs.page_changed(&doc.origin());
         doc.workers = Some(Arc::clone(self.workers.pool()));
         top.origin = Some(doc.origin());
         top.trustworthy = swb_net::is_potentially_trustworthy(doc.url());

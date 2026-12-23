@@ -46,13 +46,13 @@ use swb_web::{
 };
 
 use super::Page;
-use super::frames::Initiator;
 use super::late::LateWait;
 use crate::document::{
     DocumentState, LinkDownload, MAX_PENDING_TRAVERSALS, ScriptNavigation, ScriptRequests,
 };
 use crate::frames::registry::RetiredElsewhere;
 use crate::frames::{AgentId, FrameId, FrameScript, FrameTarget};
+use crate::referrer::Initiator;
 use crate::resources::ScriptTarget;
 
 /// The most real time that one [`Page::pump`] spends on tasks (a frame at
@@ -765,8 +765,8 @@ impl Page {
                 });
             }
         }
-        for url in &windows {
-            self.script_opens_window(id, url);
+        for (url, policy) in &windows {
+            self.script_opens_window(id, url, *policy);
         }
         match navigation.or(self.save_links(id, downloads)) {
             Some(ScriptNavigation::Link(url, target)) => {
@@ -882,8 +882,8 @@ impl Page {
             self.update_hover(false);
             self.note_scroll(None);
         }
-        for url in &requests.windows {
-            self.script_opens_window(FrameId::TOP, url);
+        for (url, policy) in &requests.windows {
+            self.script_opens_window(FrameId::TOP, url, *policy);
         }
         let link = self.save_links(FrameId::TOP, requests.downloads);
         let navigation = requests.navigation.or(link);
@@ -904,12 +904,12 @@ impl Page {
                     self.check_file_source(FrameId::from_number(caller));
                 }
             }
-            Some(ScriptNavigation::Reload) => self.reload(),
+            Some(ScriptNavigation::Reload) => self.load_again(),
             None => {}
         }
         for delta in requests.traversals {
             match delta {
-                0 => self.reload(),
+                0 => self.load_again(),
                 delta if self.traversals.len() < MAX_PENDING_TRAVERSALS => {
                     self.traversals.push_back(delta as isize);
                 }

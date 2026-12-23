@@ -115,7 +115,7 @@ pub struct Question<'a> {
 /// The answer to a [`Question`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
-    /// The index of the button.
+    /// The index of the button; one past the last if the panel closed without one.
     pub button: usize,
     /// The text of the field.
     pub text: Option<String>,
@@ -249,7 +249,8 @@ impl Application {
             field
         });
         let response = alert.runModal();
-        let button = usize::try_from(response - NSAlertFirstButtonReturn).unwrap_or(0);
+        let button = usize::try_from(response - NSAlertFirstButtonReturn);
+        let button = button.unwrap_or(question.buttons.len());
         Answer {
             button,
             text: field.map(|field| field.stringValue().to_string()),

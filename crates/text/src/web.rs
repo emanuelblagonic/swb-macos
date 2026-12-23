@@ -36,6 +36,7 @@ use crate::face::{FaceDesc, LoadedFace, MetricOverrides, normalize_ranges, range
 use crate::matching::{self, Candidate, Desired, FaceStyle};
 use crate::query::{FamilyName, FontQuery, FontStyle};
 use crate::shape::Feature;
+use crate::system_ui::SizeAdaptation;
 
 /// The most faces of one web family that font matching considers; later
 /// faces are ignored.
@@ -439,6 +440,9 @@ impl FontContext {
         let web = &self.web.faces[index];
         loaded.set_unicode_range(web.range.clone());
         apply_descriptors(&mut loaded, &web.desc);
+        loaded.adaptation = loaded
+            .font()
+            .and_then(|font| SizeAdaptation::of_web_font(&font));
         let desc = FaceDesc {
             path,
             index: font_index,
@@ -765,6 +769,7 @@ impl FontContext {
             return self.placeholder_font();
         };
         let (mut variations, synthesis) = web_instance(desc, loaded, query);
+        variations.opsz = self.optical_size(index, query);
         variations.custom = self.intern_variation_set(query.variations);
         self.intern_face(index, synthesis, variations)
     }

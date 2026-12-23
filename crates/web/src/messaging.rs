@@ -391,13 +391,18 @@ pub(crate) struct MessageCost {
     /// for a message. A collection in a listener measures a message as live, and it is
     /// garbage after its task, so these bytes count as allocated.
     delivered: usize,
-    /// The time of the deserializations of the running task, which the long tasks of the
-    /// target do not count.
+    /// The time of the deserializations of the running task, and of the dialogs in it,
+    /// which the long tasks of the target do not count.
     time: Duration,
 }
 
 impl MessageCost {
-    /// Takes the time of the deserializations of the task that ends.
+    /// The running task waited for something that is not its own work.
+    pub(crate) fn add_time(&mut self, time: Duration) {
+        self.time += time;
+    }
+
+    /// Takes [`MessageCost::time`] of the task that ends.
     pub(crate) fn take_time(&mut self) -> Duration {
         std::mem::take(&mut self.time)
     }

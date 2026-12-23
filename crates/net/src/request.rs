@@ -10,6 +10,7 @@ use crate::budget::Reservation;
 use crate::download::DownloadSlot;
 use crate::headers::Headers;
 use crate::incoming::Incoming;
+use crate::referrer::{ReferrerPolicy, ReferrerSource, referrer_for};
 
 /// The HTTP request method.
 ///
@@ -350,6 +351,10 @@ pub struct Request {
     /// [`Incoming`]): the loader delivers the response at its head and
     /// writes the body there. `None` reads the whole body first.
     pub incoming: Option<Arc<Incoming>>,
+    /// Where the `Referer` header comes from.
+    pub referrer: ReferrerSource,
+    /// How much of it the server gets; `None`: the policy of the client.
+    pub referrer_policy: Option<ReferrerPolicy>,
     /// Takes the open response of a navigation if it is a file to save
     /// ([`DownloadSlot`]); the response that the loader delivers then has an
     /// empty body. Only the network fetcher does this.
@@ -385,6 +390,8 @@ impl Request {
             reservation: None,
             use_cors_preflight: false,
             incoming: None,
+            referrer: ReferrerSource::Client,
+            referrer_policy: None,
             download: None,
         }
     }
@@ -408,6 +415,37 @@ impl Request {
     pub fn with_initiator(mut self, initiator: Option<Origin>) -> Self {
         self.initiator = initiator;
         self
+    }
+
+    /// Fills in the client, the document or worker at `source` with the policy `policy`,
+    /// where the request names no other referrer. `None`: the client has no URL to tell.
+    pub fn set_client(&mut self, source: Option<Url>, policy: ReferrerPolicy) {
+        if self.referrer == ReferrerSource::Client {
+            self.referrer = source.map_or(ReferrerSource::Nothing, ReferrerSource::Url);
+        }
+        self.referrer_policy.get_or_insert(policy);
+    }
+
+    /// Before a redirect: the value that the request had at this URL is all that later
+    /// hops can send, also if a response loosens the policy (Fetch "main fetch", where
+    /// the referrer of the request becomes the determined one).
+    pub(crate) fn fix_referrer(&mut self) {
+        if matches!(self.referrer, ReferrerSource::Url(_)) {
+            self.referrer = self
+                .referrer_header()
+                .and_then(|value| Url::parse(&value).ok())
+                .map_or(ReferrerSource::Nothing, ReferrerSource::Url);
+        }
+    }
+
+    /// The value of the `Referer` header for the current URL.
+    pub(crate) fn referrer_header(&self) -> Option<String> {
+        match &self.referrer {
+            ReferrerSource::Url(source) if crate::SENDS_REFERRER => {
+                referrer_for(source, self.referrer_policy.unwrap_or_default(), &self.url)
+            }
+            _ => None,
+        }
     }
 
     /// Sets [`Request::site_for_cookies`].

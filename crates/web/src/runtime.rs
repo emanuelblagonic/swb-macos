@@ -832,8 +832,18 @@ impl ScriptRuntime {
     /// Fires `input` and `change` at the select `node` whose selected
     /// option the user changed with a key. A task.
     pub fn select_changed(&mut self, node: NodeId) -> Result<(), ScriptError> {
+        self.value_events(node, &["input", "change"])
+    }
+
+    /// Fires `kinds` (`input`, `change`) at the control `node` whose value the user
+    /// changed. A task.
+    pub fn value_events(
+        &mut self,
+        node: NodeId,
+        kinds: &[&'static str],
+    ) -> Result<(), ScriptError> {
         self.task("a change event", |rt| {
-            crate::html::activation::select_changed(rt, node).map_err(task_error)
+            crate::html::activation::fire_value_events(rt, node, kinds).map_err(task_error)
         })
     }
 

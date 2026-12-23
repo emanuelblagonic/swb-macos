@@ -8,6 +8,7 @@ use url::Url;
 
 use crate::cookies::CookieJar;
 use crate::error::NetError;
+use crate::referrer::ReferrerPolicy;
 use crate::request::{Method, Request};
 use crate::response::Response;
 use crate::slow::SlowRules;
@@ -216,9 +217,15 @@ pub(crate) fn check_redirect_scheme(
     })
 }
 
-/// Changes `request` so that it fetches `location` after a redirect with
-/// `status`.
-pub(crate) fn redirect_request(request: &mut Request, status: u16, location: Url) {
+/// Changes `request` so that it fetches `location` after the redirect
+/// `response`.
+pub(crate) fn redirect_request(request: &mut Request, response: &Response, location: Url) {
+    let status = response.status;
+    request.fix_referrer();
+    // Referrer Policy, "set request's referrer policy on redirect".
+    if let Some(policy) = ReferrerPolicy::of_response(&response.headers) {
+        request.referrer_policy = Some(policy);
+    }
     let to_get = (matches!(status, 301 | 302) && request.method == Method::Post)
         || (status == 303 && !matches!(request.method, Method::Get | Method::Head));
     if to_get {

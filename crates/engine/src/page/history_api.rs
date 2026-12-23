@@ -104,7 +104,7 @@ impl Page {
         } else {
             HistoryHandling::Push
         };
-        let initiator = self.document_origin();
+        let initiator = self.document_initiator();
         self.start_navigation(url, None, handling, None, initiator);
         true
     }

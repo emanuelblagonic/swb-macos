@@ -108,33 +108,31 @@ impl g::window::WindowImpl for WebState {
         _this: Platform,
         url: String,
         target: String,
-        _features: String,
+        features: String,
     ) -> b::Result<Option<Gc<Object>>> {
-        crate::window_open::open(cx, &url, &target)
+        crate::window_open::open(cx, &url, &target, &features)
     }
 
-    /// `alert()` (HTML "simple dialogs"): dismissed at once.
+    /// `alert()` (HTML "simple dialogs").
     fn alert_1(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
-        crate::dialogs::alert(cx, "");
-        Ok(())
+        crate::dialogs::alert(cx, "")
     }
 
     fn alert_2(cx: &mut Cx<'_>, _this: Platform, message: String) -> b::Result<()> {
-        crate::dialogs::alert(cx, &message);
-        Ok(())
+        crate::dialogs::alert(cx, &message)
     }
 
     fn confirm(cx: &mut Cx<'_>, _this: Platform, message: String) -> b::Result<bool> {
-        Ok(crate::dialogs::confirm(cx, &message))
+        crate::dialogs::confirm(cx, &message)
     }
 
     fn prompt(
         cx: &mut Cx<'_>,
         _this: Platform,
         message: String,
-        _default: String,
+        default: String,
     ) -> b::Result<Option<String>> {
-        Ok(crate::dialogs::prompt(cx, &message))
+        crate::dialogs::prompt(cx, &message, &default)
     }
 
     fn print(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {

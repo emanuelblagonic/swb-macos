@@ -121,6 +121,7 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::FontVariantCaps(v) => s.font_variant_caps = *v,
         V::FontVariantLigatures(v) => s.font_variant_ligatures = *v,
         V::FontVariantNumeric(v) => s.font_variant_numeric = *v,
+        V::AccentColor(v) => s.accent_color = *v,
         V::TapHighlightColor(v) => s.tap_highlight_color = *v,
         V::TextSizeAdjust(v) => s.text_size_adjust = *v,
         V::FontSmoothing(v) => s.font_smoothing = *v,

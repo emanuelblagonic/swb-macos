@@ -818,7 +818,9 @@ impl Builder<'_> {
             self.border(b, border_rect, radii);
         }
         if let BoxContent::Control(c) = &b.content {
-            self.list.extend(control::native_look(c, style, rect));
+            let content = b.content_rect().translate(origin);
+            self.list
+                .extend(control::native_look(c, style, rect, content));
         }
         let content = b.content_rect().translate(origin);
         match &b.content {

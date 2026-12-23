@@ -5,6 +5,8 @@
 use swb_dom::{Document, ElementData, NodeId, local_name, parse_non_negative_u32};
 use swb_layout::{Control, ControlKind, FormControls, MAX_SELECT_OPTIONS, Point};
 
+use super::bars;
+
 use super::{ControlState, ControlType, Forms, InputType, normalize_newlines, option_label};
 
 /// The width of the spin buttons of a number field and of the cancel
@@ -27,10 +29,12 @@ impl FormControls for LayoutControls<'_> {
         self.forms
             .control_type(node)
             .is_some_and(|t| t != ControlType::Input(InputType::Hidden))
+            || bars::is_bar(self.doc, node)
     }
 
     fn control(&self, node: NodeId) -> Option<Control> {
-        self.forms.layout_control(self.doc, node, self.focus)
+        bars::control(self.doc, node)
+            .or_else(|| self.forms.layout_control(self.doc, node, self.focus))
     }
 }
 
@@ -60,6 +64,10 @@ impl Forms {
             ControlType::Input(InputType::Hidden) => return None,
             ControlType::Input(InputType::Checkbox) => control.kind = ControlKind::Checkbox,
             ControlType::Input(InputType::Radio) => control.kind = ControlKind::Radio,
+            ControlType::Input(InputType::Range) if bars::ON => {
+                let position = bars::Slider::of(e, state.edit.text()).position() as f32;
+                control.kind = ControlKind::Range { position };
+            }
             ControlType::Input(t) if !t.is_text() => control.text = button_label(e, t),
             ControlType::Input(t) => {
                 // `size` applies to some types only (Chromium ignores it

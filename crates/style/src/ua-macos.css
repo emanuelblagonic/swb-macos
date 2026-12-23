@@ -1,0 +1,13 @@
+/* User-agent rules that swb has on macOS only, after `ua.css` (measured with
+   Chrome 159 on macOS). */
+
+select:disabled {
+  opacity: 0.7;
+  color: rgb(128, 128, 128);
+  border-color: rgba(118, 118, 118, 0.3);
+}
+
+/* Seen with `accent-color: currentcolor`. */
+input[type=range i] {
+  color: #101010;
+}

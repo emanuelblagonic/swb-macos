@@ -121,7 +121,7 @@ impl DocumentState {
             log::warn!("not allowed to load {} from a script", request.url);
             return None;
         }
-        request.initiator = Some(self.origin());
+        self.initiator().sign(&mut request);
         request.site_for_cookies.clone_from(&self.site_for_cookies);
         let fetches = &mut self.api_fetches;
         let id = fetches.last_id + 1;

@@ -149,7 +149,7 @@ impl Page {
     }
 
     /// The document and its form controls, for user input.
-    fn dom_and_forms(&mut self) -> Option<(&Document, &mut Forms)> {
+    pub(super) fn dom_and_forms(&mut self) -> Option<(&Document, &mut Forms)> {
         let doc = self.doc.as_deref_mut()?;
         Some((&doc.dom, doc.forms.value_mut()))
     }
@@ -165,13 +165,13 @@ impl Page {
     }
 
     /// True if control `node` is disabled.
-    fn is_disabled(&self, node: NodeId) -> bool {
+    pub(super) fn is_disabled(&self, node: NodeId) -> bool {
         self.forms().is_some_and(|f| f.is_disabled(node))
     }
 
     /// The focused text control, if it can be edited.
     fn editable_focus(&self) -> Option<NodeId> {
-        let node = self.focused_element()?;
+        let node = self.focused_element().filter(|&n| !self.is_slider(n))?;
         let e = self.document()?.element(node)?;
         self.forms()?.get(node)?.is_editable(e).then_some(node)
     }
@@ -224,7 +224,8 @@ impl Page {
     /// Keyboard focus selects the whole text of a text field (not of a
     /// text area), as in Chromium.
     pub(super) fn select_field_text(&mut self, node: NodeId) {
-        if let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node))
+        if !self.is_slider(node)
+            && let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node))
             && let ControlType::Input(t) = state.ty
             && t.is_text()
         {
@@ -632,6 +633,7 @@ impl Page {
             return None;
         }
         match ty {
+            _ if self.is_slider(node) => return self.slider_key(node, key, modifiers),
             t if t.is_text() => return self.text_key(node, t, key, modifiers),
             ControlType::Select => return self.select_key(node, key, modifiers),
             ControlType::Input(InputType::Radio)
@@ -859,7 +861,7 @@ impl Page {
     /// at most one field that blocks implicit submission. Returns true if
     /// a submission started.
     /// <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission>
-    fn implicit_submission(&mut self, control: NodeId) -> bool {
+    pub(super) fn implicit_submission(&mut self, control: NodeId) -> bool {
         let scripted = self.script_input();
         if scripted {
             // The line break commits the edit (`change`) before the
@@ -966,7 +968,7 @@ impl Page {
 
     /// Updates the style states and the layout after a control's value,
     /// checkedness or selected option changed.
-    fn control_changed(&mut self) {
+    pub(super) fn control_changed(&mut self) {
         if let Some(doc) = self.doc.as_deref() {
             let states = Arc::new(doc.forms.value().element_states(
                 doc.dom(),

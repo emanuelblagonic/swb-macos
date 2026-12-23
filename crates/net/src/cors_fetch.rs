@@ -136,7 +136,7 @@ pub(crate) fn fetch_request_with<T>(
         redirect_count += 1;
         debug!("redirect {} {} -> {location}", response.status, request.url);
         taint_origin(&mut request, &location);
-        redirect_request(&mut request, response.status, location);
+        redirect_request(&mut request, &response, location);
     }
 }
 

@@ -487,8 +487,11 @@ so: Chrome gives no tracking to other fonts with a `trak` table or to web
 fonts. `font-optical-sizing` and the feature `trak` have no effect on it, as
 in Chrome. The widths of a 46-character text and of 100 times `n` are then
 within 0.05 px of Chrome's at 25 sizes from 6 to 200 px in six styles (before:
-12 % narrower at 12 px). Chromium also sets `opsz` for web fonts, on all
-systems; swb does not (roadmap backlog). `ch` is still measured at one size.
+12 % narrower at 12 px). Web fonts with the axis get the
+font size there too, as in Chromium, but no tracking (2026-12-23; without it
+the headings in Inter were 7 % too wide). `font-optical-sizing: none` is not
+supported, and with CSS `zoom` swb takes the zoomed size, Chromium the
+specified one. `ch` is still measured at one size.
 
 **Emoji and dingbats.** Apple Color Emoji stores PNG pictures in the table
 `sbix` (190 MB of 192). `text/src/color_bitmap.rs` builds a font of the other

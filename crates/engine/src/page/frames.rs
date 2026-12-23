@@ -60,25 +60,19 @@ use crate::frames::{
     Charge, FrameId, FrameScript, FrameTarget, MAX_NAVIGATIONS, PendingNavigation, Sandbox,
 };
 use crate::history::PostData;
+use crate::referrer::Initiator;
 use crate::resources::Images;
-
-/// The document that starts a navigation of a frame: its origin, which the request
-/// carries as its initiator, and the URL that gives it that origin, which is the source of
-/// the referrer of the new document ([`crate::referrer`]).
-#[derive(Clone, Debug)]
-pub(super) struct Initiator {
-    pub(super) origin: Origin,
-    pub(super) url: Url,
-}
 
 impl Page {
     /// The document of `frame` as the initiator of a navigation.
     pub(super) fn initiator_of(&self, frame: FrameId) -> Option<Initiator> {
-        let doc = self.doc_of(frame)?;
-        Some(Initiator {
-            origin: doc.origin(),
-            url: doc.cookie_url().clone(),
-        })
+        Some(self.doc_of(frame)?.initiator())
+    }
+
+    /// The `referrerpolicy` of the element of frame `id` in the document of `parent`.
+    fn container_policy(&self, id: FrameId, parent: FrameId) -> Option<swb_net::ReferrerPolicy> {
+        let container = self.frames.get(id)?.container?;
+        crate::referrer::element_policy(self.doc_of(parent)?.dom(), container)
     }
 
     // ----- The frame tree for tests and tools -----
@@ -481,12 +475,13 @@ impl Page {
             target => target,
         };
         self.cancel_frame_navigation(id);
-        let source_url = initiator.as_ref().map(|i| i.url.clone());
+        // The `src` of the container: its own policy counts more.
+        let started_by = initiator.or_else(|| {
+            let policy = self.container_policy(id, parent);
+            Some(self.initiator_of(parent)?.with_policy(policy))
+        });
         let pending = match target {
             FrameTarget::Url(url) => {
-                let initiator = initiator
-                    .map(|i| i.origin)
-                    .or_else(|| self.doc_of(parent).map(DocumentState::origin));
                 let site = Some(self.frames.site_for_cookies(parent, None));
                 let request = match post {
                     Some(post) => Request::post(
@@ -497,9 +492,10 @@ impl Page {
                     ),
                     None => Request::get(url.clone(), Destination::IFrame),
                 };
-                let mut request = request
-                    .with_initiator(initiator)
-                    .with_site_for_cookies(site);
+                let mut request = request.with_site_for_cookies(site);
+                if let Some(initiator) = &started_by {
+                    initiator.sign(&mut request);
+                }
                 // A reservation of 0 bytes always fits; the worker grows it
                 // by the body, and a body past the budget fails the request.
                 request.reservation = swb_net::Reservation::new(&self.frame_bodies, 0);
@@ -522,7 +518,7 @@ impl Page {
         let sandbox = self.sandbox_flags_now(id);
         if let Some(frame) = self.frames.get_mut(id) {
             frame.pending = Some(pending);
-            frame.pending_source = source_url;
+            frame.pending_source = started_by;
             frame.pending_sandbox = sandbox;
             frame.load_fired = false;
             frame.refresh = None;

@@ -224,6 +224,10 @@ pub(crate) fn run(
             #[cfg(feature = "media")]
             audio: audio_output.then(swb_media::output::Output::pipewire),
             local_storage: None,
+            #[cfg(target_os = "macos")]
+            dialogs: native.as_ref().map(mac::Native::dialogs),
+            #[cfg(not(target_os = "macos"))]
+            dialogs: None,
         },
         start_url,
     );

@@ -87,7 +87,9 @@ impl Page {
         let any = !due.is_empty();
         for (id, url) in due {
             log::debug!("{id}: refresh to {url}");
-            self.navigate_frame(id, FrameTarget::Url(url));
+            // The frame's document starts it; elsewhere swb names the parent.
+            let own = self.initiator_of(id).filter(|_| swb_net::SENDS_REFERRER);
+            self.navigate_frame_with(id, FrameTarget::Url(url), None, own);
         }
         any
     }

@@ -77,13 +77,26 @@ impl DocumentState {
         !self.frame_changes.is_empty()
     }
 
+    /// The document as the source of requests.
+    pub(crate) fn initiator(&self) -> crate::referrer::Initiator {
+        let policy = if swb_net::SENDS_REFERRER {
+            self.referrer_policy
+        } else {
+            swb_net::ReferrerPolicy::default()
+        };
+        crate::referrer::Initiator {
+            origin: self.origin(),
+            url: self.cookie_url().clone(),
+            policy,
+        }
+    }
+
     /// Starts the request of a subresource of the document: the initiator
     /// is the document's origin, the site for cookies the document's
     /// (frames), and the completion carries the document's client.
     pub(crate) fn start_subresource(&self, request: Request) -> RequestId {
-        let mut request = request
-            .with_initiator(Some(self.origin()))
-            .with_site_for_cookies(self.site_for_cookies.clone());
+        let mut request = request.with_site_for_cookies(self.site_for_cookies.clone());
+        self.initiator().sign(&mut request);
         if let Some(budget) = &self.body_budget {
             // A frame document's bodies that the page has not taken yet
             // count against the page (a reservation of 0 bytes always fits;

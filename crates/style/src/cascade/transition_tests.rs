@@ -574,7 +574,7 @@ fn shorthands_in_transition_property_name_their_longhands() {
 const RICH: &str = "#a { color: rgb(10 20 30); color-scheme: dark; font-family: serif; \
     font-size: 21px; font-weight: 700; font-style: italic; font-stretch: 75%; \
     font-variant-caps: small-caps; font-variant-ligatures: none; \
-    font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: red; \
+    font-variant-numeric: tabular-nums; accent-color: lime; -webkit-tap-highlight-color: red; \
     text-size-adjust: 50%; -webkit-font-smoothing: antialiased; line-break: strict; \
     interpolate-size: allow-keywords; font-variation-settings: 'wght' 300; \
     font-feature-settings: 'liga' 0; line-height: 1.7; text-align: right; \
@@ -625,6 +625,26 @@ const RICH: &str = "#a { color: rgb(10 20 30); color-scheme: dark; font-family: 
     -webkit-box-orient: vertical; corner-shape: bevel; touch-action: none; \
     perspective: 100px; perspective-origin: 3px 4px; scroll-margin: 1px 2px 3px 4px; \
     scroll-padding: 5px 6px 7px 8px; }";
+
+#[test]
+fn an_accent_color_is_inherited_and_mixes_with_colors_only() {
+    use crate::animation::interpolate::interpolate_longhand;
+    use crate::properties::LonghandId;
+    use crate::values::{Color, Rgba};
+
+    let style = |css: &str| (**Fixture::new(BOX, css).style("a")).clone();
+    let auto = style("body { accent-color: red } #a { accent-color: auto }");
+    let black = style("body { accent-color: black }");
+    let white = style("body { accent-color: white }");
+    assert_eq!(auto.accent_color, None);
+    assert_eq!(black.accent_color, Some(Color::Rgba(Rgba::BLACK)));
+    let mut out = black.clone();
+    let id = LonghandId::AccentColor;
+    interpolate_longhand(id, &auto, &white, 0.3, &mut out);
+    assert_eq!(out.accent_color, None);
+    interpolate_longhand(id, &black, &white, 0.2, &mut out);
+    assert_eq!(out.accent_color, Some(Color::Rgba(Rgba::rgb(51, 51, 51))));
+}
 
 #[test]
 fn transition_values_round_trip_and_interpolate_as_whole_styles() {

@@ -635,19 +635,24 @@ fn canceled_activation(rt: &mut Runtime, a: Activation) -> VmResult<()> {
     }
 }
 
-/// `input` and `change` after the user changed the selected option of a
-/// select with the keyboard.
-pub(crate) fn select_changed(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
-    fire_input_and_change(rt, node)
-}
-
 /// `input` (bubbles, composed) and `change` (bubbles) at a connected
 /// control.
 fn fire_input_and_change(rt: &mut Runtime, node: NodeId) -> VmResult<()> {
+    fire_value_events(rt, node, &["input", "change"])
+}
+
+/// Those of `input` and `change` in `kinds`, after the user changed the value of
+/// a select or a slider.
+pub(crate) fn fire_value_events(
+    rt: &mut Runtime,
+    node: NodeId,
+    kinds: &[&'static str],
+) -> VmResult<()> {
     if !dom(rt)?.is_connected(node) {
         return Ok(());
     }
-    for (kind, composed) in [("input", true), ("change", false)] {
+    for &kind in kinds {
+        let composed = kind == "input";
         let mut event = TrustedEvent::new(kind);
         event.bubbles = true;
         event.composed = composed;

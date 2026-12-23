@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use swb_engine::{NewWindow, Url};
+use swb_engine::{Dialog, DialogAnswer, DialogHandler, DialogKind, NewWindow, Url};
 use swb_macos::{Application, Item, Menu, Question, Standard};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::platform::macos::WindowAttributesExtMacOS;
@@ -31,11 +31,75 @@ pub(super) fn window_attributes(attributes: WindowAttributes) -> WindowAttribute
 
 /// The application as macOS sees it.
 pub(super) struct Native {
-    app: Application,
+    app: Rc<Application>,
     /// What the menu bar shows.
     shown: Option<MenuState>,
     /// What the items of the open context menu act on.
     context: Context,
+}
+
+/// The most characters and lines of a dialog: the panel has no scrollbar.
+const DIALOG_CHARS: usize = 1500;
+const DIALOG_LINES: usize = 20;
+
+/// The most characters of the default text of a `prompt()`.
+const MAX_DEFAULT: usize = 10_000;
+
+/// The part of the text of a script that fits in a panel.
+fn dialog_text(message: &str) -> String {
+    let cut = message.chars().nth(DIALOG_CHARS).is_some();
+    // All that AppKit takes for the end of a line.
+    let line_end = |c| {
+        matches!(
+            c,
+            '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    };
+    let start: String = message
+        .replace("\r\n", "\n")
+        .chars()
+        .take(DIALOG_CHARS)
+        .map(|c| if line_end(c) { '\n' } else { c })
+        .collect();
+    let mut lines: Vec<&str> = start.split('\n').collect();
+    let long = lines.len() > DIALOG_LINES;
+    lines.truncate(DIALOG_LINES);
+    let mut text = lines.join("\n");
+    if cut || long {
+        text.push('\u{2026}');
+    }
+    text
+}
+
+/// Asks the user what a script asks. The title names the site: the text is not swb's.
+fn ask_for_page(app: &Application, dialog: &Dialog<'_>) -> DialogAnswer {
+    let title = match dialog.origin {
+        Some(origin) => format!("{} says", dialog_text(origin)),
+        None => "This page says".to_owned(),
+    };
+    let (mut buttons, field) = match dialog.kind {
+        DialogKind::Alert => (vec!["OK"], None),
+        DialogKind::Confirm => (vec!["OK", "Cancel"], None),
+        DialogKind::Prompt { default } => {
+            let end = default.char_indices().nth(MAX_DEFAULT).map(|(at, _)| at);
+            let shown = end.and_then(|end| default.get(..end)).unwrap_or(default);
+            (vec!["OK", "Cancel"], Some(shown))
+        }
+    };
+    let block = buttons.len();
+    if dialog.may_block {
+        buttons.push("Block Dialogs");
+    }
+    let answer = app.ask(&Question {
+        text: &title,
+        detail: &dialog_text(dialog.message),
+        buttons: &buttons,
+        field,
+    });
+    DialogAnswer {
+        accepted: (answer.button == 0).then(|| answer.text.unwrap_or_default()),
+        block: dialog.may_block && answer.button == block,
+    }
 }
 
 /// What a context menu acts on.
@@ -62,6 +126,12 @@ const CONTEXT_ITEMS: [(u32, ContextItem); 3] = [
 ];
 
 impl Native {
+    /// Shows the dialogs of scripts.
+    pub(super) fn dialogs(&self) -> DialogHandler {
+        let app = Rc::clone(&self.app);
+        Rc::new(move |dialog| ask_for_page(&app, dialog))
+    }
+
     /// Call it before the event loop runs: a URL that starts the application comes
     /// early.
     pub(super) fn new(proxy: &EventLoopProxy<UserEvent>) -> Option<Native> {
@@ -76,7 +146,7 @@ impl Native {
             },
         )?;
         Some(Native {
-            app,
+            app: Rc::new(app),
             shown: None,
             context: Context::default(),
         })

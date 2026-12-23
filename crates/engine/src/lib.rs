@@ -5,6 +5,7 @@
 //! both drive a [`Page`].
 
 mod boxes;
+mod dialogs;
 mod document;
 mod edit;
 mod focus;
@@ -28,6 +29,7 @@ mod webgl;
 mod workers;
 
 pub use boxes::{ElementBox, element_boxes};
+pub use dialogs::{Dialog, DialogAnswer, DialogHandler, DialogKind};
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use document::restyle_check::{paint_checks, restyle_checks, set_restyle_check};

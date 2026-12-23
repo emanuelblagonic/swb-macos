@@ -62,7 +62,12 @@ use crate::registered::{Registration, Registry};
 use crate::style_map::PseudoKind;
 
 /// The user-agent stylesheet.
-static UA_SHEET: LazyLock<Stylesheet> = LazyLock::new(|| parse_stylesheet(include_str!("ua.css")));
+static UA_SHEET: LazyLock<Stylesheet> = LazyLock::new(|| parse_stylesheet(UA_CSS));
+
+#[cfg(not(target_os = "macos"))]
+const UA_CSS: &str = include_str!("ua.css");
+#[cfg(target_os = "macos")]
+const UA_CSS: &str = concat!(include_str!("ua.css"), "\n", include_str!("ua-macos.css"));
 
 /// User-agent rules that apply only in quirks mode.
 static UA_QUIRKS_SHEET: LazyLock<Stylesheet> =
@@ -1394,7 +1399,7 @@ mod tests {
     fn every_ua_selector_parses() {
         // A selector that the css crate rejects drops its whole rule.
         for (source, sheet) in [
-            (include_str!("ua.css"), &*UA_SHEET),
+            (UA_CSS, &*UA_SHEET),
             (include_str!("ua-quirks.css"), &*UA_QUIRKS_SHEET),
             (include_str!("hints.css"), &*HINTS_SHEET),
         ] {

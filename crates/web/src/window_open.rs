@@ -11,7 +11,40 @@ use swb_js::{Gc, Object};
 use crate::bindings::{self as b, Cx, Exception};
 use crate::state::{engine_mut, state};
 
-pub(crate) fn open(cx: &mut Cx<'_>, url: &str, target: &str) -> b::Result<Option<Gc<Object>>> {
+/// True if the `features` have `noreferrer`, the only one that counts here
+/// (<https://html.spec.whatwg.org/multipage/nav-history-apis.html#concept-window-open-features-tokenize>).
+fn has_no_referrer(features: &str) -> bool {
+    let space = |c: char| c.is_ascii_whitespace();
+    let separator = |c: char| space(c) || c == ',' || c == '=';
+    let mut found = false;
+    let mut rest = features.trim_start_matches(separator);
+    while !rest.is_empty() {
+        let (name, after) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
+        let (value, after) = match after.trim_start_matches(space).strip_prefix('=') {
+            Some(value) => {
+                let value = value.trim_start_matches(|c| space(c) || c == '=');
+                value.split_at(value.find(separator).unwrap_or(value.len()))
+            }
+            None => ("", after),
+        };
+        if name.eq_ignore_ascii_case("noreferrer") {
+            // The last one counts; what follows a number does not.
+            let digits = value.trim_start_matches(['+', '-']);
+            let digits = digits.split(|c: char| !c.is_ascii_digit()).next();
+            found = matches!(value.to_ascii_lowercase().as_str(), "" | "yes" | "true")
+                || digits.is_some_and(|digits| digits.contains(|c| c != '0'));
+        }
+        rest = after.trim_start_matches(separator);
+    }
+    found
+}
+
+pub(crate) fn open(
+    cx: &mut Cx<'_>,
+    url: &str,
+    target: &str,
+    features: &str,
+) -> b::Result<Option<Gc<Object>>> {
     // A document that has no window any more.
     if state(cx.rt)?.doc.retired {
         return Ok(None);
@@ -46,7 +79,36 @@ pub(crate) fn open(cx: &mut Cx<'_>, url: &str, target: &str) -> b::Result<Option
     let url = parsed.unwrap_or_else(|| "about:blank".to_owned());
     if !url.starts_with("javascript:") {
         let now = state(cx.rt)?.doc.clock.page_now();
-        engine_mut(cx.rt)?.open_window(&url, now);
+        engine_mut(cx.rt)?.open_window(&url, has_no_referrer(features), now);
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_no_referrer;
+
+    #[test]
+    fn the_feature_noreferrer() {
+        for (features, expected) in [
+            ("noreferrer", true),
+            ("width=1, NoReferrer", true),
+            ("noopener,noreferrer=yes", true),
+            ("noreferrer=1", true),
+            ("noreferrer=0", false),
+            ("noreferrer=no", false),
+            ("noreferrer = no", false),
+            ("popup noreferrer", true),
+            ("popup = 1 , noreferrer = , x", true),
+            (" =,width", false),
+            ("noreferrer=0,noreferrer", true),
+            ("noreferrer,noreferrer=0", false),
+            ("noreferrer=1px", true),
+            ("noreferrer=px", false),
+            ("noopener", false),
+            ("", false),
+        ] {
+            assert_eq!(has_no_referrer(features), expected, "{features}");
+        }
+    }
 }

@@ -58,10 +58,12 @@ mod media;
 mod new_window;
 mod pipeline;
 mod popovers;
+mod range;
 mod rendering_update;
 mod script;
 mod scroll;
 
+use crate::referrer::Initiator;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -70,7 +72,7 @@ use std::time::Duration;
 use swb_dom::{Document, NodeId};
 use swb_layout::{FragmentTree, Point, Size};
 use swb_net::{
-    CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Origin, Request, RequestId, Url,
+    CookieJar, Destination, DownloadSlot, Fetcher, Loader, Method, Request, RequestId, Url,
 };
 use swb_style::StyleMap;
 use swb_text::FontContext;
@@ -365,9 +367,9 @@ struct PendingNavigation {
     url: Url,
     /// The body of a `POST` request; the history entry keeps it.
     post: Option<PostData>,
-    /// The origin of the document that started the navigation; the
-    /// history entry keeps it.
-    initiator: Option<Origin>,
+    /// The document that started the navigation; the history entry
+    /// keeps it.
+    initiator: Option<Initiator>,
     /// True if the document arrived after a redirect.
     redirected: bool,
     /// The HTTP status and the body size of the response, once it arrived
@@ -551,6 +553,7 @@ impl Page {
         let workers = crate::workers::PageWorkers::new(loader.waker());
         let maker = Rc::new(crate::frames::registry::DocumentMaker {
             activations: Rc::clone(&activations),
+            dialogs: Rc::default(),
             loader: Rc::clone(&loader),
             storage: RefCell::new(storage.clone()),
             fonts: Rc::clone(&lent_fonts),
@@ -671,6 +674,12 @@ impl Page {
     /// The animation setting (on by default).
     pub fn animations(&self) -> bool {
         self.animations
+    }
+
+    /// Gives the page what shows the dialogs of its scripts (`alert()`, `confirm()`,
+    /// `prompt()`). Without it (the default) they are dismissed at once.
+    pub fn set_dialogs(&mut self, handler: Option<crate::DialogHandler>) {
+        self.maker.dialogs.set_handler(handler);
     }
 
     /// Turns CSS animations and transitions on or off (`--animations`,
@@ -812,6 +821,12 @@ impl Page {
             return;
         }
         self.start_navigation(url, None, HistoryHandling::Push, None, None);
+        self.note_user_navigation();
+    }
+
+    /// The pending navigation is the user's.
+    fn note_user_navigation(&mut self) {
+        self.maker.dialogs.allow();
         if let Some(pending) = &mut self.pending {
             pending.by_user = self.downloads.is_enabled();
         }
@@ -823,7 +838,11 @@ impl Page {
     /// history; a reload sends the URL and the body again.
     pub fn navigate_with(&mut self, request: Request) {
         let post = post_data(&request);
-        let initiator = request.initiator.clone();
+        let initiator = request.initiator.clone().map(|origin| Initiator {
+            origin,
+            url: about_blank(),
+            policy: swb_net::ReferrerPolicy::default(),
+        });
         self.start_navigation(request.url, post, HistoryHandling::Push, None, initiator);
     }
 
@@ -832,6 +851,12 @@ impl Page {
     /// (`javascript:`, `mailto:` and others) are ignored. Returns true if a
     /// navigation started or the page scrolled.
     pub fn follow_link(&mut self, link: Url) -> bool {
+        let initiator = self.document_initiator();
+        self.follow_link_as(link, initiator)
+    }
+
+    /// [`Page::follow_link`] for a link of the document `initiator`.
+    pub(super) fn follow_link_as(&mut self, link: Url, initiator: Option<Initiator>) -> bool {
         if !is_loadable(&link) {
             log::info!("ignoring a link with the scheme {}:", link.scheme());
             return false;
@@ -843,7 +868,6 @@ impl Page {
         if self.navigate_to_fragment(&link) {
             return true;
         }
-        let initiator = self.document_origin();
         self.start_navigation(link, None, HistoryHandling::Push, None, initiator);
         true
     }
@@ -895,6 +919,12 @@ impl Page {
     /// the pending `POST` goes on. A reload requests the entry again with
     /// its `POST` body and its initiator (ADR 0012, ADR 0013).
     pub fn reload(&mut self) {
+        self.load_again();
+        self.note_user_navigation();
+    }
+
+    /// [`Page::reload`] for the page or a script.
+    pub(super) fn load_again(&mut self) {
         if let Some(pending) = self.pending.clone()
             && pending.post.is_none()
         {
@@ -957,13 +987,21 @@ impl Page {
     /// Goes back in the session history. Returns false if there is no
     /// previous entry.
     pub fn go_back(&mut self) -> bool {
-        self.traverse(-1)
+        let went = self.traverse(-1);
+        if went {
+            self.note_user_navigation();
+        }
+        went
     }
 
     /// Goes forward in the session history. Returns false if there is no
     /// next entry.
     pub fn go_forward(&mut self) -> bool {
-        self.traverse(1)
+        let went = self.traverse(1);
+        if went {
+            self.note_user_navigation();
+        }
+        went
     }
 
     /// True if there is a previous history entry.
@@ -995,7 +1033,9 @@ impl Page {
     fn traverse_to_post(&mut self, target: usize, commit: Commit) {
         self.loader.cancel_all();
         self.abandon_frame_loads();
-        self.document_request = None;
+        if let Some(id) = self.document_request.take() {
+            self.loader.cancel(id);
+        }
         self.pending = Some(PendingNavigation {
             handling: HistoryHandling::Traverse(target),
             restore_scroll: None,
@@ -1085,7 +1125,7 @@ impl Page {
         post: Option<PostData>,
         handling: HistoryHandling,
         restore_scroll: Option<Point>,
-        initiator: Option<Origin>,
+        initiator: Option<Initiator>,
     ) {
         // The response may be a file, and then the document stays: it goes on until
         // another one takes its place.
@@ -1106,12 +1146,16 @@ impl Page {
             self.abandon_frame_loads();
         }
         let slot = self.downloads.slot();
+        let mut request = document_request(url.clone(), post.clone());
+        if let Some(initiator) = &initiator {
+            initiator.sign(&mut request);
+        }
         self.pending = Some(PendingNavigation {
             handling,
             restore_scroll,
             url: url.clone(),
-            post: post.clone(),
-            initiator: initiator.clone(),
+            post,
+            initiator,
             redirected: false,
             response: None,
             download: slot.clone(),
@@ -1120,7 +1164,6 @@ impl Page {
         });
         self.state = LoadState::LoadingDocument;
         self.error = None;
-        let mut request = document_request(url.clone(), post).with_initiator(initiator);
         request.download = slot;
         // The images and the API calls of the old document may fill their pools.
         let id = if keeps_document {
@@ -1240,8 +1283,8 @@ impl Page {
 
     /// The origin of the current document: the initiator of its
     /// subresource requests and of the navigations it starts.
-    fn document_origin(&self) -> Option<Origin> {
-        self.doc.as_ref().map(|d| d.origin())
+    fn document_initiator(&self) -> Option<Initiator> {
+        self.doc.as_ref().map(|d| d.initiator())
     }
 
     /// True if the current document may load `url` (see

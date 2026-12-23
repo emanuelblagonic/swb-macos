@@ -119,12 +119,28 @@ pub(crate) fn download_name(doc: &Document, node: NodeId) -> Option<String> {
     Some(name.to_owned())
 }
 
-/// The browsing context name that a link or form asks for (HTML "get an
+/// How the link or form `node` navigates, with the browsing context name (HTML "get an
 /// element's target",
 /// <https://html.spec.whatwg.org/multipage/document-sequences.html#get-an-element's-target>):
 /// the `target` attribute of the element, else the `target` of the first
 /// `base` element that has one; `None` if there is none or it is empty.
-pub(crate) fn navigation_target(doc: &Document, node: NodeId) -> Option<String> {
+pub(crate) fn navigation_target(doc: &Document, node: NodeId) -> LinkTarget {
+    LinkTarget {
+        name: target_name(doc, node),
+        policy: crate::referrer::element_policy(doc, node),
+    }
+}
+
+/// How a link or form navigates.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LinkTarget {
+    /// The name of the browsing context.
+    pub(crate) name: Option<String>,
+    /// The referrer policy that the element sets.
+    pub(crate) policy: Option<swb_net::ReferrerPolicy>,
+}
+
+fn target_name(doc: &Document, node: NodeId) -> Option<String> {
     let own = doc
         .element(node)
         .and_then(|e| e.attr("target"))

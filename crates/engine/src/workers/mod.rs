@@ -80,7 +80,8 @@ const STACK_BYTES: usize = 16 << 20;
 /// Who makes the requests of a worker: its owner, for its script, or the worker.
 #[derive(Clone, Debug)]
 pub(crate) struct WorkerOrigin {
-    pub(crate) origin: Origin,
+    /// The document or the worker, with its URL.
+    pub(crate) source: crate::referrer::Initiator,
     /// The site for cookies of the requests (`swb_net::Request::site_for_cookies`).
     pub(crate) site_for_cookies: Option<Origin>,
 }
@@ -91,16 +92,22 @@ impl WorkerOrigin {
     fn of_worker(&self, url: &Url) -> WorkerOrigin {
         if url.scheme() == "data" {
             return WorkerOrigin {
-                origin: Origin::new_opaque(),
+                source: crate::referrer::Initiator {
+                    origin: Origin::new_opaque(),
+                    ..self.source.clone()
+                },
                 site_for_cookies: None,
             };
         }
-        self.clone()
+        let mut own = self.clone();
+        own.source.url = url.clone();
+        own.source.policy = swb_net::ReferrerPolicy::default();
+        own
     }
 
     /// Makes `request` one of this origin.
     fn sign(&self, request: &mut Request) {
-        request.initiator = Some(self.origin.clone());
+        self.source.sign(request);
         request.site_for_cookies.clone_from(&self.site_for_cookies);
     }
 }

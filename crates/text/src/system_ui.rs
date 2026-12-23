@@ -1,4 +1,5 @@
-//! How the system font of macOS changes with the font size.
+//! How fonts change with the font size: the system font of macOS, and web fonts
+//! with an optical size axis.
 //!
 //! San Francisco is one variable font for all sizes. Core Text, and so
 //! Chrome, adapts it to the font size in two ways:
@@ -16,8 +17,12 @@
 //! value and leaves the tracking. Other fonts with a `trak` table (Skia,
 //! Apple Chancery, a web font) get no tracking.
 //!
-//! Only the system's hidden fonts, whose PostScript names start with `.`, are
-//! adapted. A page reaches them through `system-ui`.
+//! Of the installed fonts only the system's hidden ones, whose PostScript names
+//! start with `.`, are adapted. A page reaches them through `system-ui`.
+//!
+//! A web font gets the font size on its `opsz` axis
+//! (<https://www.w3.org/TR/css-fonts-4/#font-optical-sizing-def>), but no
+//! tracking. swb does this on macOS only and has no `font-optical-sizing`.
 
 use skrifa::raw::TableProvider;
 use skrifa::raw::types::NameId;
@@ -53,6 +58,15 @@ impl SizeAdaptation {
             tracking: normal_track(font).unwrap_or_default(),
         };
         (adaptation.opsz.is_some() || !adaptation.tracking.is_empty()).then_some(adaptation)
+    }
+
+    /// The data of a web font.
+    pub(crate) fn of_web_font(font: &FontRef<'_>) -> Option<Self> {
+        let opsz = face::axis_range(font, *b"opsz").filter(|_| cfg!(target_os = "macos"))?;
+        Some(SizeAdaptation {
+            opsz: Some(opsz),
+            tracking: Vec::new(),
+        })
     }
 
     /// The `opsz` value for an optical size from [`optical_size`].

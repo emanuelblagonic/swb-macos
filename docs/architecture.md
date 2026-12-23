@@ -1407,8 +1407,8 @@ runtime (ADR 0028 section 15).
   descendants and their requests. The viewports (the content boxes of the
   containers after the parent's layout) and what a rendering needs
   (`prepare_frames`: display lists and canvases). The `Initiator` of a
-  navigation (the origin and the URL of the document that starts it), the
-  source of `document.referrer` (`referrer.rs`: the value for a target), and
+  navigation (the origin, the URL and the referrer policy of the document that
+  starts it), the source of the `Referer` header and of `document.referrer` (`referrer.rs`: the value for a target), and
   the storage partition of a committed document
   (`Frames::storage_partition`).
 - `page/frame_commit.rs`: the documents of frames: the arrival of a
@@ -1510,6 +1510,12 @@ runtime (ADR 0028 section 15).
   `forms/` (state, view for layout, select, value sanitization, the
   entry list and submission, encodings); `edit.rs` (`TextEdit`, the
   editing model, also used by the GUI address bar).
+- `page/range.rs` and `forms/bars.rs` (macOS only): sliders
+  (`<input type=range>`), `<progress>` and `<meter>`. `bars.rs` computes the
+  numbers that layout and paint draw (`ControlKind::{Range, Progress, Meter}`),
+  `range.rs` moves a slider with the mouse and the keys and fires `input` and
+  `change`. The user-agent rules that only macOS has are in
+  `style/src/ua-macos.css`.
 - `focus.rs`: focusable elements and the sequential focus order (with shadow trees, the order of the focus navigation scopes of hosts and slots, ADR 0036 section 8).
 - `image_source.rs`: image source selection for `<img>` (`srcset`,
   `sizes`, `<picture>` and `<source>`, the source of the dimension

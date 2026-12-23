@@ -341,6 +341,8 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         reservation: request.reservation.clone(),
         use_cors_preflight: false,
         incoming: None,
+        referrer: request.referrer.clone(),
+        referrer_policy: request.referrer_policy,
         download: None,
     }
 }

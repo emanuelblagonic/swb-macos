@@ -13,6 +13,7 @@
 //! layout; after a DOM change, the styles of the element and its
 //! ancestors only (feature 7a, [`DocumentState::query_element_style`]).
 
+use crate::hit_test::LinkTarget;
 use swb_dom::NodeId;
 use swb_net::Url;
 use swb_style::{Display, Visibility};
@@ -28,8 +29,8 @@ use swb_web::{FormDataEntry, FormDataValue};
 #[derive(Clone, Debug)]
 pub(crate) enum ScriptNavigation {
     /// Follow a hyperlink (a fragment of this document scrolls), into the
-    /// browsing context that `target` names (`None`: this one).
-    Link(Url, Option<String>),
+    /// browsing context that `target` names (without a name: this one).
+    Link(Url, LinkTarget),
     /// Submit a form.
     Form(FormRequest),
     /// `location.href = url`, `assign()` (`replace` false) and `replace()`
@@ -61,7 +62,7 @@ pub(crate) struct ScriptRequests {
     /// `traversal`.
     pub(crate) state_changes: Vec<super::history_api::StateChange>,
     /// The URLs of the windows that `window.open()` opens.
-    pub(crate) windows: Vec<Url>,
+    pub(crate) windows: Vec<(Url, Option<swb_net::ReferrerPolicy>)>,
     /// The links with `download` that scripts clicked.
     pub(crate) downloads: Vec<LinkDownload>,
     /// The `history.go()`, `back()` and `forward()` calls of the task, in
@@ -77,7 +78,7 @@ pub(crate) struct LinkDownload {
     /// The value of the attribute: the name of the file, or empty.
     pub(crate) name: String,
     /// The browsing context for a link that navigates after all.
-    pub(crate) target: Option<String>,
+    pub(crate) target: LinkTarget,
     /// The bytes and the MIME type of a blob.
     pub(crate) content: Option<(Vec<u8>, String)>,
     /// The navigation that the task asked for before this click: it counts unless
@@ -99,7 +100,7 @@ impl DocumentState {
     /// `window.open(url)`: a window opens when the task ends if the user
     /// activated the page, and uses the activation up (HTML "consume user
     /// activation"), so the list has at most one entry for each activation.
-    pub(crate) fn script_open_window(&mut self, url: &str, now: f64) -> bool {
+    pub(crate) fn script_open_window(&mut self, url: &str, no_referrer: bool, now: f64) -> bool {
         let Ok(url) = Url::parse(url) else {
             return false;
         };
@@ -108,7 +109,8 @@ impl DocumentState {
             return false;
         }
         self.activations.consume();
-        self.script_requests.windows.push(url);
+        let policy = no_referrer.then_some(swb_net::ReferrerPolicy::NoReferrer);
+        self.script_requests.windows.push((url, policy));
         true
     }
 

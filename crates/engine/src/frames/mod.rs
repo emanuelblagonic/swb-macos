@@ -213,7 +213,7 @@ pub(crate) struct Frame {
     pub(crate) storage_site: Option<Rc<str>>,
     /// The URL of the document that started the navigation that waits for its document,
     /// for `document.referrer`; `None`: the parent's (ADR 0031 "Done (feature 14b)").
-    pub(crate) pending_source: Option<Url>,
+    pub(crate) pending_source: Option<crate::referrer::Initiator>,
     /// The runtime of the current document and its key there, once it has a
     /// realm (ADR 0031 section 5).
     pub(crate) script: Option<FrameScript>,

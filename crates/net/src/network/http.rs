@@ -477,13 +477,13 @@ fn build_request(request: &Request, cookie: Option<String>) -> Result<http::Requ
 /// again on every redirect hop, also to other sites.
 ///
 /// <https://fetch.spec.whatwg.org/#forbidden-request-header>
-const COMPUTED_HEADERS: [&str; 2] = ["cookie", "origin"];
+const COMPUTED_HEADERS: [&str; 3] = ["cookie", "origin", "referer"];
 
 /// Returns the headers to send: the default headers, then the headers of
 /// the request. A request header replaces the default header with the same
 /// name, except the [`COMPUTED_HEADERS`]: the defaults include `Origin`
-/// (see [`origin_header`]) and `Cookie` (from the jar), and `Cookie` and
-/// `Origin` in the request are dropped. `ureq` adds `Host` and, for a
+/// (see [`origin_header`]), `Referer` and `Cookie` (from the jar), and those
+/// in the request are dropped. `ureq` adds `Host` and, for a
 /// request with a body, `Content-Length`.
 fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
     let defaults = [
@@ -495,6 +495,7 @@ fn request_headers(request: &Request, cookie: Option<String>) -> Headers {
         ),
         ("accept-language", Some(ACCEPT_LANGUAGE.to_owned())),
         ("origin", request.origin_header()),
+        ("referer", request.referrer_header()),
         ("cookie", cookie),
     ];
     let is_computed = |name: &str| COMPUTED_HEADERS.contains(&name);

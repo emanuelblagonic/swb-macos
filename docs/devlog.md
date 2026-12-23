@@ -4,6 +4,25 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: macOS, dialogs, the referrer and form controls
+
+- `alert()`, `confirm()` and `prompt()` ask the user in the window on macOS
+  (`Page::set_dialogs`). The time that the user takes does not count against
+  the limit of a script. A sandbox without `allow-modals` gets none.
+- Requests carry `Referer`, on macOS only (`swb_net::SENDS_REFERRER`). The
+  policy comes from the element (`referrerpolicy`, `rel=noreferrer`), `fetch()`,
+  `<meta name=referrer>` or the header `Referrer-Policy`, and a redirect can
+  change it. `document.referrer` of a page follows the same rules.
+- Sliders, `<progress>` and `<meter>` have the look of Chrome on macOS, and the
+  mouse and the keys move a slider. Fields have round corners there.
+- `accent-color` is parsed on all systems and colors the controls on macOS.
+- Web fonts with the axis `opsz` get the optical size of the text on macOS, so
+  the headings of MDN are as wide as in Chrome.
+- Learned: the referrer of a request must be fixed before each redirect, or a
+  later response with `unsafe-url` gets the full URL that the first policy hid.
+- Learned: the constructor of a document without scripts already starts its
+  loads, so what its requests need must be in `DocumentInit`, not set later.
+
 ## 2026-12-22: macOS, the profile and downloads
 
 - The window on macOS keeps cookies, `localStorage`, history, bookmarks, zoom and

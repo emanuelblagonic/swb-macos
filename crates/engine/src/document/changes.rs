@@ -67,6 +67,8 @@ enum Kind {
     Base,
     /// An HTML `title`.
     Title,
+    /// An HTML `meta`: the referrer policy.
+    Meta,
     /// An HTML `iframe`: the page makes, navigates or destroys its frame.
     IFrame,
 }
@@ -92,6 +94,7 @@ impl Kind {
             local_name!("source") => Kind::Source,
             local_name!("base") => Kind::Base,
             local_name!("title") => Kind::Title,
+            local_name!("meta") if swb_net::SENDS_REFERRER => Kind::Meta,
             local_name!("iframe") => Kind::IFrame,
             _ => return None,
         })
@@ -123,6 +126,8 @@ struct Batch {
     base: bool,
     /// True if a `title` element or its text changed.
     title: bool,
+    /// True if a `meta` element was inserted, removed or changed.
+    meta: bool,
     /// True if any node was removed.
     removal: bool,
     /// True if a removed subtree has a `style` or `link` element.
@@ -221,6 +226,10 @@ impl Batch {
         match kind {
             Kind::Base => self.base = true,
             Kind::Title => self.title = true,
+            Kind::Meta => {
+                self.meta = true;
+                return;
+            }
             Kind::IFrame => {
                 // The frames are the page's: it gets the lists, not the
                 // candidates.
@@ -300,6 +309,11 @@ impl DocumentState {
         let (dom, url) = (&self.dom, &self.base_fallback);
         self.base_url.rebuild(generation, |_| base_url(dom, url));
         self.title.rebuild(generation, |_| document_title(dom));
+        if swb_net::SENDS_REFERRER
+            && let Some(policy) = crate::referrer::meta_policy(dom)
+        {
+            self.referrer_policy = policy;
+        }
         self.frame_changes.rescan = true;
         let mut owners = Vec::new();
         let mut videos = Vec::new();
@@ -772,6 +786,12 @@ impl DocumentState {
         let generation = self.dom.generation();
         let dom = &self.dom;
         let mut changed = false;
+        // A policy stays when its element goes (HTML "standard metadata names", `referrer`).
+        if batch.meta
+            && let Some(policy) = crate::referrer::meta_policy(dom)
+        {
+            self.referrer_policy = policy;
+        }
         if batch.base || self.base_url.is_unbuilt() {
             let old = self.base_url.value().clone();
             let url = &self.base_fallback;

@@ -17,6 +17,8 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Keyboard | the keys of macOS (README "Use") |
 | Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0063) |
 | History, bookmarks, downloads, cookies and logins that stay | work (ADR 0064) |
+| `alert()`, `confirm()`, `prompt()` | ask the user; the third button from the second dialog on stops them |
+| `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
 
@@ -116,6 +118,20 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
 - **Profile**: JSON files in `~/Library/Application Support/swb`, cookies not
   encrypted (ADR 0064).
 - **Search**: DuckDuckGo (ADR 0063).
+- **Sliders, `<progress>`, `<meter>`**: drawn by swb on macOS, with sizes and
+  colors measured in Chrome 159 (`forms/bars.rs`, `page/range.rs`). The steps
+  of the page keys (a tenth of the range) and the order of `change` and
+  `click` at the release were not measured. User-agent rules that only macOS
+  has are in `ua-macos.css`.
+- **`accent-color`**: all systems parse it; only macOS draws with it.
+- **Dialogs of pages**: a system alert that stops the whole application, not
+  only its tab, because all tabs run on one thread. The title names the
+  origin that asks, also when its tab is not the one in front. "Block
+  Dialogs" holds until the tab goes to another site or the user goes to an
+  address, back, forward or reloads. Elsewhere,
+  and headless, they are dismissed as before.
+- **`Referer`**: on macOS only (`swb_net::SENDS_REFERRER`), because it changes
+  what sites see. Remove the constant to have it on Linux as well.
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`
@@ -168,10 +184,11 @@ Found on the way and not fixed:
   list symbol is up to half a device pixel off. With an explicit
   `line-height`, 21 of 240 measured lines with superscripts or subscripts
   differ by one device pixel.
-- **Controls that swb does not draw natively**, on all platforms: `<progress>`
-  shows nothing, `<input type=range>` shows its value as text, number and
-  date fields have the width of a text field, and a disabled select is not
-  pale.
+- **Controls.** The parts of sliders and progress bars cannot be styled
+  (`::-webkit-slider-thumb`, `::-webkit-progress-bar` and the like). A
+  progress bar without a value stands still.
+  Number and date fields have the width of a text field and no buttons, and
+  `type=color` shows its value as text.
 - **Keyboard.** The text that an input method composes (Pinyin, Japanese)
   shows only when it is finished. A dead key gives scripts no `keydown`. In
   a read-only text field, Command with the left and right arrows moves in the
@@ -190,9 +207,12 @@ Found on the way and not fixed:
   events do not go from tab to tab. All tabs run on one thread. The find bar
   marks only the current match. The page does not see the keys that the menu
   bar takes, except those of find, reload and "select all".
-- **No `Referer` header**, on all platforms. apple.com answers 404 for its
-  icon font without it, so two icons in the bar at the top of its page are
-  empty boxes (measured with curl: 200 with the header).
+- **`Referer`, the rest.** Requests that a style sheet makes (fonts, images)
+  name the document, not the sheet. The `Origin` header does not depend on the
+  policy. `document.referrer` does not follow a policy that a redirect sets
+  (the header does), and a worker does not take the policy of its script's
+  response. `new Request(url, {referrer})` keeps a referrer of another origin
+  in its property; the request does not send it.
 - **Fallback in serif text** uses the sans-serif order (ADR 0006).
 - **Fallback before Times.** When the page's font exists but lacks a
   character and the list names no other font, Chrome takes the character

@@ -102,6 +102,11 @@ pub(crate) fn parse_longhand(
             L::FontVariantCaps => V::FontVariantCaps(keyword(p, FontVariantCaps::from_ident)?),
             L::FontVariantLigatures => V::FontVariantLigatures(FontVariantLigatures::parse(p)?),
             L::FontVariantNumeric => V::FontVariantNumeric(FontVariantNumeric::parse(p)?),
+            L::AccentColor => V::AccentColor(if p.expect_ident_matching("auto").is_ok() {
+                None
+            } else {
+                Some(parse_color(p)?)
+            }),
             L::TapHighlightColor => V::TapHighlightColor(parse_color(p)?),
             L::TextSizeAdjust => V::TextSizeAdjust(parse_text_size_adjust(p)?),
             L::FontSmoothing => V::FontSmoothing(keyword(p, FontSmoothing::from_ident)?),

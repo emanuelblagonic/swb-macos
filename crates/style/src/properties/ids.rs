@@ -287,6 +287,7 @@ longhands! {
     FontVariantCaps "font-variant-caps" inherited font_variant_caps: FontVariantCaps;
     FontVariantLigatures "font-variant-ligatures" inherited font_variant_ligatures: FontVariantLigatures;
     FontVariantNumeric "font-variant-numeric" inherited font_variant_numeric: FontVariantNumeric;
+    AccentColor "accent-color" inherited accent_color: Option<Color>;
     TapHighlightColor "-webkit-tap-highlight-color" inherited tap_highlight_color: Color;
     TextSizeAdjust "text-size-adjust" inherited text_size_adjust: TextSizeAdjust;
     FontSmoothing "-webkit-font-smoothing" inherited font_smoothing: FontSmoothing;
