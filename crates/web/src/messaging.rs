@@ -34,7 +34,7 @@
 //! except that the initial `about:blank` passes its window and its messages on.
 //!
 //! **Across pages.** A window of another tab (`window.opener`, the result of
-//! `window.open()`; ADR 0071) gets a [`WindowMessage`] through the hub of the pages, with
+//! `window.open()`; ADR 0171) gets a [`WindowMessage`] through the hub of the pages, with
 //! the same checks. Its page queues it as the last task of its document. Ports do not
 //! travel there.
 //!
@@ -275,7 +275,7 @@ pub(crate) fn post(
 }
 
 /// What a page hands to another page: a message of `postMessage()` for a window that is not
-/// one of its frames (ADR 0071). Plain data: the record, the serialized origin of the
+/// one of its frames (ADR 0171). Plain data: the record, the serialized origin of the
 /// sender, and the number of its window.
 #[derive(Debug)]
 pub struct WindowMessage(Box<Posted>);

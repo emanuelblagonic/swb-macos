@@ -1,7 +1,7 @@
 //! `Intl.DurationFormat` without the object plumbing (ECMA-402 §13,
 //! <https://tc39.es/ecma402/#durationformat-objects>): durations, their ISO
 //! 8601 form, and the parts of the text, made of numbers with units and of
-//! a list (ADR 0066).
+//! a list (ADR 0166).
 
 use super::cldr::Section;
 use super::digits::{DigitOptions, Rounding, RoundingMode};

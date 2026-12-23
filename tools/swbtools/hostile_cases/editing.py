@@ -1,4 +1,4 @@
-"""Editable content (ADR 0068, `crates/engine/src/editing/`): commands on everything in a large
+"""Editable content (ADR 0168, `crates/engine/src/editing/`): commands on everything in a large
 editing host, each of which is one native call that the time limit of scripts cannot stop, and
 listeners that change the document under an edit."""
 
@@ -9,7 +9,7 @@ from swbtools.hostile_cases.core import Page, case, doc, virtual_run
     "Commands on the whole selection of an editing host with 20,000 spans, 20,000 lines, 20,000 "
     "paragraphs or 20,000 list items (bold, a list and back, indent, alignment, removeFormat, "
     "undo, delete): the time of each command grows with the size of the content and not with "
-    "its square (ADR 0068)",
+    "its square (ADR 0168)",
     swb_args=virtual_run(500),
     time_limit_s=30,
     rss_limit_mib=2048,
@@ -35,7 +35,7 @@ def editing_commands_on_20000_js_on() -> Page:
 @case(
     "Every command on odd content (tables, islands, shadow trees, SVG, nested lists, 400 nested "
     "inline elements) while an `input` listener empties the editing host, moves it, runs a "
-    "command itself or collapses the selection into a node that it removed (ADR 0068): an edit "
+    "command itself or collapses the selection into a node that it removed (ADR 0168): an edit "
     "takes no script in, so each listener sees a whole document, and nothing panics",
     swb_args=virtual_run(500),
     time_limit_s=30,

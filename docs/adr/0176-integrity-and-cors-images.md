@@ -1,4 +1,4 @@
-# ADR 0076: Subresource Integrity and images with CORS
+# ADR 0176: Subresource Integrity and images with CORS
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/net/src/integrity.rs`, `crates/net/src/loader.rs`,

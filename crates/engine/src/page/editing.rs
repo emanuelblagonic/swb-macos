@@ -1,4 +1,4 @@
-//! Editable content in a page (ADR 0068): the keys, the clipboard and the
+//! Editable content in a page (ADR 0168): the keys, the clipboard and the
 //! compositions of the user in an editing host, and undo in text fields.
 //!
 //! With scripts an edit is a task of the runtime

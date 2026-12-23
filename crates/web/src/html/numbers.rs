@@ -1,4 +1,4 @@
-//! The number members of controls (ADR 0073): `value`, `max` and `position`
+//! The number members of controls (ADR 0173): `value`, `max` and `position`
 //! of `progress`, the six numbers of `meter`, and `valueAsNumber`,
 //! `valueAsDate`, `stepUp()` and `stepDown()` of `input`, whose rules are
 //! the engine's (`EngineHost::control_number` and the calls next to it).

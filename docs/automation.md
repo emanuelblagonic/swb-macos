@@ -403,7 +403,7 @@ A cookie:
 
 ## The window
 
-Only in a window with tabs (macOS, ADR 0063). The methods above act on the page
+Only in a window with tabs (macOS, ADR 0163). The methods above act on the page
 of the active tab. These act on the whole window, as the user does; positions are
 in CSS px from the top left of the window. `modifiers` is a list of `Shift`,
 `Control`, `Alt` and `Meta`.

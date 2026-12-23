@@ -1,6 +1,6 @@
 //! `setHTMLUnsafe()`, `getHTML()` and `Document.parseHTMLUnsafe()` (HTML
 //! §8.5, <https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html>;
-//! ADR 0073): markup with declarative shadow roots.
+//! ADR 0173): markup with declarative shadow roots.
 
 use swb_dom::{NodeId, ShadowOptions};
 

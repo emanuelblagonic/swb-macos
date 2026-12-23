@@ -1,6 +1,6 @@
 //! The comparison of `Intl.Collator` (ECMA-402 §10.3.3.2 `CompareStrings`,
 //! <https://tc39.es/ecma402/#sec-collator-comparestrings>) with the
-//! collation data of CLDR in `icu_collator` (ADR 0066).
+//! collation data of CLDR in `icu_collator` (ADR 0166).
 
 use std::cmp::Ordering;
 use std::rc::Rc;

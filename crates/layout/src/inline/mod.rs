@@ -91,7 +91,7 @@ pub(crate) struct InlineLayout {
     /// the content of a line count, and only with their right margin edge.
     /// The other floats count only as descendants.
     pub(crate) in_flow_floats: crate::geom::Size,
-    /// The line boxes, only for content in columns (ADR 0077).
+    /// The line boxes, only for content in columns (ADR 0177).
     pub(crate) lines: Vec<crate::columns::LineBox>,
 }
 

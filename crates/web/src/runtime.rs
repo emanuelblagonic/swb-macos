@@ -841,7 +841,7 @@ impl ScriptRuntime {
         })
     }
 
-    /// An edit of the user in editable content (ADR 0068), with its events
+    /// An edit of the user in editable content (ADR 0168), with its events
     /// (`beforeinput`, `textInput`, `input`). False if nothing is editable at
     /// the selection. A task.
     pub fn user_edit(&mut self, edit: &crate::UserEdit) -> Result<bool, ScriptError> {
@@ -1010,7 +1010,7 @@ impl ScriptRuntime {
         }
     }
 
-    /// A message of another page for the document `document` (ADR 0071), between tasks.
+    /// A message of another page for the document `document` (ADR 0171), between tasks.
     pub fn receive_window_message(&mut self, document: DocumentKey, message: crate::WindowMessage) {
         if self.stopped {
             return;

@@ -1,4 +1,4 @@
-//! Hostile cases for `Intl` (ADR 0066): very long texts in `Segmenter`,
+//! Hostile cases for `Intl` (ADR 0166): very long texts in `Segmenter`,
 //! `Collator`, `DisplayNames`, `ListFormat` and `DurationFormat`, in loops
 //! against the deadline; long and strange locale tags; options whose
 //! getters throw, change the options or collect garbage; numbers at the

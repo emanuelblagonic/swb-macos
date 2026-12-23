@@ -1,5 +1,5 @@
 //! The errors of decoding, validation, linking and execution. The texts are
-//! those of Chromium 159 (measured, ADR 0070 section 6), without the prefix
+//! those of Chromium 159 (measured, ADR 0170 section 6), without the prefix
 //! that names the method (`WebAssembly.Module(): `).
 
 /// A module that is malformed or not valid.

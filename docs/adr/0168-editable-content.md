@@ -1,4 +1,4 @@
-# ADR 0068: Editable content
+# ADR 0168: Editable content
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/engine/src/editing/`, `crates/engine/src/page/editing.rs`,

@@ -1,4 +1,4 @@
-//! The code that the interpreter runs (ADR 0070 section 3).
+//! The code that the interpreter runs (ADR 0170 section 3).
 //!
 //! A function compiles to a list of [`Instr`], values of 8 bytes that need
 //! no decoding. The operands are registers: 64-bit slots of the frame of the

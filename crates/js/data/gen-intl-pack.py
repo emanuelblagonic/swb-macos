@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes `crates/js/src/intl/cldr.pack`, the locale data of `Intl` (ADR 0066).
+"""Writes `crates/js/src/intl/cldr.pack`, the locale data of `Intl` (ADR 0166).
 
     python3 -I gen-intl-pack.py codes CLDR_DIR
     python3 -I gen-intl-pack.py CLDR_DIR MEASURED_JSON OUTPUT

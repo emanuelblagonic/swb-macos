@@ -2,7 +2,7 @@
 //! <https://tc39.es/ecma402/#numberformat-objects>): exact decimal values,
 //! rounding, grouping and the patterns of the styles `decimal`, `percent`,
 //! `currency` and `unit` in the four notations, and ranges (ADR 0027
-//! section 10, ADR 0066).
+//! section 10, ADR 0166).
 //!
 //! A number is kept as decimal digits, so a `BigInt` or a numeric string
 //! formats exactly and `1.005` rounds to `1.01` (the digits of a double are

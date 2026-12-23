@@ -693,7 +693,7 @@ pub struct BoxFragment {
     /// hit testing skip it and its descendants.
     pub ellipsized: bool,
     /// The data of a box in a multi-column container, and of the container
-    /// (ADR 0077).
+    /// (ADR 0177).
     pub fragmentation: Option<Arc<crate::Fragmentation>>,
 }
 

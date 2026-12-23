@@ -30,7 +30,7 @@
 //! `w.focus.call(other)` behaves as measured. The table holds at most 16
 //! functions per realm and 256 realms, and they stay for the life of the runtime.
 //!
-//! *Windows of other tabs* (ADR 0071). `window.opener` and the result of `window.open()`
+//! *Windows of other tabs* (ADR 0171). `window.opener` and the result of `window.open()`
 //! are such proxies too, whatever the origins: the page of another tab has a runtime of
 //! its own. Where the origins are equal, other browsers give the whole `Window`. swb
 //! gives what the registry can answer: the `Location` to read, `assign`, `reload`,
@@ -285,7 +285,7 @@ fn warn_of_other_page(rt: &mut Runtime, object: Gc<Object>, key: PropertyKey) {
         && !std::mem::replace(&mut state.other_page_warned, true)
     {
         log::warn!(
-            "a script uses {text:?} of a window of its origin in another tab, which swb does not give (ADR 0071)"
+            "a script uses {text:?} of a window of its origin in another tab, which swb does not give (ADR 0171)"
         );
     }
 }

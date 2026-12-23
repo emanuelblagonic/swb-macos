@@ -1,5 +1,5 @@
 //! `Intl` (ECMA-402, <https://tc39.es/ecma402/>) without the objects (ADR
-//! 0027 section 10, ADR 0066). The code does not depend on the heap or the
+//! 0027 section 10, ADR 0166). The code does not depend on the heap or the
 //! interpreter; the built-in objects are in `builtins/intl*.rs`.
 //!
 //! - `tags`, `regions`: language tags, which locales a constructor has, and

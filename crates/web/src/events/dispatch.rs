@@ -133,7 +133,7 @@ pub enum EventInterface {
         /// with such a `source`: Chromium accepts it): the wrapper.
         foreign: Option<Gc<Object>>,
     },
-    /// `CommandEvent` (`command`; ADR 0073).
+    /// `CommandEvent` (`command`; ADR 0173).
     Command {
         /// `command`.
         command: String,

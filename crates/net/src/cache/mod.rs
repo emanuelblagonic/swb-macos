@@ -1,5 +1,5 @@
 //! [`HttpCache`]: the private HTTP cache (RFC 9111) of a
-//! [`NetworkFetcher`](crate::NetworkFetcher) (ADR 0072).
+//! [`NetworkFetcher`](crate::NetworkFetcher) (ADR 0172).
 //!
 //! - It works on one request and its response, below the redirects, the CORS
 //!   check and the filters of [`crate::fetch_request`]: a stored response goes

@@ -1,6 +1,6 @@
 //! `XPath` 1.0 (<https://www.w3.org/TR/1999/REC-xpath-19991116/>) over a
 //! document, for `document.evaluate()` (DOM §8,
-//! <https://dom.spec.whatwg.org/#xpath>; ADR 0073).
+//! <https://dom.spec.whatwg.org/#xpath>; ADR 0173).
 //!
 //! `parse.rs` turns an expression into an [`Expr`]; `eval.rs` evaluates it.
 //! Where Chromium departs from `XPath` 1.0, this module follows Chromium

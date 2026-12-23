@@ -344,7 +344,7 @@ pub(super) fn to_locale_string(rt: &mut Runtime, call: &NativeCall) -> VmResult<
 
 /// What the `toLocaleString` of the elements gets: `locales` and `options`
 /// (ECMA-402 §20.5.1), where the formats have locales beyond English
-/// (ADR 0066); else nothing, as without ECMA-402 (§23.1.3.32 step 6.c.i).
+/// (ADR 0166); else nothing, as without ECMA-402 (§23.1.3.32 step 6.c.i).
 /// The values stay alive as the arguments of `call`.
 pub(super) fn locale_arguments(rt: &Runtime, call: &NativeCall) -> Vec<Value> {
     if EXTENDED {

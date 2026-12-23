@@ -75,11 +75,11 @@
 //! - Network APIs: `fetch` (`fetch()`, `Headers`, `Request`,
 //!   `Response`), `xhr` (`XMLHttpRequest`) and `file_api` (`Blob`, `File`,
 //!   `FormData`, `FileReader`, Blob URLs).
-//! - Connections that stay (ADR 0065): `web_socket` (`WebSocket`) and
+//! - Connections that stay (ADR 0165): `web_socket` (`WebSocket`) and
 //!   `event_source` (`EventSource`), with `live_table` (the objects by id, and
 //!   which of them the collector keeps); `broadcast_channel`
 //!   (`BroadcastChannel`, over the hub of the message ports).
-//! - Databases (ADR 0069): `indexed_db` (the objects of `IndexedDB` and their
+//! - Databases (ADR 0169): `indexed_db` (the objects of `IndexedDB` and their
 //!   events, `navigator.storage`; the databases are in `swb-idb`), with
 //!   `structured/stored` (records as bytes, key paths).
 //! - Streams (ADR 0058): `streams` (`ReadableStream` with its default reader

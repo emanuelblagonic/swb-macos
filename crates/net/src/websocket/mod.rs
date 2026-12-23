@@ -1,4 +1,4 @@
-//! WebSocket connections for pages (ADR 0065).
+//! WebSocket connections for pages (ADR 0165).
 //!
 //! A script runtime opens a [`Socket`] through its loader
 //! ([`Loader::open_socket`](crate::Loader::open_socket)) and never blocks on
@@ -17,7 +17,7 @@
 //!   socket: the events that wait for the page, the messages that wait for
 //!   the network, and the wish to close.
 //!
-//! **Limits** (ADR 0065 section 4). A page that does not take its messages
+//! **Limits** (ADR 0165 section 4). A page that does not take its messages
 //! stops the reading of the socket at [`INBOX_HIGH`] bytes, so that TCP
 //! stops the server. The constants of this file give the rest. The page's
 //! memory for sockets is counted in two [`ByteBudget`]s, one for each

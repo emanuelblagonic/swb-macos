@@ -1,6 +1,6 @@
 //! `window.open()` (HTML "window open steps",
 //! <https://html.spec.whatwg.org/multipage/nav-history-apis.html#window-open-steps>;
-//! ADR 0071).
+//! ADR 0171).
 //!
 //! A new window is another tab of the browser. The call returns its `WindowProxy` at once
 //! and the page opens the tab after the task; the document there is `about:blank` until

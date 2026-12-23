@@ -1,4 +1,4 @@
-//! The DOM members of ADR 0073 against Chromium: each page of
+//! The DOM members of ADR 0173 against Chromium: each page of
 //! `dom_members/` writes what it reads into `<pre id="out">`, one line per
 //! case; the `.txt` file next to it is the text that Chromium 159 gives for
 //! the same page (macOS, a window of 1280 x 720, `file:`). `DEPARTURES`

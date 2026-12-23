@@ -1,4 +1,4 @@
-# ADR 0072: The HTTP cache and `link rel=preload`
+# ADR 0172: The HTTP cache and `link rel=preload`
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/net/src/cache/`, `crates/net/src/network/cached.rs`,

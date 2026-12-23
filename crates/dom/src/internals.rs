@@ -1,6 +1,6 @@
 //! What `ElementInternals` keeps of a custom element (HTML §4.13.7,
 //! <https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals>;
-//! ADR 0073): its custom states (`:state()`), the validity that it gave
+//! ADR 0173): its custom states (`:state()`), the validity that it gave
 //! itself, and the ARIA values. The style system, the form code and the
 //! bindings all read them, so they are beside the DOM.
 //!

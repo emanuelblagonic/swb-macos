@@ -1,4 +1,4 @@
-//! `link rel=preload` (ADR 0072 section 1): the request, the events, and the
+//! `link rel=preload` (ADR 0172 section 1): the request, the events, and the
 //! one download that a preload and its use share. The expected values are
 //! Chromium 159's, measured with pages from a local server that forbids
 //! storing every answer (`Cache-Control: no-store`), so that no cache helps.

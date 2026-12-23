@@ -4,7 +4,7 @@
 //!
 //! swb has no permission prompt, so a script cannot use the system clipboard
 //! here; `document.execCommand("copy")` can, after an action of the user
-//! (ADR 0068). In Chromium the
+//! (ADR 0168). In Chromium the
 //! outcome of both methods depends on the permission that the embedder
 //! gave (`clipboard-read`, `clipboard-write`), and not on user activation
 //! or on the focus of the document. Measured with Playwright, on

@@ -1,4 +1,4 @@
-//! Resource Timing and the `stack` of a `DOMException` (ADR 0078). The
+//! Resource Timing and the `stack` of a `DOMException` (ADR 0178). The
 //! expected values are Chromium 159's, measured with pages from local
 //! servers on two origins.
 

@@ -3,7 +3,7 @@
 //! A unit is what one undo takes back: one command, or a run of typed text or
 //! of deletions. It has the changes of the DOM ([`Op`]) and the selections
 //! before and after. A change by a script stays out of the history: undo
-//! leaves out each op whose place such a change took away (ADR 0068). One
+//! leaves out each op whose place such a change took away (ADR 0168). One
 //! history serves all editing hosts of a document; a host takes back its own
 //! units only.
 

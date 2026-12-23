@@ -1,5 +1,5 @@
 //! The faces that scripts make (`new FontFace()`, CSS Font Loading Module
-//! Level 3, <https://drafts.csswg.org/css-font-loading/>; ADR 0073).
+//! Level 3, <https://drafts.csswg.org/css-font-loading/>; ADR 0173).
 //!
 //! They live next to the faces of the `@font-face` rules and load in the
 //! same way. A face takes part in the matching only while it is attached

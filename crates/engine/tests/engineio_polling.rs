@@ -4,8 +4,8 @@
 //! The 1.fm station page opens a Socket.IO connection with
 //! `transports: ["websocket", "polling"]` for its "now playing" data. The
 //! polling exchange works in swb, and the client never tries it when its
-//! WebSocket fails, as in a replay (ADR 0065 section 8): the connection ends
-//! with `websocket error`, as in Chromium's replay. (Before ADR 0065 swb had no
+//! WebSocket fails, as in a replay (ADR 0165 section 8): the connection ends
+//! with `websocket error`, as in Chromium's replay. (Before ADR 0165 swb had no
 //! `WebSocket`, and the client waited for its connect timeout.)
 //!
 //! `Server` speaks the polling side of the Engine.IO v4 protocol (the open

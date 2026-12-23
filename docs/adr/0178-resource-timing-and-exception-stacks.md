@@ -1,4 +1,4 @@
-# ADR 0078: Resource Timing, and the stack of a DOMException
+# ADR 0178: Resource Timing, and the stack of a DOMException
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/net/src/timing.rs`, `crates/net/src/loader.rs`,

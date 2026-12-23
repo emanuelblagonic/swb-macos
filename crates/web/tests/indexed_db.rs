@@ -1,4 +1,4 @@
-//! `IndexedDB` in the GC stress mode (ADR 0069), where the collector runs at every
+//! `IndexedDB` in the GC stress mode (ADR 0169), where the collector runs at every
 //! allocation: the cases of the engine's test (`crates/engine/tests/indexed_db/`), which run
 //! in Chromium too. And what the collector does with connections and transactions.
 

@@ -3,7 +3,7 @@
 // and section 4 `FontFaceSet`, which the probes of
 // `tools/probes/canvas-2d.json` (`font-*` cases) measure in Chromium 148).
 //
-// swb's own lines (ADR 0051 section 13, ADR 0073):
+// swb's own lines (ADR 0051 section 13, ADR 0173):
 //
 // - Both are `Exposed=(Window,Worker)` in the standard (a worker has
 //   `self.fonts`); swb has no fonts in workers.

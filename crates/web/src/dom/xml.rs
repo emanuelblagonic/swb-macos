@@ -1,4 +1,4 @@
-//! XML documents and `XMLSerializer` (ADR 0073): `createDocument()`,
+//! XML documents and `XMLSerializer` (ADR 0173): `createDocument()`,
 //! `new Document()`, `createProcessingInstruction()` and the `xml*` members
 //! of `Document`. swb has no XML parser and no `CDATASection` nodes.
 

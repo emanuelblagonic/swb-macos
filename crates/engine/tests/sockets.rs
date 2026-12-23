@@ -1,6 +1,6 @@
-//! `WebSocket`, `EventSource` and `BroadcastChannel` in pages and workers (ADR 0065): in
+//! `WebSocket`, `EventSource` and `BroadcastChannel` in pages and workers (ADR 0165): in
 //! real time and in virtual time against a server on 127.0.0.1, and in pages without a
-//! network. The values are those of Chromium 159 (ADR 0065 section 7), measured by hand
+//! network. The values are those of Chromium 159 (ADR 0165 section 7), measured by hand
 //! with a local server; the probe tool has none.
 
 #![allow(clippy::unwrap_used, reason = "a test program")]

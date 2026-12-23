@@ -8,7 +8,7 @@
 //! `NotSupportedError`). `html-parser`: the CDATA sections of the HTML parser, which
 //! make `Text` nodes in SVG and `MathML` content and comments elsewhere, never a
 //! `CDATASection`. `xml-documents`: the nodes that an XML document has; swb has no XML
-//! parser and no `CDATASection` nodes (ADR 0073 section 5), so every row
+//! parser and no `CDATASection` nodes (ADR 0173 section 5), so every row
 //! of the case departs ([`departures`]): the page's scripts (`ShadyDOM`) only need the
 //! interface object.
 
@@ -62,7 +62,7 @@ fn departures() -> Vec<Departure> {
     for row in 0..6 {
         out.push(Departure::new("xml-documents", row, "", json!(XML_REFUSED)));
     }
-    // `createDocument` exists (ADR 0073), but the arena has no `CDATASection` nodes.
+    // `createDocument` exists (ADR 0173), but the arena has no `CDATASection` nodes.
     for row in 6..14 {
         out.push(Departure::new("xml-documents", row, "", json!(NO_CDATA)));
     }

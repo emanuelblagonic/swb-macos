@@ -1,7 +1,7 @@
 //! What the browser keeps after it ends: cookies with an expiry, `localStorage`,
 //! the history, the bookmarks, the zoom of hosts and the tabs that were open
-//! (ADR 0064). One JSON file for each, readable only by the user. The databases of
-//! `IndexedDB` have a folder in the profile (ADR 0069).
+//! (ADR 0164). One JSON file for each, readable only by the user. The databases of
+//! `IndexedDB` have a folder in the profile (ADR 0169).
 //!
 //! One browser at a time uses a profile (a lock on a file): a second one keeps
 //! nothing. A file that cannot be read counts as empty and stays under another
@@ -179,12 +179,12 @@ impl Profile {
         Some(profile)
     }
 
-    /// The folder for the databases of `IndexedDB` (ADR 0069), which `swb-idb` writes.
+    /// The folder for the databases of `IndexedDB` (ADR 0169), which `swb-idb` writes.
     pub(super) fn databases(&self) -> PathBuf {
         self.dir.join("indexeddb")
     }
 
-    /// The folder of the HTTP cache (ADR 0072).
+    /// The folder of the HTTP cache (ADR 0172).
     pub(super) fn cache_dir(&self) -> PathBuf {
         self.dir.join("cache")
     }

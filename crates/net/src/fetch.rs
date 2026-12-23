@@ -64,7 +64,7 @@ pub trait Fetcher: Send + Sync {
     }
 
     /// Returns what opens the WebSocket connections, if the fetcher has a
-    /// network (ADR 0065). `None` (the default, and a replay): every
+    /// network (ADR 0165). `None` (the default, and a replay): every
     /// connection fails at once. A fetcher that wraps another one passes the
     /// dialer of the inner fetcher.
     fn socket_dialer(&self) -> Option<&SocketDialer> {

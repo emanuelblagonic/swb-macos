@@ -31,7 +31,7 @@ const SWB_VALUES: &[Departure] = &[
         "xml",
         0,
         "error: NotSupportedError: Failed to execute 'parseFromString' on 'DOMParser': swb does not parse XML documents.",
-        "swb has no XML parser (ADR 0073), so no processing instruction or CDATA section node can be made by parsing",
+        "swb has no XML parser (ADR 0173), so no processing instruction or CDATA section node can be made by parsing",
     ),
     (
         "xml",

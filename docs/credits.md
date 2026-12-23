@@ -481,7 +481,7 @@ Format: source, license (for code), what it influenced.
 - W3C WebAssembly Core Specification 2.0, WebAssembly JavaScript Interface and
   WebAssembly Web API (https://webassembly.github.io/spec/), and the proposals for
   tail calls, exceptions (both forms) and relaxed vector instructions —
-  `crates/wasm/`, `crates/web/src/wasm/` (ADR 0070). No text or test was copied; no
+  `crates/wasm/`, `crates/web/src/wasm/` (ADR 0170). No text or test was copied; no
   engine was read.
 - WebGL 1.0 and WebGL 2.0 Specifications (Khronos Group,
   https://registry.khronos.org/webgl/specs/latest/1.0/ and
@@ -798,7 +798,7 @@ Format: source, license (for code), what it influenced.
   the pattern selection were fitted to black-box measurements of
   Chromium 148 (`tools/probes/js-intl.json`); no source of ICU, ICU4X,
   any engine or browser was read. ADR 0027 section 10.
-- `Intl` for all languages (ADR 0066, `crates/js/src/intl/`): ECMA-402
+- `Intl` for all languages (ADR 0166, `crates/js/src/intl/`): ECMA-402
   (all sections), UTS #35 (numbers with compact patterns and plural ranges,
   dates with day periods and intervals, time zone names, locale display names,
   the canonical form of tags), UAX #29 and UTS #10. The libraries are the

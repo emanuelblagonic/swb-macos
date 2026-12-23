@@ -55,7 +55,7 @@
 //!
 //! An editing host (`contenteditable`) that gets the focus gets the caret at
 //! its start, before the `focus` event, unless the selection is in it
-//! (measured; ADR 0068).
+//! (measured; ADR 0168).
 //!
 //! Departure: `focus()` scrolls the element into view when the task ends, not
 //! at once.

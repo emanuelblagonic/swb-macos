@@ -1,4 +1,4 @@
-# ADR 0069: IndexedDB
+# ADR 0169: IndexedDB
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/idb` (new), `crates/web/src/indexed_db/`, `crates/web/src/structured/stored.rs`,
@@ -49,7 +49,7 @@ parts beside the value and are shared, not copied.
 
 ### 4. One file for each database
 
-The folder `indexeddb` of the profile (ADR 0064) has one file per database: a magic
+The folder `indexeddb` of the profile (ADR 0164) has one file per database: a magic
 number, then frames (length, CRC-32, payload). The first frame has the storage key, the name
 and the version, the second the stores and indexes; each other frame has the changes of one
 transaction.

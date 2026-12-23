@@ -1,4 +1,4 @@
-//! Editing (ADR 0068): what the bindings and the engine say to each other
+//! Editing (ADR 0168): what the bindings and the engine say to each other
 //! about it, and the script's side: `document.execCommand` and its queries
 //! ([`commands`]), the events of the user's edits ([`user`]), `DataTransfer`
 //! ([`data_transfer`]).

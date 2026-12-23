@@ -54,7 +54,7 @@ url = "2.5"
 # rules, the system zone. Without the bundled database (the system's
 # /usr/share/zoneinfo is read) and without the other formats and parsers.
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
-# `Intl` (ADR 0066): ICU4X of the Unicode Consortium, Unicode-3.0, with its
+# `Intl` (ADR 0166): ICU4X of the Unicode Consortium, Unicode-3.0, with its
 # compiled data. The 2.3 line has CLDR 48 and Unicode 17, as Chrome 159 and
 # the tables of js-text; upgrade the icu_* crates together (`url` uses some).
 fixed_decimal = { version = "0.7.3", default-features = false }
@@ -169,7 +169,7 @@ softbuffer = "0.4"
 stacker = "0.1"
 winit = "0.30"
 
-# macOS only (ADR 0062): the bindings of Apple's frameworks that winit,
+# macOS only (ADR 0162): the bindings of Apple's frameworks that winit,
 # softbuffer and arboard use too, MIT or Zlib/Apache-2.0/MIT.
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }

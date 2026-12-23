@@ -1,7 +1,7 @@
 //! `Intl.DisplayNames` without the object plumbing (ECMA-402 §12,
 //! <https://tc39.es/ecma402/#intl-displaynames-objects>; UTS #35 part 2,
 //! "Display Name Elements"): the names of languages, regions, scripts,
-//! currencies, calendars and date fields in the pack (ADR 0066).
+//! currencies, calendars and date fields in the pack (ADR 0166).
 
 use icu_locale::LanguageIdentifier;
 

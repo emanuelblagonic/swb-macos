@@ -1,7 +1,7 @@
 //! The positions in the text at a point: `caretRangeFromPoint()` and
 //! `caretPositionFromPoint()` with `CaretPosition` (CSSOM View,
 //! <https://drafts.csswg.org/cssom-view/#dom-document-caretpositionfrompoint>;
-//! ADR 0073).
+//! ADR 0173).
 
 use swb_dom::{Boundary, LiveRange, NodeId};
 use swb_js::{Gc, GenericData, Object, Tracer};

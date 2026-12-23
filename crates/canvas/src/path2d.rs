@@ -1,6 +1,6 @@
 //! `Path2D` and `roundRect` (HTML "path objects",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#path2d-objects>; ADR
-//! 0067): a `Path2D` keeps its calls in user space ([`PathCommand`]) and is
+//! 0167): a `Path2D` keeps its calls in user space ([`PathCommand`]) and is
 //! built in device space under the transform of the context that uses it.
 
 #![allow(

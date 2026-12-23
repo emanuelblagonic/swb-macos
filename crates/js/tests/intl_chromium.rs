@@ -1,4 +1,4 @@
-//! `Intl` against Chromium 159 (ADR 0066). Each line of the data files is
+//! `Intl` against Chromium 159 (ADR 0166). Each line of the data files is
 //! an expression, a tab and what Chromium gives for it: a text or an object
 //! as JSON, another value as text, an error as its name and message. The
 //! time zone of the expressions is in their options.

@@ -1,4 +1,4 @@
-//! 3D transforms (ADR 0075): `perspective`, `transform-style: preserve-3d`
+//! 3D transforms (ADR 0175): `perspective`, `transform-style: preserve-3d`
 //! and `backface-visibility`. The rectangles, the hits and the colors are
 //! Chrome 159's (headless, 800 x 600 px).
 

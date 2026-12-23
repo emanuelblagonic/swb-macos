@@ -497,7 +497,7 @@ High Resolution Time below.
 `clipboard` attribute of Navigator from Clipboard API and events
 (https://w3c.github.io/clipboard-apis/), copied on 2026-10-30 (feature 11c2
 of M8) and cut to `readText()` and `writeText()`, and `ClipboardEvent`,
-copied on 2026-12-23 (ADR 0068). Copyright © 2026 World Wide
+copied on 2026-12-23 (ADR 0168). Copyright © 2026 World Wide
 Web Consortium. https://www.w3.org/copyright/software-license-2023/ (the
 license text is in the section of W3C High Resolution Time below).
 

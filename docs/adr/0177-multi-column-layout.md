@@ -1,7 +1,7 @@
-# ADR 0077: Multi-column layout
+# ADR 0177: Multi-column layout
 
 - Status: accepted (2026-12-23); amends ADR 0010, 0015, 0016, 0017 (no fragmentation there) and
-  ADR 0075 section 9 (`break-*`, `orphans` and `widows` now act)
+  ADR 0175 section 9 (`break-*`, `orphans` and `widows` now act)
 - Applies to: `crates/style`, `crates/layout`, `crates/paint`, `crates/engine`, `crates/web`
 
 ## Context

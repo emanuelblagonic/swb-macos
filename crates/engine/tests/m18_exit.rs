@@ -630,7 +630,7 @@ mod item8_canvas_2d {
     //! swb uses the exact area); one cell of `color-dodge`; `globalAlpha` on images (one level off
     //! in some cells); `image-rendering: auto` for a scale up; the system colour `Highlight`.
     //! (`createPattern`, `Path2D`, `roundRect`, `measureText`, strokes and the other types of
-    //! `toDataURL` came later: M19 and ADR 0067.)
+    //! `toDataURL` came later: M19 and ADR 0167.)
     //!
     //! What no test checks: Chromium's behaviour beyond the 108 cases, curves of the second and
     //! third degree (no probe data), and the operations other than `source-over` with partial

@@ -1,4 +1,4 @@
-//! Editable content (ADR 0068): the caret, typing, `execCommand`, the order
+//! Editable content (ADR 0168): the caret, typing, `execCommand`, the order
 //! of the events, undo and compositions, in pages with JavaScript on.
 //!
 //! `editing/cases.json` has cases measured in Chromium 159: the markup with

@@ -55,20 +55,20 @@ def test_generate_case_tables(tmp_path):
         "0041;LATIN CAPITAL LETTER A;Lu;0;L;;;;;N;;;;0061;\n"
         "0061;LATIN SMALL LETTER A;Ll;0;L;;;;;N;;;0041;;0041\n"
         "00DF;LATIN SMALL LETTER SHARP S;Ll;0;L;;;;;N;;;;;\n"
-        "0130;LATIN CAPITAL LETTER I WITH DOT ABOVE;Lu;0;L;0049 0307;;;;N;;;;0069;\n",
+        "0130;LATIN CAPITAL LETTER I WITH DOT ABOVE;Lu;0;L;0049 0307;;;;N;;;;0169;\n",
         encoding="utf-8",
     )
     special = tmp_path / "SpecialCasing.txt"
     special.write_text(
-        "00DF; 00DF; 0053 0073; 0053 0053; # LATIN SMALL LETTER SHARP S\n"
-        "0130; 0069 0307; 0130; 0130; # LATIN CAPITAL LETTER I WITH DOT ABOVE\n"
+        "00DF; 00DF; 0053 0173; 0053 0053; # LATIN SMALL LETTER SHARP S\n"
+        "0130; 0169 0307; 0130; 0130; # LATIN CAPITAL LETTER I WITH DOT ABOVE\n"
         "03A3; 03C2; 03A3; 03A3; Final_Sigma; # GREEK CAPITAL LETTER SIGMA\n",
         encoding="utf-8",
     )
     folding = tmp_path / "CaseFolding.txt"
     folding.write_text(
         "0041; C; 0061; # LATIN CAPITAL LETTER A\n"
-        "00DF; F; 0073 0073; # LATIN SMALL LETTER SHARP S\n"
+        "00DF; F; 0173 0173; # LATIN SMALL LETTER SHARP S\n"
         "1E9E; S; 00DF; # LATIN CAPITAL LETTER SHARP S\n",
         encoding="utf-8",
     )

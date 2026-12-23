@@ -1,5 +1,5 @@
 //! `CanvasPattern` (HTML "patterns",
-//! <https://html.spec.whatwg.org/multipage/canvas.html#patterns>; ADR 0067):
+//! <https://html.spec.whatwg.org/multipage/canvas.html#patterns>; ADR 0167):
 //! a snapshot of an image that a fill or stroke style tiles, with the
 //! transform of the pattern under the transform of the context.
 //!

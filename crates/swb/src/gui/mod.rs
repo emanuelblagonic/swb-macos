@@ -160,7 +160,7 @@ impl KeyPress {
 
 /// Runs the GUI until the window is closed. With `remote_port`, also runs
 /// the automation server. With `keep`, the browser on macOS uses the profile
-/// (ADR 0064).
+/// (ADR 0164).
 pub(crate) fn run(
     fetcher: Arc<dyn Fetcher>,
     fonts: Box<dyn Fn() -> FontContext>,

@@ -1,4 +1,4 @@
-//! Saves the files of pages ([`swb_engine::Download`]) and shows them (ADR 0064). A
+//! Saves the files of pages ([`swb_engine::Download`]) and shows them (ADR 0164). A
 //! thread for each file writes it as `NAME.part` in the user's folder for downloads
 //! and gives it its name when it is whole. The browser opens a file only when the
 //! user asks for it.

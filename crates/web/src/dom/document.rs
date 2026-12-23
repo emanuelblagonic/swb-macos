@@ -472,7 +472,7 @@ impl g::document::DocumentImpl for WebState {
 
     /// `createCDATASection(data)`: "If this is an HTML document, then throw
     /// a `NotSupportedError`". Departure: it throws in XML documents too,
-    /// because the arena has no `CDATASection` nodes (ADR 0073 section 5).
+    /// because the arena has no `CDATASection` nodes (ADR 0173 section 5).
     /// <https://dom.spec.whatwg.org/#dom-document-createcdatasection>
     fn create_cdata_section(cx: &mut Cx<'_>, this: NodeId, _data: String) -> b::Result<NodeId> {
         let message = match dom(cx.rt)?.xml_document(this) {

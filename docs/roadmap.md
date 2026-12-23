@@ -449,7 +449,7 @@ plays a live MP3 stream without stutter. Owner listened in the GUI on
   GUI runs; 0.33 % of a core over 30 minutes (Chromium 1.28 %). Known
   miss then: no `WebSocket` for pages, so the page's "now playing" data did
   not load and its Socket.IO client logged a timeout (`WebSocket` came on
-  2026-12-23, ADR 0065; the live page is not looked at yet).
+  2026-12-23, ADR 0165; the live page is not looked at yet).
 
 Details: devlog, 2026-12-03 to 2026-12-04. Works list: [milestone
 records](milestone-records.md#m16).
@@ -1379,7 +1379,7 @@ findings to the area where they belong.
   stuck sticky and scrolled fixed boxes uses layout positions; rotated,
   skewed and scaled text is a resampled layer (glyph outlines would keep it
   sharp); planes of a 3D context that cross are not split, the scrollable
-  overflow leaves out the perspective (ADR 0075); `transform-box`; `will-change` and
+  overflow leaves out the perspective (ADR 0175); `transform-box`; `will-change` and
   `contain` as containing blocks for fixed boxes. (M3; the paint order of
   non-positioned opacity groups is in its own item; `z-index` on static flex
   items is in the paint item)
@@ -1445,7 +1445,7 @@ findings to the area where they belong.
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
   offset 0, none for changes below or inside the viewport, none with
   `overflow-anchor: none` on `html` or `body`). (M9 feature 8)
-- Multi-column layout (ADR 0077; the departures from Chrome are in it):
+- Multi-column layout (ADR 0177; the departures from Chrome are in it):
   lines beside a float do not reflow after a break; insets of absolutely
   positioned boxes do not reach a row of columns before a spanner;
   `break-inside: avoid` on boxes higher than a column and chains of `avoid`
@@ -1686,10 +1686,10 @@ findings to the area where they belong.
   gives `scrollLeft` 800 where Chromium gives -20 (the positive `scrollLeft`
   of RTL containers may be an older difference). (M8 12a review)
 - `web`: `-webkit-user-modify` in `getComputedStyle`. (M8 feature 12b)
-- `scrollbar-color` (ADR 0075) changes in the middle of a transition;
+- `scrollbar-color` (ADR 0175) changes in the middle of a transition;
   Chromium interpolates the two colors. videojs.org sets it on `*`, and the
   two `kbd` elements of the search button have `transition: all`.
-- Left of ADR 0075: `zoom` on elements (a factor of all lengths in the
+- Left of ADR 0175: `zoom` on elements (a factor of all lengths in the
   computed values); `text-emphasis`; `shape-outside`;
   the quotation marks of the languages for `quotes: auto`;
   the interpolation of `border-image`; the middle that
@@ -1970,7 +1970,7 @@ findings to the area where they belong.
 
 #### Canvas 2D
 
-- Left after ADR 0067: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
+- Left after ADR 0167: `ImageBitmap` over `postMessage`; `transferControlToOffscreen`;
   `OffscreenCanvas` `oncontextlost` and `oncontextrestored`; `drawImage` of an SVG image or a video (draws
   nothing); WebP with loss. `textBaseline` `top` and `middle` use other metrics than
   Chromium (1 to 2 px: Chromium takes the OS/2 typographic ascent).
@@ -1981,7 +1981,7 @@ findings to the area where they belong.
   corners on each line; Chrome slices them (`box-decoration-break: slice`).
   On Wikipedia, a link with the icon of external links shows it at the end
   of each line. The clip of pieces in columns (`columns.rs` in the display
-  list builder, ADR 0077) can serve here too. (multi-column layout)
+  list builder, ADR 0177) can serve here too. (multi-column layout)
 - The look of dotted, dashed, `groove` and `ridge` borders differs from
   Chrome's by some pixels (dot positions, shades). (multi-column layout)
 - Dashes of `dashed` and `dotted` borders and outlines: Chromium 148 draws
@@ -2714,13 +2714,13 @@ findings to the area where they belong.
   when the system's `tzdata.zi` is newer than 2026b. Measure the zone with a
   Chromium that has the new rules, then remove the skip. (M10 5c-2,
   2026-11-12)
-- Left from the reviews of ADR 0066: a tag with more than about 25 variants is a
+- Left from the reviews of ADR 0166: a tag with more than about 25 variants is a
   `RangeError` a little earlier than in Chromium (the limit counts the language, script and
   region too); `Segments.prototype.containing` that goes backwards through a long text
   without line feeds is slow when the text is not ASCII (220 calls in 1.1 million
   characters: 3.2 s); `Reflect.construct` of an `Intl` constructor with a `newTarget` of
   another realm without a prototype object takes the prototype of the wrong realm.
-- `Intl` (ADR 0066): calendars other than the Gregorian one (the default of
+- `Intl` (ADR 0166): calendars other than the Gregorian one (the default of
   `fa`, `th` and `ar-SA`); the locales `ak`, `am`, `kok`, `ml`, `pa`, `sd`, `te`
   and `uz` in the formats; the generic zone names in English
   (`shortGeneric`, `longGeneric`); the default locale from the system's
@@ -3648,7 +3648,7 @@ findings to the area where they belong.
 - Shadow DOM, missing APIs: declarative shadow roots (`<template
   shadowrootmode>`, html5ever's `attach_declarative_shadow`) in the parser of
   the page (probe cases `declarative-js-on`, layout `declarative-js-off`; no
-  fixture has them; `setHTMLUnsafe` makes them, ADR 0073); `exportparts`; the
+  fixture has them; `setHTMLUnsafe` makes them, ADR 0173); `exportparts`; the
   engine's selection and copy in flat tree order (shadow text is not
   selected). (M10, ADR 0036)
 - Shadow DOM, found in 5b: `selectstart` goes to the shadow hit node and
@@ -3835,7 +3835,7 @@ findings to the area where they belong.
   `link` sheets. (M8 feature 5c)
 - `web`: the `charset` attribute of script elements (HTML uses it when the
   response has no charset). (M8 feature 5c)
-- DOM members (ADR 0073), still missing. Forms: the look of the file input
+- DOM members (ADR 0173), still missing. Forms: the look of the file input
   (a button and the name beside it, `::file-selector-button`; now the name is
   on the button). Window and navigator: `visualViewport`,
   `clientInformation`, `crossOriginIsolated`, `BarProp`, `moveTo` and
@@ -3851,7 +3851,7 @@ findings to the area where they belong.
   below. google.com asks for a captcha.
 - HTML parser: Chrome 159 makes a processing instruction of `<?t d>` in HTML
   and serializes it as `<?t d?>`; swb makes a comment, as Chromium 148 did.
-- There is no XML parser (ADR 0073 has the documents and the serializer).
+- There is no XML parser (ADR 0173 has the documents and the serializer).
   `DOMParser` for `text/xml`, `application/xml`,
   `application/xhtml+xml` and `image/svg+xml` throws `NotSupportedError`
   (Chromium returns an `XMLDocument`); `createCDATASection` always
@@ -3896,8 +3896,8 @@ findings to the area where they belong.
 - `web`: the `stack` of a `DOMException` is a data property; Chromium has
   an accessor whose first line follows a later change of `name`. Its text is
   built when the exception is made, which is slow for thousands of them; a
-  rejected pending `play()` has none. (ADR 0078)
-- Resource Timing (ADR 0078): no entry for the script of a dedicated worker
+  rejected pending `play()` has none. (ADR 0178)
+- Resource Timing (ADR 0178): no entry for the script of a dedicated worker
   in its owner, for module scripts in workers, for media elements, `@import`
   and favicons; no `serverTiming` and `navigationId`. The buffer-full counts
   (`droppedEntriesCount`) are not compared with Chromium. With no listener of
@@ -3994,7 +3994,7 @@ findings to the area where they belong.
 
 #### Other web APIs, viewport and timing
 
-- `IndexedDB` (ADR 0069), the rest: storage buckets, `navigator.storage.getDirectory()`,
+- `IndexedDB` (ADR 0169), the rest: storage buckets, `navigator.storage.getDirectory()`,
   `usageDetails`, `persist()`; the removal of the least used origins when the space is used
   up; `QuotaExceededError` as an interface of its own (Chrome 159); names with lone
   surrogates (the bindings use Rust strings); one lock for all databases, so a long
@@ -4130,19 +4130,19 @@ findings to the area where they belong.
 ### WebAssembly
 
 - The core 2.0 with vectors, tail calls and exceptions, and the JavaScript API in
-  windows and workers, are done (ADR 0070). Left, in the order of their use by
+  windows and workers, are done (ADR 0170). Left, in the order of their use by
   sites as far as known: threads and shared memories (need `SharedArrayBuffer` and
   cross-origin isolation), the types of the garbage collection proposal, the stack
   switching for promises (`WebAssembly.Suspending`, `promising()`), memories with
   64-bit addresses, more than one memory, `Memory.prototype.toResizableBuffer()` and
   `toFixedLengthBuffer()`, the import of string built-ins.
 - Speed: the interpreter needs 2 to 12 times the time of V8 11.3. A compiler to machine
-  code needs `unsafe` code and an ADR of its own. (ADR 0070)
+  code needs `unsafe` code and an ADR of its own. (ADR 0170)
 - A call between a script and WebAssembly code costs about 0.1 µs, twice a call
-  between two scripts. (ADR 0070)
+  between two scripts. (ADR 0170)
 - `Error.prototype.stack` has no lines for the functions of a module (Chromium:
-  `wasm://wasm/…:wasm-function[1]:0x20`). (ADR 0070)
-- A streaming compilation starts when the whole body is here. (ADR 0070)
+  `wasm://wasm/…:wasm-function[1]:0x20`). (ADR 0170)
+- A streaming compilation starts when the whole body is here. (ADR 0170)
 
 ### Workers, streams and Web Crypto
 
@@ -5020,13 +5020,13 @@ findings to the area where they belong.
 
 ### Network and loading
 
-- `WebSocket` for pages is done (ADR 0065). Left: `permessage-deflate`, SOCKS
+- `WebSocket` for pages is done (ADR 0165). Left: `permessage-deflate`, SOCKS
   and HTTPS proxies for sockets, a race of IPv6 and IPv4 addresses, mixed
   content by the ancestors of a frame (no check of mixed content exists for
   other requests), `WebSocketStream`, a look at the "now playing" data of the
   live 1.fm page.
 - `fetch()` and the loads of a page do not block the bad ports of the Fetch
-  standard; a `WebSocket` does. (ADR 0065)
+  standard; a `WebSocket` does. (ADR 0165)
 - A document in a sandbox that comes from http(s) makes Blob URLs
   `blob:http://...` instead of `blob:null/...`, so it cannot make a worker
   of its own Blob (`SecurityError`). A `srcdoc` document is right. Older
@@ -5039,7 +5039,7 @@ findings to the area where they belong.
   Chromium blocks it. (M22 step 4)
 - A top-level navigation of an insecure page to `about:blank` gives a
   document with the page's origin; its `isSecureContext` is that of the page (ADR
-  0071); Chromium not measured. `foo.localhost` is secure in swb, as the
+  0171); Chromium not measured. `foo.localhost` is secure in swb, as the
   specification allows; Chromium not measured. (M22 step 4 review)
 - `engine`: a script or a link can navigate the top-level document to a
   `data:` URL (`is_loadable`); Chromium blocks such navigations. (M8 8a1
@@ -5149,7 +5149,7 @@ findings to the area where they belong.
   same-origin frame cannot read its parent's Blob URLs (not measured);
   synchronous XHR (a departure); more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
-  events of `modulepreload` (those of `rel=preload`: done, ADR 0072); `sizes=auto` images fire no
+  events of `modulepreload` (those of `rel=preload`: done, ADR 0172); `sizes=auto` images fire no
   event, and another source after a viewport change fires no `load`; style
   sheet events in document order and after the script that waited for the
   sheet (Chromium); `FileList`: done, 2026-12-23;
@@ -5170,11 +5170,11 @@ findings to the area where they belong.
   fetches its sheet again; a small cache of sheet text by URL (as Chromium's
   memory cache) would avoid it. With the HTTP cache (macOS) a fresh sheet
   comes from there. (M8)
-- Subresource Integrity and CORS images, the rest (ADR 0076): Ed25519 signatures
+- Subresource Integrity and CORS images, the rest (ADR 0176): Ed25519 signatures
   (`ed25519-...`; swb refuses such files); `mask-image` and `shape-outside` of another
   origin need CORS by the standards; an image with an error status fails although its body is
   an image (Chrome shows it).
-- HTTP cache and preload, the rest (ADR 0072): `stale-while-revalidate`;
+- HTTP cache and preload, the rest (ADR 0172): `stale-while-revalidate`;
   `Range` requests answered from a stored response (Chrome does); preloads from
   `Link:` headers; `rel=prefetch` in frame documents; a preload link whose
   `media` begins to match when the window changes; Chrome also requests a
@@ -5205,7 +5205,7 @@ findings to the area where they belong.
 
 ### GUI and input
 
-- Editable content (ADR 0068), missing: a blinking caret (text
+- Editable content (ADR 0168), missing: a blinking caret (text
   fields lack it too), a second caret place at the end of a line that wraps,
   drag and drop of text, `DataTransfer.items` and `files` (images that are
   pasted), HTML on the clipboard after a copy, the underline of a composed text
@@ -5224,7 +5224,7 @@ findings to the area where they belong.
   types, as the player of Vimeo does on v1.quilljs.com).
 - A key in editable content waits for the layout of the whole document, as a change by
   a script does: about 0.25 s in release with 100 000 elements (the editor's part is a few
-  milliseconds). It needs incremental layout (ADR 0068).
+  milliseconds). It needs incremental layout (ADR 0168).
 - A scroll of the viewport moves the kept pixels (ADR 0044 section 23).
   Still full rasters: a scroll that is no whole number of device px (scales
   such as 1.25), and one whose damage covers more than three quarters of the
@@ -5321,10 +5321,10 @@ findings to the area where they belong.
   text; the tint of selected images (Chromium turns white into the selection
   color; the blend is not a plain alpha overlay). (M1)
 
-- Windows (ADR 0071): a message of `postMessage()` belongs to the frame, not to the document
+- Windows (ADR 0171): a message of `postMessage()` belongs to the frame, not to the document
   that was there at the call: a page that commits in the same turn gets a `"*"` message of
   the page before it.
-- Windows of tabs (ADR 0071), what is missing: the whole window for pages of one origin
+- Windows of tabs (ADR 0171), what is missing: the whole window for pages of one origin
   (`popup.document.write()`, `opener.callback()`: one runtime for two pages); `MessagePort`s
   and streams in messages to another tab (one port hub for all pages); the copy of
   `sessionStorage` for a new window; `pagehide` and `unload` when a tab closes; windows with

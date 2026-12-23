@@ -27,7 +27,7 @@
 //! window's document is [`NodeId::DOCUMENT`].
 //!
 //! `forms.rs`: form-associated custom elements and their callbacks;
-//! `internals.rs`: `ElementInternals` (ADR 0073).
+//! `internals.rs`: `ElementInternals` (ADR 0173).
 //!
 //! Out of scope: scoped registries, `connectedMoveCallback` and
 //! `formStateRestoreCallback` (read, never called).
@@ -165,7 +165,7 @@ pub(crate) struct Definition {
     /// The name, which is also the local name of an autonomous custom
     /// element.
     pub(crate) name: LocalName,
-    /// The local name of a customized built-in element (ADR 0073).
+    /// The local name of a customized built-in element (ADR 0173).
     pub(crate) extends: Option<LocalName>,
     pub(crate) constructor: Gc<Object>,
     /// The lifecycle callbacks in the order of [`Callback::ALL`].

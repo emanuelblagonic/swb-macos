@@ -1,4 +1,4 @@
-//! The part of the HTTP cache that is on the disk (ADR 0072 section 4): one
+//! The part of the HTTP cache that is on the disk (ADR 0172 section 4): one
 //! file per response in a folder of the profile.
 //!
 //! - **Threads.** A thread of the cache writes and removes files

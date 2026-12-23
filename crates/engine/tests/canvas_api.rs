@@ -1,4 +1,4 @@
-//! The parts of the 2D canvas of ADR 0067: text metrics, `Path2D`,
+//! The parts of the 2D canvas of ADR 0167: text metrics, `Path2D`,
 //! `roundRect`, patterns, shadows, `filter`, `toBlob`, `ImageBitmap` and
 //! `OffscreenCanvas`. The values are Chromium's answers (measured with
 //! headless Chrome), with a tolerance where a pixel is anti-aliased or blurred.

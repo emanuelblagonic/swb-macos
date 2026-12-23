@@ -1,6 +1,6 @@
 [package]
 name = "swb-macos"
-description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the menu bar, URLs from other applications (ADR 0062). Empty on other systems."
+description = "The window glue of macOS that needs `unsafe`: the presentation of frames through IOSurface, the menu bar, URLs from other applications (ADR 0162). Empty on other systems."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,7 +21,7 @@ raw-window-handle.workspace = true
 thiserror.workspace = true
 
 # A copy of the workspace tables (root Cargo.toml) with `unsafe_code`
-# allowed, as in `swb-media-ffi` (ADR 0047 section 4, ADR 0062).
+# allowed, as in `swb-media-ffi` (ADR 0047 section 4, ADR 0162).
 [lints.rust]
 unsafe_code = "allow"
 rust_2018_idioms = { level = "warn", priority = -1 }

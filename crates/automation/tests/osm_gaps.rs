@@ -42,7 +42,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str, &str)] = &[
         0,
         "names",
         r#""constructor,getContext,height,toBlob,toDataURL,width""#,
-        "captureStream and transferControlToOffscreen are not in swb (ADR 0067)",
+        "captureStream and transferControlToOffscreen are not in swb (ADR 0167)",
     ),
     (
         "webgl-detection",

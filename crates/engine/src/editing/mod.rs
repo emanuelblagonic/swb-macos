@@ -1,5 +1,5 @@
 //! Editable content: `contenteditable`, `document.designMode` and the
-//! commands of `document.execCommand` (ADR 0068).
+//! commands of `document.execCommand` (ADR 0168).
 //!
 //! An edit is one call of [`DocumentState::edit`]: it brings the styles
 //! up to date, reads the paragraphs around the selection from the DOM and the

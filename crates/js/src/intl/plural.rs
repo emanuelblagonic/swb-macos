@@ -1,6 +1,6 @@
 //! `Intl.PluralRules` without the object plumbing (ECMA-402 §17,
 //! <https://tc39.es/ecma402/#pluralrules-objects>): the rules of CLDR in
-//! `icu_plurals` (ADR 0066) on the rounded digits.
+//! `icu_plurals` (ADR 0166) on the rounded digits.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

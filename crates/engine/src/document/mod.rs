@@ -445,7 +445,7 @@ pub struct DocumentState {
     /// The caret of editable content that [`DocumentState::display_list`]
     /// shows.
     pub(crate) display_caret: Option<crate::editing::CaretPoint>,
-    /// The editor of editable content (ADR 0068).
+    /// The editor of editable content (ADR 0168).
     pub(crate) editor: crate::editing::Editor,
     pub(crate) stylist: Option<Stylist>,
     /// The CSS animations of the document and its timeline (ADR 0044

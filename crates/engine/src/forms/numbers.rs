@@ -1,6 +1,6 @@
 //! The numbers and dates of input controls for scripts (HTML §4.10.5.4,
 //! <https://html.spec.whatwg.org/multipage/input.html#common-input-element-apis>;
-//! ADR 0073): `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()`.
+//! ADR 0173): `valueAsNumber`, `valueAsDate`, `stepUp()` and `stepDown()`.
 //!
 //! The unit of the API is milliseconds for dates and times and months for
 //! `month`; the arithmetic of `min`, `max` and `step` is in the unit of

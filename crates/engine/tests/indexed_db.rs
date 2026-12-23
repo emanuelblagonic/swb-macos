@@ -1,4 +1,4 @@
-//! `IndexedDB` in pages, frames and workers (ADR 0069). The cases of `indexed_db/cases.js`
+//! `IndexedDB` in pages, frames and workers (ADR 0169). The cases of `indexed_db/cases.js`
 //! run in Chromium too; `indexed_db/cases.json` has its lines (version 159, docs/testing.md
 //! "`IndexedDB`").
 

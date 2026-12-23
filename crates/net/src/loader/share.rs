@@ -1,4 +1,4 @@
-//! [`SharedDownload`]: one download for several requests (ADR 0072
+//! [`SharedDownload`]: one download for several requests (ADR 0172
 //! section 1).
 //!
 //! A preload (`link rel=preload`) and the request that uses it, or two script

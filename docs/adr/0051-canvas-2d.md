@@ -396,7 +396,7 @@ bindings in `crates/web/src/canvas_2d.rs`. The rules are Chromium's, measured
   (`Images::note_origin`: a set of the images that are clean), so a
   same-origin URL that redirects to another origin taints, and a draw does no
   URL parsing. An image with `crossorigin` is a CORS request and leaves the
-  canvas clean if the server allows it (ADR 0076). A node without a selected image counts as not clean (fail closed).
+  canvas clean if the server allows it (ADR 0176). A node without a selected image counts as not clean (fail closed).
 - **The rectangles.** The 3, 5 and 9 (or more) argument forms; non-finite
   numbers, an empty source or destination rectangle and a source rectangle
   outside the image draw nothing and throw nothing. Negative sizes are
@@ -748,7 +748,7 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   not loaded draws the next family (the fallback) and `document.fonts.status`
   is `loading` from the request (measured). The text is not drawn again when
   the face arrives: the page does that.
-- **`document.fonts`** (amended by ADR 0073 section 1: the constructor, setters, `loaded`,
+- **`document.fonts`** (amended by ADR 0173 section 1: the constructor, setters, `loaded`,
   `has` and the events exist, and `length` and `item` are gone. CSS Font Loading Module
   Level 3): `FontFaceSet` with
   `size`, `length` and `item` (the value iterator needs an indexed getter in
@@ -778,7 +778,7 @@ cases `font-*` and `text-*` of `tools/probes/canvas-2d.json`).
   tells the runtime when a font file arrived or failed (`Page::deliver_font_events`
   after the completions and in `pump`), which polls its waiting calls
   (`ScriptRuntime::fonts_settled`) and, once nothing waits and no file loads,
-  runs `fonts_done`. Departures: see ADR 0073.
+  runs `fonts_done`. Departures: see ADR 0173.
 - **`toDataURL(type, quality)`** (`HTMLCanvasElement`): the PNG of the bitmap
   (`png.rs`: the straight pixels of `getImageData`, rows without filter, zlib
   `Compression::fast`), every `type` and `quality` give a PNG (the standard for

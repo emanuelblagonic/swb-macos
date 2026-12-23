@@ -1,4 +1,4 @@
-//! The properties that few elements set (ADR 0075). Their computed values
+//! The properties that few elements set (ADR 0175). Their computed values
 //! are in two optional, shared records of [`ComputedStyle`]: [`RareStyle`]
 //! for the properties that are not inherited, [`RareInherited`] for the
 //! inherited ones. A style that sets none of them pays two `None`; a record

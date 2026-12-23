@@ -1,6 +1,6 @@
 //! `ElementInternals`, `CustomStateSet` and `attachInternals()` (HTML
 //! §4.13.7, <https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals>;
-//! ADR 0073). What they hold is in the DOM (`swb_dom::ElementInternals`),
+//! ADR 0173). What they hold is in the DOM (`swb_dom::ElementInternals`),
 //! the submission value in the engine; the objects only name their element.
 //! Messages measured in Chromium 159.
 

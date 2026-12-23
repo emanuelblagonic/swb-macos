@@ -648,10 +648,10 @@ pub struct Document {
     /// extends.
     pub(crate) defined_names: Option<HashMap<LocalName, Option<LocalName>>>,
     /// The `is` values of the elements that have one (`custom.rs`,
-    /// ADR 0073); `None` until the first.
+    /// ADR 0173); `None` until the first.
     pub(crate) is_values: Option<HashMap<NodeId, LocalName>>,
     /// What `ElementInternals` keeps of custom elements (`internals.rs`,
-    /// ADR 0073); `None` until the first.
+    /// ADR 0173); `None` until the first.
     pub(crate) internals: Option<crate::internals::Internals>,
     /// The pause cell of the parser of [`NodeId::DOCUMENT`] while it parses
     /// (`parser/token_sink.rs`): the mutation sink asks the parser through

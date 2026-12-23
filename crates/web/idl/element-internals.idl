@@ -1,6 +1,6 @@
 // Source: HTML Standard, sections 4.13.7 and 4.13.7.1 to 4.13.7.4,
 // https://html.spec.whatwg.org/multipage/custom-elements.html#element-internals,
-// copied on 2026-12-23 (ADR 0073).
+// copied on 2026-12-23 (ADR 0173).
 //
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). BSD 3-Clause
 // License; see THIRD_PARTY_NOTICES.md.

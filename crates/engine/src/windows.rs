@@ -1,7 +1,7 @@
 //! Windows that know each other: the hub of the pages of a front end with tabs
 //! (HTML "browsing context group", "opener browsing context",
 //! <https://html.spec.whatwg.org/multipage/document-sequences.html#groupings-of-browsing-contexts>;
-//! ADR 0071).
+//! ADR 0171).
 //!
 //! The pages of two tabs stay separate: each has its own runtimes. What a page
 //! knows of another one is a number. Each frame of a page that another page can

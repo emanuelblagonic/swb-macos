@@ -325,7 +325,7 @@ fn table_rows_and_collapsed_borders() {
     });
 }
 
-/// Boxes in several columns (ADR 0077): every piece follows, and the lines
+/// Boxes in several columns (ADR 0177): every piece follows, and the lines
 /// between the columns.
 #[test]
 fn boxes_in_columns() {

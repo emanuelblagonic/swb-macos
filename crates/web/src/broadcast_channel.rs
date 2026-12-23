@@ -1,6 +1,6 @@
 //! `BroadcastChannel` (HTML §9.5 "Broadcasting to other browsing contexts",
 //! <https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-other-browsing-contexts>;
-//! ADR 0065 section 6).
+//! ADR 0165 section 6).
 //!
 //! A channel is an entry of the port hub without a partner (`message_port/channels.rs`): it
 //! has the queue, the tasks, the budget and the mails between threads that a `MessagePort`

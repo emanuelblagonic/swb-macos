@@ -1,4 +1,4 @@
-//! WebAssembly: a decoder, a validator and an interpreter (ADR 0070), after
+//! WebAssembly: a decoder, a validator and an interpreter (ADR 0170), after
 //! the core specification, <https://webassembly.github.io/spec/core/>:
 //! version 2.0 with the vector instructions, tail calls and exceptions. Not
 //! included: threads, garbage-collected types, 64-bit and multiple memories.

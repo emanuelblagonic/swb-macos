@@ -1,4 +1,4 @@
-//! Records as bytes, for the databases of `IndexedDB` (ADR 0069 section 3): the format that
+//! Records as bytes, for the databases of `IndexedDB` (ADR 0169 section 3): the format that
 //! goes to the disk, and what a database needs of a record without a JavaScript heap. That
 //! is the value at a key path (<https://w3c.github.io/IndexedDB/#key-path-construct>), the
 //! key that a value gives, and the change that puts a generated key into a record.

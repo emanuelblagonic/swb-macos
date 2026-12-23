@@ -3,7 +3,7 @@
 //! …) and the lists of `Intl.supportedValuesOf` (§8.3.2).
 //!
 //! `regions.txt` and `values.txt` are tables of small facts that were
-//! recorded from Chromium 159 with these functions (ADR 0066). A line of
+//! recorded from Chromium 159 with these functions (ADR 0166). A line of
 //! `regions.txt` is `region|calendars|hour cycles|first day|weekend|time
 //! zones`, or a value of one language that is not the value of its
 //! region: `hc|tag|value`, `nu|tag|value` (numbering systems) and

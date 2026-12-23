@@ -1,4 +1,4 @@
-//! Painting of boxes in multi-column layout (ADR 0077): the lines between
+//! Painting of boxes in multi-column layout (ADR 0177): the lines between
 //! the columns, and the backgrounds, borders and shadows of a box that
 //! continues in several columns.
 //!

@@ -1,4 +1,4 @@
-# ADR 0070: WebAssembly: an interpreter, and its link with the JavaScript heap
+# ADR 0170: WebAssembly: an interpreter, and its link with the JavaScript heap
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/wasm/`, `crates/web/src/wasm/`,

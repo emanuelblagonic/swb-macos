@@ -910,7 +910,7 @@ more than `MAX_NODES` (32) is discrete (it flips at 0.5). Making the
 matrix resolves each node once, so a page that chains animations or
 interrupts a transition again and again costs at most 32 matrix
 interpolations per element and frame. Lists with 3D functions use the
-4 x 4 decomposition since ADR 0075.
+4 x 4 decomposition since ADR 0175.
 
 **Registered custom properties** interpolate by their syntax
 (`interpolate/custom.rs`, cases `interp-custom-properties` and
@@ -947,7 +947,7 @@ Discrete: `*`, keywords, `<custom-ident>`, `<string>`, `<url>`, `<image>`,
 `<transform-list>` pair as above. Between two non-legacy colors the text
 is `rgb()` (Chromium `oklab()`), as for other properties (section 4).
 Departures: a `<transform-list>` with a 3D function is discrete (the 3D
-model of ADR 0075 is not used for registered properties; Chromium writes `translate3d()`, `rotate3d()` and so on, and
+model of ADR 0175 is not used for registered properties; Chromium writes `translate3d()`, `rotate3d()` and so on, and
 swb's registration does not accept `matrix3d()` or `perspective()` at
 all); the token text of a tiny number has no exponent (`6.12323e-17` is
 written out as a decimal; a trigonometric rest that Chromium prints as `2.22045e-16`

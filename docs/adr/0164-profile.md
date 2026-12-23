@@ -1,4 +1,4 @@
-# ADR 0064: The profile on macOS: history, bookmarks, cookies, downloads
+# ADR 0164: The profile on macOS: history, bookmarks, cookies, downloads
 
 - Status: accepted (2026-12-22)
 - Applies to: `crates/swb/src/gui/profile.rs`, `crates/swb/src/gui/remember.rs`,
@@ -17,7 +17,7 @@ Safari do.
 one) has one JSON file for each kind of data: `cookies.json`, `storage.json`
 (`localStorage`), `history.json`, `bookmarks.json`, `zoom.json` and
 `session.json` (the open tabs). Its folder `indexeddb` has the databases of `IndexedDB`
-(ADR 0069). Both folders have the mode 0700 and the files 0600.
+(ADR 0169). Both folders have the mode 0700 and the files 0600.
 JSON needs no new dependency, and the files are small. A write goes to a new file
 that takes the place of the old one. What changed is written at most every five
 seconds and at the end.

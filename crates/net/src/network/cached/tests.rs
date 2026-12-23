@@ -1,6 +1,6 @@
 //! Tests of the cached fetch against a local server. The expected numbers of
 //! requests and their headers are Chromium 159's, measured with the same
-//! responses (ADR 0072).
+//! responses (ADR 0172).
 
 use std::io::Write as _;
 use std::net::{SocketAddr, TcpListener};

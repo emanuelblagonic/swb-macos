@@ -1,4 +1,4 @@
-//! The JavaScript API of WebAssembly (ADR 0070) against Chrome 159: each
+//! The JavaScript API of WebAssembly (ADR 0170) against Chrome 159: each
 //! script of `web_assembly/` records expressions with their values and errors
 //! (`lib.js` has the record and a writer of modules), and the text file with
 //! the same name is what Chrome records. Each runs with and without the GC

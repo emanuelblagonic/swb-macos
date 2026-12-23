@@ -1,5 +1,5 @@
 //! `scroll-behavior`, `behavior: 'smooth'`, `scrollend` and scroll snapping
-//! (ADR 0075), in virtual time. The numbers are Chrome 159's (headless, 60
+//! (ADR 0175), in virtual time. The numbers are Chrome 159's (headless, 60
 //! frames per second).
 
 // Test helpers outside `#[test]` functions unwrap too.

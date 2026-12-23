@@ -1,4 +1,4 @@
-//! Images with `crossorigin` (ADR 0076): the request, the check of the answer, and
+//! Images with `crossorigin` (ADR 0176): the request, the check of the answer, and
 //! which images a page may read back from a canvas. Every test of the second part
 //! is a way in which a page could try to read pixels that it may not read. The
 //! expected values are Chromium 159's, measured with the same steps on two origins

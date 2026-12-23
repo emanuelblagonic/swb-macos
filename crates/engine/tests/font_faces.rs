@@ -1,5 +1,5 @@
 //! `new FontFace()` and `document.fonts` with faces of scripts (CSS Font
-//! Loading Module Level 3; ADR 0073). The expected values are measured in
+//! Loading Module Level 3; ADR 0173). The expected values are measured in
 //! Chromium 159 with the same calls.
 
 // Test helpers outside `#[test]` functions unwrap too.

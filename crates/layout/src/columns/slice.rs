@@ -1,4 +1,4 @@
-//! The slicer: cuts the boxes of a column strip into columns (ADR 0077).
+//! The slicer: cuts the boxes of a column strip into columns (ADR 0177).
 //!
 //! A strip is the content of a multi-column container, laid out in one
 //! column of unlimited height. The slicer walks it with a position in the

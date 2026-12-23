@@ -1,5 +1,5 @@
 //! The databases of `IndexedDB` (Indexed Database API 3.0,
-//! <https://w3c.github.io/IndexedDB/>) without JavaScript (ADR 0069).
+//! <https://w3c.github.io/IndexedDB/>) without JavaScript (ADR 0169).
 //!
 //! [`Databases`] holds the databases of all storage keys, in memory or with files in a
 //! folder. Pages and workers are its [`Client`]s: they open connections, begin

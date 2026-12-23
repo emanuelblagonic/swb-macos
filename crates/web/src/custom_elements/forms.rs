@@ -1,6 +1,6 @@
 //! Form-associated custom elements (HTML §4.13.7.3,
 //! <https://html.spec.whatwg.org/multipage/custom-elements.html#form-associated-custom-elements>;
-//! ADR 0073): `formAssociatedCallback`, `formDisabledCallback` and
+//! ADR 0173): `formAssociatedCallback`, `formDisabledCallback` and
 //! `formResetCallback`.
 //!
 //! The mutation sink keeps the form owner and the disabled state that each

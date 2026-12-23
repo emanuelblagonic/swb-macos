@@ -1450,7 +1450,7 @@ queries), three equal Chromium runs each; the Rust tests are
   in swb yet, so its fixup is not done.
   `document.hasFocus()` is true for the window's document and false for the
   others; the window gets no `focus` or `blur` event. Departure
-  until ADR 0068: an element with `contenteditable` is not focusable (swb
+  until ADR 0168: an element with `contenteditable` is not focusable (swb
   edited only form controls). An SVG `a` with a link is focusable now (the engine's rule
   changed).
 - **Activation.** `html/activation.rs`, called from `events/dispatch.rs`.
@@ -2880,7 +2880,7 @@ with the cases in `geometry/cases.rs` and the departures in
 - **Departures.** Chromium 148 returns a rejected promise when an argument
   of a scroll method does not convert (`scrollTo(5)`, `behavior: 'fast'`);
   swb throws the `TypeError` of the specification's IDL. `behavior:
-  'smooth'` scrolls at once (Chromium animates; since ADR 0075 swb does too). An inline box without
+  'smooth'` scrolls at once (Chromium animates; since ADR 0175 swb does too). An inline box without
   borders, padding and background gets one rectangle per line in swb;
   Chromium gives the rectangles of its children (a culled inline). swb's
   layout does not snap each length to layout units (flex shares, `right:
@@ -3084,7 +3084,7 @@ and the Wikipedia test):
   editing host, and `:read-only` the others; `input` and `textarea` keep
   their own rule (a `readonly` or disabled one is read-only in a host, a
   text field in a `contenteditable=false` island is read-write); SVG and
-  MathML elements match neither. Until ADR 0068 swb has no editing: no typing, no caret,
+  MathML elements match neither. Until ADR 0168 swb has no editing: no typing, no caret,
   no `designMode` (Chromium has `document.designMode`, `off`), no
   `-webkit-user-modify`, and an editing host is not focusable
   (`tabIndex` is -1 as in Chromium, but Chromium focuses a host and swb
@@ -5213,7 +5213,7 @@ swb).
   handlers and timers, and 31 element kinds. swb: the engine's document
   keeps the flag (`keyboard_modality`), the page sets it at a key and at a
   mouse press that focuses, and the style system adds the text rule.
-  Departure (until ADR 0068, which makes hosts focusable): swb does not
+  Departure (until ADR 0168, which makes hosts focusable): swb does not
   focus an element with `contenteditable` (M8), so
   Chromium's cases with an editing host differ; swb focuses an empty
   `iframe` that Chromium does not.

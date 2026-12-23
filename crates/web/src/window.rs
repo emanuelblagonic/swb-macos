@@ -221,7 +221,7 @@ impl g::window::WindowImpl for WebState {
         Ok(crate::frames::frame_element(cx.rt)?)
     }
 
-    /// `window.opener` (ADR 0071).
+    /// `window.opener` (ADR 0171).
     fn opener(cx: &mut Cx<'_>, this: Platform) -> b::Result<Value> {
         if let Some(frame) = remote_frame(cx, this) {
             return Ok(crate::frames::opener_of(cx.rt, frame)?);

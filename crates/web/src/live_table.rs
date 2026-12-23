@@ -1,5 +1,5 @@
 //! The objects of a runtime that hold a connection: `WebSocket`
-//! (`web_socket.rs`) and `EventSource` (`event_source.rs`); ADR 0065 section 5.
+//! (`web_socket.rs`) and `EventSource` (`event_source.rs`); ADR 0165 section 5.
 //!
 //! A task and the network know such an object by an id, and the table is the only way
 //! from the id to the object. It does not hold the object: the collector keeps the object

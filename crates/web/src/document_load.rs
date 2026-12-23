@@ -190,7 +190,7 @@ impl ScriptRuntime {
     /// The [`swb_net::BodyWake`] of the runtime's loop signalled: the bodies
     /// of `fetch()` that have news and a reader that waits get a task (M22
     /// step 6), and so do the `WebSocket` and `EventSource` objects with an
-    /// event (ADR 0065).
+    /// event (ADR 0165).
     pub fn poll_bodies(&mut self) {
         if self.ended() {
             return;

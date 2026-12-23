@@ -41,7 +41,7 @@
 //! unpartitioned), cookie priorities, Chromium's "Lax+POST"
 //! exception for new cookies without `SameSite`. The jar lives in memory;
 //! the browser window on macOS saves its cookies ([`CookieJar::revision`]) and
-//! gives them back at the next start ([`CookieJar::restore`], ADR 0064).
+//! gives them back at the next start ([`CookieJar::restore`], ADR 0164).
 
 mod date;
 mod parse;

@@ -284,7 +284,7 @@ from the specification, not measured.
 
 ### Not supported
 
-(ADR 0075 adds smooth scrolling, snapping, `scroll-padding`, `scroll-margin`
+(ADR 0175 adds smooth scrolling, snapping, `scroll-padding`, `scroll-margin`
 and `scrollbar-color`.)
 
 Scroll latching for wheel gestures; `overscroll-behavior`;

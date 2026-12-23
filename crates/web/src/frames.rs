@@ -775,7 +775,7 @@ pub(crate) fn script_target(rt: &mut Runtime, target: &str) -> VmResult<ScriptTa
     })
 }
 
-// ----- Windows of other pages (ADR 0071) -----
+// ----- Windows of other pages (ADR 0171) -----
 
 /// `window.opener` of the current document's window.
 pub(crate) fn opener(rt: &mut Runtime) -> VmResult<Value> {

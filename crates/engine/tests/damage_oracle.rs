@@ -556,7 +556,7 @@ fn elements_that_paint_outside_their_boxes() {
     });
 }
 
-/// Changes in multi-column containers (ADR 0077): boxes in several columns,
+/// Changes in multi-column containers (ADR 0177): boxes in several columns,
 /// lines between the columns that overflow, text that moves to the next
 /// column.
 #[test]

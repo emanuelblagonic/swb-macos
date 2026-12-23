@@ -1,5 +1,5 @@
 // Prints what `gen-intl-pack.py` needs from Chromium, as JSON (black-box
-// measurement, ADR 0021 and 0066). Run it in the page of a Chromium of the
+// measurement, ADR 0021 and 0166). Run it in the page of a Chromium of the
 // CLDR release of the ICU4X crates, with the variable LOCALES set to the
 // list of the locales, ZONES to pairs of a metazone and a zone in it, and
 // CODES to the codes that can have a name (`gen-intl-pack.py codes

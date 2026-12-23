@@ -1,5 +1,5 @@
 //! The choice of a snap position (CSS Scroll Snap 1 §6,
-//! <https://drafts.csswg.org/css-scroll-snap-1/#choosing>; ADR 0075). The
+//! <https://drafts.csswg.org/css-scroll-snap-1/#choosing>; ADR 0175). The
 //! specification leaves the choice to the browser; this is what Chrome 159
 //! does (measured on a 300 px container with 200 px items 10 px apart):
 //!

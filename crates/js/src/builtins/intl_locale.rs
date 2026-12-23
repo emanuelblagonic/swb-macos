@@ -2,7 +2,7 @@
 //! <https://tc39.es/ecma402/#locale-objects>) with the methods of the
 //! Intl Locale Info proposal (`getCalendars`, `getWeekInfo`, …) that
 //! Chromium 159 has. The tags are in `crate::intl::tags`, the preferences
-//! of the regions in `crate::intl::regions` (ADR 0066).
+//! of the regions in `crate::intl::regions` (ADR 0166).
 
 use std::rc::Rc;
 

@@ -1,5 +1,5 @@
 //! The WebAssembly store of a runtime and its link with the JavaScript heap
-//! (ADR 0070 section 5).
+//! (ADR 0170 section 5).
 //!
 //! **References.** The store names the JavaScript values that WebAssembly
 //! code holds by number ([`Agent::add_value`]). The platform objects

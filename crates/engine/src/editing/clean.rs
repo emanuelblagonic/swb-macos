@@ -1,4 +1,4 @@
-//! The cleaning of pasted HTML (ADR 0068 section 6).
+//! The cleaning of pasted HTML (ADR 0168 section 6).
 //!
 //! The markup of the clipboard comes from another page and goes into the
 //! document of this one, so nothing in it may run, load a document or lie

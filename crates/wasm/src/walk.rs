@@ -2,7 +2,7 @@
 //! 3.3 with the algorithm of its appendix, "Validation Algorithm",
 //! <https://webassembly.github.io/spec/core/appendix/algorithm.html>) and,
 //! with `EMIT`, the compilation to the code of the interpreter
-//! (ADR 0070 section 3). One walk does both, so the compiler never sees a
+//! (ADR 0170 section 3). One walk does both, so the compiler never sees a
 //! type that the validator did not check.
 //!
 //! The operand stack of the walk holds for each value its type and where it

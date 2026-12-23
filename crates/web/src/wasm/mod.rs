@@ -2,7 +2,7 @@
 //! (<https://webassembly.github.io/spec/js-api/>) and its Web API
 //! (<https://webassembly.github.io/spec/web-api/>), in windows and workers.
 //! The decoder, the validator and the interpreter are in the crate
-//! `swb-wasm`; ADR 0070 describes both.
+//! `swb-wasm`; ADR 0170 describes both.
 //!
 //! - [`agent`]: the store of the runtime, the collector, the memories.
 //! - [`values`]: the conversions of values, and the exported functions.
@@ -15,7 +15,7 @@
 //! The interfaces are written by hand, not generated from Web IDL: the
 //! namespace, the checks of the arguments and the messages are those of the
 //! JavaScript engine in Chromium, not of its bindings. The messages were
-//! measured in Chrome 159 (ADR 0070 section 6).
+//! measured in Chrome 159 (ADR 0170 section 6).
 //!
 //! The namespace and its interfaces are made at the first use of
 //! `WebAssembly` in a realm (ADR 0028 section 5, "Lazy interfaces notes").

@@ -1,4 +1,4 @@
-//! Subresource Integrity (ADR 0076) for scripts, style sheets, preloads, modules,
+//! Subresource Integrity (ADR 0176) for scripts, style sheets, preloads, modules,
 //! import maps and `fetch()`. The expected values are Chromium 159's, measured
 //! with the same steps on two origins of a local server. The metadata and the
 //! check have their tests in `swb-net` (`integrity.rs`, `loader/tests/integrity.rs`).

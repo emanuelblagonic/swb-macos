@@ -1,4 +1,4 @@
-# ADR 0065: `WebSocket`, `EventSource` and `BroadcastChannel`
+# ADR 0165: `WebSocket`, `EventSource` and `BroadcastChannel`
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/net/src/websocket/`, `swb_net::Loader::open_socket`, `crates/web/src/web_socket.rs`,

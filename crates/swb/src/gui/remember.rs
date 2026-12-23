@@ -1,4 +1,4 @@
-//! What the window gives to the profile and takes from it ([`Profile`], ADR 0064):
+//! What the window gives to the profile and takes from it ([`Profile`], ADR 0164):
 //! visits, the star, the tabs and the zoom.
 
 use std::time::{Duration, Instant};

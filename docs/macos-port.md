@@ -15,19 +15,19 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | Application (`swb.app`) | works, for the machine that built it |
 | Emoji | in color, with the sizes of Chrome |
 | Keyboard | the keys of macOS (README "Use") |
-| Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0063) |
-| History, bookmarks, downloads, cookies and logins that stay | work (ADR 0064) |
+| Tabs, menu bar, context menu, find in page, zoom, search from the address field, dark mode | work (ADR 0163) |
+| History, bookmarks, downloads, cookies and logins that stay | work (ADR 0164) |
 | `alert()`, `confirm()`, `prompt()` | ask the user; the third button from the second dialog on stops them |
 | `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
 | `Sec-Fetch-*` headers | sent on macOS only |
-| `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0065) |
-| Sign-in windows (`window.open`, `opener`, messages between tabs) | work (ADR 0071); no real provider was tried |
-| `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0069) |
-| WebAssembly | works in pages and workers, with an interpreter (ADR 0070); 2 to 12 times the time of V8 |
-| HTTP cache | in the window only (ADR 0072) |
-| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0044, ADR 0075, ADR 0077) |
+| `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0165) |
+| Sign-in windows (`window.open`, `opener`, messages between tabs) | work (ADR 0171); no real provider was tried |
+| `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0169) |
+| WebAssembly | works in pages and workers, with an interpreter (ADR 0170); 2 to 12 times the time of V8 |
+| HTTP cache | in the window only (ADR 0172) |
+| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0044, ADR 0175, ADR 0177) |
 | `<select>` | its list opens as a menu of macOS |
-| `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0068); no drag and drop of text, no spell check |
+| `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
@@ -134,14 +134,14 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   `media-ffi/csrc/coreaudio.c`, not a Rust crate (ADR 0047 "Update
   (2026-12-22)").
 - **Window**: frames go to the window server in shared memory, and large
-  images are drawn on several threads (ADR 0062).
+  images are drawn on several threads (ADR 0162).
 - **Browser UI**: tabs, menus and the find bar are on only on macOS, so that
-  Linux behaves as before (ADR 0063). What follows a web specification
+  Linux behaves as before (ADR 0163). What follows a web specification
   (`window.open`, `document.hidden`) is in the engine for all systems, but
   opens windows only where the shell takes them.
 - **Profile**: JSON files in `~/Library/Application Support/swb`, cookies not
-  encrypted (ADR 0064).
-- **Search**: DuckDuckGo (ADR 0063).
+  encrypted (ADR 0164).
+- **Search**: DuckDuckGo (ADR 0163).
 - **Sliders, `<progress>`, `<meter>`**: drawn by swb on macOS, with sizes and
   colors measured in Chrome 159 (`forms/bars.rs`, `page/range.rs`). The steps
   of the page keys (a tenth of the range) and the order of `change` and
@@ -177,13 +177,13 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   Set the constant to `true` to have all of it there. On all systems: the other
   constructors with all locales, and the new options of the existing ones
   (`notation`, the rounding options, `formatRange`, and `dayPeriod` of
-  `DateTimeFormat`, which had no effect before) (ADR 0066).
+  `DateTimeFormat`, which had no effect before) (ADR 0166).
 - **HTTP cache**: only the window on macOS has one (`make_fetcher` in
   `crates/swb/src/main.rs` calls `NetworkFetcher::with_cache`), in memory and in
   `cache/` of the profile. All other uses (Linux, headless, replay, recording) load
   each file each time, so measurements and tests count the same requests as before.
   Preload links work on all systems, and there `<script crossorigin>` needs the CORS
-  header of the server, as the standard says (ADR 0072).
+  header of the server, as the standard says (ADR 0172).
 - **User agent string**: Chrome's on macOS (ADR 0030 "Update (2026-12-22)").
 - **Main stack**: the linker gives the `swb` binary a main stack of 16 MiB
   (`crates/swb/build.rs`), the size of the headless page thread. `ulimit -s`

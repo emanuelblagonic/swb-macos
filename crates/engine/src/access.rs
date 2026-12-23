@@ -1,6 +1,6 @@
 //! How a document asks for a resource that may be of another origin: the mode and
 //! the credentials of the request ([`Access`]), and the key of the document's
-//! images, which holds them next to the URL ([`ImageKey`], ADR 0076).
+//! images, which holds them next to the URL ([`ImageKey`], ADR 0176).
 //!
 //! Security: whether a page may read the pixels of an image depends on the
 //! request that brought it, not on its URL. An image that came without CORS and

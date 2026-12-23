@@ -1,4 +1,4 @@
-# ADR 0062: The window on macOS
+# ADR 0162: The window on macOS
 
 - Status: accepted (2026-12-22)
 - Applies to: `crates/macos`, `crates/swb/src/gui/screen.rs`,
@@ -28,7 +28,7 @@ already use.
 
 The crate also has the menu bar, context menus, the lists of selects, the panel for
 files, the URLs that other applications open, and the clicks in the title bar
-(ADR 0063).
+(ADR 0163).
 
 **Frames in shared memory.** `Surface` owns up to three `IOSurface` buffers and
 a layer over the window's view. A frame goes into a buffer that the window

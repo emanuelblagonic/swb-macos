@@ -1,6 +1,6 @@
 //! Shadows and filters of the 2D context (HTML "drawing model",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#drawing-model>; ADR
-//! 0067): a draw with a shadow or a filter renders its shape on a layer,
+//! 0167): a draw with a shadow or a filter renders its shape on a layer,
 //! filters the layer, composites the blurred, tinted shadow of the layer and
 //! then the layer itself with the composite operation and the clip.
 //!

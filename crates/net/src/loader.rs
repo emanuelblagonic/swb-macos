@@ -45,11 +45,11 @@
 //! worker gives back its place among the streaming bodies
 //! ([`JobState::CancelledStream`], at most [`MAX_DETACHED_STREAMS`]).
 //!
-//! *Shared downloads* (ADR 0072 section 1): a request with a [`Share`] that
+//! *Shared downloads* (ADR 0172 section 1): a request with a [`Share`] that
 //! follows another one uses no worker; it completes with the other's
 //! response ([`SharedDownload`]).
 //!
-//! *Integrity* (ADR 0076): [`Request::integrity`] is checked here, for each
+//! *Integrity* (ADR 0176): [`Request::integrity`] is checked here, for each
 //! request that has it, whoever loaded the response. A body in parts cannot be
 //! taken back when its last byte is wrong, so the whole body comes first.
 //!
@@ -261,7 +261,7 @@ enum JobState {
 struct Shared {
     /// The fetcher of the workers.
     fetcher: Arc<dyn Fetcher>,
-    /// The WebSocket connections of the page and its workers (ADR 0065).
+    /// The WebSocket connections of the page and its workers (ADR 0165).
     sockets: Arc<SocketPool>,
     page: Pool,
     api: Pool,
@@ -1080,7 +1080,7 @@ impl Loader {
     }
 
     /// Opens a WebSocket connection for one of the loader's own runtimes (ADR
-    /// 0065): its events signal [`Loader::body_wake`]. `None` if it fails at
+    /// 0165): its events signal [`Loader::body_wake`]. `None` if it fails at
     /// once: the fetcher has no network, the port is blocked, or the page has
     /// too many connections.
     pub fn open_socket(&self, request: SocketRequest) -> Option<Socket> {

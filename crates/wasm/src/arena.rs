@@ -1,5 +1,5 @@
 //! The lists of the things of a [`Store`](crate::Store), with marks for the
-//! collector of the host (ADR 0070 section 5).
+//! collector of the host (ADR 0170 section 5).
 
 use std::cell::Cell;
 

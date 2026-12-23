@@ -1,5 +1,5 @@
 //! `document.evaluate()`, `XPathEvaluator`, `XPathExpression` and
-//! `XPathResult` (DOM §8, <https://dom.spec.whatwg.org/#xpath>; ADR 0073)
+//! `XPathResult` (DOM §8, <https://dom.spec.whatwg.org/#xpath>; ADR 0173)
 //! over [`swb_dom::xpath`].
 //!
 //! A result keeps node ids, not wrappers: an expression can find every node

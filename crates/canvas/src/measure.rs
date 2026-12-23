@@ -1,6 +1,6 @@
 //! `measureText` (HTML "text preparation algorithm" and `TextMetrics`,
 //! <https://html.spec.whatwg.org/multipage/canvas.html#textmetrics>; ADR
-//! 0067): the advance of the shaped text and the boxes of its glyphs, as
+//! 0167): the advance of the shaped text and the boxes of its glyphs, as
 //! distances from the alignment point of `fillText` with the same state.
 //!
 //! The box of the ink (`actualBoundingBox*`) is the union of the exact

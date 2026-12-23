@@ -1,4 +1,4 @@
-//! Multi-column layout (ADR 0077) as the readers of the layout see it: the
+//! Multi-column layout (ADR 0177) as the readers of the layout see it: the
 //! geometry that scripts read, hit testing, scrolls into view, the
 //! observers, painting, the selection, find in page and the caret. The
 //! numbers are those of Chrome 159 (`tests/data/multi-column.json`: the

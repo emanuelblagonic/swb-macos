@@ -1,7 +1,7 @@
 //! `Intl` (ECMA-402, <https://tc39.es/ecma402/>): the namespace object, the
 //! locale lists and the option readers that the constructors share.
 //! Each constructor has a file `intl_*.rs`; the formats are in
-//! `crate::intl` (ADR 0027 section 10, ADR 0066).
+//! `crate::intl` (ADR 0027 section 10, ADR 0166).
 //!
 //! The messages of the errors are V8's (measured in Chromium 148 with
 //! `tools/probes/js-intl.json`): "Value bogus out of range for

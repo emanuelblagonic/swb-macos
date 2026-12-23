@@ -1,4 +1,4 @@
-# ADR 0067: The rest of the 2D canvas
+# ADR 0167: The rest of the 2D canvas
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/canvas`, `crates/web/src/canvas*`, `crates/web/idl/canvas.idl`,

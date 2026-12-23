@@ -184,10 +184,10 @@ def test_linebreaks_measures_break_opportunities():
         return [format_case(t, b) for t, b in zip([*texts, "abc"], normal + break_all, strict=True)]
 
     assert asyncio.run(measure()) == [
-        "0061 × 0020 ÷ 0062",
+        "0061 × 0020 ÷ 0162",
         "0039 × 0037 × 0038 × 002D ÷ 0031",
-        "0078 × 003F ÷ 002D × 00E9",
-        "0061 × 2028 ÷ 0062",
-        "0061 × 00AD ÷ 0062",
-        "0061 ÷ 0062 ÷ 0063",
+        "0178 × 003F ÷ 002D × 00E9",
+        "0061 × 2028 ÷ 0162",
+        "0061 × 00AD ÷ 0162",
+        "0061 ÷ 0162 ÷ 0163",
     ]

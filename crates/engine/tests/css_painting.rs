@@ -1,4 +1,4 @@
-//! Small painting and text properties of ADR 0075: `background-blend-mode`,
+//! Small painting and text properties of ADR 0175: `background-blend-mode`,
 //! `caret-color`, `scrollbar-color`, `paint-order`, `text-align-last` and
 //! `quotes`. The numbers are Chrome 159's (headless, 800 x 600 px).
 

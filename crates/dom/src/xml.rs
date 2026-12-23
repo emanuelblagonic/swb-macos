@@ -1,5 +1,5 @@
 //! XML documents of the arena (`DOMImplementation.createDocument()`,
-//! `new Document()`; ADR 0073) and the XML serialization of
+//! `new Document()`; ADR 0173) and the XML serialization of
 //! `XMLSerializer` (`xml/serialize.rs`).
 //!
 //! swb parses no XML: these documents are made by scripts only. The main

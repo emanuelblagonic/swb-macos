@@ -1,5 +1,5 @@
 //! `link rel=preload` and `rel=prefetch`, and the downloads that several
-//! requests of a document share (ADR 0072 section 1).
+//! requests of a document share (ADR 0172 section 1).
 //!
 //! - A `link` in the document with `rel=preload`, an `as` that names a
 //!   destination, a `type` that swb can use and a `media` that matches starts
@@ -12,7 +12,7 @@
 //!   store it: one download. The one after it asks the network again. All
 //!   this is measured in Chromium, also that preloads do not delay the
 //!   window's `load`.
-//! - `integrity` counts for scripts and style sheets (ADR 0076): a request that
+//! - `integrity` counts for scripts and style sheets (ADR 0176): a request that
 //!   wants other hashes than the preload loads the file again, and one that wants
 //!   none gets those of the preload with its response. The links of other files
 //!   are not checked; a `fetch()` that takes one checks its own hashes. All

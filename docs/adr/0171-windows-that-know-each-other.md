@@ -1,10 +1,10 @@
-# ADR 0071: Windows that know each other
+# ADR 0171: Windows that know each other
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/engine/src/windows.rs`, `crates/engine/src/page/new_window.rs`,
   `crates/web/src/window_open.rs`, `window_proxy.rs`, `frames.rs`, `messaging.rs`,
   `crates/swb/src/gui/tabs.rs`
-- Amends: ADR 0063 (`window.open` returned `null`), ADR 0031 section 13 (no auxiliary
+- Amends: ADR 0163 (`window.open` returned `null`), ADR 0031 section 13 (no auxiliary
   browsing contexts)
 
 ## Context

@@ -1,5 +1,5 @@
 //! The window's pixels on the screen: `swb_macos::Surface` on macOS (ADR
-//! 0062), softbuffer everywhere else.
+//! 0162), softbuffer everywhere else.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;

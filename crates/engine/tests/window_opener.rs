@@ -1,4 +1,4 @@
-//! Windows that know each other (ADR 0071): `window.opener`, the result of
+//! Windows that know each other (ADR 0171): `window.opener`, the result of
 //! `window.open()`, messages between the pages of two tabs, names, `close()` and
 //! `Cross-Origin-Opener-Policy`. The front end is a small one of this file. The values are
 //! those of Chrome 159, measured by hand with two servers on 127.0.0.1 and localhost; the

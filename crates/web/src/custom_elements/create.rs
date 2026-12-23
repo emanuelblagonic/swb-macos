@@ -2,7 +2,7 @@
 //! <https://dom.spec.whatwg.org/#concept-create-element>; ADR 0035 section
 //! 4) with the synchronous custom elements flag set: `createElement` and
 //! `createElementNS` run the constructor of a defined name inside the call
-//! (a customized built-in element, ADR 0073, is made and upgraded there),
+//! (a customized built-in element, ADR 0173, is made and upgraded there),
 //! and so does the parser (HTML "create an element for a token" with "will
 //! execute script", ADR 0035 section 8: [`parser_custom_element`]).
 //!

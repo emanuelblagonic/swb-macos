@@ -1,6 +1,6 @@
 //! The commands of buttons (HTML §4.10.6, "the `command` attribute",
 //! <https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command>;
-//! ADR 0073): `command`, `commandForElement`, the event `command` and the
+//! ADR 0173): `command`, `commandForElement`, the event `command` and the
 //! built-in commands of popovers and dialogs.
 //!
 //! Measured in Chromium 159: a button with `command` or `commandfor` and

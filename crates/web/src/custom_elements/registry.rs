@@ -69,7 +69,7 @@ impl g::custom_element_registry::CustomElementRegistryImpl for WebState {
                 "this constructor has already been used with this registry",
             ));
         }
-        // Step 5: a customized built-in element (ADR 0073).
+        // Step 5: a customized built-in element (ADR 0173).
         let extends = options.extends.flatten();
         if let Some(extends) = &extends {
             if is_valid_custom_element_name(extends) {

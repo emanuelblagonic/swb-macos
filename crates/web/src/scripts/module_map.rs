@@ -8,7 +8,7 @@
 //!   entries (two modules, as in Chromium) but one request while it is in
 //!   flight (Chromium's memory cache answers the second; measured, case
 //!   `graph-shared`).
-//! - **Integrity** (HTML "resolving a module integrity metadata"; ADR 0076). A
+//! - **Integrity** (HTML "resolving a module integrity metadata"; ADR 0176). A
 //!   fetch has the `integrity` attribute of its element, also an empty one, else
 //!   what the import map says about the URL with its fragment. Who finds an
 //!   entry gets it without another check (HTML, and Chromium, measured), but two

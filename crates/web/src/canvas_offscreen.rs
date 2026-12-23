@@ -1,7 +1,7 @@
 //! `OffscreenCanvas` (HTML "the `OffscreenCanvas` interface",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#the-offscreencanvas-interface>):
 //! a canvas without an element, with a `2d` context. It is in windows and in
-//! workers. It is an `EventTarget` that gets no events (ADR 0067).
+//! workers. It is an `EventTarget` that gets no events (ADR 0167).
 
 use std::cell::RefCell;
 use std::rc::Rc;

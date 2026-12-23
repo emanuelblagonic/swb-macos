@@ -1,6 +1,6 @@
 //! Form-associated custom elements in forms (HTML §4.13.7.3,
 //! <https://html.spec.whatwg.org/multipage/custom-elements.html#form-associated-custom-elements>;
-//! ADR 0073): their submission values, their entries in the entry list, and
+//! ADR 0173): their submission values, their entries in the entry list, and
 //! their part of constraint validation. The validity flags and the message
 //! are in the DOM (`swb_dom::ElementInternals`).
 

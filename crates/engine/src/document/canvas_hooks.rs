@@ -1,6 +1,6 @@
 //! What the 2D canvas of the scripts asks of the engine besides its bitmaps:
 //! the `filter` strings, SVG path data, image decoding and encoding
-//! (ADR 0067). The functions that need no document are also the workers'.
+//! (ADR 0167). The functions that need no document are also the workers'.
 
 use std::rc::Rc;
 use std::sync::Arc;

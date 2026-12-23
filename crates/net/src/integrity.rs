@@ -16,7 +16,7 @@
 //! The loader does the check for each request on its own, after the
 //! [`SharedDownload`](crate::SharedDownload), so a request that takes the response
 //! of another one is checked too ([`Request::integrity`](crate::Request::integrity)).
-//! All rules are measured in Chromium 159 (ADR 0076).
+//! All rules are measured in Chromium 159 (ADR 0176).
 
 use std::sync::Arc;
 

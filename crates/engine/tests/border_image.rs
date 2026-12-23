@@ -1,4 +1,4 @@
-//! `border-image` (ADR 0075): the pixels are Chrome 159's (headless, 800 x
+//! `border-image` (ADR 0175): the pixels are Chrome 159's (headless, 800 x
 //! 600 px), read every 3 px across and 4 px down.
 
 // Test helpers outside `#[test]` functions unwrap too.

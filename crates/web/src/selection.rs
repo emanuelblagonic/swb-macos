@@ -32,7 +32,7 @@
 //!   `SelectionState::stale_type`);
 //! - `modify` moves by the engine's lines and words ([`SelectionStep`]);
 //! - a selection that a script puts into an editing host gives the host the
-//!   focus (measured; ADR 0068).
+//!   focus (measured; ADR 0168).
 //!
 //! Departures: anchor and focus in different trees (a shadow tree) collapse at
 //! the focus; `getComposedRanges` and `ShadowRoot.getSelection` are

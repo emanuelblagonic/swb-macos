@@ -1,5 +1,5 @@
 //! What the window of swb needs from macOS and what winit does not have
-//! (ADR 0062). It contains `unsafe` code.
+//! (ADR 0162). It contains `unsafe` code.
 //!
 //! - [`Surface`]: shows frames in a window without a copy on the CPU.
 //! - [`Application`]: the menu bar, context menus, and the URLs that other

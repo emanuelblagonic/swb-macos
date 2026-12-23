@@ -1,6 +1,6 @@
 //! The text segmentation of `Intl.Segmenter` (ECMA-402 §18.8.1
 //! `FindBoundary`, <https://tc39.es/ecma402/#sec-findboundary>): graphemes,
-//! words and sentences by UAX #29 with `icu_segmenter` (ADR 0066). Words
+//! words and sentences by UAX #29 with `icu_segmenter` (ADR 0166). Words
 //! without spaces come from models (Thai, Lao, Khmer, Burmese) and from a
 //! dictionary (Chinese, Japanese).
 //!

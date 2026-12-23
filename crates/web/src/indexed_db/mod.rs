@@ -1,4 +1,4 @@
-//! `IndexedDB` (Indexed Database API 3.0, <https://w3c.github.io/IndexedDB/>; ADR 0069).
+//! `IndexedDB` (Indexed Database API 3.0, <https://w3c.github.io/IndexedDB/>; ADR 0169).
 //!
 //! The databases are in `swb-idb`: they run requests, order transactions and write files,
 //! and know no JavaScript. This module is the API: the objects, the active flag of

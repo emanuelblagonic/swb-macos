@@ -26,9 +26,9 @@
 // operations since 9b-3).
 // Document: `createCDATASection` always throws (swb has no CDATASection
 // nodes); the constructor, createProcessingInstruction,
-// DOMImplementation.createDocument and XMLDocument since ADR 0073;
+// DOMImplementation.createDocument and XMLDocument since ADR 0173;
 // Element has `slot`, `attachShadow`, `shadowRoot` and `assignedSlot` since
-// M10 sub-feature 5a (ADR 0036); `getHTML` and `setHTMLUnsafe` (HTML §8.5) since ADR 0073;
+// M10 sub-feature 5a (ADR 0036); `getHTML` and `setHTMLUnsafe` (HTML §8.5) since ADR 0173;
 // the members of InnerHTML and
 // insertAdjacentHTML come from the DOM Parsing specification and sit on
 // Element (Chromium: Element has them, DocumentFragment does not);

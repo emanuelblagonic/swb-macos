@@ -20,7 +20,7 @@
 //! angle 0); `outerWidth` and `outerHeight` equal the viewport; `screenX`
 //! and `screenY` are 0. The coordinates of the scroll methods are
 //! normalized (NaN and the infinities are 0) and clamped by the engine,
-//! which also moves the smooth scrolls (ADR 0075).
+//! which also moves the smooth scrolls (ADR 0175).
 
 use swb_dom::NodeId;
 use swb_js::{Gc, GenericData, HostData, Object, Runtime, Tracer, VmError, VmResult};

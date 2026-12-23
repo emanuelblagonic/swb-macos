@@ -403,7 +403,7 @@ pub(crate) struct ChildrenLayout {
     /// scrollable overflow (see `scroll.rs`).
     pub(crate) inflow: crate::geom::Size,
     /// The line boxes, for a container with inline content in columns
-    /// (ADR 0077).
+    /// (ADR 0177).
     pub(crate) lines: Vec<crate::columns::LineBox>,
     /// What a multi-column container adds.
     pub(crate) columns: Option<crate::columns::ColumnsResult>,

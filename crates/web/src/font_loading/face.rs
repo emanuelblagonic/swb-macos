@@ -1,5 +1,5 @@
 //! The `FontFace` interface (CSS Font Loading Module Level 3 §2,
-//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0073).
+//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0173).
 //!
 //! A face comes from an `@font-face` rule (the engine has its descriptors)
 //! or from a script: the object then keeps the descriptors as it reads them

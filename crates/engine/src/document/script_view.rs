@@ -1,4 +1,4 @@
-//! What scripts ask about the view of an element or a point (ADR 0073):
+//! What scripts ask about the view of an element or a point (ADR 0173):
 //! `checkVisibility()`, `caretRangeFromPoint()` and
 //! `caretPositionFromPoint()`.
 

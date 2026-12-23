@@ -1,4 +1,4 @@
-# ADR 0075: CSS properties, second set
+# ADR 0175: CSS properties, second set
 
 - Status: accepted (2026-12-23); amends ADR 0016 (transforms), ADR 0019 and 0028 (scrolling)
 - Applies to: `crates/style`, `crates/layout`, `crates/paint`, `crates/engine`, `crates/web`
@@ -73,7 +73,7 @@ measurements in Chrome 159 (headless, macOS); the tests hold them.
 9. **Kept without an effect:** `break-before`, `break-after`, `break-inside` with the
    `page-break-*` names, `orphans`, `widows`, `print-color-adjust`, `text-rendering`,
    `font-optical-sizing`, `forced-color-adjust`. swb does not print and has no
-   forced colors. In columns (ADR 0077), `break-*`, `orphans` and `widows` act since then.
+   forced colors. In columns (ADR 0177), `break-*`, `orphans` and `widows` act since then.
 
 ## Departures from Chrome
 
@@ -96,6 +96,6 @@ measurements in Chrome 159 (headless, macOS); the tests hold them.
 
 ## Not done
 
-Multi-column layout came after this set (ADR 0077). `zoom`, `text-emphasis`, `shape-outside` and
+Multi-column layout came after this set (ADR 0177). `zoom`, `text-emphasis`, `shape-outside` and
 `image-orientation: none` (the decoder has turned the pixels already) are in the roadmap
 backlog.

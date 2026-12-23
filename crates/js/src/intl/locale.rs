@@ -3,7 +3,7 @@
 //!
 //! The locales `en`, `en-US` and `en-GB` have generated tables (ADR 0027
 //! section 10). Where [`EXTENDED`] says so, the locales of the pack are
-//! available too (ADR 0066); elsewhere any other locale is not available
+//! available too (ADR 0166); elsewhere any other locale is not available
 //! and the negotiation falls back to the default, `en-US`.
 
 use super::cldr;
@@ -16,7 +16,7 @@ use super::tags::{self, Service};
 /// The locale that is used when a request names no available locale.
 pub(crate) const DEFAULT_TAG: &str = "en-US";
 
-/// Whether the functions of `Intl` that were there before ADR 0066
+/// Whether the functions of `Intl` that were there before ADR 0166
 /// (`NumberFormat`, `DateTimeFormat`, `RelativeTimeFormat`,
 /// `getCanonicalLocales` and the `toLocale...String` methods) have the data
 /// of all locales. Linux keeps `en-US` and `en-GB` there

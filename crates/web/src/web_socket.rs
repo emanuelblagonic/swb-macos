@@ -1,4 +1,4 @@
-//! `WebSocket` (the standard "`WebSockets`", <https://websockets.spec.whatwg.org/>; ADR 0065).
+//! `WebSocket` (the standard "`WebSockets`", <https://websockets.spec.whatwg.org/>; ADR 0165).
 //!
 //! The constructor checks its arguments and gives the engine a
 //! [`swb_net::SocketRequest`] ([`crate::EngineHost::open_socket`]); the connection is in
@@ -7,10 +7,10 @@
 //! to [`poll`], which queues one task ([`Task::Socket`]) for each socket with an event. The
 //! task takes one event, and queues the next task after the listeners ran. So a page that is
 //! slow, or that floods itself, leaves the messages in the connection, whose reading stops at
-//! its limit (ADR 0065 section 4).
+//! its limit (ADR 0165 section 4).
 //!
 //! Measured in Chromium 159 (`tools/probes` has no server for sockets; the numbers are in
-//! ADR 0065 section 7):
+//! ADR 0165 section 7):
 //! - a connection that fails fires `error` and `close` with the code 1006; a server that only
 //!   closes the TCP connection gives `close` alone;
 //! - `readyState` is 3 in both events;

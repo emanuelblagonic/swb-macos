@@ -1,5 +1,5 @@
 //! The snap containers of a layout and their snap areas (CSS Scroll Snap 1,
-//! <https://drafts.csswg.org/css-scroll-snap-1/>; ADR 0075): where the
+//! <https://drafts.csswg.org/css-scroll-snap-1/>; ADR 0175): where the
 //! boxes with `scroll-snap-align` are in the content of the nearest scroll
 //! container above them. The engine chooses the snap position
 //! (`swb-engine`, `snap.rs`).

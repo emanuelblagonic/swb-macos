@@ -1,6 +1,6 @@
 //! `@font-face` descriptors that a script gives: the constructor and the
 //! attributes of `FontFace` (CSS Font Loading Module Level 3,
-//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0073).
+//! <https://drafts.csswg.org/css-font-loading/#fontface-interface>; ADR 0173).
 //!
 //! A value goes through the parser of the descriptor in an `@font-face`
 //! rule. The texts that a descriptor reads back follow Chromium 159,

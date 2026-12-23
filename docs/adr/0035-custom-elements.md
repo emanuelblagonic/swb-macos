@@ -544,7 +544,7 @@ slots of P and R (every side table keyed by `NodeId` would have to move).
 
 ### 9. Scope, departures and the API around it
 
-- **Customized built-in elements** (`extends`, `is`): done later, see ADR 0073
+- **Customized built-in elements** (`extends`, `is`): done later, see ADR 0173
   section 2. At first out of scope. Chromium
   supports them (measured: `extends: 'p'` works). swb runs `define`'s
   checks of `extends` with Chromium's messages for an invalid value, and
@@ -804,7 +804,7 @@ The orchestrator decided them on 2026-11-08 (see Consequences): 1, 2, 3, 4,
   `ElementInternals`, form-associated custom elements, `moveBefore`, the
   bound-function case, the budgets of section 10.
 - Backlog (customized built-in elements, `ElementInternals`, form-associated
-  custom elements and `:state()` came with ADR 0073): scoped custom element
+  custom elements and `:state()` came with ADR 0173): scoped custom element
   registries;
   `moveBefore` and `connectedMoveCallback`.
 - Orchestrator decisions on the open questions (2026-11-08):

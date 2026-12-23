@@ -1,4 +1,4 @@
-# ADR 0073: Members of the DOM that pages expect
+# ADR 0173: Members of the DOM that pages expect
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/dom/src/{xml,xpath,internals}`, `crates/dom/src/shadow/declarative.rs`,

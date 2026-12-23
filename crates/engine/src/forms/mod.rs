@@ -197,7 +197,7 @@ impl ControlType {
                 match e.attr("type").map(str::to_ascii_lowercase).as_deref() {
                     Some("reset") => ButtonType::Reset,
                     Some("button") => ButtonType::Button,
-                    // A button with a command (ADR 0073).
+                    // A button with a command (ADR 0173).
                     ty if ty != Some("submit")
                         && (e.has_attr("command") || e.has_attr("commandfor")) =>
                     {

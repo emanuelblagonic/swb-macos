@@ -1,5 +1,5 @@
 //! The locale data of `Intl` for all languages: the pack `cldr.pack`
-//! (ADR 0066), which `crates/js/data/gen-intl-pack.py` makes from Unicode
+//! (ADR 0166), which `crates/js/data/gen-intl-pack.py` makes from Unicode
 //! CLDR and from what `crates/js/data/measure-intl.js` measures.
 //!
 //! The pack starts with a table of contents. A locale has eight sections;

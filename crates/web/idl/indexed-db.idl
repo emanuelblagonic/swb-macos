@@ -13,7 +13,7 @@
 // Software and Document License; the full notice is in
 // THIRD_PARTY_NOTICES.md).
 //
-// Departures, as Chrome 159 has them (measured, ADR 0069 section 7): the order
+// Departures, as Chrome 159 has them (measured, ADR 0169 section 7): the order
 // of the members; `dataLoss` and `dataLossMessage` of `IDBVersionChangeEvent`;
 // `getAll()` and `getAllKeys()` take the options of `getAllRecords()` too. The
 // `any` attributes are unions in the specification (`source`), which the

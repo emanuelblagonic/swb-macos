@@ -10,7 +10,7 @@
 // 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
 // THIRD_PARTY_NOTICES.md for the license text.
 //
-// Changes by swb (ADR 0068):
+// Changes by swb (ADR 0168):
 // - `items` of DataTransfer is an empty frozen array: swb has no
 //   DataTransferItemList. `setDragImage` is absent (no drag and drop).
 // - `showUI` of `execCommand` is ignored.

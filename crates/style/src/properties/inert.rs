@@ -6,7 +6,7 @@
 //!
 //! swb parses them with their grammar, cascades and computes them, and
 //! shows them to scripts (`element.style`, `getComputedStyle`,
-//! `CSS.supports`). Layout reads the perspective (ADR 0075). Pages test and write these
+//! `CSS.supports`). Layout reads the perspective (ADR 0175). Pages test and write these
 //! properties (Leaflet's tests for the 3D support). The scroll margin and padding
 //! are read by the scroll to a fragment, `scrollIntoView()` and focus
 //! scrolling ([`InertStyle::scroll_margin`], [`InertStyle::scroll_padding`]).

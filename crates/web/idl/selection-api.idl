@@ -11,7 +11,7 @@
 // order (measured, case `api` of `tools/probes/web-selection.json`), with
 // Chromium's aliases `baseNode`, `baseOffset`, `extentNode` and `extentOffset`.
 // Left out: `getComposedRanges` and `ShadowRoot.getSelection` (backlog);
-// `deleteFromDocument` since sub-feature 9b-3, `modify` since ADR 0068. The node arguments are
+// `deleteFromDocument` since sub-feature 9b-3, `modify` since ADR 0168. The node arguments are
 // nodes of any document of the runtime (`[SwbAnyDocument]`): a node of another
 // document is ignored, as in Chromium. `setBaseAndExtent` takes `null` nodes
 // as Chromium does (a `null` anchor empties the selection, a `null` focus

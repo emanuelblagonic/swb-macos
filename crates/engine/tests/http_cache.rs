@@ -1,4 +1,4 @@
-//! A page with the HTTP cache (ADR 0072): which loads reach the server. The
+//! A page with the HTTP cache (ADR 0172): which loads reach the server. The
 //! expected requests are Chromium 159's for the same steps. The rules of the
 //! cache itself have their tests in `swb-net`.
 
@@ -179,7 +179,7 @@ fn run(page: &mut Page, script: &str) -> String {
 }
 
 /// A stored image that came without CORS does not pass for a request with CORS
-/// unless its own headers allow it (ADR 0076).
+/// unless its own headers allow it (ADR 0176).
 #[test]
 fn a_stored_image_and_crossorigin() {
     on_page_thread(|| {

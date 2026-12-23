@@ -180,7 +180,7 @@ partial interface Document {
   boolean hasFocus();
 };
 
-// Members of ADR 0073 (copied on 2026-12-23). `lastModified` is always the
+// Members of ADR 0173 (copied on 2026-12-23). `lastModified` is always the
 // current time: swb does not read the `Last-Modified` header. The `xml*`
 // members (DOM Level 3 Core, in Chromium) are read-only.
 partial interface Document {
@@ -1069,7 +1069,7 @@ interface HTMLButtonElement : HTMLElement {
   readonly attribute NodeList labels;
 
   // https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command
-  // (ADR 0073; html/command.rs)
+  // (ADR 0173; html/command.rs)
   [CEReactions, ReflectSetter] attribute DOMString command;
   [CEReactions] attribute [SwbAnyDocument] Element? commandForElement;
 };
@@ -1337,7 +1337,7 @@ interface HTMLCanvasElement : HTMLElement {
 
   // PNG, JPEG and WebP; another `type` gives a PNG, as the standard says.
   // `toBlob` is in canvas.idl. No `captureStream` or
-  // `transferControlToOffscreen` (ADR 0067).
+  // `transferControlToOffscreen` (ADR 0167).
   DOMString toDataURL(optional DOMString type = "image/png", optional any quality);
 };
 
@@ -1829,7 +1829,7 @@ dictionary ToggleEventInit : EventInit {
 };
 
 // https://html.spec.whatwg.org/multipage/interaction.html#the-commandevent-interface
-// (copied on 2026-12-23, ADR 0073), with `source` as `ToggleEvent.source`.
+// (copied on 2026-12-23, ADR 0173), with `source` as `ToggleEvent.source`.
 [Exposed=Window]
 interface CommandEvent : Event {
   constructor(DOMString type, optional CommandEventInit eventInitDict = {});
@@ -1905,7 +1905,7 @@ interface MessageChannel {
 
 // BroadcastChannel (HTML §9.6) and EventSource (HTML §9.2), and WebSocket and
 // CloseEvent of the WebSockets Standard (https://websockets.spec.whatwg.org/,
-// with the same licence): ADR 0065. The blocks were written down on
+// with the same licence): ADR 0165. The blocks were written down on
 // 2026-12-23 without the pages of the standards at hand; the members and
 // their types were compared with Chromium 159, whose order they have.
 [Exposed=(Window,Worker)]

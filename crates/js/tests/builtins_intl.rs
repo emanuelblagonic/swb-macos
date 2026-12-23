@@ -104,7 +104,7 @@ fn chromium_cases_lord_howe() {
 #[test]
 fn departures_are_the_documented_ones() {
     // Generic names of time zones in English are the offset, and there is
-    // no calendar but the Gregorian one (ADR 0027 section 10, ADR 0066).
+    // no calendar but the Gregorian one (ADR 0027 section 10, ADR 0166).
     check_cases(&[
         (
             "print(new Intl.DateTimeFormat('en-US', {timeZone: 'UTC', timeZoneName: 'shortGeneric', hour: 'numeric'}).format(0))",

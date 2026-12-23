@@ -1,5 +1,5 @@
 //! Canonical language tags and the negotiation of the constructors that
-//! have the data of all locales (ADR 0066): `Intl.Segmenter`, `Locale`,
+//! have the data of all locales (ADR 0166): `Intl.Segmenter`, `Locale`,
 //! `Collator`, `PluralRules`, `ListFormat` and `DisplayNames`, and on macOS
 //! `NumberFormat`, `DateTimeFormat`, `RelativeTimeFormat` and
 //! `DurationFormat` too (`locale::resolve`; elsewhere these four have

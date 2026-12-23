@@ -1,4 +1,4 @@
-//! The files of the databases (ADR 0069 section 4), and the thread that reads and writes
+//! The files of the databases (ADR 0169 section 4), and the thread that reads and writes
 //! them.
 //!
 //! One file holds one database: a magic number, then frames. A frame is a length, a

@@ -22,9 +22,9 @@
 //! - `gradient`: `CanvasGradient`.
 //! - `image`: `drawImage`, `getImageData` and `putImageData`.
 //! - `text`: `fillText` and `strokeText` with the page's fonts; `measure`:
-//!   `measureText` (ADR 0067).
+//!   `measureText` (ADR 0167).
 //! - `layer`: shadows and filters; `pattern`: `CanvasPattern`; `path2d`:
-//!   `Path2D` and `roundRect` (ADR 0067).
+//!   `Path2D` and `roundRect` (ADR 0167).
 //! - `png`: the PNG encoder of `toDataURL`.
 //! - `frame`: a bitmap filled by a frame source (a WebGL context, ADR 0060).
 //! - `matrix`: the transform.

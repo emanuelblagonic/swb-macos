@@ -1,4 +1,4 @@
-//! Small members of `Document` (ADR 0073): `lastModified`, `dir` and the
+//! Small members of `Document` (ADR 0173): `lastModified`, `dir` and the
 //! colors of the body.
 
 use swb_dom::{LocalName, NodeId, QualName, ns};

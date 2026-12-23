@@ -1,5 +1,5 @@
 //! The members of the 2D context for shadows, `filter`, the text styles,
-//! `measureText` and `strokeText` (ADR 0067).
+//! `measureText` and `strokeText` (ADR 0167).
 
 use std::rc::Rc;
 

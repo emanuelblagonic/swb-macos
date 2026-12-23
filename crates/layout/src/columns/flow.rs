@@ -1,4 +1,4 @@
-//! What layout keeps about a box for fragmentation (ADR 0077): the data
+//! What layout keeps about a box for fragmentation (ADR 0177): the data
 //! that the slicer needs to cut a box of a column strip ([`FlowInfo`]), and
 //! the data of the finished pieces ([`Slice`]).
 

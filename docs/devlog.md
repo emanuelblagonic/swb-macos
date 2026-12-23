@@ -37,7 +37,7 @@ in commit messages, ADRs and other docs.
 ## 2026-12-23: multi-column layout
 
 - `columns`, `column-count`, `column-width`, `column-fill`, `column-gap`, `column-rule`,
-  `column-span`, and in columns `break-*`, `orphans` and `widows` (ADR 0077), on all systems.
+  `column-span`, and in columns `break-*`, `orphans` and `widows` (ADR 0177), on all systems.
 - The content is laid out once in one long column, and the finished fragments are cut. A box
   in several columns is several fragments with one node, as an inline box on several lines, so
   most readers of the layout needed no change.
@@ -56,7 +56,7 @@ in commit messages, ADRs and other docs.
 ## 2026-12-23: Resource Timing and `DOMException.stack`
 
 - `performance` has entries of type `resource` for pages and workers, with the buffer of 250,
-  `resourcetimingbufferfull` and buffered observers (ADR 0078). The loader decides what
+  `resourcetimingbufferfull` and buffered observers (ADR 0178). The loader decides what
   `Timing-Allow-Origin` lets out.
 - A `DOMException` that a binding throws has a `stack`; `new DOMException()` has none, as
   Chrome 159 (measured).
@@ -65,7 +65,7 @@ in commit messages, ADRs and other docs.
 ## 2026-12-23: editable content
 
 - `contenteditable`, `designMode`, `execCommand` and `queryCommand*` work on all
-  systems (ADR 0068): the caret with the keys of macOS, typing, Enter, lists,
+  systems (ADR 0168): the caret with the keys of macOS, typing, Enter, lists,
   formatting, links, undo for each host, cut, copy and paste with markup, dead keys
   as compositions, `Selection.modify`. The page gets `beforeinput` with target
   ranges, `input`, the clipboard events and the mutation records in the order of
@@ -102,7 +102,7 @@ in commit messages, ADRs and other docs.
 
 ## 2026-12-23: CSS properties, second set
 
-ADR 0075. All of it is the same on all systems, with values measured in Chrome 159.
+ADR 0175. All of it is the same on all systems, with values measured in Chrome 159.
 
 - `scroll-behavior`, smooth `scrollTo()` and its relatives, `scrollend`, and scroll snapping
   with `scroll-padding` and `scroll-margin`.
@@ -122,7 +122,7 @@ ADR 0075. All of it is the same on all systems, with values measured in Chrome 1
 
 ## 2026-12-23: Subresource Integrity, and images with CORS
 
-- `integrity` is checked (ADR 0076): scripts, style sheets, their preloads, modules, import
+- `integrity` is checked (ADR 0176): scripts, style sheets, their preloads, modules, import
   maps and `fetch()`, in pages and workers. A file with another hash does not run and gives
   `error`, or a `TypeError` for `fetch()`.
 - `crossorigin` of an image, a poster or a style sheet makes a CORS request. A page can read an
@@ -138,7 +138,7 @@ ADR 0075. All of it is the same on all systems, with values measured in Chrome 1
 
 ## 2026-12-23: WebAssembly
 
-- Pages and workers have `WebAssembly` (ADR 0070): `validate`, `compile`,
+- Pages and workers have `WebAssembly` (ADR 0170): `validate`, `compile`,
   `instantiate`, their streaming forms, `Module`, `Instance`, `Memory`, `Table`,
   `Global`, `Tag`, `Exception` and the errors. A `Module` goes through
   `postMessage()` and `structuredClone()`.
@@ -170,7 +170,7 @@ ADR 0075. All of it is the same on all systems, with values measured in Chrome 1
 ## 2026-12-23: Members of the DOM that pages expect
 
 - A page that calls a missing member stops. imdb.com and duolingo.com stopped at `new
-  FontFace()`, adobe.com at customized built-in elements. ADR 0073.
+  FontFace()`, adobe.com at customized built-in elements. ADR 0173.
 - New: fonts of scripts with the events of `document.fonts`; `extends` and `is`;
   `valueAsNumber`, `valueAsDate`, `stepUp()`; `command` and `commandfor`; `ElementInternals`,
   form-associated custom elements and `:state()`; `getHTML()`, `setHTMLUnsafe()` and
@@ -205,7 +205,7 @@ and the decoder the last. `image-orientation: none` is not supported.
 ## 2026-12-23: IndexedDB
 
 - Pages, frames and workers have `indexedDB` on all systems (Indexed Database API 3.0), and
-  `navigator.storage` with `estimate()`. ADR 0069.
+  `navigator.storage` with `estimate()`. ADR 0169.
 - The databases are a crate of their own, `swb-idb`, without JavaScript. All tabs and
   workers share them, with `versionchange` and `blocked` between them.
 - In the macOS window the databases stay in the profile, one file each; a transaction is
@@ -245,7 +245,7 @@ not drawn.
 ## 2026-12-23: the HTTP cache, and preload links
 
 - `link rel=preload` loads its file and fires `load` or `error`, and the use of the file takes
-  the same download, on all systems (ADR 0072). samsung.com has its styles now: it turns
+  the same download, on all systems (ADR 0172). samsung.com has its styles now: it turns
   its preloads into style sheets in `onload`.
 - The window on macOS has an HTTP cache by RFC 9111, in memory (128 MiB) and in the profile
   (512 MiB, less on a full disk), with the cache modes of `fetch()`. Command+R validates the
@@ -290,7 +290,7 @@ not drawn.
 
 - `window.open()` returns the new window, and the page there has its `opener`, so sign-ins with
   a window (Google, Apple, PayPal) can end: messages in both directions, `closed`,
-  `close()`, `focus()`, `location`, names, `rel=opener`, `Cross-Origin-Opener-Policy` (ADR 0071).
+  `close()`, `focus()`, `location`, names, `rel=opener`, `Cross-Origin-Opener-Policy` (ADR 0171).
 - The pages of two tabs keep their own runtimes. Each sees the other as a window of another
   origin, through a hub of the front end (`engine/src/windows.rs`). For a window of the same
   origin a script can also read the `Location` and the name, and reload it.
@@ -324,7 +324,7 @@ not drawn.
 - `measureText` (all of `TextMetrics`), `strokeText`, `letterSpacing` and the other text
   styles, `Path2D`, `roundRect`, `createPattern`, shadows, `filter`, `toBlob` (PNG, JPEG,
   WebP), `createImageBitmap`, `ImageBitmap` and `OffscreenCanvas` (windows and workers).
-  ADR 0067. Values from Chrome are in `engine/tests/canvas_api.rs`.
+  ADR 0167. Values from Chrome are in `engine/tests/canvas_api.rs`.
 - `toDataURL('image/jpeg')` now gives a JPEG (before: a PNG).
 - Not done: `ImageBitmap` over `postMessage`, `transferControlToOffscreen`, `drawImage` of
   SVG images and videos.
@@ -358,7 +358,7 @@ not drawn.
 
 ## 2026-12-23: `WebSocket`, `EventSource` and `BroadcastChannel`
 
-- Pages and workers have the three interfaces on all systems (ADR 0065). The
+- Pages and workers have the three interfaces on all systems (ADR 0165). The
   connections of sockets are in `swb-net`: a thread for the handshake, one pump
   thread for all open sockets, limits for both directions. A page that is slower
   than its server stops the reading.
@@ -423,7 +423,7 @@ not drawn.
 
 - `Intl.Segmenter`, `Locale`, `Collator`, `PluralRules`, `ListFormat`,
   `DisplayNames`, `DurationFormat` and `supportedValuesOf` exist, with ICU4X
-  2.3 (ADR 0066). x.com, Spotify and Notion stopped without them.
+  2.3 (ADR 0166). x.com, Spotify and Notion stopped without them.
 - On macOS the dates, numbers and relative times are in 77 locales, from a
   pack of CLDR data. There `localeCompare` and the `toLocaleString` of arrays
   use their locales and options too; on Linux they ignore them as before.
@@ -477,7 +477,7 @@ not drawn.
 ## 2026-12-22: macOS, the profile and downloads
 
 - The window on macOS keeps cookies, `localStorage`, history, bookmarks, zoom and
-  the last tabs in a folder (ADR 0064). The address field suggests pages from
+  the last tabs in a folder (ADR 0164). The address field suggests pages from
   the history and the bookmarks.
 - Responses that swb cannot show and links with `download` are saved to
   `~/Downloads`; the body goes from the network to the disk.
@@ -505,7 +505,7 @@ not drawn.
 ## 2026-12-22: macOS, tabs and the browser UI
 
 - The window on macOS has tabs in the title bar, a menu bar, a context menu,
-  find in page, zoom, search from the address field and dark mode (ADR 0063).
+  find in page, zoom, search from the address field and dark mode (ADR 0163).
   Links that ask for a new window and `window.open` make tabs.
 - The automation methods `window.*` drive the window and take its picture.
 - Learned: `AppKit` moves a window for presses in a transparent title bar even
@@ -513,7 +513,7 @@ not drawn.
 
 ## 2026-12-22: macOS, faster frames
 
-- Frames go to the window server in shared memory (`crates/macos`, ADR 0062),
+- Frames go to the window server in shared memory (`crates/macos`, ADR 0162),
   and large images and layers are drawn on several threads. The YouTube watch
   page went from 12 to 15 frames a second to 59 on a Retina screen.
 - Learned: with a fixed division of the rows, the main thread waited longer for

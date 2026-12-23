@@ -32,8 +32,8 @@ thiserror.workspace = true
 tungstenite.workspace = true
 ureq.workspace = true
 url.workspace = true
-# `poll` for the open WebSocket connections (ADR 0065), and the free space of
-# the disk for the HTTP cache (`fs`, ADR 0072). The feature `net`
+# `poll` for the open WebSocket connections (ADR 0165), and the free space of
+# the disk for the HTTP cache (`fs`, ADR 0172). The feature `net`
 # (`SO_LINGER`) is for the reset of the test server: only `test-server` and
 # the tests of this crate need it.
 rustix = { workspace = true, features = ["event", "fs"] }

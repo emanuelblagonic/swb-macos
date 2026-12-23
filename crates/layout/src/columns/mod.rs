@@ -1,5 +1,5 @@
 //! Multi-column layout (CSS Multicol 1,
-//! <https://www.w3.org/TR/css-multicol-1/>; ADR 0077).
+//! <https://www.w3.org/TR/css-multicol-1/>; ADR 0177).
 //!
 //! The content of a multi-column container is laid out once, in one column
 //! of unlimited height: the *strip* ([`Strip`]). `split.rs` splits it at the

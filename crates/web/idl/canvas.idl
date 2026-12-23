@@ -12,7 +12,7 @@
 // 3-Clause License instead" (WHATWG IPR Policy 7.1.1). See
 // THIRD_PARTY_NOTICES.md for the license text.
 //
-// swb cut this file to what it implements (ADR 0051, 0052, 0067): `ImageData`,
+// swb cut this file to what it implements (ADR 0051, 0052, 0167): `ImageData`,
 // the 2D context without the members that are listed as missing below,
 // `CanvasGradient`, `CanvasPattern`, `TextMetrics`, `Path2D`, `ImageBitmap`
 // with `createImageBitmap`, `OffscreenCanvas` with its 2D context, and

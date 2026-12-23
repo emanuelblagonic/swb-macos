@@ -4,7 +4,7 @@
 //! one JavaScript runtime.
 //!
 //! Things are named by numbers, and the store owns them. They live as long as
-//! the collector of the host reaches them (ADR 0070 section 5):
+//! the collector of the host reaches them (ADR 0170 section 5):
 //! [`Store::begin_marking`] starts an epoch, [`Store::mark`] marks a thing and
 //! all that it refers to, and [`Store::sweep`] frees the rest.
 //!

@@ -1,4 +1,4 @@
-//! What the host's WebAssembly JavaScript API (ADR 0070) needs from the
+//! What the host's WebAssembly JavaScript API (ADR 0170) needs from the
 //! engine: `ArrayBuffer` objects whose bytes belong to a memory of the host,
 //! native functions with values of their own (exported functions), classes of
 //! errors (`WebAssembly.CompileError`), and the conversions of 32-bit and

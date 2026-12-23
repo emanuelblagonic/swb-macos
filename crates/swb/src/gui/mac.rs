@@ -1,5 +1,5 @@
 //! The menu bar, the context menu and the URLs of other applications on macOS
-//! (`swb-macos`, ADR 0062).
+//! (`swb-macos`, ADR 0162).
 
 use std::rc::Rc;
 

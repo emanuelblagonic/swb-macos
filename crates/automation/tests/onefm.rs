@@ -27,7 +27,7 @@
 //!   must hold under load); the pixels after play (the player bar) equal Chromium's.
 //!
 //! The page's Socket.IO client opens a `WebSocket` after the click for the "now playing" data.
-//! In a replay the socket fails at once (ADR 0065 section 8) and the client does not go on to
+//! In a replay the socket fails at once (ADR 0165 section 8) and the client does not go on to
 //! polling (the engine's `engineio_polling.rs`), as in Chromium's replay. The test does not look
 //! at it.
 

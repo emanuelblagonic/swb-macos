@@ -199,7 +199,7 @@ impl Page {
     }
 
     /// Moves the smooth scrolls and the snapping scroll containers of the
-    /// documents to the frame time (ADR 0075). Their `scroll` events and the
+    /// documents to the frame time (ADR 0175). Their `scroll` events and the
     /// hover step follow in the same update. True if something moved.
     fn step_scrolls(&mut self, due: f64) -> bool {
         let mut moved = false;

@@ -4,7 +4,7 @@
 //! <https://w3c.github.io/editing/docs/execCommand/#block-formatting-command-definitions>
 //! with the elements that Chrome makes (measured). Where Chrome makes
 //! invalid trees (a list item in a list item, a heading around a list) or
-//! joins paragraphs, the result here is the valid one (ADR 0068).
+//! joins paragraphs, the result here is the valid one (ADR 0168).
 
 use swb_dom::NodeId;
 use swb_style::TextAlign;

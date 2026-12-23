@@ -1,4 +1,4 @@
-//! The bounds of the comparison of long texts (ADR 0066 section 8).
+//! The bounds of the comparison of long texts (ADR 0166 section 8).
 //!
 //! `icu_collator` takes time in proportion to the square of the length in
 //! three cases: an equal prefix without a place where it can start (marks,

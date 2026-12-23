@@ -1,6 +1,6 @@
 //! `document.fonts` (CSS Font Loading Module Level 3,
 //! <https://drafts.csswg.org/css-font-loading/>; ADR 0051 section 13 and
-//! ADR 0073): `FontFaceSet`, an event target that iterates like a set, the
+//! ADR 0173): `FontFaceSet`, an event target that iterates like a set, the
 //! `FontFace` objects of the document's `@font-face` rules and those that
 //! scripts make (`font_loading/face.rs`), and the events of the set
 //! (`font_loading/event.rs`).

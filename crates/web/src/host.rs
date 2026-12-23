@@ -479,7 +479,7 @@ pub struct FontFaceInfo {
     pub status: FontFaceStatus,
 }
 
-/// A face that a script made (`new FontFace()`, ADR 0073).
+/// A face that a script made (`new FontFace()`, ADR 0173).
 #[derive(Debug)]
 pub struct ScriptFontFace {
     /// The face's number in the page.
@@ -1232,7 +1232,7 @@ pub trait EngineHost: Any {
         None
     }
 
-    /// Opens the connection of a `WebSocket` (ADR 0065): the engine signs the
+    /// Opens the connection of a `WebSocket` (ADR 0165): the engine signs the
     /// request as it signs that of a `fetch()`, and the events of the socket
     /// signal the wake-up of [`EngineHost::body_wake`]. `None` (the default)
     /// if the connection fails at once: a replay, a blocked port, too many
@@ -2562,7 +2562,7 @@ pub trait EngineHost: Any {
     }
 
     /// What an edit would change now: the text control or the editing host
-    /// that has the selection (ADR 0068). `None`: nothing there is editable.
+    /// that has the selection (ADR 0168). `None`: nothing there is editable.
     fn edit_target(&mut self) -> Option<EditTarget> {
         None
     }
@@ -2936,7 +2936,7 @@ pub trait FrameHost {
     /// frame that the rules refuse.
     fn choose_frame(&self, source: u32, name: &str) -> Option<u32>;
 
-    // Windows of other pages (ADR 0071). The number of one has [`WINDOW_BIT`]; the
+    // Windows of other pages (ADR 0171). The number of one has [`WINDOW_BIT`]; the
     // members above answer for it as for a frame of another origin without frames.
 
     /// True if the page knows the windows of other pages: the front end has tabs.

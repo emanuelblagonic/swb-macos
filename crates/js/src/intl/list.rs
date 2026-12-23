@@ -1,6 +1,6 @@
 //! `Intl.ListFormat` without the object plumbing (ECMA-402 §14,
 //! <https://tc39.es/ecma402/#listformat-objects>): the text between the
-//! elements of a list, by the patterns of CLDR in `icu_list` (ADR 0066).
+//! elements of a list, by the patterns of CLDR in `icu_list` (ADR 0166).
 
 use icu_list::ListFormatter;
 use icu_list::options::{ListFormatterOptions, ListLength};

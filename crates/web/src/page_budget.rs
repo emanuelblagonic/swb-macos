@@ -40,7 +40,7 @@ pub(crate) struct PageBudgets {
 }
 
 /// The bytes that the memories, tables and instances of WebAssembly of a runtime, or of a
-/// group of runtimes, can use (ADR 0070 section 7).
+/// group of runtimes, can use (ADR 0170 section 7).
 const MAX_WASM_BYTES: usize = 2 << 30;
 
 /// A budget of [`MAX_WASM_BYTES`]; a clone is the same budget.

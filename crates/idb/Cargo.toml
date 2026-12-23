@@ -1,6 +1,6 @@
 [package]
 name = "swb-idb"
-description = "The databases of IndexedDB without JavaScript: keys, stores, indexes, transactions, connections and the files of the profile (ADR 0069)."
+description = "The databases of IndexedDB without JavaScript: keys, stores, indexes, transactions, connections and the files of the profile (ADR 0169)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

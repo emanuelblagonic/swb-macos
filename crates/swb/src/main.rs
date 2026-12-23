@@ -257,7 +257,7 @@ struct Args {
 }
 
 impl Args {
-    /// Whether the window uses the profile (ADR 0064). Tests and tools start with
+    /// Whether the window uses the profile (ADR 0164). Tests and tools start with
     /// nothing and leave nothing, unless they name a profile.
     fn keeps_profile(&self) -> bool {
         let plain = self.replay.is_none()
@@ -444,7 +444,7 @@ fn make_fetcher(args: &Args) -> Result<Arc<dyn Fetcher>> {
             ExtendingFetcher::new(NetworkFetcher::new(), dir)
                 .with_context(|| format!("cannot extend fixture {}", dir.display()))?,
         ),
-        // The browser on macOS has an HTTP cache (ADR 0072). Everything else
+        // The browser on macOS has an HTTP cache (ADR 0172). Everything else
         // measures and tests requests, which a cache would hide.
         (None, None, None) if gui::BROWSER_UI && !args.headless => Arc::new(
             NetworkFetcher::new().with_cache(Arc::new(HttpCache::new(CacheLimits::default()))),

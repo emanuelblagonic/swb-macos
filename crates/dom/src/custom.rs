@@ -7,7 +7,7 @@
 //! the HTML namespace whose local name is a valid custom element name starts
 //! `undefined`; every other element starts `uncustomized`.
 //!
-//! An element can also have an `is` value (DOM §4.9, ADR 0073): the name of
+//! An element can also have an `is` value (DOM §4.9, ADR 0173): the name of
 //! a customized built-in element, from the `is` attribute of the parser's
 //! token or the option of `createElement`. It never changes afterwards, also
 //! when the attribute does. An HTML element with one starts `undefined`

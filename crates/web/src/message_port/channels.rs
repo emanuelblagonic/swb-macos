@@ -1,5 +1,5 @@
 //! The entries of the `BroadcastChannel` objects in the port hub, and the group of the hubs
-//! of several pages (`crate::broadcast_channel`; ADR 0065 section 6).
+//! of several pages (`crate::broadcast_channel`; ADR 0165 section 6).
 //!
 //! A channel is an [`Entry`] without a partner. [`Channels`] finds the entries of a storage
 //! key and a name, in the order of their creation (the ids grow). A message is one record

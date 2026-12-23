@@ -1,4 +1,4 @@
-//! The ways around [`Request::integrity`] in the loader (ADR 0076): a body that
+//! The ways around [`Request::integrity`] in the loader (ADR 0176): a body that
 //! arrives in parts, and each place in a download that several requests share.
 
 use super::*;

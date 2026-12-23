@@ -1,5 +1,5 @@
 //! `EventSource` (HTML §9.2 "Server-sent events",
-//! <https://html.spec.whatwg.org/multipage/server-sent-events.html>; ADR 0065).
+//! <https://html.spec.whatwg.org/multipage/server-sent-events.html>; ADR 0165).
 //!
 //! The stream is the body of a `fetch()` request: the same loader, queue, cookies, CORS
 //! check and memory budget ([`crate::fetch::start_request`]), and a

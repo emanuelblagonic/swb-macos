@@ -1,7 +1,7 @@
 //! Declarative shadow roots of `setHTMLUnsafe()` and
 //! `Document.parseHTMLUnsafe()` (HTML "attempt to attach a declarative
 //! shadow root", <https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead>;
-//! ADR 0073).
+//! ADR 0173).
 //!
 //! The parser makes ordinary `template` elements; a pass over the parsed
 //! tree then turns those with `shadowrootmode` into the shadow roots of

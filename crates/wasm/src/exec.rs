@@ -1,5 +1,5 @@
 //! The execution of functions (core specification section 4,
-//! <https://webassembly.github.io/spec/core/exec/index.html>), ADR 0070
+//! <https://webassembly.github.io/spec/core/exec/index.html>), ADR 0170
 //! section 3.
 //!
 //! The code runs in steps. [`Store::run`] returns to its caller, the driver,

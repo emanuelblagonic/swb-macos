@@ -1,4 +1,4 @@
-# ADR 0066: `Intl` for all languages: ICU4X and a pack of CLDR data
+# ADR 0166: `Intl` for all languages: ICU4X and a pack of CLDR data
 
 - Status: accepted (2026-12-23)
 - Applies to: `crates/js/src/intl/`, `crates/js/src/builtins/intl*.rs`,

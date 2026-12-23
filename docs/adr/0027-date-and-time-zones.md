@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18 (sections 5a, 6 and 8, the other forms and the zone names: 2026-10-21;
-  sections 7, 9 and 10, `Intl`: 2026-11-01; section 10 amended by ADR 0066)
+  sections 7, 9 and 10, `Intl`: 2026-11-01; section 10 amended by ADR 0166)
 
 ## Context
 
@@ -397,7 +397,7 @@ names of other locales (only `en` and `en-GB`) and the generic zone names.
 ### 10. `Intl` (M9 feature 3)
 
 Update (2026-12-23): the other constructors, the other locales, ranges,
-compact notation and `dayPeriod` exist; see ADR 0066. This section still
+compact notation and `dayPeriod` exist; see ADR 0166. This section still
 describes the English formats.
 
 `Intl` has `DateTimeFormat`, `NumberFormat`, `RelativeTimeFormat` and

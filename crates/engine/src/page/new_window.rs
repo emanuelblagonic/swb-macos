@@ -23,7 +23,7 @@
 //! A sandboxed frame needs `allow-popups-to-escape-sandbox` too
 //! (`crate::frames::may_open_windows`).
 //!
-//! *Windows that know each other* (ADR 0071). With [`Page::set_window_group`] each page
+//! *Windows that know each other* (ADR 0171). With [`Page::set_window_group`] each page
 //! has a [`Seat`] in the hub of the front end (`crate::windows`). A new window gets its
 //! seat when the script or the link asks for it, so `window.open()` can return its
 //! proxy; the [`NewWindow`] carries the seat to the page of the new tab. What other pages

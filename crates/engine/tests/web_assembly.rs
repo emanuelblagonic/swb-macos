@@ -1,4 +1,4 @@
-//! WebAssembly in a page with a network and workers (ADR 0070): the streaming
+//! WebAssembly in a page with a network and workers (ADR 0170): the streaming
 //! functions with responses of a server, modules that go to workers, and a
 //! worker that never ends. The API itself is tested in
 //! `crates/web/tests/web_assembly.rs`.

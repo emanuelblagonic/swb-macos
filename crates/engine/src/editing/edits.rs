@@ -3,7 +3,7 @@
 //! Each change goes through the public change functions of
 //! [`Document`]: they feed the mutation observers, the reactions of
 //! custom elements, the live ranges and the journal of the style system.
-//! The editor has no other way to change the tree (ADR 0068).
+//! The editor has no other way to change the tree (ADR 0168).
 //!
 //! [`Edits`] keeps an [`Op`] for each change. An op has the old and the new
 //! state, so that undo and redo can apply it backward and forward, and can

@@ -410,7 +410,7 @@ pub(crate) struct FrameRegistry {
     pub(crate) agent: Option<AgentId>,
     /// The origin of [`FrameRegistry::agent`].
     pub(crate) origin: Option<Origin>,
-    /// The page among the windows of the front end (ADR 0071).
+    /// The page among the windows of the front end (ADR 0171).
     pub(crate) seat: Option<Rc<Seat>>,
 }
 

@@ -519,7 +519,7 @@ pub struct Page {
     found: Option<(crate::selection::Selection, usize)>,
     /// The windows that the page asked for (`new_window.rs`).
     new_windows: new_window::NewWindows,
-    /// The place of the page among the windows of the front end (ADR 0071); the registry
+    /// The place of the page among the windows of the front end (ADR 0171); the registry
     /// has it too.
     seat: Option<Rc<crate::windows::Seat>>,
     downloads: downloads::Downloads,
@@ -682,14 +682,14 @@ impl Page {
         self.maker.storage.replace(self.storage.clone());
     }
 
-    /// The pages in `group` hear each other's `BroadcastChannel`s (ADR 0065). Call it before
+    /// The pages in `group` hear each other's `BroadcastChannel`s (ADR 0165). Call it before
     /// the first navigation. A page without a group is alone.
     pub fn set_broadcast_group(&mut self, group: &swb_web::BroadcastGroup) {
         self.agents.broadcasts = Some(group.clone());
     }
 
     /// Uses `databases` for `IndexedDB`, so that the pages of all tabs have the same (ADR
-    /// 0069). Call it before the first navigation. A page without them has its own, in
+    /// 0169). Call it before the first navigation. A page without them has its own, in
     /// memory.
     pub fn set_databases(&mut self, databases: &swb_web::Databases) {
         self.agents.databases = Some(databases.clone());

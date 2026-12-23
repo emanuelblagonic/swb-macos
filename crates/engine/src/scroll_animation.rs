@@ -1,6 +1,6 @@
 //! The running scrolls of a document: smooth scrolls of scripts and links
 //! (`scroll-behavior: smooth`, `behavior: 'smooth'`), and the movement to a
-//! snap position after the user scrolled (ADR 0075). The rendering update
+//! snap position after the user scrolled (ADR 0175). The rendering update
 //! moves them one step per frame ([`ScrollAnimations::step`]).
 //!
 //! Measured in Chrome 159: a smooth scroll over `d` px takes `sqrt(d) / 60`

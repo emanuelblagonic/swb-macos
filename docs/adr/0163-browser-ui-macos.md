@@ -1,4 +1,4 @@
-# ADR 0063: Tabs and the browser UI on macOS
+# ADR 0163: Tabs and the browser UI on macOS
 
 - Status: accepted (2026-12-22)
 - Applies to: `crates/swb/src/gui/`, `crates/macos`,
@@ -37,7 +37,7 @@ processes or threads per tab need a design of their own.
 or the middle button, and `window.open` during a user activation put a
 `NewWindow` in a list, which the shell takes. Without it nothing changes.
 The new page has its opener, and the result of `window.open` is its window (ADR
-0071); the script heaps of pages are separate.
+0171); the script heaps of pages are separate.
 
 **Commands.** `gui/command.rs` has one table of the commands with their keys. The
 menu bar shows it, and a key that the menu does not take goes through the same

@@ -2,7 +2,7 @@
 //! "drawing text to the bitmap",
 //! <https://html.spec.whatwg.org/multipage/canvas.html#text-styles>): the
 //! state (`font`, `textAlign`, `textBaseline`, `direction` and the styles of
-//! ADR 0067: spacing, kerning, stretch, caps, rendering, language) and
+//! ADR 0167: spacing, kerning, stretch, caps, rendering, language) and
 //! `fillText` and `strokeText`.
 //!
 //! The text is shaped with swb's text stack ([`swb_text::FontContext`]:
