@@ -65,7 +65,9 @@ use crate::generated::types::{BlobPropertyBag, EndingType, FilePropertyBag};
 use crate::page_budget::{ByteCount, ByteShare};
 use crate::state::{WebState, state};
 
-pub(crate) use file_list::{drop_old_lists, file_input_value, files_of_input, set_files_of_input};
+pub(crate) use file_list::{
+    drop_old_lists, empty_file_list, file_input_value, files_of_input, set_files_of_input,
+};
 pub(crate) use form_data::{
     is_form_data, multipart_body, new_form_data, parse_multipart, submission_entries,
     urlencoded_entries,

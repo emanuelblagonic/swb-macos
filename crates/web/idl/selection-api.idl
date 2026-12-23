@@ -10,9 +10,8 @@
 // swb's cut (M10 sub-feature 9b-2, ADR 0039): the members are in Chromium's
 // order (measured, case `api` of `tools/probes/web-selection.json`), with
 // Chromium's aliases `baseNode`, `baseOffset`, `extentNode` and `extentOffset`.
-// Left out: `getComposedRanges` and `ShadowRoot.getSelection` (backlog) and
-// Chromium's `modify` (non-standard; backlog); `deleteFromDocument` since
-// sub-feature 9b-3. The node arguments are
+// Left out: `getComposedRanges` and `ShadowRoot.getSelection` (backlog);
+// `deleteFromDocument` since sub-feature 9b-3, `modify` since ADR 0068. The node arguments are
 // nodes of any document of the runtime (`[SwbAnyDocument]`): a node of another
 // document is ignored, as in Chromium. `setBaseAndExtent` takes `null` nodes
 // as Chromium does (a `null` anchor empties the selection, a `null` focus
@@ -42,6 +41,7 @@ interface Selection {
   undefined empty();
   undefined extend([SwbAnyDocument] Node node, optional unsigned long offset = 0);
   Range getRangeAt(unsigned long index);
+  undefined modify(optional DOMString alter = "", optional DOMString direction = "", optional DOMString granularity = "");
   undefined removeAllRanges();
   undefined removeRange(Range range);
   undefined selectAllChildren([SwbAnyDocument] Node node);

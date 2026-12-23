@@ -760,6 +760,8 @@ impl Page {
         let ScriptRequests {
             navigation,
             scroll_into_view,
+            reveal_caret,
+            clipboard,
             state_changes,
             downloads,
             picker,
@@ -770,6 +772,12 @@ impl Page {
         }
         if let Some(node) = scroll_into_view {
             self.in_frame(id, |p| p.scroll_into_view(node));
+        }
+        if clipboard.is_some() {
+            self.clipboard_text = clipboard;
+        }
+        if reveal_caret {
+            self.in_frame(id, Page::reveal_requested_caret);
         }
         for change in state_changes {
             if change.fragment_from.is_some()
@@ -894,6 +902,12 @@ impl Page {
         self.apply_state_changes(requests.state_changes);
         if let Some(node) = requests.scroll_into_view {
             self.scroll_into_view(node);
+        }
+        if requests.clipboard.is_some() {
+            self.clipboard_text = requests.clipboard;
+        }
+        if requests.reveal_caret {
+            self.reveal_requested_caret();
         }
         if self.doc.as_deref().is_some_and(|d| !d.scrolled.is_empty()) {
             self.update_hover(false);

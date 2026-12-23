@@ -109,6 +109,27 @@ impl GenericData for StaticRangeData {
     }
 }
 
+/// A `StaticRange` of the current document for `range`.
+pub(crate) fn static_range_object(
+    rt: &mut Runtime,
+    realm: u32,
+    range: LiveRange,
+) -> VmResult<Gc<Object>> {
+    let key = state::state(rt)?.doc.key;
+    let dom = state::dom(rt)?;
+    let point = |b: Boundary| StaticPoint {
+        key,
+        node: b.node,
+        offset: api_offset(dom, b.node, b.offset),
+    };
+    let data = StaticRangeData {
+        start: point(range.start),
+        end: point(range.end),
+    };
+    let data = rt.alloc_host_data(data)?;
+    rt.new_host_object(realm, g::STATIC_RANGE, data)
+}
+
 fn range_data(rt: &Runtime, this: Platform) -> Option<&RangeData> {
     b::glue::generic_data::<RangeData>(rt, this).ok()
 }

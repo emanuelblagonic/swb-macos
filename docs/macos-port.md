@@ -23,6 +23,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0065) |
 | `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0069) |
 | `<select>` | its list opens as a menu of macOS |
+| `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0068); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |

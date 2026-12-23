@@ -3220,10 +3220,8 @@ findings to the area where they belong.
   element focuses the hidden element; after a navigation starts and the user
   stops it, the old page's cancelled images stay "loading" and do not load
   until a reload. (M1 maintenance)
-- `web`: `click()` on `input type=file` does nothing; `contenteditable`
-  elements are not focusable; Chromium-only handler names (`onsearch` and
-  others) are not defined; the members of event types that swb has not
-  (`Storage`, `DataTransfer`) are `object` or null; the members of
+- `web`: `click()` on `input type=file` does nothing; Chromium-only handler
+  names (`onsearch` and others) are not defined; the members of
   `PointerEvent` are in the generator's order; an element that stops being
   rendered (`display: none`) keeps the focus until the engine's next fixup;
   the handler table grows with the document. (M8 feature 6d1) An empty
@@ -3238,8 +3236,7 @@ findings to the area where they belong.
   before a `focus()` later in the same task, so its focusability check sees
   the old styles. Chromium sees the new ones. (M8 7a1 review, also before
   7a1)
-- GitHub, found in 9 and 9a: no `document.execCommand` or
-  `queryCommandSupported` (GitHub's clipboard fallback); the tooltip
+- GitHub, found in 9 and 9a: the tooltip
   "success" that Chromium opens after Escape closes the check-status dialog
   does not open in swb; camelCase members of `getComputedStyle` for
   properties without a computed value (`boxShadow`) are `undefined`; the
@@ -5169,6 +5166,24 @@ findings to the area where they belong.
 
 ### GUI and input
 
+- Editable content (ADR 0068), missing: a blinking caret and `caret-color` (text
+  fields lack them too), a second caret place at the end of a line that wraps,
+  drag and drop of text, `DataTransfer.items` and `files` (images that are
+  pasted), HTML on the clipboard after a copy, the underline of a composed text
+  and the place of the accent menu (`set_ime_cursor_area`), compositions with
+  their events in text fields (they get the result), `textInput` in text
+  fields, spell checking, the commands of Chrome that no standard names
+  (`findString`, `transpose`, `fontSizeDelta` and others), `types` of
+  `DataTransfer` as one array, `line-break: after-white-space`, `white-space: normal`
+  on the text of a `<p>` that a deletion joins to a `pre-wrap` block (its line breaks in
+  the markup show then).
+- `document.hasFocus()` stays true after a script removed the frame that had the focus; in
+  Chrome 159 it is false until the next focus (12 cases of frames that take the focus and
+  go: all else is the same, also that a frame of another origin may take it while the user
+  types, as the player of Vimeo does on v1.quilljs.com).
+- A key in editable content waits for the layout of the whole document, as a change by
+  a script does: about 0.25 s in release with 100 000 elements (the editor's part is a few
+  milliseconds). It needs incremental layout (ADR 0068).
 - A scroll of the viewport moves the kept pixels (ADR 0044 section 23).
   Still full rasters: a scroll that is no whole number of device px (scales
   such as 1.25), and one whose damage covers more than three quarters of the
@@ -5237,7 +5252,7 @@ findings to the area where they belong.
   0028). (M13 feature 6)
 - Engine: the engine's `Key` has no modifier keys, so Shift, Control, Alt
   and Meta alone fire no key events. The keys of a `select` fire no `input`
-  and `change`; there are no `toggle`, `textInput` and composition events. A
+  and `change`; there is no `toggle` event. A
   drag fires no `click` (Chromium fires it at the common ancestor). The
   `offsetX` and `offsetY` of the user's events are relative to the border
   box, not the padding edge, and ignore transforms. `Page::mouse_move`
@@ -6250,10 +6265,17 @@ findings to the area where they belong.
   - `script_processing.rs` `probe_cases` (`errors-inline-positions` #0, a wait of 400 ms) and
     `swb-js` `date_hostile` `long_strings_to_parse` (a time limit): once each on macOS at load
     averages of 200 to 400; both pass alone.
+  - `indexed_db.rs` `databases_stay_on_the_disk` ("did not settle in time"; once, macOS, all
+    test binaries at once; 3 of 3 alone).
   - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
     once at a load average of 120, 3 of 3 alone).
   - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
     order of two `load` events; 2 of 6 pass at a load average of 90).
+  - macOS, 2026-12-23, beside the builds of other agents (load averages of 50 to 400):
+    `fetch_network.rs` `an_endless_body_read_by_text_stops_at_the_budget` (3 of 3 alone);
+    `frames.rs` `the_deserialization_of_a_message_is_no_long_task_of_its_target` (2 of 3 alone);
+    `osm_gaps_limits.rs` `thousands_of_workers_with_large_messages_stay_bounded` and
+    `an_element_with_many_attributes_reads_as_nodes` (time limits; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
     beside four other test programs; 2 of 2 alone);
     `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,

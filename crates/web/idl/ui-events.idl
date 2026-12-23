@@ -22,10 +22,8 @@
 // - `keyCode` and `charCode` are `long` (Chromium returns -1 for -1; the
 //   specification says unsigned long).
 // - `sourceCapabilities` (UIEvent, from the UI Events Working Group's
-//   Input Device Capabilities) is `object?` and always null, and so are
-//   `dataTransfer` and `getTargetRanges` of InputEvent, whose interfaces
-//   (InputDeviceCapabilities, DataTransfer, StaticRange) swb has not
-//   (`sequence<object>` for the ranges).
+//   Input Device Capabilities) is `object?` and always null: swb has no
+//   InputDeviceCapabilities.
 // - MouseEvent and WheelEvent are in pointer-events.idl (the specification
 //   moved them there), TextEvent is the legacy interface of section 8.4.
 
@@ -58,14 +56,16 @@ interface InputEvent : UIEvent {
   readonly attribute USVString? data;
   readonly attribute boolean isComposing;
   readonly attribute DOMString inputType;
-  readonly attribute object? dataTransfer;
-  sequence<object> getTargetRanges();
+  readonly attribute DataTransfer? dataTransfer;
+  sequence<StaticRange> getTargetRanges();
 };
 
 dictionary InputEventInit : UIEventInit {
   DOMString? data = null;
   boolean isComposing = false;
   DOMString inputType = "";
+  DataTransfer? dataTransfer = null;
+  sequence<StaticRange> targetRanges = [];
 };
 
 [Exposed=Window]

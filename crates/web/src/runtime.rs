@@ -841,6 +841,36 @@ impl ScriptRuntime {
         })
     }
 
+    /// An edit of the user in editable content (ADR 0068), with its events
+    /// (`beforeinput`, `textInput`, `input`). False if nothing is editable at
+    /// the selection. A task.
+    pub fn user_edit(&mut self, edit: &crate::UserEdit) -> Result<bool, ScriptError> {
+        self.task("an edit", |rt| {
+            crate::editing::user::user_edit(rt, edit).map_err(task_error)
+        })
+    }
+
+    /// A step of a composition in editable content, with its events. False if
+    /// nothing is editable at the selection. A task.
+    pub fn user_composition(&mut self, step: &crate::CompositionStep) -> Result<bool, ScriptError> {
+        self.task("a composition", |rt| {
+            crate::editing::user::compose(rt, step).map_err(task_error)
+        })
+    }
+
+    /// The `ClipboardEvent` of a gesture of the user, with the strings that
+    /// it shows. Returns false if a listener canceled it, and the strings
+    /// that the listeners left. A task.
+    pub fn user_clipboard(
+        &mut self,
+        action: crate::ClipboardAction,
+        items: crate::TransferItems,
+    ) -> Result<(bool, crate::TransferItems), ScriptError> {
+        self.task("a clipboard event", |rt| {
+            crate::editing::user::user_clipboard(rt, action, items).map_err(task_error)
+        })
+    }
+
     /// Fires `change` at the text control `node` if its user's edit is not
     /// committed (Enter in a field, before the implicit submission). A task.
     pub fn commit_change(&mut self, node: NodeId) -> Result<(), ScriptError> {

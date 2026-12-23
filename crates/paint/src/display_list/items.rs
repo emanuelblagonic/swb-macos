@@ -515,11 +515,28 @@ pub enum ImageRef {
     Url(Arc<str>),
 }
 
+/// The caret of editable content.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CaretRect {
+    /// The node of the fragment that shows it.
+    pub node: NodeId,
+    /// For a fragment of a text: its first node offset. `None` for the box
+    /// of an element.
+    pub from: Option<u32>,
+    /// The caret, relative to the fragment.
+    pub rect: Rect,
+}
+
 /// The text selection, for painting the highlight.
 pub trait Highlights {
     /// The selected range of node offsets of text node `node` (the end can
     /// be `u32::MAX`), or `None` if no part of it is selected.
     fn selected(&self, node: NodeId) -> Option<(u32, u32)>;
+
+    /// The caret of the focused editable content.
+    fn caret(&self) -> Option<CaretRect> {
+        None
+    }
 }
 
 /// No selection.

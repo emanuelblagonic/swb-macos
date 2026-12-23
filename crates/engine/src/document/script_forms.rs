@@ -314,7 +314,7 @@ impl DocumentState {
     }
 
     /// A script changed the state of a control.
-    pub(super) fn controls_changed(&mut self) {
+    pub(crate) fn controls_changed(&mut self) {
         self.controls_stale = true;
         self.invalidate_layout();
     }

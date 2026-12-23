@@ -8,6 +8,7 @@ mod boxes;
 mod dialogs;
 mod document;
 mod edit;
+mod editing;
 mod focus;
 mod forms;
 mod frames;
@@ -61,9 +62,9 @@ pub use swb_style::Cursor;
 pub use swb_text::FontContext;
 pub use swb_web::ChosenFile;
 pub use swb_web::{
-    BroadcastGroup, ClockMode, ConsoleLevel, ConsoleMessage, Databases, DispatchTarget, Evaluation,
-    EvaluationId, EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime,
-    SharedStorage, StorageKey, StorageKind, StorageStore, TimeZone, TrustedEvent,
+    BroadcastGroup, ClockMode, CompositionStep, ConsoleLevel, ConsoleMessage, Databases,
+    DispatchTarget, Evaluation, EvaluationId, EvaluationStart, EventInterface, JsonForm, PageClock,
+    ScriptRuntime, SharedStorage, StorageKey, StorageKind, StorageStore, TimeZone, TrustedEvent,
     databases_in_folder, databases_in_memory,
 };
 #[cfg(feature = "webgl")]

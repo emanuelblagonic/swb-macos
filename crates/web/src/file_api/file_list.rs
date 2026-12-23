@@ -100,6 +100,15 @@ pub(crate) fn files_of_input(cx: &mut Cx<'_>, node: NodeId) -> b::Result<Option<
     Ok(Some(object))
 }
 
+/// A list without files (`DataTransfer.files`).
+pub(crate) fn empty_file_list(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
+    let handle = cx.rt.alloc_host_data(FileListState {
+        files: Vec::new(),
+        chosen: Rc::new([]),
+    })?;
+    Ok(cx.rt.new_host_object(cx.realm(), g::FILE_LIST, handle)?)
+}
+
 /// `input.files = list`.
 pub(crate) fn set_files_of_input(cx: &mut Cx<'_>, node: NodeId, list: Value) -> b::Result<()> {
     if matches!(list, Value::Null | Value::Undefined) {

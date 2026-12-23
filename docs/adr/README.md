@@ -74,6 +74,7 @@ whole file before you rely on a section.
 | 0065 | [`WebSocket`, `EventSource` and `BroadcastChannel`](0065-websocket-and-event-source.md) | 2026-12-23 | accepted |
 | 0066 | [`Intl` for all languages: ICU4X and a pack of CLDR data](0066-intl-data.md) | 2026-12-23 | accepted |
 | 0067 | [The rest of the 2D canvas](0067-canvas-2d-rest.md) | 2026-12-23 | accepted |
+| 0068 | [Editable content](0068-editable-content.md) | 2026-12-23 | accepted |
 | 0069 | [IndexedDB](0069-indexed-db.md) | 2026-12-23 | accepted |
 | 0070 | [WebAssembly: an interpreter, and its link with the JavaScript heap](0070-webassembly.md) | 2026-12-23 | accepted |
 | 0071 | [Windows that know each other](0071-windows-that-know-each-other.md) | 2026-12-23 | accepted (amends earlier ADRs) |

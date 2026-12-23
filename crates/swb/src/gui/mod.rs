@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use swb_automation::Automation;
 use swb_engine::{
-    ClockMode, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Size, TextEdit, Url,
+    ClockMode, CompositionStep, Cursor, FindStep, Modifiers, Page, PageClock, Pixmap, Size,
+    TextEdit, Url,
 };
 use swb_net::Fetcher;
 use swb_text::FontContext;
@@ -303,6 +304,8 @@ struct App {
     /// The system clipboard. `None` until the first use, and after a failed
     /// open (the next use tries again).
     clipboard: Option<arboard::Clipboard>,
+    /// The input method composes a text in the page.
+    composition: Composition,
     automation: Option<Automation>,
     /// The pointer move and the wheel delta that the current batch of
     /// window events left for its end (ADR 0040 section 1).
@@ -413,6 +416,7 @@ impl App {
             page_aux_pressed: [false; 2],
             pointer_inside: false,
             clipboard: None,
+            composition: Composition::None,
             automation: None,
             batch: InputBatch::default(),
             drawn: None,
@@ -563,7 +567,45 @@ impl App {
             field.insert(text);
             self.find_typed();
         } else if self.page.has_editable_focus() {
-            self.page.insert_text(text);
+            self.composition = Composition::None;
+            self.page.compose(&CompositionStep::Commit(text.to_owned()));
+        }
+    }
+
+    /// The text that the input method composes: editable content shows it.
+    /// winit sends an empty text before the end of each composition, with or
+    /// without a result: [`App::end_composition`] finds out which.
+    fn show_composed(&mut self, text: String) {
+        if self.toolbar.has_focus() || !self.page.has_editable_focus() {
+            return;
+        }
+        if !text.is_empty() {
+            self.composition = Composition::Shown;
+            self.page.compose(&CompositionStep::Update(text));
+        } else if self.composition == Composition::Shown {
+            self.composition = Composition::Ending;
+        }
+    }
+
+    /// After the events of the input method: an empty text without a result
+    /// after it ended the composition.
+    fn end_composition(&mut self) {
+        if self.composition == Composition::Ending {
+            self.composition = Composition::None;
+            self.page.compose(&CompositionStep::Cancel);
+        }
+    }
+
+    /// Pastes the clipboard into the page. A script gets the `paste` event
+    /// also where nothing is editable.
+    fn paste_into_page(&mut self) {
+        if !self.page.has_editable_focus() && !self.page.has_script_runtime() {
+            return;
+        }
+        let html = self.clipboard().and_then(|c| c.get().html().ok());
+        let text = self.paste();
+        if text.is_some() || html.is_some() {
+            self.page.paste(&text.unwrap_or_default(), html.as_deref());
         }
     }
 
@@ -845,7 +887,7 @@ impl App {
                 } else if cut && self.page.has_editable_focus() {
                     self.page.cut_selection()
                 } else {
-                    self.page.selected_text()
+                    self.page.copy_selection()
                 };
                 self.copy(text, false);
             }
@@ -853,14 +895,14 @@ impl App {
                 if self.page_takes("v") {
                     return;
                 }
-                if let Some(text) = self.paste() {
-                    if let Some(field) = self.toolbar.field() {
-                        // The fields of the browser have one line.
-                        let line = text.replace(['\n', '\r'], " ");
-                        field.insert(line.trim());
-                    } else if self.page.has_editable_focus() {
-                        self.page.paste_text(&text);
-                    }
+                if !self.toolbar.has_focus() {
+                    self.paste_into_page();
+                } else if let Some(text) = self.paste()
+                    && let Some(field) = self.toolbar.field()
+                {
+                    // The fields of the browser have one line.
+                    let line = text.replace(['\n', '\r'], " ");
+                    field.insert(line.trim());
                 }
             }
             Command::SelectAll => {
@@ -1188,7 +1230,7 @@ impl App {
         let editing = self.page.has_editable_focus();
         match &event.logical_key {
             Key::Character(c) if command && c.eq_ignore_ascii_case("c") => {
-                let text = self.page.selected_text();
+                let text = self.page.copy_selection();
                 self.copy(text, false);
             }
             Key::Character(c) if editing && command && c.eq_ignore_ascii_case("x") => {
@@ -1196,9 +1238,7 @@ impl App {
                 self.copy(text, false);
             }
             Key::Character(c) if editing && command && c.eq_ignore_ascii_case("v") => {
-                if let Some(text) = self.paste() {
-                    self.page.paste_text(&text);
-                }
+                self.paste_into_page();
             }
             // Typed text (also composed characters and Space) without
             // shortcut modifiers. On macOS, Option is how a keyboard writes
@@ -1271,6 +1311,16 @@ impl App {
             if enabled { "on" } else { "off" }
         );
     }
+}
+
+/// The text that the input method composes in the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Composition {
+    None,
+    /// The page shows it.
+    Shown,
+    /// It ended; the result can follow.
+    Ending,
 }
 
 /// A move in the session history.
@@ -1525,6 +1575,10 @@ impl ApplicationHandler<UserEvent> for App {
         self.open_new_windows();
         self.choose_files();
         self.show_choices();
+        self.end_composition();
+        if let Some(text) = self.page.take_clipboard_text() {
+            self.copy(text, false);
+        }
         let parked = self.pump_parked();
         self.follow_window_requests();
         self.save_downloads();
@@ -1631,6 +1685,10 @@ impl ApplicationHandler<UserEvent> for App {
                 self.frame_log.counts_mut().keys += 1;
                 self.before_input(Input::Key);
                 self.insert_composed(&text);
+            }
+            WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                self.before_input(Input::Key);
+                self.show_composed(text);
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.frame_log.counts_mut().moves += 1;

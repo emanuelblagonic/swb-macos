@@ -1568,6 +1568,19 @@ runtime (ADR 0028 section 15).
   `change`. The user-agent rules that only macOS has are in
   `style/src/ua-macos.css`.
 - `focus.rs`: focusable elements and the sequential focus order (with shadow trees, the order of the focus navigation scopes of hosts and slots, ADR 0036 section 8).
+- `editing/` (ADR 0068): the editor of `contenteditable` and `designMode`, without
+  scripts: `flow.rs` the paragraphs with their visible text, `lines.rs` the lines and
+  the caret in the layout, `motion.rs` the steps of the selection
+  (`Selection.modify`), `cx.rs` the context of one edit, `edits.rs` the only
+  calls of the DOM's change functions, with their inverses, `insert.rs`,
+  `delete.rs`, `html.rs`, `style.rs` and `block.rs` the edits, `undo.rs` the
+  history, `commands.rs` the entry points, `controls.rs` the same edits in
+  text fields. `page/editing.rs` has the keys, the clipboard, compositions and
+  the caret of a press. An edit of the user is a task of the runtime
+  (`web/src/editing/user.rs`: `beforeinput`, `textInput`, the edit through
+  `EngineHost::run_edit`, `input`); `web/src/editing/commands.rs` is
+  `execCommand`, `data_transfer.rs` `DataTransfer` and `ClipboardEvent`.
+  The caret is in the display list (`Highlights::caret`).
 - `image_source.rs`: image source selection for `<img>` (`srcset`,
   `sizes`, `<picture>` and `<source>`, the source of the dimension
   attributes); `resources.rs` keeps each image's URL and pixel density

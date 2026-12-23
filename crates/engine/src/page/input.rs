@@ -354,7 +354,7 @@ impl Page {
             && let Some(mut anchor) = anchor
             && let Some(focus) = self.position_at(point, Snap::Nearest)
         {
-            let focus = focus.boundary();
+            let focus = self.drag_focus(anchor, focus.boundary());
             let current = self.doc.as_ref().map(|d| d.dom.selection_replacements());
             let made = self.input.press.as_ref().and_then(|p| p.made);
             if made.is_some() && current != made {
@@ -622,12 +622,17 @@ impl Page {
                 let selection = self
                     .parts()
                     .and_then(|(doc, fonts)| doc.paragraph_selection(point, fonts));
+                let edited = self
+                    .caret_for_press(point, selection.map(|s| s.anchor))
+                    .and_then(|at| self.doc.as_deref()?.editable_paragraph(at));
+                let selection = edited.or(selection);
                 (selection, None)
             }
             _ => {
                 let position = self
                     .parts()
                     .and_then(|(doc, fonts)| doc.press_position(point, fonts));
+                let position = self.caret_for_press(point, position);
                 let current = self.doc.as_ref().and_then(|d| d.gesture_selection());
                 match (current, position) {
                     (Some(current), Some(position)) if modifiers.shift => (
@@ -958,6 +963,9 @@ impl Page {
     /// documents too ([`Page::finish_key`]).
     pub(super) fn key_in_document(&mut self, key: &Key, modifiers: Modifiers) -> KeyOutcome {
         if let Some(handled) = self.control_key(key, modifiers) {
+            return KeyOutcome::Handled(handled);
+        }
+        if let Some(handled) = self.host_key(key, modifiers) {
             return KeyOutcome::Handled(handled);
         }
         let ctrl = modifiers.ctrl || modifiers.meta;

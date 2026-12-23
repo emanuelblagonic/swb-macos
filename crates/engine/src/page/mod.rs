@@ -39,6 +39,7 @@ mod agents;
 mod choices;
 mod completions;
 mod downloads;
+mod editing;
 mod events;
 mod files;
 mod find;
@@ -522,6 +523,8 @@ pub struct Page {
     /// has it too.
     seat: Option<Rc<crate::windows::Seat>>,
     downloads: downloads::Downloads,
+    /// The text that a script put on the clipboard (`page/editing.rs`).
+    clipboard_text: Option<String>,
     file_chooser: files::FileChooser,
     choices: choices::Choices,
     /// A listener canceled the `contextmenu` event of the last press of the
@@ -631,6 +634,7 @@ impl Page {
             new_windows: new_window::NewWindows::default(),
             seat: None,
             downloads: downloads::Downloads::default(),
+            clipboard_text: None,
             file_chooser: files::FileChooser::default(),
             choices: choices::Choices::default(),
             menu_canceled: false,

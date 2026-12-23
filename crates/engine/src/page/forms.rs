@@ -13,7 +13,8 @@ use crate::document::LinkDownload;
 use crate::edit::TextEdit;
 use crate::forms::{
     ButtonType, ControlType, FormContext, Forms, InputType, Submitter, blocking_fields,
-    default_button, form_submission, labeled_control, option_label, value_offset,
+    default_button, form_submission, labeled_control, number_characters, option_label,
+    value_offset,
 };
 use crate::hit_test::{link_around, navigation_target};
 use crate::input::{Key, Modifiers};
@@ -23,28 +24,33 @@ impl Page {
     // ----- Public API -----
 
     /// True if the focused element is a text field or a text area that
-    /// can be edited (not read-only or disabled). The focused element is
-    /// that of the frame that has the focus, if one has it.
+    /// can be edited (not read-only or disabled), or if the caret is in the
+    /// editing host that has the focus. The focused element is that of the
+    /// frame that has the focus, if one has it.
     pub fn has_editable_focus(&mut self) -> bool {
-        self.in_focused_document(|p| p.editable_focus().is_some())
+        self.in_focused_document(|p| p.has_editable_control() || p.focused_host().is_some())
     }
 
-    /// Inserts text at the caret of the focused text control (typed or
-    /// composed text), replacing its selection. Line breaks become spaces
-    /// in text fields. Returns false if no editable control has the focus.
-    /// With scripts, `beforeinput` and `input` (`inputType` `insertText`)
-    /// surround the edit.
+    /// True if the focused element is a text control that can be edited.
+    pub(super) fn has_editable_control(&self) -> bool {
+        self.editable_focus().is_some()
+    }
+
+    /// Inserts text at the caret of the focused text control or editing host
+    /// (typed or composed text), replacing its selection. Line breaks become
+    /// spaces in text fields. Returns false if nothing editable has the
+    /// focus. With scripts, `beforeinput` and `input` (`inputType`
+    /// `insertText`) surround the edit.
     pub fn insert_text(&mut self, text: &str) -> bool {
-        self.in_focused_document(|p| p.insert_text_as(text, "insertText"))
+        self.in_focused_document(|p| {
+            if p.focused_host().is_some() {
+                return p.user_edit(&swb_web::UserEdit::new(swb_web::EditKind::InsertText, text));
+            }
+            p.insert_text_as(text, "insertText")
+        })
     }
 
-    /// Inserts pasted text (`inputType` `insertFromPaste`); otherwise as
-    /// [`Page::insert_text`].
-    pub fn paste_text(&mut self, text: &str) -> bool {
-        self.in_focused_document(|p| p.insert_text_as(text, "insertFromPaste"))
-    }
-
-    fn insert_text_as(&mut self, text: &str, input_type: &str) -> bool {
+    pub(super) fn insert_text_as(&mut self, text: &str, input_type: &str) -> bool {
         let Some(node) = self.editable_focus() else {
             return false;
         };
@@ -85,9 +91,19 @@ impl Page {
     /// Cuts the selection of the focused editable text control: returns
     /// the selected text and deletes it. Empty without a selection (and
     /// for password fields, which cannot be copied). With scripts,
-    /// `beforeinput` and `input` (`deleteByCut`) surround the deletion.
+    /// `cut` goes first, and `beforeinput` and `input` (`deleteByCut`)
+    /// surround the deletion. In an editing host: its selected text.
     pub fn cut_selection(&mut self) -> String {
-        self.in_focused_document(Page::cut_selection_in_document)
+        self.in_focused_document(|p| {
+            let cut = swb_web::ClipboardAction::Cut;
+            if let Some(replaced) = p.fire_clipboard(cut, Vec::new()) {
+                return replaced;
+            }
+            if p.focused_host().is_some() {
+                return p.cut_in_host();
+            }
+            p.cut_selection_in_document()
+        })
     }
 
     fn cut_selection_in_document(&mut self) -> String {
@@ -695,6 +711,15 @@ impl Page {
             self.implicit_submission(node);
             return Some(true);
         }
+        if editable && let Some(redo) = undo_key(key, modifiers) {
+            let kind = if redo {
+                swb_web::EditKind::Redo
+            } else {
+                swb_web::EditKind::Undo
+            };
+            self.user_edit(&swb_web::UserEdit::new(kind, ""));
+            return Some(true);
+        }
         let field = FieldKind {
             multiline: ty == ControlType::TextArea,
             number: ty == ControlType::Input(InputType::Number),
@@ -985,6 +1010,16 @@ impl Page {
     }
 }
 
+/// True for the key of redo, false for the key of undo.
+fn undo_key(key: &Key, modifiers: Modifiers) -> Option<bool> {
+    let command = (modifiers.ctrl || modifiers.meta) && !modifiers.alt;
+    match key {
+        Key::Character(c) if command && c.eq_ignore_ascii_case("z") => Some(modifiers.shift),
+        Key::Character(c) if modifiers.ctrl && command && c.eq_ignore_ascii_case("y") => Some(true),
+        _ => None,
+    }
+}
+
 /// What kind of text control a key edits.
 #[derive(Clone, Copy)]
 struct FieldKind {
@@ -1153,14 +1188,6 @@ fn is_interactive(e: &swb_dom::ElementData) -> bool {
         "img" | "object" => e.has_attr("usemap"),
         _ => false,
     }
-}
-
-/// The characters of `text` that a number field accepts (as Chromium):
-/// digits, signs, the decimal point and exponents.
-fn number_characters(text: &str) -> String {
-    text.chars()
-        .filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
-        .collect()
 }
 
 #[cfg(test)]

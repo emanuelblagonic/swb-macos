@@ -422,6 +422,24 @@ impl StyleDeclarations {
         (old, changed)
     }
 
+    /// Keeps the declarations of longhands and custom properties that `keep`
+    /// accepts, in one pass. It gets the name and the text of the value; for
+    /// a longhand of a shorthand with `var()`, that of the shorthand.
+    pub fn retain(&mut self, mut keep: impl FnMut(&str, &str) -> bool) {
+        self.entries.retain(|e| {
+            let name = match &e.name {
+                Name::Longhand(i) => TABLE.longhand_name(*i),
+                Name::Custom(name) => name,
+            };
+            let value = match &e.value {
+                Value::Pending(_, text) => text,
+                value => value.text(),
+            };
+            keep(name, value)
+        });
+        self.recount();
+    }
+
     /// The longhands (or the custom property) of a property name.
     fn names_of(property: &str) -> Vec<Name> {
         if is_custom_property_name(property) {

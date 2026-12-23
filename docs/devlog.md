@@ -4,6 +4,44 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: editable content
+
+- `contenteditable`, `designMode`, `execCommand` and `queryCommand*` work on all
+  systems (ADR 0068): the caret with the keys of macOS, typing, Enter, lists,
+  formatting, links, undo for each host, cut, copy and paste with markup, dead keys
+  as compositions, `Selection.modify`. The page gets `beforeinput` with target
+  ranges, `input`, the clipboard events and the mutation records in the order of
+  Chrome.
+- The rules come from measurements in Chrome 159: 921 cases of markup, keys and
+  commands are the tests; 92 of them differ on purpose, each with its reason. The
+  draft of `execCommand` was of little use, because Chrome does not follow it.
+- An edit is one call of the engine without scripts, on the change functions that
+  scripts use. Undo keeps the inverse of each change; a change that no longer fits
+  after a script is left out.
+- A key reads only the paragraph of the caret, not the document: 3 ms with the layout in a
+  paragraph of 4,000 words, 11 ms in one of 4,000 lines (release). In a document of 100,000
+  elements it takes about 0.25 s, all of it the layout, as after a change by a script.
+- A paste keeps only the elements, attributes, URL schemes and CSS properties on
+  lists; the review found that a list of forbidden names let an SVG animation of
+  `href` through.
+- Commands on a large selection were quadratic (bold on 8,000 spans: 2 s in a debug
+  build), because each step asked for the index of a node; now 5 ms.
+- A deletion over three or more paragraphs left those between, and a preserved line
+  break (`pre`, `pre-wrap`, `pre-line`: chat inputs) was never deleted. `delete_across`
+  is new: it cuts the text at both ends, removes what is between, and moves the rest only
+  if it comes from another block. The test `deletions_keep_the_other_content` makes random
+  content and checks that the content outside the selection and its lines stay; it needs
+  no measurement and found faults that 700 measured cases did not show.
+- That test finds only faults in content that it makes. It first had no images, no line
+  breaks before blocks that are not editable and no selection ends between blocks, and
+  missed two faults that a review found (a caret in a removed element, a block after
+  the selection deleted). Now it has them, types a letter after each deletion and goes
+  back and forth in the history. It then also found a lost line break after a join in an inline
+  element, and text that went to the wrong end of a link with several lines.
+- Tried by hand: ProseMirror, Lexical, Slate, Quill 1 and Trix.
+- Text fields: `execCommand` works in them, Cmd+Z too; the rest is as before.
+- Missing: see the roadmap ("GUI and input").
+
 ## 2026-12-23: WebAssembly
 
 - Pages and workers have `WebAssembly` (ADR 0070): `validate`, `compile`,

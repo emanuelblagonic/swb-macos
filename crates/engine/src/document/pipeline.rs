@@ -991,6 +991,10 @@ impl DocumentState {
                 self.display_list = None;
             }
         }
+        let caret = self.caret_point();
+        if caret != self.display_caret {
+            self.display_list = None;
+        }
         // The groups of the animations of `transform` and `opacity` that
         // start or stop running are composited or no longer (ADR 0044
         // section 19).
@@ -1012,6 +1016,7 @@ impl DocumentState {
         }
         let page = self.visible_selection();
         self.display_selection = (generation, page);
+        self.display_caret = caret;
         let control = self.control_selection();
         if page.is_some() {
             // Built before the borrows below.
@@ -1057,10 +1062,19 @@ impl DocumentState {
             scale: self.view.scale,
             composited: Some(&self.list_composited),
         };
-        if page.is_some() || control.is_some() {
+        let caret = self
+            .display_caret
+            .and_then(|point| self.caret_mark(fragments, point))
+            .map(|mark| swb_paint::CaretRect {
+                node: mark.node,
+                from: mark.from,
+                rect: mark.local,
+            });
+        if page.is_some() || control.is_some() || caret.is_some() {
             let highlight = Highlight {
                 page,
                 control,
+                caret,
                 order,
                 doc: &self.dom,
             };

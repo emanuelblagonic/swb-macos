@@ -24,8 +24,8 @@ use swb_style::{
 use swb_text::Smoothing;
 
 use super::items::{
-    DisplayItem, DisplayList, Highlights, ImageRef, ImageSizes, Radii, SELECTION_BACKGROUND,
-    SELECTION_TEXT, Scrolling,
+    CaretRect, DisplayItem, DisplayList, Highlights, ImageRef, ImageSizes, Radii,
+    SELECTION_BACKGROUND, SELECTION_TEXT, Scrolling,
 };
 use crate::background::{BackgroundAreas, PaintingArea};
 use crate::group_bounds::finish_groups;
@@ -54,6 +54,7 @@ pub fn build_display_list(
         list: ItemRope::default(),
         images,
         highlights,
+        caret: highlights.caret(),
         contexts: Vec::new(),
         tree_order: positioned_tree_order(tree.roots()),
         backdrop_roots: backdrop_roots(tree),
@@ -317,6 +318,8 @@ struct Builder<'a> {
     list: ItemRope,
     images: &'a dyn ImageSizes,
     highlights: &'a dyn Highlights,
+    /// The caret of editable content.
+    caret: Option<CaretRect>,
     /// One entry per open stacking context: its positioned descendants, in
     /// the order the paint phases find them.
     contexts: Vec<Vec<Deferred>>,
@@ -667,6 +670,7 @@ impl Builder<'_> {
         let rect = b.border_rect.translate(origin);
         let inner = ancestry.enter(b, rect, &[], Point::default());
         self.walk(b, rect.origin(), &own, Phase::Foreground, true, &inner);
+        self.box_caret(b, rect.origin());
         let positioned = if group.context {
             self.paint_deferred(negative_z_at, mask::needs_positioned_area(&b.style))
         } else {
@@ -732,7 +736,7 @@ impl Builder<'_> {
     }
 
     /// What a box paints after its content: the collapsed borders of a
-    /// table and the caret of a form control. `origin` is its border-box
+    /// table and the caret. `origin` is its border-box
     /// origin.
     fn box_foreground_end(&mut self, b: &BoxFragment, origin: Point) {
         if let BoxContent::Table(table) = &b.content
@@ -744,6 +748,21 @@ impl Builder<'_> {
             && b.style.visibility == Visibility::Visible
         {
             self.list.extend(control::caret(c, &b.style, origin));
+        }
+        self.box_caret(b, origin);
+    }
+
+    /// The caret of editable content, if it is relative to the box `b`: next
+    /// to an object, at a line break, in an empty block.
+    fn box_caret(&mut self, b: &BoxFragment, origin: Point) {
+        if let Some(caret) = &self.caret
+            && caret.from.is_none()
+            && b.node == Some(caret.node)
+            && b.pseudo.is_none()
+            && b.style.visibility == Visibility::Visible
+        {
+            let item = caret_item(caret, &b.style, origin);
+            self.list.push(item);
         }
     }
 
@@ -1406,6 +1425,13 @@ impl Builder<'_> {
             self.list.push(symbol_item(symbol, baseline, color));
             return;
         }
+        let caret = self
+            .caret
+            .filter(|c| c.node == t.node && c.from.is_some())
+            .filter(|c| c.from == t.node_range().map(|r| r.0));
+        if let Some(caret) = &caret {
+            self.list.push(caret_item(caret, style, rect.origin()));
+        }
         if t.glyphs.is_empty() {
             return;
         }
@@ -1824,4 +1850,13 @@ pub(crate) fn resolve_radii(style: &ComputedStyle, rect: Rect) -> Radii {
         }
     }
     radii
+}
+
+/// The caret of editable content in a fragment at `origin`.
+fn caret_item(caret: &CaretRect, style: &ComputedStyle, origin: Point) -> DisplayItem {
+    DisplayItem::Rect {
+        rect: caret.rect.translate(origin),
+        radii: [(0.0, 0.0); 4],
+        color: style.color,
+    }
 }

@@ -1449,9 +1449,9 @@ queries), three equal Chromium runs each; the Rust tests are
   ancestor (Chromium; swb: the engine's fixup). `innerText` has no setter
   in swb yet, so its fixup is not done.
   `document.hasFocus()` is true for the window's document and false for the
-  others; the window gets no `focus` or `blur` event. Departure: an
-  element with `contenteditable` is not focusable (swb edits only form
-  controls). An SVG `a` with a link is focusable now (the engine's rule
+  others; the window gets no `focus` or `blur` event. Departure
+  until ADR 0068: an element with `contenteditable` is not focusable (swb
+  edited only form controls). An SVG `a` with a link is focusable now (the engine's rule
   changed).
 - **Activation.** `html/activation.rs`, called from `events/dispatch.rs`.
   A `click` event that is a `MouseEvent` (`PointerEvent` too; a plain `Event`
@@ -3084,7 +3084,7 @@ and the Wikipedia test):
   editing host, and `:read-only` the others; `input` and `textarea` keep
   their own rule (a `readonly` or disabled one is read-only in a host, a
   text field in a `contenteditable=false` island is read-write); SVG and
-  MathML elements match neither. swb has no editing: no typing, no caret,
+  MathML elements match neither. Until ADR 0068 swb has no editing: no typing, no caret,
   no `designMode` (Chromium has `document.designMode`, `off`), no
   `-webkit-user-modify`, and an editing host is not focusable
   (`tabIndex` is -1 as in Chromium, but Chromium focuses a host and swb
@@ -5213,7 +5213,8 @@ swb).
   handlers and timers, and 31 element kinds. swb: the engine's document
   keeps the flag (`keyboard_modality`), the page sets it at a key and at a
   mouse press that focuses, and the style system adds the text rule.
-  Departure: swb does not focus an element with `contenteditable` (M8), so
+  Departure (until ADR 0068, which makes hosts focusable): swb does not
+  focus an element with `contenteditable` (M8), so
   Chromium's cases with an editing host differ; swb focuses an empty
   `iframe` that Chromium does not.
 - **Tools.** `compare --js` leaves the `script`, `style`, `link`, `meta`,

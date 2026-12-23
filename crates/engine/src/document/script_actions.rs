@@ -56,6 +56,11 @@ pub(crate) struct ScriptRequests {
     /// in Chromium) or when the task ends, whichever comes first, so that a
     /// loop of `focus()` calls does not lay out at each call.
     pub(crate) scroll_into_view: Option<NodeId>,
+    /// An edit or a movement of the caret in editable content: the caret
+    /// scrolls into view when the task ends.
+    pub(crate) reveal_caret: bool,
+    /// The text that `document.execCommand('copy')` puts on the clipboard.
+    pub(crate) clipboard: Option<String>,
     /// The changes of the session history that scripts made
     /// (`pushState()`, `replaceState()`, navigations to a fragment), in
     /// order; the page applies them before it acts on `navigation` and

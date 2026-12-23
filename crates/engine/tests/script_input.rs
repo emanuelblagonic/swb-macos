@@ -31,20 +31,12 @@ mod cases;
 
 /// The values where swb departs from Chromium on purpose: (case, query
 /// index, swb's value, why).
-const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
-    (
-        "focus-basic",
-        8,
-        r#""a=input#a b=input#b c=button#c d=body e=div#e f=div#f g=a#g h=body hid=body dis=body ndi=body vh=body svgr=rect#svgr sa=a#sa st=body ta=textarea#ta sel=select#sel dt=body sm=summary#sm fsi=body ce=body""#,
-        "an element with `contenteditable` is not focusable: swb edits only form controls (crates/engine/src/focus.rs)",
-    ),
-    (
-        "handler-attrs",
-        5,
-        r#""function|function|function onclick(event) {\n\n}|function""#,
-        "the handler of an empty attribute is an ordinary function whose source is the compiled text; Chromium's `toString` shows `{ [native code] }`",
-    ),
-];
+const SWB_VALUES: &[(&str, usize, &str, &str)] = &[(
+    "handler-attrs",
+    5,
+    r#""function|function|function onclick(event) {\n\n}|function""#,
+    "the handler of an empty attribute is an ordinary function whose source is the compiled text; Chromium's `toString` shows `{ [native code] }`",
+)];
 
 /// A page with JavaScript on that shows `html`.
 fn open(site: &Site, html: &str) -> Page {

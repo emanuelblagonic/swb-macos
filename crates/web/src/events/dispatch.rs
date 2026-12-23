@@ -83,6 +83,11 @@ pub enum EventInterface {
         /// `newURL`.
         new_url: String,
     },
+    /// `ClipboardEvent` (`copy`, `cut`, `paste` and the events before them).
+    Clipboard {
+        /// The `DataTransfer` object.
+        data: Gc<Object>,
+    },
     /// `FormDataEvent` (`formdata`).
     FormData {
         /// `formData`.
@@ -246,6 +251,7 @@ pub(crate) fn dispatch_trusted(
             )
         }
         EventInterface::HashChange { .. }
+        | EventInterface::Clipboard { .. }
         | EventInterface::AnimationPlayback { .. }
         | EventInterface::Animation { .. }
         | EventInterface::Transition { .. } => plain_parts(&event.interface),
@@ -314,8 +320,8 @@ fn fire_playback(rt: &mut Runtime, id: u64, event: &TrustedEvent) -> VmResult<bo
     fire_at_object(rt, target, class, &event.kind, event.cancelable, extra)
 }
 
-/// The interface and the data of a trusted `HashChangeEvent`,
-/// `AnimationEvent` or `TransitionEvent` (no script value in them); `Event`
+/// The interface and the data of a trusted `HashChangeEvent`, `ClipboardEvent`,
+/// `AnimationEvent` or `TransitionEvent` (nothing to make in the realm); `Event`
 /// for the others (an `AnimationPlaybackEvent` has its own target,
 /// [`fire_playback`]).
 fn plain_parts(interface: &EventInterface) -> (ClassId, Extra) {
@@ -326,6 +332,10 @@ fn plain_parts(interface: &EventInterface) -> (ClassId, Extra) {
                 old_url: old_url.clone(),
                 new_url: new_url.clone(),
             },
+        ),
+        EventInterface::Clipboard { data } => (
+            g::CLIPBOARD_EVENT,
+            super::misc::Other::Clipboard { data: Some(*data) },
         ),
         EventInterface::Animation {
             animation_name,

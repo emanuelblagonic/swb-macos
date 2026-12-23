@@ -389,6 +389,11 @@ enum Descriptor {
     Width(u32),
 }
 
+/// The URLs of the valid candidates of a `srcset` attribute.
+pub(crate) fn srcset_urls(input: &str) -> impl Iterator<Item = &str> {
+    parse_srcset(input).into_iter().map(|c| c.url)
+}
+
 /// An image candidate string of a `srcset` attribute.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Candidate<'a> {

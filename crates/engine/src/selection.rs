@@ -10,12 +10,12 @@
 //! 3)`). They compare boundary points through keys over the tree order
 //! ([`TreeOrder::key`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use swb_dom::{Boundary, Document, NodeData, NodeId, is_html_whitespace, local_name};
 use swb_layout::{
-    BoxContent, BoxFragment, Fragment, FragmentTree, NoScroll, Point, Rect, ScrollOffsets,
-    ScrollState, TextFragment, clip_property_area, forms_stacking_context,
+    BoxContent, BoxFragment, Fragment, FragmentRef, FragmentTree, NoScroll, Point, Rect,
+    ScrollOffsets, ScrollState, TextFragment, clip_property_area, forms_stacking_context,
     is_absolute_containing_block, is_fixed_containing_block,
 };
 use swb_style::{ComputedStyle, Display, StyleMap, Visibility, WhiteSpace};
@@ -188,6 +188,8 @@ pub(crate) struct Highlight<'a> {
     /// The selection in the focused text control: the control and the
     /// range of offsets in its shown text.
     pub(crate) control: Option<(NodeId, u32, u32)>,
+    /// The caret of editable content.
+    pub(crate) caret: Option<swb_paint::CaretRect>,
     pub(crate) order: &'a TreeOrder,
     pub(crate) doc: &'a Document,
 }
@@ -205,6 +207,10 @@ impl swb_paint::Highlights for Highlight<'_> {
         self.doc.get(node)?.as_text()?;
         let (from, to) = selected_part(self.order.rank(node), u32::MAX, start, end)?;
         (from < to).then_some((from, to))
+    }
+
+    fn caret(&self) -> Option<swb_paint::CaretRect> {
+        self.caret
     }
 }
 
@@ -526,6 +532,70 @@ fn walk_all_text<'a>(
     }
 }
 
+/// Calls `visit` for each fragment in the box of the element `block` (its own
+/// box first), with its absolute rectangle; a box for which `enter` is false
+/// is not entered. `above` are the elements around `block`: only their boxes
+/// are searched for it, so that the cost does not grow with the document. All
+/// boxes are searched if it is not there.
+pub(crate) fn walk_block<'a>(
+    tree: &'a FragmentTree,
+    offsets: &dyn ScrollOffsets,
+    block: NodeId,
+    above: &HashSet<NodeId>,
+    enter: &dyn Fn(&BoxFragment) -> bool,
+    visit: &mut dyn FnMut(FragmentRef<'a>, Rect),
+) {
+    let mut found = false;
+    for pruned in [Some(above), None] {
+        for root in tree.roots() {
+            let mut stack = vec![(root, Place::ROOT)];
+            while let Some((b, place)) = stack.pop() {
+                let (rect, _, children) = place.enter(b, offsets);
+                if b.node == Some(block) && b.pseudo.is_none() {
+                    found = true;
+                    visit(FragmentRef::Box(b), rect);
+                    walk_inside(b, children, offsets, enter, visit);
+                    continue;
+                }
+                for child in b.children.iter().rev() {
+                    if let Fragment::Box(child) = child
+                        && pruned.is_none_or(|above| {
+                            child.node.is_none_or(|n| n == block || above.contains(&n))
+                        })
+                    {
+                        stack.push((child, children));
+                    }
+                }
+            }
+        }
+        if found {
+            return;
+        }
+    }
+}
+
+/// The content of `b` for [`walk_block`]; `place` is that of its children.
+fn walk_inside<'a>(
+    b: &'a BoxFragment,
+    place: Place,
+    offsets: &dyn ScrollOffsets,
+    enter: &dyn Fn(&BoxFragment) -> bool,
+    visit: &mut dyn FnMut(FragmentRef<'a>, Rect),
+) {
+    for child in b.children.iter() {
+        match child {
+            Fragment::Text(t) => visit(FragmentRef::Text(t), t.rect.translate(place.origin)),
+            Fragment::Box(child) => {
+                let (rect, _, children) = place.enter(child, offsets);
+                visit(FragmentRef::Box(child), rect);
+                if enter(child) {
+                    walk_inside(child, children, offsets, enter, visit);
+                }
+            }
+        }
+    }
+}
+
 /// The offset in the shown text of form control `control` nearest to
 /// `point` (document coordinates, scroll offsets applied): the nearest
 /// line, then the nearest caret stop. `None` if the control has no box; 0
@@ -539,7 +609,7 @@ pub(crate) fn control_offset_at(
     let mut found = None;
     tree.walk_scrolled(offsets, |fragment, origin| {
         if found.is_none()
-            && let swb_layout::FragmentRef::Box(b) = fragment
+            && let FragmentRef::Box(b) = fragment
             && b.node == Some(control)
             && is_control(b)
         {

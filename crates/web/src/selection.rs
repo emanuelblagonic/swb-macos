@@ -29,10 +29,13 @@
 //!   and after a contents operation of the range's `Range` object that moved
 //!   it, the selection reports the type `Range` and the direction `forward`
 //!   until its next change, also when collapsed (Chromium, measured:
-//!   `SelectionState::stale_type`).
+//!   `SelectionState::stale_type`);
+//! - `modify` moves by the engine's lines and words ([`SelectionStep`]);
+//! - a selection that a script puts into an editing host gives the host the
+//!   focus (measured; ADR 0068).
 //!
 //! Departures: anchor and focus in different trees (a shadow tree) collapse at
-//! the focus; `modify`, `getComposedRanges` and `ShadowRoot.getSelection` are
+//! the focus; `getComposedRanges` and `ShadowRoot.getSelection` are
 //! absent.
 
 use std::cmp::Ordering;
@@ -41,10 +44,11 @@ use swb_dom::{Boundary, LiveRange, NodeData, NodeId, SelectionState};
 use swb_js::{Gc, Object};
 
 use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
+use crate::editing::SelectionStep;
 use crate::generated as g;
 use crate::html::selection_events;
 use crate::range;
-use crate::state::{self, WebState, dom, dom_mut, engine_mut, state, state_mut};
+use crate::state::{self, WebState, dom, dom_mut, engine, engine_mut, state, state_mut};
 
 /// The `Selection` of the current document, made at the first access; `None`
 /// for a document that left its frame.
@@ -137,7 +141,47 @@ fn replace(cx: &mut Cx<'_>, range: Option<LiveRange>, backward: bool) -> b::Resu
         engine_mut(cx.rt)?.set_control_selection(control, 0, 0, false);
     }
     dom_mut(cx.rt)?.set_selection(range, backward, true);
-    finish(cx)
+    finish(cx)?;
+    focus_host(cx)
+}
+
+/// A script put the selection into an editing host: the host gets the focus,
+/// unless something in it has it.
+fn focus_host(cx: &mut Cx<'_>) -> b::Result<()> {
+    let Some(s) = current(cx)?.filter(|s| s.control.is_none()) else {
+        return Ok(());
+    };
+    let document = dom(cx.rt)?;
+    let Some(host) = document.editing_host(s.range.start.node).map(|h| h.node) else {
+        return Ok(());
+    };
+    if document.design_mode() && document.body() == Some(host) {
+        return Ok(());
+    }
+    let focused = crate::html::focus::focused(cx.rt)?;
+    let inside = focused
+        .is_some_and(|f| f == host || document.shadow_including_ancestors(f).any(|a| a == host));
+    if !inside {
+        let visible = engine(cx.rt)?.keyboard_modality();
+        crate::html::focus::focus_with(cx.rt, host, visible, true)?;
+    }
+    Ok(())
+}
+
+/// The step that a granularity of `modify` names.
+fn step_of(granularity: &str) -> Option<SelectionStep> {
+    Some(match granularity.to_ascii_lowercase().as_str() {
+        "character" => SelectionStep::Character,
+        "word" => SelectionStep::Word,
+        "sentence" => SelectionStep::Sentence,
+        "line" => SelectionStep::Line,
+        "paragraph" => SelectionStep::Paragraph,
+        "lineboundary" => SelectionStep::LineBoundary,
+        "sentenceboundary" => SelectionStep::SentenceBoundary,
+        "paragraphboundary" => SelectionStep::ParagraphBoundary,
+        "documentboundary" => SelectionStep::DocumentBoundary,
+        _ => return None,
+    })
 }
 
 /// `removeAllRanges` and `empty`.
@@ -349,6 +393,32 @@ impl g::selection::SelectionImpl for WebState {
             state_mut(cx.rt)?.doc.selection_range = Some((s.id, object));
         }
         Ok(object)
+    }
+
+    /// `modify` (not in the standard's text yet; Chrome's behavior): unknown
+    /// words do nothing.
+    fn modify(
+        cx: &mut Cx<'_>,
+        _this: Platform,
+        alter: String,
+        direction: String,
+        granularity: String,
+    ) -> b::Result<()> {
+        let extend = match alter.to_ascii_lowercase().as_str() {
+            "move" => false,
+            "extend" => true,
+            _ => return Ok(()),
+        };
+        let forward = match direction.to_ascii_lowercase().as_str() {
+            "forward" | "right" => true,
+            "backward" | "left" => false,
+            _ => return Ok(()),
+        };
+        let Some(step) = step_of(&granularity) else {
+            return Ok(());
+        };
+        engine_mut(cx.rt)?.move_selection(extend, forward, step);
+        finish(cx)
     }
 
     fn remove_all_ranges(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {

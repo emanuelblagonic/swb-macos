@@ -8,6 +8,7 @@
 //! box back into the engine's type. The style and layout queries of scripts
 //! (`getComputedStyle`) are here too.
 
+use crate::editing::{EditKind, EditOutcome, EditSettings, EditState, EditTarget, SelectionStep};
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -2351,6 +2352,84 @@ pub trait EngineHost: Any {
         dom.selection()
             .map(|s| dom.range_text(s.range))
             .unwrap_or_default()
+    }
+
+    /// What an edit would change now: the text control or the editing host
+    /// that has the selection (ADR 0068). `None`: nothing there is editable.
+    fn edit_target(&mut self) -> Option<EditTarget> {
+        None
+    }
+
+    /// The ranges of the document that an edit of `kind` would change
+    /// (`InputEvent.getTargetRanges`); none in a text control and in plain
+    /// text.
+    fn edit_ranges(&mut self, kind: EditKind) -> Vec<swb_dom::LiveRange> {
+        let _ = kind;
+        Vec::new()
+    }
+
+    /// Makes an edit at the selection, and sets the selection after it. The
+    /// caller invokes the reactions of custom elements and fires `input`.
+    fn run_edit(&mut self, kind: EditKind, value: &str) -> EditOutcome {
+        let _ = (kind, value);
+        EditOutcome::default()
+    }
+
+    /// `document.queryCommandEnabled` for a command that edits.
+    fn edit_enabled(&mut self, kind: EditKind) -> bool {
+        let _ = kind;
+        false
+    }
+
+    /// `document.queryCommandState` and `queryCommandValue`.
+    fn edit_state(&mut self, kind: EditKind) -> EditState {
+        let _ = kind;
+        EditState::default()
+    }
+
+    /// `styleWithCSS` and `defaultParagraphSeparator`.
+    fn edit_settings(&self) -> EditSettings {
+        EditSettings {
+            css: false,
+            separator: "div",
+        }
+    }
+
+    /// Changes [`EngineHost::edit_settings`].
+    fn set_edit_settings(&mut self, settings: EditSettings) {
+        let _ = settings;
+    }
+
+    /// Selects everything: the text of the focused control, the content of
+    /// the editing host that has the selection, or the page.
+    fn select_everything(&mut self) {}
+
+    /// Moves the selection by one step, or with `extend` its focus
+    /// (`Selection.modify`).
+    fn move_selection(&mut self, extend: bool, forward: bool, step: SelectionStep) {
+        let _ = (extend, forward, step);
+    }
+
+    /// The editing host `node` got the focus: the caret goes to its start,
+    /// unless the selection is in it.
+    fn enter_editing_host(&mut self, node: NodeId) {
+        let _ = node;
+    }
+
+    /// Puts `text` on the system's clipboard, for `execCommand("copy")`.
+    /// False without the user's activation.
+    fn write_clipboard(&mut self, text: String) -> bool {
+        let _ = text;
+        false
+    }
+
+    /// Selects the text that the last step of the composition inserted.
+    fn select_composition(&mut self) {}
+
+    /// Notes that the last edit was a step of the composition (`running`), or
+    /// that the composition starts or ends.
+    fn note_composition(&mut self, running: bool) {
+        let _ = running;
     }
 
     /// `range` with its boundary points moved to the caret positions that

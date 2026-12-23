@@ -124,6 +124,7 @@ NodeFilter:dwc
 AbstractRange:dwc
 StaticRange:dwc
 Range:dwc
+DataTransfer:dwc
 TextDecoder:dwc
 TextEncoder:dwc
 TextDecoderStream:dwc
@@ -562,6 +563,7 @@ FormData:dwc
 FormDataEvent:dwc
 OffscreenCanvas:dwc
 Clipboard:dwc
+ClipboardEvent:dwc
 MediaQueryList:dwc
 MediaQueryListEvent:dwc
 ScreenOrientation:dwc

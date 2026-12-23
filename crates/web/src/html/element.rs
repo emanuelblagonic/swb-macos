@@ -161,7 +161,7 @@ impl g::html_element::HTMLElementImpl for WebState {
 
     /// `contentEditable`: the state of the `contenteditable` attribute
     /// (`true` for the empty string, `plaintext-only`, `false`), else
-    /// `inherit`. swb has no editing behavior.
+    /// `inherit`. The engine edits the content (ADR 0068).
     /// <https://html.spec.whatwg.org/multipage/interaction.html#dom-contenteditable>
     fn content_editable(cx: &mut Cx<'_>, this: NodeId) -> b::Result<String> {
         let value = lowercase_attribute(cx, this, "contenteditable")?;

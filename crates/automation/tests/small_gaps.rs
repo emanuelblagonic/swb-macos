@@ -46,24 +46,6 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
         r#""constructor""#,
         "MimeType is the interface object only: the list is always empty, so no instance exists",
     ),
-    (
-        "fv-click-script-editable",
-        0,
-        r#""a 0000000 1000000""#,
-        "swb does not focus an element with contenteditable (crates/web/src/html/focus.rs)",
-    ),
-    (
-        "fv-types-mouse",
-        0,
-        r#""text:F1 search:F1 url:F1 tel:F1 email:F1 password:F1 number:F1 date:F1 datetime-local:F1 month:F1 week:F1 time:F1 color:F0 range:F0 file:F0 checkbox:F0 radio:F0 submit:F0 button:F0 reset:F0 readonly-text:F1 text-notype:F1 textarea:F1 select:F1 summary:F0 link:F0 tabindex:F0 editable:-0 plaintext:-0 button:F0 iframe:F0""#,
-        "swb does not focus an element with contenteditable",
-    ),
-    (
-        "fv-types-keyboard",
-        0,
-        r#""text:F1 search:F1 url:F1 tel:F1 email:F1 password:F1 number:F1 date:F1 datetime-local:F1 month:F1 week:F1 time:F1 color:F1 range:F1 file:F1 checkbox:F1 radio:F1 submit:F1 button:F1 reset:F1 readonly-text:F1 text-notype:F1 textarea:F1 select:F1 summary:F1 link:F1 tabindex:F1 editable:-0 plaintext:-0 button:F1 iframe:F0""#,
-        "swb does not focus an element with contenteditable",
-    ),
 ];
 
 /// The page of a probe case.

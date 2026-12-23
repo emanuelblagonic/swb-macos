@@ -1419,6 +1419,14 @@ pub(crate) fn labeled_control(doc: &Document, label: NodeId) -> Option<NodeId> {
     doc.descendants(label).skip(1).find(|&n| labelable(n))
 }
 
+/// The characters of `text` that a number field accepts (as Chromium):
+/// digits, signs, the decimal point and exponents.
+pub(crate) fn number_characters(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

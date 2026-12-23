@@ -47,6 +47,10 @@ pub enum UserKind {
     Keyboard,
     /// `InputEvent` (`beforeinput`, `input`).
     Input,
+    /// `TextEvent` (`textInput`).
+    Text,
+    /// `CompositionEvent`.
+    Composition,
 }
 
 /// The attributes of an event of the user's input. The type, the
@@ -94,8 +98,14 @@ pub struct UserEvent {
     pub repeat: bool,
     /// `inputType` of an input event.
     pub input_type: String,
-    /// `data` of an input event.
+    /// `data` of an input, text or composition event.
     pub data: Option<String>,
+    /// `getTargetRanges()` of an input event.
+    pub ranges: Vec<swb_dom::LiveRange>,
+    /// The strings of `dataTransfer` of an input event.
+    pub transfer: Option<crate::editing::data_transfer::TransferItems>,
+    /// `isComposing` of an input or keyboard event.
+    pub composing: bool,
 }
 
 /// The legacy wheel tick of Chromium: `wheelDelta` is 120 per axis, with
@@ -123,6 +133,8 @@ pub(crate) fn fields_of(
         UserKind::Wheel => (g::WHEEL_EVENT, Family::Wheel),
         UserKind::Keyboard => (g::KEYBOARD_EVENT, Family::Keyboard),
         UserKind::Input => (g::INPUT_EVENT, Family::Input),
+        UserKind::Text => (g::TEXT_EVENT, Family::Text),
+        UserKind::Composition => (g::COMPOSITION_EVENT, Family::Composition),
     };
     let mut f = Fields::new(family);
     f.view = Some(crate::state::window_proxy(rt)?);
@@ -138,11 +150,26 @@ pub(crate) fn fields_of(
             f.char_code = event.char_code;
             f.location = event.location;
             f.repeat = event.repeat;
+            f.is_composing = event.composing;
         }
         UserKind::Input => {
             f.input_type.clone_from(&event.input_type);
             f.data.clone_from(&event.data);
+            f.is_composing = event.composing;
+            let realm = crate::state::doc_realm(rt)?;
+            for range in &event.ranges {
+                let object = crate::range::static_range_object(rt, realm, *range)?;
+                crate::bindings::keep(rt, object.into());
+                f.ranges.push(object);
+            }
+            if let Some(items) = &event.transfer {
+                let transfer =
+                    crate::editing::data_transfer::transfer_object(rt, realm, items.clone())?;
+                crate::bindings::keep(rt, transfer.into());
+                f.transfer = Some(transfer);
+            }
         }
+        UserKind::Text | UserKind::Composition => f.data.clone_from(&event.data),
     }
     Ok((class, f))
 }

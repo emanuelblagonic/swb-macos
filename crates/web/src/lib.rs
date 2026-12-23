@@ -136,6 +136,7 @@ mod document_write;
 mod dom;
 mod dom_matrix;
 mod domain;
+mod editing;
 mod errors;
 mod event_loop;
 mod event_source;
@@ -204,6 +205,11 @@ mod xhr;
 
 pub use broadcast_channel::BroadcastGroup;
 pub use clock::{ClockMode, ClockSeed, PageClock};
+pub use editing::data_transfer::TransferItems;
+pub use editing::user::{ClipboardAction, CompositionStep, UserEdit};
+pub use editing::{
+    EditKind, EditOutcome, EditSettings, EditState, EditTarget, EditUnit, SelectionStep,
+};
 pub use events::{DispatchTarget, EventInterface, TrustedEvent, UserEvent, UserKind, modifiers};
 pub use fetch::WaitedFetch;
 pub use file_api::{BlobUrlStore, MAX_BLOB_BYTES};

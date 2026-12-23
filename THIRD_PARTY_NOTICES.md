@@ -178,6 +178,9 @@ pipe options, the queuing strategies and `GenericTransformStream`,
 copied on 18 December 2026),
 `crates/web/idl/compression.idl` (the Compression Standard,
 https://compression.spec.whatwg.org/, 23 December 2026),
+`crates/web/idl/editing.idl` (the HTML Living Standard: `designMode`,
+`DataTransfer` and, from the draft that the standard names, the
+`execCommand` methods; 23 December 2026),
 `crates/web/idl/html-obsolete.idl` (the HTML Living Standard, section
 "Obsolete features", 23 December 2026),
 `crates/web/idl/fullscreen.idl` (the Fullscreen API Standard,
@@ -489,7 +492,8 @@ High Resolution Time below.
 `crates/web/idl/clipboard.idl` contains the `Clipboard` interface and the
 `clipboard` attribute of Navigator from Clipboard API and events
 (https://w3c.github.io/clipboard-apis/), copied on 2026-10-30 (feature 11c2
-of M8) and cut to `readText()` and `writeText()`. Copyright © 2026 World Wide
+of M8) and cut to `readText()` and `writeText()`, and `ClipboardEvent`,
+copied on 2026-12-23 (ADR 0068). Copyright © 2026 World Wide
 Web Consortium. https://www.w3.org/copyright/software-license-2023/ (the
 license text is in the section of W3C High Resolution Time below).
 
