@@ -170,6 +170,7 @@ all options. `-v` (before the command) prints progress, `-vv` debug output.
 | `just update-scores`         | `compare --all --update-scores`        | Also writes the scores to `fixtures/scores.json`. |
 | `just layout-refs [NAME...]` | `layout-refs [NAME...]`                | Writes `tests/layout/NAME.boxes.json` with Chromium. |
 | `just perf [NAME...]`        | `perf [NAME...] [--runs N] [--js]`     | Times swb's pipeline stages and the interaction (hover, scroll) per fixture; with `--js` the fixtures of `fixtures/js/` with JavaScript on ([performance.md](performance.md)). |
+| `uv run --project tools swbtools gui-pointer-lock` | `gui-pointer-lock [--swb PATH] [--json]` | Drives pointer lock in the GUI on a private Xvfb (see "GUI pointer lock"). |
 | `just tools gui-latency NAME` | `gui-latency NAME [--js] [--trace T] [--window WxH] [--json] [--log FILE] [--urls]` | Plays an input trace into the GUI on a private Xvfb and reports the input latency (see "GUI input latency"). Also `--url URL` for a live page. |
 | `just tools measure [NAME...]` | `measure [NAME...]`                  | Measures the Chromium behaviour that some of swb's data comes from (see "Measure Chromium behaviour"). `font-size-sweep` runs only when named. |
 | `just probe FILE...`         | `probe FILE... [--case NAME]... [--with-swb] [--tolerance PX] [--json] [--chromium-arg=FLAG]... [--shots-dir DIR] [--webgl NAME]` | Asks Chromium (and with `--with-swb`, swb) about the cases of JSON files: boxes, line fragments, computed styles, JS values, ink and the colors at points (`pixels`); cases with `"javascript": true` run their scripts (see "Probe Chromium behaviour"). |
@@ -1244,6 +1245,27 @@ the repository.
 
 The test (`tools/tests/test_gui_latency.py`) runs the tool on senko-net
 with a short trace; it is skipped without `Xvfb` or the release binary.
+
+### GUI pointer lock (M23 step 7b)
+
+`swbtools gui-pointer-lock [--swb PATH] [--json]` (`tools/swbtools/gui_pointer_lock.py`) starts a private Xvfb and the
+GUI on a small page with a canvas (no WebGL build needed) and drives it with XTEST. Its 28 checks: a click locks
+(`pointerLockElement`, no rejection); motion reaches `movementX`; `clientX` stays at the point of the lock; motion
+goes on with the pointer at the window's edge; a click over the toolbar rows and a wheel notch reach the page;
+Escape ends the lock, the page gets `pointerlockchange` and no Escape `keydown` or `keyup`; a second click locks
+again; a lost focus ends the lock; Shift+Escape ends the lock; after Escape, a request from a timer and one from
+the `pointerlockchange` handler fail without a user activation, and a click then locks; with fullscreen and a lock,
+the first Escape ends the lock and keeps fullscreen, the second leaves fullscreen, and the page gets no Escape key;
+the GUI log (`swb::gui::lock=debug`) shows a release after each grab. It reads the page with `page.evaluate`, which
+gives the page a user activation: the checks without an activation read the state from the page's title
+(`page.info`) and wait 5.6 s for the click's activation to run out. Xvfb has no window manager, so the fullscreen
+checks read the page's `fullscreenElement`, not the window's state. Limits: Xvfb's XTEST pointer is an absolute
+device, so XInput2 raw values are positions, not distances: the sizes of `movementX` are not pixels and the sign of a
+move is not reliable; the tool checks that motion arrives, not its size. It cannot see that the cursor is hidden or
+that the notice shows (a unit test of the composer draws the notice; unit tests of `gui/mod.rs` and `gui/lock.rs`
+check when the notices show). X11 has no `Locked` grab in winit, so Xvfb tests `Confined`; the Wayland path
+(`Locked`, the relative pointer) is tried by the owner. Test: `tools/tests/test_gui_pointer_lock.py` (skipped
+without `Xvfb` or the release binary; `just tools-check` builds the release binary first).
 
 ### Check that a refactoring does not change rendering
 

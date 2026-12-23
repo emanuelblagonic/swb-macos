@@ -14,6 +14,14 @@ impl App {
         let scale = self.scale();
         let x = self.cursor.x as f32 / scale;
         let y = self.cursor.y as f32 / scale;
+        // While the pointer is locked every button goes to the page, also
+        // when a confined cursor is over the toolbar (which takes no input).
+        let locked = self.pointer_grabbed();
+        let y = if locked {
+            y.max(self.toolbar_height())
+        } else {
+            y
+        };
         match (button, state) {
             (MouseButton::Left, ElementState::Pressed) => {
                 if y < self.toolbar_height() {
@@ -70,11 +78,11 @@ impl App {
                     self.sync_address();
                 }
             }
-            (MouseButton::Back, ElementState::Pressed) => {
+            (MouseButton::Back, ElementState::Pressed) if !locked => {
                 self.page.go_back();
                 self.sync_address();
             }
-            (MouseButton::Forward, ElementState::Pressed) => {
+            (MouseButton::Forward, ElementState::Pressed) if !locked => {
                 self.page.go_forward();
                 self.sync_address();
             }
@@ -124,7 +132,11 @@ impl App {
     pub(super) fn handle_cursor_moved(&mut self, position: PhysicalPosition<f64>) {
         self.cursor = position;
         self.pointer_inside = true;
-        self.before_input(Input::Move(position));
+        // A locked pointer's page gets the raw relative motion instead
+        // ([`App::apply_motion`]).
+        if !self.pointer_grabbed() {
+            self.before_input(Input::Move(position));
+        }
     }
 
     /// Whether the pointer at window height `y` (CSS px) counts as in the
@@ -164,6 +176,16 @@ impl App {
         self.show_cursor(icon);
     }
 
+    /// After a grab: the page hovers what is under the cursor's last known
+    /// position and the window shows the cursor that belongs there.
+    pub(super) fn restore_cursor(&mut self) {
+        if self.pointer_inside {
+            self.apply_move(self.cursor);
+        } else {
+            self.show_cursor(Some(CursorIcon::Default));
+        }
+    }
+
     /// Shows the page's cursor for the pointer in the page area again, after
     /// the page's tasks: the page's cursor follows its styles and `:hover`
     /// states (the engine hit-tests after the tasks that change them), not
@@ -185,6 +207,10 @@ impl App {
         let Some(gfx) = &self.gfx else {
             return;
         };
+        // The grab hides the cursor.
+        if self.pointer_grabbed() {
+            return;
+        }
         let shown = self.shown_cursor;
         let wanted = ShownCursor::of(icon);
         if shown == wanted {

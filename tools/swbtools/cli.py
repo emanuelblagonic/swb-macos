@@ -16,6 +16,7 @@ from swbtools.compare import Options, compare_fixture, update_scores
 from swbtools.cssom_cases import write_cssom_cases
 from swbtools.gui_latency import Options as GuiOptions
 from swbtools.gui_latency import fixture_directory, gui_latency
+from swbtools.gui_pointer_lock import run as gui_pointer_lock
 from swbtools.hostile import hostile
 from swbtools.js_intl_data import write_data as write_js_intl_data
 from swbtools.js_survey import js_survey
@@ -55,6 +56,7 @@ from swbtools.web_cases import write_web_cases
 from swbtools.webgl_cts import record as webgl_cts_record
 from swbtools.webgl_design import write as webgl_design_write
 from swbtools.wpt import SCOPES, wpt
+from swbtools.xinput import XError
 
 log = logging.getLogger("swbtools")
 
@@ -176,6 +178,14 @@ def cmd_gui_latency(args: argparse.Namespace) -> int:
         rust_log_extra=args.rust_log_extra,
     )
     return gui_latency(options, args.json)
+
+
+def cmd_gui_pointer_lock(args: argparse.Namespace) -> int:
+    try:
+        return gui_pointer_lock(args.swb, args.json)
+    except (XError, FileNotFoundError) as error:
+        log.error("%s", error)
+        return 2
 
 
 def cmd_jsdiff(args: argparse.Namespace) -> int:
@@ -496,6 +506,7 @@ def _add_commands(commands: Commands) -> None:
     _add_layout_refs(commands)
     _add_perf(commands)
     _add_gui_latency(commands)
+    _add_gui_pointer_lock(commands)
     _add_measure(commands)
     _add_probe(commands)
     _add_lazy_cases(commands)
@@ -860,6 +871,16 @@ def _add_gui_latency(commands: Commands) -> None:
         "(the log costs time: do not report the latencies of such a run)",
     )
     p.set_defaults(func=cmd_gui_latency)
+
+
+def _add_gui_pointer_lock(commands: Commands) -> None:
+    p = commands.add_parser(
+        "gui-pointer-lock",
+        help="test the pointer lock in the GUI on a private Xvfb (click, motion, Escape, focus)",
+    )
+    p.add_argument("--swb", type=Path, help="path of the swb binary")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    p.set_defaults(func=cmd_gui_pointer_lock)
 
 
 def _add_measure(commands: Commands) -> None:

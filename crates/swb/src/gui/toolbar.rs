@@ -220,15 +220,21 @@ impl Toolbar {
         (DisplayList { items }, bubble)
     }
 
-    /// Builds the display list of the fullscreen notice ("Press Esc to exit
-    /// full screen") for a window `width` CSS px wide, and its rectangle in
-    /// CSS px: a dark pill with white text, centered near the top. The
-    /// browser draws it over the page (a page cannot cover or move it).
-    pub(crate) fn notice_list(fonts: &mut FontContext, width: f32) -> (DisplayList, Rect) {
+    /// Builds the display list of a notice ("Press Esc to exit full screen",
+    /// "Press Esc to show your cursor") for a window `width` CSS px wide, and
+    /// its rectangle in CSS px: a dark pill with white text, centered, with
+    /// its top at `top`. The browser draws it over the page (a page cannot
+    /// cover or move it).
+    pub(crate) fn notice_list(
+        fonts: &mut FontContext,
+        notice: Notice,
+        width: f32,
+        top: f32,
+    ) -> (DisplayList, Rect) {
         let mut items = Vec::new();
-        let line = shape_line(fonts, FULLSCREEN_NOTICE_TEXT, 14.0);
+        let line = shape_line(fonts, notice.text(), 14.0);
         let w = (line.width + 32.0).min(width);
-        let r = Rect::new(((width - w) / 2.0).max(0.0), 16.0, w, 32.0);
+        let r = Rect::new(((width - w) / 2.0).max(0.0), top, w, 32.0);
         items.push(DisplayItem::Rect {
             rect: r,
             radii: [(8.0, 8.0); 4],
@@ -245,8 +251,24 @@ impl Toolbar {
     }
 }
 
-/// The text of the fullscreen notice.
-pub(crate) const FULLSCREEN_NOTICE_TEXT: &str = "Press Esc to exit full screen";
+/// A notice that the browser draws over the page for a few seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Notice {
+    /// A document entered fullscreen.
+    Fullscreen,
+    /// The page locked the pointer.
+    PointerLock,
+}
+
+impl Notice {
+    /// The text of the notice.
+    pub(crate) fn text(self) -> &'static str {
+        match self {
+            Notice::Fullscreen => "Press Esc to exit full screen",
+            Notice::PointerLock => "Press Esc to show your cursor",
+        }
+    }
+}
 
 /// The JavaScript toggle: "JS" on a blue pill when JavaScript is on, gray
 /// text when it is off, light gray text when it is not available.

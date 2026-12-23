@@ -4,6 +4,22 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: M23 step 7b, pointer lock in the GUI
+
+- The GUI now grants the page's pointer lock: it grabs and hides the
+  cursor, sends the raw mouse motion to the page, and gives clicks and the
+  wheel to the page while locked. Escape and the loss of the focus give
+  the mouse back; Escape does not reach the page. A notice says "Press
+  Esc to show your cursor". Results: roadmap, "M23 step 7b: results".
+- The engine got `Page::pointer_lock_queued()`: a granted lock is active
+  only after the next rendering update, and without it the GUI released
+  the grab right after it answered.
+- Xvfb's test pointer is an absolute device, so its raw motion gives
+  positions, not distances: the GUI test checks that motion arrives, not
+  its size. Wayland and the feel of mouse look (unaccelerated motion) are
+  for the owner's try.
+- Next: step 8, the voxel page against Chromium, budgets and the GUI.
+
 ## 2026-12-22: M23 step 7a, pointer lock and modifier keys in the engine
 
 - Step 7 has two parts: 7a the engine, bindings, automation and probes;

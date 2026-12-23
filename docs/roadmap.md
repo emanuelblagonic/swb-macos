@@ -1314,6 +1314,25 @@ SwiftShader and llvmpipe for them.
   `modifier-keys.json` 37 of 37. 4 hostile cases `pointer-lock-*`.
 - ADR 0062.
 
+### M23 step 7b: results (2026-12-23)
+
+- Pointer lock in the GUI: the GUI answers the page's request
+  (`PointerLockHost::Ask`), grabs the cursor (`Locked`, else `Confined`)
+  and hides it, sends the raw relative motion as `movementX` and
+  `movementY` in CSS pixels, and gives presses, releases and the wheel to
+  the page while locked, also over the toolbar. Escape ends the lock
+  without reaching the page (with fullscreen too: the lock first), and so
+  does the loss of the focus. A notice "Press Esc to show your cursor"
+  shows for 4 s after each lock; a fullscreen notice that it hides shows
+  after it.
+- Tested on a private Xvfb with `swbtools gui-pointer-lock` (28 checks on a
+  small canvas page, also Shift+Escape, no new lock without a user
+  activation, and Escape with fullscreen). X11 gets the `Confined` grab;
+  the Wayland path (`Locked`, the relative pointer) and the feel of mouse
+  look are the owner's try (works item 9). The motion is unaccelerated
+  (Chromium's is accelerated).
+- ADR 0062 amendment (section 8).
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -5225,6 +5244,12 @@ findings to the area where they belong.
   target scrolls to the following content. (M0 review)
 
 ### GUI and input
+
+- Pointer lock in the GUI (ADR 0062 section 8): no sensitivity or
+  acceleration setting (swb's motion is unaccelerated, Chromium's is
+  accelerated); a grab that the system ends without a focus change is
+  not detected (winit has no event for it); a hidden or minimized window
+  keeps the lock until the focus goes. (M23 step 7b)
 
 - A scroll draws the whole page: in `wheel-burst` on the YouTube page 11 of
   15 frames are full rasters (render median 29 ms), 6 frames a second. A

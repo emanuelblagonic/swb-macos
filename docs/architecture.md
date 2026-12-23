@@ -579,7 +579,13 @@ Layout uses `f32` CSS pixels. Paint multiplies by the device pixel ratio
   `ControlFlow::WaitUntil` until the next task is due, or for input; it
   never busy-waits. Pointer moves are coalesced (`gui/input_batch.rs`): the
   page sees the last move of a batch, before the next press, key, wheel or
-  leave, an automation request, a resize, or at the end of the batch. The
+  leave, an automation request, a resize, or at the end of the batch.
+  Pointer lock (M23 step 7b, ADR 0062 section 8): `gui/lock.rs` grabs and
+  hides the cursor when the page's request waits (`PointerLockHost::Ask`),
+  answers the engine, and releases the grab when the page no longer wants
+  it, on Escape and on loss of the focus; while the grab holds, the raw
+  motions of a batch are summed and sent as `Page::pointer_motion`, and
+  presses, releases and the wheel go to the page, not to the toolbar. The
   shell decides once per batch (`about_to_wait`, after the pump and the
   input) whether a frame is due: `Page::frame_outdated` (the inputs of the
   last `Page::render` against the current ones: display list serials,

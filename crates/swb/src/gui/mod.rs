@@ -4,6 +4,7 @@
 mod compose;
 mod framelog;
 mod input_batch;
+mod lock;
 mod pointer;
 mod toolbar;
 
@@ -19,16 +20,20 @@ use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, KeyLocation, ModifiersState, NamedKey};
-use winit::window::{CursorIcon, Window, WindowId};
+use winit::platform::wayland::ActiveEventLoopExtWayland;
+use winit::window::{CursorGrabMode, CursorIcon, Window, WindowId};
 
 use crate::url_input::parse_address;
 use compose::{Composer, ToolbarKey, compose_window, device_size};
 use framelog::FrameLog;
 use input_batch::{Input, InputBatch};
-use toolbar::{TOOLBAR_HEIGHT, Toolbar};
+use lock::{EscapeTarget, escape_target};
+use toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar};
 
 /// Pixels scrolled per wheel "line".
 const LINE_SCROLL: f32 = 48.0;
@@ -42,6 +47,10 @@ const MULTI_CLICK_DISTANCE: f32 = 4.0;
 /// How long the window shows "Press Esc to exit full screen" after a
 /// document enters fullscreen.
 const FULLSCREEN_NOTICE: Duration = Duration::from_secs(4);
+
+/// How long the window shows "Press Esc to show your cursor" after the
+/// pointer lock starts.
+const POINTER_LOCK_NOTICE: Duration = Duration::from_secs(4);
 
 /// The window size (CSS px) that the page uses before the window exists.
 const SIZE_WITHOUT_WINDOW: Size = Size::new(1024.0, 768.0);
@@ -211,6 +220,15 @@ struct App {
     /// Until when the window shows the notice "Press Esc to exit full
     /// screen" (after each entry into fullscreen, [`FULLSCREEN_NOTICE`]).
     notice_until: Option<Instant>,
+    /// The cursor grab that the window holds for the page's pointer lock
+    /// (M23 step 7b, [`lock`]); `None` without a lock.
+    grab: Option<CursorGrabMode>,
+    /// Until when the window shows "Press Esc to show your cursor" (after the
+    /// grab starts, [`POINTER_LOCK_NOTICE`]).
+    lock_notice_until: Option<Instant>,
+    /// The raw mouse motion is in CSS px already (Wayland), else in device
+    /// pixels ([`lock::motion_css`]).
+    motion_is_logical: bool,
 }
 
 /// What a frame shows besides the page (see [`App::frame_wanted`]).
@@ -223,8 +241,8 @@ struct FrameKey {
     toolbar: ToolbarKey,
     /// The hovered link (the status bubble).
     status: Option<String>,
-    /// The fullscreen notice shows.
-    notice: bool,
+    /// The notice that shows.
+    notice: Option<Notice>,
 }
 
 /// The mouse cursor that the window shows.
@@ -282,10 +300,9 @@ impl App {
         // The window paints frames: running animations get a rendering
         // update at each frame (ADR 0044 section 8).
         page.set_paints_frames(true);
-        // The window has no cursor grab yet (M23 step 7b): a request for the
-        // pointer lock rejects, so that a page keeps its mouse look at the
-        // window's edge instead of believing the pointer is locked.
-        page.set_pointer_lock_host(swb_engine::PointerLockHost::Refuse);
+        // A request for the pointer lock waits for the window's answer: it
+        // grabs the cursor (M23 step 7b, [`lock`]).
+        page.set_pointer_lock_host(swb_engine::PointerLockHost::Ask);
         // Scrollbars take no space; overlay indicators show what scrolls.
         page.set_scroll_indicators(true);
         App {
@@ -318,6 +335,9 @@ impl App {
             window_focused: true,
             page_focus_sent: true,
             notice_until: None,
+            grab: None,
+            lock_notice_until: None,
+            motion_is_logical: false,
         }
     }
 
@@ -370,8 +390,10 @@ impl App {
         let scale = self.scale();
         let x = self.cursor.x as f32 / scale;
         let y = self.cursor.y as f32 / scale - self.toolbar_height();
-        if y >= 0.0 {
-            self.page.wheel(x, y, whole_x, whole_y);
+        if y >= 0.0 || self.pointer_grabbed() {
+            // A locked pointer's wheel goes to the locked element, wherever
+            // a confined cursor is.
+            self.page.wheel(x, y.max(0.0), whole_x, whole_y);
         } else {
             self.page.wheel_page(whole_x, whole_y);
         }
@@ -385,6 +407,11 @@ impl App {
         if let Some(position) = self.batch.push(input) {
             self.apply_move(position);
         }
+        // A relative motion before a press, a key or a wheel turn reaches the
+        // page before it (the order of the user's input).
+        if !matches!(input, Input::Move(_)) {
+            self.apply_motion();
+        }
     }
 
     /// Applies the pending pointer move, for work that reads the page's
@@ -393,6 +420,7 @@ impl App {
         if let Some(position) = self.batch.take_move() {
             self.apply_move(position);
         }
+        self.apply_motion();
     }
 
     /// The state of the window that a frame shows, besides the page: the
@@ -405,18 +433,35 @@ impl App {
             scale: self.scale(),
             toolbar: ToolbarKey::of(&self.page, &self.toolbar),
             status: self.page.hovered_link().map(|u| u.as_str().to_owned()),
-            notice: self.notice_active(),
+            notice: self.notice(),
         })
     }
 
-    /// True while the window shows the notice that Escape leaves
-    /// fullscreen: the first [`FULLSCREEN_NOTICE`] after each entry. The
-    /// browser draws it over the page, so a page cannot cover or move it.
-    fn notice_active(&self) -> bool {
-        self.fullscreen_shown
-            && self
-                .notice_until
-                .is_some_and(|until| Instant::now() < until)
+    /// The notice that the window shows: that Escape shows the cursor (the
+    /// first [`POINTER_LOCK_NOTICE`] after each lock), else that Escape
+    /// leaves fullscreen (the first [`FULLSCREEN_NOTICE`] after each entry,
+    /// and when a lock notice overlaps it, the full time after that notice).
+    /// The browser draws it over the page, so a page cannot cover or move it.
+    fn notice(&self) -> Option<Notice> {
+        let lock = self
+            .pointer_grabbed()
+            .then_some(self.lock_notice_until)
+            .flatten();
+        let fullscreen = self.fullscreen_shown.then_some(self.notice_until).flatten();
+        notice_at(Instant::now(), lock, fullscreen)
+    }
+
+    /// When the notice that shows now ends.
+    fn notice_deadline(&self) -> Option<Instant> {
+        let lock = self
+            .pointer_grabbed()
+            .then_some(self.lock_notice_until)
+            .flatten();
+        let fullscreen = self.fullscreen_shown.then_some(self.notice_until).flatten();
+        match notice_at(Instant::now(), lock, fullscreen)? {
+            Notice::PointerLock => lock,
+            Notice::Fullscreen => fullscreen.map(|until| fullscreen_notice_end(until, lock)),
+        }
     }
 
     /// True if a frame would differ from the last one: the page's frame is
@@ -649,7 +694,7 @@ impl App {
         // new ones (ADR 0040 section 5).
         let size = (w.get(), h.get());
         let toolbar = !self.fullscreen_shown;
-        let notice = self.notice_active();
+        let notice = self.notice();
         if !self
             .composer
             .as_ref()
@@ -753,6 +798,15 @@ impl App {
         match &event.logical_key {
             // Escape leaves fullscreen and is not given to the page (ADR
             // 0048 section 10; Fullscreen "fully exit fullscreen").
+            Key::Named(NamedKey::Escape)
+                if escape_target(
+                    self.lock_held(),
+                    self.fullscreen_shown || self.page.is_fullscreen(),
+                ) == EscapeTarget::PointerLock =>
+            {
+                self.end_lock_by_escape();
+                self.swallow_escape_release = true;
+            }
             Key::Named(NamedKey::Escape) if self.fullscreen_shown || self.page.is_fullscreen() => {
                 self.page.exit_fullscreen_fully();
                 self.swallow_escape_release = true;
@@ -765,7 +819,12 @@ impl App {
             }
             // The address field has no toolbar to show in fullscreen: the
             // key goes to the page like any other.
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("l") && !self.fullscreen_shown => {
+            Key::Character(c)
+                if ctrl
+                    && c.eq_ignore_ascii_case("l")
+                    && !self.fullscreen_shown
+                    && !self.pointer_grabbed() =>
+            {
                 self.toolbar.focused = true;
                 self.toolbar.address.select_all();
             }
@@ -1127,6 +1186,7 @@ impl ApplicationHandler<UserEvent> for App {
                 return;
             }
         };
+        self.motion_is_logical = event_loop.is_wayland();
         self.gfx = Some(Gfx { window, surface });
         self.shown_title = None;
         self.shown_cursor = ShownCursor::Unset;
@@ -1179,6 +1239,9 @@ impl ApplicationHandler<UserEvent> for App {
         // The window follows the page's fullscreen state (the pump ran the
         // rendering update that applies a request).
         self.sync_fullscreen();
+        // The pointer lock that the page asked for or ended (the pump ran
+        // the rendering update that applies the calls).
+        self.sync_pointer_lock();
         // One frame decision per batch, after the pump and the input
         // (ADR 0040 section 2).
         self.sync_address();
@@ -1194,7 +1257,7 @@ impl ApplicationHandler<UserEvent> for App {
         let deadline = earliest(deadline, self.page.next_task_instant());
         // The fullscreen notice goes away on time: the loop wakes up then
         // (no timer thread, no busy loop).
-        let deadline = earliest(deadline, self.notice_until.filter(|_| self.notice_active()));
+        let deadline = earliest(deadline, self.notice_deadline());
         let deadline = wake_deadline(deadline, Instant::now(), pump.changed || frame);
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         let page = &self.page;
@@ -1228,6 +1291,7 @@ impl ApplicationHandler<UserEvent> for App {
                 // belongs to the page.
                 if !focused {
                     self.swallow_escape_release = false;
+                    self.lock_focus_lost();
                 }
                 self.window_focused = focused;
                 self.read_minimized();
@@ -1296,6 +1360,21 @@ impl ApplicationHandler<UserEvent> for App {
             _ => {}
         }
         self.sync_page_focus();
+        self.sync_pointer_lock();
+    }
+
+    /// The raw motion of the mouse: the relative motion of a locked pointer
+    /// (it has no edge, and a grab that confines the cursor still reports it).
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event
+            && self.pointer_grabbed()
+        {
+            self.batch.add_motion(delta);
+        }
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.release_grab();
     }
 }
 
@@ -1315,9 +1394,62 @@ fn damage_rects(rows: &[std::ops::Range<usize>], width: NonZeroU32) -> Vec<softb
         .collect()
 }
 
+/// The end of the fullscreen notice that ends at `until` without a lock
+/// notice. A lock notice (ends at `lock`) that overlaps it hides it, so the
+/// fullscreen notice then gets its full time after the lock notice.
+fn fullscreen_notice_end(until: Instant, lock: Option<Instant>) -> Instant {
+    match lock {
+        // The lock notice (POINTER_LOCK_NOTICE long) ends after the
+        // fullscreen notice began and began before it ended.
+        Some(lock) if lock + FULLSCREEN_NOTICE > until && lock < until + POINTER_LOCK_NOTICE => {
+            until.max(lock + FULLSCREEN_NOTICE)
+        }
+        _ => until,
+    }
+}
+
+/// The notice at `now`: `lock` and `fullscreen` are the ends of the notices
+/// of a held grab and of a fullscreen page. The lock notice has priority.
+fn notice_at(now: Instant, lock: Option<Instant>, fullscreen: Option<Instant>) -> Option<Notice> {
+    if lock.is_some_and(|until| now < until) {
+        Some(Notice::PointerLock)
+    } else if fullscreen.is_some_and(|until| now < fullscreen_notice_end(until, lock)) {
+        Some(Notice::Fullscreen)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fullscreen_notice_gets_its_full_time_after_the_lock_notice() {
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        // Fullscreen entered at t0 (ends t0+4), a lock at t0+1 (ends t0+5).
+        let (fs, lock) = (Some(t0 + s(4)), Some(t0 + s(5)));
+        assert_eq!(notice_at(t0 + s(2), lock, fs), Some(Notice::PointerLock));
+        // The old composer lost it here: the fullscreen notice shows.
+        assert_eq!(notice_at(t0 + s(6), lock, fs), Some(Notice::Fullscreen));
+        assert_eq!(notice_at(t0 + s(8), lock, fs), Some(Notice::Fullscreen));
+        assert_eq!(notice_at(t0 + s(9), lock, fs), None);
+        assert_eq!(
+            fullscreen_notice_end(t0 + s(4), lock),
+            t0 + s(9),
+            "four seconds after the lock notice"
+        );
+        // No lock: the fullscreen notice ends on time.
+        assert_eq!(notice_at(t0 + s(3), None, fs), Some(Notice::Fullscreen));
+        assert_eq!(notice_at(t0 + s(4), None, fs), None);
+        // A lock notice that began after the fullscreen notice ended.
+        assert_eq!(
+            fullscreen_notice_end(t0 + s(4), Some(t0 + s(10))),
+            t0 + s(4)
+        );
+        assert_eq!(notice_at(t0, None, None), None);
+    }
 
     #[test]
     fn a_window_is_hidden_when_it_has_no_pixels_or_the_platform_says_so() {

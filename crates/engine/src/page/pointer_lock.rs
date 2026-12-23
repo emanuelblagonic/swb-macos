@@ -25,7 +25,8 @@
 //!   ([`Page::pointer_lock_active`]) the host sends the motion of the mouse
 //!   as [`Page::pointer_motion`] and nothing else of the pointer's position,
 //!   and it ends the lock when the page ends it
-//!   ([`Page::pointer_lock_wanted`] turns false).
+//!   ([`Page::pointer_lock_wanted`] turns false and
+//!   [`Page::pointer_lock_queued`] is false).
 //! - `Refuse`: every request rejects (a host that cannot lock the pointer);
 //!   the rejection comes in the next rendering update, not in the calling
 //!   task.
@@ -105,6 +106,16 @@ impl Page {
     /// false.
     pub fn pointer_lock_wanted(&self) -> bool {
         self.pointer_lock_active() || self.pointer_lock_pending()
+    }
+
+    /// True if calls of the page or the host's answers wait for the next
+    /// rendering update. The host keeps its grab until they are applied:
+    /// after `pointer_lock_answer(true)` the lock is not active before the
+    /// update, so `pointer_lock_wanted` is false meanwhile.
+    pub fn pointer_lock_queued(&self) -> bool {
+        self.doc
+            .as_deref()
+            .is_some_and(|d| d.pointer_lock.has_pending())
     }
 
     /// The host's answer to a request (the policy [`PointerLockHost::Ask`]):

@@ -34,7 +34,7 @@ use swb_engine::{FrameDamage, Page, Pixmap, Size, TextEdit};
 use swb_layout::{Point, Rect};
 use swb_paint::{DecodedImage, ImageRef, ImageSource, RasterParams, VectorCache};
 
-use super::toolbar::{TOOLBAR_HEIGHT, Toolbar, ToolbarState};
+use super::toolbar::{Notice, TOOLBAR_HEIGHT, Toolbar, ToolbarState};
 
 /// Bytes per pixel in `Pixmap` data (RGBA, 8 bits per channel).
 const BYTES_PER_PIXEL: usize = 4;
@@ -118,9 +118,10 @@ pub(super) struct Composer {
     page_current: bool,
     toolbar_key: Option<ToolbarKey>,
     bubble: Option<Bubble>,
-    /// The fullscreen notice ("Press Esc to exit full screen") shows
-    /// ([`Composer::set_notice`]) and its pixels in `chrome`.
-    notice_on: bool,
+    /// The notice that shows ([`Composer::set_notice`]), the one that its
+    /// pixels in `chrome` show, and their place.
+    notice_on: Option<Notice>,
+    notice_drawn: Option<Notice>,
     notice: Option<PixelRect>,
     pub(super) rasters: Rasters,
     /// What the page raster of the last composition drew (`None`: the page
@@ -177,7 +178,8 @@ impl Composer {
             page_current: false,
             toolbar_key: None,
             bubble: None,
-            notice_on: false,
+            notice_on: None,
+            notice_drawn: None,
             notice: None,
             rasters: Rasters::default(),
             damage: None,
@@ -196,11 +198,11 @@ impl Composer {
         self.toolbar_visible
     }
 
-    /// Shows or hides the fullscreen notice from the next composition on
-    /// (the GUI shows it for a few seconds after a document enters
-    /// fullscreen).
-    pub(super) fn set_notice(&mut self, on: bool) {
-        self.notice_on = on;
+    /// Shows a notice, or none, from the next composition on (the GUI shows
+    /// one for a few seconds after a document enters fullscreen or locks the
+    /// pointer).
+    pub(super) fn set_notice(&mut self, notice: Option<Notice>) {
+        self.notice_on = notice;
     }
 
     fn width(&self) -> usize {
@@ -379,23 +381,30 @@ impl Composer {
         self.rasters.bubble += 1;
     }
 
-    /// Draws the fullscreen notice if it shows and is new or if the layers
-    /// under it were drawn again (`under_changed`). When it ends, the page's
-    /// pixels show again at once.
+    /// Draws the notice if it shows and is new or if the layers under it
+    /// were drawn again (`under_changed`). When it ends, the page's pixels
+    /// show again at once. It sits 16 CSS px below the top of the page area.
     fn draw_notice(&mut self, page: &mut Page, under_changed: bool) {
-        if !self.notice_on {
+        let Some(kind) = self.notice_on else {
             self.notice = None;
+            self.notice_drawn = None;
             return;
-        }
-        if !under_changed && self.notice.is_some() {
+        };
+        if !under_changed && self.notice.is_some() && self.notice_drawn == Some(kind) {
             return;
         }
         let (css_w, _) = self.css_size();
-        let (list, rect) = Toolbar::notice_list(page.fonts(), css_w);
+        let top = if self.toolbar_visible {
+            TOOLBAR_HEIGHT + 16.0
+        } else {
+            16.0
+        };
+        let (list, rect) = Toolbar::notice_list(page.fonts(), kind, css_w, top);
         let pixels = self.pixel_rect(rect, false);
         self.copy_page_under(pixels);
         self.rasterize(&list, page);
         self.notice = Some(pixels);
+        self.notice_drawn = Some(kind);
         self.rasters.notice += 1;
     }
 
@@ -713,7 +722,7 @@ mod tests {
             // The first call starts the record of the rows that change.
             assert!(composer.take_changed_rows().is_none());
 
-            composer.set_notice(true);
+            composer.set_notice(Some(Notice::Fullscreen));
             composer.compose(page, toolbar);
             assert_eq!(composer.rasters.notice, 1);
             let rect = composer.notice.expect("the notice");
@@ -745,7 +754,7 @@ mod tests {
 
             // After the 4 s: the page's pixels are back, with no raster of
             // the page.
-            composer.set_notice(false);
+            composer.set_notice(None);
             composer.compose(page, toolbar);
             assert!(composer.notice.is_none());
             assert_eq!(composer.rasters.page, 1);
@@ -753,6 +762,38 @@ mod tests {
                 composer.to_pixmap().data() == plain.data(),
                 "the page's pixels differ"
             );
+        });
+    }
+
+    /// The pointer lock's notice sits below the toolbar (it must not cover
+    /// the address field), a change of the notice draws it again, and the
+    /// page's pixels come back when it ends.
+    #[test]
+    fn the_pointer_lock_notice_sits_below_the_toolbar() {
+        let window = Size::new(400.0, 300.0);
+        with_window(window, 1.0, |page, toolbar| {
+            page.set_viewport(Size::new(400.0, 260.0), 1.0);
+            let mut composer = Composer::with_toolbar((400, 300), 1.0, true).expect("a window");
+            composer.compose(page, toolbar);
+            let plain = composer.to_pixmap();
+            composer.set_notice(Some(Notice::PointerLock));
+            composer.compose(page, toolbar);
+            assert_eq!(composer.rasters.notice, 1);
+            let rect = composer.notice.expect("the notice");
+            assert!(rect.y0 >= 40, "{}", rect.y0);
+            let toolbar_rows = 40 * 400 * 4;
+            assert!(
+                composer.to_pixmap().data()[..toolbar_rows] == plain.data()[..toolbar_rows],
+                "the toolbar's pixels differ"
+            );
+            // Another notice is drawn again.
+            composer.set_notice(Some(Notice::Fullscreen));
+            composer.compose(page, toolbar);
+            assert_eq!(composer.rasters.notice, 2);
+            composer.set_notice(None);
+            composer.compose(page, toolbar);
+            assert!(composer.notice.is_none());
+            assert_eq!(composer.to_pixmap().data(), plain.data());
         });
     }
 

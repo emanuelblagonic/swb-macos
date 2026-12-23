@@ -207,9 +207,14 @@ fn a_host_that_asks_grants_and_sees_the_lock_end() {
             json!([]),
             "no promise or event before the answer"
         );
+        assert!(!page.pointer_lock_queued());
         page.pointer_lock_answer(true);
+        // The answer waits for the update: the lock is not active yet and the
+        // host (the GUI) must keep its grab.
+        assert!(page.pointer_lock_queued() && !page.pointer_lock_wanted());
         step(&mut page, json!([{"wait": 100}]));
         assert!(page.pointer_lock_active() && !page.pointer_lock_pending());
+        assert!(!page.pointer_lock_queued());
         assert_eq!(log(&mut page), json!(["ok a", "chg a"]));
         // Motion goes to the locked element at the point of the lock.
         page.pointer_motion(3.0, 4.0);

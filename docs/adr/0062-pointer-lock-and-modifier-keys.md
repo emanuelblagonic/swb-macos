@@ -1,6 +1,6 @@
 # ADR 0062: Pointer lock and modifier keys
 
-- Status: accepted (M23 step 7a)
+- Status: accepted (M23 step 7a). Amended by M23 step 7b (section 8).
 - Date: 2026-12-22
 - Replaces the departure of ADR 0028 that Shift, Control, Alt and Meta
   alone fire no key events. Follows the fullscreen precedent of ADR 0048
@@ -62,8 +62,8 @@ document ends the lock at the next update.
 tests: granted at once, as headless Chromium does), `Ask` (the GUI of step
 7b: `Page::pointer_lock_pending()` and `Page::pointer_lock_answer(granted)`;
 a refusal rejects with `SecurityError` and fires `pointerlockerror`) and
-`Refuse` (the rejection comes at the next rendering update). The GUI sets
-`Refuse` until step 7b. The host ends a lock with
+`Refuse` (the rejection comes at the next rendering update). The GUI set
+`Refuse` in step 7a and sets `Ask` since step 7b (section 8). The host ends a lock with
 `Page::end_pointer_lock(by_user)`. `Page::pointer_lock_wanted()` tells the
 host when to release its grab. A window that loses the focus ends the lock
 in the engine.
@@ -131,6 +131,42 @@ events, as in Chromium.
   it, an `exitPointerLock()` while a request waits for the host (swb
   resolves that request's promise), and `unadjustedMovement` on a desktop
   Chromium.
+
+### 8. The GUI (step 7b)
+
+The GUI sets `Ask`. When a request waits, it grabs the cursor with
+winit's `CursorGrabMode::Locked`, else `Confined` (winit has no `Locked`
+on X11), hides it, and answers `Page::pointer_lock_answer(granted)`:
+false when the window has no focus or both grabs fail. The lock is active
+only after the next rendering update, so the GUI keeps the grab while the
+engine has calls or answers queued (`Page::pointer_lock_queued()`) and
+releases it when the page no longer wants the lock.
+
+- **Motion**: the raw `DeviceEvent::MouseMotion` of a batch is summed and
+  sent as `Page::pointer_motion` before the next press, key or wheel event
+  and at the end of the batch; no absolute position goes to the page. The
+  unit is CSS pixels: on X11 the delta is in device pixels and is divided
+  by the scale factor; on Wayland the relative pointer's delta is logical
+  already. The motion is unaccelerated on both (XInput2 raw motion,
+  `dx_unaccel`); Chromium without `unadjustedMovement` uses the
+  accelerated motion, so the feel can differ (the owner's try, works
+  item 9).
+- **Input while locked**: presses, releases and the wheel go to the page,
+  also over the toolbar; the toolbar takes no input; Back, Forward and
+  Ctrl+L do nothing.
+- **The end**: Escape ends a lock that holds or waits, releases the grab
+  at once and swallows the key, its repeats and its release; with
+  fullscreen at the same time, the first Escape ends the lock and the
+  second leaves fullscreen (Chromium's order). Loss of the focus releases
+  the grab and the engine ends the lock. Closing the window releases it.
+  winit reports no grab that the system ends without a focus change.
+- **The notice** "Press Esc to show your cursor" shows for 4 s below the
+  toolbar after each granted lock, also when the grab stays (an exit and
+  a new request in one task). While it shows, it replaces the fullscreen
+  notice; a fullscreen notice that it hid shows for its full 4 s after
+  it.
+- **Test**: `swbtools gui-pointer-lock` on a private Xvfb
+  (`docs/testing.md`, "GUI pointer lock").
 
 ## Consequences
 

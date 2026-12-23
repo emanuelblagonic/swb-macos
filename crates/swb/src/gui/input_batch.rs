@@ -1,7 +1,8 @@
 //! The input of one batch of window events (ADR 0040 section 1): the last
 //! pointer move, which the shell applies once, and the wheel deltas, which
-//! it applies at the end of the batch. This type holds the rules for their
-//! order and needs no window, so it has unit tests.
+//! it applies at the end of the batch. While the pointer is locked, the raw
+//! relative motions of the batch add up (M23 step 7b). This type holds the
+//! rules for their order and needs no window, so it has unit tests.
 //!
 //! A pointer move waits until something depends on it: an event whose meaning
 //! depends on the pointer position or on the order of input (a press or a
@@ -31,12 +32,17 @@ pub(crate) enum Input {
 #[derive(Debug, Default)]
 pub(crate) struct InputBatch {
     /// The last pointer move that the page has not seen.
-    pending_move: Option<PhysicalPosition<f64>>,
+    last_move: Option<PhysicalPosition<f64>>,
     /// The wheel delta (CSS px) since the last application: the wheel
     /// events of one batch scroll once, so a scroll container's display
     /// list is built at most once per batch. The fraction of a pixel stays
     /// here (scroll offsets are whole pixels, as in Chromium).
-    pending_wheel: (f32, f32),
+    wheel_sum: (f32, f32),
+    /// The raw relative motion (device units) since the last application,
+    /// while the pointer is locked: the motions of one batch add up and the
+    /// page gets one `mousemove` for them. Unlike the absolute move, no
+    /// motion is lost by coalescing.
+    motion_sum: (f64, f64),
 }
 
 impl InputBatch {
@@ -46,7 +52,7 @@ impl InputBatch {
     pub(crate) fn push(&mut self, input: Input) -> Option<PhysicalPosition<f64>> {
         match input {
             Input::Move(position) => {
-                self.pending_move = Some(position);
+                self.last_move = Some(position);
                 None
             }
             Input::Leave | Input::Button | Input::Wheel | Input::Key => self.take_move(),
@@ -56,22 +62,36 @@ impl InputBatch {
     /// Takes the pending move: the end of the batch, or work of the shell
     /// that reads the page's pointer state.
     pub(crate) fn take_move(&mut self) -> Option<PhysicalPosition<f64>> {
-        self.pending_move.take()
+        self.last_move.take()
     }
 
     /// Adds a wheel delta (CSS px). A delta that is not finite is dropped.
     pub(crate) fn add_wheel(&mut self, dx: f32, dy: f32) {
         if dx.is_finite() && dy.is_finite() {
-            self.pending_wheel.0 += dx;
-            self.pending_wheel.1 += dy;
+            self.wheel_sum.0 += dx;
+            self.wheel_sum.1 += dy;
         }
+    }
+
+    /// Adds a raw relative motion (device units). A motion that is not
+    /// finite is dropped.
+    pub(crate) fn add_motion(&mut self, (dx, dy): (f64, f64)) {
+        if dx.is_finite() && dy.is_finite() {
+            self.motion_sum.0 += dx;
+            self.motion_sum.1 += dy;
+        }
+    }
+
+    /// Takes the sum of the relative motions (zero if none).
+    pub(crate) fn take_motion(&mut self) -> (f64, f64) {
+        std::mem::take(&mut self.motion_sum)
     }
 
     /// Takes the whole pixels of the wheel delta; the fraction stays for
     /// the next call.
     pub(crate) fn take_wheel(&mut self) -> (f32, f32) {
-        let (whole, rest) = split_wheel(self.pending_wheel);
-        self.pending_wheel = rest;
+        let (whole, rest) = split_wheel(self.wheel_sum);
+        self.wheel_sum = rest;
         whole
     }
 }
@@ -138,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn keys_and_wheel_events_take_the_pending_move() {
+    fn keys_and_wheel_events_take_the_last_move() {
         let mut batch = InputBatch::default();
         batch.push(at(1.0, 2.0));
         assert_eq!(batch.push(Input::Key), pos(1.0, 2.0));
@@ -150,6 +170,22 @@ mod tests {
         batch.add_wheel(0.0, 48.0);
         assert_eq!(batch.take_move(), pos(7.0, 8.0));
         assert_eq!(batch.take_wheel(), (0.0, 48.0));
+    }
+
+    #[test]
+    fn relative_motions_add_up_and_are_taken_once() {
+        let mut batch = InputBatch::default();
+        batch.add_motion((3.0, -1.0));
+        batch.add_motion((4.0, -2.5));
+        batch.add_motion((f64::NAN, 5.0));
+        batch.add_motion((f64::INFINITY, 5.0));
+        assert_eq!(batch.take_motion(), (7.0, -3.5));
+        assert_eq!(batch.take_motion(), (0.0, 0.0));
+        // Absolute moves and relative motions do not mix.
+        batch.add_motion((1.0, 1.0));
+        batch.push(at(5.0, 5.0));
+        assert_eq!(batch.take_move(), pos(5.0, 5.0));
+        assert_eq!(batch.take_motion(), (1.0, 1.0));
     }
 
     #[test]
