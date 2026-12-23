@@ -234,6 +234,13 @@ impl Page {
             return true;
         }
         if let Some(frame) = self.frames.take_request(completion.id) {
+            // The parent's entry, before the events of the frame.
+            if let Some(parent) = self.frames.get(frame).and_then(|f| f.parent) {
+                if let Some(doc) = self.doc_of_mut(parent) {
+                    doc.note_resource_end(completion.id, completion.timing, completion.followed);
+                }
+                self.deliver_resource_entries(parent);
+            }
             self.frame_document_arrived(frame, completion.result);
             // The frame may be the last load that the page waits for.
             self.check_load_event();
@@ -254,6 +261,8 @@ impl Page {
                 completion.result,
                 completion.kind,
                 completion.reservation,
+                completion.timing,
+                completion.followed,
             );
             self.deliver_api_fetches();
             return true;
@@ -262,10 +271,13 @@ impl Page {
             return false;
         };
         let sheet = matches!(pending, Pending::Stylesheet { .. });
+        doc.note_resource_end(completion.id, completion.timing, completion.followed);
         doc.handle_completion(pending, completion.result, completion.kind, fonts);
         if !doc.is_loading() && self.state == LoadState::Complete {
             log::info!("loaded {}", self.url.as_ref().map_or("", Url::as_str));
         }
+        // The entry is there before the events of the load.
+        self.deliver_resource_entries(crate::frames::FrameId::TOP);
         // The events of images and style sheets fire before the `load`
         // event that this completion may allow.
         self.deliver_element_events();
@@ -492,6 +504,7 @@ impl Page {
             content_type: parsed.content_type,
             images,
             loader: Rc::clone(&self.loader),
+            clock: self.clock.clone(),
             storage: self.storage.clone(),
             view: self.view,
             scroll_target,

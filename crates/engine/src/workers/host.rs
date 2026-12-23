@@ -254,6 +254,7 @@ impl EngineHost for WorkerHost {
             Ok(script) => ScriptImport::Script(ImportedScript {
                 muted: script::has_muted_errors(&script.url, &self.origin.source.origin),
                 source: script.source,
+                timing: script.timing,
                 held: Box::new(script.held),
             }),
             Err(NoScript::Failed) => ScriptImport::Failed,

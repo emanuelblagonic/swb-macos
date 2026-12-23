@@ -1101,7 +1101,7 @@ fn results_and_exceptions() {
         ),
         (
             "const tt = new Tester(); try { tt.throwDom('NotFoundError', 'gone'); } catch (e) { [e instanceof DOMException, e.name, e.code, e.message, String(e), Object.getOwnPropertyNames(e).length].join('|') }",
-            "true|NotFoundError|8|Failed to execute 'throwDom' on 'Tester': gone|NotFoundError: Failed to execute 'throwDom' on 'Tester': gone|0",
+            "true|NotFoundError|8|Failed to execute 'throwDom' on 'Tester': gone|NotFoundError: Failed to execute 'throwDom' on 'Tester': gone|1",
         ),
         (
             "[t(() => new Tester().throwType()), t(() => new Tester().throwRange())].join('|')",

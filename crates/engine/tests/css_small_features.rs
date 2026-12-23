@@ -96,19 +96,9 @@ const LATER: &[(&str, &[usize], &str)] = &[
         "swb has no computed value for this property (backlog)",
     ),
     (
-        "cm-prop-column_rule_color",
-        &[0],
-        "swb has no computed value for this property (backlog)",
-    ),
-    (
         "cm-prop-text_emphasis_color",
         &[0],
         "swb has no computed value for this property (backlog)",
-    ),
-    (
-        "cm-shorthand-column-rule",
-        &[0],
-        "swb has no computed value for this shorthand (backlog)",
     ),
     (
         "cm-shorthand-text-emphasis",

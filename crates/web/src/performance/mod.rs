@@ -9,6 +9,8 @@
 //! - <https://w3c.github.io/user-timing/>
 //! - <https://w3c.github.io/navigation-timing/>
 //!
+//! The resource entries are in `resource.rs`.
+//!
 //! **The buffer** holds the marks and measures of the document in the order
 //! they were made, at most [`MAX_ENTRIES`]; the navigation entry is the
 //! implicit first one. A list that a script gets is filtered and sorted by
@@ -43,6 +45,7 @@ use crate::state::{NOT_A_NODE, WebState, engine, state, state_mut};
 use crate::structured::{self, Serialized};
 
 mod navigation;
+pub(crate) mod resource;
 
 /// The most marks and measures in the buffer of a document. A document
 /// that makes more still gets its entries, but they are not kept (the
@@ -50,7 +53,7 @@ mod navigation;
 pub(crate) const MAX_ENTRIES: usize = 131_072;
 
 /// The entry types that swb supports (`PerformanceObserver.supportedEntryTypes`).
-pub(crate) const SUPPORTED_TYPES: [&str; 3] = ["mark", "measure", "navigation"];
+pub(crate) const SUPPORTED_TYPES: [&str; 4] = ["mark", "measure", "navigation", "resource"];
 
 /// The names of the attributes of `PerformanceTiming` (a mark can not have
 /// them; `measure` takes them as marks at the time of that phase).
@@ -84,6 +87,7 @@ pub(crate) enum EntryKind {
     Mark,
     Measure,
     Navigation,
+    Resource,
 }
 
 impl EntryKind {
@@ -93,6 +97,7 @@ impl EntryKind {
             EntryKind::Mark => "mark",
             EntryKind::Measure => "measure",
             EntryKind::Navigation => "navigation",
+            EntryKind::Resource => "resource",
         }
     }
 
@@ -102,6 +107,7 @@ impl EntryKind {
             "mark" => Some(EntryKind::Mark),
             "measure" => Some(EntryKind::Measure),
             "navigation" => Some(EntryKind::Navigation),
+            "resource" => Some(EntryKind::Resource),
             _ => None,
         }
     }
@@ -117,6 +123,8 @@ struct EntryData {
     detail: Option<Rc<Serialized>>,
     /// The deserialized `detail`, made at the first read.
     detail_value: Option<Value>,
+    /// The data of a resource entry.
+    resource: Option<Rc<resource::ResourceData>>,
 }
 
 impl GenericData for EntryData {
@@ -127,7 +135,13 @@ impl GenericData for EntryData {
     }
 
     fn heap_size(&self) -> usize {
-        self.name.capacity() + self.detail.as_ref().map_or(0, |d| d.byte_size())
+        self.name.capacity()
+            + self.detail.as_ref().map_or(0, |d| d.byte_size())
+            + self.resource.as_ref().map_or(0, |r| {
+                size_of::<resource::ResourceData>()
+                    + r.content_type.capacity()
+                    + r.content_encoding.capacity()
+            })
     }
 }
 
@@ -241,7 +255,7 @@ impl NavigationTimes {
 }
 
 /// The performance state of a document (in the binding state).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct PerfState {
     pub(crate) timing: Option<Gc<Object>>,
     pub(crate) navigation: Option<Gc<Object>>,
@@ -250,6 +264,16 @@ pub(crate) struct PerfState {
     nav_url: Option<String>,
     /// The marks and measures, in the order they were made.
     entries: Vec<Gc<Object>>,
+    /// The resource timing buffer.
+    resources: Vec<Gc<Object>>,
+    /// Its size limit (`setResourceTimingBufferSize`).
+    resource_limit: u32,
+    /// The entries that wait while the buffer is full.
+    secondary: std::collections::VecDeque<Gc<Object>>,
+    /// The task "fire a buffer full event" waits.
+    full_pending: bool,
+    /// The resource entries that the full buffer lost.
+    dropped: u32,
     /// The observers that observe something, in the order of their first
     /// `observe` (`performance_observer.rs`).
     pub(crate) observers: Vec<Gc<Object>>,
@@ -259,12 +283,35 @@ pub(crate) struct PerfState {
     pub(crate) times: NavigationTimes,
 }
 
+impl Default for PerfState {
+    fn default() -> PerfState {
+        PerfState {
+            timing: None,
+            navigation: None,
+            nav_entry: None,
+            nav_url: None,
+            entries: Vec::new(),
+            resources: Vec::new(),
+            resource_limit: resource::DEFAULT_BUFFER_SIZE,
+            secondary: std::collections::VecDeque::new(),
+            full_pending: false,
+            dropped: 0,
+            observers: Vec::new(),
+            delivery_queued: false,
+            full_warned: false,
+            times: NavigationTimes::default(),
+        }
+    }
+}
+
 impl PerfState {
     pub(crate) fn trace(&self, tracer: &mut Tracer<'_>) {
         for object in [self.timing, self.navigation, self.nav_entry]
             .into_iter()
             .flatten()
             .chain(self.entries.iter().copied())
+            .chain(self.resources.iter().copied())
+            .chain(self.secondary.iter().copied())
             .chain(self.observers.iter().copied())
         {
             tracer.object(object);
@@ -323,6 +370,7 @@ fn navigation_entry(cx: &mut Cx<'_>) -> b::Result<Gc<Object>> {
         duration: 0.0,
         detail: None,
         detail_value: None,
+        resource: None,
     })?;
     let object = cx
         .rt
@@ -338,7 +386,9 @@ pub(crate) fn buffer(cx: &mut Cx<'_>) -> b::Result<Vec<Gc<Object>>> {
     if !crate::worker_global::is_worker(cx.rt) {
         all.push(navigation_entry(cx)?);
     }
-    all.extend(state(cx.rt)?.doc.perf.entries.iter().copied());
+    let perf = &state(cx.rt)?.doc.perf;
+    all.extend(perf.entries.iter().copied());
+    all.extend(perf.resources.iter().copied());
     Ok(all)
 }
 
@@ -436,16 +486,17 @@ impl g::performance::PerformanceImpl for WebState {
         ))
     }
 
-    fn clear_resource_timings(_cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
+    fn clear_resource_timings(cx: &mut Cx<'_>, _this: Platform) -> b::Result<()> {
+        state_mut(cx.rt)?.doc.perf.resources.clear();
         Ok(())
     }
 
     fn set_resource_timing_buffer_size(
-        _cx: &mut Cx<'_>,
+        cx: &mut Cx<'_>,
         _this: Platform,
-        _max_size: u32,
+        max_size: u32,
     ) -> b::Result<()> {
-        Ok(())
+        resource::set_buffer_size(cx, max_size)
     }
 
     fn mark(
@@ -524,6 +575,7 @@ fn new_entry(cx: &mut Cx<'_>, data: EntryData) -> b::Result<Gc<Object>> {
         EntryKind::Mark => g::PERFORMANCE_MARK,
         EntryKind::Measure => g::PERFORMANCE_MEASURE,
         EntryKind::Navigation => g::PERFORMANCE_NAVIGATION_TIMING,
+        EntryKind::Resource => g::PERFORMANCE_RESOURCE_TIMING,
     };
     let data = cx.rt.alloc_host_data(data)?;
     Ok(cx.rt.new_host_object(cx.realm(), class, data)?)
@@ -569,6 +621,7 @@ fn mark_data(
         duration: 0.0,
         detail,
         detail_value: None,
+        resource: None,
     })
 }
 
@@ -683,6 +736,7 @@ fn make_measure(
             duration: end - start,
             detail,
             detail_value: None,
+            resource: None,
         },
     )
 }
@@ -775,6 +829,8 @@ impl g::performance_entry::PerformanceEntryImpl for WebState {
         }
         if kind == EntryKind::Navigation {
             navigation::navigation_members(cx, object)?;
+        } else if let Some(data) = resource::of(cx.rt, this) {
+            resource::members(cx, object, &data)?;
         }
         Ok(object)
     }
@@ -843,6 +899,6 @@ mod tests {
                 Some(name)
             );
         }
-        assert!(EntryKind::from_type("resource").is_none());
+        assert!(EntryKind::from_type("paint").is_none());
     }
 }

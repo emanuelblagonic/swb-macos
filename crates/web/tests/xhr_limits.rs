@@ -44,7 +44,14 @@ fn respond(rt: &mut ScriptRuntime, id: u64, body: Vec<u8>) {
         body,
         redirected: false,
     };
-    rt.api_fetch_completed(id, Ok(response), swb_net::ResponseKind::Basic, None);
+    rt.api_fetch_completed(
+        id,
+        Ok(response),
+        swb_net::ResponseKind::Basic,
+        None,
+        None,
+        false,
+    );
 }
 
 /// The requests that the page started, in order.

@@ -19,6 +19,7 @@ fn row(stops: Vec<(Color, Option<LengthPercentage>)>, back: [u8; 3]) -> Vec<[u8;
     let gradient = LinearGradient {
         angle_deg: 90.0,
         stops,
+        hints: Vec::new(),
         repeating: false,
     };
     let pixmap = gradient_tile(
@@ -197,6 +198,7 @@ fn positioned_row(
     let gradient = LinearGradient {
         angle_deg: 90.0,
         stops,
+        hints: Vec::new(),
         repeating,
     };
     let pixmap = gradient_tile(
@@ -297,12 +299,13 @@ fn stop_positions_follow_the_fixup_of_css_images() {
     let gradient = |stops| LinearGradient {
         angle_deg: 90.0,
         stops,
+        hints: Vec::new(),
         repeating: false,
     };
     let c = Color::Rgba(Rgba::BLACK);
     // No positions: spread over the line.
     assert_eq!(
-        stop_positions(&gradient(vec![(c, None), (c, None), (c, None)]), 100.0),
+        stop_positions(&gradient(vec![(c, None), (c, None), (c, None)]), 100.0).0,
         vec![0.0, 0.5, 1.0]
     );
     // A run between two positions is spread between them.
@@ -315,16 +318,18 @@ fn stop_positions_follow_the_fixup_of_css_images() {
             (c, None),
         ]),
         100.0,
-    );
+    )
+    .0;
     assert_eq!(p, vec![0.0, 0.25, 0.5, 0.75, 1.0]);
     // A position before an earlier one moves up to it.
     let p = stop_positions(
         &gradient(vec![(c, px(60.0)), (c, px(20.0)), (c, None)]),
         100.0,
-    );
+    )
+    .0;
     assert_eq!(p, vec![0.6, 0.6, 1.0]);
     // Positions outside the line stay.
-    let p = stop_positions(&gradient(vec![(c, px(-50.0)), (c, px(150.0))]), 100.0);
+    let p = stop_positions(&gradient(vec![(c, px(-50.0)), (c, px(150.0))]), 100.0).0;
     assert_eq!(p, vec![-0.5, 1.5]);
 }
 
@@ -342,6 +347,7 @@ fn a_gradient_of_one_stop_paints_its_color() {
             gradient: Arc::new(LinearGradient {
                 angle_deg: 90.0,
                 stops: vec![(Color::Rgba(Rgba::rgb(255, 0, 0)), None)],
+                hints: Vec::new(),
                 repeating,
             }),
             current_color: Rgba::BLACK,
@@ -363,6 +369,7 @@ fn tiled_item(rect: Rect, tile: Rect) -> DisplayItem {
                 (Color::Rgba(Rgba::BLACK), None),
                 (Color::Rgba(Rgba::WHITE), None),
             ],
+            hints: Vec::new(),
             repeating: false,
         }),
         current_color: Rgba::BLACK,
@@ -393,4 +400,20 @@ fn a_tiled_gradient_item_repeats_its_tile_at_any_count() {
     assert_eq!(rgb(&p, 5, 50), (255, 255, 255));
     assert!(rgb(&p, 11, 50).0 < 20);
     assert!(rgb(&p, 88, 50).0 > 235);
+}
+
+#[test]
+fn transition_hints_follow_the_stops_of_their_pair() {
+    let c = Color::Rgba(Rgba::BLACK);
+    let percent = |p| Some(LengthPercentage::Percent(p));
+    let gradient = LinearGradient {
+        angle_deg: 90.0,
+        stops: vec![(c, percent(0.4)), (c, None), (c, None)],
+        // Before the stop before it: moved up to it.
+        hints: vec![(0, LengthPercentage::Percent(0.1))],
+        repeating: false,
+    };
+    let (stops, hints) = stop_positions(&gradient, 100.0);
+    assert_eq!(stops, vec![0.4, 0.7, 1.0]);
+    assert_eq!(hints, vec![(0, 0.4)]);
 }

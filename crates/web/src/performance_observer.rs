@@ -1,7 +1,7 @@
 //! `PerformanceObserver` and `PerformanceObserverEntryList` (Performance
 //! Timeline §5, <https://w3c.github.io/performance-timeline/#the-performanceobserver-interface>;
 //! M8 feature 8a2). Only the entry types that swb makes are supported:
-//! `mark`, `measure` and `navigation` (the last one only with `buffered`,
+//! `mark`, `measure`, `resource` and `navigation` (the last one only with `buffered`,
 //! as it is made before a script can observe it).
 //!
 //! An observer that observes is in the registry of the document's
@@ -49,6 +49,9 @@ struct ObserverData {
     form: Form,
     queue: Vec<Gc<Object>>,
     registered: bool,
+    /// The next delivery says how many resource entries the full buffer lost
+    /// (`droppedEntriesCount`, the first delivery after `observe`).
+    report_dropped: bool,
 }
 
 impl GenericData for ObserverData {
@@ -149,7 +152,13 @@ pub(crate) fn deliver(rt: &mut Runtime) -> Result<(), ScriptError> {
         }
         let callback = data.callback;
         let entries = std::mem::take(&mut data.queue);
-        call_callback(rt, observer, callback, entries)?;
+        let report = std::mem::take(&mut data.report_dropped);
+        let dropped = if report {
+            state(rt).map_err(task_error)?.dropped_resources()
+        } else {
+            0
+        };
+        call_callback(rt, observer, callback, entries, dropped)?;
         crate::event_loop::microtask_checkpoint(rt)?;
     }
     Ok(())
@@ -162,6 +171,7 @@ fn call_callback(
     observer: Gc<Object>,
     callback: Gc<Object>,
     entries: Vec<Gc<Object>>,
+    dropped: u32,
 ) -> Result<(), ScriptError> {
     let made = (|| {
         let realm = crate::state::doc_realm(rt)?;
@@ -170,7 +180,12 @@ fn call_callback(
         b::keep(rt, Value::Object(list));
         let options = rt.new_plain_object(realm)?;
         b::keep(rt, Value::Object(options));
-        b::to_js::dictionary_member(rt, options, "droppedEntriesCount", Value::number(0.0))?;
+        b::to_js::dictionary_member(
+            rt,
+            options,
+            "droppedEntriesCount",
+            Value::number(f64::from(dropped)),
+        )?;
         swb_js::VmResult::Ok((list, options))
     })();
     let (list, options) = made.map_err(task_error)?;
@@ -225,6 +240,7 @@ impl g::performance_observer::PerformanceObserverImpl for WebState {
             form: Form::None,
             queue: Vec::new(),
             registered: false,
+            report_dropped: false,
         })?;
         Ok(cx.new_instance::<WebState>(data)?)
     }
@@ -250,6 +266,7 @@ impl g::performance_observer::PerformanceObserverImpl for WebState {
                 }
                 let data = observer_of(cx.rt, this)?;
                 data.form = Form::EntryTypes;
+                data.report_dropped = kinds.contains(&EntryKind::Resource);
                 data.kinds = kinds;
                 register(cx.rt, this)
             }
@@ -268,6 +285,7 @@ impl g::performance_observer::PerformanceObserverImpl for WebState {
                 };
                 let data = observer_of(cx.rt, this)?;
                 data.form = Form::Type;
+                data.report_dropped |= kind == EntryKind::Resource;
                 if !data.kinds.contains(&kind) {
                     data.kinds.push(kind);
                 }
@@ -372,7 +390,7 @@ mod tests {
 
     #[test]
     fn unsupported_types_are_left_out() {
-        let types: Vec<String> = ["resource", "mark", "paint", "mark", "measure"]
+        let types: Vec<String> = ["event", "mark", "paint", "mark", "measure"]
             .iter()
             .map(|s| (*s).to_owned())
             .collect();

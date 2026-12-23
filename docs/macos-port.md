@@ -7,7 +7,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 
 | Part | State |
 |------|-------|
-| Release build without `media` and `webgl` | works, no code change was needed |
+| Release build | works, with and without `media`; not with `webgl` |
 | Window | opens, loads and shows pages |
 | System fonts | work (Core Text, ADR 0006 "Update (2026-12-22)") |
 | JavaScript, headless | works |
@@ -21,7 +21,11 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
 | `Sec-Fetch-*` headers | sent on macOS only |
 | `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0065) |
+| Sign-in windows (`window.open`, `opener`, messages between tabs) | work (ADR 0071); no real provider was tried |
 | `indexedDB` | works in pages and workers; the databases stay in the profile (ADR 0069) |
+| WebAssembly | works in pages and workers, with an interpreter (ADR 0070); 2 to 12 times the time of V8 |
+| HTTP cache | in the window only (ADR 0072) |
+| Animations from scripts, smooth scrolling, scroll snap, 3D transforms, conic gradients, masks, multi-column layout | work (ADR 0044, ADR 0075, ADR 0077) |
 | `<select>` | its list opens as a menu of macOS |
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0068); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
@@ -247,11 +251,12 @@ Found on the way and not fixed:
 - **`font-kerning: none`** has no effect, in any font.
 - **Skia** (the font). Its weight axis goes from 0.48 to 3.2, not from 100
   to 900. swb clamps 400 to 3.2, so its text is always black.
+- **`@import` in style sheets** is not loaded, on any platform: its rules do not
+  exist.
 - **Color glyphs of web fonts** (COLR, CBDT, SVG) are not drawn, on any
   platform. `text-shadow` on an emoji draws a second emoji, not a shadow, and
   SVG text draws no emoji.
-- **Tabs.** `window.open` returns `null` and a new tab has no `opener`, so a
-  sign-in through a popup that talks to its opener does not work. `storage`
+- **Tabs.** `storage`
   events do not go from tab to tab. All tabs run on one thread. The find bar
   marks only the current match. The page does not see the keys that the menu
   bar takes, except those of find, reload and "select all".
@@ -279,5 +284,25 @@ Found on the way and not fixed:
 
 ## Next steps
 
-1. What pages miss: the first items of "Open problems".
-2. Later: WebGL.
+The work stopped on 2026-12-23 with nothing half done. Candidates for the next round:
+
+1. Linux: `just check`, then the merge into `main`. Nothing of this branch ran
+   on Linux.
+2. A person uses the browser for some days: sign-in with a real account, files,
+   sound, menus. No automatic check covers these.
+3. What pages miss most: `@import` in style sheets, `<mask>` and text in
+   `<clipPath>` of SVG, `visualViewport`, synchronous requests and
+   `document.open()` after the load, `@scope`, an XML parser, number, date and
+   color fields.
+4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
+   video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys
+   (`navigator.credentials`), `AudioContext`, service workers with `caches` and
+   push, `Notification`, `geolocation`, `navigator.locks`, `SharedWorker`,
+   `SharedArrayBuffer`, view transitions, `CSS.highlights`, `navigation`,
+   `scheduler`, `trustedTypes`, `cookieStore`, speech, `TouchEvent`,
+   picture-in-picture, WebGPU.
+5. Safety and distribution: every tab runs in one process on one thread, cookies
+   are not encrypted, there is no sandbox and no signature of a developer, so
+   other Macs refuse the application.
+6. Large projects: WebGL over Metal, a compiler for JavaScript and WebAssembly,
+   vertical and right-to-left text.

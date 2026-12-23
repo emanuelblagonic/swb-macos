@@ -556,6 +556,51 @@ fn elements_that_paint_outside_their_boxes() {
     });
 }
 
+/// Changes in multi-column containers (ADR 0077): boxes in several columns,
+/// lines between the columns that overflow, text that moves to the next
+/// column.
+#[test]
+fn changes_in_columns() {
+    on_page_thread(|| {
+        let html = "<!DOCTYPE html><style>body{margin:0;font:16px/20px sans-serif}\
+            .m{width:420px;margin:20px;columns:3;column-gap:30px;column-rule:5px dotted #909}\
+            #o{height:120px;column-fill:auto}\
+            .x{border:6px double #06c;border-radius:14px;box-shadow:3px 5px 9px #0008;\
+            background:linear-gradient(#fc8,#8cf);padding:5px;position:relative}\
+            .y{position:absolute;bottom:10px;right:-8px;width:40px;height:50px;background:#0a0}\
+            .z:hover{background:#ff0}</style>\
+            <div class=m id=a><div class=x id=x>Text of a box with a border, a radius, a \
+            shadow and a gradient that is in several columns.<div class=y></div></div>\
+            <p id=p class=z>A paragraph with some lines that change when a script \
+            changes the text before it.</p></div>\
+            <div class=m id=o><div class=x style='height:560px'><div class=y></div></div></div>";
+        let mut page = open(html, true);
+        let mut oracle = DamageOracle::default();
+        oracle.step(&mut page, "columns: first");
+        let scripts = [
+            "document.getElementById('p').style.color = 'red'",
+            "document.getElementById('x').append(' More text at the end of the box.')",
+            "document.getElementById('a').style.columnRuleColor = '#0c0'",
+            "document.getElementById('o').style.columnRuleColor = '#0c0'",
+            "document.getElementById('o').style.height = '90px'",
+            "document.getElementById('x').style.background = '#cde'",
+            "document.getElementById('x').style.borderColor = '#c00'",
+            "document.getElementById('a').style.columnCount = 2",
+            "document.getElementById('x').style.transform = 'rotate(3deg)'",
+            "document.getElementById('x').style.transform = 'rotate(5deg)'",
+            "document.getElementById('a').style.columns = 'auto'",
+            "document.getElementById('o').style.display = 'none'",
+        ];
+        for script in scripts {
+            page.evaluate(script, JsonForm::Strict)
+                .expect("scripts run");
+            oracle.step(&mut page, &format!("columns: {script}"));
+        }
+        assert!(oracle.region_frames > 3, "{}", oracle.summary());
+        eprintln!("columns: {}", oracle.summary());
+    });
+}
+
 /// An animating frame inside a frame inside the page; wheel steps over the
 /// inner frame and the middle frame.
 #[test]

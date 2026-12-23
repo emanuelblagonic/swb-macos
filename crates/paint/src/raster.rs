@@ -90,6 +90,7 @@ mod border_image;
 mod cache;
 mod composite;
 mod composited;
+mod conic;
 mod coverage;
 mod cull;
 mod filter_cache;
@@ -103,7 +104,9 @@ mod masks;
 mod parallel;
 mod path;
 mod radial;
+mod ramp;
 mod region;
+mod shaded;
 mod strips;
 mod svg_clip;
 mod transform_layer;
@@ -628,6 +631,19 @@ impl Rasterizer<'_> {
                 *tile,
                 *clip,
                 GradientRef::Radial(gradient),
+                *current_color,
+            ),
+            DisplayItem::ConicGradient {
+                rect,
+                tile,
+                clip,
+                gradient,
+                current_color,
+            } => self.gradient_layer(
+                *rect,
+                *tile,
+                *clip,
+                GradientRef::Conic(gradient),
                 *current_color,
             ),
             DisplayItem::PushClip(rect) => self.push_rect_clip(*rect),
@@ -1517,8 +1533,9 @@ fn layer_rect(pixmap: &Pixmap, origin: (i32, i32)) -> Rect {
 enum LayerPixels {
     /// Transparent black everywhere.
     Transparent,
-    /// The rendered layer.
-    Pixels(Pixmap),
+    /// The rendered layer, and the coverage of its painting area if the
+    /// composite needs it.
+    Pixels(Pixmap, Option<Mask>),
     /// Not rendered: the temporary layer did not fit into the layer
     /// budget.
     OverBudget,

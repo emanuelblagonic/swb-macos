@@ -34,8 +34,9 @@ mod props;
 pub mod resolved;
 pub mod sheet;
 mod shorthand;
-mod value;
+pub(crate) mod value;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -44,7 +45,9 @@ use swb_css::{
 };
 
 use crate::parse::{ParserContext, is_custom_property_name};
-use crate::properties::{CssWideKeyword, has_references, is_supported, parse_declaration};
+use crate::properties::{
+    CssWideKeyword, has_references, is_supported, legacy_break, parse_declaration,
+};
 use props::{Property, TABLE};
 
 pub(crate) use value::format_alpha;
@@ -290,6 +293,7 @@ impl StyleDeclarations {
         }
         let wide = wide_keyword(tokens);
         let references = has_references(tokens);
+        let tokens = &*legacy_break::translate(name, tokens).unwrap_or(Cow::Borrowed(tokens));
         match property {
             Property::Longhand(i) => {
                 let value = match wide {
@@ -480,7 +484,7 @@ impl StyleDeclarations {
         Self::names_of(&property)
             .first()
             .and_then(|n| self.entry(n))
-            .map(|e| e.value.text().to_owned())
+            .map(|e| legacy_break::resolved(&property, e.value.text().to_owned()))
             .unwrap_or_default()
     }
 

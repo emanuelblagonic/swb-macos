@@ -167,10 +167,24 @@ impl ScriptRuntime {
         result: Result<swb_net::Response, swb_net::NetError>,
         kind: swb_net::ResponseKind,
         reservation: Option<std::sync::Arc<swb_net::Reservation>>,
+        timing: Option<Box<swb_net::Timing>>,
+        followed: bool,
     ) {
+        let net = crate::fetch::NetFacts { timing, followed };
         let _ = self.task("a fetch", |rt| {
-            crate::fetch::complete(rt, id, result, kind, reservation).map_err(task_error)
+            crate::fetch::complete(rt, id, result, kind, reservation, net).map_err(task_error)
         });
+    }
+
+    /// The engine loaded a subresource of the document (its response is
+    /// there, or it failed): the resource timing entry. No script runs.
+    pub fn add_resource_entry(&mut self, load: crate::ResourceLoad) {
+        if self.ended() {
+            return;
+        }
+        if let Err(error) = crate::performance::resource::record(&mut self.rt, load) {
+            log::warn!("cannot add a resource timing entry: {error:?}");
+        }
     }
 
     /// The [`swb_net::BodyWake`] of the runtime's loop signalled: the bodies

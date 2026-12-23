@@ -9,8 +9,11 @@
 //! in Chromium (measured in `tools/probes/web-bindings.json`), a
 //! `DOMException` is `instanceof Error`, `String(e)` is `"Name: message"`
 //! through `Error.prototype.toString`, and a constructed one has no own
-//! properties. Deviation: a `DOMException` that a binding throws has no
-//! own `stack` (Chromium gives it one).
+//! properties. One that a binding makes has an own `stack` with the frames
+//! of the running script (Chromium 159: an accessor whose text is built at
+//! the first read; swb builds it when the exception is made, so a later
+//! change of `name` or `message` does not change the first line). One
+//! from `new DOMException()` or a structured clone has none.
 
 use swb_js::{ClassId, Gc, GenericData, HostData, Object, Runtime, Tracer, VmError, VmResult};
 
@@ -79,8 +82,31 @@ impl GenericData for DomExceptionData {
     }
 }
 
-/// A new `DOMException` of `class` in `realm`, as a binding throws it.
+/// A new `DOMException` of `class` in `realm`, as a binding throws it: with
+/// the `stack` of the running script.
 pub fn create(
+    rt: &mut Runtime,
+    realm: u32,
+    class: ClassId,
+    name: &str,
+    message: &str,
+) -> VmResult<Gc<Object>> {
+    let object = create_without_stack(rt, realm, class, name, message)?;
+    rt.attach_stack(object, &header_of(name, message))?;
+    Ok(object)
+}
+
+/// The first line of `Error.prototype.toString`.
+fn header_of(name: &str, message: &str) -> String {
+    match (name.is_empty(), message.is_empty()) {
+        (_, true) => name.to_owned(),
+        (true, false) => message.to_owned(),
+        (false, false) => format!("{name}: {message}"),
+    }
+}
+
+/// [`create`] without a `stack` (the copy of a structured clone).
+pub fn create_without_stack(
     rt: &mut Runtime,
     realm: u32,
     class: ClassId,

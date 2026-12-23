@@ -198,7 +198,12 @@ impl DocumentState {
             request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
         }
         self.share_request_download(&mut request);
-        let id = self.start_subresource(request);
+        // A classic script of the parser in the `head` blocks rendering.
+        let blocking = !matches!(mode, ScriptFetchMode::Module { .. })
+            && matches!(target, ScriptTarget::Element(node)
+                if self.is_in_head(node)
+                    && self.dom.element(node).is_some_and(|e| e.attr("async").is_none() && e.attr("defer").is_none()));
+        let id = self.start_recorded(request, "script", blocking);
         self.requests
             .pending
             .insert(id, Pending::Script { target, mode });

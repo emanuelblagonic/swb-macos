@@ -481,6 +481,7 @@ fn gradient(rect: Rect, fade: f32) -> DisplayItem {
         gradient: Arc::new(LinearGradient {
             angle_deg: 0.0,
             stops,
+            hints: Vec::new(),
             repeating: false,
         }),
         current_color: Rgba::BLACK,

@@ -306,6 +306,9 @@ pub struct ObservedBox {
     pub border_widths: [f64; 4],
     /// True if the box is a part of an inline box: it has no size.
     pub inline: bool,
+    /// True if the box continues in several columns: the sizes are those of
+    /// the whole box.
+    pub sliced: bool,
     /// The `position`.
     pub position: ObservedPosition,
     /// True if the element has a transform (it is the containing block of

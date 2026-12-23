@@ -169,6 +169,13 @@ pub(super) fn value(name: &str, r: &Resolver<'_>) -> String {
             (w, c) if c == "auto" => w,
             (w, c) => format!("{w} {c}"),
         },
+        "column-rule" => {
+            let (width, color) = (get("column-rule-width"), get("column-rule-color"));
+            match get("column-rule-style").as_str() {
+                "none" => format!("{width} {color}"),
+                style => format!("{width} {style} {color}"),
+            }
+        }
         "overflow" => pair(&get("overflow-x"), &get("overflow-y")),
         "overscroll-behavior" => pair(&get("overscroll-behavior-x"), &get("overscroll-behavior-y")),
         "container" => {

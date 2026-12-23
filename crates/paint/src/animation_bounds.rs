@@ -111,6 +111,14 @@ pub fn animation_bounds<S: std::hash::BuildHasher>(
             FragmentRef::Box(b) => &b.style,
             FragmentRef::Text(t) => &t.style,
         };
+        // The lines between columns that overflow are outside the box.
+        let rect = match fragment {
+            FragmentRef::Box(b) => b
+                .column_rules()
+                .iter()
+                .fold(rect, |all, rule| all.union(&rule.translate(rect.origin()))),
+            FragmentRef::Text(_) => rect,
+        };
         let grown = matrix.map_visible(&visual_rect(style, rect));
         let plain = matrix.map_visible(&rect);
         for &(key, grow) in &found {

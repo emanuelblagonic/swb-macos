@@ -771,7 +771,7 @@ fn start_load(rt: &mut Runtime, id: u64) -> VmResult<()> {
                 }
             }
             request.exposed_to_script = true;
-            crate::fetch::start_request(rt, request)?
+            crate::fetch::start_request(rt, request, "track")?
         }
         None => None,
     };

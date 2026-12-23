@@ -36,6 +36,7 @@ use crate::rope::ItemRope;
 use crate::scroll_indicator::element_scroll_indicators;
 use crate::{background, box_shadow, control, corner_shape, media};
 
+mod columns;
 mod groups;
 mod layers;
 mod text_clip;
@@ -82,10 +83,11 @@ pub fn build_display_list(
         // Backgrounds 3 §2.11.1,
         // <https://www.w3.org/TR/css-backgrounds-3/#root-background>); the
         // canvas is the painting area.
-        let (border, padding) = tree.root.as_ref().map_or((canvas, canvas), |root| {
-            (root.border_rect, root.padding_rect())
-        });
-        let areas = BackgroundAreas::flat(border, padding, PaintingArea::Canvas(canvas));
+        let (border, padding, content) =
+            tree.root.as_ref().map_or((canvas, canvas, canvas), |root| {
+                (root.border_rect, root.padding_rect(), root.content_rect())
+            });
+        let areas = BackgroundAreas::given(border, padding, content, PaintingArea::Canvas(canvas));
         let start = builder.list.len();
         builder.background(bg, &areas, [(0.0, 0.0); 4], None);
         builder.canvas_source = Some(canvas_background.source);
@@ -876,8 +878,12 @@ impl Builder<'_> {
         {
             self.list.push(DisplayItem::HitRegion { rect, node });
         }
-        let mut areas = BackgroundAreas::of(b, origin);
-        let mut border_rect = rect;
+        // The box that is painted: for a piece of a box in several columns
+        // the whole box, cut at the edges of the piece.
+        let whole = columns::whole_box(b);
+        let painted = whole.as_ref().unwrap_or(b);
+        let mut areas = BackgroundAreas::of(painted, origin);
+        let mut border_rect = areas.border;
         let mut paint_border = true;
         match &b.content {
             // Cells paint the backgrounds of rows and row groups.
@@ -889,7 +895,8 @@ impl Builder<'_> {
                 for part in &cell.backgrounds {
                     let area = part.area.translate(rect.origin());
                     let clip = part.clip.translate(rect.origin());
-                    let part_areas = BackgroundAreas::flat(area, area, PaintingArea::Cell(clip));
+                    let part_areas =
+                        BackgroundAreas::given(area, area, area, PaintingArea::Cell(clip));
                     self.background(&part.style, &part_areas, [(0.0, 0.0); 4], None);
                 }
                 if cell.hidden {
@@ -901,8 +908,9 @@ impl Builder<'_> {
             // captions; collapsed borders are painted after the cells.
             BoxContent::Table(table) => {
                 border_rect = table.grid.translate(rect.origin());
-                let padding = border_rect.inset(&b.border);
-                areas = BackgroundAreas::flat(border_rect, padding, PaintingArea::Own);
+                let padding = border_rect.inset(&painted.border);
+                let content = padding.inset(&painted.padding);
+                areas = BackgroundAreas::given(border_rect, padding, content, PaintingArea::Own);
                 paint_border = table.collapsed.is_none();
             }
             BoxContent::None
@@ -922,14 +930,39 @@ impl Builder<'_> {
         // Controls with the native look draw their own background and
         // border.
         let native = matches!(&b.content, BoxContent::Control(c) if c.native);
-        self.outer_shadows(b, border_rect, radii, native);
+        let cut = whole.is_some().then(|| columns::cut(b, rect)).flatten();
+        if let Some(area) = cut {
+            self.list.push(DisplayItem::PushClip(area));
+        }
+        self.outer_shadows(painted, border_rect, radii, native);
         if !paints_canvas && !native {
             self.box_background(b, origin, &areas, radii);
         }
-        self.inner_shadows(b, border_rect, radii, native);
-        if paint_border && !native {
-            self.border(b, border_rect, radii);
+        self.inner_shadows(painted, border_rect, radii, native);
+        let paint_border = paint_border && !native;
+        // Each piece of a box in several columns has the whole border image
+        // (measured in Chrome 159).
+        let image_per_piece = cut.is_some() && !matches!(b.content, BoxContent::Table(_));
+        let image_rect = if image_per_piece { rect } else { border_rect };
+        let image = paint_border
+            .then(|| self.border_image(painted, image_rect))
+            .flatten();
+        if paint_border && image.is_none() {
+            self.border(painted, border_rect, radii);
         }
+        if cut.is_some() {
+            self.list.push(DisplayItem::PopClip);
+        }
+        self.list.extend(image);
+        self.column_rules(b, rect.origin());
+        self.box_content(b, origin);
+    }
+
+    /// The content of a control with the native look and of a replaced
+    /// element.
+    fn box_content(&mut self, b: &BoxFragment, origin: Point) {
+        let style = &b.style;
+        let rect = b.border_rect.translate(origin);
         if let BoxContent::Control(c) = &b.content {
             let content = b.content_rect().translate(origin);
             self.list
@@ -1311,25 +1344,8 @@ impl Builder<'_> {
             let clip_area = areas.painting_area(clip);
             let item = match image {
                 Image::Url(url) => self.image_layer(style, i, url, positioning, clip_area),
-                Image::LinearGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::LinearGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
-                }
-                Image::RadialGradient(gradient) => {
-                    let item = |rect: Rect, tile: Rect| DisplayItem::RadialGradient {
-                        rect,
-                        tile,
-                        clip: clip_area,
-                        gradient: Arc::clone(gradient),
-                        current_color: style.color,
-                    };
-                    Self::gradient_layer(style, areas, i, item, positioning, clip_area)
+                gradient => {
+                    Self::gradient_image_layer(style, areas, i, gradient, positioning, clip_area)
                 }
             };
             if let Some(item) = item {
@@ -1386,6 +1402,43 @@ impl Builder<'_> {
         })
     }
 
+    /// The item of background layer `i`, a gradient.
+    fn gradient_image_layer(
+        style: &ComputedStyle,
+        areas: &BackgroundAreas,
+        i: usize,
+        image: &Image,
+        positioning: Rect,
+        clip: Rect,
+    ) -> Option<DisplayItem> {
+        let current_color = style.color;
+        let item = |rect: Rect, tile: Rect| match image {
+            Image::LinearGradient(gradient) => Some(DisplayItem::LinearGradient {
+                rect,
+                tile,
+                clip,
+                gradient: Arc::clone(gradient),
+                current_color,
+            }),
+            Image::RadialGradient(gradient) => Some(DisplayItem::RadialGradient {
+                rect,
+                tile,
+                clip,
+                gradient: Arc::clone(gradient),
+                current_color,
+            }),
+            Image::ConicGradient(gradient) => Some(DisplayItem::ConicGradient {
+                rect,
+                tile,
+                clip,
+                gradient: Arc::clone(gradient),
+                current_color,
+            }),
+            Image::Url(_) => None,
+        };
+        Self::gradient_layer(style, areas, i, item, positioning, clip)
+    }
+
     /// The item of layer `i` of the background images, a gradient. One
     /// gradient fills the positioning area (the whole canvas for the
     /// canvas) when the layer has the default size, position and repeat;
@@ -1396,7 +1449,7 @@ impl Builder<'_> {
         style: &ComputedStyle,
         areas: &BackgroundAreas,
         i: usize,
-        item: impl Fn(Rect, Rect) -> DisplayItem,
+        item: impl Fn(Rect, Rect) -> Option<DisplayItem>,
         positioning: Rect,
         clip: Rect,
     ) -> Option<DisplayItem> {
@@ -1430,20 +1483,24 @@ impl Builder<'_> {
             _ => None,
         };
         let Some(tiling) = tiling else {
-            return Some(item(rect, rect));
+            return item(rect, rect);
         };
         // The default layer: one tile that is the positioning area, painted
         // as one gradient.
         let t = tiling.tile;
-        let plain = tiling.single && same_rect(&t, &positioning);
-        Some(if plain {
+        // With `no-repeat` one tile is all there is, also where the canvas
+        // is larger than it: the canvas then shows only the tile.
+        let covered =
+            !matches!(areas.painting, PaintingArea::Canvas(_)) || same_rect(&t.union(&rect), &t);
+        let plain = tiling.single && covered && same_rect(&t, &positioning);
+        if plain {
             // The gradient's box is the positioning area, also where the
             // clip is smaller (`content-box`).
             let own = matches!(areas.painting, PaintingArea::Own);
             item(rect, if own { t } else { rect })
         } else {
             item(tiling.area, t)
-        })
+        }
     }
 
     /// Paints the borders of a table with collapsing borders. `origin` is
@@ -1476,19 +1533,22 @@ impl Builder<'_> {
         }
     }
 
+    /// The border image of a box, if it has one that can be drawn.
+    fn border_image(&self, b: &BoxFragment, rect: Rect) -> Option<DisplayItem> {
+        let s = &b.style;
+        s.rare().border_image_source.as_ref()?;
+        let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
+        let image = BorderImage::new(s, rect, widths, |i| self.images.size(i))?;
+        Some(DisplayItem::BorderImage {
+            image: Arc::new(image),
+            pixelated: s.image_rendering.nearest(),
+            current_color: s.color,
+        })
+    }
+
     fn border(&mut self, b: &BoxFragment, rect: Rect, radii: Radii) {
         let s = &b.style;
         let widths = [b.border.top, b.border.right, b.border.bottom, b.border.left];
-        if s.rare().border_image_source.is_some()
-            && let Some(image) = BorderImage::new(s, rect, widths, |i| self.images.size(i))
-        {
-            self.list.push(DisplayItem::BorderImage {
-                image: Arc::new(image),
-                pixelated: s.image_rendering.nearest(),
-                current_color: s.color,
-            });
-            return;
-        }
         if widths.iter().all(|w| *w <= 0.0) {
             return;
         }

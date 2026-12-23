@@ -15,17 +15,19 @@ use std::sync::{Arc, LazyLock};
 use swb_css::{ComponentValue, ParseError, Parser};
 
 use super::border_image;
-use super::compute::ComputeContext;
+use super::compute::{ComputeContext, snap_border_width};
 use super::ids::{LonghandId, LonghandValue};
-use super::longhand::{keyword, list};
+use super::longhand::{keyword, list, parse_border_style, parse_line_width};
 use crate::ComputedStyle;
+use crate::cssom::value::format_number;
 use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
-    BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BreakBetween,
-    BreakInside, Color, FontOpticalSizing, ForcedColorAdjust, Image, LengthContext, MixBlendMode,
-    PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior, ScrollbarGutter, SnapAlign, SnapAxis,
-    SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
+    BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
+    BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontOpticalSizing, ForcedColorAdjust,
+    Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior,
+    ScrollbarGutter, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast,
+    TextRendering, TransformStyle,
 };
 
 /// The value of `scroll-snap-type` other than `none` (CSS Scroll Snap 1
@@ -74,6 +76,17 @@ pub struct RareStyle {
     pub break_after: BreakBetween,
     /// `break-inside`.
     pub break_inside: BreakInside,
+    /// `column-fill`.
+    pub column_fill: ColumnFill,
+    /// `column-span`.
+    pub column_span: ColumnSpan,
+    /// `column-rule-width` in px, also without a rule (Chrome 159 gives
+    /// the width with the style `none`, as for `outline-width`).
+    pub column_rule_width: f32,
+    /// `column-rule-style`.
+    pub column_rule_style: BorderStyle,
+    /// `column-rule-color`.
+    pub column_rule_color: Color,
 }
 
 impl Default for RareStyle {
@@ -96,6 +109,11 @@ impl Default for RareStyle {
             break_before: BreakBetween::default(),
             break_after: BreakBetween::default(),
             break_inside: BreakInside::default(),
+            column_fill: ColumnFill::default(),
+            column_span: ColumnSpan::default(),
+            column_rule_width: 3.0,
+            column_rule_style: BorderStyle::None,
+            column_rule_color: Color::CurrentColor,
         }
     }
 }
@@ -217,6 +235,11 @@ pub(crate) fn parse_longhand(
         L::BreakBefore => V::BreakBefore(keyword(p, BreakBetween::from_ident)?),
         L::BreakAfter => V::BreakAfter(keyword(p, BreakBetween::from_ident)?),
         L::BreakInside => V::BreakInside(keyword(p, BreakInside::from_ident)?),
+        L::ColumnFill => V::ColumnFill(keyword(p, ColumnFill::from_ident)?),
+        L::ColumnSpan => V::ColumnSpan(keyword(p, ColumnSpan::from_ident)?),
+        L::ColumnRuleWidth => V::ColumnRuleWidth(parse_line_width(p, false)?),
+        L::ColumnRuleStyle => V::ColumnRuleStyle(parse_border_style(p)?),
+        L::ColumnRuleColor => V::ColumnRuleColor(parse_color(p)?),
         L::CaretColor => V::CaretColor(auto_or(p, parse_color)?),
         L::ScrollbarColor => {
             V::ScrollbarColor(auto_or(p, |p| Ok([parse_color(p)?, parse_color(p)?]))?)
@@ -266,6 +289,11 @@ pub(crate) fn apply(value: &LonghandValue, cx: &ComputeContext<'_>, s: &mut Comp
         V::BreakBefore(v) => r.break_before = *v,
         V::BreakAfter(v) => r.break_after = *v,
         V::BreakInside(v) => r.break_inside = *v,
+        V::ColumnFill(v) => r.column_fill = *v,
+        V::ColumnSpan(v) => r.column_span = *v,
+        V::ColumnRuleWidth(v) => r.column_rule_width = cx.snapped(snap_border_width, v),
+        V::ColumnRuleStyle(v) => r.column_rule_style = *v,
+        V::ColumnRuleColor(v) => r.column_rule_color = *v,
         _ => {}
     });
 }
@@ -335,6 +363,11 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::BreakBefore => r.break_before.as_str().to_owned(),
         L::BreakAfter => r.break_after.as_str().to_owned(),
         L::BreakInside => r.break_inside.as_str().to_owned(),
+        L::ColumnFill => r.column_fill.as_str().to_owned(),
+        L::ColumnSpan => r.column_span.as_str().to_owned(),
+        L::ColumnRuleWidth => format!("{}px", format_number(f64::from(r.column_rule_width))),
+        L::ColumnRuleStyle => r.column_rule_style.as_str().to_owned(),
+        L::ColumnRuleColor => color(r.column_rule_color),
         L::CaretColor => color(i.caret_color.unwrap_or(Color::CurrentColor)),
         L::ScrollbarColor => i.scrollbar_color.map_or_else(
             || "auto".to_owned(),
@@ -571,5 +604,22 @@ mod tests {
         is("scroll-snap-align", "start start", Some("start"));
         is("scroll-snap-align", "none center", Some("none center"));
         is("scroll-snap-stop", "always", Some("always"));
+    }
+
+    #[test]
+    fn columns_as_in_chrome_159() {
+        let is = |name: &str, css: &str, out: Option<&str>| {
+            assert_eq!(computed(name, css).as_deref(), out, "{name}: {css}");
+        };
+        is("column-fill", "balance-all", None);
+        is("column-fill", "AUTO", Some("auto"));
+        is("column-span", "2", None);
+        is("column-span", "all", Some("all"));
+        is("column-rule-width", "2.5px", Some("2px"));
+        is("column-rule-width", "thick", Some("5px"));
+        is("column-rule-width", "-1px", None);
+        is("column-rule-style", "double", Some("double"));
+        is("column-rule-color", "auto", None);
+        is("break-before", "always", None);
     }
 }

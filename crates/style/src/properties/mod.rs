@@ -17,6 +17,7 @@ pub(crate) mod effects;
 pub(crate) mod filter;
 pub(crate) mod ids;
 pub(crate) mod inert;
+pub(crate) mod legacy_break;
 pub(crate) mod longhand;
 pub(crate) mod mask;
 pub(crate) mod path_data;
@@ -310,9 +311,6 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-perspective" => L::Perspective,
         "-webkit-backface-visibility" => L::BackfaceVisibility,
         "-webkit-print-color-adjust" => L::PrintColorAdjust,
-        "page-break-before" => L::BreakBefore,
-        "page-break-after" => L::BreakAfter,
-        "page-break-inside" => L::BreakInside,
         "-webkit-transform-style" => L::TransformStyle,
         "-webkit-perspective-origin" => L::PerspectiveOrigin,
         "-webkit-animation-name" => L::AnimationName,
@@ -323,6 +321,24 @@ fn longhand_alias(name: &str) -> Option<LonghandId> {
         "-webkit-animation-direction" => L::AnimationDirection,
         "-webkit-animation-fill-mode" => L::AnimationFillMode,
         "-webkit-animation-play-state" => L::AnimationPlayState,
+        _ => return column_alias(name),
+    })
+}
+
+/// The older names of the properties of columns and breaks.
+fn column_alias(name: &str) -> Option<LonghandId> {
+    use LonghandId as L;
+    Some(match name {
+        "-webkit-column-count" => L::ColumnCount,
+        "-webkit-column-width" => L::ColumnWidth,
+        "-webkit-column-gap" => L::ColumnGap,
+        "-webkit-column-span" => L::ColumnSpan,
+        "-webkit-column-rule-width" => L::ColumnRuleWidth,
+        "-webkit-column-rule-style" => L::ColumnRuleStyle,
+        "-webkit-column-rule-color" => L::ColumnRuleColor,
+        "-webkit-column-break-before" | "page-break-before" => L::BreakBefore,
+        "-webkit-column-break-after" | "page-break-after" => L::BreakAfter,
+        "-webkit-column-break-inside" | "page-break-inside" => L::BreakInside,
         _ => return None,
     })
 }
@@ -466,8 +482,11 @@ pub(crate) fn parse_declaration(
         );
         return true;
     }
+    let Some(value) = legacy_break::translate(name, value) else {
+        return false;
+    };
     let mut values = Vec::new();
-    if parse_property_value(property, value, &cx, &mut values).is_err() {
+    if parse_property_value(property, &value, &cx, &mut values).is_err() {
         trace!("invalid value for `{name}`");
         return false;
     }
@@ -979,7 +998,8 @@ mod tests {
             )
         );
         assert_eq!(s.background_clip[0], BackgroundBox::Text);
-        let s = style("background-image: conic-gradient(red, blue), image-set('a.png' 1x)");
+        let s =
+            style("background-image: -webkit-radial-gradient(red, blue), image-set('a.png' 1x)");
         assert_eq!(s.background_image[0], None);
         assert_eq!(s.background_image[1], Some(Image::Url("a.png".into())));
     }

@@ -154,6 +154,7 @@ shorthands! {
     FlexFlow "flex-flow" [FlexDirection, FlexWrap];
     Gap "gap" [RowGap, ColumnGap];
     Columns "columns" [ColumnWidth, ColumnCount];
+    ColumnRule "column-rule" [ColumnRuleWidth, ColumnRuleStyle, ColumnRuleColor];
     Overflow "overflow" [OverflowX, OverflowY];
     OverscrollBehavior "overscroll-behavior" [OverscrollBehaviorX, OverscrollBehaviorY];
     ContainIntrinsicSize "contain-intrinsic-size" [ContainIntrinsicWidth, ContainIntrinsicHeight];
@@ -191,6 +192,8 @@ impl ShorthandId {
             "border-block-end" => ShorthandId::BorderBottom,
             "border-inline-start" => ShorthandId::BorderLeft,
             "border-inline-end" => ShorthandId::BorderRight,
+            "-webkit-columns" => ShorthandId::Columns,
+            "-webkit-column-rule" => ShorthandId::ColumnRule,
             "-webkit-flex" => ShorthandId::Flex,
             "-webkit-flex-flow" => ShorthandId::FlexFlow,
             "-webkit-transition" => ShorthandId::Transition,
@@ -250,6 +253,7 @@ impl ShorthandId {
                 | S::FlexFlow
                 | S::Gap
                 | S::Columns
+                | S::ColumnRule
                 | S::Overflow
                 | S::OverscrollBehavior
                 | S::ContainIntrinsicSize
@@ -580,6 +584,7 @@ fn parse_layout_shorthand(
             Ok(())
         }
         S::Columns => parse_columns(p, out),
+        S::ColumnRule => parse_column_rule(p, out),
         // `<'container-name'> [ / <'container-type'> ]?`
         // <https://www.w3.org/TR/css-contain-3/#container-shorthand>
         S::Container => {
@@ -1419,6 +1424,40 @@ fn parse_columns(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResul
     }
     out.push(LonghandValue::ColumnWidth(width.flatten()));
     out.push(LonghandValue::ColumnCount(count.flatten()));
+    Ok(())
+}
+
+/// `column-rule`: `<'column-rule-width'> || <'column-rule-style'> ||
+/// <'column-rule-color'>` (CSS Multicol 1 §5.4).
+fn parse_column_rule(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<()> {
+    let (mut width, mut style, mut color) = (None, None, None);
+    while !p.is_exhausted() {
+        if width.is_none()
+            && let Ok(w) = parse_line_width(p, false)
+        {
+            width = Some(w);
+        } else if style.is_none()
+            && let Ok(s) = parse_border_style(p)
+        {
+            style = Some(s);
+        } else if color.is_none()
+            && let Ok(c) = parse_color(p)
+        {
+            color = Some(c);
+        } else {
+            return Err(ParseError::Unexpected);
+        }
+    }
+    if width.is_none() && style.is_none() && color.is_none() {
+        return Err(ParseError::EndOfInput);
+    }
+    out.push(LonghandValue::ColumnRuleWidth(
+        width.unwrap_or(Lp::Length(Length::px(3.0))),
+    ));
+    out.push(LonghandValue::ColumnRuleStyle(style.unwrap_or_default()));
+    out.push(LonghandValue::ColumnRuleColor(
+        color.unwrap_or(Color::CurrentColor),
+    ));
     Ok(())
 }
 

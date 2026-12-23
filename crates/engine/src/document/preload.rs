@@ -446,7 +446,7 @@ impl DocumentState {
         self.load_log.push(format!("preload {}", request.url));
         let serial = self.preloads.new_request(node);
         self.set_preload_serial(node, serial);
-        let id = self.start_subresource(request);
+        let id = self.start_recorded(request, "link", false);
         let key = Box::new(key);
         self.requests
             .pending
@@ -608,7 +608,7 @@ impl DocumentState {
             self.load_log.push(format!("prefetch {url}"));
             let mut request = Request::get(url, Destination::Other);
             request.referrer_policy = crate::referrer::element_policy(&self.dom, node);
-            let id = self.start_subresource(request);
+            let id = self.start_recorded(request, "link", false);
             self.preloads.prefetching += 1;
             self.requests
                 .pending

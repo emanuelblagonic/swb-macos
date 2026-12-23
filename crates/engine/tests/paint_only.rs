@@ -325,6 +325,26 @@ fn table_rows_and_collapsed_borders() {
     });
 }
 
+/// Boxes in several columns (ADR 0077): every piece follows, and the lines
+/// between the columns.
+#[test]
+fn boxes_in_columns() {
+    assert_paint_only(page!(
+        "#m{width:320px;height:60px;columns:3;column-fill:auto;column-rule:2px solid red}\
+         #m:hover{column-rule-color:blue} #x{height:150px;border:3px solid;border-radius:9px}\
+         #m:hover #x{color:green;background:#eee;box-shadow:0 0 4px}",
+        "<div id=m><div id=x>one two three four five six<div style='position:absolute'>abs\
+         </div></div></div>"
+    ));
+    // The cells of a row in several columns hold their part of its
+    // background.
+    let row = page!(
+        "#m{width:320px;height:60px;columns:3;column-fill:auto} tr:hover{background:#eee}",
+        "<div id=m><table><tr><td style='height:100px'>a<td>b</table></div>"
+    );
+    on_page_thread(move || run(row, &hover_steps()));
+}
+
 #[test]
 fn form_controls() {
     assert_paint_only(page!(

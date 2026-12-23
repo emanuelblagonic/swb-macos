@@ -11,6 +11,7 @@ mod font_variant;
 mod grid;
 #[macro_use]
 mod keywords;
+mod conic;
 mod length;
 mod mask;
 pub(crate) mod matrix4;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 pub use border_image::{BorderImageSide, BorderImageSlice, SliceEdge};
 pub use color::{Color, Rgba};
 pub(crate) use color::{named_color, system_color};
+pub use conic::{ConicGradient, ConicItem, ConicPosition};
 pub use effects::{BoxShadow, CornerShape, Rotate, Scale, TextShadow, Translate};
 pub use filter::{DropShadow, Filter, FilterFunction, MAX_FILTER_BLUR, MAX_FILTER_FUNCTIONS};
 pub use font_variant::{FeatureSetting, FontVariantLigatures, FontVariantNumeric};
@@ -172,6 +174,8 @@ pub enum Image {
     LinearGradient(Arc<LinearGradient>),
     /// A radial gradient.
     RadialGradient(Arc<RadialGradient>),
+    /// A conic gradient.
+    ConicGradient(Arc<ConicGradient>),
 }
 
 /// A computed `linear-gradient()`.
@@ -183,6 +187,9 @@ pub struct LinearGradient {
     /// at computed-value time when given as percentages; `None` means
     /// "distribute evenly").
     pub stops: Vec<(Color, Option<LengthPercentage>)>,
+    /// The transition hints: the index of the color stop before each one,
+    /// and its position. In order, at most one for each pair of stops.
+    pub hints: Vec<(usize, LengthPercentage)>,
     /// True for `repeating-linear-gradient()`.
     pub repeating: bool,
 }

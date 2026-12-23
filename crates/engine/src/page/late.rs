@@ -279,6 +279,8 @@ mod tests {
             kind: swb_net::ResponseKind::Basic,
             reservation: None,
             late: Some(Late::After(Duration::ZERO)),
+            timing: None,
+            followed: false,
         }
     }
 

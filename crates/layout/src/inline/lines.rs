@@ -666,6 +666,15 @@ impl LineBuilder<'_, '_> {
             floats.push(float);
         }
         self.insert_line_floats(line_start, &pieces, floats, false);
+        if !empty && self.ctx.columns.is_some() {
+            self.lines.push(crate::columns::LineBox {
+                start: line_start,
+                end: self.fragments.len(),
+                top: top - content_y,
+                bottom: self.y,
+                baseline: self.last_baseline.unwrap_or(self.y),
+            });
+        }
         // A `<br>` with `clear` moves the next line below the floats.
         if let Some(clear) = self.line_break_clear(groups, &line)
             && let Some(c) = self.ctx.bfc().exclusions.clearance(clear)
@@ -1258,6 +1267,7 @@ impl LineBuilder<'_, '_> {
             is_root: false,
             hidden: None,
             ellipsized: false,
+            fragmentation: None,
         };
         apply_relative_position(&mut fragment, self.cb);
         fragment

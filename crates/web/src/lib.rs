@@ -233,6 +233,7 @@ pub use import_scripts::{ImportedScript, ScriptImport};
 pub use indexed_db::{databases_in_folder, databases_in_memory};
 pub use message_port::{PortMail, PortMailbox, WorkerPort};
 pub use messaging::{Mail, MailTarget, MessageRoom, WindowMessage};
+pub use performance::resource::ResourceLoad;
 pub use runtime::{
     AgentShared, ConsoleMessage, DocumentKey, EVALUATION_TIMEOUT, Evaluation, EvaluationId,
     EvaluationStart, HEAP_LIMIT, JsonForm, PageShared, SCRIPT_BUDGET, ScriptRuntime,

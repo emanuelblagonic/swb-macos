@@ -1083,6 +1083,9 @@ impl ScriptRuntime {
             Task::PerformanceObservers => self.task("performance observers", |rt| {
                 crate::performance_observer::deliver(rt)
             }),
+            Task::PerformanceBufferFull => self.task("resourcetimingbufferfull", |rt| {
+                crate::performance::resource::fire_buffer_full(rt).map_err(task_error)
+            }),
             Task::IntersectionObservers => self.task("intersection observers", |rt| {
                 crate::intersection_observer::deliver(rt)
             }),

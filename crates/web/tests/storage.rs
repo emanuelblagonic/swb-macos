@@ -84,8 +84,8 @@ const SWB_VALUES: &[Departure] = &[
     (
         "storage-quota",
         19,
-        r#"["QuotaExceededError","Failed to execute 'setItem' on 'Storage': Setting the value of 'a' exceeded the quota.",22,[],"QuotaExceededError: Failed to execute 'setItem' on 'Storage': Setting the value of 'a' exceeded the quota.","undefined","undefined",null]"#,
-        "no `stack`, `quota` or `requested` on the exception",
+        r#"["QuotaExceededError","Failed to execute 'setItem' on 'Storage': Setting the value of 'a' exceeded the quota.",22,["stack"],"QuotaExceededError: Failed to execute 'setItem' on 'Storage': Setting the value of 'a' exceeded the quota.","undefined","undefined",null]"#,
+        "no `quota` or `requested` on the exception",
     ),
     // Strings are UTF-8: a lone surrogate becomes U+FFFD (ADR 0028
     // section 3).

@@ -50,6 +50,7 @@
 //! ([`transform_matrix`]).
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -68,6 +69,7 @@ use crate::block::{
 use crate::box_tree::{
     BlockContainer, BlockLevelBox, BoxBase, IndependentBox, IndependentContents, InlineItem,
 };
+use crate::columns::{Moved, Slice, place_absolute};
 use crate::fragment::{BoxContent, BoxFragment, Fragment};
 use crate::geom::{Edges, Matrix, Point, Rect, Size, clamp_length};
 
@@ -311,6 +313,20 @@ fn own_padding_box(fragment: &BoxFragment) -> Rect {
     Rect::new(0.0, 0.0, r.width, r.height).inset(&fragment.border)
 }
 
+/// The padding box of the box of a fragment, relative to the border-box origin
+/// of the fragment: for a box in several columns, that of the whole box as
+/// if its pieces were below each other.
+fn whole_padding_box(fragment: &BoxFragment) -> Rect {
+    let Some(slice) = fragment.slice() else {
+        return own_padding_box(fragment);
+    };
+    let r = fragment.border_rect;
+    let (border, _) = slice.whole_edges(&fragment.border, &fragment.padding);
+    slice
+        .whole(Rect::new(0.0, 0.0, r.width, r.height))
+        .inset(&border)
+}
+
 /// The content box of a fragment, relative to its own border-box origin.
 fn own_content_box(fragment: &BoxFragment) -> Rect {
     own_padding_box(fragment).inset(&fragment.padding)
@@ -386,6 +402,10 @@ struct Scope<'m> {
     /// enclosing block container, and that container's border-box origin
     /// in the coordinates of the fragment being visited.
     inline: Option<(&'m InlineContainingBlocks, Point)>,
+    /// The pieces of the containing blocks, if they are in several columns:
+    /// `absolute` and `fixed` are then the padding boxes of the whole boxes,
+    /// as if the pieces were below each other.
+    slices: (Option<&'m Slice>, Option<&'m Slice>),
 }
 
 impl Scope<'_> {
@@ -396,6 +416,7 @@ impl Scope<'_> {
             absolute: self.absolute.translate(back),
             fixed: self.fixed.translate(back),
             inline: self.inline.map(|(m, o)| (m, o + back)),
+            slices: self.slices,
         }
     }
 }
@@ -419,6 +440,7 @@ pub(crate) fn place_out_of_flow(
     ctx.layouts.clear();
     let pass = OutOfFlow {
         boxes: out_of_flow_boxes(root_box),
+        moved: RefCell::default(),
     };
     let icb = Rect::new(
         -root.border_rect.x,
@@ -430,9 +452,11 @@ pub(crate) fn place_out_of_flow(
         absolute: icb,
         fixed: icb,
         inline: None,
+        slices: (None, None),
     };
     // No scroll container is above the root, so "placed" is not needed.
     let _ = pass.visit(ctx, root, scope);
+    Moved::insert(pass.moved.into_inner(), root);
 }
 
 /// The absolutely positioned boxes of a box tree, by box number.
@@ -511,6 +535,8 @@ fn out_of_flow_boxes(root: &IndependentBox) -> HashMap<usize, &IndependentBox> {
 /// The state of the out-of-flow pass.
 struct OutOfFlow<'t> {
     boxes: HashMap<usize, &'t IndependentBox>,
+    /// The pieces that go into another column than their placeholders.
+    moved: RefCell<Vec<Moved>>,
 }
 
 impl OutOfFlow<'_> {
@@ -519,19 +545,23 @@ impl OutOfFlow<'_> {
     /// (the scrollable overflow of the scroll containers above can grow).
     fn visit(&self, ctx: &mut LayoutContext<'_>, f: &mut BoxFragment, outer: Scope<'_>) -> bool {
         let mut scope = outer;
+        let slice = f.slice().cloned();
         if f.is_inline {
             if f.style.position != Position::Static
                 && let Some((cbs, origin)) = outer.inline
                 && let Some(rect) = cbs.get(f)
             {
                 scope.absolute = rect.translate(origin);
+                scope.slices.0 = None;
             }
         } else {
             if is_absolute_containing_block(f) {
-                scope.absolute = own_padding_box(f);
+                scope.absolute = whole_padding_box(f);
+                scope.slices.0 = slice.as_ref();
             }
             if is_fixed_containing_block(f) {
-                scope.fixed = own_padding_box(f);
+                scope.fixed = whole_padding_box(f);
+                scope.slices.1 = slice.as_ref();
             }
         }
         // An anonymous block is part of the inline content of its parent.
@@ -597,6 +627,7 @@ impl OutOfFlow<'_> {
                 && let Some(rect) = around
             {
                 inner.absolute = rect;
+                inner.slices.0 = None;
             }
             placed |= self.visit(ctx, b, inner.translated(at));
             around = None;
@@ -613,7 +644,8 @@ impl OutOfFlow<'_> {
     }
 
     /// Lays out the box of placeholder `p` (at `at` in `parent`) and its
-    /// out-of-flow descendants. `None` if the box is not known.
+    /// out-of-flow descendants. Returns its fragment; `None` if the box is
+    /// not known, or if it is in another column.
     fn lay_out(
         &self,
         ctx: &mut LayoutContext<'_>,
@@ -629,10 +661,10 @@ impl OutOfFlow<'_> {
             return None;
         };
         let style = &ib.base.style;
-        let cb = if style.position == Position::Fixed {
-            scope.fixed
+        let (cb, slice) = if style.position == Position::Fixed {
+            (scope.fixed, scope.slices.1)
         } else {
-            scope.absolute
+            (scope.absolute, scope.slices.0)
         };
         // `justify-self: auto` takes the parent's `justify-items` (not in
         // inline layout); `align-self: auto` the parent's `align-items` in
@@ -666,11 +698,28 @@ impl OutOfFlow<'_> {
                 StaticPosition::aligned(rect, justify, align)
             }
         };
-        let mut fragment = layout_absolute(ctx, ib, cb, position);
-        let origin = fragment.border_rect.origin();
-        // The caller reports this box as placed, whatever the result.
-        let _ = self.visit(ctx, &mut fragment, scope.translated(origin));
-        Some(fragment)
+        let place = |ctx: &mut LayoutContext<'_>| layout_absolute(ctx, ib, cb, position);
+        let visited = |ctx: &mut LayoutContext<'_>, mut fragment: BoxFragment| {
+            let origin = fragment.border_rect.origin();
+            // The caller reports this box as placed, whatever the result.
+            let _ = self.visit(ctx, &mut fragment, scope.translated(origin));
+            fragment
+        };
+        let Some(slice) = slice else {
+            let fragment = place(ctx);
+            return Some(visited(ctx, fragment));
+        };
+        let mut here = None;
+        for (index, piece) in place_absolute(ctx, slice, cb, place) {
+            let piece = visited(ctx, piece);
+            if index == slice.index {
+                here = Some(piece);
+            } else {
+                let moved = Moved::new(slice, cb, index, piece);
+                self.moved.borrow_mut().push(moved);
+            }
+        }
+        here
     }
 }
 
@@ -948,6 +997,7 @@ pub(crate) fn lay_out_top_layer(
         absolute: icb,
         fixed: icb,
         inline: None,
+        slices: (None, None),
     };
     boxes
         .iter()
@@ -960,9 +1010,11 @@ pub(crate) fn lay_out_top_layer(
                 ctx.layouts.clear();
                 let pass = OutOfFlow {
                     boxes: out_of_flow_boxes(ib),
+                    moved: RefCell::default(),
                 };
                 let at = fragment.border_rect.origin();
                 let _ = pass.visit(ctx, &mut fragment, scope.translated(at));
+                Moved::insert(pass.moved.into_inner(), &mut fragment);
             }
             fragment
         })
@@ -1708,7 +1760,9 @@ impl GroupTransform {
 /// `transform-origin`, apply the transform functions from left to right,
 /// translate back (CSS Transforms 1 §6,
 /// <https://www.w3.org/TR/css-transforms-1/#transform-rendering>).
-/// Percentages refer to the border box. `None` if the box has no
+/// Percentages refer to the border box; each piece of a box in several
+/// columns is transformed about its own (as Chrome 159 paints it; its
+/// `getClientRects` differ from what it paints). `None` if the box has no
 /// transform. A transform with infinite or NaN entries maps everything to
 /// one point, so that the box is not visible.
 pub fn transform_matrix(fragment: &BoxFragment, border_rect: Rect) -> Option<Matrix> {

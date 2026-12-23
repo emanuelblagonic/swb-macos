@@ -1,28 +1,23 @@
 //! Radial gradients for the rasterizer (CSS Images 3 §3.2,
-//! <https://www.w3.org/TR/css-images-3/#radial-gradients>; the color stops:
-//! <https://www.w3.org/TR/css-images-3/#color-stop-fixup> and
-//! <https://www.w3.org/TR/css-images-3/#coloring-gradient-line>).
+//! <https://www.w3.org/TR/css-images-3/#radial-gradients>).
 //!
 //! Unlike the linear gradient, which hands its stops to tiny-skia, a radial
 //! gradient computes the color of each pixel itself: the pixel center gives
 //! the position along the gradient ray, the position gives a color by the
-//! stop list. This keeps the ending ellipse (also a degenerate one), the
-//! color hints, the repeating of a list whose first stop is not at 0, and the
-//! interpolation of translucent stops in premultiplied space exact, at the
-//! price of a square root and a search per pixel. [`RadialShader::render`]
-//! gives the pixels of a rectangle; the caller bounds its size.
-//!
-//! The pixel colors are not dithered (Chromium dithers CSS gradients; the
-//! linear gradient does not either).
+//! stop list (`ramp.rs`). This keeps the ending ellipse (also a degenerate
+//! one), the color hints, the repeating of a list whose first stop is not at
+//! 0, and the interpolation of translucent stops in premultiplied space
+//! exact, at the price of a square root and a search per pixel.
+//! [`RadialShader::render`] gives the pixels of a rectangle; the caller
+//! bounds its size.
 
-use swb_layout::Rect;
 use swb_style::{
     GradientItem, LengthPercentage, PositionComponent, RadialExtent, RadialGradient, RadialShape,
     RadialSize, Rgba,
 };
-use tiny_skia::{IntSize, Pixmap};
+use tiny_skia::Pixmap;
 
-use super::gradient::spread;
+use super::ramp::Ramp;
 
 /// The radius that stands for zero in the degenerate cases of CSS Images 3
 /// §3.2.3: "an arbitrary very small number greater than zero".
@@ -30,9 +25,6 @@ const TINY: f64 = 1e-6;
 
 /// The radius that stands for "very large" in those cases.
 const HUGE: f64 = 1e9;
-
-/// A color with premultiplied float channels, 0 to 255.
-type Premultiplied = [f64; 4];
 
 /// The ending shape of a radial gradient in a box: its center and radii in
 /// px, relative to the box's top left corner.
@@ -44,6 +36,27 @@ pub(super) struct Ending {
     pub(super) ry: f64,
 }
 
+/// The center (`at <position>`, else the middle) of a gradient in a box of
+/// `width` x `height` px, relative to the box's top left corner.
+pub(super) fn center(
+    position: Option<&[PositionComponent; 2]>,
+    width: f32,
+    height: f32,
+) -> (f64, f64) {
+    let [at_x, at_y] = position
+        .cloned()
+        .unwrap_or([PositionComponent::CENTER, PositionComponent::CENTER]);
+    let axis = |component: &PositionComponent, size: f32| {
+        let offset = f64::from(component.offset.resolve(size));
+        if component.from_end {
+            f64::from(size) - offset
+        } else {
+            offset
+        }
+    };
+    (axis(&at_x, width), axis(&at_y, height))
+}
+
 /// The center and the radii of the ending shape of `gradient` in a box of
 /// `width` x `height` px. A zero radius is replaced as CSS Images 3
 /// §3.2.3 says: a circle of zero radius by a tiny circle, an ellipse of zero
@@ -51,19 +64,7 @@ pub(super) struct Ending {
 /// by a tiny and very wide one.
 pub(super) fn ending_shape(gradient: &RadialGradient, width: f32, height: f32) -> Ending {
     let (box_width, box_height) = (f64::from(width), f64::from(height));
-    let [at_x, at_y] = gradient
-        .position
-        .clone()
-        .unwrap_or([PositionComponent::CENTER, PositionComponent::CENTER]);
-    let axis = |component: &PositionComponent, size: f64| {
-        let offset = f64::from(component.offset.resolve(size as f32));
-        if component.from_end {
-            size - offset
-        } else {
-            offset
-        }
-    };
-    let (cx, cy) = (axis(&at_x, box_width), axis(&at_y, box_height));
+    let (cx, cy) = center(gradient.position.as_ref(), width, height);
     let sides = Sides::new(cx, cy, box_width, box_height);
     let circle = gradient.effective_shape() == RadialShape::Circle;
     let size = gradient
@@ -157,75 +158,11 @@ fn finite(v: f64) -> f64 {
     if v.is_finite() { v } else { 0.0 }
 }
 
-/// A color stop: the position along the ray (1 is the ending shape) and the
-/// color.
-#[derive(Clone, Copy, Debug)]
-struct Stop {
-    at: f64,
-    color: Premultiplied,
-    /// The color as given, for a solid fill.
-    rgba: Rgba,
-}
-
 /// A radial gradient in a box, ready to give the color of any point.
 #[derive(Debug)]
 pub(super) struct RadialShader {
     ending: Ending,
-    stops: Vec<Stop>,
-    /// For each pair of stops, the position of the transition hint between
-    /// them, if any.
-    hints: Vec<Option<f64>>,
-    repeating: bool,
-    /// The colors of a smooth stop list at equal steps (see [`Table`]).
-    table: Option<Table>,
-}
-
-/// The number of steps of a [`Table`].
-const TABLE_STEPS: usize = 4096;
-
-/// The colors of a smooth stop list (no hints, no stops closer than a
-/// sixteenth of the list) at [`TABLE_STEPS`] equal steps from the first to
-/// the last stop, in premultiplied float channels, so that a pixel needs two
-/// reads and a mix instead of a search. The pieces of the list are at least
-/// 256 steps long, so the straight lines between the steps stay within half
-/// a level of the list.
-#[derive(Debug)]
-struct Table {
-    first: f64,
-    steps_per_unit: f64,
-    colors: Vec<[f32; 4]>,
-}
-
-impl Table {
-    fn color(&self, t: f64, repeating: bool) -> [u8; 4] {
-        let steps = TABLE_STEPS as f64;
-        let position = (t - self.first) * self.steps_per_unit;
-        let position = if repeating {
-            fract_euclid(position / steps) * steps
-        } else {
-            position.clamp(0.0, steps)
-        };
-        let step = (position as usize).min(TABLE_STEPS - 1);
-        let along = (position - step as f64) as f32;
-        let (Some(from), Some(to)) = (self.colors.get(step), self.colors.get(step + 1)) else {
-            return [0; 4];
-        };
-        let mix = |k: usize| from[k] + (to[k] - from[k]) * along;
-        let alpha = ((mix(3) + 0.5) as u32).min(255);
-        let channel = |k: usize| ((mix(k) + 0.5) as u32).min(alpha) as u8;
-        [channel(0), channel(1), channel(2), alpha as u8]
-    }
-}
-
-/// `value` minus the largest whole number that is at most `value`, in 0 to 1
-/// (`f64::floor` is a call of the C library on the baseline x86-64 target).
-fn fract_euclid(value: f64) -> f64 {
-    let fraction = value - (value as i64) as f64;
-    if fraction < 0.0 {
-        fraction + 1.0
-    } else {
-        fraction
-    }
+    ramp: Ramp,
 }
 
 impl RadialShader {
@@ -242,108 +179,34 @@ impl RadialShader {
         // lengths of the stops are relative to: it ends at the ending shape
         // on the horizontal axis.
         let ray = ending.rx;
-        let (stops, hints) = stop_list(gradient, current, ray)?;
-        let mut shader = RadialShader {
-            ending,
-            stops,
-            hints,
-            repeating: gradient.repeating,
-            table: None,
+        let position = |p: &LengthPercentage| match p {
+            LengthPercentage::Percent(f) => f64::from(*f),
+            other => f64::from(other.resolve(ray as f32)) / ray,
         };
-        shader.table = shader.smooth_table();
-        Some(shader)
-    }
-
-    /// The [`Table`] of the stop list, if it is smooth.
-    fn smooth_table(&self) -> Option<Table> {
-        let (first, last) = (self.stops.first()?, self.stops.last()?);
-        let span = last.at - first.at;
-        let smooth = self.stops.len() >= 2
-            && span.is_finite()
-            && span > 1e-9
-            && self.hints.iter().all(Option::is_none)
-            && self
-                .stops
-                .windows(2)
-                .all(|w| w[1].at - w[0].at >= span / 16.0);
-        if !smooth {
-            return None;
+        // Each stop with its given position; a hint with its given position
+        // after stop `index`.
+        let mut colors: Vec<(Rgba, Option<f64>)> = Vec::new();
+        let mut hints: Vec<Option<f64>> = Vec::new();
+        for item in &gradient.items {
+            match item {
+                GradientItem::Stop(color, at) => {
+                    colors.push((color.resolve(current), at.as_ref().map(position)));
+                    hints.push(None);
+                }
+                GradientItem::Hint(at) => {
+                    if let Some(slot) = hints.last_mut() {
+                        *slot = Some(position(at));
+                    }
+                }
+            }
         }
-        let colors = (0..=TABLE_STEPS)
-            .map(|i| {
-                let c = self.interpolate(first.at + span * i as f64 / TABLE_STEPS as f64);
-                [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32]
-            })
-            .collect();
-        Some(Table {
-            first: first.at,
-            steps_per_unit: TABLE_STEPS as f64 / span,
-            colors,
-        })
+        let ramp = Ramp::new(&colors, hints, gradient.repeating)?;
+        Some(RadialShader { ending, ramp })
     }
 
-    /// The color that paints the whole box, if there is one: a single stop,
-    /// or a repeating list whose stops are at one position (Chromium 148
-    /// paints the last color, as for the linear gradient: see
-    /// `degenerate_color` in `gradient.rs`).
+    /// The color that paints the whole box, if there is one.
     pub(super) fn solid(&self) -> Option<Rgba> {
-        let last = self.stops.last()?;
-        let flat = self.stops.len() == 1
-            || (self.repeating
-                && self
-                    .stops
-                    .first()
-                    .is_some_and(|first| last.at - first.at <= 1e-9));
-        flat.then_some(last.rgba)
-    }
-
-    /// The premultiplied color at position `t` along the gradient ray.
-    fn color_of(&self, t: f64) -> [u8; 4] {
-        if let Some(table) = &self.table {
-            return table.color(t, self.repeating);
-        }
-        let (Some(first), Some(last)) = (self.stops.first(), self.stops.last()) else {
-            return [0; 4];
-        };
-        let t = if self.repeating {
-            let span = (last.at - first.at).max(1e-9);
-            first.at + span * fract_euclid((t - first.at) / span)
-        } else {
-            t
-        };
-        bytes(self.interpolate(t))
-    }
-
-    /// The color between the stops at `t`, interpolated in premultiplied
-    /// space; before the first and after the last stop their colors.
-    fn interpolate(&self, t: f64) -> Premultiplied {
-        // The number of stops at or before `t`: a hard stop at `t` already
-        // has the color after it.
-        let after = self.stops.partition_point(|s| s.at <= t);
-        let (Some(from), Some(to)) = (
-            after.checked_sub(1).and_then(|i| self.stops.get(i)),
-            self.stops.get(after),
-        ) else {
-            return match after {
-                0 => self.stops.first().map_or([0.0; 4], |s| s.color),
-                _ => self.stops.last().map_or([0.0; 4], |s| s.color),
-            };
-        };
-        let width = to.at - from.at;
-        let mut u = ((t - from.at) / width).clamp(0.0, 1.0);
-        let hint = after
-            .checked_sub(1)
-            .and_then(|i| self.hints.get(i))
-            .copied()
-            .flatten();
-        if let Some(h) = hint {
-            u = apply_hint(u, ((h - from.at) / width).clamp(0.0, 1.0));
-        }
-        let mut out = [0.0; 4];
-        for (o, (a, b)) in out.iter_mut().zip(from.color.iter().zip(&to.color)) {
-            *o = a + (b - a) * u;
-        }
-        out
+        self.ramp.solid()
     }
 
     /// The pixels of a `width` x `height` pixmap: pixel (`i`, `j`) has the
@@ -366,156 +229,12 @@ impl RadialShader {
             let dy2 = dy * dy;
             let mut dx = dx_first;
             for pixel in row.as_chunks_mut::<4>().0 {
-                *pixel = self.color_of((dx * dx + dy2).sqrt());
+                *pixel = self.ramp.color_of((dx * dx + dy2).sqrt());
                 dx += dx_step;
             }
         }
         Some(pixmap)
     }
-}
-
-/// Renders a radial gradient whose box is `tile` (CSS px) into a pixmap of
-/// `size`.
-pub(super) fn radial_tile(
-    gradient: &RadialGradient,
-    current: Rgba,
-    tile: Rect,
-    size: IntSize,
-) -> Option<Pixmap> {
-    let shader = RadialShader::new(gradient, current, tile.width, tile.height)?;
-    let step = (
-        f64::from(tile.width) / f64::from(size.width()),
-        f64::from(tile.height) / f64::from(size.height()),
-    );
-    shader.render((size.width(), size.height()), (0.0, 0.0), step)
-}
-
-/// The interpolation parameter after a transition hint at `hint` (0 to 1,
-/// the relative position between the two stops), for the parameter `u`
-/// without it (CSS Images 3 §3.5.3: the exponent makes the color at the
-/// hint the average of the two stops).
-fn apply_hint(u: f64, hint: f64) -> f64 {
-    if hint <= 0.0 {
-        1.0
-    } else if hint >= 1.0 {
-        0.0
-    } else {
-        let exponent = 0.5_f64.ln() / hint.ln();
-        // Chromium 148 draws the curve as straight pieces, which differ from
-        // the curve by up to 12 levels where it is steep (measured with the
-        // hints of `rg-stops`, `rg-stops-ellipse` and `rg-syntax-and-invalid`
-        // at 0.118, 0.294, 0.3 and 0.6 of the interval): the values of the
-        // curve at equally spaced points of each side of the hint, with
-        // `HINT_PIECES` pieces on the (left, right) side. The rule is a fit
-        // to those measurements (within 3 levels), not Chromium's algorithm.
-        let (left, right) = if hint < 0.5 {
-            HINT_PIECES.0
-        } else {
-            HINT_PIECES.1
-        };
-        let (start, end, count) = if u < hint {
-            (0.0, hint, left)
-        } else {
-            (hint, 1.0, right)
-        };
-        let piece = (((u - start) / (end - start)) * count)
-            .floor()
-            .clamp(0.0, count - 1.0);
-        let a = start + (end - start) * piece / count;
-        let b = start + (end - start) * (piece + 1.0) / count;
-        let (fa, fb) = (a.powf(exponent), b.powf(exponent));
-        fa + (fb - fa) * (u - a) / (b - a)
-    }
-}
-
-/// The number of straight pieces on the (left, right) side of a transition
-/// hint, for a hint before the middle of the interval and for one after it.
-const HINT_PIECES: ((f64, f64), (f64, f64)) = ((3.0, 5.0), (2.0, 2.0));
-
-/// The premultiplied color as bytes: each channel rounded (the values are
-/// not negative; `as` saturates), and not above the alpha. (`f64::round`
-/// is a call of the C library on the baseline x86-64 target and costs more
-/// than the rest of the shading.)
-fn bytes(c: Premultiplied) -> [u8; 4] {
-    let a = ((c[3] + 0.5) as u32).min(255);
-    let channel = |v: f64| ((v + 0.5) as u32).min(a) as u8;
-    [channel(c[0]), channel(c[1]), channel(c[2]), a as u8]
-}
-
-fn premultiply(c: Rgba) -> Premultiplied {
-    let a = f64::from(c.a);
-    [
-        f64::from(c.r) * a / 255.0,
-        f64::from(c.g) * a / 255.0,
-        f64::from(c.b) * a / 255.0,
-        a,
-    ]
-}
-
-/// The color stops with their fixed-up positions along the ray, and the
-/// position of the hint after each stop (CSS Images 3 §3.4.3,
-/// <https://www.w3.org/TR/css-images-3/#color-stop-fixup>). `ray` is the
-/// length in px that a position of 1 stands for.
-fn stop_list(
-    gradient: &RadialGradient,
-    current: Rgba,
-    ray: f64,
-) -> Option<(Vec<Stop>, Vec<Option<f64>>)> {
-    let position = |p: &LengthPercentage| match p {
-        LengthPercentage::Percent(f) => f64::from(*f),
-        other => f64::from(other.resolve(ray as f32)) / ray,
-    };
-    // Each stop with its given position; a hint with its given position
-    // after stop `index`.
-    let mut colors: Vec<(Rgba, Option<f64>)> = Vec::new();
-    let mut hints: Vec<Option<f64>> = Vec::new();
-    for item in &gradient.items {
-        match item {
-            GradientItem::Stop(color, at) => {
-                colors.push((color.resolve(current), at.as_ref().map(position)));
-                hints.push(None);
-            }
-            GradientItem::Hint(at) => {
-                if let Some(slot) = hints.last_mut() {
-                    *slot = Some(position(at));
-                }
-            }
-        }
-    }
-    let count = colors.len();
-    if count == 0 {
-        return None;
-    }
-    let mut at: Vec<Option<f64>> = colors.iter().map(|(_, p)| *p).collect();
-    if let Some(first) = at.first_mut() {
-        first.get_or_insert(0.0);
-    }
-    if let Some(last) = at.last_mut() {
-        last.get_or_insert(1.0);
-    }
-    // A position before an earlier stop or hint moves up to it.
-    let mut highest = f64::NEG_INFINITY;
-    for (slot, hint) in at.iter_mut().zip(&mut hints) {
-        if let Some(p) = slot {
-            highest = highest.max(*p);
-            *p = highest;
-        }
-        if let Some(h) = hint {
-            highest = highest.max(*h);
-            *h = highest;
-        }
-    }
-    let at = spread(&at);
-    let stops = colors
-        .iter()
-        .zip(&at)
-        .map(|(&(rgba, _), &at)| Stop {
-            at,
-            color: premultiply(rgba),
-            rgba,
-        })
-        .collect();
-    Some((stops, hints))
 }
 
 #[cfg(test)]
@@ -660,12 +379,12 @@ mod tests {
             ],
             false,
         );
-        let at: Vec<f64> = s.stops.iter().map(|s| s.at).collect();
+        let at: Vec<f64> = s.ramp.positions();
         assert_eq!(at, vec![0.0, 0.25, 0.5]);
-        assert_eq!(s.color_of(0.0), [255, 0, 0, 255]);
-        assert_eq!(s.color_of(0.25), [0, 255, 0, 255]);
-        assert_eq!(s.color_of(0.375), [0, 128, 128, 255]);
-        assert_eq!(s.color_of(7.0), [0, 0, 255, 255]);
+        assert_eq!(s.ramp.color_of(0.0), [255, 0, 0, 255]);
+        assert_eq!(s.ramp.color_of(0.25), [0, 255, 0, 255]);
+        assert_eq!(s.ramp.color_of(0.375), [0, 128, 128, 255]);
+        assert_eq!(s.ramp.color_of(7.0), [0, 0, 255, 255]);
     }
 
     #[test]
@@ -676,8 +395,8 @@ mod tests {
             vec![stop(0, 0, 0, 0, None), stop(255, 0, 0, 255, None)],
             false,
         );
-        assert_eq!(s.color_of(0.5), [128, 0, 0, 128]);
-        assert_eq!(s.color_of(1.0), [255, 0, 0, 255]);
+        assert_eq!(s.ramp.color_of(0.5), [128, 0, 0, 128]);
+        assert_eq!(s.ramp.color_of(1.0), [255, 0, 0, 255]);
     }
 
     #[test]
@@ -689,8 +408,8 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(hard.color_of(0.4999), [255, 0, 0, 255]);
-        assert_eq!(hard.color_of(0.5), [0, 0, 255, 255]);
+        assert_eq!(hard.ramp.color_of(0.4999), [255, 0, 0, 255]);
+        assert_eq!(hard.ramp.color_of(0.5), [0, 0, 255, 255]);
         // A hint at 25% between black and white: the color at the hint is
         // the average.
         let hinted = shader(
@@ -701,7 +420,7 @@ mod tests {
             ],
             false,
         );
-        let at_hint = hinted.color_of(0.25);
+        let at_hint = hinted.ramp.color_of(0.25);
         assert!((i32::from(at_hint[0]) - 128).abs() <= 1, "{at_hint:?}");
         // A hint at the first stop makes the second color start at once.
         let early = shader(
@@ -712,7 +431,7 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(early.color_of(0.01), [255, 255, 255, 255]);
+        assert_eq!(early.ramp.color_of(0.01), [255, 255, 255, 255]);
     }
 
     #[test]
@@ -725,10 +444,10 @@ mod tests {
             true,
         );
         // 100 px is the ray: 20 px is 0.2.
-        assert_eq!(s.color_of(0.2), [0, 0, 0, 255]);
-        assert_eq!(s.color_of(0.4), [0, 0, 0, 255]);
-        assert!(s.color_of(0.3)[0].abs_diff(128) <= 1);
-        assert!(s.color_of(0.1)[0].abs_diff(128) <= 1);
+        assert_eq!(s.ramp.color_of(0.2), [0, 0, 0, 255]);
+        assert_eq!(s.ramp.color_of(0.4), [0, 0, 0, 255]);
+        assert!(s.ramp.color_of(0.3)[0].abs_diff(128) <= 1);
+        assert!(s.ramp.color_of(0.1)[0].abs_diff(128) <= 1);
         assert_eq!(s.solid(), None);
         let flat = shader(
             vec![

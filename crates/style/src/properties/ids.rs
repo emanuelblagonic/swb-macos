@@ -31,20 +31,21 @@ use crate::parse::image::SpecifiedImage;
 use crate::values::{
     Alignment, Appearance, AspectRatio, BackfaceVisibility, BackgroundAttachment, BackgroundBox,
     BackgroundRepeatKeyword, BorderCollapse, BorderImageRepeat, BorderImageSlice, BorderStyle,
-    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, CompositeOperator,
-    Contain, ContainerName, ContainerType, ContentVisibility, CornerShape, CounterList, Cursor,
-    Direction, Display, DominantBaseline, EmptyCells, FieldSizing, FillRule, FlexDirection,
-    FlexWrap, Float, FontFamily, FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps,
-    FontVariantLigatures, FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine,
-    GridTemplateAreas, Hyphens, ImageRendering, InterpolateSize, Isolation, LineBreak,
-    ListStylePosition, ListStyleType, MaskClip, MaskMode, MixBlendMode, ObjectFit, OutlineStyle,
-    Overflow, OverflowAnchor, OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents,
-    Position, PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter,
-    ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop, SpaceCollapse,
-    SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize, StrokeLinecap,
-    StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast, TextAnchor, TextDecorationLine,
-    TextDecorationStyle, TextOverflow, TextRendering, TextSizeAdjust, TextTransform, TextWrapStyle,
-    TransformStyle, UnicodeBidi, UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
+    BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, ColumnFill,
+    ColumnSpan, CompositeOperator, Contain, ContainerName, ContainerType, ContentVisibility,
+    CornerShape, CounterList, Cursor, Direction, Display, DominantBaseline, EmptyCells,
+    FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontOpticalSizing,
+    FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric,
+    ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, ImageRendering,
+    InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode,
+    MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay,
+    OverscrollBehavior, PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes, Resize,
+    Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering, SnapAlign,
+    SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
+    SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
+    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
+    TextSizeAdjust, TextTransform, TextWrapStyle, TransformStyle, UnicodeBidi, UserSelect,
+    VectorEffect, Visibility, WordBreak, ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -584,6 +585,11 @@ longhands! {
     BreakBefore "break-before" reset rare break_before: BreakBetween;
     BreakAfter "break-after" reset rare break_after: BreakBetween;
     BreakInside "break-inside" reset rare break_inside: BreakInside;
+    ColumnFill "column-fill" reset rare column_fill: ColumnFill;
+    ColumnSpan "column-span" reset rare column_span: ColumnSpan;
+    ColumnRuleWidth "column-rule-width" reset rare column_rule_width: Lp;
+    ColumnRuleStyle "column-rule-style" reset rare column_rule_style: BorderStyle;
+    ColumnRuleColor "column-rule-color" reset rare column_rule_color: Color;
     CaretColor "caret-color" inherited rare_inherited caret_color: Option<Color>;
     ScrollbarColor "scrollbar-color" inherited rare_inherited scrollbar_color: Option<[Color; 2]>;
     TextAlignLast "text-align-last" inherited rare_inherited text_align_last: TextAlignLast;

@@ -149,6 +149,9 @@ fn box_difference(a: &BoxFragment, b: &BoxFragment, path: &mut Vec<usize>) -> Op
     {
         return at("baselines or flags");
     }
+    if a.slice() != b.slice() || a.column_rules() != b.column_rules() {
+        return at("columns");
+    }
     if !overflow_near(a.scrollable_overflow, b.scrollable_overflow) {
         return at(&format!(
             "scrollable overflow {:?} against {:?}",

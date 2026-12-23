@@ -14,6 +14,54 @@ in commit messages, ADRs and other docs.
   Chrome 159; 29 differ, nearly all of them the French plural of numbers with a negative
   exponent.
 
+## 2026-12-23: conic gradients, masks of rounded boxes
+
+- `conic-gradient()` and `repeating-conic-gradient()` work as backgrounds, border
+  images and masks; the computed value is Chrome's. The canvas keeps its own
+  conic gradient: it interpolates without premultiplying and dithers.
+- Radial and conic gradients mask. A mask layer of a box with round corners is
+  now clipped to the rounded painting area: gradient borders
+  (`mask-composite: exclude`) had square inner corners.
+- Chrome draws the curve of a transition hint as straight pieces through nine
+  points (7/13 to 12/13 of the way to a late hint, the mirror image for an
+  early one), measured on conic gradients to a quarter of a level. The radial
+  gradient uses the same rule now and matches Chrome closer; the linear
+  gradient used to ignore hints and draws them the same way.
+- `background-origin: content-box` uses the content box, also for the canvas and
+  tables. A `no-repeat` canvas gradient no longer fills the whole canvas.
+- A mask layer composites only inside its `mask-clip` area (measured): a
+  `content-box` layer with `subtract` shows the frame. `none` layers and images
+  of size zero do not take part.
+- Next: SVG `<mask>` and text in `<clipPath>` (roadmap, needs layout).
+
+## 2026-12-23: multi-column layout
+
+- `columns`, `column-count`, `column-width`, `column-fill`, `column-gap`, `column-rule`,
+  `column-span`, and in columns `break-*`, `orphans` and `widows` (ADR 0077), on all systems.
+- The content is laid out once in one long column, and the finished fragments are cut. A box
+  in several columns is several fragments with one node, as an inline box on several lines, so
+  most readers of the layout needed no change.
+- 406 pages with the numbers of Chrome 159 are the tests; the list of departures in the test
+  gives the reason for each that differs. The references of Wikipedia break at the same entries as
+  in Chrome.
+- Balancing ends after at most 42 walks over the content. 5,000 references cost no more than
+  in one column.
+- Of 400 random pages made from the constructs of real pages, 1 breaks in another place than in
+  Chrome; of 304 made to be hard, 72 (most with `break-inside: avoid` on boxes higher than a
+  column). Those stay as departures.
+- Learned: pieces of an absolutely positioned box must go into the piece of the containing
+  block in their column. As siblings in the first column they were painted below the later
+  pieces; the rectangles were right, only the picture and `elementFromPoint` showed it.
+
+## 2026-12-23: Resource Timing and `DOMException.stack`
+
+- `performance` has entries of type `resource` for pages and workers, with the buffer of 250,
+  `resourcetimingbufferfull` and buffered observers (ADR 0078). The loader decides what
+  `Timing-Allow-Origin` lets out.
+- A `DOMException` that a binding throws has a `stack`; `new DOMException()` has none, as
+  Chrome 159 (measured).
+- Not done: the worker script's own entry, module scripts in workers, media loads.
+
 ## 2026-12-23: editable content
 
 - `contenteditable`, `designMode`, `execCommand` and `queryCommand*` work on all

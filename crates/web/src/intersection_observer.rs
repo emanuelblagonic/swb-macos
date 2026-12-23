@@ -657,9 +657,19 @@ impl Update {
         if rects.is_empty() {
             return Ok(not_intersecting(zero));
         }
-        let bounding = bounding_client_rect(rt, target)?;
+        let mut bounding = bounding_client_rect(rt, target)?;
         // The containing block chain from the target up to the root.
         let own = engine_mut(rt)?.observed_box(target);
+        // A box in several columns counts as one high box in its first
+        // column (measured in Chrome 159).
+        if let (Some(own), Some(first)) = (own.filter(|b| b.sliced), rects.first()) {
+            let (width, height) = own.border_size;
+            bounding = DomRect {
+                width,
+                height,
+                ..*first
+            };
+        }
         let mut mode = own.map_or(ObservedPosition::Static, |b| b.position);
         let document_element = crate::state::dom(rt)?.document_element();
         let body = crate::state::dom(rt)?.body();

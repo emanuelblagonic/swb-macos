@@ -119,8 +119,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "values-longhand-images",
         0,
-        r#"["url(a.png) => url(\"file:///a.png\")","url(\"a.png\") => url(\"file:///a.png\")","url('a b.png') => url(\"file:///a%20b.png\")","none => none","linear-gradient(red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(to right, red 0%, blue 100%) => linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)","linear-gradient(45deg,red,blue) => linear-gradient(45deg, rgb(255, 0, 0), rgb(0, 0, 255))","radial-gradient(circle, red, blue) => radial-gradient(circle, rgb(255, 0, 0), rgb(0, 0, 255))","url(a.png), none => url(\"file:///a.png\"), none","url(data:image/png;base64,AA==) => url(\"data:image/png;base64,AA==\")","url() => none","image-set(url(a.png) 1x) => url(\"file:///a.png\")","-webkit-linear-gradient(top, red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","repeating-linear-gradient(red 0, blue 10px) => repeating-linear-gradient(rgb(255, 0, 0) 0px, rgb(0, 0, 255) 10px)","conic-gradient(red, blue) => none","linear-gradient(rgba(0,0,0,.5), #fff) => linear-gradient(rgba(0, 0, 0, 0.5), rgb(255, 255, 255))"]"#,
-        "swb has linear and radial gradients and `url()` only (no conic, `image-set()`, `-webkit-` gradient syntax, empty `url()`)",
+        r#"["url(a.png) => url(\"file:///a.png\")","url(\"a.png\") => url(\"file:///a.png\")","url('a b.png') => url(\"file:///a%20b.png\")","none => none","linear-gradient(red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(to right, red 0%, blue 100%) => linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)","linear-gradient(45deg,red,blue) => linear-gradient(45deg, rgb(255, 0, 0), rgb(0, 0, 255))","radial-gradient(circle, red, blue) => radial-gradient(circle, rgb(255, 0, 0), rgb(0, 0, 255))","url(a.png), none => url(\"file:///a.png\"), none","url(data:image/png;base64,AA==) => url(\"data:image/png;base64,AA==\")","url() => none","image-set(url(a.png) 1x) => url(\"file:///a.png\")","-webkit-linear-gradient(top, red, blue) => linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","repeating-linear-gradient(red 0, blue 10px) => repeating-linear-gradient(rgb(255, 0, 0) 0px, rgb(0, 0, 255) 10px)","conic-gradient(red, blue) => conic-gradient(rgb(255, 0, 0), rgb(0, 0, 255))","linear-gradient(rgba(0,0,0,.5), #fff) => linear-gradient(rgba(0, 0, 0, 0.5), rgb(255, 255, 255))"]"#,
+        "swb has linear, radial and conic gradients and `url()` only (no `image-set()`, `-webkit-` gradient syntax, empty `url()`)",
     ),
     (
         "values-longhand-images",
@@ -245,8 +245,8 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "pseudo",
         12,
-        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 311","::before  =>   0"," ::before => rgb(0, 128, 0) normal 311",":after => rgb(0, 0, 255) none 311","::-webkit-scrollbar => rgb(0, 128, 0) normal 311",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 311",":first-line => rgb(0, 128, 0) normal 311","::backdrop => rgb(0, 128, 0) normal 311","::part(x) => rgb(0, 128, 0) normal 311","::slotted(p) => rgb(0, 128, 0) normal 311","::details-content => rgb(0, 128, 0) normal 311"]"#,
-        "a declaration lists swb's properties (311; Chromium 456); `::first-line` is not styled",
+        r#"["::foo =>   0","before => rgb(255, 0, 0) \"ab\" 316","::before  =>   0"," ::before => rgb(0, 128, 0) normal 316",":after => rgb(0, 0, 255) none 316","::-webkit-scrollbar => rgb(0, 128, 0) normal 316",":hover =>   0","::before::after =>   0","::first-letter => rgb(0, 128, 0) normal 316",":first-line => rgb(0, 128, 0) normal 316","::backdrop => rgb(0, 128, 0) normal 316","::part(x) => rgb(0, 128, 0) normal 316","::slotted(p) => rgb(0, 128, 0) normal 316","::details-content => rgb(0, 128, 0) normal 316"]"#,
+        "a declaration lists swb's properties (316; Chromium 456); `::first-line` is not styled",
     ),
     (
         "quirks",
@@ -257,7 +257,7 @@ const SWB_VALUES: &[(&str, usize, &str, &str)] = &[
     (
         "extra",
         13,
-        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,305,-1]"#,
+        r#"["accent-color,align-content,align-items",true,"-webkit-border-horizontal-spacing,-webkit-border-vertical-spacing,-webkit-box-orient",true,true,true,310,-1]"#,
         "a declaration lists swb's properties (Chromium also `-webkit-border-image`, `mask-position`, ...)",
     ),
     (

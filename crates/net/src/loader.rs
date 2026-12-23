@@ -75,7 +75,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use log::{error, warn};
 
@@ -90,6 +90,7 @@ use crate::media::{self, MediaOptions, MediaPool, MediaResource, PAGE_BUDGET_BYT
 use crate::request::{CacheMode, Request};
 use crate::response::Response;
 use crate::slow::{Claim, Late};
+use crate::timing::Timing;
 use crate::websocket::{Socket, SocketPool, SocketRequest};
 use share::{Joined, Outcome};
 
@@ -162,6 +163,12 @@ pub struct Completion {
     /// wait: the completion is queued as soon as the fetch ends. `None`
     /// for an error and for a request that no rule delays.
     pub late: Option<Late>,
+    /// The times that a page may know, for a response that the loader
+    /// fetched ([`crate::Timing`]). `None` for an error.
+    pub timing: Option<Box<Timing>>,
+    /// The response is that of another request, which this one followed
+    /// ([`SharedDownload`]): it is no fetch of its own.
+    pub followed: bool,
 }
 
 impl Completion {
@@ -173,6 +180,8 @@ impl Completion {
             kind: ResponseKind::Basic,
             reservation: None,
             late: None,
+            timing: None,
+            followed: false,
         }
     }
 }
@@ -219,6 +228,8 @@ struct Job {
     request: Request,
     /// The slow replay rule that made the request late, if one did.
     claim: Option<Claim>,
+    /// When the loader got the request: the times of its [`Timing`] count from it.
+    begun: Instant,
 }
 
 /// Where a started request is.
@@ -381,6 +392,7 @@ impl Shared {
             generation: self.generation.load(Ordering::Relaxed),
             request,
             claim: None,
+            begun: Instant::now(),
         };
         if let Some(share) = job.request.share.clone() {
             if share.leads {
@@ -469,6 +481,8 @@ impl Shared {
             result: Err(NetError::Aborted),
             kind,
             reservation: None,
+            timing: None,
+            followed: true,
         };
         if let Some(incoming) = &request.incoming {
             completion.result = Ok(response);
@@ -1238,6 +1252,7 @@ impl Worker {
     /// completion is the head, and the body goes into `incoming` until it
     /// ends, fails or is cancelled. The body of an opaque response is not
     /// read (the page cannot read it, so no byte of it waits in a buffer).
+    #[allow(clippy::too_many_arguments)] // One job's parts.
     fn stream(
         &self,
         id: RequestId,
@@ -1246,6 +1261,7 @@ impl Worker {
         request: Request,
         claim: Option<Claim>,
         incoming: &Arc<Incoming>,
+        begun: Instant,
     ) {
         let reservation = request.reservation.clone();
         let fetcher = self.shared.fetcher.as_ref();
@@ -1286,6 +1302,7 @@ impl Worker {
                 .is_some_and(|shared| shared.make_streaming(id))
         });
         let reads = !opaque && incoming.begin(reservation, on_cancel, on_stream);
+        let trace = fetched.trace;
         let completion = Completion {
             id,
             client,
@@ -1293,15 +1310,27 @@ impl Worker {
             result: Ok(fetched.response),
             kind: fetched.kind,
             reservation: None,
+            timing: Some(Box::new(trace.timing(begun, None))),
+            followed: false,
         };
         self.shared.complete_request(owner, completion);
+        let allowed = trace.allowed;
         if !reads {
             incoming.finish(BodyEnd::Complete);
             return;
         }
         // As for a fetcher: a panic of the reader (the transport, a decoder)
         // must not end the worker with the job and the body left open.
-        let read = panic::catch_unwind(AssertUnwindSafe(|| self.read_body(id, body, incoming)));
+        let read = panic::catch_unwind(AssertUnwindSafe(|| {
+            let decoded = self.read_body(id, body, incoming);
+            let Some(decoded) = decoded else {
+                return;
+            };
+            // Before the end: who sees the end also sees the sizes.
+            let sizes = allowed.then(|| (trace.coded_size(decoded), decoded));
+            incoming.set_outcome(sizes, begun.elapsed());
+            incoming.finish(BodyEnd::Complete);
+        }));
         if read.is_err() {
             warn!("the reader of the body of request {id} panicked");
             incoming.finish(BodyEnd::Failed("the body reader panicked".to_string()));
@@ -1310,31 +1339,38 @@ impl Worker {
     }
 
     /// Reads `body` into `incoming` in parts of up to 64 KiB.
-    fn read_body(&self, id: RequestId, mut body: Box<dyn Read + Send>, incoming: &Incoming) {
+    /// The bytes of a body that arrived whole, else `None`.
+    fn read_body(
+        &self,
+        id: RequestId,
+        mut body: Box<dyn Read + Send>,
+        incoming: &Incoming,
+    ) -> Option<u64> {
         let mut buffer = vec![0; BODY_PART];
+        let mut decoded = 0;
         loop {
             let part = match body.read(&mut buffer) {
                 Ok(0) => {
-                    incoming.finish(BodyEnd::Complete);
-                    return;
+                    return Some(decoded);
                 }
                 Ok(n) => buffer.get(..n).unwrap_or_default().to_vec(),
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(error) => {
                     incoming.finish(BodyEnd::Failed(error.to_string()));
-                    return;
+                    return None;
                 }
             };
+            decoded += part.len() as u64;
             match incoming.push(part) {
                 Pushed::Go => {}
-                Pushed::Stop => return,
+                Pushed::Stop => return None,
                 Pushed::Full => {
                     // The stream hook made the job `Streaming` already (this
                     // call then only confirms it), or it runs right now.
                     if !self.shared.make_streaming(id) {
                         incoming.pin_collect();
                     } else if !incoming.wait_for_room() {
-                        return;
+                        return None;
                     }
                 }
             }
@@ -1348,6 +1384,7 @@ impl Worker {
         client: ClientId,
         request: Request,
         claim: Option<Claim>,
+        begun: Instant,
     ) -> Completion {
         let reservation = request.reservation.clone();
         // A panic in a fetcher is a bug, but it must not leave the request
@@ -1376,6 +1413,12 @@ impl Worker {
         });
         match fetched {
             Ok(fetched) => Completion {
+                timing: Some(Box::new(
+                    fetched
+                        .trace
+                        .timing(begun, Some(fetched.response.body.len() as u64)),
+                )),
+                followed: false,
                 id,
                 client,
                 late: claim.and_then(|claim| claim.lateness(fetched.response.body.len())),
@@ -1403,6 +1446,7 @@ impl Worker {
                 generation,
                 request,
                 claim,
+                begun,
             }) = job
             else {
                 return;
@@ -1437,14 +1481,14 @@ impl Worker {
                 && let Some(incoming) = &incoming
             {
                 // The body arrives in parts: the head is the completion.
-                self.stream(id, client, &owner, request, claim, incoming);
+                self.stream(id, client, &owner, request, claim, incoming, begun);
                 if self.end_job(id) {
                     return;
                 }
                 continue;
             }
             let completion = if started {
-                self.fetch(id, client, request, claim)
+                self.fetch(id, client, request, claim, begun)
             } else {
                 // Cancelled by `Loader::cancel` or `Loader::cancel_client`
                 // before it started.

@@ -36,6 +36,7 @@ mod block;
 mod box_tree;
 mod canvas;
 mod collapsed_margin;
+mod columns;
 #[cfg(test)]
 mod containment_tests;
 mod control;
@@ -81,6 +82,7 @@ use swb_style::{ComputedStyle, Overflow, StyleMap};
 use swb_text::FontContext;
 
 pub use box_tree::transform_text;
+pub use columns::{Fragmentation, Slice, SlicePiece};
 pub use control::{
     Control, ControlKind, FormControls, MAX_SELECT_OPTIONS, MeterLevel, NoFormControls,
 };
@@ -199,6 +201,14 @@ pub(crate) struct LayoutContext<'a> {
     /// are being computed (see `intrinsic.rs`): a replaced child with a
     /// percentage `height` resolves it against this height.
     pub(crate) intrinsic_height_base: Option<f32>,
+    /// The multi-column container whose content is being laid out: then
+    /// the boxes keep what the slicer needs ([`columns::FlowInfo`]).
+    pub(crate) columns: Option<columns::ColumnContext>,
+    /// True while the content sizes of a column are computed: the boxes that
+    /// span the columns do not count.
+    pub(crate) skip_spanners: bool,
+    /// The work that columns can still do.
+    pub(crate) column_budget: columns::ColumnBudget,
 }
 
 /// True once a spent float work budget was logged: the warning appears
@@ -223,6 +233,9 @@ impl<'a> LayoutContext<'a> {
             float_budget: floats::WORK_BUDGET,
             float_budget_spent: false,
             intrinsic_height_base: None,
+            columns: None,
+            skip_spanners: false,
+            column_budget: columns::ColumnBudget::default(),
         }
     }
 

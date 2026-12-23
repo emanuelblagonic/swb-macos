@@ -91,6 +91,8 @@ pub(crate) struct InlineLayout {
     /// the content of a line count, and only with their right margin edge.
     /// The other floats count only as descendants.
     pub(crate) in_flow_floats: crate::geom::Size,
+    /// The line boxes, only for content in columns (ADR 0077).
+    pub(crate) lines: Vec<crate::columns::LineBox>,
 }
 
 /// Lays out an inline formatting context in a container of `width` whose
@@ -152,6 +154,7 @@ pub(crate) fn layout_inline(
         last_baseline: None,
         content_right: 0.0,
         in_flow_floats: crate::geom::Size::default(),
+        lines: Vec::new(),
         planned,
     };
     if ifc.is_empty() {
@@ -179,6 +182,7 @@ pub(crate) fn layout_inline(
         last_baseline: builder.last_baseline,
         content_right: builder.content_right,
         in_flow_floats: builder.in_flow_floats,
+        lines: builder.lines,
     }
 }
 
@@ -1030,6 +1034,8 @@ struct LineBuilder<'a, 'b> {
     /// The groups that start a line by the plan of `text-wrap: balance` or
     /// `pretty` (see `balance.rs`), sorted; empty without a plan.
     planned: Vec<usize>,
+    /// The line boxes so far, only for content in columns.
+    lines: Vec<crate::columns::LineBox>,
     /// The line that a `-webkit-line-clamp` ends at, if it is in this
     /// context.
     clamp: Option<ClampLine>,

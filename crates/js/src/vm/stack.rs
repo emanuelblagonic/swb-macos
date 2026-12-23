@@ -422,6 +422,27 @@ pub(crate) fn capture_stack_trace(rt: &mut Runtime, call: &NativeCall) -> VmResu
 }
 
 impl Runtime {
+    /// Gives `object`, which is no error object (a `DOMException` that a
+    /// binding throws), the `stack` of the running frames: `header`, then a
+    /// line per frame. The text is built at once, as for
+    /// `Error.captureStackTrace` on such an object (a writable,
+    /// non-enumerable data property; Chromium has an accessor). Nothing if
+    /// `Error.stackTraceLimit` is not a number. No script code runs.
+    pub fn attach_stack(&mut self, object: Gc<Object>, header: &str) -> VmResult<()> {
+        let Some(data) = self.capture_stack(None)? else {
+            return Ok(());
+        };
+        let text = self.stack_text_with(header, &data.frames)?;
+        self.define_stack_value(object, text)
+    }
+
+    fn define_stack_value(&mut self, object: Gc<Object>, text: Value) -> VmResult<()> {
+        let key = PropertyKey::String(self.vm.atoms.stack);
+        let desc = PropertyDescriptor::data(text, true, false, true);
+        self.define_own_property(object, key, desc)?;
+        Ok(())
+    }
+
     /// Defines the `stack` accessor on an error object that lacks it
     /// (`Error.captureStackTrace` on an error whose `stack` was deleted).
     fn define_stack_accessor(&mut self, object: Gc<Object>) -> VmResult<()> {

@@ -692,6 +692,9 @@ pub struct BoxFragment {
     /// §4.2): it keeps its box (geometry queries see it) but paint and
     /// hit testing skip it and its descendants.
     pub ellipsized: bool,
+    /// The data of a box in a multi-column container, and of the container
+    /// (ADR 0077).
+    pub fragmentation: Option<Arc<crate::Fragmentation>>,
 }
 
 impl BoxFragment {

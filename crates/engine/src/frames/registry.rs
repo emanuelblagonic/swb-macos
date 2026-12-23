@@ -122,6 +122,7 @@ impl DocumentMaker {
             content_type: init.content_type,
             images,
             loader: Rc::clone(&self.loader),
+            clock: self.clock.borrow().clone(),
             storage: self.storage.borrow().clone(),
             view: init.view,
             scroll_target,

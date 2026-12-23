@@ -1195,14 +1195,19 @@ pub(crate) fn image(i: &Image) -> String {
                 a => Some(format!("{}deg", number(a))),
             };
             let mut parts: Vec<String> = direction.into_iter().collect();
-            for (color, stop) in &g.stops {
+            let mut hints = g.hints.iter().peekable();
+            for (i, (color, stop)) in g.stops.iter().enumerate() {
                 parts.push(stop_text(*color, stop.as_ref()));
+                if let Some((_, hint)) = hints.next_if(|(before, _)| *before == i) {
+                    parts.push(lp(hint));
+                }
             }
             out.push_str(&parts.join(", "));
             out.push(')');
             out
         }
         Image::RadialGradient(g) => radial_gradient(g),
+        Image::ConicGradient(g) => conic_gradient(g),
     }
 }
 
@@ -1249,6 +1254,43 @@ fn radial_gradient(g: &crate::values::RadialGradient) -> String {
     }
     format!(
         "{}radial-gradient({})",
+        if g.repeating { "repeating-" } else { "" },
+        parts.join(", ")
+    )
+}
+
+/// A computed `conic-gradient()` as Chrome 159 serializes it: `from` unless
+/// the angle is 0, `at` unless the position is the center, then the stops.
+fn conic_gradient(g: &crate::values::ConicGradient) -> String {
+    use crate::values::{ConicItem, ConicPosition};
+    let turn = |p: &ConicPosition| match *p {
+        ConicPosition::Degrees(d) => format!("{}deg", number(d)),
+        ConicPosition::Percent(f) => format!("{}%", number(f * 100.0)),
+    };
+    let mut header = Vec::new();
+    if g.from_deg != 0.0 {
+        header.push(format!("from {}deg", number(g.from_deg)));
+    }
+    if let Some([x, y]) = &g.position
+        && !(*x == PositionComponent::CENTER && *y == PositionComponent::CENTER)
+    {
+        header.push(format!("at {} {}", position(x), position(y)));
+    }
+    let mut parts = Vec::new();
+    if !header.is_empty() {
+        parts.push(header.join(" "));
+    }
+    for item in &g.items {
+        parts.push(match item {
+            ConicItem::Stop(color, None) => stop_text(*color, None),
+            ConicItem::Stop(color, Some(at)) => {
+                format!("{} {}", stop_text(*color, None), turn(at))
+            }
+            ConicItem::Hint(at) => turn(at),
+        });
+    }
+    format!(
+        "{}conic-gradient({})",
         if g.repeating { "repeating-" } else { "" },
         parts.join(", ")
     )

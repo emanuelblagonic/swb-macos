@@ -187,6 +187,16 @@ pub enum BodyEnd {
     Failed(String),
 }
 
+/// What a body that arrived whole was, for Resource Timing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyOutcome {
+    /// The bytes as sent and after the content codings; `None` if the
+    /// response did not allow the page to know them.
+    pub sizes: Option<(u64, u64)>,
+    /// From the request until the body was there.
+    pub end: Duration,
+}
+
 /// What [`Incoming::push`] tells the thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pushed {
@@ -238,6 +248,9 @@ struct Inner {
     waiting: bool,
     news: bool,
     reservation: Option<Arc<Reservation>>,
+    /// The sizes (as sent and decoded, if the page may know them) and the
+    /// time from the request to the end of a body that arrived whole.
+    outcome: Option<BodyOutcome>,
     /// What the thread asks to run when the body is cancelled (it may be in
     /// a blocking read: the loader puts another thread in its place).
     on_cancel: Option<Box<dyn FnOnce() + Send>>,
@@ -377,6 +390,7 @@ impl Incoming {
                 waiting: false,
                 news: false,
                 reservation: None,
+                outcome: None,
                 on_cancel: None,
                 on_stream: None,
             }),
@@ -422,6 +436,17 @@ impl Incoming {
         inner.on_cancel = Some(on_cancel);
         inner.on_stream = Some(on_stream);
         true
+    }
+
+    /// Notes the sizes and the time of a body that arrived whole; the thread
+    /// calls it before [`Incoming::finish`].
+    pub(crate) fn set_outcome(&self, sizes: Option<(u64, u64)>, end: Duration) {
+        self.lock().outcome = Some(BodyOutcome { sizes, end });
+    }
+
+    /// The sizes and the time of a body that arrived whole.
+    pub fn outcome(&self) -> Option<BodyOutcome> {
+        self.lock().outcome
     }
 
     /// The thread's part of the body ends (the hooks are no longer needed).

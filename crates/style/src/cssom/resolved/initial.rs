@@ -22,14 +22,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("-webkit-box-flex", "0"),
     ("-webkit-box-ordinal-group", "1"),
     ("-webkit-box-pack", "start"),
-    ("-webkit-column-break-after", "auto"),
-    ("-webkit-column-break-before", "auto"),
-    ("-webkit-column-break-inside", "auto"),
-    ("-webkit-column-rule", "3px currentcolor"),
-    ("-webkit-column-rule-color", "currentcolor"),
-    ("-webkit-column-rule-style", "none"),
-    ("-webkit-column-rule-width", "3px"),
-    ("-webkit-column-span", "none"),
     ("-webkit-hyphenate-character", "auto"),
     ("-webkit-line-break", "auto"),
     ("-webkit-ruby-position", "before"),
@@ -48,12 +40,6 @@ static INITIAL: &[(&str, &str)] = &[
     ("box-decoration-break", "slice"),
     ("caret-animation", "auto"),
     ("caret-shape", "auto"),
-    ("column-fill", "balance"),
-    ("column-rule", "3px currentcolor"),
-    ("column-rule-color", "currentcolor"),
-    ("column-rule-style", "none"),
-    ("column-rule-width", "3px"),
-    ("column-span", "none"),
     ("font-kerning", "auto"),
     ("font-language-override", "normal"),
     ("font-palette", "normal"),
@@ -126,7 +112,6 @@ mod tests {
             value("text-emphasis-color").as_deref(),
             Some("rgb(1, 2, 3)")
         );
-        assert_eq!(value("column-rule").as_deref(), Some("3px rgb(1, 2, 3)"));
         assert_eq!(value("anchor-name"), None);
         assert_eq!(value("no-such-property"), None);
     }

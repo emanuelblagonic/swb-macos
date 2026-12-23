@@ -625,6 +625,9 @@ impl Walk<'_> {
             }),
             DisplayItem::RadialGradient {
                 rect, tile, clip, ..
+            }
+            | DisplayItem::ConicGradient {
+                rect, tile, clip, ..
             } => rect.intersection(clip).is_none_or(|area| {
                 let copies = scrolled.copies(&state, (area, *tile));
                 exact(tile.origin())

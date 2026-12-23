@@ -297,6 +297,18 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-perspective", "perspective"),
     ("-webkit-backface-visibility", "backface-visibility"),
     ("-webkit-print-color-adjust", "print-color-adjust"),
+    ("-webkit-columns", "columns"),
+    ("-webkit-column-count", "column-count"),
+    ("-webkit-column-width", "column-width"),
+    ("-webkit-column-gap", "column-gap"),
+    ("-webkit-column-span", "column-span"),
+    ("-webkit-column-rule", "column-rule"),
+    ("-webkit-column-rule-width", "column-rule-width"),
+    ("-webkit-column-rule-style", "column-rule-style"),
+    ("-webkit-column-rule-color", "column-rule-color"),
+    ("-webkit-column-break-before", "break-before"),
+    ("-webkit-column-break-after", "break-after"),
+    ("-webkit-column-break-inside", "break-inside"),
     ("page-break-before", "break-before"),
     ("page-break-after", "break-after"),
     ("page-break-inside", "break-inside"),
@@ -759,6 +771,15 @@ const SHORTHANDS: &[Shorthand] = &[
     ),
     sh("gap", &["row-gap", "column-gap"], Kind::Pair),
     sh("columns", &["column-width", "column-count"], Kind::AnyOrder),
+    sh(
+        "column-rule",
+        &[
+            "column-rule-width",
+            "column-rule-style",
+            "column-rule-color",
+        ],
+        Kind::AnyOrder,
+    ),
     sh("overflow", &["overflow-x", "overflow-y"], Kind::Pair),
     sh(
         "contain-intrinsic-size",
@@ -856,6 +877,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "caret-color"
         | "background-color"
         | "outline-color"
+        | "column-rule-color"
         | "-webkit-text-stroke-color"
         | "-webkit-text-fill-color"
         | "-webkit-tap-highlight-color"
@@ -935,6 +957,7 @@ fn ser_of(name: &'static str) -> Ser {
         | "border-bottom-width"
         | "border-left-width"
         | "outline-width"
+        | "column-rule-width"
         | "-webkit-text-stroke-width"
         | "outline-offset"
         | "background-position-x"

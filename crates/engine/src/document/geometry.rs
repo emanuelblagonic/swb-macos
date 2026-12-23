@@ -56,10 +56,17 @@ pub(crate) struct BoxGeometry {
     first: Rect,
     /// The union of the border boxes of all its box fragments.
     union: Rect,
-    /// The borders of the first fragment (top, right, bottom, left).
+    /// The size of the border box: that of the first fragment, or of the
+    /// whole box if it continues in several columns (`client*`, the
+    /// observers and `getComputedStyle` see one high box, as in Chrome 159).
+    size: Size,
+    /// The borders of the first fragment (top, right, bottom, left), of the
+    /// whole box for one in several columns.
     border: [f32; 4],
-    /// The paddings of the first fragment.
+    /// The paddings, as `border`.
     padding: [f32; 4],
+    /// True if the box continues in several columns.
+    sliced: bool,
     /// True if the first fragment is a part of an inline box (not an
     /// atomic inline).
     inline: bool,
@@ -511,8 +518,8 @@ impl DocumentState {
         let [top, right, bottom, left] = g.border.map(unit);
         let size = viewport.unwrap_or_else(|| {
             Size::new(
-                unit(g.first.width) - left - right,
-                unit(g.first.height) - top - bottom,
+                unit(g.size.width) - left - right,
+                unit(g.size.height) - top - bottom,
             )
         });
         [
@@ -545,6 +552,11 @@ impl DocumentState {
             b.scroll_size
         } else {
             match self.box_geometry(node) {
+                // Departure: without the content that overflows the box.
+                Some(g) if g.sliced => {
+                    let [top, right, bottom, left] = g.border;
+                    Size::new(g.size.width - left - right, g.size.height - top - bottom)
+                }
                 Some(g) if !g.inline => match &g.at {
                     Some((children, index)) => match children.get(*index) {
                         Some(Fragment::Box(b)) => scrolling_area(b),
@@ -714,8 +726,8 @@ impl DocumentState {
         let [pt, pr, pb, pl] = g.padding.map(|v| f64::from(unit(v)));
         let [rbt, rbr, rbb, rbl] = g.border;
         let [rpt, rpr, rpb, rpl] = g.padding;
-        let content_width = f64::from(unit((g.first.width - rbl - rbr - rpl - rpr).max(0.0)));
-        let content_height = f64::from(unit((g.first.height - rbt - rbb - rpt - rpb).max(0.0)));
+        let content_width = f64::from(unit((g.size.width - rbl - rbr - rpl - rpr).max(0.0)));
+        let content_height = f64::from(unit((g.size.height - rbt - rbb - rpt - rpb).max(0.0)));
         Some(ObservedBox {
             border_size: (
                 content_width + bl + br + pl + pr,
@@ -725,6 +737,7 @@ impl DocumentState {
             padding_origin: (pl, pt),
             border_widths: [bt, br, bb, bl],
             inline: g.inline,
+            sliced: g.sliced,
             position: match style.position {
                 Position::Absolute => ObservedPosition::Absolute,
                 Position::Fixed => ObservedPosition::Fixed,
@@ -747,8 +760,8 @@ impl DocumentState {
         let g = self.box_geometry(node)?;
         let [top, right, bottom, left] = g.border;
         let [pt, pr, pb, pl] = g.padding;
-        let width = unit(g.first.width) - unit(left) - unit(right) - unit(pl) - unit(pr);
-        let height = unit(g.first.height) - unit(top) - unit(bottom) - unit(pt) - unit(pb);
+        let width = unit(g.size.width) - unit(left) - unit(right) - unit(pl) - unit(pr);
+        let height = unit(g.size.height) - unit(top) - unit(bottom) - unit(pt) - unit(pb);
         Some((f64::from(width.max(0.0)), f64::from(height.max(0.0))))
     }
 
@@ -884,6 +897,27 @@ fn index_geometry(tree: &swb_layout::FragmentTree) -> GeometryIndex {
     index
 }
 
+/// The geometry of the element whose first box fragment is `b` at `rect`.
+fn first_geometry(b: &BoxFragment, rect: Rect, at: FragmentAt) -> BoxGeometry {
+    let (mut border, mut padding) = (b.border, b.padding);
+    let mut size = Size::new(rect.width, rect.height);
+    if let Some(slice) = b.slice() {
+        (border, padding) = slice.whole_edges(&b.border, &b.padding);
+        size.height = slice.total();
+    }
+    let sides = |e: swb_layout::Edges| [e.top, e.right, e.bottom, e.left];
+    BoxGeometry {
+        first: rect,
+        union: rect,
+        size,
+        border: sides(border),
+        padding: sides(padding),
+        sliced: b.slice().is_some(),
+        inline: b.is_inline,
+        at,
+    }
+}
+
 /// Adds box `b` (whose parent's border box is at `origin`) and its
 /// descendants to `index`. The depth of the fragment tree is bounded by
 /// layout's box depth limit.
@@ -893,19 +927,7 @@ fn add_box(b: &BoxFragment, origin: Point, at: FragmentAt, index: &mut GeometryI
         index
             .entry(node)
             .and_modify(|g| g.union = g.union.union(&rect))
-            .or_insert_with(|| BoxGeometry {
-                first: rect,
-                union: rect,
-                border: [b.border.top, b.border.right, b.border.bottom, b.border.left],
-                padding: [
-                    b.padding.top,
-                    b.padding.right,
-                    b.padding.bottom,
-                    b.padding.left,
-                ],
-                inline: b.is_inline,
-                at,
-            });
+            .or_insert_with(|| first_geometry(b, rect, at));
     }
     // The content of a closed `details` counts (see `index_rects`).
     for list in std::iter::once(&b.children).chain(b.hidden.iter()) {

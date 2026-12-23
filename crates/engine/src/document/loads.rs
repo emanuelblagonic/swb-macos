@@ -117,8 +117,12 @@ impl DocumentState {
                 }
                 let charset = response.content_type().and_then(|c| c.charset);
                 sheet.set_css(Some(decode_css(&response.body, charset.as_deref())), false);
+                let readable = super::cssom::is_readable(&self.url, &response.url, kind);
                 sheet.base_url = response.url;
                 sheet.kind = kind;
+                if !readable {
+                    self.note_unreadable_sheet();
+                }
                 self.sheet_event(owner, true);
             }
             Ok(response) => {
@@ -145,7 +149,7 @@ impl DocumentState {
     pub(super) fn start_plan(&mut self, plan: LoadPlan, full: bool) {
         self.start_stylesheets(plan.sheets);
         for url in plan.posters {
-            self.start_image(url, None);
+            self.start_image_as(url, None, Some("video"));
         }
         if full {
             self.select_image_sources();
@@ -175,7 +179,9 @@ impl DocumentState {
                 request.integrity = link.attr("integrity").and_then(Integrity::of_element);
             }
             self.share_request_download(&mut request);
-            let id = self.start_subresource(request);
+            let blocking =
+                self.sheets.of(owner).is_some_and(|s| s.blocks_scripts) && self.is_in_head(owner);
+            let id = self.start_recorded(request, "link", blocking);
             self.requests
                 .pending
                 .insert(id, Pending::Stylesheet { owner, serial });
@@ -313,6 +319,17 @@ impl DocumentState {
     /// the document may not load it (then it fails).
     /// `node` is the element that shows it, if one does.
     pub(crate) fn start_image(&mut self, key: ImageKey, node: Option<NodeId>) {
+        self.start_image_as(key, node, None);
+    }
+
+    /// [`DocumentState::start_image`] with the `initiatorType` of the load
+    /// if the element does not say it (a poster).
+    fn start_image_as(
+        &mut self,
+        key: ImageKey,
+        node: Option<NodeId>,
+        initiator: Option<&'static str>,
+    ) {
         if self.images.by_url.contains_key(&key) {
             return;
         }
@@ -330,7 +347,8 @@ impl DocumentState {
         request.referrer_policy =
             node.and_then(|node| crate::referrer::element_policy(&self.dom, node));
         self.share_request_download(&mut request);
-        let id = self.start_subresource(request);
+        let initiator = initiator.unwrap_or_else(|| self.image_initiator(node));
+        let id = self.start_recorded(request, initiator, false);
         self.requests.pending.insert(id, Pending::Image { key });
     }
 
@@ -555,7 +573,7 @@ impl DocumentState {
             .insert(url.clone(), FontFile::Loading(vec![(id, index)]));
         let mut request = Request::get(url.clone(), Destination::Font);
         self.share_font_download(&mut request);
-        let request_id = self.start_subresource(request);
+        let request_id = self.start_recorded(request, "css", false);
         self.requests
             .pending
             .insert(request_id, Pending::Font { url });

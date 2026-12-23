@@ -44,6 +44,9 @@ pub(crate) enum Task {
     /// Give the entries that were queued to the `PerformanceObserver`
     /// objects (HTML "queue a `PerformanceObserver` task").
     PerformanceObservers,
+    /// The resource timing buffer is full (Resource Timing "fire a buffer
+    /// full event").
+    PerformanceBufferFull,
     /// Give the queued entries to the `IntersectionObserver` objects (HTML
     /// "queue an intersection observer task").
     IntersectionObservers,

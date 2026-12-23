@@ -22,6 +22,7 @@ use crate::fetch::StreamResponse;
 use crate::headers::Headers;
 use crate::request::{CacheMode, Destination, Method, Request};
 use crate::response::Response;
+use crate::timing::{self, CacheUse};
 
 /// The headers with which a request sets its own condition.
 /// <https://fetch.spec.whatwg.org/#http-network-or-cache-fetch>, step 8.17.
@@ -72,11 +73,15 @@ pub(super) fn fetch(
             invalidate(cache, &key, response.status);
             Ok(response)
         }
-        Plan::Hit(stored) => Ok(deliver(&stored, request)),
+        Plan::Hit(stored) => {
+            note_cache(CacheUse::Local);
+            Ok(deliver(&stored, request))
+        }
         Plan::Ask(ask) => {
             let whole = http.fetch(&ask.request)?;
             let response = whole.response;
             if let Some(stored) = ask.confirmed(cache, &response) {
+                note_cache(CacheUse::Validated);
                 return Ok(deliver(&stored, request));
             }
             let taken = request
@@ -107,10 +112,14 @@ pub(super) fn fetch_stream(
             invalidate(cache, &key, response.head.status);
             Ok(response)
         }
-        Plan::Hit(stored) => Ok(StreamResponse::buffered(stored.response(request))),
+        Plan::Hit(stored) => {
+            note_cache(CacheUse::Local);
+            Ok(StreamResponse::buffered(stored.response(request)))
+        }
         Plan::Ask(ask) => {
             let StreamResponse { head, body } = http.fetch_stream(&ask.request)?;
             if let Some(stored) = ask.confirmed(cache, &head) {
+                note_cache(CacheUse::Validated);
                 return Ok(StreamResponse::buffered(stored.response(request)));
             }
             ask.forget(cache);
@@ -128,6 +137,10 @@ pub(super) fn fetch_stream(
             })
         }
     }
+}
+
+fn note_cache(used: CacheUse) {
+    timing::note(|wire| wire.cache = used);
 }
 
 /// The stored response, or its head if a download takes the body.

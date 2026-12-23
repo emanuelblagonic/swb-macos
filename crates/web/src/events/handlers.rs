@@ -914,6 +914,7 @@ mod tests {
         idl.extend(idl_names(include_str!("../../idl/indexed-db.idl")));
         // `FontFaceSet`.
         idl.extend(idl_names(include_str!("../../idl/css-font-loading.idl")));
+        idl.extend(idl_names(include_str!("../../idl/resource-timing.idl")));
         let mut table: Vec<&str> = NAMES.iter().map(|n| n.attr).collect();
         idl.sort_unstable();
         idl.dedup();

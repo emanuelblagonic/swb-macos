@@ -48,7 +48,7 @@ impl ComputeContext<'_> {
     }
 
     /// Computes a length to px and snaps it in device pixels.
-    fn snapped(&self, snap: fn(f32) -> f32, value: &Lp) -> f32 {
+    pub(crate) fn snapped(&self, snap: fn(f32) -> f32, value: &Lp) -> f32 {
         in_device_pixels(snap, self.px(value), self.lengths.device_scale)
     }
 

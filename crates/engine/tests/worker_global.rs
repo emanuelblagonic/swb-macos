@@ -128,12 +128,6 @@ const NO_API: &str = "the API is missing";
 /// Where a value of swb departs from Chromium's: the case, the JSON pointer,
 /// swb's value, and why.
 const DEPARTURES: &[(&str, &str, &str, &str)] = &[
-    (
-        "worker-global-behaviour",
-        "/1/performance/1",
-        r#"["mark","measure"]"#,
-        "swb records no resource entries",
-    ),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
     (
         "timers-in-worker",

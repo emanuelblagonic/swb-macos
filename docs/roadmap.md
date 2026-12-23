@@ -1357,7 +1357,7 @@ findings to the area where they belong.
 - Text: `white-space: break-spaces` does not wrap; with `text-align: right |
   center`, trailing `pre-wrap` spaces that fit are left out of the line
   width. (M3)
-- Floats: `shape-outside` (also not parsed); right-to-left; fragmentation. Collapsed spaces
+- Floats: `shape-outside` (also not parsed); right-to-left. Collapsed spaces
   lose their soft wrap opportunity before a float (only an empty span's 0×0
   box differs). A float inside an inline box paints its positioned
   descendants before that box (Chromium: after). An abspos box after a
@@ -1445,12 +1445,18 @@ findings to the area where they belong.
   values are in `tools/probes/web-bbc-gaps.json` (no adjustment at scroll
   offset 0, none for changes below or inside the viewport, none with
   `overflow-anchor: none` on `html` or `body`). (M9 feature 8)
-- Layout: multi-column layout (`column-width`, `column-count`, column
-  balancing; with it `column-rule`, `column-span: all` and the effect of
-  `break-inside: avoid`, which ADR 0075 only keeps). On Wikipedia, after "unpin" of the table of contents, Chromium
-  sets the references (`.mw-references-wrap`, `column-width: 30em`) in 2
-  columns and swb in 1, so the page is 271 px longer. The default layout at
-  1280 px is 1 column in both. `implementer-hard`. (M8 feature 12)
+- Multi-column layout (ADR 0077; the departures from Chrome are in it):
+  lines beside a float do not reflow after a break; insets of absolutely
+  positioned boxes do not reach a row of columns before a spanner;
+  `break-inside: avoid` on boxes higher than a column and chains of `avoid`
+  break in another place on hard pages; no `box-decoration-break: clone`,
+  no repeated table headers, no `column-height` and `column-wrap`; the
+  hostile-page set has no page with columns yet (the unit test
+  `hostile_columns_end` has). Not measured: the scores of the page fixtures
+  with columns, and the cost of pages without columns. A collapsed table of
+  60,000 rows in 10,000 columns of 1 px takes 15 s (`columns/table.rs` walks
+  all rows and borders for each column). When the steps are used up, a spanner
+  that stays in the columns takes no height and lies over the next box.
 - `content-visibility: auto`: does not skip off-screen boxes (no relevance,
   no remembered `contain-intrinsic-size: auto`, no
   `contentvisibilityautostatechange`). Chromium computes relevance after the
@@ -1602,12 +1608,12 @@ findings to the area where they belong.
   or `color()` are kept as 8-bit sRGB; swb has no `lh`, `rlh`, `cap` and
   `ic` units. (M10 7b) The M13 note agrees: the page does not need
   `CSS.registerProperty`. (M13 feature 1)
-- Gradients: the linear gradient ignores transition hints, and its computed
-  value keeps no specified direction (`90deg` prints as `to right`);
-  `currentcolor` in a gradient stays `currentcolor` in `getComputedStyle`;
-  `in <color space>` (CSS Images 4) for linear and radial gradients;
-  `-webkit-radial-gradient()` and `conic-gradient()` are valid and paint
-  nothing (Chromium paints both). (M19 step 3)
+- Gradients: the computed value of a linear gradient keeps no specified
+  direction (`90deg` prints as `to right`); `currentcolor` in a gradient stays `currentcolor` in `getComputedStyle`;
+  `in <color space>` (CSS Images 4) for linear, radial and conic gradients
+  (a gradient with it is invalid, so a page's `@supports` fallback applies);
+  `-webkit-radial-gradient()` is valid and paints nothing (Chromium paints
+  it). (M19 step 3)
 - `ch` and `ex`: media and container queries keep 0.5 em; `font-size-adjust`
   and `zoom` are not supported; a script that reads `getComputedStyle`
   before the first layout sees 0.5 em for a font that is not measured yet;
@@ -1955,9 +1961,7 @@ findings to the area where they belong.
   fallback font (0.64 px too wide); clusters that no font covers fully;
   floats inside a word cut by `overflow-wrap`; letter-spacing is applied to
   cursive scripts, and optional ligatures stay on with letter-spacing;
-  `break-spaces` breaks after the space run, not after every space;
-  multi-column layout (only the block formatting context of multicol
-  containers exists). (M3)
+  `break-spaces` breaks after the space run, not after every space. (M3)
 - Text: `FcFontSort` for named families with old fontconfig; bounded caches
   for languages and features. (M0 review; the space after fallback
   characters is in the M3 text item)
@@ -1973,6 +1977,13 @@ findings to the area where they belong.
 
 #### Borders, outlines and shadows
 
+- An inline box on several lines paints its background image and its rounded
+  corners on each line; Chrome slices them (`box-decoration-break: slice`).
+  On Wikipedia, a link with the icon of external links shows it at the end
+  of each line. The clip of pieces in columns (`columns.rs` in the display
+  list builder, ADR 0077) can serve here too. (multi-column layout)
+- The look of dotted, dashed, `groove` and `ridge` borders differs from
+  Chrome's by some pixels (dot positions, shades). (multi-column layout)
 - Dashes of `dashed` and `dotted` borders and outlines: Chromium 148 draws
   dashes of 12 px with gaps of 6 px at width 6, swb 18 and 18
   (`tools/probes/outline-radius.json`, `ref-border-dashed-black`: 1,392
@@ -2006,8 +2017,7 @@ findings to the area where they belong.
 
 #### Backgrounds, gradients and clipping
 
-- Backgrounds: `background-origin: content-box` is painted as `padding-box`
-  (`BackgroundAreas::area`), and `background-repeat: space` and `round` as
+- Backgrounds: `background-repeat: space` and `round` are painted as
   `repeat`, for all images. `background-attachment: fixed`: two older notes
   say it is ignored or painted as `scroll`; the M19 note says that fixed
   boxes below the first screen of a full-page screenshot are painted, where
@@ -2051,8 +2061,17 @@ findings to the area where they belong.
   parse without `Wide` colors); Chromium interpolates it in Oklab (CSS Color
   4 section 12). Not checked which gradients of the target pages this
   changes. (M13 feature 2b, ADR 0046)
-- Paint: `conic-gradient()` (also repeating) is accepted but paints nothing.
-  (M8 feature 12c)
+- Conic gradients: the pixels exactly on the start angle (a diagonal of the
+  box) take the first color, in Chrome the last one; `calc()` of an angle is
+  only read in a conic gradient, and `calc(10deg/0)` computes to 0 (in
+  Chrome a very large angle).
+- Gradients: the specified serialization differs from Chrome's where Chrome
+  rewrites the text: a stop with two positions is written as two stops in
+  Chrome (`red 0deg 10deg`), `calc(400grad)` is computed, `at center` is
+  left out, `calc(0deg/0)` is written `calc(NaN * 1deg)`.
+- Backgrounds and masks of an inline box over several lines: Chrome slices
+  one box over the lines (`box-decoration-break: slice`); swb starts again on
+  each line.
 - `style`/paint: `clip-path: shape()`; `clip-path` in transitions and
   animations. A wrapped inline box with `clip-path` is clipped per fragment;
   the reference box should be the union of the fragments. `rect()` and
@@ -2064,8 +2083,7 @@ findings to the area where they belong.
   transparent link box can make the rasterizer allocate a layer that paints
   nothing (bounded by the extent; output unchanged). (M8 feature 12b)
 - Masks: SVG `<mask>` references (they hide the box, as a missing target
-  does in Chromium); radial and conic gradients as masks (shown unmasked);
-  `-webkit-mask-box-image`; `mask-clip: text` (painted as `border-box`);
+  does in Chromium); `-webkit-mask-box-image`; `mask-clip: text` (painted as `border-box`);
   masks of inline boxes split over lines (each fragment uses its own
   positioning area); CORS mode for mask images; `mask-repeat: space | round`
   (painted as `repeat`). (M3)
@@ -2096,6 +2114,18 @@ findings to the area where they belong.
 - Underline of large text: the underline and line-through of large text lie
   lower than in Chromium (60 px text: Chromium's underline at y + 69, swb's
   at y + 75). (M13 feature 2c)
+
+#### SVG masks and text in clip paths
+
+- Inline SVG has no `<mask>` element and no `mask` on SVG elements, and a
+  `<clipPath>` ignores `<text>`; Chrome 159 clips and masks by glyphs. On
+  stripe.com the "Sign in" button is a white box for this, and speedtest.net
+  uses both. Needs, in `crates/layout/src/svg`: a mask definition like
+  `ClipDef` (`maskUnits`, `maskContentUnits`, the region, `mask-type`), its
+  content as draw items (text as in `text.rs`), glyph outlines as
+  `ClipShape` paths for a text in a clip path, and in paint a group like
+  `PushSvgClip` whose coverage is the luminance of the content
+  (`mask::coverage` has it). Also `mask: url(#id)` on HTML boxes.
 
 #### Images and decoders
 
@@ -3426,8 +3456,7 @@ findings to the area where they belong.
   by no name); `f.focus()` while the frame holds the focus changes nothing
   (Chromium's top window gets `focus` and `blur`); `location.href =
   'http://a b/'` throws `SyntaxError` (Chromium navigates to an error page);
-  the texts of `null[w]` and `new Event('x', w)`. `DOMException.stack`,
-  `console.dir`, `console.table`, `Location.valueOf` and
+  the texts of `null[w]` and `new Event('x', w)`. `console.dir`, `console.table`, `Location.valueOf` and
   `Location.ancestorOrigins` do not exist. The natives `top`, `parent`,
   `length` and `closed` cost 40 instructions more. A set of `src` or
   `srcdoc` after a write to `location` in the same task loses to the write
@@ -3816,13 +3845,10 @@ findings to the area where they belong.
   `CSSKeyframesRule.cssRules`, `CSSFontFaceRule.style`, `DOMQuad`. Events:
   `TouchEvent`, `Touch`, `TouchList`. ARIA members with element references.
   The departures of the parts that exist are in the ADR.
-- imdb.com draws its page and then replaces it with "a client-side exception
-  has occurred": it installs a replacement of `Intl.NumberFormat` (FormatJS),
-  whose `supportedLocalesOf` throws `e.has is not a function`. Find the test
-  of `Intl` that fails in swb and makes the page install it.
-- duolingo.com needs `WebAssembly`; without it the page goes to
-  `/errors/not-supported.html`. adobe.com: the first section is 400 px high
-  and white below, with and without ADR 0073.
+- Real sites on 2026-12-23 (30 pages, headless, macOS): duolingo.com and imdb.com
+  show their pages now. imdb.com first runs a check of its server, so a picture
+  after 4 s can be empty. adobe.com: the first section is 400 px high and white
+  below. google.com asks for a captcha.
 - HTML parser: Chrome 159 makes a processing instruction of `<?t d>` in HTML
   and serializes it as `<?t d?>`; swb makes a comment, as Chromium 148 did.
 - There is no XML parser (ADR 0073 has the documents and the serializer).
@@ -3867,9 +3893,18 @@ findings to the area where they belong.
   kept results reach the heap limit (the page stops; no crash). A shared
   list (`Rc<[NodeId]>`) or Chromium's cache per name would remove the copy.
   (M20 step 6c)
-- `web`: `DOMException`s that the bindings throw have no own `stack`
-  (Chromium: an own string `stack` whose first line is `Name: message`).
-  (M8)
+- `web`: the `stack` of a `DOMException` is a data property; Chromium has
+  an accessor whose first line follows a later change of `name`. Its text is
+  built when the exception is made, which is slow for thousands of them; a
+  rejected pending `play()` has none. (ADR 0078)
+- Resource Timing (ADR 0078): no entry for the script of a dedicated worker
+  in its owner, for module scripts in workers, for media elements, `@import`
+  and favicons; no `serverTiming` and `navigationId`. The buffer-full counts
+  (`droppedEntriesCount`) are not compared with Chromium. With no listener of
+  `resourcetimingbufferfull`, an entry over the limit is dropped at once.
+  A document with one linked sheet of another origin without CORS has no
+  entries for what any style sheet loads: swb does not know which sheet asks
+  (Chrome 159 hides only the loads of that sheet).
 - `web`: overload resolution selects the overload before it converts the
   earlier arguments (Web IDL: after). Observable only for an overload whose
   distinguishing argument is not the first; the IDL files have overloads now
@@ -3967,9 +4002,7 @@ findings to the area where they belong.
   gap; a database is read into memory whole.
 
 - GitHub, missing APIs (found in the feature 8 diagnosis; no effect on the
-  first view): Resource Timing has no entries for `fetch()` (Chromium 8, swb
-  0), and `PerformanceObserver` does not support the types `resource` and
-  `event`; the page reads these APIs that swb lacks and falls back without
+  first view): `PerformanceObserver` does not support the type `event`; the page reads these APIs that swb lacks and falls back without
   them: `navigation`, `document.prerendering`,
   `document.wasDiscarded`, `trustedTypes`,
   `SuppressedError`, `navigator.locks`, `serviceWorker`,
@@ -3985,11 +4018,8 @@ findings to the area where they belong.
   recalculations in 96 ms and 11 layouts in 26 ms: an incremental restyle
   would save most of it. The pixels that remain: the avatars (image
   resampling), `text-overflow: ellipsis` in the commit message column, glyph
-  edges. (M10 feature 8) Resource timing in general: `PerformanceObserver`
-  and the timeline have no `resource` entries at all (pages, workers,
-  `fetch` and `XMLHttpRequest`). Tests count requests in their fetcher
-  instead; `plog.py moments` request times have no swb counterpart. (M22
-  step 3.1, M20 step 6b, M15 step 6b)
+  edges.
+  (M10 feature 8)
 - `web`: no `window.visualViewport` (Chromium has it). There is no `scrollIntoViewIfNeeded`
   (Chromium only, used by some sites), `caretPositionFromPoint` or
   `caretRangeFromPoint`; `Screen` has no `onchange` or `isExtended`;
@@ -6302,6 +6332,12 @@ findings to the area where they belong.
     from before the change); `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted` #0, the order of two loads) and `network_frames`
     (`fetch-parse` #0); these two pass alone.
+  - macOS, 2026-12-23, six test programs at once: `rts_game`
+    `the_strategy_game_matches_chromium_but_the_departures` (16 frames instead of 20) and
+    `language_hostile.rs` `locale_compare_of_long_strings` (3.6 s, limit 3 s; 1.5 s alone);
+    both pass alone. A second run: `language_hostile.rs`
+    `long_digit_strings_parse_in_bounded_memory_and_time` (a deadline; 3 of 3 alone) and the
+    two `import-call-base` cases of `probe_net` below (1 of 3 passes at a low load).
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

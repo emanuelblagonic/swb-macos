@@ -60,6 +60,7 @@ mod slow;
 pub mod test_server;
 #[cfg(test)]
 mod test_util;
+mod timing;
 mod websocket;
 
 pub use budget::{ByteBudget, MediaLease, Reservation};
@@ -78,7 +79,7 @@ pub use fetch::{
 pub use fetch_metadata::{SENDS_FETCH_METADATA, SiteDistance};
 pub use fixture::{ExtendingFetcher, RecordingFetcher, ReplayFetcher};
 pub use headers::{Headers, is_token};
-pub use incoming::{BodyEnd, BodyWake, Incoming, Taken};
+pub use incoming::{BodyEnd, BodyOutcome, BodyWake, Incoming, Taken};
 pub use integrity::Integrity;
 pub use loader::{
     API_WORKERS, ClientId, Completion, CompletionSink, KEPT_PREFIX, Loader, LoaderHandle,
@@ -99,5 +100,6 @@ pub use site::{
     is_downgrade, is_potentially_trustworthy, is_top_level_domain, same_site, site_text,
 };
 pub use slow::{Claim, Late, SlowFetcher, SlowRule, SlowRuleError, SlowRules};
+pub use timing::{BodyInfo, CacheUse, Timing, TimingDetails};
 pub use url::{Origin, Url};
 pub use websocket::{Socket, SocketDialer, SocketEnd, SocketEvent, SocketMessage, SocketRequest};

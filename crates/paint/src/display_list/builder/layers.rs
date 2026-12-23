@@ -135,6 +135,7 @@ impl Builder<'_> {
             self.list.push(DisplayItem::PushMask {
                 bounds: extent,
                 layers: Arc::from([MaskLayer {
+                    clip: None,
                     image: MaskLayerImage::Content {
                         items: Arc::clone(&mask.items),
                         area: extent,
@@ -250,6 +251,19 @@ fn clipped_to(item: &DisplayItem, only: &Rect) -> Option<DisplayItem> {
             gradient,
             current_color,
         } => DisplayItem::RadialGradient {
+            rect: *rect,
+            tile: *tile,
+            clip: clip.intersection(only)?,
+            gradient: Arc::clone(gradient),
+            current_color: *current_color,
+        },
+        DisplayItem::ConicGradient {
+            rect,
+            tile,
+            clip,
+            gradient,
+            current_color,
+        } => DisplayItem::ConicGradient {
             rect: *rect,
             tile: *tile,
             clip: clip.intersection(only)?,

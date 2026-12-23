@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use swb_layout::{NaturalSize, Rect};
 use swb_style::{
-    BorderImageRepeat, BorderImageSide, ComputedStyle, Image, LinearGradient, RadialGradient,
-    SliceEdge,
+    BorderImageRepeat, BorderImageSide, ComputedStyle, ConicGradient, Image, LinearGradient,
+    RadialGradient, SliceEdge,
 };
 
 use crate::background;
@@ -23,6 +23,8 @@ pub enum BorderImageSource {
     Linear(Arc<LinearGradient>),
     /// A radial gradient.
     Radial(Arc<RadialGradient>),
+    /// A conic gradient.
+    Conic(Arc<ConicGradient>),
 }
 
 /// A border image with its used values (CSS px).
@@ -156,6 +158,7 @@ impl BorderImage {
             Image::Url(url) => BorderImageSource::Image(ImageRef::Url(Arc::clone(url))),
             Image::LinearGradient(g) => BorderImageSource::Linear(Arc::clone(g)),
             Image::RadialGradient(g) => BorderImageSource::Radial(Arc::clone(g)),
+            Image::ConicGradient(g) => BorderImageSource::Conic(Arc::clone(g)),
         };
         let mut outsets = [0.0; 4];
         let sides = outsets.iter_mut().zip(&rare.border_image_outset);

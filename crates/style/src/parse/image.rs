@@ -4,9 +4,10 @@
 //!
 //! Supported: `url()`, `linear-gradient()`, `repeating-linear-gradient()`
 //! and their legacy `-webkit-` forms, `radial-gradient()` and
-//! `repeating-radial-gradient()`, and `image-set()` /
+//! `repeating-radial-gradient()`, `conic-gradient()` and
+//! `repeating-conic-gradient()`, and `image-set()` /
 //! `-webkit-image-set()` (the 1x candidate is chosen). Other gradients
-//! (conic, `-webkit-radial-gradient()`, `-webkit-gradient()`) and image
+//! (`-webkit-radial-gradient()`, `-webkit-gradient()`) and image
 //! functions (`cross-fade()`, `element()`, `paint()`) parse as valid values
 //! but produce no image. Gradient lines toward a corner (`to top right`)
 //! use a 45° multiple instead of the box-dependent angle. The color
@@ -21,13 +22,14 @@ use std::sync::Arc;
 use swb_css::{ComponentValue, ParseError, Parser};
 
 use super::color::parse_color;
-use super::length::{LengthOptions, parse_length_percentage};
+use super::length::{CalcKind, LengthOptions, parse_angle_math, parse_length_percentage};
 use super::{ParseResult, ParserContext, parse_angle};
 use crate::properties::longhand::parse_position;
 use crate::properties::specified::SpecifiedPosition;
 use crate::values::{
-    Color, GradientItem, Image, LengthContext, LinearGradient, RadialExtent, RadialGradient,
-    RadialShape, RadialSize, SpecifiedLengthPercentage,
+    Color, ConicGradient, ConicItem, ConicPosition, GradientItem, Image, LengthContext,
+    LinearGradient, RadialExtent, RadialGradient, RadialShape, RadialSize,
+    SpecifiedLengthPercentage,
 };
 
 /// A specified `<image>`.
@@ -39,6 +41,18 @@ pub(crate) enum SpecifiedImage {
     LinearGradient(Box<SpecifiedLinearGradient>),
     /// A radial gradient.
     RadialGradient(Box<SpecifiedRadialGradient>),
+    /// A conic gradient.
+    ConicGradient(Box<SpecifiedConicGradient>),
+}
+
+/// A specified conic gradient. Its angles and stop positions do not depend
+/// on the element (percentages are of a turn).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SpecifiedConicGradient {
+    from_deg: f32,
+    position: Option<(SpecifiedPosition, SpecifiedPosition)>,
+    items: Vec<SpecifiedItem<ConicPosition>>,
+    repeating: bool,
 }
 
 /// The specified size of a radial gradient.
@@ -54,11 +68,11 @@ pub(crate) enum SpecifiedRadialSize {
 
 /// One item of a specified color stop list.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum SpecifiedItem {
+pub(crate) enum SpecifiedItem<P = SpecifiedLengthPercentage> {
     /// A color stop with an optional position.
-    Stop(Color, Option<SpecifiedLengthPercentage>),
+    Stop(Color, Option<P>),
     /// A transition hint.
-    Hint(SpecifiedLengthPercentage),
+    Hint(P),
 }
 
 /// A specified radial gradient.
@@ -78,6 +92,8 @@ pub(crate) struct SpecifiedLinearGradient {
     pub(crate) angle_deg: f32,
     /// The color stops and their optional positions.
     pub(crate) stops: Vec<(Color, Option<SpecifiedLengthPercentage>)>,
+    /// The transition hints, each with the index of the stop before it.
+    pub(crate) hints: Vec<(usize, SpecifiedLengthPercentage)>,
     /// True for `repeating-linear-gradient()`.
     pub(crate) repeating: bool,
 }
@@ -94,9 +110,11 @@ impl SpecifiedImage {
                     .iter()
                     .map(|(color, pos)| (*color, pos.as_ref().map(|p| p.compute(ctx))))
                     .collect(),
+                hints: g.hints.iter().map(|(i, p)| (*i, p.compute(ctx))).collect(),
                 repeating: g.repeating,
             })),
             SpecifiedImage::RadialGradient(g) => g.compute(ctx),
+            SpecifiedImage::ConicGradient(g) => g.compute(ctx),
         }
     }
 }
@@ -133,6 +151,29 @@ impl SpecifiedRadialGradient {
     }
 }
 
+impl SpecifiedConicGradient {
+    fn compute(&self, ctx: &LengthContext) -> Image {
+        let position = self
+            .position
+            .as_ref()
+            .map(|(x, y)| [x.compute_lengths(ctx), y.compute_lengths(ctx)]);
+        let items = self
+            .items
+            .iter()
+            .map(|item| match item {
+                SpecifiedItem::Stop(color, position) => ConicItem::Stop(*color, *position),
+                SpecifiedItem::Hint(position) => ConicItem::Hint(*position),
+            })
+            .collect();
+        Image::ConicGradient(Arc::new(ConicGradient {
+            from_deg: self.from_deg,
+            position,
+            items,
+            repeating: self.repeating,
+        }))
+    }
+}
+
 /// Consumes an `<image>`. Returns `Ok(None)` for valid images that swb
 /// cannot render (see the module documentation).
 pub(crate) fn parse_image(
@@ -162,9 +203,10 @@ pub(crate) fn parse_image(
             "radial-gradient" | "repeating-radial-gradient" => args
                 .parse_entirely(|a| parse_radial_gradient(a, repeating))
                 .map(|g| Some(SpecifiedImage::RadialGradient(Box::new(g)))),
-            "conic-gradient"
-            | "repeating-conic-gradient"
-            | "-webkit-radial-gradient"
+            "conic-gradient" | "repeating-conic-gradient" => args
+                .parse_entirely(|a| parse_conic_gradient(a, repeating))
+                .map(|g| Some(SpecifiedImage::ConicGradient(Box::new(g)))),
+            "-webkit-radial-gradient"
             | "-webkit-repeating-radial-gradient"
             | "-webkit-gradient"
             | "cross-fade"
@@ -201,17 +243,21 @@ fn parse_linear_gradient(
         Ok::<_, ParseError>(angle)
     });
     let angle_deg = direction.unwrap_or(180.0).rem_euclid(360.0);
-    // The linear gradient ignores transition hints.
-    let stops = parse_color_stop_list(p)?
-        .into_iter()
-        .filter_map(|item| match item {
-            SpecifiedItem::Stop(color, position) => Some((color, position)),
-            SpecifiedItem::Hint(_) => None,
-        })
-        .collect();
+    let mut stops = Vec::new();
+    let mut hints = Vec::new();
+    for item in parse_color_stop_list(p)? {
+        match item {
+            SpecifiedItem::Stop(color, position) => stops.push((color, position)),
+            // A hint follows a stop (the list parser).
+            SpecifiedItem::Hint(position) => {
+                hints.push((stops.len().saturating_sub(1), position));
+            }
+        }
+    }
     Ok(SpecifiedLinearGradient {
         angle_deg,
         stops,
+        hints,
         repeating,
     })
 }
@@ -222,22 +268,30 @@ fn parse_linear_gradient(
 /// (CSS Images 4; Chromium accepts a single stop).
 /// <https://www.w3.org/TR/css-images-4/#color-stop-syntax>
 fn parse_color_stop_list(p: &mut Parser<'_>) -> ParseResult<Vec<SpecifiedItem>> {
-    enum Entry {
-        Hint(SpecifiedLengthPercentage),
-        Stop(Color, Vec<SpecifiedLengthPercentage>),
+    parse_stop_list(p, |p| {
+        parse_length_percentage(p, LengthOptions::LENGTH_PERCENTAGE)
+    })
+}
+
+/// A color stop list whose positions `position` parses.
+fn parse_stop_list<P: Clone>(
+    p: &mut Parser<'_>,
+    position: fn(&mut Parser<'_>) -> ParseResult<P>,
+) -> ParseResult<Vec<SpecifiedItem<P>>> {
+    enum Entry<P> {
+        Hint(P),
+        Stop(Color, Vec<P>),
     }
     let entries = p.parse_comma_separated(|item| {
-        // A transition hint: a lone length-percentage.
-        if let Ok(hint) =
-            item.parse_entirely(|i| parse_length_percentage(i, LengthOptions::LENGTH_PERCENTAGE))
-        {
+        // A transition hint: a lone position.
+        if let Ok(hint) = item.parse_entirely(position) {
             return Ok(Entry::Hint(hint));
         }
-        // `<color> <length-percentage>{0,2}`.
+        // `<color> <position>{0,2}`.
         let color = parse_color(item)?;
         let mut positions = Vec::new();
         while positions.len() < 2 {
-            match parse_length_percentage(item, LengthOptions::LENGTH_PERCENTAGE) {
+            match position(item) {
                 Ok(p) => positions.push(p),
                 Err(_) => break,
             }
@@ -270,6 +324,80 @@ fn parse_color_stop_list(p: &mut Parser<'_>) -> ParseResult<Vec<SpecifiedItem>> 
         return Err(ParseError::Invalid);
     }
     Ok(items)
+}
+
+/// The arguments of a conic gradient:
+/// `[ from <angle> ]? [ at <position> ]?, <angular-color-stop-list>`. The
+/// color interpolation method (`in <color space>`) is not supported, as for
+/// the other gradients.
+/// <https://www.w3.org/TR/css-images-4/#conic-gradients>
+fn parse_conic_gradient(
+    p: &mut Parser<'_>,
+    repeating: bool,
+) -> ParseResult<SpecifiedConicGradient> {
+    let from = p
+        .try_parse(|p| {
+            p.expect_ident_matching("from")?;
+            parse_conic_from(p)
+        })
+        .ok();
+    let position = p
+        .try_parse(|p| {
+            p.expect_ident_matching("at")?;
+            parse_position(p)
+        })
+        .ok();
+    if from.is_some() || position.is_some() {
+        p.expect_comma()?;
+    }
+    let items = parse_stop_list(p, parse_conic_position)?;
+    Ok(SpecifiedConicGradient {
+        from_deg: from.unwrap_or(0.0),
+        position,
+        items,
+        repeating,
+    })
+}
+
+/// The angle after `from`: an `<angle>`, zero or a math function of angles.
+fn parse_conic_from(p: &mut Parser<'_>) -> ParseResult<f32> {
+    if let Ok(angle) = parse_angle(p, true) {
+        return Ok(angle);
+    }
+    p.try_parse(|p| match parse_angle_math(p)? {
+        (degrees, CalcKind::Angle) => Ok(finite_degrees(degrees)),
+        _ => Err(ParseError::Invalid),
+    })
+}
+
+/// `<angle-percentage>` (or zero) of a conic stop or hint.
+fn parse_conic_position(p: &mut Parser<'_>) -> ParseResult<ConicPosition> {
+    if let Ok(angle) = parse_angle(p, true) {
+        return Ok(ConicPosition::Degrees(angle));
+    }
+    p.try_parse(|p| {
+        if p.peek().and_then(ComponentValue::as_function).is_none() {
+            return match p.next() {
+                Some(ComponentValue::Percentage(n)) => Ok(ConicPosition::Percent(n.value / 100.0)),
+                _ => Err(ParseError::Unexpected),
+            };
+        }
+        match parse_angle_math(p)? {
+            (degrees, CalcKind::Percentage) => {
+                Ok(ConicPosition::Percent(finite_degrees(degrees) / 360.0))
+            }
+            (degrees, CalcKind::Angle | CalcKind::AnglePercentage) => {
+                Ok(ConicPosition::Degrees(finite_degrees(degrees)))
+            }
+            _ => Err(ParseError::Invalid),
+        }
+    })
+}
+
+/// A computed angle of a math function: 0 if it is not a number.
+fn finite_degrees(degrees: f64) -> f32 {
+    let degrees = degrees as f32;
+    if degrees.is_finite() { degrees } else { 0.0 }
 }
 
 /// The arguments of a radial gradient:
@@ -570,6 +698,68 @@ mod tests {
     }
 
     #[test]
+    fn conic_gradients() {
+        use crate::values::{ConicItem, ConicPosition as At};
+        let conic = |css: &str| match image(css) {
+            Some(Some(Image::ConicGradient(g))) => g,
+            other => panic!("{css}: expected a conic gradient, got {other:?}"),
+        };
+        let g = conic("conic-gradient(red, blue)");
+        assert_eq!((g.from_deg, g.repeating, g.items.len()), (0.0, false, 2));
+        assert_eq!(g.position, None);
+        let g =
+            conic("repeating-conic-gradient(from 1turn at 10% 20%, red 0, 30%, blue 90deg 50%)");
+        assert!(g.repeating && g.position.is_some());
+        assert_eq!(g.from_deg, 360.0);
+        let at: Vec<Option<At>> = g
+            .items
+            .iter()
+            .map(|item| match item {
+                ConicItem::Stop(_, at) => *at,
+                ConicItem::Hint(at) => Some(*at),
+            })
+            .collect();
+        assert_eq!(
+            at,
+            [
+                Some(At::Degrees(0.0)),
+                Some(At::Percent(0.3)),
+                Some(At::Degrees(90.0)),
+                Some(At::Percent(0.5))
+            ]
+        );
+        // Math functions, also with angles and percentages mixed.
+        let g = conic(
+            "conic-gradient(from calc(0.5turn), red calc(10% + 5%), blue calc(10% + 5deg), red calc(2 * 90deg))",
+        );
+        assert_eq!(g.from_deg, 180.0);
+        let at: Vec<f64> = g
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                ConicItem::Stop(_, at) => at.map(At::turns),
+                ConicItem::Hint(_) => None,
+            })
+            .collect();
+        assert!((at[0] - 0.15).abs() < 1e-6, "{at:?}");
+        assert!((at[1] - 41.0 / 360.0).abs() < 1e-6, "{at:?}");
+        assert!((at[2] - 0.5).abs() < 1e-6, "{at:?}");
+        for bad in [
+            "conic-gradient(red 10px, blue)",
+            "conic-gradient(from 10%, red, blue)",
+            "conic-gradient(red, 10deg, 20deg, blue)",
+            "conic-gradient(at 10px 20px from 10deg, red, blue)",
+            "conic-gradient(circle, red, blue)",
+            "conic-gradient(red calc(10px + 1%), blue)",
+            "conic-gradient(from 0deg,)",
+            // As for the other gradients, no color interpolation method.
+            "conic-gradient(in oklab, red, blue)",
+        ] {
+            assert_eq!(image(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn radial_gradients() {
         let radial = |css: &str| match image(css) {
             Some(Some(Image::RadialGradient(g))) => g,
@@ -663,7 +853,6 @@ mod tests {
 
     #[test]
     fn unsupported_and_image_set() {
-        assert_eq!(image("conic-gradient(red, blue)"), Some(None));
         assert_eq!(image("-webkit-radial-gradient(red, blue)"), Some(None));
         assert_eq!(
             image("image-set('a.png' 1x, 'b.png' 2x)"),

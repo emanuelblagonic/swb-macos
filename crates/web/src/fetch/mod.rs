@@ -54,6 +54,7 @@ use swb_js::{Gc, Object, Runtime, ThrowKind, Tracer, Value, VmResult};
 
 use crate::bindings::{self as b, Cx, Exception};
 use crate::generated::types::RequestInit;
+use crate::performance::resource::ResourceLoad;
 use crate::state::{engine_mut, state, state_mut};
 
 /// A call of `fetch()` in flight.
@@ -107,6 +108,9 @@ pub(crate) struct Fetches {
     /// The reads of whole bodies (`consume.rs`) that wait for a task, by id.
     pub(crate) reads: HashMap<u64, Gc<Object>>,
     pub(crate) next_read: u64,
+    /// The requests to the network that have no resource timing entry yet:
+    /// their names, initiators and start times, by id.
+    started: HashMap<u64, ResourceLoad>,
 }
 
 /// A request that does not go to the network, until its task runs.
@@ -125,6 +129,14 @@ enum Local {
     },
     /// The answer of the network to a request of a worker.
     Answer(Box<swb_net::Completion>),
+}
+
+/// What the loader found about a request besides its result.
+#[derive(Debug, Default)]
+pub(crate) struct NetFacts {
+    pub(crate) timing: Option<Box<swb_net::Timing>>,
+    /// The response is that of another request (a preload): no entry.
+    pub(crate) followed: bool,
 }
 
 /// The answer of [`crate::EngineHost::fetch_and_wait`].
@@ -216,7 +228,7 @@ fn fetch_impl(cx: &mut Cx<'_>, input: Value, init: RequestInit) -> b::Result<Gc<
     };
     net_request.incoming.clone_from(&incoming);
     let promise = cx.rt.new_pending_promise(realm)?;
-    let mut started = start_request(cx.rt, net_request)?;
+    let mut started = start_request(cx.rt, net_request, "fetch")?;
     if started.is_none() && scheme != "blob" && network::collection_due(cx.rt)? {
         // The budget may be full of the bodies of responses that no script
         // reaches (ADR 0058 section 5): one collection, then once more. What
@@ -230,7 +242,7 @@ fn fetch_impl(cx: &mut Cx<'_>, input: Value, init: RequestInit) -> b::Result<Gc<
         // body for a rare retry).
         if let Some(mut again) = request::to_net_request(cx.rt, &request)? {
             again.incoming.clone_from(&incoming);
-            started = start_request(cx.rt, again)?;
+            started = start_request(cx.rt, again, "fetch")?;
         }
     }
     let Some(id) = started else {
@@ -263,7 +275,24 @@ pub(crate) fn complete(
     result: Result<swb_net::Response, swb_net::NetError>,
     kind: swb_net::ResponseKind,
     reservation: Option<Arc<swb_net::Reservation>>,
+    net: NetFacts,
 ) -> VmResult<()> {
+    let load = take_load(rt, id, net)?;
+    // A streamed body makes its entry when it ends; the others now, before
+    // any event or promise of the answer.
+    let streams = state(rt)?
+        .doc
+        .fetches
+        .pending
+        .get(&id)
+        .is_some_and(|pending| pending.incoming.0.is_some());
+    let load = match load {
+        Some(load) if streams && result.is_ok() => Some(load),
+        load => {
+            record(rt, load)?;
+            None
+        }
+    };
     if let Some(size) = state_mut(rt)?.doc.fetches.beacons.remove(&id) {
         // A beacon has no handler; the quota returns.
         let state = state_mut(rt)?;
@@ -290,7 +319,35 @@ pub(crate) fn complete(
     crate::abort::unregister_fetch(rt, pending.signal, id);
     let mut pending = pending;
     let incoming = pending.incoming.0.take();
-    complete_fetch(rt, &pending, incoming, result, kind, reservation)
+    complete_fetch(rt, &pending, incoming, load, result, kind, reservation)
+}
+
+/// The resource entry to make of the request `id`, with what the loader
+/// found; `None` if it has none.
+fn take_load(rt: &mut Runtime, id: u64, net: NetFacts) -> VmResult<Option<ResourceLoad>> {
+    let load = state_mut(rt)?.doc.fetches.started.remove(&id);
+    Ok(load.filter(|_| !net.followed).map(|load| ResourceLoad {
+        timing: net.timing,
+        ..load
+    }))
+}
+
+fn record(rt: &mut Runtime, load: Option<ResourceLoad>) -> VmResult<()> {
+    match load {
+        Some(load) => crate::performance::resource::record(rt, load),
+        None => Ok(()),
+    }
+}
+
+/// Drops the request `id` at the engine (an abort, a timeout or the end of
+/// its object); its resource entry has the times only.
+pub(crate) fn cancel_request(rt: &mut Runtime, id: u64) -> VmResult<()> {
+    let load = take_load(rt, id, NetFacts::default())?;
+    record(rt, load)?;
+    if let Ok(host) = engine_mut(rt) {
+        host.cancel_api_fetch(id);
+    }
+    Ok(())
 }
 
 /// The body of the response of `pending`: the parts that the network
@@ -300,6 +357,7 @@ fn body_of(
     rt: &mut Runtime,
     pending: &Pending,
     incoming: Option<Arc<swb_net::Incoming>>,
+    load: Option<ResourceLoad>,
     response: &mut swb_net::Response,
     kind: swb_net::ResponseKind,
     reservation: Option<Arc<swb_net::Reservation>>,
@@ -308,6 +366,7 @@ fn body_of(
         if let Some(incoming) = &incoming {
             incoming.cancel();
         }
+        record(rt, load)?;
         return Ok(None);
     }
     // A null body status and the response to `HEAD` have an empty body with
@@ -315,11 +374,12 @@ fn body_of(
     // `null-body-statuses` of `tools/probes/fetch-bodies.json`).
     let empty = pending.head || response::is_null_body_status(response.status);
     let reader = match incoming {
-        Some(incoming) if !empty => network::open(rt, incoming)?,
+        Some(incoming) if !empty => network::open(rt, incoming, load)?,
         incoming => {
             if let Some(incoming) = &incoming {
                 incoming.cancel();
             }
+            record(rt, load)?;
             let bytes = std::mem::take(&mut response.body);
             let bytes = if empty { Vec::new() } else { bytes };
             network::open_staged(rt, bytes, reservation)?
@@ -332,13 +392,22 @@ fn complete_fetch(
     rt: &mut Runtime,
     pending: &Pending,
     incoming: Option<Arc<swb_net::Incoming>>,
+    load: Option<ResourceLoad>,
     result: Result<swb_net::Response, swb_net::NetError>,
     kind: swb_net::ResponseKind,
     reservation: Option<Arc<swb_net::Reservation>>,
 ) -> VmResult<()> {
     match result {
         Ok(mut response) => {
-            let body = body_of(rt, pending, incoming, &mut response, kind, reservation)?;
+            let body = body_of(
+                rt,
+                pending,
+                incoming,
+                load,
+                &mut response,
+                kind,
+                reservation,
+            )?;
             let has_body = body.is_some();
             let object =
                 response::from_net(rt, 0, &response, kind, &pending.url, body, pending.signal);
@@ -379,9 +448,18 @@ const LOCAL_BASE: u64 = 1 << 62;
 /// Starts `request`: a `blob:` URL is answered from the Blob URL store in
 /// a task of its own, anything else goes to the engine. `None` if the
 /// engine refused it or too many requests of Blob URLs wait.
-pub(crate) fn start_request(rt: &mut Runtime, request: swb_net::Request) -> VmResult<Option<u64>> {
+pub(crate) fn start_request(
+    rt: &mut Runtime,
+    request: swb_net::Request,
+    initiator: &'static str,
+) -> VmResult<Option<u64>> {
     if request.url.scheme() != "blob" {
-        return Ok(engine_mut(rt)?.start_api_fetch(request));
+        let load = resource_load(rt, &request.url, initiator)?;
+        let id = engine_mut(rt)?.start_api_fetch(request);
+        if let Some(id) = id {
+            state_mut(rt)?.doc.fetches.started.insert(id, load);
+        }
+        return Ok(id);
     }
     let entry = state(rt)?.blob_urls.get(request.url.as_str());
     let local = match entry {
@@ -409,6 +487,21 @@ pub(crate) fn start_request(rt: &mut Runtime, request: swb_net::Request) -> VmRe
         }
     }
     Ok(Some(queue_local(rt, local)?))
+}
+
+/// The record of a request that starts now.
+fn resource_load(
+    rt: &Runtime,
+    url: &swb_net::Url,
+    initiator: &'static str,
+) -> VmResult<ResourceLoad> {
+    Ok(ResourceLoad {
+        name: url.to_string(),
+        initiator,
+        start: state(rt)?.doc.clock.page_now(),
+        render_blocking: false,
+        timing: None,
+    })
 }
 
 /// Queues the completion of a request that did not go to the network.
@@ -457,7 +550,13 @@ pub(crate) fn fetch_and_wait(
     timeout: Option<f64>,
 ) -> VmResult<(WaitedFetch, Option<crate::file_api::BlobBytes>)> {
     if request.url.scheme() != "blob" {
-        return Ok((engine_mut(rt)?.fetch_and_wait(request, timeout), None));
+        let load = resource_load(rt, &request.url, "xmlhttprequest")?;
+        let answer = engine_mut(rt)?.fetch_and_wait(request, timeout);
+        if let WaitedFetch::Answer(completion) = &answer {
+            let timing = completion.timing.clone();
+            record(rt, Some(ResourceLoad { timing, ..load }))?;
+        }
+        return Ok((answer, None));
     }
     let entry = state(rt)?.blob_urls.get(request.url.as_str());
     let (result, held) = match entry {
@@ -479,6 +578,8 @@ pub(crate) fn fetch_and_wait(
         kind: swb_net::ResponseKind::Basic,
         reservation: None,
         late: None,
+        timing: None,
+        followed: false,
     }));
     Ok((answer, held))
 }
@@ -516,10 +617,13 @@ pub(crate) fn local_completed(rt: &mut Runtime, id: u64) -> VmResult<()> {
                 result,
                 kind,
                 reservation,
+                timing,
+                followed,
                 ..
             } = *completion;
             // A body of a `fetch()` keeps the reservation until it is read.
-            return complete(rt, id, result, kind, reservation);
+            let net = NetFacts { timing, followed };
+            return complete(rt, id, result, kind, reservation, net);
         }
         Local::Blob {
             url,
@@ -540,7 +644,14 @@ pub(crate) fn local_completed(rt: &mut Runtime, id: u64) -> VmResult<()> {
             }
         }
     };
-    complete(rt, id, result, swb_net::ResponseKind::Basic, None)
+    complete(
+        rt,
+        id,
+        result,
+        swb_net::ResponseKind::Basic,
+        None,
+        NetFacts::default(),
+    )
 }
 
 /// A body from the network that a signal aborts after its response came
@@ -638,9 +749,7 @@ pub(crate) fn abort_fetch(rt: &mut Runtime, id: u64, reason: Value) -> VmResult<
         return Ok(());
     };
     // The drop of `pending` cancels its body.
-    if let Ok(host) = engine_mut(rt) {
-        host.cancel_api_fetch(id);
-    }
+    cancel_request(rt, id)?;
     rt.reject_pending_promise(pending.promise, reason)
 }
 

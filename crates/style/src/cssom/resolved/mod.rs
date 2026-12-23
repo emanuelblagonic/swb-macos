@@ -37,6 +37,7 @@ mod tests;
 use std::sync::LazyLock;
 
 use crate::ComputedStyle;
+use crate::properties::legacy_break;
 use crate::values::Rgba;
 
 use super::props::{Property, TABLE};
@@ -139,7 +140,9 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     }
     let name = property.to_ascii_lowercase();
     match canonical(&name) {
-        Some(Canonical::Longhand(name)) => longhand::value(name, resolver),
+        Some(Canonical::Longhand(longhand)) => {
+            legacy_break::resolved(&name, longhand::value(longhand, resolver))
+        }
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
         None if initial::knows(&name) => {
             initial::value(&name, &longhand::value("color", resolver)).unwrap_or_default()

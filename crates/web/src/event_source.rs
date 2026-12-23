@@ -404,7 +404,7 @@ fn connect(rt: &mut Runtime, object: Gc<Object>) -> VmResult<()> {
             request.incoming.clone_from(&incoming);
             let known = matches!(request.url.scheme(), "http" | "https" | "data" | "blob");
             let id = if known {
-                crate::fetch::start_request(rt, request)?
+                crate::fetch::start_request(rt, request, "other")?
             } else {
                 None
             };
@@ -781,7 +781,7 @@ impl g::event_source::EventSourceImpl for WebState {
         state(cx.rt)?.event_sources.remove(id);
         if let Some(request) = asked {
             state_mut(cx.rt)?.doc.fetches.event_sources.remove(&request);
-            engine_mut(cx.rt)?.cancel_api_fetch(request);
+            crate::fetch::cancel_request(cx.rt, request)?;
         }
         Ok(shut(cx.rt, this.object)?)
     }

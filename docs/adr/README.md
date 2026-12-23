@@ -79,6 +79,8 @@ whole file before you rely on a section.
 | 0070 | [WebAssembly: an interpreter, and its link with the JavaScript heap](0070-webassembly.md) | 2026-12-23 | accepted |
 | 0071 | [Windows that know each other](0071-windows-that-know-each-other.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0072 | [The HTTP cache and `link rel=preload`](0072-http-cache-and-preload.md) | 2026-12-23 | accepted |
+| 0073 | [Members of the DOM that pages expect](0073-dom-members.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0075 | [CSS properties, second set](0075-css-properties-second-set.md) | 2026-12-23 | accepted (amends earlier ADRs) |
 | 0076 | [Subresource Integrity and images with CORS](0076-integrity-and-cors-images.md) | 2026-12-23 | accepted |
-| 0073 | [Members of the DOM that pages expect](0073-dom-members.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0077 | [Multi-column layout](0077-multi-column-layout.md) | 2026-12-23 | accepted (amends earlier ADRs) |
+| 0078 | [Resource Timing, and the stack of a DOMException](0078-resource-timing-and-exception-stacks.md) | 2026-12-23 | accepted |

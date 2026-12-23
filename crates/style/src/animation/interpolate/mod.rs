@@ -31,7 +31,7 @@ use swb_css::ComponentValue;
 use super::keyframes::{AnimatedProperty, PropertyKeyframes};
 use super::properties::Composition;
 use crate::ComputedStyle;
-use crate::properties::LonghandId;
+use crate::properties::{LonghandId, rare};
 use crate::values::{
     BackgroundSize, ComputedCalc, ContentVisibility, CornerRadius, Display, FlexBasis, Gap,
     LengthPercentage, LengthPercentageOrAuto, LineHeight, MaxSize, Overlay, PositionComponent,
@@ -390,6 +390,24 @@ fn interpolate_typed(
             p,
         ),
         L::OutlineWidth => border_width(&mut s.outline_width, a.outline_width, b.outline_width, p),
+        L::ColumnRuleWidth => {
+            let mut width = 0.0;
+            border_width(
+                &mut width,
+                a.rare().column_rule_width,
+                b.rare().column_rule_width,
+                p,
+            );
+            rare::update(&mut s.rare, |r| r.column_rule_width = width);
+            true
+        }
+        L::ColumnRuleColor => {
+            let (x, y) = (a.rare().column_rule_color, b.rare().column_rule_color);
+            rare::update(&mut s.rare, |r| {
+                r.column_rule_color = color::mix(x, y, current, p);
+            });
+            true
+        }
         L::TextIndent => length!(text_indent, false),
         L::PaddingTop => length!(padding_top, true),
         L::PaddingRight => length!(padding_right, true),

@@ -69,7 +69,7 @@ use crate::events::{Extra, TargetData};
 use crate::fetch::{WaitedFetch, body, headers};
 use crate::generated as g;
 use crate::generated::types::XMLHttpRequestResponseType as ResponseType;
-use crate::state::{WebState, dom_mut, engine_mut, state_mut};
+use crate::state::{WebState, dom_mut, state_mut};
 
 /// The most request headers of one request (`setRequestHeader`); a real page
 /// sets a dozen.
@@ -503,9 +503,7 @@ pub(crate) fn timeout_fired(rt: &mut Runtime, id: u64) -> VmResult<()> {
         s.timeout_key = None;
         s.generation += 1;
     }
-    if let Ok(host) = engine_mut(rt) {
-        host.cancel_api_fetch(id);
-    }
+    crate::fetch::cancel_request(rt, id)?;
     request_error(rt, xhr, "timeout")
 }
 
@@ -516,9 +514,7 @@ fn terminate(rt: &mut Runtime, xhr: Gc<Object>) -> b::Result<()> {
     cancel_timeout(rt, xhr);
     if let Some(id) = id {
         state_mut(rt)?.doc.fetches.xhrs.remove(&id);
-        if let Ok(host) = engine_mut(rt) {
-            host.cancel_api_fetch(id);
-        }
+        crate::fetch::cancel_request(rt, id)?;
     }
     Ok(())
 }
@@ -655,7 +651,7 @@ fn start(rt: &mut Runtime, xhr: Gc<Object>, request: swb_net::Request) -> b::Res
     let scheme = request.url.scheme().to_owned();
     let id = if matches!(scheme.as_str(), "http" | "https" | "data" | "blob") {
         // The engine warns about a request that it refuses.
-        crate::fetch::start_request(rt, request)?
+        crate::fetch::start_request(rt, request, "xmlhttprequest")?
     } else {
         log::warn!("XMLHttpRequest to {scheme}: URL was refused");
         None

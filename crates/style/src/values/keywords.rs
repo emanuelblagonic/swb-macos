@@ -1333,9 +1333,8 @@ impl PaintOrder {
 }
 
 keyword_enum! {
-    /// `break-before` and `break-after`. Without fragmentation they have no
-    /// effect. `always` is a value of `page-break-before` and `-after`,
-    /// which are other names of the properties.
+    /// `break-before` and `break-after`. Only column breaks have an effect:
+    /// swb does not print.
     BreakBetween {
         Auto = "auto",
         Avoid = "avoid",
@@ -1347,13 +1346,30 @@ keyword_enum! {
         Verso = "verso",
         AvoidColumn = "avoid-column",
         Column = "column",
-        Always = "always",
     }
     default Auto
 }
 
 keyword_enum! {
-    /// `break-inside`. Without fragmentation it has no effect.
+    /// `column-fill` (CSS Multicol 1 §7.1).
+    ColumnFill {
+        Balance = "balance",
+        Auto = "auto",
+    }
+    default Balance
+}
+
+keyword_enum! {
+    /// `column-span` (CSS Multicol 1 §6.1).
+    ColumnSpan {
+        None = "none",
+        All = "all",
+    }
+    default None
+}
+
+keyword_enum! {
+    /// `break-inside`. `avoid-page` has no effect.
     BreakInside {
         Auto = "auto",
         Avoid = "avoid",

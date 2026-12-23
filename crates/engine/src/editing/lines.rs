@@ -99,6 +99,8 @@ impl<'a> Lines<'a> {
         let places = Offsets::new(paragraph);
         let br = paragraph.br();
         let mut items: Vec<Item<'a>> = Vec::new();
+        // The items after which the block goes on in the next column.
+        let mut columns: Vec<usize> = Vec::new();
         let enter = |b: &swb_layout::BoxFragment| {
             b.is_inline || b.node.is_none_or(|n| view.kind(n) == Kind::Inline)
         };
@@ -129,6 +131,9 @@ impl<'a> Lines<'a> {
                     });
                 }
                 FragmentRef::Box(b) => {
+                    if b.slice().is_some_and(|slice| slice.index > 0) {
+                        columns.push(items.len());
+                    }
                     let Some(node) = b.node.filter(|_| b.pseudo.is_none()) else {
                         return;
                     };
@@ -165,7 +170,7 @@ impl<'a> Lines<'a> {
             } else {
                 overlap < 0.0
             };
-            if starts.is_empty() || apart {
+            if starts.is_empty() || apart || columns.binary_search(&i).is_ok() {
                 starts.push(i);
                 line = (item.top, item.bottom);
             } else {

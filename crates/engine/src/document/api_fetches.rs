@@ -30,7 +30,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use swb_net::{NetError, Request, RequestId, Reservation, Response, ResponseKind};
+use swb_net::{NetError, Request, RequestId, Reservation, Response, ResponseKind, Timing};
 
 use super::DocumentState;
 use crate::request_queue::{DOCUMENT_LIMITS, Next, RequestQueue, shown};
@@ -46,6 +46,8 @@ pub(crate) type ApiResult = (
     Result<Response, NetError>,
     ResponseKind,
     Option<Arc<Reservation>>,
+    Option<Box<Timing>>,
+    bool,
 );
 
 /// A request in the loader.
@@ -210,6 +212,8 @@ impl DocumentState {
         result: Result<Response, NetError>,
         kind: ResponseKind,
         reservation: Option<Arc<Reservation>>,
+        timing: Option<Box<Timing>>,
+        followed: bool,
     ) {
         let fetches = &mut self.api_fetches;
         let Some(running) = fetches.running.remove(&loader_id) else {
@@ -219,7 +223,9 @@ impl DocumentState {
             fetches.queue.give_back(&running.host);
         }
         if let Some(id) = running.call {
-            fetches.arrived.push((id, result, kind, reservation));
+            fetches
+                .arrived
+                .push((id, result, kind, reservation, timing, followed));
         }
         self.start_queued_api_fetches();
     }

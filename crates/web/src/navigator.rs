@@ -137,7 +137,7 @@ fn send_beacon(cx: &mut Cx<'_>, url: &str, data: swb_js::Value) -> b::Result<boo
         }
         request.body = Some(extracted.bytes);
     }
-    let Some(id) = crate::fetch::start_request(cx.rt, request)? else {
+    let Some(id) = crate::fetch::start_request(cx.rt, request, "beacon")? else {
         return Ok(false);
     };
     let state = state_mut(cx.rt)?;

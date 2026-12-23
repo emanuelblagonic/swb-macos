@@ -9,7 +9,7 @@ use swb_style::Rgba;
 use tiny_skia::{FilterQuality, Paint, Pattern, Pixmap, SpreadMode, Transform};
 
 use super::gradient::{GradientRef, degenerate_color, gradient_line, gradient_shader};
-use super::radial::RadialShader;
+use super::shaded::PointShader;
 use super::{ImageSource, Rasterizer, skia_rect, snap, vector_render_size};
 use crate::border_image::{BorderImage, BorderImageSource, Copies, Part};
 use crate::image::ImageKind;
@@ -72,6 +72,9 @@ impl Rasterizer<'_> {
             }
             BorderImageSource::Radial(g) => {
                 self.gradient_parts(GradientRef::Radial(g), image.size, &parts, current);
+            }
+            BorderImageSource::Conic(g) => {
+                self.gradient_parts(GradientRef::Conic(g), image.size, &parts, current);
             }
         }
     }
@@ -209,13 +212,10 @@ impl Rasterizer<'_> {
         parts: &[Part],
         current: Rgba,
     ) {
-        let radial = match gradient {
-            GradientRef::Linear(_) => None,
-            GradientRef::Radial(g) => match RadialShader::new(g, current, size.0, size.1) {
-                Some(shader) => Some(shader),
-                None => return,
-            },
-        };
+        let shaded = PointShader::new(gradient, current, size.0, size.1);
+        if shaded.is_none() && !matches!(gradient, GradientRef::Linear(_)) {
+            return;
+        }
         for part in parts {
             self.each_copy(part, |this, part, area, start| {
                 // From the box of the gradient to device px.
@@ -225,7 +225,7 @@ impl Rasterizer<'_> {
                 );
                 let x = start.x - part.from.x * sx;
                 let y = start.y - part.from.y * sy;
-                match (gradient, &radial) {
+                match (gradient, &shaded) {
                     (GradientRef::Linear(g), _) => {
                         let whole = Rect::new(0.0, 0.0, size.0, size.1);
                         let (start, end, length) = gradient_line(whole, g.angle_deg);
@@ -246,7 +246,7 @@ impl Rasterizer<'_> {
                         }
                     }
                     (_, Some(shader)) => {
-                        this.radial_part(shader, snap(area), (x, y), (sx, sy));
+                        this.shaded_part(shader, snap(area), (x, y), (sx, sy));
                     }
                     _ => {}
                 }
@@ -254,11 +254,11 @@ impl Rasterizer<'_> {
         }
     }
 
-    /// Draws the pixels of `area` (whole device px) of a radial gradient
+    /// Draws the pixels of `area` (whole device px) of a shaded gradient
     /// whose box starts at `origin` and is scaled by `scale`.
-    fn radial_part(
+    fn shaded_part(
         &mut self,
-        shader: &RadialShader,
+        shader: &PointShader,
         area: Rect,
         origin: (f32, f32),
         scale: (f32, f32),

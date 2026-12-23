@@ -90,6 +90,20 @@ impl Runtime {
         Ok(string.into())
     }
 
+    /// The text of a `stack` whose first line is `header`.
+    pub(crate) fn stack_text_with(
+        &mut self,
+        header: &str,
+        frames: &[StackFrame],
+    ) -> VmResult<Value> {
+        let mut text = String16::from(header);
+        self.append_frames(&mut text, frames);
+        let units = text.len();
+        let string = self.heap.alloc_string(text)?;
+        self.charge_units(units)?;
+        Ok(string.into())
+    }
+
     /// One frame line, without the leading `    at `; an async frame has
     /// the prefix `async `.
     pub(crate) fn frame_line(&self, frame: &StackFrame) -> String {

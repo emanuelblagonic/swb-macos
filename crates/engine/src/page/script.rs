@@ -174,6 +174,23 @@ impl Page {
         self.deliver_scripts_in(FrameId::TOP, sheets_changed);
     }
 
+    /// Gives the script runtime of `frame` the resource timing records of
+    /// the loads of its document, before their events.
+    pub(super) fn deliver_resource_entries(&mut self, frame: FrameId) {
+        let entries = match self.doc_of_mut(frame) {
+            Some(doc) => doc.take_resource_entries(),
+            None => return,
+        };
+        if entries.is_empty() || self.frame_runtime(frame).is_none() {
+            return;
+        }
+        self.run_task_in(frame, |runtime| {
+            for load in entries {
+                runtime.add_resource_entry(load);
+            }
+        });
+    }
+
     /// [`Page::deliver_scripts`] for the document of `frame`.
     pub(super) fn deliver_scripts_in(&mut self, frame: FrameId, sheets_changed: bool) {
         let arrived = match self.doc_of_mut(frame) {
@@ -218,11 +235,11 @@ impl Page {
         if self.frame_runtime(frame).is_none() {
             return;
         }
-        for (id, result, kind, reservation) in arrived {
+        for (id, result, kind, reservation, timing, followed) in arrived {
             // The body keeps its bytes in the document's budget until the
             // page has read them.
             self.run_task_in(frame, |runtime| {
-                runtime.api_fetch_completed(id, result, kind, reservation);
+                runtime.api_fetch_completed(id, result, kind, reservation, timing, followed);
             });
         }
     }

@@ -906,6 +906,12 @@ runtime how the document was reached and what the response was
 (`EngineHost::navigation_info`: `performance.navigation`, the navigation
 entry) and the user agent string (`EngineHost::user_agent`).
 
+Resource Timing (ADR 0078): the loader puts what a page may know about a
+request on its completion (`swb_net::Timing`, `net/src/timing.rs`); the
+engine notes who started each load (`document/resource_entries.rs`), the
+bindings the calls of scripts, and `web/src/performance/resource.rs` makes
+the entries.
+
 Caches: the stylist keeps each sheet parsed (`SheetSlot::parsed`), so a
 rebuild of the stylist after a change builds only the rule index again
 (the benchmark's `restart_pipeline` drops the parses too). Derived data
@@ -1334,6 +1340,18 @@ runtime (ADR 0028 section 15).
   transforms do not change layout: paint applies them (`Ancestry`,
   `GroupTransform`), and `FragmentTree::element_boxes_scrolled` gives
   the painted boxes.
+- Multi-column layout (`layout/src/columns/`, ADR 0077): the content of a
+  container is laid out once in one column without an end (the strip);
+  then `slice.rs` cuts the finished fragments into columns. A box in
+  several columns is several `BoxFragment`s with the same node, each a
+  child of its parent's piece in that column; there is no box for a
+  column. `BoxFragment::slice` gives a piece its place in the whole box:
+  whoever reads one fragment of a node as its box (paint of borders and
+  backgrounds, `offsetWidth`, computed sizes) must ask it.
+  `BoxFragment::column_rules` are the lines between the columns. The
+  cuts read what blocks record while `LayoutContext::columns` is set
+  (line boxes, margins, fixed heights); no other formatting context knows
+  about columns.
 - Floats (`layout/src/floats.rs`, ADR 0015): each block formatting
   context has an exclusion space; `LayoutContext` keeps a stack of BFCs.
   Block layout knows the BFC position of its boxes; boxes whose top
