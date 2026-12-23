@@ -26,6 +26,7 @@
 //! items are `0px`.
 
 mod effects;
+pub(crate) mod initial;
 mod longhand;
 pub(crate) use longhand::lp as length_percentage_text;
 mod shape;
@@ -140,6 +141,9 @@ pub fn resolved_value(property: &str, resolver: &Resolver<'_>) -> String {
     match canonical(&name) {
         Some(Canonical::Longhand(name)) => longhand::value(name, resolver),
         Some(Canonical::Shorthand(name)) => shorthand::value(name, resolver),
+        None if initial::knows(&name) => {
+            initial::value(&name, &longhand::value("color", resolver)).unwrap_or_default()
+        }
         None => String::new(),
     }
 }

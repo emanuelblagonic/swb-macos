@@ -4,6 +4,27 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: Initial values of unknown properties, and buttons with a ratio
+
+Two pages were broken by small gaps.
+
+- miro.com stayed invisible: its animation library calls
+  `getComputedStyle(body).writingMode.endsWith("rl")`, and swb had no
+  `writingMode`. A comparison with Chrome 159 found 335 names that a
+  computed style of swb lacks. For 102 of them `getComputedStyle` gives the
+  initial value now, which is what swb lays out and paints
+  (`cssom/resolved/initial.rs`). `CSS.supports()`, `@supports` and the
+  `style` attribute still say no.
+- The cards of stripe.com are `<button>`s with an `aspect-ratio`, which swb
+  ignored on form controls. Buttons follow it in both axes now, other
+  controls in their height (measured in Chrome 159, 23 cases in
+  `computed_style.rs`). Flex and grid containers with a ratio grow to their
+  content as blocks do; before, the content ran out of them.
+
+Found and planned: images are never fetched with CORS (so `getImageData` fails for them), there
+are no Resource Timing entries for subresources, and text in an SVG mask is
+not drawn.
+
 ## 2026-12-23: animations of scripts
 
 - `Element.animate()`, the constructors `Animation`, `KeyframeEffect`,

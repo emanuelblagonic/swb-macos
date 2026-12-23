@@ -535,6 +535,16 @@ fn property_value(cx: &mut Cx<'_>, this: Platform, property: &str) -> b::Result<
     }
 }
 
+/// The property that the attribute `name` of a declaration stands for. A
+/// computed style has more of them than a block.
+fn named_property(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<Option<String>> {
+    Ok(if data_of(cx.rt, this)?.1.is_block() {
+        cssom::property_of_attribute(name)
+    } else {
+        cssom::computed_property_of_attribute(name)
+    })
+}
+
 /// The number of properties of a computed style declaration and its
 /// property at `index`, for `length` and `item()`: swb's longhands, then
 /// the custom properties of the element. `None` for the `style` attribute
@@ -659,19 +669,19 @@ impl g::css_style_declaration::CSSStyleDeclarationImpl for WebState {
         Ok(cssom::attribute_names().to_vec())
     }
 
-    fn is_supported_name(_cx: &mut Cx<'_>, _this: Platform, name: &str) -> b::Result<bool> {
-        Ok(cssom::property_of_attribute(name).is_some())
+    fn is_supported_name(cx: &mut Cx<'_>, this: Platform, name: &str) -> b::Result<bool> {
+        Ok(named_property(cx, this, name)?.is_some())
     }
 
     fn named_getter(cx: &mut Cx<'_>, this: Platform, name: String) -> b::Result<String> {
-        let property = cssom::property_of_attribute(&name).unwrap_or_default();
+        let property = named_property(cx, this, &name)?.unwrap_or_default();
         property_value(cx, this, &property)
     }
 
     /// A property write is `setProperty(name, value)` without a priority;
     /// a computed style throws.
     fn named_setter(cx: &mut Cx<'_>, this: Platform, name: String, value: String) -> b::Result<()> {
-        let Some(property) = cssom::property_of_attribute(&name) else {
+        let Some(property) = named_property(cx, this, &name)? else {
             return Ok(());
         };
         writable(cx.rt, this, Some(&property))?;

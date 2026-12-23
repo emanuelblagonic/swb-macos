@@ -18,14 +18,18 @@
 //! - `min-height: auto` (§5.1.1) lets the box grow to the height of its
 //!   content, unless it is a scroll container. An explicit `min-height`
 //!   (even `0`) turns this off, and `max-height` still wins.
-//! - Replaced elements, tables and form controls have their own rules
-//!   (`replaced.rs`, `table/`, `control.rs`); this module is for blocks,
-//!   flex containers and grid containers.
+//! - Buttons follow the same rules (measured in Chrome 159). Other form
+//!   controls take their height from their width here (`control.rs`); that
+//!   Chrome also gives a select or a stretched field its width from its
+//!   height is in the backlog.
+//! - Replaced elements and tables have their own rules (`replaced.rs`,
+//!   `table/`).
 
 use swb_style::ComputedStyle;
 
 use crate::block::{BoxEdges, SizeLimits, resolve_size};
 use crate::box_tree::{IndependentBox, IndependentContents};
+use crate::control::ControlKind;
 use crate::geom::clamp_length;
 use crate::replaced::constrain_both;
 
@@ -69,16 +73,23 @@ impl Ratio {
     }
 }
 
-/// True if the ratio of `ib` is for a block, flex or grid container.
+/// True if the ratio of `ib` is for a block, flex or grid container or a
+/// button.
 pub(crate) fn applies_to(ib: &IndependentBox) -> bool {
-    matches!(
-        ib.contents,
-        IndependentContents::Flow(_) | IndependentContents::Flex(_) | IndependentContents::Grid(_)
-    )
+    match &ib.contents {
+        IndependentContents::Flow(_)
+        | IndependentContents::Flex(_)
+        | IndependentContents::Grid(_) => true,
+        IndependentContents::Control(control) => matches!(
+            control.control.kind,
+            ControlKind::Button | ControlKind::ButtonElement
+        ),
+        _ => false,
+    }
 }
 
-/// True if `ib` is a block, flex or grid container with a preferred
-/// aspect ratio.
+/// True if `ib` is a block, flex or grid container or a button with a
+/// preferred aspect ratio.
 pub(crate) fn has_ratio(ib: &IndependentBox) -> bool {
     // The edges change only the ratio's value, not whether there is one.
     applies_to(ib) && Ratio::of(&ib.base.style, &BoxEdges::default()).is_some()
@@ -274,6 +285,26 @@ mod tests {
         );
         let heights: Vec<f32> = s.iter().map(|&(_, h)| h).collect();
         assert_eq!(heights, [150.0, 100.0, 150.0, 100.0, 120.0]);
+    }
+
+    /// Chrome 159: 20 px wide with a ratio of 2/1 and higher content.
+    #[test]
+    fn flex_and_grid_containers_grow_to_their_content() {
+        let c = "aspect-ratio: 2/1; width: 20px;";
+        let i = "<div style='height: 70px; width: 15px'></div>";
+        let html = format!(
+            "<div id=a style='{c} display: flex'>{i}</div>\
+             <div id=b style='{c} display: grid'>{i}</div>\
+             <div id=c style='{c} display: grid'>{i}{i}</div>\
+             <div id=d style='{c} display: flex; flex-direction: column'>{i}{i}</div>\
+             <div id=e style='{c} display: flex; max-height: 30px'>{i}</div>\
+             <div id=f style='{c} display: flex; flex-wrap: wrap'>{i}{i}</div>\
+             <div id=g style='{c} display: flex; min-height: 0'>{i}</div>\
+             <div id=h style='{c} display: grid; overflow: hidden'>{i}</div>"
+        );
+        let s = sizes(&html, &["a", "b", "c", "d", "e", "f", "g", "h"]);
+        let heights: Vec<f32> = s.iter().map(|s| s.1).collect();
+        assert_eq!(heights, [70.0, 70.0, 140.0, 140.0, 30.0, 140.0, 10.0, 10.0]);
     }
 
     #[test]

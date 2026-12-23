@@ -4023,6 +4023,11 @@ findings to the area where they belong.
   constant); Chromium runs idle callbacks only when the compositor is quiet,
   swb in the first gap after the load (check on a target whether a page's
   idle work comes earlier than in Chromium). (M8 feature 8a2 and review)
+- `layout`: a `<select>` and a stretched text field do not take their width
+  from their height through an `aspect-ratio` (Chrome: 100x50 for a height of
+  50 px and 2/1); `<input type=color>` keeps its height of 27 px in Chrome;
+  percentage heights of the children of a `<button>` in block layout do not
+  resolve against its definite height. (macOS, 2026-12-23, review)
 - `web`/`style`: `DOMQuad` and Chromium's `SVGMatrix`, `SVGPoint`,
   `SVGTransform` interfaces are missing. `transform-style` and
   `backface-visibility` (with `-webkit-`) could be inert properties in the
@@ -6292,17 +6297,10 @@ findings to the area where they belong.
     fixture and passed in 52 later runs; the JS runs use real-time timers,
     so a rare failure may come back. Its message names the difference
     (`StyleMap::first_difference`). (M11 feature 5)
-  - `crates/automation/tests/focus_fixup.rs`
-    `many_focus_changes_end_in_time` (a 5 s time limit): failed in the full
-    check of M23 step 4c at a load average of about 35 (the owner's video
-    encoding), and alone 2 of 3 times under the same load. The change of
-    that step was the crate `swb-glsl`, which `swb-automation` does not
-    use. It failed again in the orchestrator's check of step 4c (load
-    average about 40) and passed alone 3 of 3 on the quiet machine. In the
-    same check `crates/engine/tests/event_loop.rs`
-    `timers_fire_through_the_pump_in_real_time` failed (real-time timers
-    pumped with a 5 s limit) and passed alone 3 of 3; `swb-engine` does not
-    use `swb-glsl` either. (M23 step 4c)
+  - Fixed on 2026-12-23: `crates/automation/tests/focus_fixup.rs`
+    `many_focus_changes_end_in_time`. Under load the time limit of 5 s stopped the loop
+    between `focus()` and the hiding of the button, and then the button has the focus.
+    The test hides it before it asks.
   - `crates/automation/tests/real_input.rs` `probe_cases`, case
     `javascript-link-targets`: gave `click@p` before `ran-s` once under the
     load of `just check`: the task of the `javascript:` URL of one click ran

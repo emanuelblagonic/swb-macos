@@ -176,17 +176,20 @@ fn layout_flex_items(
     let lines = collect_lines(container, &items, &axes, line_limit);
 
     // §9.7: resolve flexible lengths, per line.
-    let container_main = axes.main_available.unwrap_or_else(|| {
+    let content_main = || {
+        lines
+            .iter()
+            .map(|l| line_main_size(&items[l.clone()], axes.main_gap, Item::outer_hypothetical))
+            .fold(0.0, f32::max)
+    };
+    let container_main = match axes.main_available {
+        Some(available) if axes.row => available,
+        Some(available) => limits.grow(available, content_main()),
         // §9.2 step 4, indefinite main size (a column container without a
         // height): the largest sum of the hypothetical sizes of a line,
         // clamped by the container's min-height and max-height.
-        limits.clamp(
-            lines
-                .iter()
-                .map(|l| line_main_size(&items[l.clone()], axes.main_gap, Item::outer_hypothetical))
-                .fold(0.0, f32::max),
-        )
-    });
+        None => limits.clamp(content_main()),
+    };
     for line in &lines {
         resolve_flexible_lengths(&mut items[line.clone()], container_main, axes.main_gap);
     }
@@ -579,14 +582,19 @@ fn line_cross_sizes(
         })
         .collect();
     let single_line = is_single_line(container);
+    let container_size = |content: f32| match axes.cross_available {
+        Some(available) if axes.row => limits.grow(available, content),
+        Some(available) => available,
+        None => limits.clamp(content),
+    };
     if single_line && let Some(first) = line_cross.first_mut() {
-        *first = axes.cross_available.unwrap_or_else(|| limits.clamp(*first));
+        *first = container_size(*first);
     }
 
     // Step 15, needed by step 9: the container's inner cross size.
     let gaps = axes.cross_gap * gap_count(lines.len());
     let total = line_cross.iter().sum::<f32>() + gaps;
-    let container_cross = axes.cross_available.unwrap_or_else(|| limits.clamp(total));
+    let container_cross = container_size(total);
 
     // Step 9: `align-content: stretch` (and `normal`) grows the lines of a
     // multi-line container equally to fill the container, before the items

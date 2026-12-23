@@ -1102,9 +1102,20 @@ pub(crate) fn camel_case(name: &str) -> String {
 /// letter. `None` if swb does not support the property. `cssFloat` is an
 /// attribute of the prototype; the named property is `float`.
 pub fn property_of_attribute(attribute: &str) -> Option<String> {
-    let table = &*TABLE;
+    dashed_name(attribute).filter(|name| TABLE.lookup(name).is_some())
+}
+
+/// [`property_of_attribute`] for a computed style, which also has the
+/// properties that swb does not support, with their initial values.
+pub fn computed_property_of_attribute(attribute: &str) -> Option<String> {
+    use super::resolved::{canonical_name, initial};
+    dashed_name(attribute).filter(|name| canonical_name(name).is_some() || initial::knows(name))
+}
+
+/// The dashed name of a dashed, camel-cased or webkit-cased attribute.
+fn dashed_name(attribute: &str) -> Option<String> {
     if attribute.contains('-') {
-        return table.lookup(attribute).map(|_| attribute.to_owned());
+        return Some(attribute.to_owned());
     }
     if attribute.bytes().any(|b| !b.is_ascii_alphanumeric()) {
         return None;
@@ -1118,7 +1129,7 @@ pub fn property_of_attribute(attribute: &str) -> Option<String> {
     } else {
         push_dashed(attribute, &mut dashed);
     }
-    table.lookup(&dashed).map(|_| dashed)
+    Some(dashed)
 }
 
 fn push_dashed(camel: &str, out: &mut String) {

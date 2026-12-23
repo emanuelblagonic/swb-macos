@@ -390,3 +390,157 @@ fn layout_in_a_task_uses_the_page_fonts() {
         );
     });
 }
+
+/// A computed style has the initial values of the properties that swb does not support (the
+/// animation library of miro.com calls `writingMode.endsWith()`); detection still says no.
+#[test]
+fn unsupported_properties_have_their_initial_values_in_computed_styles_only() {
+    on_page_thread(|| {
+        let mut page = open("<!DOCTYPE html><div id=d style='color: rgb(1, 2, 3)'>a</div>");
+        let got = answer(
+            &mut page,
+            "const c = getComputedStyle(d);
+             [c.writingMode, c['writing-mode'], c.getPropertyValue('Writing-Mode'), c.caretColor,
+              'writingMode' in c, 'writingMode' in d.style, d.style.writingMode === undefined,
+              CSS.supports('writing-mode', 'horizontal-tb'), c.anchorName === undefined].join('|')",
+        );
+        let write = answer(
+            &mut page,
+            "try { getComputedStyle(d).writingMode = 'x'; 'no error' } catch (e) { e.name }",
+        );
+        assert_eq!(write, "NoModificationAllowedError");
+        assert_eq!(
+            got,
+            "horizontal-tb|horizontal-tb|horizontal-tb|rgb(1, 2, 3)|true|false|true|false|true"
+        );
+    });
+}
+
+/// Form controls with `aspect-ratio: 2/1` and Chrome 159's sizes.
+const ASPECT_RATIO_SIZES: &[(&str, &str)] = &[
+    (
+        "<div><button class=c style='height:50px'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='height:50px;display:flex'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='width:20px'><div style='height:70px'>x</div></button></div>",
+        "20x70",
+    ),
+    (
+        "<div><button class=c style='width:20px;min-height:0'><div style='height:70px'>x</div></button></div>",
+        "20x10",
+    ),
+    (
+        "<div><button class=c style='width:20px;overflow:hidden'><div style='height:70px'>x</div></button></div>",
+        "20x10",
+    ),
+    (
+        "<div><button class=c style='width:100px;padding:10px'>x</button></div>",
+        "120x70",
+    ),
+    (
+        "<div><button class=c style='width:100px;padding:10px;box-sizing:border-box'>x</button></div>",
+        "100x50",
+    ),
+    ("<div><input class=c style='width:100px'></div>", "100x50"),
+    (
+        "<div><input class=c type=button value=x style='width:100px'></div>",
+        "100x50",
+    ),
+    (
+        "<div><input class=c type=checkbox style='width:40px'></div>",
+        "40x20",
+    ),
+    (
+        "<div><select class=c style='width:100px'><option>a</select></div>",
+        "100x50",
+    ),
+    (
+        "<div><textarea class=c style='width:100px'></textarea></div>",
+        "100x50",
+    ),
+    (
+        "<div style='position:relative'><button class=c style='position:absolute;width:100px'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div style='float:left'><button class=c style='width:100px;max-height:30px'>x</button></div>",
+        "100x30",
+    ),
+    (
+        "<div style='display:grid;grid-template-columns:200px'><button class=c>x</button></div>",
+        "200x100",
+    ),
+    (
+        "<div style='display:grid;grid-template-columns:200px;align-items:start'><button class=c>x</button></div>",
+        "200x100",
+    ),
+    (
+        "<div style='display:flex'><button class=c style='width:100px'><div style='height:100%'>x</div></button></div>",
+        "100x50",
+    ),
+    (
+        "<div style='display:flex;height:80px'><button class=c>x</button></div>",
+        "160x80",
+    ),
+    (
+        "<div style='display:flex;flex-direction:column;width:100px'><button class=c>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='width:100px;height:100%'>x</button></div>",
+        "100x50",
+    ),
+    (
+        "<div><button class=c style='width:20px;display:flex'><div style='height:70px'>x</div></button></div>",
+        "20x70",
+    ),
+    (
+        "<div><button class=c style='width:20px;display:grid'><div style='height:70px'>x</div><div style='height:70px'>x</div></button></div>",
+        "20x140",
+    ),
+    (
+        "<div><button class=c style='width:20px;display:flex;max-height:30px'><div style='height:70px'>x</div></button></div>",
+        "20x30",
+    ),
+];
+
+/// Buttons follow their `aspect-ratio` in both axes, as blocks do; other form controls take only
+/// their height from their width. The sizes are Chrome 159's (stripe.com's cards are buttons).
+#[test]
+fn form_controls_follow_their_aspect_ratio() {
+    on_page_thread(|| {
+        let mut page = open(
+            "<!DOCTYPE html><style>body { margin: 0; width: 1200px; font: 16px/20px Arial }
+             .c { box-sizing: content-box; padding: 0; border: 0; margin: 0; font: inherit;
+                  aspect-ratio: 2/1 }</style><div id=root></div>",
+        );
+        for &(html, want) in ASPECT_RATIO_SIZES {
+            let got = answer(
+                &mut page,
+                &format!(
+                    "root.innerHTML = {html:?};
+                     [document.querySelector('.c').getBoundingClientRect()]
+                         .map(r => Math.round(r.width) + 'x' + Math.round(r.height)).join()"
+                ),
+            );
+            assert_eq!(got, want, "{html}");
+        }
+        // A ratio on buttons inside buttons costs one layout each.
+        let got = answer(
+            &mut page,
+            "let at = root; root.innerHTML = '';
+             for (let i = 0; i < 60; i++) {
+                 const b = document.createElement('button');
+                 b.style.cssText = 'aspect-ratio: 2/1; display: ' + ['flex', 'block', 'grid'][i % 3];
+                 at.append(b); at = b;
+             }
+             root.offsetHeight > 0",
+        );
+        assert_eq!(got, true);
+    });
+}

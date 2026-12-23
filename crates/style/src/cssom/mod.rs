@@ -62,7 +62,7 @@ pub use canvas_filter::parse_canvas_filter;
 pub use canvas_font::{CanvasFont, parse_canvas_font};
 pub use memory::WriteBudget;
 pub(crate) use props::camel_case;
-pub use props::{attribute_names, property_of_attribute};
+pub use props::{attribute_names, computed_property_of_attribute, property_of_attribute};
 
 /// The value of a longhand in a block.
 #[derive(Clone, Debug, PartialEq)]
