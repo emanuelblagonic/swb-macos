@@ -1340,7 +1340,15 @@ runtime (ADR 0028 section 15).
   composited with the blend mode; a group of one image has a fast path
   (`blend_image_group`), and `blend_through_clip_layers` blends
   through the clip layers above the root. Source-over by rows is in
-  `raster/composite.rs`. A frame (ADR 0031 section 4)
+  `raster/composite.rs`. A single image drawn 1:1 or with bilinear
+  scaling, with source-over and opacity 1, into whole pixels takes a fast
+  path with the general path's bytes (`raster/image_fast.rs`, M23 step
+  8c): `composite::blend_over` for 1:1, `bilinear_over` (tiny-skia's
+  arithmetic in `f32`, measured as a black box, with the samples and
+  weights of each column and row computed once) for scaling. Tests
+  compare both with the general path; draws on surfaces above 8192 px
+  (tiny-skia draws those in parts) and rectangles that are not whole
+  pixels take the general path. A frame (ADR 0031 section 4)
   has a `Frame` item: `paint/src/raster/frame.rs` gets the
   frame's display list from the `ImageSource` and draws it in place, clipped
   to the content box and moved to its snapped corner minus the frame's scroll

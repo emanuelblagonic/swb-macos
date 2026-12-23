@@ -1795,7 +1795,17 @@ translation and scale, an isolating group, and Chromium's `box-*` values
 with an image as the box) and `crates/paint/src/raster/composite.rs` (a
 layer of opacity 1 composited by rows gives the same bytes as a full draw;
 layers with many runs or mostly translucent pixels and layers outside the
-surface fall back to the full draw); `tools/probes/textarea-resizer.json` (36 cases:
+surface fall back to the full draw). The image fast paths of M23 step 8c
+(`raster/image_fast.rs`) have differential tests in
+`crates/paint/src/raster/tests/image_fast.rs`: each compares the raster
+with the fast paths and with the general path only (the test-only switch
+`GENERAL_ONLY`) byte for byte: every source channel, source alpha and
+backdrop channel at 1:1; 900 random draws (sizes, places, per-axis scales,
+clips, opacity layers, scales and scroll offsets, partial rasters); large
+targets (up to 12,000 px, where the bilinear path leaves surfaces above
+8192 px to the general path); extreme scales; the voxel frame reduced; and
+an image whose snapped area reaches a pixel beyond its tile;
+`tools/probes/textarea-resizer.json` (36 cases:
 the 18 x 18 corner of a text area and of scroll containers with `resize`, in
 `both`, `vertical`, `horizontal`, `block`, `inline` and `none`, disabled,
 read-only, `overflow` values, right-to-left, small and tiny boxes, other form
@@ -2963,6 +2973,12 @@ measurement (window, compositor) was made.
 (idle; the hand alone 8.8 ms a call, the hit-flash frames 27 ms at p95); the frame interval mean is 16.8 ms (walk) and
 19.3 ms (idle). The reduced cases are ignored tests of `swb-canvas` (`cargo test --release -p swb-canvas --lib
 hand_timing -- --ignored --nocapture`, and `hit_flash_timing`): 6.6 and 17.4 ms on a performance core.
+
+**After M23 step 8c** (the GUI on the NVIDIA GPU, `gui-latency sunvale --js --trace voxel-play`, 3 runs at `--window
+1280x760`, 1 run with `WINIT_X11_SCALE_FACTOR=2 --window 2560x1520`): 49.7 frames a second at scale 1 (render 7.1 ms),
+20.9 at scale 2 (render 19.4 ms). The render of the frame has a reproduction without WebGL for callgrind: the ignored
+test `voxel_frame_reproduction` in `crates/engine/tests/canvas_2d.rs` (its doc comment has the command;
+`SWB_VOXEL_SCALE`, `SWB_VOXEL_FRAMES` and `SWB_VOXEL_PNG` set the scale, the frames and a file for the last frame).
 
 **Hybrid processor**: the development machine (i5-13500) has 6 performance cores and 8 efficiency cores. The same
 test binary takes 6.55 ms on a performance core and 11.7 ms on an efficiency core (`taskset -c 2` against `taskset

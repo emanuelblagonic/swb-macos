@@ -4,6 +4,21 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: M23 step 8c, fast raster paths for canvas images
+
+- A reproduction of the voxel frame without WebGL showed where the
+  render goes: the two full-window canvas images took 84 % (scale 1) and
+  94 % (scale 2) of the instructions, in tiny-skia's pattern fill.
+- New fast paths draw a single image 1:1 or with bilinear scaling with
+  the general path's bytes: 5.0 times fewer instructions per frame at
+  scale 1 and 3.3 times fewer at scale 2. Differential tests compare them
+  with the general path; `just snapshot` does not change. The bilinear
+  arithmetic was measured as a black box.
+- In the GUI on the NVIDIA GPU: 49.7 frames per second at scale 1 (was
+  36.1), 20.9 at scale 2 (was 11.0). The page's own work is now the
+  larger part of a frame (about 27 ms at scale 2).
+- Next: step 9, the exit test, the hostile cases and the owner's try.
+
 ## 2026-12-23: M23 step 8b, the voxel game on the NVIDIA GPU
 
 - The budgets of works item 2 are met on the GPU: the first world frame

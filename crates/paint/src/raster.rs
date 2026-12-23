@@ -33,7 +33,10 @@
 //!   [`blit_mask`].
 //! - Vector (SVG) images are rendered at the device pixel size of one tile
 //!   and then drawn like raster images. Large raster images are drawn from
-//!   reduced levels (`crate::reduce`) within a work budget per frame.
+//!   reduced levels (`crate::reduce`) within a work budget per frame. A
+//!   single image drawn 1:1 or with bilinear scaling, with source-over and
+//!   opacity 1, into whole pixels takes a fast path with the general path's
+//!   bytes (`raster/image_fast.rs`, M23 step 8c).
 //! - Inline SVG (ADR 0023) draws path items (fills and strokes, in
 //!   `raster/path.rs`) with tiny-skia, directly in every frame. Each path
 //!   is charged an estimate of its work (`crate::path_cost`) against the
@@ -97,6 +100,7 @@ mod frame;
 mod geometry;
 mod gradient;
 mod gradient_layer;
+mod image_fast;
 mod layers;
 mod masks;
 mod path;
@@ -120,6 +124,7 @@ use geometry::{
 use gradient::GradientRef;
 #[cfg(test)]
 use gradient_layer::{MAX_GRADIENT_TILES, TilePlan};
+use image_fast::FastImage;
 use layers::{Budget, Layer, LayerKind, NewLayer, Skipped, SvgClipLayer};
 use region::Region;
 pub use strips::{rasterize, rasterize_in_strips, rasterize_region};
@@ -1320,7 +1325,16 @@ impl Rasterizer<'_> {
             anti_alias: false,
             ..Paint::default()
         };
+        // A single image with source-over and opacity 1 (`rounds_size`
+        // draws with `Source`) can take a fast path with the same bytes.
+        let plain = !tiled && !rounds_size && self.image_blend.is_none();
+        let fast = FastImage::choose(plain, tile, quality, (sx, sy));
         for piece in pieces {
+            if let Some(fast) = fast
+                && self.draw_fast(piece, pixmap, tile, fast)
+            {
+                continue;
+            }
             let Some(r) = skia_rect(piece) else {
                 continue;
             };

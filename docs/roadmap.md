@@ -1408,6 +1408,41 @@ medians of 3 runs. Chromium 148 with `--webgl gpu-egl` (the same driver).
   first world frame it uses 0.10 s of CPU, which bounds the zero fill of
   `texStorage*`. Both backlog items are closed.
 
+### M23 step 8c: results (2026-12-23)
+
+- The frame of the voxel game, reproduced without WebGL
+  (`voxel_frame_reproduction` in `crates/engine/tests/canvas_2d.rs`, an
+  ignored test: the two full-window canvases and a HUD with drop
+  shadows), counted with callgrind: 132 M instructions per frame at scale
+  1 and 895 M at scale 2. The canvas images take 84 % and 94 % of them:
+  tiny-skia's pattern fill costs about 60 instructions per pixel 1:1 and
+  about 165 with bilinear scaling (the WebGL canvas, 1600 x 900 to 2560 x
+  1440 at scale 2). The present of a WebGL frame into the bitmap (a
+  `pread`, the alpha pass, a new zeroed bitmap) is under 1 %.
+- Fast paths with the bytes of the general path
+  (`paint/src/raster/image_fast.rs`): 1:1 images use the integer
+  source-over of layers, which now works on four pixels at a time (runs
+  of opaque pixels are copied, transparent ones skipped, the others
+  blended in 16 lanes). Scaled images use an `f32` bilinear blend that
+  computes the samples and weights of each column and row once (about 56
+  instructions per pixel). After: 26 M instructions per frame at scale 1
+  (5.0 times fewer) and 271 M at scale 2 (3.3 times fewer). The frames
+  are equal byte for byte, and `just snapshot` does not change.
+- Differential tests against the general path: all combinations of
+  source channel, source alpha and backdrop channel at 1:1; 900 random
+  draws with clips, layers, scales and partial rasters; large targets;
+  extreme scales (1-pixel sources, downscales to about 1/50). Two cases
+  take the general path: a 1:1 image whose snapped area reaches a pixel
+  beyond its tile, and bilinear draws on surfaces above 8192 px (tiny-skia
+  draws those in parts; only full-page screenshots have them).
+- In the GUI on the NVIDIA GPU (the same commands as step 8b, release
+  `webgl` build): 49.7 frames per second at 1280 x 720 (49.5 to 50.0;
+  step 8b: 36.1), render median 7.1 ms (14.2). Scale 2: 20.9 frames per
+  second (11.0), render 19.4 ms (61.2). The GUI thread is busy all the
+  time at both scales. The page's own work (scripts, the WebGL calls,
+  the HUD canvas at device size) now takes the larger share of a frame:
+  about 13 ms at scale 1 and 27 ms at scale 2.
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -2375,7 +2410,10 @@ findings to the area where they belong.
   color `Highlight` in `fillStyle` (swb #b5d5ff, Chromium's canvas value
   rgba(0, 65, 198, 0.8)); partial coverage under operations other than
   `source-over` is a linear mix (not measured); `{alpha: false}` canvases
-  are forced opaque only at the start and by `clearRect`; `getImageData`
+  are forced opaque only at the start and by `clearRect` (M23 step 8c:
+  `putImageData` of transparent pixels leaves them transparent, and the
+  page's background shows through; HTML fixes the alpha of such a canvas
+  at 1, not measured in Chromium); `getImageData`
   with `colorSpace: 'display-p3'` labels sRGB pixels without a conversion.
   (M18 step 2a)
 - Canvas 2D `drawImage`: `globalAlpha` on images is one level off in some
@@ -4489,6 +4527,11 @@ findings to the area where they belong.
   2D canvas conversions into `RGBA8UI`, `R11F_G11F_B10F` and `RGB10_A2`
   differ from Chromium's by 1 or 2. Not measured: the order of two errors
   of one texture call outside the probe pairs. (M23 step 5b2)
+- WebGL present: `Canvas::frame_pixels` allocates a new zeroed bitmap for
+  each presented frame while the document's image holds the last one.
+  Keeping the released bitmap for the next frame (two buffers) saves the
+  page faults and the zero fill; the canvas budget must then count the
+  second bitmap. (M23 step 8c)
 - WebGL active uniforms: Chromium lists struct members first and
   samplers last; swb's checker lists them in declaration order
   (`getActiveUniform`, `getUniformIndices`). (M23 step 5b3)
@@ -5476,6 +5519,20 @@ findings to the area where they belong.
 
 #### Layout, paint and frames
 
+- The voxel game in the GUI after step 8c (NVIDIA GPU): 49.7 frames per
+  second at scale 1, 20.9 at scale 2; the GUI thread is busy all the time.
+  Per frame at scale 2: the page's own work about 27 ms (scripts, the
+  WebGL calls, the HUD canvas at device size; not split further), the
+  render 19 ms. In the render (callgrind, the reproduction
+  `voxel_frame_reproduction`): the bilinear WebGL canvas 207 M
+  instructions (about 56 per pixel; the `f32` arithmetic gives the
+  general path's bytes, so a much cheaper path needs another filter for
+  scaled canvases, which changes pixels and needs a comparison with
+  Chromium's filter at scale 2), the slot
+  gradients 21 M (about 300 instructions per device pixel), rounded boxes
+  25 M, rectangles 16 M. Under valgrind the script limits can cut a long
+  setup script short, so a profile must check that it draws the right
+  frame (the reproduction asserts it). (M23 step 8c)
 - Layout is not incremental: after a change of one `span`, a layout run lays
   out the page again (10 ms, 8,800 elements; 224 runs and 2.2 s in the 25 s
   session on the YouTube page). The owner left this and the next cause for a
@@ -6385,7 +6442,8 @@ findings to the area where they belong.
     abort's rejection instead of 30 ms of quiet would close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
-    while an agent built in parallel, 3 of 3 alone).
+    while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
+    alone).
   - `osm_zagreb_matches_chromium_without_webgl` and
     `osm_zagreb_without_the_transport_map_matches_chromium` (the markers
     `#1` and `#2` of `.leaflet-marker-pane`, at equal y, come in the other
