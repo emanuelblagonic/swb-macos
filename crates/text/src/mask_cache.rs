@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::raster::GlyphMask;
+use crate::smoothing::Smoothing;
 use crate::{FontId, GlyphId};
 
 /// Largest mask, in pixels (one byte per pixel), that the cache keeps.
@@ -39,6 +40,8 @@ pub(crate) struct MaskKey {
     /// The width of the outline stroke in pixels, as `f32` bits (0 for
     /// the fill of the glyph).
     pub(crate) stroke: u32,
+    /// The thickening of the system.
+    pub(crate) smoothing: Smoothing,
 }
 
 /// Glyph masks by font, glyph, size and subpixel offset. `None` entries
@@ -95,6 +98,7 @@ mod tests {
     fn key(glyph: u32) -> MaskKey {
         MaskKey {
             stroke: 0,
+            smoothing: Smoothing::NONE,
             font: FontId(0),
             glyph: GlyphId(glyph),
             size: 16.0f32.to_bits(),

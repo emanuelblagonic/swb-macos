@@ -38,7 +38,7 @@ use swb_js::{
     Gc, GenericData, HostData, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult,
 };
 
-use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
 use crate::cssom_view::{bounding_client_rect, new_rect_read_only};
 use crate::event_loop::{Task, queue_task};
 use crate::generated as g;
@@ -374,7 +374,13 @@ impl g::intersection_observer::IntersectionObserverImpl for WebState {
         Ok(cx.new_instance::<WebState>(data)?)
     }
 
-    fn observe(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn observe(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        // Departure: an element of another document of the page (a frame) is
+        // not observed. Chromium observes it.
+        let Some(target) = target.here(cx.rt) else {
+            log::debug!("an intersection observer does not observe other documents");
+            return Ok(());
+        };
         let id = observer_data(cx.rt, this)?.id;
         let new_config = if state(cx.rt)?.doc.io.observers.contains_key(&id) {
             None
@@ -425,7 +431,10 @@ impl g::intersection_observer::IntersectionObserverImpl for WebState {
         Ok(())
     }
 
-    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        let Some(target) = target.here(cx.rt) else {
+            return Ok(());
+        };
         let id = observer_data(cx.rt, this)?.id;
         let io = &mut state_mut(cx.rt)?.doc.io;
         let Some(observer) = io.observers.get_mut(&id) else {

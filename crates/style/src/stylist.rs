@@ -157,6 +157,10 @@ impl Rule {
     }
 }
 
+/// The size below which a class keeps the rules whose selectors name it first
+/// ([`RuleMap::rarest_class`]).
+const SMALL_BUCKET: usize = 16;
+
 /// Rules bucketed by the rightmost compound selector.
 #[derive(Debug, Default)]
 struct RuleMap {
@@ -192,6 +196,31 @@ impl RuleMap {
             BucketKey::Attribute { .. } | BucketKey::Universal => self.universal.push(index),
         }
         self.len += 1;
+    }
+
+    /// The class of a selector's subject with the fewest rules so far, or
+    /// `first` while it has few. Some sites put the same class on every
+    /// element and in most selectors (`.dir.x1`, `.dir.x2`): under `dir`,
+    /// each element would try all those rules.
+    fn rarest_class<'c>(
+        &self,
+        first: &'c str,
+        classes: impl Iterator<Item = &'c str>,
+        quirks: bool,
+    ) -> &'c str {
+        let rules = |class: &str| {
+            let found = if quirks {
+                self.classes.get(class.to_ascii_lowercase().as_str())
+            } else {
+                self.classes.get(class)
+            };
+            found.map_or(0, Vec::len)
+        };
+        if rules(first) < SMALL_BUCKET {
+            return first;
+        }
+        // The first of the classes with the least rules.
+        classes.min_by_key(|class| rules(class)).unwrap_or(first)
     }
 
     fn is_empty(&self) -> bool {
@@ -1064,8 +1093,16 @@ impl Stylist {
             let index = self.rules.len() as u32;
             let quirks = self.quirks;
             for &set in &sets {
-                self.map_mut(set, target)
-                    .insert(selector.bucket_key(), index, quirks);
+                let map = self.map_mut(set, target);
+                let key = match selector.bucket_key() {
+                    BucketKey::Class(first) => BucketKey::Class(map.rarest_class(
+                        first,
+                        selector.subject_classes(),
+                        quirks,
+                    )),
+                    key => key,
+                };
+                map.insert(key, index, quirks);
             }
             self.state_dependencies |= selector.state_dependencies();
             self.container_units |= block.uses_container_units;
@@ -1322,6 +1359,22 @@ impl Stylist {
 mod tests {
     use super::*;
     use swb_css::StyleRule;
+
+    #[test]
+    fn a_class_of_all_selectors_does_not_hold_all_rules() {
+        for quirks in [swb_dom::QuirksMode::NoQuirks, swb_dom::QuirksMode::Quirks] {
+            let mut stylist = Stylist::new(quirks);
+            let css: String = (0..500)
+                .map(|i| format!(".Dir.x{i}{{left:{i}px}}p .Dir.x{i}:hover{{top:0}}"))
+                .collect();
+            let base = Url::parse("https://example.com/").unwrap();
+            stylist.add_author_sheet(&parse_stylesheet(&css), &base);
+            let classes = &stylist.element_rules.classes;
+            let largest = classes.values().map(Vec::len).max();
+            assert_eq!(largest, Some(SMALL_BUCKET));
+            assert_eq!(classes.values().map(Vec::len).sum::<usize>(), 1000);
+        }
+    }
 
     #[test]
     fn font_faces_follow_media_and_supports() {

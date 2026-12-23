@@ -34,6 +34,7 @@ fn emoji(fonts: &mut FontContext, color: Rgba) -> DisplayItem {
         size: 24.0,
         glyphs: glyphs.into(),
         color,
+        smoothing: swb_text::Smoothing::NONE,
     }
 }
 

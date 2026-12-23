@@ -658,6 +658,12 @@ struct StaticContext<'s> {
 
 // ----- Static positions -----
 
+/// True if `text-align` moves the static position of a box that was
+/// inline-level also when no content is before it on its line, as in Chrome.
+/// Only on macOS so far: the page snapshots of the other systems have the old
+/// position (docs/macos-port.md).
+pub(crate) const ALIGN_STATIC_POSITIONS: bool = cfg!(target_os = "macos");
+
 /// The static position of an absolutely positioned box: a point and the
 /// edges of its margin box that are there.
 #[derive(Clone, Copy, Debug, PartialEq)]

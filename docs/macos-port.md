@@ -71,6 +71,15 @@ macOS; the tests of the GPU process need the feature `webgl` and Linux.
   (15 % of ascent plus descent), on macOS only (ADR 0006).
 - **System font**: its optical size and tracking follow the font size, as in
   Chrome, on macOS only (`text/src/system_ui.rs`, ADR 0006).
+- **Font smoothing**: text is as thick as in Chrome on macOS, where the system
+  makes it 15 to 30 % heavier (`text/src/smoothing.rs`, ADR 0006).
+  `-webkit-font-smoothing: antialiased` gives plain text. It depends on
+  `FontContext::mac_rules`, so tests with the bundled fonts keep their pixels.
+- **Positioned boxes on a line**: `text-align` moves a box without offsets that
+  starts a line, as in Chrome, on macOS only
+  (`positioned::ALIGN_STATIC_POSITIONS`). apple.com centers its video so. A line
+  next to a float whose position is not known yet, and right-to-left lines,
+  still differ.
 - **Device pixels**: on a Retina screen, line metrics, half leading and
   border widths round to device pixels, as in Chrome, on macOS only
   (`FontContext::set_device_scale`, `LengthContext::device_scale`; ADR 0006,

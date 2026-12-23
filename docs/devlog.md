@@ -4,6 +4,32 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: macOS, the weight of text and static positions
+
+- Text on macOS has the weight that it has in Chrome (`text/src/smoothing.rs`).
+  The outline grows by 0.58 % of the font size, at most by 0.3 px, and moves up by
+  the same amount; then one of four curves, selected by the color of the text,
+  changes the coverage. On a Retina screen the ink differs from Chrome's by less
+  than 2 % (before: up to 29 %).
+- A positioned box without offsets at the start of a line follows `text-align`,
+  on macOS (`ALIGN_STATIC_POSITIONS`). The video of apple.com stood half outside
+  the page.
+- `ResizeObserver` and `IntersectionObserver` take elements of other documents of
+  the page (all systems). They threw a `TypeError`, which stopped airbnb.com. Such
+  an element gives no entries yet; in Chromium it does.
+- A rule whose selector ends in several classes is filed under the rarest of them
+  when the first one has many rules already (`RuleMap::rarest_class`, all
+  systems). Airbnb writes `.dir.x` for all its rules and puts `dir` on every element,
+  so each element tried all rules, and a script reached its time limit. Now the page
+  loads.
+- Learned: a font of rectangles, whose edges are at known fractions of a pixel,
+  separates the growth of an outline from the curve that follows it. Real letters
+  mix both.
+- Learned: pictures of pages at the `load` event miss the images with
+  `loading=lazy`; take them with `--settle-ms`.
+- Found: stripe.com replaces itself with an error page, because
+  `Element.animate` does not exist.
+
 ## 2026-12-23: macOS, dialogs, the referrer and form controls
 
 - `alert()`, `confirm()` and `prompt()` ask the user in the window on macOS

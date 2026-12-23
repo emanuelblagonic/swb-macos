@@ -16,6 +16,7 @@ use crate::matching::{self, Candidate, Desired};
 use crate::metrics::{self, FontMetrics};
 use crate::query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamilyMap};
 use crate::raster::{self, GlyphMask, OutlineSegment};
+use crate::smoothing::Smoothing;
 use crate::source::directory::DirectorySource;
 use crate::source::{EmptySource, FontSource};
 use crate::system_ui::{self, SizeAdaptation};
@@ -257,7 +258,7 @@ impl FontContext {
     }
 
     /// True if layout follows the rules of Chrome on macOS that depend on
-    /// the platform (form control sizes, list symbols): on macOS with the
+    /// the platform (form control sizes, list symbols, font smoothing): on macOS with the
     /// system fonts. With the fonts of a directory, layout is the same on all
     /// systems.
     pub fn mac_rules(&self) -> bool {
@@ -435,6 +436,18 @@ impl FontContext {
         size: f32,
         subpixel: u8,
     ) -> Option<Arc<GlyphMask>> {
+        self.smoothed_glyph_mask(font, glyph, size, subpixel, Smoothing::NONE)
+    }
+
+    /// [`FontContext::glyph_mask`] with the font smoothing of macOS.
+    pub fn smoothed_glyph_mask(
+        &mut self,
+        font: FontId,
+        glyph: GlyphId,
+        size: f32,
+        subpixel: u8,
+        smoothing: Smoothing,
+    ) -> Option<Arc<GlyphMask>> {
         let adjust = self.instance(font).map_or(1.0, Instance::size_adjust);
         let size = sanitize_size(size * adjust);
         let key = MaskKey {
@@ -443,6 +456,7 @@ impl FontContext {
             size: size.to_bits(),
             subpixel: subpixel.min(3),
             stroke: 0,
+            smoothing: self.used_smoothing(smoothing),
         };
         self.cached_mask(key)
     }
@@ -457,7 +471,7 @@ impl FontContext {
         glyph: GlyphId,
         size: f32,
         subpixel: u8,
-        width: f32,
+        (width, smoothing): (f32, Smoothing),
     ) -> Option<Arc<GlyphMask>> {
         if !(width > 0.0 && width.is_finite()) {
             return None;
@@ -470,6 +484,7 @@ impl FontContext {
             size: size.to_bits(),
             subpixel: subpixel.min(3),
             stroke: width.min(1024.0).to_bits(),
+            smoothing: self.used_smoothing(smoothing),
         };
         self.cached_mask(key)
     }
@@ -508,6 +523,16 @@ impl FontContext {
         raster::outline(face, &instance.coords, glyph, size, instance.synthesis())
     }
 
+    /// The system thickens text only with the rules of macOS
+    /// ([`FontContext::mac_rules`]).
+    fn used_smoothing(&self, smoothing: Smoothing) -> Smoothing {
+        if self.mac_rules {
+            smoothing
+        } else {
+            Smoothing::NONE
+        }
+    }
+
     fn cached_mask(&mut self, key: MaskKey) -> Option<Arc<GlyphMask>> {
         if let Some(mask) = self.masks.get(&key) {
             return mask.clone();
@@ -528,7 +553,7 @@ impl FontContext {
             f32::from_bits(key.size),
             key.subpixel,
             synthesis,
-            f32::from_bits(key.stroke),
+            (f32::from_bits(key.stroke), key.smoothing),
         );
         if let Ok(mask) = result {
             return mask;

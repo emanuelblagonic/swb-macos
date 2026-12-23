@@ -206,6 +206,17 @@ impl Selector {
         }
     }
 
+    /// The class selectors of the compound that [`Selector::bucket_key`]
+    /// describes. An element can match the selector only if it has all of
+    /// them.
+    pub fn subject_classes(&self) -> impl Iterator<Item = &str> {
+        let subject = self.subject_compound().unwrap_or_default();
+        subject.iter().filter_map(|component| match component {
+            Component::Class(class) => Some(&**class),
+            _ => None,
+        })
+    }
+
     /// The key of the subject for style invalidation (ADR 0042, the
     /// amendment of M20 step 7b): [`Selector::bucket_key`], else, for a
     /// subject compound with no ID, class or type selector, the name of its

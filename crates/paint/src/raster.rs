@@ -557,7 +557,14 @@ impl Rasterizer<'_> {
                 size,
                 glyphs,
                 color,
-            } => self.text(*origin, *font, *size, glyphs, (*color, None), fonts),
+                smoothing,
+            } => self.text(
+                *origin,
+                (*font, *size, *smoothing),
+                glyphs,
+                (*color, None),
+                fonts,
+            ),
             DisplayItem::TextStroke {
                 origin,
                 font,
@@ -565,7 +572,14 @@ impl Rasterizer<'_> {
                 glyphs,
                 width,
                 color,
-            } => self.text(*origin, *font, *size, glyphs, (*color, Some(*width)), fonts),
+                smoothing,
+            } => self.text(
+                *origin,
+                (*font, *size, *smoothing),
+                glyphs,
+                (*color, Some(*width)),
+                fonts,
+            ),
             DisplayItem::Image {
                 image,
                 rect,
@@ -1158,8 +1172,7 @@ impl Rasterizer<'_> {
     fn text(
         &mut self,
         origin: Point,
-        font: swb_text::FontId,
-        size: f32,
+        (font, size, smoothing): (swb_text::FontId, f32, swb_text::Smoothing),
         glyphs: &[swb_layout::PositionedGlyph],
         (color, stroke): (Rgba, Option<f32>),
         fonts: &mut FontContext,
@@ -1215,10 +1228,14 @@ impl Rasterizer<'_> {
             }
             let (pixel_x, subpixel) = subpixel_position(x);
             let mask = match stroke {
-                None => fonts.glyph_mask(font, g.id, device_size, subpixel),
-                Some(width) => {
-                    fonts.glyph_stroke_mask(font, g.id, device_size, subpixel, width * scale)
-                }
+                None => fonts.smoothed_glyph_mask(font, g.id, device_size, subpixel, smoothing),
+                Some(width) => fonts.glyph_stroke_mask(
+                    font,
+                    g.id,
+                    device_size,
+                    subpixel,
+                    (width * scale, smoothing),
+                ),
             };
             let Some(mask) = mask else {
                 continue;

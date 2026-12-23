@@ -425,6 +425,7 @@ impl UiLine {
                 size: self.size,
                 glyphs: Arc::clone(glyphs),
                 color,
+                smoothing: swb_text::Smoothing::for_color(color.r, color.g, color.b),
             });
         }
     }

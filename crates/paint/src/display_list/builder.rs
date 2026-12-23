@@ -17,9 +17,11 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{
-    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, Image, Position, Rgba,
-    TextDecorationLine, Visibility, ZIndex,
+    BackgroundBox, BorderStyle, ComputedStyle, Display, FillRule, FontSmoothing, Image, Position,
+    Rgba, TextDecorationLine, Visibility, ZIndex,
 };
+
+use swb_text::Smoothing;
 
 use super::items::{
     DisplayItem, DisplayList, Highlights, ImageRef, ImageSizes, Radii, SELECTION_BACKGROUND,
@@ -1454,12 +1456,14 @@ impl Builder<'_> {
         if color.is_none() {
             self.text_shadows(t, baseline);
         }
+        let fill = color.unwrap_or_else(|| style.text_fill_color.resolve(style.color));
         self.list.push(DisplayItem::Text {
             origin: baseline,
             font: t.font,
             size: t.font_size,
             glyphs: Arc::clone(&t.glyphs),
-            color: color.unwrap_or_else(|| style.text_fill_color.resolve(style.color)),
+            color: fill,
+            smoothing: text_smoothing(style, fill),
         });
         let stroke = style.text_stroke_color.resolve(style.color);
         if color.is_none() && style.text_stroke_width > 0.0 && !stroke.is_transparent() {
@@ -1470,6 +1474,7 @@ impl Builder<'_> {
                 glyphs: Arc::clone(&t.glyphs),
                 width: style.text_stroke_width,
                 color: stroke,
+                smoothing: text_smoothing(style, stroke),
             });
         }
         for d in decorations {
@@ -1514,6 +1519,7 @@ impl Builder<'_> {
                 size: t.font_size,
                 glyphs: Arc::clone(&t.glyphs),
                 color,
+                smoothing: text_smoothing(style, color),
             });
             if blurred {
                 self.list.push(DisplayItem::PopFilter);
@@ -1527,6 +1533,16 @@ impl Builder<'_> {
             radii: [(0.0, 0.0); 4],
             color,
         });
+    }
+}
+
+/// The font smoothing of text in `color` (`-webkit-font-smoothing`).
+fn text_smoothing(style: &ComputedStyle, color: Rgba) -> Smoothing {
+    match style.font_smoothing {
+        FontSmoothing::Auto | FontSmoothing::SubpixelAntialiased => {
+            Smoothing::for_color(color.r, color.g, color.b)
+        }
+        FontSmoothing::None | FontSmoothing::Antialiased => Smoothing::NONE,
     }
 }
 

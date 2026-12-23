@@ -13,10 +13,10 @@ pub trait ResizeObserverImpl: b::Host {
     fn constructor(cx: &mut b::Cx<'_>, callback: super::types::ResizeObserverCallback) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `undefined observe(Element target, optional ResizeObserverOptions options)`.
-    fn observe(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeId, options: super::types::ResizeObserverOptions) -> b::Result<()>;
+    fn observe(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeRef, options: super::types::ResizeObserverOptions) -> b::Result<()>;
 
     /// `undefined unobserve(Element target)`.
-    fn unobserve(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeId) -> b::Result<()>;
+    fn unobserve(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeRef) -> b::Result<()>;
 
     /// `undefined disconnect()`.
     fn disconnect(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
@@ -38,7 +38,7 @@ fn op_observe<H: ResizeObserverImpl>(rt: &mut swb_js::Runtime, call: &swb_js::Na
         let this = b::glue::this_platform(rt, call, super::RESIZE_OBSERVER)?;
         b::glue::require_arguments(call, 1)?;
         let v = rt.arg(call, 0);
-        let a0 = b::convert::node(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
+        let a0 = b::convert::node_ref(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
         let v = rt.arg(call, 1);
         let a1 = if v.is_undefined() { super::types::ResizeObserverOptions::from_js(rt, call.realm(), swb_js::Value::Undefined)? } else { super::types::ResizeObserverOptions::from_js(rt, call.realm(), v).map_err(|e| e.argument(1))? };
         <H as ResizeObserverImpl>::observe(&mut b::Cx::new(rt, call, super::RESIZE_OBSERVER), this, a0, a1)?;
@@ -51,7 +51,7 @@ fn op_unobserve<H: ResizeObserverImpl>(rt: &mut swb_js::Runtime, call: &swb_js::
         let this = b::glue::this_platform(rt, call, super::RESIZE_OBSERVER)?;
         b::glue::require_arguments(call, 1)?;
         let v = rt.arg(call, 0);
-        let a0 = b::convert::node(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
+        let a0 = b::convert::node_ref(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
         <H as ResizeObserverImpl>::unobserve(&mut b::Cx::new(rt, call, super::RESIZE_OBSERVER), this, a0)?;
         Ok(swb_js::Value::Undefined)
     })

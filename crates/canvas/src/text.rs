@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use swb_text::{
     FamilyName, FontContext, FontId, FontQuery, FontStyle, GenericFamily, GlyphId, GlyphMask,
-    OutlineSegment, ShapeOptions,
+    OutlineSegment, ShapeOptions, Smoothing,
 };
 
 use crate::coverage::{Coverage, Shape};
@@ -598,6 +598,13 @@ impl Canvas {
         if origin_y - 3.0 * reach > height || origin_y + 2.0 * reach < 0.0 {
             return;
         }
+        let [r, g, b] = if let Some(gradient) = &self.state.fill.gradient {
+            gradient.0.mean_color()
+        } else {
+            let [r, g, b, _] = self.state.fill.color;
+            [r, g, b]
+        };
+        let smoothing = Smoothing::for_color(r, g, b);
         let mut placed: Vec<Placed> = Vec::new();
         for run in &laid.runs {
             for g in &run.glyphs {
@@ -607,7 +614,9 @@ impl Canvas {
                     continue;
                 }
                 let (pixel_x, subpixel) = quarter_pixel(x as f32);
-                let Some(mask) = fonts.glyph_mask(run.font, g.id, device_size, subpixel) else {
+                let mask =
+                    fonts.smoothed_glyph_mask(run.font, g.id, device_size, subpixel, smoothing);
+                let Some(mask) = mask else {
                     continue;
                 };
                 placed.push(Placed {

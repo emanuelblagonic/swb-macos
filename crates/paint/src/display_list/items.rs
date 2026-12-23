@@ -15,7 +15,7 @@ use swb_layout::{
 };
 use swb_style::animation::AnimationOwner;
 use swb_style::{BorderStyle, FillRule, Rgba, StrokeLinejoin};
-use swb_text::FontId;
+use swb_text::{FontId, Smoothing};
 
 use crate::group_bounds::transform_ends;
 use crate::mask::MaskLayer;
@@ -62,6 +62,8 @@ pub enum DisplayItem {
         glyphs: Arc<[PositionedGlyph]>,
         /// The color.
         color: Rgba,
+        /// The font smoothing.
+        smoothing: Smoothing,
     },
     /// Stroke the outlines of glyphs (`-webkit-text-stroke`): the stroke is
     /// centered on the outline. It paints over the fill of the same text.
@@ -78,6 +80,8 @@ pub enum DisplayItem {
         width: f32,
         /// The color.
         color: Rgba,
+        /// The font smoothing.
+        smoothing: Smoothing,
     },
     /// Draw an image scaled into `rect`, tiled as `tile` describes.
     Image {

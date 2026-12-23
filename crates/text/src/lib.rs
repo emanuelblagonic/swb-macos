@@ -30,6 +30,7 @@ mod metrics;
 mod query;
 mod raster;
 mod shape;
+mod smoothing;
 mod source;
 mod system_ui;
 mod unit_ratios;
@@ -45,6 +46,7 @@ pub use metrics::FontMetrics;
 pub use query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamilyMap};
 pub use raster::{GlyphMask, OutlineSegment};
 pub use shape::{Direction, Feature, ShapeOptions, ShapedGlyph, ShapedRun, context_around};
+pub use smoothing::Smoothing;
 pub use unit_ratios::UnitRatios;
 pub use web::{
     MAX_FACES_PER_FAMILY, WebFaceId, WebFaceStatus, WebFontFace, WebFontSet, WebFontStyle,

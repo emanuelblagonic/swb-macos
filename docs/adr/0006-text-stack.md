@@ -514,3 +514,14 @@ system.
 leading to device pixels, so to half CSS pixels on a Retina screen. swb does
 the same on macOS (`FontContext::set_device_scale`). The other systems keep a
 scale of 1 there, because nobody has measured them at other scales.
+
+**Font smoothing.** Chrome on macOS lets the system thicken text.
+`text/src/smoothing.rs` does the same: `Smoothing::for_color` selects one of
+four curves by the upper two bits of red, green and blue, the outline grows by a
+part of the font size, and the curve changes the coverage. All numbers were
+measured in Chrome 159 with a font of rectangles. The mask cache has one entry
+for each curve that a page uses. The growth is a stroke around the outline, so
+the first drawing of a glyph costs more than without it; the masks are cached.
+The display list carries the smoothing of each text, because
+`-webkit-font-smoothing` can switch it off. Text of SVG and canvas text under a
+rotation are drawn as paths, without smoothing.

@@ -31,10 +31,10 @@ pub trait IntersectionObserverImpl: b::Host {
     fn constructor(cx: &mut b::Cx<'_>, callback: super::types::IntersectionObserverCallback, options: super::types::IntersectionObserverInit) -> b::Result<swb_js::Gc<swb_js::Object>>;
 
     /// `undefined observe(Element target)`.
-    fn observe(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeId) -> b::Result<()>;
+    fn observe(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeRef) -> b::Result<()>;
 
     /// `undefined unobserve(Element target)`.
-    fn unobserve(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeId) -> b::Result<()>;
+    fn unobserve(cx: &mut b::Cx<'_>, this: b::Platform, target: b::NodeRef) -> b::Result<()>;
 
     /// `undefined disconnect()`.
     fn disconnect(cx: &mut b::Cx<'_>, this: b::Platform) -> b::Result<()>;
@@ -109,7 +109,7 @@ fn op_observe<H: IntersectionObserverImpl>(rt: &mut swb_js::Runtime, call: &swb_
         let this = b::glue::this_platform(rt, call, super::INTERSECTION_OBSERVER)?;
         b::glue::require_arguments(call, 1)?;
         let v = rt.arg(call, 0);
-        let a0 = b::convert::node(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
+        let a0 = b::convert::node_ref(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
         <H as IntersectionObserverImpl>::observe(&mut b::Cx::new(rt, call, super::INTERSECTION_OBSERVER), this, a0)?;
         Ok(swb_js::Value::Undefined)
     })
@@ -120,7 +120,7 @@ fn op_unobserve<H: IntersectionObserverImpl>(rt: &mut swb_js::Runtime, call: &sw
         let this = b::glue::this_platform(rt, call, super::INTERSECTION_OBSERVER)?;
         b::glue::require_arguments(call, 1)?;
         let v = rt.arg(call, 0);
-        let a0 = b::convert::node(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
+        let a0 = b::convert::node_ref(rt, v, super::ELEMENT, "Element").map_err(|e| e.argument(0))?;
         <H as IntersectionObserverImpl>::unobserve(&mut b::Cx::new(rt, call, super::INTERSECTION_OBSERVER), this, a0)?;
         Ok(swb_js::Value::Undefined)
     })

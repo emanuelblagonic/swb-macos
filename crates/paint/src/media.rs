@@ -222,6 +222,7 @@ impl Look<'_> {
                     size: text.size,
                     glyphs: Arc::clone(&text.glyphs),
                     color: ink,
+                    smoothing: swb_text::Smoothing::for_color(ink.r, ink.g, ink.b),
                 });
             }
             MediaPartKind::Timeline => self.timeline(items, rect, pill),

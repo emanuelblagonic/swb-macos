@@ -32,7 +32,7 @@ use swb_js::{
     Gc, GenericData, HostData, Object, Runtime, ScriptError, Tracer, Value, VmError, VmResult,
 };
 
-use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::bindings::{self as b, Cx, Exception, NodeRef, Platform};
 use crate::cssom_view::new_rect_read_only;
 use crate::generated as g;
 use crate::generated::types::{
@@ -233,9 +233,15 @@ impl g::resize_observer::ResizeObserverImpl for WebState {
     fn observe(
         cx: &mut Cx<'_>,
         this: Platform,
-        target: NodeId,
+        target: NodeRef,
         options: ResizeObserverOptions,
     ) -> b::Result<()> {
+        // Departure: an element of another document of the page (a frame) is
+        // not observed. Chromium observes it.
+        let Some(target) = target.here(cx.rt) else {
+            log::debug!("a resize observer does not observe other documents");
+            return Ok(());
+        };
         let id = observer_id(cx.rt, this)?;
         let kind = match options.box_ {
             ResizeObserverBoxOptions::ContentBox => BoxKind::Content,
@@ -266,7 +272,10 @@ impl g::resize_observer::ResizeObserverImpl for WebState {
         Ok(())
     }
 
-    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeId) -> b::Result<()> {
+    fn unobserve(cx: &mut Cx<'_>, this: Platform, target: NodeRef) -> b::Result<()> {
+        let Some(target) = target.here(cx.rt) else {
+            return Ok(());
+        };
         let id = observer_id(cx.rt, this)?;
         let ro = &mut state_mut(cx.rt)?.doc.ro;
         let Some(observer) = ro.observers.get_mut(&id) else {
