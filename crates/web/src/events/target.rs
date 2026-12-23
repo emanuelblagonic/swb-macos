@@ -56,15 +56,24 @@ pub(crate) struct TargetData {
     pub(crate) text_track: Option<Box<crate::text_tracks::TrackData>>,
     /// The worker of a `Worker` (`workers.rs`).
     pub(crate) worker: Option<Box<crate::workers::WorkerObject>>,
+    /// The connection of a `WebSocket` (`web_socket.rs`).
+    pub(crate) socket: Option<Box<crate::web_socket::SocketState>>,
+    /// The stream of an `EventSource` (`event_source.rs`).
+    pub(crate) event_source: Option<Box<crate::event_source::SourceState>>,
+    /// The state of a `BroadcastChannel` (`broadcast_channel.rs`).
+    pub(crate) channel: Option<Box<crate::broadcast_channel::ChannelState>>,
 }
 
 impl TargetData {
-    /// True if a listener or a handler gets something of a worker: the root rule of a
-    /// `Worker`.
-    pub(crate) fn hears_worker(&self) -> bool {
-        ["message", "messageerror", "error"]
-            .iter()
-            .any(|kind| self.listeners.has_kind(kind))
+    /// True if a listener or a handler gets an event of one of `kinds`: the root rules of
+    /// the objects that something outside the heap can wake.
+    pub(crate) fn hears(&self, kinds: &[&str]) -> bool {
+        kinds.iter().any(|kind| self.listeners.has_kind(kind))
+    }
+
+    /// True if there is a listener or a handler for any event.
+    pub(crate) fn hears_anything(&self) -> bool {
+        !self.listeners.is_empty()
     }
 }
 
@@ -105,6 +114,8 @@ impl GenericData for TargetData {
             + self.signal.as_ref().map_or(0, |s| s.heap_size())
             + self.xhr.as_ref().map_or(0, |x| x.heap_size())
             + self.reader.as_ref().map_or(0, |r| r.heap_size())
+            + self.event_source.as_ref().map_or(0, |s| s.heap_size())
+            + self.channel.as_ref().map_or(0, |c| c.heap_size())
     }
 }
 

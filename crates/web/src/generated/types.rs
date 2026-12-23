@@ -2113,6 +2113,86 @@ impl MessageEventInit {
     }
 }
 
+/// The dictionary `EventSourceInit`.
+#[derive(Clone, Debug)]
+pub struct EventSourceInit {
+    /// `withCredentials`.
+    pub with_credentials: bool,
+}
+
+impl EventSourceInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<EventSourceInit> {
+        let object = b::convert::dictionary_object(value, "EventSourceInit")?;
+        let v = b::convert::member(rt, object, "withCredentials")?;
+        let with_credentials = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("withCredentials", "EventSourceInit"))? };
+        Ok(EventSourceInit { with_credentials })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.with_credentials))?;
+        b::to_js::dictionary_member(rt, object, "withCredentials", value)?;
+        Ok(object.into())
+    }
+}
+
+/// The dictionary `CloseEventInit`.
+#[derive(Clone, Debug)]
+pub struct CloseEventInit {
+    /// `bubbles`.
+    pub bubbles: bool,
+    /// `cancelable`.
+    pub cancelable: bool,
+    /// `composed`.
+    pub composed: bool,
+    /// `code`.
+    pub code: u16,
+    /// `reason`.
+    pub reason: String,
+    /// `wasClean`.
+    pub was_clean: bool,
+}
+
+impl CloseEventInit {
+    /// Converts a JavaScript value (Web IDL §3.2.17).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<CloseEventInit> {
+        let object = b::convert::dictionary_object(value, "CloseEventInit")?;
+        let v = b::convert::member(rt, object, "bubbles")?;
+        let bubbles = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("bubbles", "EventInit"))? };
+        let v = b::convert::member(rt, object, "cancelable")?;
+        let cancelable = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("cancelable", "EventInit"))? };
+        let v = b::convert::member(rt, object, "composed")?;
+        let composed = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("composed", "EventInit"))? };
+        let v = b::convert::member(rt, object, "code")?;
+        let code = if v.is_undefined() { 0 } else { b::convert::unsigned_short(rt, v, b::convert::IntMode::Plain).map_err(|e| e.member("code", "CloseEventInit"))? };
+        let v = b::convert::member(rt, object, "reason")?;
+        let reason = if v.is_undefined() { String::new() } else { b::convert::usv_string(rt, v).map_err(|e| e.member("reason", "CloseEventInit"))? };
+        let v = b::convert::member(rt, object, "wasClean")?;
+        let was_clean = if v.is_undefined() { false } else { b::convert::boolean(rt, v).map_err(|e| e.member("wasClean", "CloseEventInit"))? };
+        Ok(CloseEventInit { bubbles, cancelable, composed, code, reason, was_clean })
+    }
+
+    /// Converts to a JavaScript object (Web IDL §3.2.17).
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        let object = rt.new_plain_object(realm)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.bubbles))?;
+        b::to_js::dictionary_member(rt, object, "bubbles", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.cancelable))?;
+        b::to_js::dictionary_member(rt, object, "cancelable", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.composed))?;
+        b::to_js::dictionary_member(rt, object, "composed", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::number(f64::from(self.code)))?;
+        b::to_js::dictionary_member(rt, object, "code", value)?;
+        let value = b::to_js::string(rt, &self.reason.clone())?;
+        b::to_js::dictionary_member(rt, object, "reason", value)?;
+        let value = swb_js::VmResult::Ok(swb_js::Value::Bool(self.was_clean))?;
+        b::to_js::dictionary_member(rt, object, "wasClean", value)?;
+        Ok(object.into())
+    }
+}
+
 /// The dictionary `StorageEventInit`.
 #[derive(Clone, Debug)]
 pub struct StorageEventInit {
@@ -6169,6 +6249,37 @@ impl ScrollRestoration {
     }
 }
 
+/// The enumeration `BinaryType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinaryType {
+    /// `"blob"`.
+    Blob,
+    /// `"arraybuffer"`.
+    Arraybuffer,
+}
+
+impl BinaryType {
+    /// The values in order.
+    pub const VALUES: [&'static str; 2] = ["blob", "arraybuffer"];
+
+    /// The value as a string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BinaryType::Blob => "blob",
+            BinaryType::Arraybuffer => "arraybuffer",
+        }
+    }
+
+    /// Converts a JavaScript value (Web IDL §3.2.18).
+    pub fn from_js(rt: &mut swb_js::Runtime, value: swb_js::Value) -> b::Result<BinaryType> {
+        let index = b::convert::enumeration(rt, value, &BinaryType::VALUES, "BinaryType")?;
+        Ok(match index {
+            0 => BinaryType::Blob,
+            _ => BinaryType::Arraybuffer,
+        })
+    }
+}
+
 /// The enumeration `ReadyState`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadyState {
@@ -7310,6 +7421,35 @@ impl DomStringOrCanvasGradient {
         match self {
             DomStringOrCanvasGradient::DomString(x) => b::to_js::string(rt, &x.clone()),
             DomStringOrCanvasGradient::CanvasGradient(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+        }
+    }
+}
+
+/// The union type `(DOMString or sequence<DOMString>)`.
+#[derive(Clone, Debug)]
+pub enum DomStringOrDomStringSequence {
+    /// `DOMString`.
+    DomString(String),
+    /// `sequence<DOMString>`.
+    DomStringSequence(Vec<String>),
+}
+
+impl DomStringOrDomStringSequence {
+    /// Converts a JavaScript value (Web IDL §3.2.25).
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<DomStringOrDomStringSequence> {
+        if let swb_js::Value::Object(_) = value {
+            if let Some(method) = b::convert::iterator_method(rt, value)? {
+                return Ok(DomStringOrDomStringSequence::DomStringSequence(b::convert::sequence_from_method(rt, value, method, |rt: &mut swb_js::Runtime, item0: swb_js::Value| b::convert::dom_string(rt, item0))?));
+            }
+        }
+        Ok(DomStringOrDomStringSequence::DomString(b::convert::dom_string(rt, value)?))
+    }
+
+    /// Converts to a JavaScript value.
+    pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
+        match self {
+            DomStringOrDomStringSequence::DomString(x) => b::to_js::string(rt, &x.clone()),
+            DomStringOrDomStringSequence::DomStringSequence(x) => b::to_js::sequence(rt, realm, &x.clone(), |rt, item0| b::to_js::string(rt, &item0.clone())),
         }
     }
 }

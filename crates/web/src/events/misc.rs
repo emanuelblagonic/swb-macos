@@ -1,7 +1,7 @@
 //! The other event interfaces that `createEvent` names or that forms
 //! fire: `SubmitEvent` (HTML §4.10.21.3), `HashChangeEvent`,
 //! `MessageEvent`, `StorageEvent`, `BeforeUnloadEvent`,
-//! `TransitionEvent`, `AnimationEvent` (CSS Animations 1 §5.1, ADR 0044
+//! `CloseEvent` (`WebSocket`), `TransitionEvent`, `AnimationEvent` (CSS Animations 1 §5.1, ADR 0044
 //! section 6), `DeviceMotionEvent`, `DeviceOrientationEvent` and
 //! `ToggleEvent` (HTML §6.5.1, ADR 0037).
 //! <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#submitevent>
@@ -19,9 +19,9 @@ use super::{Extra, base, construct, this_data, this_data_mut};
 use crate::bindings::{self as b, Cx, Exception, Platform};
 use crate::generated as g;
 use crate::generated::types::{
-    AnimationEventInit, DeviceMotionEventInit, DeviceOrientationEventInit, FormDataEventInit,
-    HashChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit, StorageEventInit,
-    SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
+    AnimationEventInit, CloseEventInit, DeviceMotionEventInit, DeviceOrientationEventInit,
+    FormDataEventInit, HashChangeEventInit, MessageEventInit, PopStateEventInit, ProgressEventInit,
+    StorageEventInit, SubmitEventInit, ToggleEventInit, TrackEventInit, TransitionEventInit,
 };
 use crate::state::WebState;
 
@@ -84,6 +84,12 @@ pub(crate) enum Other {
         length_computable: bool,
         loaded: u64,
         total: u64,
+    },
+    /// `CloseEvent` (`web_socket.rs`).
+    Close {
+        was_clean: bool,
+        code: u16,
+        reason: String,
     },
     /// `FormDataEvent`.
     FormData {
@@ -197,6 +203,7 @@ impl Other {
             } => origin.capacity() + last_event_id.capacity() + ports.capacity() * 8,
             Other::Storage { url, .. } => url.capacity(),
             Other::BeforeUnload { return_value } => return_value.capacity(),
+            Other::Close { reason, .. } => reason.capacity(),
             Other::Transition {
                 property_name,
                 pseudo_element,
@@ -583,6 +590,40 @@ impl g::progress_event::ProgressEventImpl for WebState {
         match other(cx, this)? {
             Other::Progress { total, .. } => Ok(*total),
             _ => Ok(0),
+        }
+    }
+}
+
+/// <https://websockets.spec.whatwg.org/#the-closeevent-interface>
+impl g::close_event::CloseEventImpl for WebState {
+    fn constructor(cx: &mut Cx<'_>, kind: String, init: CloseEventInit) -> b::Result<Gc<Object>> {
+        let flags = (init.bubbles, init.cancelable, init.composed);
+        let other = Other::Close {
+            was_clean: init.was_clean,
+            code: init.code,
+            reason: init.reason,
+        };
+        make(cx, kind, flags, other)
+    }
+
+    fn was_clean(cx: &mut Cx<'_>, this: Platform) -> b::Result<bool> {
+        match other(cx, this)? {
+            Other::Close { was_clean, .. } => Ok(*was_clean),
+            _ => Ok(false),
+        }
+    }
+
+    fn code(cx: &mut Cx<'_>, this: Platform) -> b::Result<u16> {
+        match other(cx, this)? {
+            Other::Close { code, .. } => Ok(*code),
+            _ => Ok(0),
+        }
+    }
+
+    fn reason(cx: &mut Cx<'_>, this: Platform) -> b::Result<String> {
+        match other(cx, this)? {
+            Other::Close { reason, .. } => Ok(reason.clone()),
+            _ => Ok(String::new()),
         }
     }
 }

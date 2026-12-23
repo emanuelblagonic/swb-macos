@@ -4,6 +4,23 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: `WebSocket`, `EventSource` and `BroadcastChannel`
+
+- Pages and workers have the three interfaces on all systems (ADR 0065). The
+  connections of sockets are in `swb-net`: a thread for the handshake, one pump
+  thread for all open sockets, limits for both directions. A page that is slower
+  than its server stops the reading.
+- `EventSource` reads its stream as the body of a `fetch()` request.
+- `BroadcastChannel` is an entry of the port hub; the tabs of the window form a
+  group, so a message reaches the other tabs.
+- A replay gives a socket a failed connection at once. An open socket does not stop
+  the virtual clock.
+- Not checked: the 1.fm fixtures are not on the Mac. The tests that use them
+  (`engineio_polling.rs`, `onefm.rs`) have new expected values, because a replayed
+  `WebSocket` now fails where none existed; they must run on the Linux machine.
+- Learned: `closed` and `open` are members of the window, so a test script must not
+  use them as counters.
+
 ## 2026-12-23: nested CSS rules, and the headers of Fetch Metadata
 
 - CSS Nesting 1 (all systems): style rules in style rules, `&`, conditional rules and

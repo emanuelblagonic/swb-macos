@@ -26,12 +26,6 @@ const DEPARTURES: &[(&str, usize, &str, &str)] = &[
     ),
     (
         "message-channel",
-        2,
-        "[10]",
-        "no BroadcastChannel (ADR 0031 section 13)",
-    ),
-    (
-        "message-channel",
         3,
         "[1]",
         "the number of chained timers of 0 ms in 50 ms: 18 or 19 by the machine",

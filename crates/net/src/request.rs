@@ -348,6 +348,11 @@ pub struct Request {
     ///
     /// <https://fetch.spec.whatwg.org/#request-use-cors-preflight-flag>
     pub use_cors_preflight: bool,
+    /// True for the request of an `EventSource`: the browser, not a script, set
+    /// its `Cache-Control` and `Last-Event-ID` headers, so they ask for no CORS
+    /// preflight (HTML §9.2.2: the request has no "unsafe-request flag"). The
+    /// constructors set false.
+    pub event_stream: bool,
     /// The body of a script's `fetch()` that arrives in parts (M22 step 6,
     /// [`Incoming`]): the loader delivers the response at its head and
     /// writes the body there. `None` reads the whole body first.
@@ -397,6 +402,7 @@ impl Request {
             exposed_to_script: false,
             reservation: None,
             use_cors_preflight: false,
+            event_stream: false,
             incoming: None,
             referrer: ReferrerSource::Client,
             referrer_policy: None,

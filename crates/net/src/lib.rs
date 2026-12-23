@@ -24,6 +24,8 @@
 //! [`CookieJar`] stores cookies. Each [`NetworkFetcher`] has one jar for
 //! all its HTTP requests (see ADR 0012).
 //!
+//! [`Loader::open_socket`] opens a WebSocket connection ([`Socket`]).
+//!
 //! The fixture directory format is documented in [`fixture`].
 
 mod budget;
@@ -56,6 +58,7 @@ mod slow;
 pub mod test_server;
 #[cfg(test)]
 mod test_util;
+mod websocket;
 
 pub use budget::{ByteBudget, MediaLease, Reservation};
 pub use cookies::{Cookie, CookieJar, SameSite, TimeSource};
@@ -93,3 +96,4 @@ pub use site::{
 };
 pub use slow::{Claim, Late, SlowFetcher, SlowRule, SlowRuleError, SlowRules};
 pub use url::{Origin, Url};
+pub use websocket::{Socket, SocketDialer, SocketEnd, SocketEvent, SocketMessage, SocketRequest};

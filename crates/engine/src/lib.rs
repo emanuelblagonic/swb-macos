@@ -58,9 +58,9 @@ pub use swb_paint::{CacheStats, Pixmap};
 pub use swb_style::Cursor;
 pub use swb_text::FontContext;
 pub use swb_web::{
-    ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation, EvaluationId,
-    EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime, SharedStorage, StorageKey,
-    StorageKind, StorageStore, TimeZone, TrustedEvent,
+    BroadcastGroup, ClockMode, ConsoleLevel, ConsoleMessage, DispatchTarget, Evaluation,
+    EvaluationId, EvaluationStart, EventInterface, JsonForm, PageClock, ScriptRuntime,
+    SharedStorage, StorageKey, StorageKind, StorageStore, TimeZone, TrustedEvent,
 };
 #[cfg(feature = "webgl")]
 pub use webgl::WebGlHost;

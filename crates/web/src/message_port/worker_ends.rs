@@ -38,6 +38,8 @@ pub(super) enum Role {
     },
     /// The global object of the worker.
     Inside,
+    /// A `BroadcastChannel`, with its data. It has no partner (`channels.rs`).
+    Broadcast { data: Gc<Generic> },
 }
 
 impl Role {
@@ -52,8 +54,11 @@ impl Role {
                 !handle.ended()
                     && tracer
                         .peek::<TargetData>(*data)
-                        .is_some_and(TargetData::hears_worker)
+                        .is_some_and(|data| data.hears(&["message", "messageerror", "error"]))
             }
+            Role::Broadcast { data } => tracer
+                .peek::<TargetData>(*data)
+                .is_some_and(|data| data.hears(&["message", "messageerror"])),
             // The global object is a root of its realm.
             Role::Inside => false,
         }
@@ -119,7 +124,7 @@ pub(crate) fn new_pair(
     ports: &Rc<Ports>,
     reports: MessageBudget,
 ) -> b::Result<(u64, WorkerPort)> {
-    let places = make_room(cx, ports)?;
+    let places = make_room(cx, ports, "Worker")?;
     let mut registry = ports.hub.registry();
     let (outside, inside) = (registry.fresh_id(), registry.fresh_id());
     registry.insert_pair(outside, inside, ports.tag, places);

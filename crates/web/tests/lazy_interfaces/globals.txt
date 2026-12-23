@@ -427,6 +427,10 @@ HashChangeEvent:dwc
 MessagePort:dwc
 MessageEvent:dwc
 MessageChannel:dwc
+BroadcastChannel:dwc
+EventSource:dwc
+WebSocket:dwc
+CloseEvent:dwc
 StorageEvent:dwc
 BeforeUnloadEvent:dwc
 IntersectionObserver:dwc

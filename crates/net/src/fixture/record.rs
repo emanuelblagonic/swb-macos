@@ -128,6 +128,10 @@ impl<F: Fetcher> Fetcher for RecordingFetcher<F> {
     fn slow_rules(&self) -> Option<&SlowRules> {
         self.inner.slow_rules()
     }
+
+    fn socket_dialer(&self) -> Option<&crate::SocketDialer> {
+        self.inner.socket_dialer()
+    }
 }
 
 impl<F: Fetcher + fmt::Debug> fmt::Debug for RecordingFetcher<F> {

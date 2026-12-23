@@ -171,6 +171,7 @@ pub(super) const NAMES: &[Name] = &[
     // (html.idl): IDL attributes of objects only (M15 step 3a).
     h!(Object, "sourceopen"),
     h!(Object, "sourceended"),
+    h!(Object, "open"),
     h!(Object, "sourceclose"),
     h!(Object, "updatestart"),
     h!(Object, "update"),

@@ -3088,6 +3088,7 @@ dependencies = [
  "swb-text",
  "swb-web",
  "thiserror 2.0.21",
+ "tungstenite",
  "unicode-normalization",
  "unicode-segmentation",
 ]
@@ -3235,6 +3236,7 @@ dependencies = [
  "swb-js-regexp",
  "swb-js-text",
  "thiserror 2.0.21",
+ "tungstenite",
  "ureq",
  "url",
 ]

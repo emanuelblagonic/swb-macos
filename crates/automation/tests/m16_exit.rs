@@ -677,17 +677,15 @@ mod item8_hostile {
 // ----- Item 9: no script error, the other targets, the build without media -----
 
 mod item9_errors_targets_no_media {
-    //! Works item 9: no script error that Chromium does not have (the known miss: the page's
-    //! Socket.IO client opens a `WebSocket` after the click, swb has none, and it logs
-    //! `[Socket.IO] Connection error: timeout` about every 21 s; the audio does not depend on
-    //! it; owner, 2026-12-03: `WebSocket` for pages is in the backlog and the message is a known
-    //! miss of M16); the other targets keep their scores with JavaScript on and off; without the
+    //! Works item 9: no script error that Chromium does not have (the page's Socket.IO client
+    //! opens a `WebSocket` after the click; a replay refuses it, as Chromium's does; swb had no
+    //! `WebSocket` before ADR 0065); the other targets keep their scores with JavaScript on and off; without the
     //! feature `media` swb builds and passes its tests.
     //!
-    //! The map: `onefm.rs` (both tests assert no console error; the page's timeout message
-    //! comes after 20 s, later than the tests run), `engineio_polling.rs` (step 2d: a local
-    //! Engine.IO server; polling works in swb, `without_websocket_the_pages_client_never_polls`
-    //! shows that the page's client never tries it, so only `WebSocket` fixes the message).
+    //! The map: `onefm.rs` (both tests assert no console error), `engineio_polling.rs` (step
+    //! 2d: a local Engine.IO server; polling works in swb,
+    //! `without_websocket_the_pages_client_never_polls` shows that the page's client does not
+    //! try it when its socket fails).
     //! The other targets: `just compare` (JavaScript off, `fixtures/scores.json` and
     //! `crates/engine/tests/fixture_scores.rs`) and `swbtools compare --js --all` (JavaScript
     //! on) against the M15 end (`299bacc`); the numbers of step 4b are in the notes of the ADR
@@ -698,9 +696,8 @@ mod item9_errors_targets_no_media {
     //! an `Audio` on a live stream fails without a request.
     //!
     //! What no test checks: the 1.fm page in the default build (without media the click on
-    //! play only fails; Chromium has no such build), the "now playing" data (`WebSocket`), and
-    //! the Chromium console's `websocket error` lines (the replay's offline switches refuse the
-    //! socket in Chromium; swb has none).
+    //! play only fails; Chromium has no such build), and the "now playing" data, which a
+    //! replay does not have (`WebSocket`).
 
     use super::Named;
 

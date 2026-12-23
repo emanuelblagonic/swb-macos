@@ -823,6 +823,22 @@ impl swb_web::EngineHost for DocumentState {
         Some(Arc::clone(self.loader.body_wake()))
     }
 
+    fn open_socket(&mut self, mut request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        if self.retired {
+            return None;
+        }
+        self.initiator().sign(&mut request.http);
+        request
+            .http
+            .site_for_cookies
+            .clone_from(&self.site_for_cookies);
+        self.loader.open_socket(request)
+    }
+
+    fn is_live(&self) -> bool {
+        self.loader.is_live()
+    }
+
     fn cancel_api_fetch(&mut self, id: u64) {
         self.cancel_api_fetch(id);
     }

@@ -180,6 +180,18 @@ pub(crate) fn open(rt: &mut Runtime, incoming: Arc<Incoming>) -> VmResult<NetBod
     })
 }
 
+/// The reader of `incoming` for an owner that looks at the body itself, outside
+/// the table (`event_source.rs`): the body is no work that the page's loops
+/// wait for.
+pub(crate) fn open_alone(incoming: Arc<Incoming>) -> NetBody {
+    let cursor = incoming.open_cursor();
+    NetBody {
+        incoming,
+        cursor,
+        tag: 0,
+    }
+}
+
 /// A body that arrived whole (virtual time, a local request, a worker's
 /// answer): it is shown 64 KiB at a time, one task each, as if it came in
 /// parts. `reservation` holds its bytes in the document's budget until they

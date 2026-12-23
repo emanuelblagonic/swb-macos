@@ -139,6 +139,19 @@ impl EngineHost for WorkerHost {
         self.network.as_ref()?.body_wake.clone()
     }
 
+    fn open_socket(&mut self, mut request: swb_net::SocketRequest) -> Option<swb_net::Socket> {
+        let host = self.network.as_ref()?;
+        let wake = host.body_wake.as_ref()?;
+        self.origin.sign(&mut request.http);
+        host.network.borrow().open_socket(request, wake)
+    }
+
+    fn is_live(&self) -> bool {
+        self.network
+            .as_ref()
+            .is_some_and(|host| host.network.borrow().is_live())
+    }
+
     fn cancel_api_fetch(&mut self, id: u64) {
         if let Some(host) = &self.network {
             host.network.borrow_mut().cancel(id);

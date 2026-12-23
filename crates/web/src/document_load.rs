@@ -175,21 +175,32 @@ impl ScriptRuntime {
 
     /// The [`swb_net::BodyWake`] of the runtime's loop signalled: the bodies
     /// of `fetch()` that have news and a reader that waits get a task (M22
-    /// step 6).
+    /// step 6), and so do the `WebSocket` and `EventSource` objects with an
+    /// event (ADR 0065).
     pub fn poll_bodies(&mut self) {
         if self.ended() {
             return;
         }
-        if let Err(error) = crate::fetch::network::poll(&mut self.rt) {
-            log::warn!("cannot look at the bodies of fetch(): {error:?}");
+        let polls = [
+            crate::fetch::network::poll,
+            crate::web_socket::poll,
+            crate::event_source::poll,
+        ];
+        for poll in polls {
+            if let Err(error) = poll(&mut self.rt) {
+                log::warn!("cannot look at the connections of the scripts: {error:?}");
+            }
         }
     }
 
     /// True while the body of a `fetch()` response arrives and its thread
-    /// does not wait for the page, or a staged body has parts to show: the
-    /// loops that wait for the page's activity wait for it.
+    /// does not wait for the page, a staged body has parts to show, or a
+    /// `WebSocket` connects: the loops that wait for the page's activity wait
+    /// for it. They do not wait for an open `WebSocket` or `EventSource`, which
+    /// can be silent for ever.
     pub fn has_arriving_bodies(&self) -> bool {
-        crate::state::state(&self.rt).is_ok_and(|state| state.bodies.has_arriving())
+        crate::state::state(&self.rt)
+            .is_ok_and(|state| state.bodies.has_arriving() || state.sockets.any_busy())
     }
 
     /// The loop of a worker has the answer of the network to a `fetch()` call or an
@@ -316,6 +327,7 @@ impl ScriptRuntime {
         // The engine drops the requests of the page; the `XMLHttpRequest`
         // objects that wait for them get no event (they stay as they are).
         crate::xhr::drop_requests(&mut self.rt);
+        crate::event_source::drop_requests(&mut self.rt);
         // The module fetches of the page go too (also those of `import()`
         // when the load has ended): their entries fail.
         if let Err(error) = crate::scripts::module_map::abort_fetches(&mut self.rt) {

@@ -293,6 +293,20 @@ impl Network {
         Arc::clone(&self.loader)
     }
 
+    /// Opens the connection of a `WebSocket`, whose events signal `wake`.
+    pub(super) fn open_socket(
+        &self,
+        request: swb_net::SocketRequest,
+        wake: &Arc<swb_net::BodyWake>,
+    ) -> Option<swb_net::Socket> {
+        self.loader.open_socket(request, wake)
+    }
+
+    /// True if the requests go to servers.
+    pub(super) fn is_live(&self) -> bool {
+        self.loader.is_live()
+    }
+
     /// [`Network::start`] for the fetch `module` of the module map. False if the queue does
     /// not take it.
     pub(super) fn start_module(&mut self, request: Request, now: f64, module: u64) -> bool {

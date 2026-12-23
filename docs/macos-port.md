@@ -20,6 +20,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | `alert()`, `confirm()`, `prompt()` | ask the user; the third button from the second dialog on stops them |
 | `Referer` header, `Referrer-Policy` | sent and followed on macOS only |
 | `Sec-Fetch-*` headers | sent on macOS only |
+| `WebSocket`, `EventSource`, `BroadcastChannel` | work in pages and workers (ADR 0065) |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
 | WebGL | not possible now, see "Decisions" |
 

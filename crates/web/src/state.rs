@@ -231,6 +231,10 @@ pub(crate) struct WebState {
     /// The bodies of `fetch()` responses that arrive in parts
     /// (`fetch/network.rs`).
     pub(crate) bodies: crate::fetch::network::Bodies,
+    /// The `WebSocket` objects that have not ended (`web_socket.rs`).
+    pub(crate) sockets: Rc<crate::live_table::LiveTable>,
+    /// The `EventSource` objects that are not closed (`event_source.rs`).
+    pub(crate) event_sources: Rc<crate::live_table::LiveTable>,
     /// The WebGL contexts of the runtime and their GPU process (`webgl/`);
     /// `None` without a GPU host.
     #[cfg(feature = "webgl")]
@@ -373,6 +377,9 @@ pub(crate) struct DocState {
     /// that the writer of an area can find the other documents of its key
     /// (`storage_events.rs`).
     pub(crate) storage_key: Option<Result<Rc<crate::storage::StorageKey>, &'static str>>,
+    /// The key of the document's `BroadcastChannel`s, made at the first use
+    /// (`broadcast_channel.rs`).
+    pub(crate) broadcast_key: Option<Arc<str>>,
     /// The `storage` events that wait for the document (`storage_events.rs`).
     pub(crate) storage_events: crate::storage_events::StorageEvents,
     /// The script elements and the script lists of the window's document.
@@ -481,6 +488,9 @@ impl HostState for WebState {
         self.custom.trace(tracer);
         self.streams.trace(tracer);
         self.bodies.trace(tracer);
+        self.sockets.trace(tracer, crate::web_socket::is_root);
+        self.event_sources
+            .trace(tracer, crate::event_source::is_root);
         if let Some(worker) = &self.worker {
             worker.import_errors.trace(tracer);
         }

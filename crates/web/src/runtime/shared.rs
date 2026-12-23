@@ -82,6 +82,12 @@ impl AgentShared {
         self.page.port_hub.set_page_waker(wake);
     }
 
+    /// The `BroadcastChannel`s of the page reach those of the pages in `group`. The page
+    /// calls it once, before its scripts run.
+    pub fn join_broadcasts(&self, group: &crate::BroadcastGroup) {
+        group.join(&self.page.port_hub);
+    }
+
     /// The console messages of all runtimes of the page (at most the last
     /// 1,000).
     pub fn console_messages(&self) -> Vec<ConsoleMessage> {

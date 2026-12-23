@@ -102,7 +102,7 @@ impl Side {
 
     /// A new channel of this side: the ids of its ports.
     fn channel(&self) -> (u64, u64) {
-        let places = self.budget.admit_pair().unwrap();
+        let places = self.budget.admit_ports().unwrap();
         let mut registry = self.hub.registry();
         let (first, second) = (registry.fresh_id(), registry.fresh_id());
         registry.insert_pair(first, second, self.tag, places);
@@ -398,7 +398,7 @@ fn many_threads_fill_the_budget_of_messages() {
             scope.spawn(|| {
                 start.wait();
                 let charges: Vec<_> = std::iter::from_fn(|| budget.admit(16, "message")).collect();
-                let ports: Vec<_> = std::iter::from_fn(|| budget.admit_pair()).collect();
+                let ports: Vec<_> = std::iter::from_fn(|| budget.admit_ports::<2>()).collect();
                 full.wait();
                 assert_eq!(budget.waiting(), super::MAX_WAITING);
                 assert_eq!(budget.waiting_bytes(), 16 * super::MAX_WAITING as u64);
@@ -429,6 +429,7 @@ fn worker_parts(page: &ScriptRuntime) -> (ClockSeed, WorkerShared, Receiver<Port
         frame: 0,
         url: Arc::from("http://a.test/w.js"),
         secure: true,
+        broadcast_key: crate::broadcast_channel::own_key(),
     };
     let shared = WorkerShared {
         surroundings,

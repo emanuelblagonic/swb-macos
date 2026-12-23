@@ -12,6 +12,7 @@ use crate::referrer::ReferrerPolicy;
 use crate::request::{Method, Request};
 use crate::response::Response;
 use crate::slow::SlowRules;
+use crate::websocket::SocketDialer;
 
 /// The maximum number of redirects for one request.
 ///
@@ -60,6 +61,14 @@ pub trait Fetcher: Send + Sync {
     fn slow_rules(&self) -> Option<&SlowRules> {
         None
     }
+
+    /// Returns what opens the WebSocket connections, if the fetcher has a
+    /// network (ADR 0065). `None` (the default, and a replay): every
+    /// connection fails at once. A fetcher that wraps another one passes the
+    /// dialer of the inner fetcher.
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        None
+    }
 }
 
 /// A response whose body is read incrementally ([`Fetcher::fetch_stream`]).
@@ -98,6 +107,10 @@ impl<F: Fetcher + ?Sized> Fetcher for Arc<F> {
     fn slow_rules(&self) -> Option<&SlowRules> {
         (**self).slow_rules()
     }
+
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        (**self).socket_dialer()
+    }
 }
 
 impl<F: Fetcher + ?Sized> Fetcher for Box<F> {
@@ -115,6 +128,10 @@ impl<F: Fetcher + ?Sized> Fetcher for Box<F> {
 
     fn slow_rules(&self) -> Option<&SlowRules> {
         (**self).slow_rules()
+    }
+
+    fn socket_dialer(&self) -> Option<&SocketDialer> {
+        (**self).socket_dialer()
     }
 }
 

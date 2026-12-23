@@ -75,7 +75,7 @@ struct Pending {
 /// runtime goes, the call is aborted) cancels it, so that the thread drops
 /// what it read.
 #[derive(Debug)]
-struct PendingBody(Option<Arc<swb_net::Incoming>>);
+pub(crate) struct PendingBody(pub(crate) Option<Arc<swb_net::Incoming>>);
 
 impl Drop for PendingBody {
     fn drop(&mut self) {
@@ -91,6 +91,9 @@ pub(crate) struct Fetches {
     pending: HashMap<u64, Pending>,
     /// The `XMLHttpRequest` objects in flight, by request id (`xhr.rs`).
     pub(crate) xhrs: HashMap<u64, Gc<Object>>,
+    /// The `EventSource` objects whose request is in flight: their places in the
+    /// table of the runtime (`event_source.rs`) by request id.
+    pub(crate) event_sources: HashMap<u64, u64>,
     /// The beacons in flight (`navigator.sendBeacon`): their sizes by id.
     pub(crate) beacons: HashMap<u64, usize>,
     /// The requests that did not go to the network (Blob URLs, refused
@@ -268,6 +271,9 @@ pub(crate) fn complete(
     }
     if let Some(xhr) = state_mut(rt)?.doc.fetches.xhrs.remove(&id) {
         return crate::xhr::completed(rt, xhr, id, result);
+    }
+    if let Some(source) = state_mut(rt)?.doc.fetches.event_sources.remove(&id) {
+        return crate::event_source::completed(rt, source, id, result, reservation);
     }
     if let Some(track) = state_mut(rt)?.doc.text_tracks.take_fetch(id) {
         return crate::text_tracks::fetch_completed(rt, track, result);

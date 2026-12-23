@@ -48,6 +48,10 @@ impl<F: Fetcher> Fetcher for InitScriptFetcher<F> {
     fn slow_rules(&self) -> Option<&swb_net::SlowRules> {
         self.inner.slow_rules()
     }
+
+    fn socket_dialer(&self) -> Option<&swb_net::SocketDialer> {
+        self.inner.socket_dialer()
+    }
 }
 
 /// `html` with `<script>SCRIPT</script>` after its opening `head` tag (at the

@@ -669,6 +669,12 @@ impl Page {
         self.maker.storage.replace(self.storage.clone());
     }
 
+    /// The pages in `group` hear each other's `BroadcastChannel`s (ADR 0065). Call it before
+    /// the first navigation. A page without a group is alone.
+    pub fn set_broadcast_group(&mut self, group: &swb_web::BroadcastGroup) {
+        self.agents.broadcasts = Some(group.clone());
+    }
+
     // ----- Animation setting -----
 
     /// The animation setting (on by default).

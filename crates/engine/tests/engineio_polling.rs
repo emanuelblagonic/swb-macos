@@ -2,13 +2,11 @@
 //! ADR 0028 "Implementation notes (M16 step 2d)").
 //!
 //! The 1.fm station page opens a Socket.IO connection with
-//! `transports: ["websocket", "polling"]` for its "now playing" data. swb has
-//! no `WebSocket` for pages. The step found that the polling exchange itself
-//! works in swb, and that the client never tries it: the WebSocket transport
-//! emits its `error` (a `new WebSocket` that throws) inside `open()`, before
-//! the socket adds its listener, so the error is lost and the socket waits in
-//! `opening` until the connect timeout (`connect_error`: `timeout`); Chromium
-//! with `WebSocket` deleted does the same.
+//! `transports: ["websocket", "polling"]` for its "now playing" data. The
+//! polling exchange works in swb, and the client never tries it when its
+//! WebSocket fails, as in a replay (ADR 0065 section 8): the connection ends
+//! with `websocket error`, as in Chromium's replay. (Before ADR 0065 swb had no
+//! `WebSocket`, and the client waited for its connect timeout.)
 //!
 //! `Server` speaks the polling side of the Engine.IO v4 protocol (the open
 //! packet with a `sid`, a GET that the server holds until it has a packet or
@@ -22,7 +20,7 @@
 //!   `fixtures/js/onefm-chilloutlounge`, skipped when it is missing) with
 //!   `transports: ["polling"]`;
 //! - the same client with the page's `["websocket", "polling"]`: no request,
-//!   a `timeout` (this documents the missing `WebSocket`).
+//!   `websocket error`.
 
 // Test helpers outside `#[test]` functions unwrap too.
 #![allow(clippy::unwrap_used)]
@@ -440,12 +438,9 @@ fn the_pages_socket_io_client_connects_with_polling() {
     });
 }
 
-/// The page's options: the WebSocket transport first. swb has no `WebSocket`
-/// for pages, so the transport fails inside `open()`, before the socket
-/// listens for its error, and Engine.IO never goes on to polling. No request,
-/// then `timeout`: the message of the 1.fm page's console (about 20, 41 and
-/// 64 s after the click). When swb gets a `WebSocket` (backlog), this test
-/// changes with it.
+/// The page's options: the WebSocket transport first. The page has no live
+/// network, so its `WebSocket` fails at once, and Engine.IO does not go on to
+/// polling: no request, then `websocket error`.
 #[test]
 fn without_websocket_the_pages_client_never_polls() {
     let Some(client) = onefm_client() else {
@@ -459,13 +454,8 @@ fn without_websocket_the_pages_client_never_polls() {
             Some(client),
         );
         let mut page = open(&server);
-        assert_eq!(
-            value(&mut page, "typeof WebSocket"),
-            "\"undefined\"",
-            "swb has a WebSocket now: update this test and ADR 0028 (M16 step 2d)"
-        );
         wait_done(&mut page);
-        assert_eq!(log_of(&mut page), ["connect_error:timeout"]);
+        assert_eq!(log_of(&mut page), ["connect_error:websocket error"]);
         assert_eq!(server.requests(), 0, "{:?}", server.log());
     });
 }

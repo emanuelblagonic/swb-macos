@@ -150,8 +150,7 @@ impl Page {
             runtime.heap_size()
         );
         let shared = runtime.shared();
-        shared.set_page_waker(self.workers.waker());
-        self.agents.shared = Some(shared);
+        self.agents.share(shared, self.workers.waker());
         self.agents.top = self.agents.new_id();
         self.script = Some(runtime);
     }

@@ -33,6 +33,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
+use super::channels::{Broadcast, BroadcastGroup, ChannelKey, Channels};
 use crate::page_budget::{ByteCount, take};
 use crate::structured::Serialized;
 use crate::worker_global::WorkerError;
@@ -177,10 +178,11 @@ impl MessageBudget {
         self.ports.load(Ordering::Relaxed) as usize
     }
 
-    /// Counts the two ports of a new channel; `None` at the limit of [`MAX_PORTS`].
-    pub(super) fn admit_pair(self: &Arc<Self>) -> Option<[PortPlace; 2]> {
-        take(&self.ports, 2, MAX_PORTS as u64)
-            .then(|| [PortPlace(Arc::clone(self)), PortPlace(Arc::clone(self))])
+    /// Counts `N` new ports: the two of a new `MessageChannel`, or a `BroadcastChannel`.
+    /// `None` at the limit of [`MAX_PORTS`].
+    pub(super) fn admit_ports<const N: usize>(self: &Arc<Self>) -> Option<[PortPlace; N]> {
+        take(&self.ports, N as u64, MAX_PORTS as u64)
+            .then(|| std::array::from_fn(|_| PortPlace(Arc::clone(self))))
     }
 }
 
@@ -291,6 +293,8 @@ pub(super) enum Content {
     /// What a worker tells its owner. It goes through the pair of ports between the two
     /// (`worker_ends.rs`), so it keeps its place among the messages of the worker.
     Report(WorkerReport),
+    /// A message of a `BroadcastChannel`, which its receivers share (`channels.rs`).
+    Broadcast(Arc<Broadcast>),
 }
 
 /// What the owner of a worker gets besides messages (ADR 0057 section 7).
@@ -332,7 +336,7 @@ impl Message {
     pub(super) fn ports(&self) -> &[u64] {
         match &self.content {
             Content::Record(record) => record.ports(),
-            Content::Report(_) => &[],
+            Content::Report(_) | Content::Broadcast(_) => &[],
         }
     }
 }
@@ -358,14 +362,35 @@ pub(super) struct Entry {
     /// The number of the task that had started last when the partner closed
     /// ([`Registry::task`]).
     pub(super) partner_closed_in: u64,
+    /// The key and the name of a `BroadcastChannel`, which has no partner.
+    pub(super) channel: Option<Arc<ChannelKey>>,
     /// The place in the budget of the runtime that made the port. Held for its drop.
     pub(super) _place: PortPlace,
+}
+
+impl Entry {
+    /// A new port of the runtime `home`.
+    pub(super) fn new(home: RuntimeTag, partner: Option<u64>, place: PortPlace) -> Entry {
+        Entry {
+            home: Some(home),
+            partner,
+            queue: VecDeque::new(),
+            enabled: false,
+            task_for_each: false,
+            pumps: 0,
+            partner_closed_in: 0,
+            channel: None,
+            _place: place,
+        }
+    }
 }
 
 /// The ports of a page.
 #[derive(Debug, Default)]
 pub(super) struct Registry {
     pub(super) entries: HashMap<u64, Entry, IdBuild>,
+    /// The `BroadcastChannel`s among the entries, by key and name.
+    pub(super) channels: Channels,
     next_id: u64,
     /// The ports in the records of the window messages that wait (roots of
     /// [`Registry::sweep`]).
@@ -399,6 +424,9 @@ impl Registry {
             let Some(mut entry) = self.entries.remove(&id) else {
                 continue;
             };
+            if let Some(key) = &entry.channel {
+                self.channels.remove(key, id);
+            }
             if let Some(partner) = entry.partner.and_then(|p| self.entries.get_mut(&p))
                 && partner.partner == Some(id)
             {
@@ -592,19 +620,8 @@ impl Registry {
         places: [PortPlace; 2],
     ) {
         for ((id, partner), place) in [(first, second), (second, first)].into_iter().zip(places) {
-            self.entries.insert(
-                id,
-                Entry {
-                    home: Some(home),
-                    partner: Some(partner),
-                    queue: VecDeque::new(),
-                    enabled: false,
-                    task_for_each: false,
-                    pumps: 0,
-                    partner_closed_in: 0,
-                    _place: place,
-                },
-            );
+            self.entries
+                .insert(id, Entry::new(home, Some(partner), place));
         }
     }
 
@@ -659,6 +676,8 @@ pub(crate) struct PortHub {
     has_page_mail: AtomicBool,
     /// Wakes the page's loop, from any thread.
     wake_page: OnceLock<Arc<dyn Fn() + Send + Sync>>,
+    /// The pages whose `BroadcastChannel`s this page reaches.
+    group: OnceLock<BroadcastGroup>,
     next_tag: AtomicU32,
     /// The tasks that the runtimes of the page have started, on all threads.
     tasks: AtomicU64,
@@ -759,6 +778,15 @@ impl PortHub {
         }
     }
 
+    /// The hub is in `group` from now on; false if it is in one already.
+    pub(super) fn set_group(&self, group: &BroadcastGroup) -> bool {
+        self.group.set(group.clone()).is_ok()
+    }
+
+    pub(super) fn group(&self) -> Option<&BroadcastGroup> {
+        self.group.get()
+    }
+
     /// Leaves `mail` of another thread for a runtime of the page, and wakes the page.
     pub(super) fn mail_to_page(&self, mail: PortMail) {
         {
@@ -831,7 +859,7 @@ mod tests {
     /// An entry without an object, as a port that travels.
     fn travelling_entry(partner: Option<u64>) -> Entry {
         let maker: Arc<MessageBudget> = Arc::default();
-        let [place, _] = maker.admit_pair().unwrap();
+        let [place, _] = maker.admit_ports().unwrap();
         Entry {
             home: None,
             partner,
@@ -840,6 +868,7 @@ mod tests {
             task_for_each: false,
             pumps: 0,
             partner_closed_in: 0,
+            channel: None,
             _place: place,
         }
     }
@@ -924,7 +953,7 @@ mod tests {
         for (task_for_each, first, during) in [(true, 3, 1), (false, 1, 0)] {
             let mut registry = Registry::default();
             let budget: Arc<MessageBudget> = Arc::default();
-            registry.insert_pair(1, 2, 7, budget.admit_pair().unwrap());
+            registry.insert_pair(1, 2, 7, budget.admit_ports().unwrap());
             for _ in 0..3 {
                 registry.route(1, message(&budget, &[], 1));
             }
@@ -1095,7 +1124,7 @@ mod tests {
     fn a_port_counts_for_the_runtime_that_made_it() {
         let maker: Arc<MessageBudget> = Arc::default();
         let mut registry = Registry::default();
-        registry.insert_pair(1, 2, 7, maker.admit_pair().unwrap());
+        registry.insert_pair(1, 2, 7, maker.admit_ports().unwrap());
         assert_eq!(maker.ports(), 2);
         registry.entries.get_mut(&1).unwrap().home = Some(8);
         registry.remove(1);

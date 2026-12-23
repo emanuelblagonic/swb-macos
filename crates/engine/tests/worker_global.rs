@@ -46,11 +46,11 @@ const CHROMIUM: &str = include_str!("data/worker-global.json");
 /// that swb gets leaves the list.
 const MISSING: &str = "\
     AsyncDisposableStack AudioData AudioDecoder AudioEncoder BackgroundFetchManager \
-    BackgroundFetchRecord BackgroundFetchRegistration BroadcastChannel \
+    BackgroundFetchRecord BackgroundFetchRegistration \
     CSSSkewX CSSSkewY Cache CacheStorage CanvasPattern \
-    CloseEvent CreateMonitor CropTarget \
+    CreateMonitor CropTarget \
     DOMQuad DOMStringList DisposableStack EncodedAudioChunk \
-    EncodedVideoChunk EventSource FileList FileReaderSync FileSystemDirectoryHandle \
+    EncodedVideoChunk FileList FileReaderSync FileSystemDirectoryHandle \
     FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSyncAccessHandle \
     FileSystemWritableFileStream FontFace GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
     GPUBindGroupLayout GPUBuffer GPUBufferUsage GPUCanvasContext GPUColorWrite \
@@ -87,7 +87,7 @@ const MISSING: &str = "\
     WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery \
     WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader \
     WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
-    WebGLUniformLocation WebGLVertexArrayObject WebSocket WebSocketError WebSocketStream \
+    WebGLUniformLocation WebGLVertexArrayObject WebSocketError WebSocketStream \
     WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream \
     WebTransportError cancelAnimationFrame onrtctransform \
     requestAnimationFrame webkitRequestFileSystem webkitRequestFileSystemSync \
@@ -139,13 +139,11 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         r#"["mark","measure"]"#,
         "swb records no resource entries",
     ),
-    ("worker-global-scope", "/bc", "\"undefined\"", NO_API),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
     ("worker-global-scope", "/cib", "\"undefined\"", NO_API),
     ("worker-global-scope", "/idb", "\"undefined\"", NO_API),
     ("worker-global-scope", "/off", "\"undefined\"", NO_API),
     ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/ws", "\"undefined\"", NO_API),
     (
         "timers-in-worker",
         "/0",

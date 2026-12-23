@@ -30,9 +30,10 @@ use crate::headers::Headers;
 use crate::request::{Destination, Request};
 use crate::response::Response;
 use crate::site;
+use crate::websocket::SocketDialer;
 
 /// The time to open the connection, including the TLS handshake.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The time for the whole request, including the response body. A streamed
 /// body ([`HttpClient::fetch_stream`]) has no such limit; it has this time
@@ -56,9 +57,9 @@ const ACCEPT_IMAGE: &str = "image/avif,image/webp,image/apng,image/svg+xml,image
 const ACCEPT_OTHER: &str = "*/*";
 
 /// The content codings that [`decode`] supports.
-const ACCEPT_ENCODING: &str = "gzip, deflate, br";
+pub(crate) const ACCEPT_ENCODING: &str = "gzip, deflate, br";
 
-const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
+pub(crate) const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
 
 /// `ureq` agents with the browser's settings, and the cookie jar.
 #[derive(Debug)]
@@ -73,6 +74,8 @@ pub(crate) struct HttpClient {
     /// when a body without a length, or a chunked one, ends with a reset.
     streams: Agents,
     cookies: CookieJar,
+    /// Opens the WebSocket connections, with the same proxy.
+    sockets: SocketDialer,
     /// The time limit of a request (a stream: of its head); tests make it
     /// short.
     request_timeout: Duration,
@@ -141,7 +144,8 @@ impl HttpClient {
     fn with_proxy_and_timeout(proxy: Option<ureq::Proxy>, request_timeout: Duration) -> Self {
         HttpClient {
             pages: Agents::new(proxy.clone(), request_timeout, false),
-            streams: Agents::new(proxy, request_timeout, true),
+            streams: Agents::new(proxy.clone(), request_timeout, true),
+            sockets: SocketDialer::new(proxy),
             cookies: CookieJar::new(),
             request_timeout,
         }
@@ -150,6 +154,11 @@ impl HttpClient {
     /// Returns the cookie jar.
     pub(crate) fn cookie_jar(&self) -> &CookieJar {
         &self.cookies
+    }
+
+    /// Returns the dialer of the WebSocket connections.
+    pub(crate) fn socket_dialer(&self) -> &SocketDialer {
+        &self.sockets
     }
 
     /// Performs one HTTP request. Does not follow redirects.
@@ -439,6 +448,31 @@ fn native_root_certs() -> RootCerts {
             RootCerts::new_with_certs(&certs)
         })
         .clone()
+}
+
+/// The TLS settings of the connections that do not go through `ureq`
+/// (WebSocket), once per process: those that `ureq` makes from the settings
+/// of [`build_agent`], with the same root certificates.
+pub(crate) fn socket_tls() -> Result<Arc<rustls::ClientConfig>, rustls::Error> {
+    static TLS: OnceLock<Result<Arc<rustls::ClientConfig>, rustls::Error>> = OnceLock::new();
+    TLS.get_or_init(|| {
+        let mut roots = rustls::RootCertStore::empty();
+        if let RootCerts::Specific(certs) = native_root_certs() {
+            roots.add_parsable_certificates(
+                certs
+                    .iter()
+                    .map(|cert| rustls::pki_types::CertificateDer::from(cert.der())),
+            );
+        }
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        Ok(Arc::new(
+            rustls::ClientConfig::builder_with_provider(provider)
+                .with_protocol_versions(rustls::ALL_VERSIONS)?
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        ))
+    })
+    .clone()
 }
 
 /// Converts the request to an `http` crate request without the body.

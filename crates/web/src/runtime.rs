@@ -162,6 +162,8 @@ struct ThreadParts {
     /// Whether the owner is a secure context, which the worker is too (HTML "run a worker",
     /// the Secure Contexts "is a secure context" of a worker global).
     secure: bool,
+    /// The key of the `BroadcastChannel`s.
+    broadcast_key: Arc<str>,
 }
 
 impl Surroundings {
@@ -196,6 +198,7 @@ impl Surroundings {
                 url: surroundings.url,
                 stop,
                 secure: surroundings.secure,
+                broadcast_key: surroundings.broadcast_key,
             }),
             shared: AgentShared {
                 page: surroundings.page,
@@ -233,6 +236,14 @@ pub struct ScriptRuntime {
     /// the page yields to the event loop and to the frame, and the task does not count as a long
     /// task (ADR 0028 section 16, "The budget of long tasks", the amendment of 2026-12-09).
     in_animation_frame: bool,
+}
+
+impl Drop for ScriptRuntime {
+    /// The page or the worker goes: the servers get the close code of a page that has gone,
+    /// not that of an object that the collector frees.
+    fn drop(&mut self) {
+        self.end_connections();
+    }
 }
 
 /// The result of [`ScriptRuntime::start_evaluation`].
@@ -402,9 +413,13 @@ impl ScriptRuntime {
         self.rt.set_time_gate(Some(gate));
     }
 
-    /// True if a `MessagePort` of the runtime can still get or send a message.
+    /// True if something outside the runtime can still wake a script, or a script can
+    /// reach something outside: an open `MessagePort` or `BroadcastChannel`, a `WebSocket`
+    /// or an `EventSource` that is not closed.
     pub fn has_open_port(&self) -> bool {
         self.ports.has_open_port()
+            || crate::state::state(&self.rt)
+                .is_ok_and(|app| !app.sockets.is_empty() || !app.event_sources.is_empty())
     }
 
     fn build(
@@ -486,6 +501,7 @@ impl ScriptRuntime {
             if let Some(budgets) = &budgets {
                 state.doc.timers.join_page(budgets);
             }
+            state.doc.broadcast_key = Some(thread.broadcast_key);
             worker = Some(thread.url);
             state.console_worker.clone_from(&worker);
             rt.set_termination_handle(thread.stop);
@@ -1102,6 +1118,16 @@ impl ScriptRuntime {
                     crate::fetch::consume::run_task(rt, id).map_err(task_error)
                 })
             }),
+            Task::Socket(id) => self.task("an event of a WebSocket", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::web_socket::run_task(rt, id).map_err(task_error)
+                })
+            }),
+            Task::EventSource { id, reconnect } => self.task("an EventSource", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::event_source::run_task(rt, id, reconnect).map_err(task_error)
+                })
+            }),
             Task::FileReader {
                 id,
                 generation,
@@ -1381,11 +1407,18 @@ impl ScriptRuntime {
         }
     }
 
+    /// Closes the connections of the `WebSocket` and `EventSource` objects.
+    fn end_connections(&mut self) {
+        crate::web_socket::end(&mut self.rt, None);
+        crate::event_source::end(&mut self.rt, None);
+    }
+
     /// Stops the document's scripts: no task, job or callback runs again. So what waits
     /// for a task goes, with the bytes that it holds in the budget of other runtimes.
     fn stop(&mut self) {
         self.stopped = true;
         self.rt.clear_jobs();
+        self.end_connections();
         if let Ok(state) = state_mut(&mut self.rt) {
             state.mutation.close();
             state.custom.close();

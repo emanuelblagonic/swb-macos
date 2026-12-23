@@ -447,8 +447,9 @@ plays a live MP3 stream without stutter. Owner listened in the GUI on
   2, 4, 6, 7, 9 met with departures. `playing` after 238 ms with the
   burst (limit 315), 1,024 ms without (1,920); 0 gaps in three 10-minute
   GUI runs; 0.33 % of a core over 30 minutes (Chromium 1.28 %). Known
-  miss: no `WebSocket` for pages, so the page's "now playing" data does
-  not load and its Socket.IO client logs a timeout (backlog).
+  miss then: no `WebSocket` for pages, so the page's "now playing" data did
+  not load and its Socket.IO client logged a timeout (`WebSocket` came on
+  2026-12-23, ADR 0065; the live page is not looked at yet).
 
 Details: devlog, 2026-12-03 to 2026-12-04. Works list: [milestone
 records](milestone-records.md#m16).
@@ -3928,7 +3929,7 @@ findings to the area where they belong.
   0), and `PerformanceObserver` does not support the types `resource` and
   `event`; the page reads these APIs that swb lacks and falls back without
   them: `navigation`, `document.prerendering`, `indexedDB`, `IDBKeyRange`,
-  `BroadcastChannel`, `document.wasDiscarded`, `trustedTypes`,
+  `document.wasDiscarded`, `trustedTypes`,
   `SuppressedError`, `navigator.storage`, `locks`, `serviceWorker`,
   `getInstalledRelatedApps`, `Intl.ListFormat`, `Intl.Locale`,
   `PerformanceEventTiming`, `document.startViewTransition`; `window.open`,
@@ -3971,8 +3972,8 @@ findings to the area where they belong.
 - `navigator.plugins` and `mimeTypes` are empty, as in Chromium's headless
   shell; headful Chrome lists five PDF plugins. Pages that check
   `plugins.length` can take swb for a headless browser. (M9)
-- Message ports, found in feature 9: no `BroadcastChannel` and no
-  `MessageEvent.userActivation`; the port registry is per runtime (the
+- Message ports, found in feature 9: no `MessageEvent.userActivation`; the
+  port registry is per runtime (the
   frames work makes it page-level, with `Task::PortMessage` going to the
   owner's runtime); `initMessageEvent` with a `source` that is another kind
   of `EventTarget` is not measured; a hanging task count keeps a port alive
@@ -4928,15 +4929,13 @@ findings to the area where they belong.
 
 ### Network and loading
 
-- `WebSocket` for pages (owner, 2026-12-03: not in M16). The 1.fm page's
-  Socket.IO client uses one in Chromium for its "now playing" data; swb has
-  none (only the automation server speaks the protocol), so the client
-  falls back to HTTP long polling. An ADR first: the handshake through the
-  loader (cookies, CORS-free origin check, proxies), frames and masking,
-  `binaryType`, close codes, limits on message size and count, the events
-  in the event loop, and the replay tool (which intercepts HTTP only).
-  Chromium's console on the 1.fm replay has `websocket error` lines (its
-  `WebSocket` is refused); swb has none. (M16 steps 1b, 2d, 3c)
+- `WebSocket` for pages is done (ADR 0065). Left: `permessage-deflate`, SOCKS
+  and HTTPS proxies for sockets, a race of IPv6 and IPv4 addresses, mixed
+  content by the ancestors of a frame (no check of mixed content exists for
+  other requests), `WebSocketStream`, a look at the "now playing" data of the
+  live 1.fm page.
+- `fetch()` and the loads of a page do not block the bad ports of the Fetch
+  standard; a `WebSocket` does. (ADR 0065)
 - A document in a sandbox that comes from http(s) makes Blob URLs
   `blob:http://...` instead of `blob:null/...`, so it cannot make a worker
   of its own Blob (`SecurityError`). A `srcdoc` document is right. Older
@@ -6193,12 +6192,21 @@ findings to the area where they belong.
   - `lazy_loading.rs` `lazy_loading_probe_cases_match_chromium` (case
     `scroll-key-end`, M22 step 5.1: the cases run in parallel threads
     against a server that sleeps 30 ms or more per request).
+  - `probe_net` `shadow_dom_probe_cases_match_chromium`
+    (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once);
   - `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature
     7b, M15 step 5 (passed alone), M16 step 3a (`im` before `is`; passed
     alone) and M18 steps 2b and 4; M14 feature 4; often on macOS (four of
-    four times alone in a media build during a backup, 2026-12-22)).
+    four times alone in a media build during a backup, 2026-12-22; three of
+    three alone on 2026-12-23, also with `import-call-base-cors-absolute`,
+    where `dep.js` arrives after `load`; both cases failed in runs of older
+    commits too)).
+  - `media_playback.rs`
+    `removal_play_after_a_seek_to_the_end_autoplay_and_pause_during_a_seek_match_chromium`
+    (macOS, 2026-12-23, all test binaries at once: a position of 0.5 s instead
+    of 1.25 s; passes alone).
   - `media_frame_loop.rs` `a_video_outside_the_viewport_converts_no_frames`
     (11 frames in one second of real time instead of at least 12, beside
     other tests on macOS; 3 of 3 alone, 2026-12-22).
