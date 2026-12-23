@@ -1,0 +1,30 @@
+W.validate(ok)  =>  true
+W.validate(ok.buffer)  =>  true
+W.validate(new DataView(ok.buffer))  =>  ! TypeError WebAssembly.validate(): Argument 0 must be a buffer source
+W.validate(new Uint16Array(ok.buffer))  =>  true
+W.validate(new Uint8Array(ok))  =>  true
+W.validate(new Uint8Array([1,2,3]))  =>  false
+new W.Module(new DataView(ok.buffer))  =>  ! TypeError WebAssembly.Module(): Argument 0 must be a buffer source
+new W.Module(new Uint8ClampedArray(ok.buffer))  =>  [object WebAssembly.Module] {}
+W.validate(new Float64Array(ok.buffer))  =>  true
+new W.Module(M({imports:[["a","b",[2,0,...u(65537)]]]}))  =>  ! CompileError WebAssembly.Module(): initial memory size (65537 pages) is larger than implementation limit (65536 pages) @+17
+new W.Module(M({mems:[[1,1,...u(65537)]]}))  =>  ! CompileError WebAssembly.Module(): maximum memory size (65537 pages) is larger than implementation limit (65536 pages) @+13
+new W.Module(M({mems:[[1,5,3]]}))  =>  ! CompileError WebAssembly.Module(): maximum memory size (3 pages) is less than initial (5 pages) @+13
+new W.Module(M({tables:[[0x70,0,...u(10000001)]]}))  =>  ! CompileError WebAssembly.Module(): initial table size (10000001 elements) is larger than implementation limit (10000000 elements) @+13
+new W.Module(M({tables:[[0x70,1,3,2]]}))  =>  ! CompileError WebAssembly.Module(): maximum table size (2 elements) is less than initial (3 elements) @+14
+new W.Exception(new W.Tag({parameters:["i32"]}),{})  =>  ! TypeError WebAssembly.Exception(): Exception values argument has no length
+new W.Tag({parameters:{}})  =>  ! TypeError WebAssembly.Tag(): Argument 0 contains parameters without 'length'
+new W.Tag({parameters:{length:1,0:"i32"}})  =>  [object WebAssembly.Tag] {}
+new W.Tag({parameters:"i32"})  =>  ! TypeError WebAssembly.Tag(): Argument 0 must be a tag type with 'parameters'
+await W.compileStreaming(new Response(ok,{headers:{"content-type":"application/wasm"}}))  =>  [object WebAssembly.Module] {}
+await W.compileStreaming(new Response(ok,{headers:{"content-type":"Application/WASM"}}))  =>  [object WebAssembly.Module] {}
+await W.compileStreaming(new Response(ok,{headers:{"content-type":"application/wasm;x=1"}}))  =>  ! TypeError Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+await W.compileStreaming(new Response(ok,{headers:{"content-type":" application/wasm "}}))  =>  [object WebAssembly.Module] {}
+await (async()=>{const rr=new Response(ok,{headers:{"content-type":"application/wasm"}});await rr.text();return W.compileStreaming(rr)})()  =>  ! TypeError Failed to execute 'compile' on 'WebAssembly': Cannot compile WebAssembly.Module from an already read Response
+await (async()=>{const rr=new Response(ok,{headers:{"content-type":"application/wasm"}});rr.body.getReader();return W.compileStreaming(rr)})()  =>  ! TypeError Failed to execute 'compile' on 'WebAssembly': Cannot compile WebAssembly.Module from an already read Response
+await (async()=>{const rr=new Response(ok,{headers:{"content-type":"application/wasm"}});await W.compileStreaming(rr);return rr.bodyUsed})()  =>  true
+await W.compileStreaming(new Response(null,{headers:{"content-type":"application/wasm"}}))  =>  ! CompileError Failed to execute 'compile' on 'WebAssembly': Empty WebAssembly module
+await W.compileStreaming(new Response(new Uint8Array(3),{headers:{"content-type":"application/wasm"}}))  =>  ! CompileError WebAssembly.compileStreaming(): expected 4 bytes, fell off end @+0
+await W.instantiateStreaming(new Response(new Uint8Array(3),{headers:{"content-type":"application/wasm"}}))  =>  ! CompileError WebAssembly.instantiateStreaming(): expected 4 bytes, fell off end @+0
+await W.instantiateStreaming(5)  =>  ! TypeError Failed to execute 'compile' on 'WebAssembly': An argument must be provided, which must be a Response or Promise<Response> object
+await W.compile(new DataView(ok.buffer))  =>  ! TypeError WebAssembly.compile(): Argument 0 must be a buffer source

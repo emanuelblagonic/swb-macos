@@ -1,0 +1,83 @@
+W.validate()  =>  ! TypeError WebAssembly.validate(): Argument 0 must be a buffer source
+W.validate(ok)+" "+W.validate(bad)+" "+W.validate(ok.buffer)  =>  "true false true"
+W.validate(new Uint8Array(0))  =>  false
+new W.Module(new Uint8Array(0))  =>  ! CompileError WebAssembly.Module(): BufferSource argument is empty
+new W.Module(new Uint8Array([0,0x61,0x73]))  =>  ! CompileError WebAssembly.Module(): expected 4 bytes, fell off end @+0
+W.compile() instanceof Promise  =>  true
+await W.compile()  =>  ! TypeError WebAssembly.compile(): Argument 0 must be a buffer source
+await W.compile(new Uint8Array(0))  =>  ! CompileError WebAssembly.compile(): BufferSource argument is empty
+await W.compile(ok)  =>  [object WebAssembly.Module] {}
+await W.compile(bad)  =>  ! CompileError WebAssembly.compile(): Compiling function #0 failed: not enough arguments on the stack for i32.add (need 2, got 0) @+23
+await W.instantiate()  =>  ! TypeError WebAssembly.instantiate(): Argument 0 must be a buffer source or a WebAssembly.Module object
+await W.instantiate(1)  =>  ! TypeError WebAssembly.instantiate(): Argument 0 must be a buffer source or a WebAssembly.Module object
+await W.instantiate(ok).then(x=>Object.keys(x)+Object.prototype.toString.call(x)+(Object.getPrototypeOf(x)===Object.prototype))  =>  "module,instance[object Object]true"
+await W.instantiate(new W.Module(ok))  =>  [object WebAssembly.Instance] {}
+await W.instantiate(bad)  =>  ! CompileError WebAssembly.instantiate(): Compiling function #0 failed: not enough arguments on the stack for i32.add (need 2, got 0) @+23
+await W.instantiate(imp)  =>  ! TypeError WebAssembly.instantiate(): Imports argument must be present and must be an object
+await W.instantiate(imp,1)  =>  ! TypeError WebAssembly.instantiate(): Argument 1 must be an object
+await W.instantiate(ok,1)  =>  ! TypeError WebAssembly.instantiate(): Argument 1 must be an object
+await W.instantiate(new W.Module(imp),1)  =>  ! TypeError WebAssembly.instantiate(): Argument 1 must be an object
+await W.instantiate(new W.Module(imp))  =>  ! TypeError WebAssembly.instantiate(): Imports argument must be present and must be an object
+await W.instantiate(imp,{a:{}})  =>  ! LinkError WebAssembly.instantiate(): Import #0 "a" "b": function import requires a callable
+await W.instantiate(new W.Module(imp),{a:{}})  =>  ! LinkError WebAssembly.instantiate(): Import #0 "a" "b": function import requires a callable
+await W.instantiate(imp,{get a(){throw new Error("boom")}})  =>  ! Error boom
+await W.compileStreaming(resp(ok))  =>  [object WebAssembly.Module] {}
+await W.compileStreaming(Promise.resolve(resp(ok)))  =>  [object WebAssembly.Module] {}
+await W.compileStreaming(Promise.reject(new Error("no")))  =>  ! Error no
+await W.instantiateStreaming(resp(ok)).then(x=>Object.keys(x))  =>  ["module","instance"]
+await W.instantiateStreaming(resp(imp),{a:{}})  =>  ! LinkError WebAssembly.instantiate(): Import #0 "a" "b": function import requires a callable
+await W.instantiateStreaming(resp(imp),1)  =>  ! TypeError WebAssembly.instantiateStreaming(): Argument 1 must be an object
+await W.compileStreaming(resp(""))  =>  ! CompileError WebAssembly.compileStreaming(): expected 4 bytes, fell off end @+0
+await W.compileStreaming(resp(new Uint8Array([1,2,3,4,5,6,7,8])))  =>  ! CompileError WebAssembly.compileStreaming(): expected magic word 00 61 73 6d, found 01 02 03 04 @+0
+await W.compileStreaming(new Response(ok))  =>  ! TypeError Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.
+inst({mems:[[0,1]],datas:[[0,0x41,...[0xff,0xff,0x03],0x0b,2,1,2]]})  =>  ! RuntimeError WebAssembly.Instance(): data segment 0 is out of bounds (offset 65535, length 2, memory size 65536)
+inst({types:[[[],[]]],funcs:[[0,[],[]]],tables:[[0x70,0,1]],elems:[[0,0x41,1,0x0b,1,0]]})  =>  ! RuntimeError WebAssembly.Instance(): table index is out of bounds
+inst({types:[[[],[]]],funcs:[[0,[],[0]]],start:0})  =>  ! RuntimeError unreachable
+await W.instantiate(M({types:[[[],[]]],funcs:[[0,[],[0]]],start:0}))  =>  ! RuntimeError unreachable
+inst({mems:[[1,1,1]],datas:[[1,0]]})  =>  [object WebAssembly.Instance] {}
+inst({mems:[[0,...u(65537)]]})  =>  ! CompileError WebAssembly.Module(): initial memory size (65537 pages) is larger than implementation limit (65536 pages) @+12
+inst({mems:[[1,2,1]]})  =>  ! CompileError WebAssembly.Module(): maximum memory size (1 pages) is less than initial (2 pages) @+13
+var q=inst({types:[[[],[]],[[I],[]]],funcs:[[0,[],[]],[1,[],[0x20,0,0x11,0,0]],[1,[],[]]],tables:[[0x70,0,3]],elems:[[0,0x41,0,0x0b,2,0,2]],exports:[["c",0,1]]}).exports;try{q.c(1)}catch(e){show(e)}  =>  "RuntimeError: function signature mismatch"
+q.c(0)  =>  undefined
+q.c(2)  =>  ! RuntimeError null function
+structuredClone(new W.Module(ok))  =>  [object WebAssembly.Module] {}
+structuredClone(new W.Module(ok))instanceof W.Module  =>  true
+structuredClone(new W.Instance(new W.Module(ok)))  =>  ! DOMException Failed to execute 'structuredClone' on 'Window': #<Instance> could not be cloned.
+structuredClone(inst({types:[[[],[]]],funcs:[[0,[],[]]],exports:[["f",0,0]]}).exports.f)  =>  ! DOMException Failed to execute 'structuredClone' on 'Window': function 0() { [native code] } could not be cloned.
+structuredClone(new W.CompileError("x"))  =>  Error: x
+var ce=structuredClone(new W.CompileError("x"));ce.name+(ce instanceof W.CompileError)+(ce.constructor===Error)  =>  "Errorfalsetrue"
+try{th.p()}catch(e){JSON.stringify(e)}  =>  "{\"x\":1}"
+th.c()  =>  undefined
+try{th.t()}catch(e){Object.prototype.toString.call(e)+e.is(th.g)+e.getArg(th.g,0)+(e instanceof W.Exception)+e.message}  =>  "[object WebAssembly.Exception]true7trueundefined"
+new W.Instance(new W.Module(imp),{a:{b(){th.t()}}})  =>  [object WebAssembly.Instance] {}
+ret=[1,2n];mv.f()  =>  [1,2n]
+ret=[1];mv.f()  =>  ! TypeError multi-return length mismatch
+ret=5;mv.f()  =>  ! TypeError number 5 is not iterable (cannot read property Symbol(Symbol.iterator))
+ret=new Set([3,4n]);mv.f()  =>  [3,4n]
+mv.h.name+mv.h.length  =>  "00"
+mv.h()  =>  [3,4n]
+ret=[1,2];mv.f()  =>  ! TypeError Cannot convert 2 to a BigInt
+gi.f(1,1.5,{},null)  =>  1.5
+gi.f(1,2,3,4)  =>  ! TypeError type incompatibility when transforming from/to JS
+gi.f(1,2)  =>  ! TypeError type incompatibility when transforming from/to JS
+gi.f(1,2,3,gi.f)  =>  2
+var a1=inst({types:[[[],[]]],funcs:[[0,[],[]]],exports:[["f",0,0],["g",0,0]]}).exports;a1.f===a1.g  =>  true
+var a2=inst({types:[[[],[]]],imports:[["m","f",[0,0]]],exports:[["f",0,0]]},{m:{f:a1.f}}).exports;a2.f===a1.f  =>  true
+var a3=inst({types:[[[],[]]],imports:[["m","f",[0,0]]],exports:[["f",0,0]]},{m:{f:Math.max}}).exports;(a3.f===Math.max)+a3.f.name+a3.f()  =>  "false0undefined"
+var me=new W.Memory({initial:1});var im=inst({imports:[["m","m",[2,0,1]]],exports:[["x",2,0]]},{m:{m:me}}).exports;im.x===me  =>  true
+Object.keys(inst({types:[[[],[]]],funcs:[[0,[],[]]],exports:[["2",0,0],["b",0,0],["1",0,0]]}).exports).join()  =>  "1,2,b"
+W.Module.customSections(new W.Module(new Uint8Array([0,0x61,0x73,0x6d,1,0,0,0,0,4,1,97,5,6])),"a").map(x=>new Uint8Array(x).join()+x.byteLength)  =>  ["5,62"]
+new W.Table({element:"anyfunc",initial:1})  =>  [object WebAssembly.Table] {}
+new W.Table({element:"funcref",initial:1})  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+new W.Table({element:"externref",initial:1})  =>  [object WebAssembly.Table] {}
+new W.Table({element:"exnref",initial:1})  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+new W.Table({element:"i31ref",initial:1})  =>  [object WebAssembly.Table] {}
+new W.Table({element:"anyref",initial:1})  =>  [object WebAssembly.Table] {}
+new W.Table({element:"eqref",initial:1})  =>  [object WebAssembly.Table] {}
+new W.Table({element:"v128",initial:1})  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+new W.Table({element:"i32",initial:1})  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+new W.Global({value:"exnref"})  =>  [object WebAssembly.Global] {}
+new W.Global({value:"anyref"})  =>  [object WebAssembly.Global] {}
+Object.getOwnPropertyDescriptor(new W.RuntimeError("m"),"message").enumerable+" "+Object.getOwnPropertyNames(new W.RuntimeError("m"))  =>  "false stack,message"
+Reflect.construct(W.Module,[ok],class extends W.Module{}) instanceof W.Module  =>  true
+class MM extends W.Memory{};new MM({initial:1}) instanceof MM  =>  true

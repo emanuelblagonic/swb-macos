@@ -154,7 +154,12 @@ impl Runtime {
     }
 
     /// Keeps the interface of a class in its realm.
-    fn set_interface(&mut self, realm: u32, class: ClassId, interface: Interface) -> VmResult<()> {
+    pub(crate) fn set_interface(
+        &mut self,
+        realm: u32,
+        class: ClassId,
+        interface: Interface,
+    ) -> VmResult<()> {
         let record = self
             .vm
             .realms
@@ -355,7 +360,11 @@ impl Runtime {
     }
 
     /// Sets the internal slots of a native function made without them.
-    fn set_native_slots(&mut self, function: Gc<Object>, slots: Box<[Value]>) -> VmResult<()> {
+    pub(crate) fn set_native_slots(
+        &mut self,
+        function: Gc<Object>,
+        slots: Box<[Value]>,
+    ) -> VmResult<()> {
         let bytes = slots.len() * size_of::<Value>();
         match &mut self.heap.object_mut(function)?.kind {
             ObjectKind::Native(native) => native.slots = slots,

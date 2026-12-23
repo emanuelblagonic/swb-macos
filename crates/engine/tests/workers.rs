@@ -87,14 +87,8 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
     (
         "message-error-event",
         ".log",
-        SIX_OBJECTS,
-        "three values less: the two of the geometry interfaces and the WebAssembly.Module",
-    ),
-    (
-        "message-error-event",
-        ".webAssemblyModule",
-        r#""throws ReferenceError: WebAssembly is not defined""#,
-        NO_API,
+        SEVEN_OBJECTS,
+        "two values less: those of the geometry interfaces",
     ),
     (
         "import-scripts-order",
@@ -361,7 +355,6 @@ const DEPTH: &str =
 const DECLARED: &str = "the message has no prefix if the error is not one of the compiler";
 const OPAQUE: &str =
     "a worker of a data: URL has an opaque origin (HTML; ADR 0057); Chromium gives it the page's";
-const NO_API: &str = "the API is missing";
 const IMPORT_TYPE: &str = "an import() of a module that is not JavaScript rejects with TypeError (HTML); \
      Chromium fires an `error` event at the Worker of a module worker (measured, a classic worker rejects)";
 const REJECTIONS: &str =
@@ -370,7 +363,7 @@ const GEOMETRY: &str = "the geometry interfaces are not serializable (backlog)";
 
 const NO_MATRIX: &str = r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': DOMMatrix object could not be clone""#;
 const NO_RECT: &str = r#""throws DataCloneError: Failed to execute 'postMessage' on 'Worker': DOMRect object could not be cloned.""#;
-const SIX_OBJECTS: &str = r#"["{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}"]"#;
+const SEVEN_OBJECTS: &str = r#"["{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}","{\"got\":\"object\"}"]"#;
 
 /// The cases whose page or worker waits in a loop that reads the clock: a minute of real time
 /// in virtual time, because each step counts as 5 ns. `SWB_WORKER_CASES` runs them.

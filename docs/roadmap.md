@@ -3996,7 +3996,7 @@ findings to the area where they belong.
   `IDBKeyRange`, `MediaMetadata`, `Notification`, `OfflineAudioContext`,
   `OffscreenCanvas`, `Path2D`, `PressureObserver`, `Profiler`,
   `ReadableStreamBYOBReader`, `SharedWorker`, `SuppressedError`,
-  `WebAssembly`, `WebGL2RenderingContext` (M23 adds the last one).
+  `WebGL2RenderingContext` (M23 adds the last one).
   (M20 step 1; M22 step 4 for `ClipboardItem`)
 - `navigator.deviceMemory` is the constant 32, the value of the machine that
   captured the YouTube fixture (the replayed `next` bodies hold it). A
@@ -4091,6 +4091,23 @@ findings to the area where they belong.
   would raise the bound. The SVG geometry properties `x`, `y`, `cx`, `cy`,
   `r`, `rx`, `ry` are not CSS properties in swb (`style.setProperty('x',
   '1')` changes nothing). (M8 feature 9a)
+
+### WebAssembly
+
+- The core 2.0 with vectors, tail calls and exceptions, and the JavaScript API in
+  windows and workers, are done (ADR 0070). Left, in the order of their use by
+  sites as far as known: threads and shared memories (need `SharedArrayBuffer` and
+  cross-origin isolation), the types of the garbage collection proposal, the stack
+  switching for promises (`WebAssembly.Suspending`, `promising()`), memories with
+  64-bit addresses, more than one memory, `Memory.prototype.toResizableBuffer()` and
+  `toFixedLengthBuffer()`, the import of string built-ins.
+- Speed: the interpreter needs 2 to 12 times the time of V8 11.3. A compiler to machine
+  code needs `unsafe` code and an ADR of its own. (ADR 0070)
+- A call between a script and WebAssembly code costs about 0.1 µs, twice a call
+  between two scripts. (ADR 0070)
+- `Error.prototype.stack` has no lines for the functions of a module (Chromium:
+  `wasm://wasm/…:wasm-function[1]:0x20`). (ADR 0070)
+- A streaming compilation starts when the whole body is here. (ADR 0070)
 
 ### Workers, streams and Web Crypto
 
@@ -6219,6 +6236,9 @@ findings to the area where they belong.
     for the end of the load, and `media_element.rs`
     `a_missing_preload_reads_ahead_as_metadata_does` allows any read-ahead below 9 s (both
     6 of 6 at a load average of 90).
+  - `script_processing.rs` `probe_cases` (`errors-inline-positions` #0, a wait of 400 ms) and
+    `swb-js` `date_hostile` `long_strings_to_parse` (a time limit): once each on macOS at load
+    averages of 200 to 400; both pass alone.
   - `media_source.rs` `mse_buffers_match_chromium` (`buffered-audio-video-mix`, the ready state;
     once at a load average of 120, 3 of 3 alone).
   - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
@@ -6235,7 +6255,7 @@ findings to the area where they belong.
     `long_digit_strings_parse_in_bounded_memory_and_time`, `swb-style`
     `hostile_class_toggles_among_20000_siblings`, `media_fetch`
     `the_requests_and_states_of_a_load_match_chromium`, and `rts_game` (each once, macOS,
-    load average 100; pass alone).
+    load average 100; pass alone; the first again at load average 150, 3 of 3 alone).
   - `swb-js` `locale_compare_of_long_strings`, `a_million_iterators…` and `swb-web`
     `an_element_with_many_attributes…`, `many_ranges_made…` (time limits of 1 to 3 s; macOS,
     load average up to 98; they pass on a quieter machine).
@@ -6263,12 +6283,10 @@ findings to the area where they belong.
     (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once; the
     same day it passed alone 2 of 16 times, and 2 of 9 times without the change under
     test, at load averages from 80 to 190; the cause is not known);
-  - `window_opener.rs` `the_user_leaves_the_pair` (tab 1 never gets to `bank.test` within
-    60 s; macOS, 2026-12-23, load average 320 to 490: alone 10 of 60 times, and 13 of 60
-    times without the change under test. The window's navigation of `w.location` may win over
-    that of the user, so look at the code, not only at the load);
   - `frames` `ports_sent_to_the_top_level_count_for_the_frame_that_made_them` (fewer than
     30,000 ports in 300 turns; once at the same load, 5 of 5 alone);
+    (`walks-in-shadow` #2; macOS, 2026-12-23, all test binaries at once; also
+    alone at a load average of 200 to 450, 2 of 8 runs, as on the base commit);
   - `probe_net` `module_graph_probe_cases_match_chromium`
     (`import-call-base-inserted`: two module loads in the other order, a 900
     ms timer; failed in a loaded `just check-media` run, then in M14 feature

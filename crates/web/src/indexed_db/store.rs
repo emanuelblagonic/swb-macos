@@ -22,7 +22,7 @@ use crate::generated::types::{
     IDBTransactionMode,
 };
 use crate::state::WebState;
-use crate::structured::{KeyAt, serialize};
+use crate::structured::{KeyAt, serialize_for_storage};
 
 /// The data of an `IDBObjectStore`.
 struct StoreData {
@@ -466,7 +466,7 @@ fn clone_value(
     value: Value,
 ) -> b::Result<Option<crate::structured::Serialized>> {
     transaction_mut(rt, transaction)?.active = false;
-    let record = serialize(rt, value);
+    let record = serialize_for_storage(rt, value);
     let state = transaction_mut(rt, transaction)?;
     let live = state.phase == Phase::Live;
     state.active = live;

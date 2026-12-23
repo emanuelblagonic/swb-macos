@@ -150,7 +150,7 @@ mod weak;
 mod weak_ref;
 
 pub(crate) use array_from_async::FromAsync;
-pub(crate) use error::error_header;
+pub(crate) use error::{error_class, error_header};
 pub(crate) use iterator::{array_iterator_next_value, new_array_iterator};
 
 use crate::heap::Gc;

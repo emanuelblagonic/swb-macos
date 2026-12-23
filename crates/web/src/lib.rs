@@ -190,6 +190,7 @@ mod text_tracks;
 mod timers;
 mod tree_walker;
 mod url_api;
+mod wasm;
 mod web_socket;
 #[cfg(feature = "webgl")]
 mod webgl;

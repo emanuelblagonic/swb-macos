@@ -1,0 +1,189 @@
+Object.getOwnPropertyNames(WebAssembly).join()  =>  "compile,validate,instantiate,Module,Instance,Table,Memory,Global,Tag,JSTag,Exception,CompileError,LinkError,RuntimeError,compileStreaming,instantiateStreaming,Suspending,promising,SuspendError"
+Object.getOwnPropertyNames(W.Module).join()+"|"+Object.getOwnPropertyNames(W.Module.prototype).join()  =>  "length,name,prototype,imports,exports,customSections|constructor"
+W.Instance.length+" "+Object.getOwnPropertyNames(W.Instance).join()+"|"+Object.getOwnPropertyNames(W.Instance.prototype).join()+"|"+Object.prototype.toString.call(W.Instance.prototype)  =>  "1 length,name,prototype|constructor,exports|[object WebAssembly.Instance]"
+W.Memory.length+" "+Object.getOwnPropertyNames(W.Memory).join()+"|"+Object.getOwnPropertyNames(W.Memory.prototype).join()+"|"+Object.prototype.toString.call(W.Memory.prototype)  =>  "1 length,name,prototype|constructor,grow,buffer,toFixedLengthBuffer,toResizableBuffer|[object WebAssembly.Memory]"
+W.Table.length+" "+Object.getOwnPropertyNames(W.Table).join()+"|"+Object.getOwnPropertyNames(W.Table.prototype).join()+"|"+Object.prototype.toString.call(W.Table.prototype)  =>  "1 length,name,prototype|constructor,length,grow,set,get|[object WebAssembly.Table]"
+W.Global.length+" "+Object.getOwnPropertyNames(W.Global).join()+"|"+Object.getOwnPropertyNames(W.Global.prototype).join()+"|"+Object.prototype.toString.call(W.Global.prototype)  =>  "1 length,name,prototype|constructor,valueOf,value|[object WebAssembly.Global]"
+W.Tag.length+" "+Object.getOwnPropertyNames(W.Tag).join()+"|"+Object.getOwnPropertyNames(W.Tag.prototype).join()+"|"+Object.prototype.toString.call(W.Tag.prototype)  =>  "1 length,name,prototype|constructor|[object WebAssembly.Tag]"
+W.Exception.length+" "+Object.getOwnPropertyNames(W.Exception).join()+"|"+Object.getOwnPropertyNames(W.Exception.prototype).join()+"|"+Object.prototype.toString.call(W.Exception.prototype)  =>  "2 length,name,prototype|constructor,getArg,is,stack|[object WebAssembly.Exception]"
+W.CompileError.length+" "+Object.getOwnPropertyNames(W.CompileError).join()+"|"+Object.getOwnPropertyNames(W.CompileError.prototype).join()+"|"+Object.prototype.toString.call(W.CompileError.prototype)  =>  "1 length,name,prototype|constructor,name,message|[object Object]"
+JSON.stringify(Object.getOwnPropertyDescriptor(self,"WebAssembly"),(k,v)=>k=="value"?"x":v)  =>  "{\"value\":\"x\",\"writable\":true,\"enumerable\":false,\"configurable\":true}"
+JSON.stringify(Object.getOwnPropertyDescriptor(W,"Module"),(k,v)=>k=="value"?"x":v)  =>  "{\"value\":\"x\",\"writable\":true,\"enumerable\":false,\"configurable\":true}"
+JSON.stringify(Object.getOwnPropertyDescriptor(W,"validate"),(k,v)=>k=="value"?"x":v)  =>  "{\"value\":\"x\",\"writable\":true,\"enumerable\":true,\"configurable\":true}"
+JSON.stringify(Object.getOwnPropertyDescriptor(W.Module,"exports"),(k,v)=>k=="value"?"x":v)  =>  "{\"value\":\"x\",\"writable\":true,\"enumerable\":true,\"configurable\":true}"
+JSON.stringify(Object.getOwnPropertyDescriptor(W.Memory.prototype,"grow"),(k,v)=>k=="value"?"x":v)  =>  "{\"value\":\"x\",\"writable\":true,\"enumerable\":true,\"configurable\":true}"
+JSON.stringify(Object.getOwnPropertyDescriptor(W.Instance.prototype,"exports"))  =>  "{\"enumerable\":true,\"configurable\":true}"
+Object.prototype.toString.call(W)  =>  "[object WebAssembly]"
+W.JSTag  =>  [object WebAssembly.Tag] {}
+W.validate.length+","+W.compile.length+","+W.instantiate.length+","+W.compileStreaming.length+","+W.instantiateStreaming.length  =>  "1,1,1,1,1"
+Object.getPrototypeOf(W.CompileError)===Error  =>  true
+Object.getPrototypeOf(W.CompileError.prototype)===Error.prototype  =>  true
+W.CompileError("x")  =>  CompileError: x
+new W.RuntimeError("x",{cause:3}).cause  =>  3
+add.exports  =>  [object Object] {}
+Object.isFrozen(add.exports)+" "+Object.getPrototypeOf(add.exports)  =>  "true null"
+add.exports.add  =>  function 0/2
+add.exports.add.name+" "+typeof add.exports.add.prototype+" "+Object.getOwnPropertyNames(add.exports.add)  =>  "0 undefined length,name"
+String(add.exports.add)  =>  "function 0() { [native code] }"
+new add.exports.add(1,2)  =>  ! TypeError add.exports.add is not a constructor
+add.exports.add(1)  =>  1
+add.exports.add("3",{valueOf(){return 4}})  =>  7
+add.exports.add(1n,2)  =>  ! TypeError Cannot convert a BigInt value to a number
+add.exports.add(Symbol(),2)  =>  ! TypeError Cannot convert a Symbol value to a number
+add.exports===add.exports  =>  true
+add  =>  [object WebAssembly.Instance] {}
+add.exports.x=1;add.exports.x  =>  undefined
+(function(){"use strict";add.exports.x=1})()  =>  ! TypeError Cannot add property x, object is not extensible
+W.Module.exports()  =>  ! TypeError WebAssembly.Module.exports(): Argument 0 must be a WebAssembly.Module
+W.Module.exports({})  =>  ! TypeError WebAssembly.Module.exports(): Argument 0 must be a WebAssembly.Module
+W.Module.customSections(new W.Module(M({})))  =>  ! TypeError WebAssembly.Module.customSections(): Argument 1 is required
+W.Module.customSections(new W.Module(M({})),"a")  =>  []
+W.Module.customSections(new W.Module(M({})),undefined)  =>  ! TypeError WebAssembly.Module.customSections(): Argument 1 is required
+W.Module.imports(new W.Module(M({types:[[[I],[]]],imports:[["a","b",[0,0]],["a","m",[2,0,1]]]})))  =>  [[object Object] {"module":"a","name":"b","kind":"function"},[object Object] {"module":"a","name":"m","kind":"memory"}]
+W.Module.exports(new W.Module(M({mems:[[0,1]],exports:[["m",2,0]]})))  =>  [[object Object] {"name":"m","kind":"memory"}]
+new W.Instance()  =>  ! TypeError WebAssembly.Instance(): Argument 0 must be a WebAssembly.Module
+W.Instance(imp)  =>  ! TypeError WebAssembly.Instance(): WebAssembly.Instance must be invoked with 'new'
+new W.Instance({})  =>  ! TypeError WebAssembly.Instance(): Argument 0 must be a WebAssembly.Module
+new W.Instance(imp)  =>  ! TypeError WebAssembly.Instance(): Imports argument must be present and must be an object
+new W.Instance(imp,1)  =>  ! TypeError WebAssembly.Instance(): Argument 1 must be an object
+new W.Instance(imp,{})  =>  ! TypeError WebAssembly.Instance(): Import #0 "a": module is not an object or function
+new W.Instance(imp,{a:1})  =>  ! TypeError WebAssembly.Instance(): Import #0 "a": module is not an object or function
+new W.Instance(imp,{a:{}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": function import requires a callable
+new W.Instance(imp,{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": function import requires a callable
+new W.Instance(imp,{a:{b:x=>x}})  =>  [object WebAssembly.Instance] {}
+new W.Instance(imp,{a:{b:add.exports.add}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": imported function does not match the expected type
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[1,0x70,0,2]]]})),{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": table import requires a WebAssembly.Table
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[1,0x70,0,2]]]})),{a:{b:new W.Table({element:"anyfunc",initial:1})}})  =>  ! LinkError WebAssembly.Instance(): table import 0 is smaller than initial 2, got 1
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[1,0x70,1,2,3]]]})),{a:{b:new W.Table({element:"anyfunc",initial:2})}})  =>  ! LinkError WebAssembly.Instance(): table import 0 has no maximum length; required: 3
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[1,0x70,1,2,3]]]})),{a:{b:new W.Table({element:"anyfunc",initial:2,maximum:5})}})  =>  ! LinkError WebAssembly.Instance(): table import 0 has a larger maximum size 5 than the module's declared maximum 3
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[1,0x70,0,1]]]})),{a:{b:new W.Table({element:"externref",initial:2})}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": imported table does not match the expected type
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[2,0,2]]]})),{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": memory import must be a WebAssembly.Memory object
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[2,0,2]]]})),{a:{b:new W.Memory({initial:1})}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": memory import has 1 pages which is smaller than the declared initial of 2
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[2,1,2,3]]]})),{a:{b:new W.Memory({initial:2})}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": memory import has no maximum limit, expected at most 4294967295
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[2,1,2,3]]]})),{a:{b:new W.Memory({initial:2,maximum:5})}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": memory import has a larger maximum size 5 than the module's declared maximum 3
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7f,0]]]})),{a:{b:"x"}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": global import must be a number, valid Wasm reference, or WebAssembly.Global object
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7f,0]]]})),{a:{b:1n}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": global import must be a number, valid Wasm reference, or WebAssembly.Global object
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7e,0]]]})),{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": global import must be a number, valid Wasm reference, or WebAssembly.Global object
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7e,0]]]})),{a:{b:1n}})  =>  [object WebAssembly.Instance] {}
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7f,1]]]})),{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": imported mutable global must be a WebAssembly.Global object
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7f,0]]]})),{a:{b:new W.Global({value:"i64"},1n)}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": imported global does not match the expected type
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7f,0]]]})),{a:{b:new W.Global({value:"i32",mutable:true},1)}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": imported global does not match the expected mutability
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x70,0]]]})),{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": function-typed object must be null (if nullable) or a Wasm function object
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x6f,0]]]})),{a:{b:1}})  =>  [object WebAssembly.Instance] {}
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x70,0]]]})),{a:{b:null}})  =>  [object WebAssembly.Instance] {}
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[3,0x7b,0]]]})),{a:{b:null}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": global import of type v128 must be a WebAssembly.Global
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[4,0,0]]]})),{a:{b:1}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": tag import requires a WebAssembly.Tag
+new W.Instance(new W.Module(M({types:[[[],[]]],imports:[["a","b",[4,0,0]]]})),{a:{b:new W.Tag({parameters:["i32"]})}})  =>  ! LinkError WebAssembly.Instance(): Import #0 "a" "b": imported tag does not match the expected type
+tr.exports.un()  =>  ! RuntimeError unreachable
+tr.exports.ld(65536)  =>  ! RuntimeError memory access out of bounds
+tr.exports.div(0)  =>  ! RuntimeError divide by zero
+tr.exports.ci(5)  =>  ! RuntimeError table index is out of bounds
+tr.exports.ci(0)  =>  ! RuntimeError null function
+tr.exports.rec()  =>  ! RangeError Maximum call stack size exceeded
+tr.exports.id(5)  =>  ! TypeError Cannot convert 5 to a BigInt
+tr.exports.id(5n)  =>  5n
+tr.exports.id(-1n)  =>  -1n
+tr.exports.id(1n<<63n)  =>  -9223372036854775808n
+tr.exports.id("7")  =>  7n
+tr.exports.id()  =>  ! TypeError Cannot convert undefined to a BigInt
+tr.exports.un.name+tr.exports.ld.name  =>  "01"
+Object.prototype.toString.call(tr.exports.m)  =>  "[object WebAssembly.Memory]"
+new W.Memory()  =>  ! TypeError WebAssembly.Memory(): Argument 0 must be a memory descriptor
+W.Memory({initial:1})  =>  ! TypeError WebAssembly.Memory(): WebAssembly.Memory must be invoked with 'new'
+new W.Memory(1)  =>  ! TypeError WebAssembly.Memory(): Argument 0 must be a memory descriptor
+new W.Memory({})  =>  ! TypeError WebAssembly.Memory(): Property 'initial' is required
+new W.Memory({initial:"x"})  =>  ! TypeError WebAssembly.Memory(): Property 'initial' must be convertible to a valid number
+new W.Memory({initial:-1})  =>  ! TypeError WebAssembly.Memory(): Property 'initial' must be non-negative
+new W.Memory({initial:65537})  =>  ! RangeError WebAssembly.Memory(): Property 'initial': value 65537 is above the upper bound 65536
+new W.Memory({initial:3,maximum:2})  =>  ! RangeError WebAssembly.Memory(): Property 'maximum': value 2 is below the lower bound 3
+new W.Memory({initial:1,minimum:2})  =>  [object WebAssembly.Memory] {}
+new W.Memory({minimum:2}).buffer.byteLength  =>  ! TypeError WebAssembly.Memory(): Property 'initial' is required
+new W.Memory({initial:1,maximum:65537})  =>  ! RangeError WebAssembly.Memory(): Property 'maximum': value 65537 is above the upper bound 65536
+new W.Memory({initial:1,maximum:1e10})  =>  ! TypeError WebAssembly.Memory(): Property 'maximum' must be in the unsigned long range
+new W.Memory({initial:1,shared:true})  =>  ! TypeError WebAssembly.Memory(): If shared is true, maximum property should be defined.
+new W.Memory({initial:1.7}).buffer.byteLength  =>  65536
+m.buffer===m.buffer  =>  true
+m.grow(1)  =>  1
+b.byteLength+" "+b.detached+" "+m.buffer.byteLength+(b===m.buffer)  =>  "0 true 131072false"
+m.grow(2)  =>  ! RangeError WebAssembly.Memory.grow(): Maximum memory size exceeded
+m.grow()  =>  ! TypeError WebAssembly.Memory.grow(): Argument 0 must be convertible to a valid number
+m.grow(-1)  =>  ! TypeError WebAssembly.Memory.grow(): Argument 0 must be non-negative
+m.grow(0)+" "+(m.buffer===b)  =>  "2 false"
+W.Memory.prototype.grow.call({})  =>  ! TypeError WebAssembly.Memory.grow(): Receiver is not a WebAssembly.Memory
+Object.getOwnPropertyDescriptor(W.Memory.prototype,"buffer").get.call({})  =>  ! TypeError WebAssembly.Memory.buffer: Receiver is not a WebAssembly.Memory
+m.buffer=1;m.buffer  =>  [object ArrayBuffer] {}
+m.buffer.transfer()  =>  ! TypeError ArrayBuffer is not detachable and could not be cloned.
+structuredClone(m.buffer,{transfer:[m.buffer]})  =>  ! TypeError Failed to execute 'structuredClone' on 'Window': ArrayBuffer at index 0 is not detachable and could not be transferred.
+structuredClone(m.buffer).byteLength  =>  131072
+structuredClone(m)  =>  ! DOMException Failed to execute 'structuredClone' on 'Window': #<Memory> could not be cloned.
+m.buffer.resizable+" "+m.buffer.maxByteLength  =>  "false 131072"
+Object.isExtensible(m.buffer)  =>  true
+typeof m.toResizableBuffer+typeof m.toFixedLengthBuffer+typeof m.type  =>  "functionfunctionundefined"
+new W.Table()  =>  ! TypeError WebAssembly.Table(): Argument 0 must be a table descriptor
+new W.Table({})  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+new W.Table({element:"x",initial:1})  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+new W.Table({element:"anyfunc"})  =>  ! TypeError WebAssembly.Table(): Property 'initial' is required
+new W.Table({element:"anyfunc",initial:10000001})  =>  ! RangeError WebAssembly.Table(): Property 'initial': value 10000001 is above the upper bound 10000000
+new W.Table({element:"anyfunc",initial:1,maximum:1e10})  =>  ! TypeError WebAssembly.Table(): Property 'maximum' must be in the unsigned long range
+new W.Table({element:"anyfunc",initial:1},1)  =>  ! TypeError WebAssembly.Table(): Argument 2 must be undefined or a value of type compatible with the type of the new table: function-typed object must be null (if nullable) or a Wasm function object.
+new W.Table({element:"externref",initial:1}).get(0)  =>  undefined
+new W.Table({element:"externref",initial:1},7).get(0)  =>  7
+new W.Table({element:"funcref",initial:1}).get(0)  =>  ! TypeError WebAssembly.Table(): Descriptor property 'element' must be a WebAssembly reference type
+W.Table({})  =>  ! TypeError WebAssembly.Table(): WebAssembly.Table must be invoked with 'new'
+new W.Table({element:"anyfunc",initial:3,maximum:2})  =>  ! RangeError WebAssembly.Table(): Property 'maximum': value 2 is below the lower bound 3
+t.length  =>  2
+t.get()  =>  ! TypeError WebAssembly.Table.get(): Argument 0 must be convertible to a valid number
+t.get(2)  =>  ! RangeError WebAssembly.Table.get(): invalid address 2 in funcref table of size 2
+t.get(-1)  =>  ! TypeError WebAssembly.Table.get(): Argument 0 must be non-negative
+t.set(0,add.exports.add);t.get(0)===add.exports.add  =>  true
+t.set(0,x=>x)  =>  ! TypeError WebAssembly.Table.set(): Argument 1 is invalid for table: function-typed object must be null (if nullable) or a Wasm function object
+t.set(9,null)  =>  ! RangeError WebAssembly.Table.set(): invalid address 9 in funcref table of size 2
+t.set()  =>  ! TypeError WebAssembly.Table.set(): Argument 0 must be convertible to a valid number
+t.set(0);t.get(0)  =>  null
+t.grow(1)  =>  2
+t.grow(5)  =>  ! RangeError WebAssembly.Table.grow(): failed to grow table by 5
+t.grow()  =>  ! TypeError WebAssembly.Table.grow(): Argument 0 must be convertible to a valid number
+t.grow(1,3)  =>  ! TypeError WebAssembly.Table.grow(): Argument 1 is invalid: function-typed object must be null (if nullable) or a Wasm function object
+t.grow(1,add.exports.add);t.get(3)===add.exports.add  =>  true
+W.Table.prototype.get.call({},0)  =>  ! TypeError WebAssembly.Table.get(): Receiver is not a WebAssembly.Table
+new W.Global()  =>  ! TypeError WebAssembly.Global(): Argument 0 must be a global descriptor
+new W.Global({})  =>  ! TypeError WebAssembly.Global(): Descriptor property 'value' must be a WebAssembly type
+new W.Global({value:"x"})  =>  ! TypeError WebAssembly.Global(): Descriptor property 'value' must be a WebAssembly type
+new W.Global({value:"i32"}).value  =>  0
+new W.Global({value:"i64"}).value  =>  0n
+new W.Global({value:"i64"},1)  =>  ! TypeError Cannot convert 1 to a BigInt
+new W.Global({value:"f32"},1.1).value  =>  1.100000023841858
+new W.Global({value:"externref"}).value  =>  undefined
+new W.Global({value:"externref"},undefined).value  =>  undefined
+new W.Global({value:"anyfunc"}).value  =>  null
+new W.Global({value:"anyfunc"},1)  =>  ! TypeError WebAssembly.Global(): function-typed object must be null (if nullable) or a Wasm function object
+new W.Global({value:"v128"})  =>  ! TypeError WebAssembly.Global(): A global of type 'v128' cannot be created in JavaScript
+new W.Global({value:"i32"},1).value=2  =>  ! TypeError set WebAssembly.Global.value): Can't set the value of an immutable global.
+var g=new W.Global({value:"i32",mutable:true},1);g.value=5.5;g.value+" "+g.valueOf()+" "+g  =>  "5 5 5"
+W.Global({value:"i32"})  =>  ! TypeError WebAssembly.Global(): WebAssembly.Global must be invoked with 'new'
+W.Global.prototype.valueOf.call(1)  =>  ! TypeError WebAssembly.Global.valueOf(): Receiver is not a WebAssembly.Global
+Object.getOwnPropertyDescriptor(W.Global.prototype,"value").get.call({})  =>  ! TypeError get WebAssembly.Global.value): Receiver is not a WebAssembly.Global
+Object.getOwnPropertyDescriptor(W.Global.prototype,"value").set.call(new W.Global({value:"i32",mutable:true}))  =>  undefined
+new W.Tag()  =>  ! TypeError WebAssembly.Tag(): Argument 0 must be a tag type
+new W.Tag({})  =>  ! TypeError WebAssembly.Tag(): Argument 0 must be a tag type with 'parameters'
+new W.Tag({parameters:["x"]})  =>  ! TypeError WebAssembly.Tag(): Argument 0 parameter type at index #0 must be a value type
+new W.Tag({parameters:[]})  =>  [object WebAssembly.Tag] {}
+W.Tag({parameters:[]})  =>  ! TypeError WebAssembly.Tag(): WebAssembly.Tag must be invoked with 'new'
+new W.Exception()  =>  ! TypeError WebAssembly.Exception(): Argument 0 must be a WebAssembly tag
+new W.Exception(tg)  =>  ! TypeError WebAssembly.Exception(): Exception values must be an iterable object
+new W.Exception(tg,1)  =>  ! TypeError WebAssembly.Exception(): Exception values must be an iterable object
+new W.Exception(tg,[1])  =>  ! TypeError WebAssembly.Exception(): Number of exception values does not match signature length
+new W.Exception(tg,[1,2])  =>  ! TypeError Cannot convert 2 to a BigInt
+var ex=new W.Exception(tg,[1,2n]);ex.is(tg)+" "+ex.is(new W.Tag({parameters:[]}))+" "+ex.getArg(tg,1)+" "+(ex instanceof Error)+typeof ex.stack  =>  "true false 2 falseundefined"
+ex.getArg(tg,2)  =>  ! RangeError WebAssembly.Exception.getArg(): Index out of range
+ex.getArg(new W.Tag({parameters:[]}),0)  =>  ! TypeError WebAssembly.Exception.getArg(): First argument does not match the exception tag
+ex.is()  =>  ! TypeError WebAssembly.Exception.is(): Argument 0 must be a WebAssembly.Tag
+ex.getArg()  =>  ! TypeError WebAssembly.Exception.getArg(): Argument 0 must be a WebAssembly.Tag
+typeof new W.Exception(tg,[1,2n],{traceStack:true}).stack  =>  "string"
+W.Exception(tg,[1,2n])  =>  ! TypeError WebAssembly.Exception(): WebAssembly.Exception must be invoked with 'new'
+String(ex)  =>  "[object WebAssembly.Exception]"
+new W.Exception(W.JSTag,[1])  =>  ! TypeError WebAssembly.Exception(): Argument 0 cannot be WebAssembly.JSTag
+Object.getOwnPropertyNames(ex)  =>  []
+new W.Module(M({})) instanceof W.Module  =>  true
+W.Module.prototype.constructor===W.Module  =>  true
+W.Memory.name+W.compile.name  =>  "Memorycompile"

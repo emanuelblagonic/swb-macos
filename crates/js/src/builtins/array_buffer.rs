@@ -72,6 +72,9 @@ pub(super) fn install(rt: &mut Runtime, realm: u32) -> VmResult<()> {
     super::to_string_tag(rt, proto, "ArrayBuffer")
 }
 
+/// V8's message for a buffer whose bytes belong to a `WebAssembly.Memory`.
+const NOT_DETACHABLE: &str = "ArrayBuffer is not detachable and could not be cloned.";
+
 /// The integer of `ToIndex` (§7.1.22) in the range 0 to 2^53 − 1, or
 /// `None`.
 pub(super) fn index_value(integer: f64) -> Option<u64> {
@@ -172,8 +175,12 @@ impl Runtime {
         let Value::Object(buffer) = value else {
             return Err(VmError::type_error("Argument is not an ArrayBuffer"));
         };
-        if self.heap.array_buffer(buffer)?.is_none() {
-            return Err(VmError::type_error("Argument is not an ArrayBuffer"));
+        match self.heap.array_buffer(buffer)? {
+            None => return Err(VmError::type_error("Argument is not an ArrayBuffer")),
+            Some(data) if data.owner().is_some() => {
+                return Err(VmError::type_error(NOT_DETACHABLE));
+            }
+            Some(_) => {}
         }
         self.heap.detach_array_buffer(buffer)?;
         Ok(())
@@ -470,6 +477,9 @@ fn copy_and_detach(
     let data = buffer_data(rt, buffer)?;
     if data.is_detached() {
         return Err(detached_error(name));
+    }
+    if data.owner().is_some() {
+        return Err(VmError::type_error(NOT_DETACHABLE));
     }
     let max = if preserve_resizability {
         data.max_byte_length()

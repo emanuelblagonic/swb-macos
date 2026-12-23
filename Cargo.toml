@@ -34,6 +34,7 @@ swb-net = { path = "crates/net" }
 swb-paint = { path = "crates/paint" }
 swb-style = { path = "crates/style" }
 swb-text = { path = "crates/text" }
+swb-wasm = { path = "crates/wasm" }
 swb-web = { path = "crates/web" }
 swb-webidl = { path = "crates/webidl" }
 
@@ -174,7 +175,7 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSTextField", "NSView", "NSWindow", "objc2-core-foundation"] }
 objc2-core-foundation = "0.3"
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColorSpace"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSGeometry", "NSObject", "NSString", "NSThread", "NSURL", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSEnumerator", "NSGeometry", "NSObject", "NSString", "NSThread", "NSURL", "objc2-core-foundation"] }
 objc2-io-surface = { version = "0.3", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2", "objc2-core-foundation"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "CALayer", "CATransaction"] }
 raw-window-handle = "0.6"
@@ -214,6 +215,11 @@ todo = "warn"
 # and overflow checks stay on.
 opt-level = 1
 debug = "line-tables-only"
+
+# The interpreter of WebAssembly: tests and the debug browser run large
+# modules.
+[profile.dev.package.swb-wasm]
+opt-level = 3
 
 [profile.dev.package."*"]
 opt-level = 3

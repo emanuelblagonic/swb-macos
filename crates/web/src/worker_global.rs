@@ -147,6 +147,7 @@ pub(crate) fn install(
     secure: bool,
 ) -> VmResult<()> {
     g::create_interfaces::<WebState>(rt, 0, RealmTraits::DEDICATED_WORKER.with_secure(secure))?;
+    crate::wasm::install(rt, 0)?;
     g::init_dedicated_worker_global_scope::<WebState>(rt, 0, NOT_A_NODE)?;
     crate::state::add_worker(rt, clock)?;
     let state = state_mut(rt)?;

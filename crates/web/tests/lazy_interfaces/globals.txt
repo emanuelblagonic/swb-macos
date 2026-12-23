@@ -571,3 +571,4 @@ WheelEvent:dwc
 PointerEvent:dwc
 DragEvent:dwc
 CSS:dwc
+WebAssembly:dwc

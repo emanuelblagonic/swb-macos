@@ -538,6 +538,7 @@ pub(crate) fn reuse_window(rt: &mut Runtime, old_key: DocKey) -> VmResult<DocKey
         screen: old.screen.take(),
         screen_orientation: old.screen_orientation.take(),
         animation_frames: std::mem::take(&mut old.animation_frames),
+        wasm_jobs: std::mem::take(&mut old.wasm_jobs),
         media_queries: std::mem::take(&mut old.media_queries),
         media_query_count: old.media_query_count,
         signal_timeouts: std::mem::take(&mut old.signal_timeouts),
@@ -589,6 +590,7 @@ pub(crate) fn retire_document(
     record.timers.retire();
     record.idle = crate::idle_callbacks::IdleCallbacks::default();
     record.animation_frames = crate::animation_frames::AnimationFrames::default();
+    record.wasm_jobs = crate::wasm::Jobs::default();
     record.media_queries.clear();
     record.io = crate::intersection_observer::IoState::default();
     record.ro = crate::resize_observer::RoState::default();

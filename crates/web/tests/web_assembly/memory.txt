@@ -1,0 +1,45 @@
+x.store(5,300);a()[5]  =>  44
+a()[6]=9;x.load(6)  =>  9
+window.js=p=>{log.push(a()[p]);a()[p]=77};a()[8]=5;x.around(8)+" "+log  =>  "5077 5"
+window.js=p=>{x.store(p,66)};x.around(8)  =>  77066
+window.js=p=>{x.around=0;window.js=q=>{a()[q]++};a()[9]=x.load(8)};x.around(8)+" "+a()[9]  =>  "66066 66"
+window.b=x.m.buffer;window.v=new Uint8Array(b);x.grow(1)+" "+b.byteLength+" "+v.length+" "+x.m.buffer.byteLength+" "+x.size()  =>  "1 0 0 131072 2"
+a()[8]+" "+a()[131071]  =>  "66 0"
+window.b=x.m.buffer;window.js=p=>{x.m.grow(1);a()[p]=200};x.around(8)+" "+b.detached+" "+x.size()  =>  "66200 true 3"
+window.b=x.m.buffer;x.grow(9)+" "+b.detached+" "+(b===x.m.buffer)  =>  "-1 false true"
+window.b=x.m.buffer;x.grow(0)+" "+b.detached+" "+(b===x.m.buffer)  =>  "3 true false"
+window.js=p=>{throw new TypeError("from js "+p)};x.around(3)  =>  ! TypeError from js 3
+window.js=p=>{throw undefined};x.around(3)  =>  !  undefined
+window.js=p=>{throw null};try{x.around(3)}catch(e){show(e)}  =>  "null"
+window.js=p=>{x.load(1e9)};x.around(3)  =>  ! RuntimeError memory access out of bounds
+window.js=p=>{if(p)x.around(p-1);a()[0]++};a()[0]=0;x.around(100)+" "+a()[0]  =>  "0 101"
+x.g.value+" "+x.getg()  =>  "7 7"
+x.g.value=11;x.getg()  =>  11
+x.setg(-5);x.g.value  =>  -5
+x.t.length+" "+x.t.get(0)  =>  "3 null"
+window.hit=0;window.y=inst({types:[[[],[]]],imports:[["m","f",[0,0]]],exports:[["f",0,0]]},{m:{f(){hit++;return 5}}}).exports;x.t.set(1,y.f);x.callt(1);hit  =>  1
+x.t.get(1)===y.f  =>  true
+x.callt(0)  =>  ! RuntimeError null function
+x.t.set(2,x.size);x.callt(2)  =>  ! RuntimeError function signature mismatch
+window.js=p=>{x.callt(1)};x.around(0);hit  =>  2
+Object.keys(x).join()  =>  "load,store,grow,around,getg,setg,callt,size,m,t,g"
+x.load.call(1,6)+" "+Reflect.apply(x.load,null,[6])+" "+[6].map(x.load)  =>  "9 9 9"
+x.load.bind(null,6)()  =>  9
+[id.i(2**32+5),id.i(-1),id.i(NaN),id.i(1.9),id.i(-1.9),id.i(2**31),id.i("0x10"),id.i(null),id.i(true),id.i({})]  =>  [5,-1,0,1,-1,-2147483648,16,0,1,0]
+[id.l(2n**64n+5n),id.l(-1n),id.l(2n**63n),id.l(true),id.l("-3")]  =>  [5n,-1n,-9223372036854775808n,1n,-3n]
+[id.f(0.1),id.f(1e40),id.f(NaN),Object.is(id.f(-0),-0),id.f(16777217)]  =>  [0.10000000149011612,Infinity,NaN,true,16777216]
+[id.d(0.1),id.d(-Infinity),Object.is(id.d(-0),-0),id.d("1e3"),id.d()]  =>  [0.1,-Infinity,true,1000,NaN]
+[id.x(),id.x(null),id.x(5),id.x("s"),id.x(id)===id,id.x(Symbol.iterator)===Symbol.iterator,id.x(5n)]  =>  [undefined,null,5,"s",true,true,5n]
+[id.r(null),id.r(id.i)===id.i]  =>  [null,true]
+id.r()  =>  ! TypeError type incompatibility when transforming from/to JS
+id.r(()=>1)  =>  ! TypeError type incompatibility when transforming from/to JS
+id.l(1.5)  =>  ! TypeError Cannot convert 1.5 to a BigInt
+id.l(null)  =>  ! TypeError Cannot convert null to a BigInt
+window.js=p=>{throw new W.Exception(tag,[p*2])};ex.catches(21)+" "+ex2.tt(4)  =>  "42 8"
+window.js=p=>{};ex.catches(21)+" "+ex2.tt(4)  =>  "-1 -2"
+window.js=p=>{ex.throws(p+1)};ex.catches(21)+" "+ex2.tt(4)  =>  "22 5"
+try{ex.throws(3)}catch(e){[e.is(tag),e.getArg(tag,0),e instanceof W.Exception]}  =>  [true,3,true]
+window.err=new Error("e");window.js=p=>{throw err};try{ex.again(1)}catch(e){e===err}  =>  true
+window.err=new W.Exception(tag,[1]);err.p=1;try{ex.again(1)}catch(e){e===err}  =>  true
+window.js=p=>{throw new W.Exception(new W.Tag({parameters:["i32"]}),[p])};ex.catches(1)  =>  ! Exception [object WebAssembly.Exception] {}
+window.js=p=>{x.load(1e9)};try{ex.again(1)}catch(e){show(e)}  =>  "RuntimeError: memory access out of bounds"

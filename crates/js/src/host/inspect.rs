@@ -51,6 +51,9 @@ pub enum Slots {
         max_byte_length: Option<usize>,
         /// True if the buffer is detached.
         detached: bool,
+        /// False if the bytes belong to the host ([`Runtime::create_memory_buffer`]):
+        /// the buffer cannot be transferred.
+        detachable: bool,
     },
     /// A typed array or a `DataView`.
     View {
@@ -110,6 +113,7 @@ impl Runtime {
                 byte_length: data.byte_length(),
                 max_byte_length: data.max_byte_length(),
                 detached: data.is_detached(),
+                detachable: data.owner().is_none(),
             },
             ObjectKind::TypedArray(data) => {
                 let data = **data;

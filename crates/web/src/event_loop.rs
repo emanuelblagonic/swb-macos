@@ -80,6 +80,9 @@ pub(crate) enum Task {
     BodyPart(u64),
     /// The next event of the databases (`indexed_db.rs`).
     IndexedDb,
+    /// A call of `WebAssembly.compile()`, `instantiate()` or their streaming
+    /// versions compiles or instantiates its module (`wasm/module.rs`).
+    WebAssembly(u64),
     /// The next event of a `WebSocket` (`web_socket.rs`): its place in the table.
     Socket(u64),
     /// The next event of an `EventSource`, or the end of the time before its

@@ -29,13 +29,15 @@
 //! their buffer), errors (name, message, `stack`, `cause`) and
 //! `DOMException`, `ImageData`, `Blob` and `File` (their bytes are shared, not
 //! copied; measured, case `clone-blob-and-file` of
-//! `tools/probes/workers-thread.json`). Everything else is a `DataCloneError`. `transfer` moves
+//! `tools/probes/workers-thread.json`), and `WebAssembly.Module` (shared, not
+//! copied; not in the state of a history entry). Everything else is a `DataCloneError`. `transfer` moves
 //! `ArrayBuffer`s.
 
 mod stored;
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swb_js::{
     Gc, GenericData, JsString, Object, Property, PropertyDescriptor, PropertyKey, Runtime, Slots,
@@ -136,6 +138,24 @@ enum Item {
     },
     /// A `Blob` or a `File`.
     Blob(Box<BlobData>),
+    /// A `WebAssembly.Module` (WebAssembly Web API, "Serialization").
+    Module(SharedModule),
+}
+
+/// A module of WebAssembly, which is immutable; equal to itself only.
+#[derive(Clone)]
+struct SharedModule(Arc<swb_wasm::Module>);
+
+impl PartialEq for SharedModule {
+    fn eq(&self, other: &SharedModule) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for SharedModule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "module of {} bytes", self.0.bytes().len())
+    }
 }
 
 /// The error constructors whose prototype a cloned error gets.
@@ -348,6 +368,9 @@ fn platform_text(rt: &Runtime, object: Gc<Object>) -> Option<String> {
     if class == g::WINDOW || class == g::DEDICATED_WORKER_GLOBAL_SCOPE {
         return Some(format!("#<{name}>"));
     }
+    if crate::wasm::is_class(rt, class) {
+        return Some(format!("#<{name}>"));
+    }
     Some(format!("{name} object"))
 }
 
@@ -535,6 +558,11 @@ impl Serializer {
             // What the record keeps alive.
             self.add_bytes(blob.heap_size())?;
             return Ok(Item::Blob(blob));
+        }
+        if let Some(module) = crate::wasm::module_of(rt, value) {
+            // What the record keeps alive.
+            self.add_bytes(module.bytes().len())?;
+            return Ok(Item::Module(SharedModule(module)));
         }
         if rt.implements(value, g::MESSAGE_PORT) {
             return match self.ports.iter().position(|(port, _)| *port == object) {
@@ -775,6 +803,20 @@ pub(crate) fn serialize(rt: &mut Runtime, value: Value) -> b::Result<Serialized>
     serialize_with(rt, value, &[])
 }
 
+/// `StructuredSerializeForStorage`: a compiled module cannot be stored. The message is
+/// that of Chrome 159.
+pub(crate) fn serialize_for_storage(rt: &mut Runtime, value: Value) -> b::Result<Serialized> {
+    let record = serialize(rt, value)?;
+    let is_module = |item: &Item| matches!(item, Item::Module(_));
+    if record.items.iter().any(is_module) {
+        return Err(Exception::dom(
+            "DataCloneError",
+            "A WebAssembly.Module can not be serialized for storage.",
+        ));
+    }
+    Ok(record)
+}
+
 // ----- Deserialization -----
 
 /// `StructuredDeserialize` (HTML §2.7.4): new objects in `realm` for the
@@ -885,6 +927,7 @@ fn shell(
             display_p3,
             bytes,
         } => crate::image_data::create(rt, realm, *width, *height, *display_p3, bytes.clone())?,
+        Item::Module(module) => crate::wasm::new_module(rt, realm, Arc::clone(&module.0), None)?,
         Item::Blob(data) => crate::file_api::new_blob_object(rt, realm, (**data).clone())?,
     })
 }
@@ -957,7 +1000,7 @@ fn value_of(rt: &mut Runtime, val: &Val, objects: &[Option<Gc<Object>>]) -> b::R
 /// "shared history push/replace state steps"): a record of `data`, or a
 /// `DataCloneError`.
 pub(crate) fn serialize_state(rt: &mut Runtime, data: Value) -> b::Result<Rc<Serialized>> {
-    let record = serialize(rt, data)?;
+    let record = serialize_for_storage(rt, data)?;
     if record.byte_size() > MAX_STATE_BYTES {
         return Err(Exception::dom(
             "DataCloneError",
@@ -981,7 +1024,7 @@ fn check_transfer(
     source: Option<Gc<Object>>,
 ) -> b::Result<()> {
     let error = |message: String| Err(Exception::dom("DataCloneError", message));
-    let mut detached = Vec::new();
+    let (mut detached, mut fixed) = (Vec::new(), None);
     for (index, &object) in transfer.iter().enumerate() {
         if let Some(port) = message_port::port_info(rt, object) {
             if source == Some(object) {
@@ -997,7 +1040,12 @@ fn check_transfer(
             }
             continue;
         }
-        let Slots::ArrayBuffer { detached: gone, .. } = rt.slots_of(object)? else {
+        let Slots::ArrayBuffer {
+            detached: gone,
+            detachable,
+            ..
+        } = rt.slots_of(object)?
+        else {
             return error(format!(
                 "Value at index {index} does not have a transferable type."
             ));
@@ -1010,9 +1058,18 @@ fn check_transfer(
         if gone {
             detached.push(format!("ArrayBuffer at index {index} is already detached."));
         }
+        if !detachable && fixed.is_none() {
+            fixed = Some(index);
+        }
     }
-    match detached.into_iter().next() {
-        Some(message) => error(message),
+    if let Some(message) = detached.into_iter().next() {
+        return error(message);
+    }
+    // The buffer of a memory of WebAssembly.
+    match fixed {
+        Some(index) => Err(Exception::type_error(format!(
+            "ArrayBuffer at index {index} is not detachable and could not be transferred."
+        ))),
         None => Ok(()),
     }
 }

@@ -35,6 +35,8 @@
 //! - **Operations** (`ops.rs`): the ECMAScript abstract operations that the
 //!   Web IDL conversions use (`ToNumber`, `Get`, `[[OwnPropertyKeys]]`,
 //!   iteration, arrays, promises, error objects).
+//! - **WebAssembly** (`wasm.rs`): buffers over the memories of the host,
+//!   functions with values of their own, classes of errors.
 
 mod handler;
 pub(crate) mod hooks;
@@ -42,6 +44,7 @@ mod inspect;
 mod interface;
 mod lazy;
 mod ops;
+mod wasm;
 
 use std::any::Any;
 use std::cell::Cell;

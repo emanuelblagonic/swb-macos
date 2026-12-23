@@ -4,6 +4,37 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: WebAssembly
+
+- Pages and workers have `WebAssembly` (ADR 0070): `validate`, `compile`,
+  `instantiate`, their streaming forms, `Module`, `Instance`, `Memory`, `Table`,
+  `Global`, `Tag`, `Exception` and the errors. A `Module` goes through
+  `postMessage()` and `structuredClone()`.
+- The new crate `swb-wasm` decodes, validates and interprets: the version 2.0 with
+  vectors, tail calls and exceptions. No `unsafe` code, no machine code. The
+  API is in `crates/web/src/wasm/`; the bytes of a memory move between the interpreter
+  and the `ArrayBuffer` without a copy.
+- Compared with Chrome 159 on about 360 expressions, with their errors; the
+  differences are in a list in the test. The interpreter agreed with V8 11.3 on
+  about 27,000 random modules.
+- Speed: 3 to 14 times that of swb's JavaScript for the same work. V8 11.3 needs
+  between a half and a twelfth of the time. A module of 24 MB is validated in about
+  24 ms; a function compiles at its first call.
+- Limits: 1 GiB for a memory, 2 GiB for a page. The time limit of scripts and
+  `Worker.terminate()` end endless WebAssembly code; deep recursion through both
+  sides is a `RangeError`.
+- Missing: threads, garbage-collected types, 64-bit and multiple memories, the stack
+  switching for promises (roadmap, "WebAssembly").
+- duolingo.com no longer sends swb to its page "not supported" (WebAssembly and
+  `Element.animate()` were missing). It shows only its cookie dialog; a script stops
+  at `new FontFace()`, which is an illegal constructor in swb.
+- Review fixes: a collection could free a global made for a number import before the
+  instance had it; long `memory.fill` and copies without a loop ran past the time
+  limit; exceptions count in the memory budget with their values;
+  `instantiate(module, imports)` runs in the call, as in Chrome; the handlers of
+  `try_table` need registers too; the validator counts the types of catch clauses and
+  tail calls, and stops inside a body.
+
 ## 2026-12-23: The user's navigation wins, also without downloads
 
 `window_opener` `the_user_leaves_the_pair` failed in about one run of four.

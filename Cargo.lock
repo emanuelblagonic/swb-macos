@@ -3476,6 +3476,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "swb-wasm"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "swb-web"
 version = "0.1.0"
 dependencies = [
@@ -3502,6 +3509,7 @@ dependencies = [
  "swb-net",
  "swb-style",
  "swb-text",
+ "swb-wasm",
  "url",
 ]
 

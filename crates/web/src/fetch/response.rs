@@ -65,6 +65,18 @@ impl HasBody for ResponseData {
     }
 }
 
+/// Whether the status of a `Response` is 200 to 299, its `Content-Type`, and
+/// whether its body is null (`wasm/streaming.rs`).
+pub(crate) fn status_and_type(
+    rt: &mut Runtime,
+    response: Platform,
+) -> b::Result<(bool, Option<String>, bool)> {
+    let data = data(rt, response)?;
+    let (ok, headers) = ((200..300).contains(&data.status), data.headers);
+    let empty = data.body.is_none();
+    Ok((ok, headers::value_of(rt, headers, "content-type")?, empty))
+}
+
 /// The reason phrase that HTTP/1.1 servers send for the common status
 /// codes (Chromium's `statusText` of a response without a phrase of its
 /// own, and of a replayed one).

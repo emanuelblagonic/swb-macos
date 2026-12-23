@@ -478,6 +478,11 @@ Format: source, license (for code), what it influenced.
   (https://ffmpeg.org/legal.html; from earlier reading, the page was not
   fetched in M14 step 2) — the license rules of media builds (ADR 0047
   section 2)
+- W3C WebAssembly Core Specification 2.0, WebAssembly JavaScript Interface and
+  WebAssembly Web API (https://webassembly.github.io/spec/), and the proposals for
+  tail calls, exceptions (both forms) and relaxed vector instructions —
+  `crates/wasm/`, `crates/web/src/wasm/` (ADR 0070). No text or test was copied; no
+  engine was read.
 - WebGL 1.0 and WebGL 2.0 Specifications (Khronos Group,
   https://registry.khronos.org/webgl/specs/latest/1.0/ and
   https://registry.khronos.org/webgl/specs/latest/2.0/; fetched in M23

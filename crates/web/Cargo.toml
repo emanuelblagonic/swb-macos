@@ -42,4 +42,5 @@ swb-js-text.workspace = true
 swb-net.workspace = true
 swb-style.workspace = true
 swb-text.workspace = true
+swb-wasm.workspace = true
 url.workspace = true

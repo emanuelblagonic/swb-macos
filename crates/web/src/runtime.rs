@@ -108,6 +108,7 @@ pub(crate) fn init_window(rt: &mut Runtime, realm: u32, secure: bool) -> Result<
     g::create_interfaces::<WebState>(rt, realm, RealmTraits::WINDOW.with_secure(secure))?;
     crate::window::install(rt, realm, window_properties)?;
     crate::cssom::install_css_namespace(rt, realm)?;
+    crate::wasm::install(rt, realm)?;
     g::init_window::<WebState>(rt, realm, crate::state::NOT_A_NODE)
 }
 
@@ -441,6 +442,7 @@ impl ScriptRuntime {
             crate::window::define_class(rt)?;
             crate::adopted::define_class(rt)?;
             crate::streams::define_class(rt)?;
+            crate::wasm::define_classes(rt)?;
             crate::window_proxy::install_hooks(rt);
             match global {
                 FirstGlobal::Window { frame, secure } => {
@@ -490,6 +492,7 @@ impl ScriptRuntime {
             messages = MessageBudget::in_page(&budgets.messages);
             state.held_blobs = HeldBlobs::in_page(&budgets.held_blobs);
             state.mutation.join_page(&budgets.mutation_records);
+            state.wasm.budget = budgets.wasm.clone();
         }
         let hub = Arc::clone(&shared.page.port_hub);
         let ports = Rc::new(Ports::new(hub, messages, post));
@@ -1155,6 +1158,11 @@ impl ScriptRuntime {
             Task::BodyRead(id) => self.task("a body read", |rt| {
                 with_listener_checkpoints(rt, |rt| {
                     crate::fetch::consume::run_task(rt, id).map_err(task_error)
+                })
+            }),
+            Task::WebAssembly(id) => self.task("a WebAssembly module", |rt| {
+                with_listener_checkpoints(rt, |rt| {
+                    crate::wasm::run_task(rt, id).map_err(task_error)
                 })
             }),
             Task::Socket(id) => self.task("an event of a WebSocket", |rt| {

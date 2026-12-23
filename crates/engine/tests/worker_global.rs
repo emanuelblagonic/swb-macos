@@ -81,7 +81,7 @@ const MISSING: &str = "\
     USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult \
     USBIsochronousOutTransferPacket USBIsochronousOutTransferResult USBOutTransferResult \
     UserActivation VideoColorSpace VideoDecoder VideoEncoder VideoFrame \
-    WGSLLanguageFeatures WebAssembly WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
+    WGSLLanguageFeatures WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
     WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery \
     WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader \
     WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback \
@@ -135,7 +135,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "swb records no resource entries",
     ),
     ("worker-global-scope", "/caches", "\"undefined\"", NO_API),
-    ("worker-global-scope", "/wasm", "\"undefined\"", NO_API),
     (
         "timers-in-worker",
         "/0",

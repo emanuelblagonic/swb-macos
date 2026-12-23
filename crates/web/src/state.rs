@@ -235,6 +235,8 @@ pub(crate) struct WebState {
     /// The bodies of `fetch()` responses that arrive in parts
     /// (`fetch/network.rs`).
     pub(crate) bodies: crate::fetch::network::Bodies,
+    /// The store of WebAssembly and the modules that wait (`wasm/`).
+    pub(crate) wasm: crate::wasm::WasmState,
     /// The `WebSocket` objects that have not ended (`web_socket.rs`).
     pub(crate) sockets: Rc<crate::live_table::LiveTable>,
     /// The connections and transactions of `IndexedDB` (`indexed_db.rs`).
@@ -407,6 +409,8 @@ pub(crate) struct DocState {
     pub(crate) adopted: crate::adopted::AdoptedArrays,
     /// The window's map of animation frame callbacks.
     pub(crate) animation_frames: crate::animation_frames::AnimationFrames,
+    /// The calls of `WebAssembly.compile()` and the like that wait (`wasm/`).
+    pub(crate) wasm_jobs: crate::wasm::Jobs,
     /// The `MediaQueryList` objects with listeners by their order of
     /// creation: the handles of their data (`media_queries.rs`).
     pub(crate) media_queries: std::collections::BTreeMap<u64, Gc<swb_js::Generic>>,
@@ -497,6 +501,7 @@ impl HostState for WebState {
         self.custom.trace(tracer);
         self.streams.trace(tracer);
         self.bodies.trace(tracer);
+        self.wasm.trace(tracer);
         self.sockets.trace(tracer, crate::web_socket::is_root);
         self.event_sources
             .trace(tracer, crate::event_source::is_root);
@@ -632,6 +637,7 @@ impl DocState {
             cache.trace(tracer);
         }
         self.animation_frames.trace(tracer);
+        self.wasm_jobs.trace(tracer);
         self.io.trace(tracer);
         self.ro.trace(tracer);
         for list in self.media_queries.values() {

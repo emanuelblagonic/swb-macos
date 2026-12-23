@@ -1,0 +1,86 @@
+// Compilation, instantiation, calls, exceptions, identity.
+window.W=WebAssembly;window.ok=M({types:[[[],[]]],funcs:[[0,[],[]]],exports:[['f',0,0]]});window.bad=M({types:[[[],[]]],funcs:[[0,[],[0x6a]]]});window.imp=M({types:[[[],[]]],imports:[['a','b',[0,0]]]});
+T('W.validate()');
+T('W.validate(ok)+" "+W.validate(bad)+" "+W.validate(ok.buffer)');
+T('W.validate(new Uint8Array(0))');
+T('new W.Module(new Uint8Array(0))');
+T('new W.Module(new Uint8Array([0,0x61,0x73]))');
+T('W.compile() instanceof Promise');
+await A('W.compile()');
+await A('W.compile(new Uint8Array(0))');
+await A('W.compile(ok)');
+await A('W.compile(bad)');
+await A('W.instantiate()');
+await A('W.instantiate(1)');
+await A('W.instantiate(ok).then(x=>Object.keys(x)+Object.prototype.toString.call(x)+(Object.getPrototypeOf(x)===Object.prototype))');
+await A('W.instantiate(new W.Module(ok))');
+await A('W.instantiate(bad)');
+await A('W.instantiate(imp)');
+await A('W.instantiate(imp,1)');
+await A('W.instantiate(ok,1)');
+await A('W.instantiate(new W.Module(imp),1)');
+await A('W.instantiate(new W.Module(imp))');
+await A('W.instantiate(imp,{a:{}})');
+await A('W.instantiate(new W.Module(imp),{a:{}})');
+await A('W.instantiate(imp,{get a(){throw new Error("boom")}})');
+const resp=(b,t='application/wasm')=>new Response(b,{headers:{'content-type':t}});window.resp=resp;
+await A('W.compileStreaming(resp(ok))');
+await A('W.compileStreaming(Promise.resolve(resp(ok)))');
+await A('W.compileStreaming(Promise.reject(new Error("no")))');
+await A('W.instantiateStreaming(resp(ok)).then(x=>Object.keys(x))');
+await A('W.instantiateStreaming(resp(imp),{a:{}})');
+await A('W.instantiateStreaming(resp(imp),1)');
+await A('W.compileStreaming(resp(""))');
+await A('W.compileStreaming(resp(new Uint8Array([1,2,3,4,5,6,7,8])))');
+await A('W.compileStreaming(new Response(ok))');
+// segments, start
+T('inst({mems:[[0,1]],datas:[[0,0x41,...[0xff,0xff,0x03],0x0b,2,1,2]]})');
+T('inst({types:[[[],[]]],funcs:[[0,[],[]]],tables:[[0x70,0,1]],elems:[[0,0x41,1,0x0b,1,0]]})');
+T('inst({types:[[[],[]]],funcs:[[0,[],[0]]],start:0})');
+await A('W.instantiate(M({types:[[[],[]]],funcs:[[0,[],[0]]],start:0}))');
+T('inst({mems:[[1,1,1]],datas:[[1,0]]})');
+T('inst({mems:[[0,...u(65537)]]})');
+T('inst({mems:[[1,2,1]]})');
+T('var q=inst({types:[[[],[]],[[I],[]]],funcs:[[0,[],[]],[1,[],[0x20,0,0x11,0,0]],[1,[],[]]],tables:[[0x70,0,3]],elems:[[0,0x41,0,0x0b,2,0,2]],exports:[["c",0,1]]}).exports;try{q.c(1)}catch(e){show(e)}');
+T('q.c(0)');
+T('q.c(2)');
+// structured clone
+T('structuredClone(new W.Module(ok))');
+T('structuredClone(new W.Module(ok))instanceof W.Module');
+T('structuredClone(new W.Instance(new W.Module(ok)))');
+T('structuredClone(inst({types:[[[],[]]],funcs:[[0,[],[]]],exports:[["f",0,0]]}).exports.f)');
+T('structuredClone(new W.CompileError("x"))');
+T('var ce=structuredClone(new W.CompileError("x"));ce.name+(ce instanceof W.CompileError)+(ce.constructor===Error)');
+// exceptions: js through wasm
+window.th=inst({types:[[[],[]],[[],[XR]],[[I],[]]],imports:[['a','f',[0,0]],['a','jt',[4,0,...u(3)]]].slice(0,1),funcs:[[0,[],[0x10,0]],[0,[],[0x06,0x40,0x10,0,0x19,0x0b]],[0,[],[0x41,7,0x08,0]]],tags:[[0,2]],exports:[['p',0,1],['c',0,2],['t',0,3],['g',4,0]]},{a:{f(){throw{x:1}}}}).exports;
+T('try{th.p()}catch(e){JSON.stringify(e)}');
+T('th.c()');
+T('try{th.t()}catch(e){Object.prototype.toString.call(e)+e.is(th.g)+e.getArg(th.g,0)+(e instanceof W.Exception)+e.message}');
+T('new W.Instance(new W.Module(imp),{a:{b(){th.t()}}})');
+// multi value
+window.mv=inst({types:[[[],[I,L]]],imports:[['a','f',[0,0]]],funcs:[[0,[],[0x10,0]]],exports:[['f',0,1],['h',0,0]]},{a:{f:()=>window.ret}}).exports;
+T('ret=[1,2n];mv.f()');
+T('ret=[1];mv.f()');
+T('ret=5;mv.f()');
+T('ret=new Set([3,4n]);mv.f()');
+T('mv.h.name+mv.h.length');
+T('mv.h()');
+T('ret=[1,2];mv.f()');
+// args order
+window.gi=inst({types:[[[F,D,XR,FR],[D]]],funcs:[[0,[],[0x20,1]]],exports:[['f',0,0]]}).exports;T('gi.f(1,1.5,{},null)');
+T('gi.f(1,2,3,4)');
+T('gi.f(1,2)');
+T('gi.f(1,2,3,gi.f)');
+// function imported & exported identity
+T('var a1=inst({types:[[[],[]]],funcs:[[0,[],[]]],exports:[["f",0,0],["g",0,0]]}).exports;a1.f===a1.g');
+T('var a2=inst({types:[[[],[]]],imports:[["m","f",[0,0]]],exports:[["f",0,0]]},{m:{f:a1.f}}).exports;a2.f===a1.f');
+T('var a3=inst({types:[[[],[]]],imports:[["m","f",[0,0]]],exports:[["f",0,0]]},{m:{f:Math.max}}).exports;(a3.f===Math.max)+a3.f.name+a3.f()');
+T('var me=new W.Memory({initial:1});var im=inst({imports:[["m","m",[2,0,1]]],exports:[["x",2,0]]},{m:{m:me}}).exports;im.x===me');
+T('Object.keys(inst({types:[[[],[]]],funcs:[[0,[],[]]],exports:[["2",0,0],["b",0,0],["1",0,0]]}).exports).join()');
+T('W.Module.customSections(new W.Module(new Uint8Array([0,0x61,0x73,0x6d,1,0,0,0,0,4,1,97,5,6])),"a").map(x=>new Uint8Array(x).join()+x.byteLength)');
+for(const k of ['anyfunc','funcref','externref','exnref','i31ref','anyref','eqref','v128','i32'])T(`new W.Table({element:"${k}",initial:1})`);
+T('new W.Global({value:"exnref"})');
+T('new W.Global({value:"anyref"})');
+T('Object.getOwnPropertyDescriptor(new W.RuntimeError("m"),"message").enumerable+" "+Object.getOwnPropertyNames(new W.RuntimeError("m"))');
+T('Reflect.construct(W.Module,[ok],class extends W.Module{}) instanceof W.Module');
+T('class MM extends W.Memory{};new MM({initial:1}) instanceof MM');

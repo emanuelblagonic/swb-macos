@@ -399,8 +399,12 @@ impl ObjectKind {
             | ObjectKind::BooleanWrapper(_)
             | ObjectKind::Date(_)
             | ObjectKind::RawJson
-            | ObjectKind::Arguments
-            | ObjectKind::ArrayBuffer(_) => {}
+            | ObjectKind::Arguments => {}
+            ObjectKind::ArrayBuffer(data) => {
+                if let Some(owner) = data.owner() {
+                    tracer.object(owner);
+                }
+            }
             ObjectKind::DataView(view) => tracer.object(view.buffer),
             ObjectKind::TypedArray(data) => tracer.object(data.view.buffer),
             ObjectKind::Intl(data) => {

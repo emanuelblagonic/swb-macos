@@ -43,6 +43,10 @@ pub(crate) const MAX_RESIZABLE_BYTE_LENGTH: u64 = (1 << 35) - 4096;
 pub struct ArrayBufferData {
     bytes: Option<Vec<u8>>,
     max_byte_length: Option<usize>,
+    /// The object of the host that the bytes belong to (the `buffer` of a
+    /// `WebAssembly.Memory`, `host/memory.rs`). The buffer keeps it alive.
+    /// Scripts cannot detach such a buffer, and the host counts its bytes.
+    owner: Option<Gc<Object>>,
 }
 
 impl ArrayBufferData {
@@ -73,6 +77,17 @@ impl ArrayBufferData {
         self.bytes.as_deref_mut()
     }
 
+    /// The object of the host that the bytes belong to.
+    pub(crate) fn owner(&self) -> Option<Gc<Object>> {
+        self.owner
+    }
+
+    /// The end of the buffer of a host's memory: it stays detached.
+    pub(crate) fn forget_owner(&mut self) {
+        self.owner = None;
+        self.bytes = None;
+    }
+
     /// Moves the vector out for a copy from another buffer (the buffer
     /// reads as detached until [`ArrayBufferData::put_bytes`] returns it).
     pub(crate) fn take_bytes(&mut self) -> Option<Vec<u8>> {
@@ -84,9 +99,14 @@ impl ArrayBufferData {
         self.bytes = Some(bytes);
     }
 
-    /// The bytes that the data owns (the capacity of the vector).
+    /// The bytes that the data owns (the capacity of the vector, if it does
+    /// not belong to the host).
     pub(crate) fn heap_size(&self) -> usize {
-        size_of::<ArrayBufferData>() + self.bytes.as_ref().map_or(0, Vec::capacity)
+        let bytes = match &self.bytes {
+            Some(bytes) if self.owner.is_none() => bytes.capacity(),
+            _ => 0,
+        };
+        size_of::<ArrayBufferData>() + bytes
     }
 }
 
@@ -165,6 +185,23 @@ impl Heap {
         let data = Box::new(ArrayBufferData {
             bytes: Some(bytes),
             max_byte_length,
+            owner: None,
+        });
+        self.new_object_with_kind(proto, ObjectKind::ArrayBuffer(data))
+    }
+
+    /// A new `ArrayBuffer` object with bytes that belong to `owner`, an
+    /// object of the host.
+    pub(crate) fn new_owned_array_buffer(
+        &mut self,
+        proto: Option<Gc<Object>>,
+        bytes: Vec<u8>,
+        owner: Gc<Object>,
+    ) -> Result<Gc<Object>> {
+        let data = Box::new(ArrayBufferData {
+            bytes: Some(bytes),
+            max_byte_length: None,
+            owner: Some(owner),
         });
         self.new_object_with_kind(proto, ObjectKind::ArrayBuffer(data))
     }
@@ -179,7 +216,7 @@ impl Heap {
 
     /// The data of an `ArrayBuffer` for writing; an error for another
     /// object.
-    fn array_buffer_mut(&mut self, object: Gc<Object>) -> Result<&mut ArrayBufferData> {
+    pub(crate) fn array_buffer_mut(&mut self, object: Gc<Object>) -> Result<&mut ArrayBufferData> {
         match &mut self.object_mut(object)?.kind {
             ObjectKind::ArrayBuffer(data) => Ok(data),
             _ => Err(Error::invariant("a buffer operation on another object")),
