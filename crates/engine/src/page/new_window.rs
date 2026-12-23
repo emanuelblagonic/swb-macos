@@ -79,6 +79,12 @@ pub(super) struct NewWindows {
     asked: Vec<NewWindow>,
 }
 
+impl NewWindows {
+    pub(super) fn are_enabled(&self) -> bool {
+        self.enabled
+    }
+}
+
 /// What a click of the user does with a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Click {

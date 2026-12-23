@@ -845,7 +845,8 @@ impl Page {
     fn note_user_navigation(&mut self) {
         self.maker.dialogs.allow();
         if let Some(pending) = &mut self.pending {
-            pending.by_user = self.downloads.is_enabled();
+            // With new windows, other pages can navigate this one while the request runs.
+            pending.by_user = self.downloads.is_enabled() || self.new_windows.are_enabled();
         }
     }
 

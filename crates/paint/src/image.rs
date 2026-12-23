@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use image::ImageDecoder;
+use image::metadata::Orientation;
 use swb_layout::NaturalSize;
 use thiserror::Error;
 use tiny_skia::{IntSize, Pixmap};
@@ -210,10 +211,18 @@ pub fn decode(data: &[u8]) -> Result<DecodedImage, ImageError> {
     })
 }
 
-/// [`decode`] for data that the decoder accepts as it is.
+/// [`decode`] for data that the decoder accepts as it is. The orientation in
+/// the Exif data turns and mirrors the pixels (`image-orientation:
+/// from-image`, <https://www.w3.org/TR/css-images-3/#the-image-orientation>):
+/// phones save every photo as the sensor lies. Chrome 159 does so for JPEG
+/// and PNG (measured), also for backgrounds and `drawImage()`, and its
+/// natural size is that of the turned image.
 fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
-    let (_, decoder) = raster_decoder(data)?;
-    let decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| decode_error(&e))?;
+    let (_, mut decoder) = raster_decoder(data)?;
+    // Exif data that cannot be read says nothing.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| decode_error(&e))?;
+    decoded.apply_orientation(orientation);
     let rgba = decoded.into_rgba8();
     let (w, h) = rgba.dimensions();
     let mut data = rgba.into_raw();
@@ -327,7 +336,9 @@ pub(crate) fn check_raster(data: &[u8]) -> Result<(image::ImageFormat, u32, u32)
 
 /// The format of raster image data and a decoder for it, after the size in
 /// its header has been checked against the limits.
-fn raster_decoder(data: &[u8]) -> Result<(image::ImageFormat, impl ImageDecoder + '_), ImageError> {
+pub(crate) fn raster_decoder(
+    data: &[u8],
+) -> Result<(image::ImageFormat, impl ImageDecoder + '_), ImageError> {
     let format = image::guess_format(data).map_err(|_| ImageError::Unsupported)?;
     let mut reader = image::ImageReader::with_format(std::io::Cursor::new(data), format);
     let mut limits = image::Limits::default();
@@ -383,6 +394,51 @@ pub(crate) mod tests {
                 let expected = (a * b + 127) / 255;
                 assert_eq!(mul_255(u32::from(a), u32::from(b)), u32::from(expected));
             }
+        }
+    }
+
+    /// Chrome 159: the corner that is green in the file, by orientation. The
+    /// values 0 and 9 are not valid and turn nothing.
+    #[test]
+    fn the_exif_orientation_turns_the_pixels() {
+        let (w, h) = (64, 32);
+        let mut pixels = vec![255; w * h * 4];
+        for (i, px) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let green = i % w < 16 && i / w < 16;
+            px[..3].copy_from_slice(if green { &[0, 255, 0] } else { &[255, 0, 0] });
+        }
+        let jpeg = crate::encode_jpeg(&pixels, w as u32, h as u32, Some(1.0)).unwrap();
+        for (orientation, right, bottom, turned) in [
+            (0, false, false, false),
+            (1, false, false, false),
+            (2, true, false, false),
+            (3, true, true, false),
+            (4, false, true, false),
+            (5, false, false, true),
+            (6, true, false, true),
+            (7, true, true, true),
+            (8, false, true, true),
+            (9, false, false, false),
+        ] {
+            // An APP1 segment with one entry: Orientation, SHORT, 1 value.
+            let mut exif = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0".to_vec();
+            exif.extend([orientation, 0, 0, 0, 0, 0, 0]);
+            let mut data = jpeg[..2].to_vec();
+            data.extend([0xff, 0xe1, 0, exif.len() as u8 + 2]);
+            data.extend(exif);
+            data.extend(&jpeg[2..]);
+            let image = decode(&data).unwrap();
+            let raster = image.raster().unwrap();
+            let size = (raster.width(), raster.height());
+            assert_eq!(
+                size,
+                if turned { (32, 64) } else { (64, 32) },
+                "{orientation}"
+            );
+            let x = if right { size.0 - 8 } else { 8 };
+            let y = if bottom { size.1 - 8 } else { 8 };
+            let px = raster.pixel(x, y).unwrap();
+            assert!(px.green() > 200 && px.red() < 50, "{orientation}: {px:?}");
         }
     }
 

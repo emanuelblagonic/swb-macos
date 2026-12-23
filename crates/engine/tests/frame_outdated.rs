@@ -539,6 +539,14 @@ fn images_and_lazy_images_arrive_later() {
             p.scroll_to(Point::new(0.0, 600.0));
         });
         wait_outdated(&mut page, "the lazy image arrives");
+        // On a busy machine the end of the load comes later than the picture.
+        let started = Instant::now();
+        while page.is_loading() && started.elapsed() < Duration::from_secs(10) {
+            page.process_network();
+            run(&mut page, Duration::from_millis(5));
+        }
+        run(&mut page, Duration::from_millis(50));
+        draw(&mut page);
         run(&mut page, Duration::from_millis(50));
         assert!(!page.frame_outdated());
     });

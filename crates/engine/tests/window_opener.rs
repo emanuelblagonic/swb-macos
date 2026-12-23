@@ -148,7 +148,9 @@ impl Browser {
             }
             if Instant::now() > end {
                 let state = self.get(0, "[location.href, log]");
-                panic!("tab {index}: {source}; tab 0: {state}");
+                let tab = self.tabs.get(index).and_then(Option::as_ref);
+                let address = tab.and_then(Page::url).map(ToString::to_string);
+                panic!("tab {index} at {address:?}: {source}; tab 0: {state}");
             }
             std::thread::sleep(Duration::from_millis(1));
         }

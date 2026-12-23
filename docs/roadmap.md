@@ -2121,6 +2121,8 @@ findings to the area where they belong.
   cut frame. (M20 step 4b)
 - A truncated animated WebP: Chromium shows a transparent image of the
   canvas size, swb a broken image. (M20 step 4b)
+- The Exif orientation of raster images inside an SVG image (usvg does not
+  turn them; Chromium not measured), and `image-orientation: none`.
 - SVG `<image href="a.gif">` inside an inline SVG: Chromium's answer is not
   known (probe case `svg-image` did not finish its load); swb shows the
   first frame. (M20 step 4b)
@@ -6206,15 +6208,17 @@ findings to the area where they belong.
     (`Page::late_waits_for_the_count`; 5 of 6 runs on the Mac failed), and
     the second asked for idleness before the
     answer had to be there.
-  - `frame_outdated.rs` `images_and_lazy_images_arrive_later` (real-time 50
-    ms run after a lazy image; a wait for an idle page would remove the
-    race; also on macOS, 2 of 4 runs beside other tests or a build).
+  - Fixed on 2026-12-23: `frame_outdated.rs` `images_and_lazy_images_arrive_later` waits
+    for the end of the load, and `media_element.rs`
+    `a_missing_preload_reads_ahead_as_metadata_does` allows any read-ahead below 9 s (both
+    6 of 6 at a load average of 90).
+  - `probe_net` `module_graph_probe_cases_match_chromium` (`modulepreload-script` #0: the
+    order of two `load` events; 2 of 6 pass at a load average of 90).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
     beside four other test programs; 2 of 2 alone);
     `workers.rs` `synchronous_requests_of_128_workers_do_not_stop_the_page` (once,
     macOS, beside other test programs and a build; 3 of 3 alone);
-    `media_element.rs` `a_missing_preload_reads_ahead_as_metadata_does` (twice) and the
-    `swb-net` test `a_failed_resource_still_serves_its_cache` (once), macOS;
+    the `swb-net` test `a_failed_resource_still_serves_its_cache` (once), macOS;
     `frames` `a_port_message_near_the_limit_leaves_the_top_level_running` (once, macOS,
     load average 25; passes alone); `frames` `the_bytes_of_waiting_events_count` (once,
     macOS, load average 50; passes alone);

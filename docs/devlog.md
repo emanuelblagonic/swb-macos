@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-23: The user's navigation wins, also without downloads
+
+`window_opener` `the_user_leaves_the_pair` failed in about one run of four.
+`PendingNavigation::by_user` was set only for a front end that saves files,
+so with new windows but without downloads the page that opened a window
+could still replace the navigation of the user while the request ran. The
+window of swb turns both on. The flag is now set with either.
+
+## 2026-12-23: Photos stand upright
+
+A phone saves a photo as its sensor lies and writes the turn into the Exif
+data. swb ignored it, so such photos lay on their side. `decode_raster`
+turns and mirrors the pixels now; the natural size, backgrounds and
+`drawImage()` follow, and the frames of animated images turn too. All eight
+orientations of a JPEG look the same as in Chrome 159, and so do turned PNG
+and APNG files; WebP was not measured. With two Exif records in one file, Chrome takes the first
+and the decoder the last. `image-orientation: none` is not supported.
+
 ## 2026-12-23: Initial values of unknown properties, and buttons with a ratio
 
 Two pages were broken by small gaps.
