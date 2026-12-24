@@ -5,9 +5,9 @@
 
 use swb_gl_ffi::{
     BufferData, Bytes, BytesMut, GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT,
-    GL_FRAMEBUFFER, GL_NO_ERROR, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_RGBA, GL_RGBA8,
-    GL_STATIC_DRAW, GL_TEXTURE_2D, GL_TEXTURE_2D_ARRAY, GL_UNSIGNED_BYTE, GlContext, PixelLayout,
-    Pixels,
+    GL_FRAMEBUFFER, GL_NO_ERROR, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_RGB, GL_RGB8,
+    GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_TEXTURE_2D, GL_TEXTURE_2D_ARRAY, GL_UNSIGNED_BYTE,
+    GlContext, PixelLayout, Pixels,
 };
 
 use super::{context, read_rgba, target};
@@ -177,6 +177,81 @@ fn uploads_from_the_unpack_buffer_stay_inside_it() {
     gl.bind_texture(GL_TEXTURE_2D, Some(&texture))
         .expect("bind");
     assert!(image(&mut gl, [1, 1], Pixels::Buffer(0)).is_err());
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// The RGB bytes that a `size` x `size` upload of `rgb` from the byte 0 of
+/// the pixel unpack buffer gives, read back through the framebuffer.
+fn uploaded_rgb(gl: &mut GlContext, size: u32) -> Vec<u8> {
+    let texture = gl.create_texture().expect("texture");
+    gl.bind_texture(GL_TEXTURE_2D, Some(&texture))
+        .expect("bind");
+    gl.tex_image_2d_from(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGB8,
+        [size, size],
+        GL_RGB,
+        GL_UNSIGNED_BYTE,
+        &TIGHT,
+        Pixels::Buffer(0),
+    )
+    .expect("upload");
+    gl.framebuffer_texture_2d(
+        GL_FRAMEBUFFER,
+        GL_COLOR_ATTACHMENT0,
+        GL_TEXTURE_2D,
+        Some(&texture),
+        0,
+    )
+    .expect("attach");
+    let rgba = read_rgba(gl, size);
+    gl.delete_texture(texture).expect("delete");
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect()
+}
+
+/// An upload from the buffer gives the bytes that the buffer has, however
+/// they came into it: a store without data and `glBufferSubData` after it,
+/// or a store whose size the layer pads on macOS (ADR 0180: the same two
+/// driver calls). Apple's accelerated renderer reads other bytes for such
+/// a buffer when it converts the pixels (RGB here), so the layer gives the
+/// driver the bytes itself on macOS (ADR 0181 section 3). The software
+/// renderer of the checks reads the buffer correctly: this test shows the
+/// fault only in a run by hand on the GPU (`driver.rs`, `context`).
+#[test]
+fn an_upload_reads_the_bytes_that_sub_data_wrote() {
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    for round in 0..40u8 {
+        let rgb: Vec<u8> = (0..48u8)
+            .map(|i| i.wrapping_mul(5).wrapping_add(round * 3 + 1))
+            .collect();
+        let unpack = gl.create_buffer().expect("buffer");
+        gl.bind_buffer(GL_PIXEL_UNPACK_BUFFER, Some(&unpack))
+            .expect("bind");
+        gl.buffer_data(GL_PIXEL_UNPACK_BUFFER, BufferData::Size(48), GL_STATIC_DRAW)
+            .expect("store");
+        gl.buffer_sub_data(GL_PIXEL_UNPACK_BUFFER, 0, Bytes::Slice(&rgb))
+            .expect("sub data");
+        assert_eq!(uploaded_rgb(&mut gl, 4), rgb, "sub data, round {round}");
+        // 27 bytes: a size that is no multiple of 16.
+        gl.buffer_data(
+            GL_PIXEL_UNPACK_BUFFER,
+            BufferData::Bytes(Bytes::Slice(&rgb[..27])),
+            GL_STATIC_DRAW,
+        )
+        .expect("store");
+        assert_eq!(
+            uploaded_rgb(&mut gl, 3),
+            rgb[..27],
+            "27 bytes, round {round}"
+        );
+        gl.delete_buffer(unpack).expect("delete");
+    }
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
 

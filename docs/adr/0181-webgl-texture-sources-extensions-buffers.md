@@ -431,6 +431,30 @@ buffer whose row length or image height is under the transfer's (the
 constraint above; its rows would overlap), so the parts are the same
 bytes as the whole.
 
+On macOS the driver does not read the pixel unpack buffer for an upload
+at all. Apple's accelerated renderer gives the texture other bytes than
+the buffer has (zeros, or the bytes of an earlier store) when it converts
+the pixels of the upload itself (`RGB` bytes, floats for a half float
+format) and the store of the buffer was made without data and then
+written with `glBufferSubData`. That is `bufferData(target, size, usage)`
+with `bufferSubData` of a page, and since ADR 0180 every `bufferData`
+whose size is not a multiple of 16 bytes (the padded storage makes the
+same driver calls). A read of the buffer through a mapping gives the
+right bytes, and Apple's software renderer does not have the fault. So
+the layer reads the checked bytes of the transfer out of the buffer
+through a mapping (`glMapBufferRange`, as `getBufferSubData` does) and
+gives them to the driver as client memory, for the uploads of images and
+of compressed images (`GlContext::unpack_copy`, `buffer_bytes`). The cost
+is one copy of the transfer. The parts above remain for a pack on macOS
+and for uploads on Linux. The fault showed on the merged code of this
+ADR and ADR 0180, in the Khronos page `conformance2/textures/misc/
+tex-unpack-params.html`: 22 to 48 of its 985 checks failed on the
+accelerated renderer, another number in each run. The checks run on the
+software renderer and cannot show it; the driver test
+`an_upload_reads_the_bytes_that_sub_data_wrote` fails without the copy
+in a run by hand on the GPU (`SWB_WEBGL_RENDERER=accelerated`,
+`SWB_DRIVER_TESTS_ON_GPU=1`).
+
 A pack writes into a buffer, so on macOS it tells the bounds of draws
 (`mac/bounds.rs`) that the bytes of the buffer changed, as `bufferSubData`
 does. A page cannot bind a pixel buffer to `ELEMENT_ARRAY_BUFFER` (the
@@ -529,7 +553,10 @@ A draw that the browser accepts counts its vertices in the browser's
 shadow. The GPU process can skip a draw that the browser counted (a
 vertex range that fails the bounds of ADR 0179, a program that the driver
 did not link): the browser's count is then above the driver's, never
-below it, so the browser refuses a draw early, never late.
+below it, so the browser refuses a draw early, never late. On macOS
+the browser checks the sizes of the arrays itself (ADR 0180 section 6),
+before the checks of the capture: it refuses a draw past its arrays at
+the call and counts nothing for it.
 
 ### The commands and the GPU process
 
@@ -735,8 +762,10 @@ names; "Known differences" has the result.
   `crates/gl-ffi/tests/parts/pixel_buffers.rs` (the driver: a pack and
   uploads at their offsets, the bytes outside a transfer unchanged, every
   transfer past the buffer refused without a driver error, the buffer
-  calls on the two targets, and on macOS a pack into an index buffer that
-  the next draw is checked with), `crates/swb/tests/
+  calls on the two targets, on macOS a pack into an index buffer that
+  the next draw is checked with, and an upload of `RGB` pixels from a
+  buffer that `glBufferSubData` wrote, which needs a run by hand on the
+  GPU to show the driver's fault), `crates/swb/tests/
   gpu_process_pixel_buffers.rs` (the real GPU process: the same through
   the commands, and 21 bad commands that each lose their context and
   nothing else), the round trip and the limits of the commands in

@@ -29,6 +29,18 @@
 //! to the driver in parts: the rows before the last one, then the last
 //! row alone with an alignment of 1 ([`Part`]). Every part is a transfer
 //! of this module with its own check.
+//!
+//! On macOS the driver does not read the pixel unpack buffer for an
+//! upload at all. Apple's accelerated renderer reads other bytes than the
+//! buffer has when it converts the pixels of the upload itself (`RGB`
+//! bytes, floats for a half float format) and the store of the buffer was
+//! made without data and written with `glBufferSubData` (measured: zeros
+//! or old bytes; a read of the buffer through a mapping gives the right
+//! bytes). The layer therefore copies the checked bytes of the transfer
+//! out of the buffer through a mapping and gives them to the driver as
+//! client memory ([`GlContext::unpack_copy`], [`GlContext::buffer_bytes`]).
+//! The parts above remain for a pack on macOS and for both directions on
+//! other systems.
 
 use std::ffi::c_void;
 
@@ -324,6 +336,74 @@ impl GlContext {
                 let offset = self.buffer_offset(gl, GL_PIXEL_UNPACK_BUFFER, offset, needed)?;
                 Ok(std::ptr::without_provenance(offset))
             }
+        }
+    }
+
+    /// macOS: the bytes that an upload of `size` pixels from the pixel
+    /// unpack buffer reads, copied out of the buffer (module docs); `None`
+    /// for an upload from memory. The upload is checked here as
+    /// [`GlContext::unpack_pointer`] checks it.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn unpack_copy(
+        &self,
+        format: u32,
+        kind: u32,
+        size: [u32; 3],
+        layout: &PixelLayout,
+        pixels: Pixels<'_>,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let Pixels::Buffer(offset) = pixels else {
+            return Ok(None);
+        };
+        check_rows(size, layout)?;
+        let needed = transfer_extent(format, kind, size, layout)?.needed;
+        self.buffer_bytes(offset, needed).map(Some)
+    }
+
+    /// macOS: `needed` bytes from the byte `offset` of the pixel unpack
+    /// buffer, read through a mapping. Refused as
+    /// [`GlContext::buffer_offset`] refuses, without memory for the
+    /// copy, and when the driver does not map the range.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn buffer_bytes(&self, offset: u64, needed: u64) -> Result<Vec<u8>, Error> {
+        use crate::consts::GL_MAP_READ_BIT;
+        let gl = self.gl()?;
+        let start = self.buffer_offset(gl, GL_PIXEL_UNPACK_BUFFER, offset, needed)?;
+        let refused = |_| Error::Refused("pixel transfer size");
+        let len = usize::try_from(needed).map_err(refused)?;
+        let (start, size) = (
+            isize::try_from(start).map_err(refused)?,
+            isize::try_from(len).map_err(refused)?,
+        );
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(len)
+            .map_err(|_| Error::Refused("memory for a pixel transfer"))?;
+        if len == 0 {
+            return Ok(bytes);
+        }
+        // SAFETY: a name from glGenBuffers that was not deleted
+        // (`buffer_offset` refused the name 0).
+        unsafe { (gl.bind_buffer)(GL_COPY_READ_BUFFER, self.vertex.pixel_unpack) };
+        // SAFETY: maps `size` bytes of the bound buffer for reading; null
+        // if the driver refuses the range (OpenGL ES 3.0.6 §2.10.3).
+        let mapped: *mut c_void =
+            unsafe { (gl.map_buffer_range)(GL_COPY_READ_BUFFER, start, size, GL_MAP_READ_BIT) };
+        if !mapped.is_null() {
+            // SAFETY: the mapping has `len` readable bytes (the range that
+            // was mapped), and nothing writes them before the unmap.
+            bytes
+                .extend_from_slice(unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), len) });
+            // SAFETY: unmaps the buffer mapped above; the pointer is not
+            // used after.
+            unsafe { (gl.unmap_buffer)(GL_COPY_READ_BUFFER) };
+        }
+        // SAFETY: the binding that the shadow has: a live name or 0.
+        unsafe { (gl.bind_buffer)(GL_COPY_READ_BUFFER, self.vertex.copy_read) };
+        if bytes.len() == len {
+            Ok(bytes)
+        } else {
+            Err(Error::Refused("a buffer that the driver does not map"))
         }
     }
 

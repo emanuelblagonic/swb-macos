@@ -247,7 +247,11 @@ New features in shared code, written on the Mac; **nobody compiled or ran them f
   `PIXEL_UNPACK_BUFFER` only inside its own functions, and checks every transfer through one against
   `GL_BUFFER_SIZE` before the driver call, on Linux as on macOS (there Mesa would answer `INVALID_OPERATION`
   itself). `BufferTarget` of the protocol has the two targets, and five new commands (131 to 135). `justfile`:
-  `test-webgl` runs the new test `gpu_process_pixel_buffers`.
+  `test-webgl` runs the new test `gpu_process_pixel_buffers`. On macOS only, an upload from the pixel unpack
+  buffer does not let the driver read the buffer: the layer copies the bytes out through a mapping and uploads
+  them from memory (`unpack_copy`, `buffer_bytes` in `pixel_buffers.rs`, behind `cfg(target_os = "macos")`;
+  Apple's accelerated renderer reads wrong bytes after `glBufferSubData`). Linux keeps the upload from the
+  buffer.
 - Transform feedback (ADR 0181 section 4): shared code, not compiled for Linux. `swb-gl-ffi` loads 11 more
   functions (`glGenTransformFeedbacks`, `glDeleteTransformFeedbacks`, `glBindTransformFeedback`, the begin, end,
   pause and resume calls, `glTransformFeedbackVaryings`, `glGetTransformFeedbackVarying`, `glBindBufferBase`,
