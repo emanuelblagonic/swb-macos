@@ -231,7 +231,7 @@ fn if_arithmetic() {
     assert_eq!(err("#if 1.5\n#endif"), "0:2: '1.5' : invalid number");
     assert_eq!(
         err("#if 5000000000\n#endif"),
-        "0:2: '5000000000' : Integer overflow"
+        "0:2: '5000000000' : integer overflow"
     );
     assert_eq!(
         err("#if (1\n#endif"),
@@ -377,7 +377,26 @@ fn version_line() {
     assert_eq!(start("// only a comment\n"), Ok(Start::Empty));
     assert_eq!(start("void main() {}"), Ok(Start::Essl1));
     assert_eq!(start("#version 100\n"), Ok(Start::Essl1));
+    // A `#version` line after another directive is an error of that line,
+    // when the preprocessor reaches it.
     assert_eq!(start("#define X\n#version 300 es\n"), Ok(Start::Essl1));
+    assert_eq!(start("\n// c\n  #version 100\n"), Ok(Start::Essl1));
+    assert_eq!(
+        start("#version 100 es\n"),
+        Err("Some(1) 'es' : unexpected token".into())
+    );
+    assert_eq!(
+        start("#version 200\n"),
+        Err("Some(1) '200' : client/version number not supported".into())
+    );
+    assert_eq!(
+        start("#version\n"),
+        Err("Some(1) '\n' : invalid version directive".into())
+    );
+    assert_eq!(
+        start("#version foo\n"),
+        Err("Some(1) 'foo' : invalid version number".into())
+    );
     assert_eq!(
         start("#version 310 es\n"),
         Err("None '' : unsupported shader version".into())
@@ -402,17 +421,81 @@ fn version_line() {
 
 #[test]
 fn essl1_sources() {
-    let run = |src: &str| {
-        let limits = Limits::default();
-        let mut pp = Preprocessor::new(src, Stage::Vertex, &limits);
+    let run = |src: &str, limits: &Limits| {
+        let mut pp = Preprocessor::new(src, Stage::Fragment, limits);
         assert_eq!(pp.start(), Ok(Start::Essl1));
-        let (e, rejected) = pp.essl1_error();
-        (e.location.map(|l| l.line), e.message, rejected)
+        assert_eq!(pp.version, Version::Es100);
+        let mut out = Vec::new();
+        loop {
+            match pp.next() {
+                Ok(t) if t.kind == PpKind::Eof => break,
+                Ok(t) => out.push(t.text(&pp.names).into_owned()),
+                Err(e) => {
+                    out.push(format!("!{} : {}", e.token, e.message));
+                    break;
+                }
+            }
+        }
+        (out.join(" "), pp.behaviors, pp.warnings.len())
     };
-    let (line, message, rejected) = run("precision mediump float;\n#pragma x\nvoid main() {}\n");
-    assert_eq!((line, rejected), (Some(1), true));
-    assert!(message.starts_with("swb supports only GLSL ES 3.00"));
-    let (line, message, rejected) = run("float x;\n#version 300 es\n");
-    assert_eq!((line, rejected), (Some(2), false));
-    assert_eq!(message, VERSION_NOT_FIRST);
+    // The macros of GLSL ES 1.00.
+    let webgl2 = Limits::default();
+    let (text, _, _) = run("__VERSION__ GL_ES GL_FRAGMENT_PRECISION_HIGH", &webgl2);
+    assert_eq!(text, "100 1 1");
+    // A WebGL 1 context with an extension: its macro, and its directive.
+    let extensions = crate::Extensions {
+        standard_derivatives: true,
+        ..crate::Extensions::default()
+    };
+    let webgl1 = Limits {
+        webgl1: true,
+        extensions,
+        ..Limits::default()
+    };
+    let source = "#extension GL_OES_standard_derivatives : enable\nGL_OES_standard_derivatives GL_EXT_frag_depth";
+    let (text, behaviors, warnings) = run(source, &webgl1);
+    assert_eq!(text, "1 GL_EXT_frag_depth");
+    assert_eq!(behaviors[0], Behavior::Enabled);
+    assert_eq!((behaviors[2], warnings), (Behavior::Disabled, 0));
+    // An extension that the context does not have: a warning, or an error
+    // for `require`.
+    let (_, behaviors, warnings) = run("#extension GL_EXT_frag_depth : enable\nx", &webgl1);
+    assert_eq!((behaviors[2], warnings), (Behavior::Disabled, 1));
+    let (text, _, _) = run("#extension GL_EXT_frag_depth : require\nx", &webgl1);
+    assert_eq!(text, "!GL_EXT_frag_depth : extension is not supported");
+    // A WebGL 2 context has none of them.
+    let (text, _, _) = run(
+        "#extension GL_OES_standard_derivatives : require\nx",
+        &webgl2,
+    );
+    assert_eq!(
+        text,
+        "!GL_OES_standard_derivatives : extension is not supported"
+    );
+    // After a token: a warning in WebGL 1, an error in WebGL 2.
+    let late = "x\n#extension GL_OES_standard_derivatives : enable\ny";
+    let (text, behaviors, warnings) = run(late, &webgl1);
+    assert_eq!((text.as_str(), warnings), ("x y", 1));
+    assert_eq!(behaviors[0], Behavior::Enabled);
+    let (text, _, _) = run(late, &webgl2);
+    assert_eq!(
+        text,
+        "x !\n : extension directive must occur before any non-preprocessor tokens in ESSL1"
+    );
+    // A late directive that disables is an error in WebGL 1 too, for every
+    // name (probe case `webgl1-late-extensions`); before the first token
+    // it is none.
+    for name in ["GL_OES_standard_derivatives", "all", "GL_FOO_bar"] {
+        let (text, _, warnings) = run(&format!("x\n#extension {name} : disable\ny"), &webgl1);
+        assert_eq!(
+            (text.as_str(), warnings),
+            (
+                "x !\n : extension directive with disable behavior must occur before any non-preprocessor tokens",
+                0
+            ),
+            "{name}"
+        );
+    }
+    let (text, _, _) = run("#extension all : disable\nx", &webgl1);
+    assert_eq!(text, "x");
 }

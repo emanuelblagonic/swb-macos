@@ -25,7 +25,15 @@
 //!   pixel store parameters (`pbo-2`); the formats and types that
 //!   `readPixels` takes (`read-formats`);
 //! - the storage of the drawing buffer (`storage`): `drawingBufferStorage`,
-//!   `drawingBufferFormat`, `drawingBufferColorSpace`, `unpackColorSpace`.
+//!   `drawingBufferFormat`, `drawingBufferColorSpace`, `unpackColorSpace`;
+//! - transform feedback with the uniform buffers of ADR 0180
+//!   (`tf-uniform-buffers`): a capture that reads a uniform block, a
+//!   buffer at binding points of both kinds, and the calls of the indexed
+//!   binding points;
+//! - a WebGL 1 context (`webgl1-newer`): it has no member, name or target
+//!   of transform feedback and of the pixel buffers, it has
+//!   `drawingBufferStorage` with the formats of WebGL 1, and it takes an
+//!   `ImageBitmap` and an `OffscreenCanvas` as texture sources.
 //!
 //! The answers do not depend on the renderer: the cases read back what they
 //! upload. The pages are served from `http://main.test/` (a video of a
@@ -112,6 +120,18 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         ".r[16][1]",
         "0",
         "the vertex ranges of a draw are checked in the GPU process (ADR 0179): `INVALID_OPERATION` comes after the flush, not with the call",
+    ),
+    (
+        "webgl1-newer",
+        ".webgl1[46][1]",
+        "\"false,false\"",
+        HALF_FLOAT_OF_WEBGL1,
+    ),
+    (
+        "webgl1-newer",
+        ".webgl1[47][1]",
+        "\"1280,35907\"",
+        HALF_FLOAT_OF_WEBGL1,
     ),
     (
         "extension-list",
@@ -347,6 +367,8 @@ const NO_FORMATS: &str =
 
 /// Why a row of `ext-misc` has no answer.
 const NOT_OFFERED: &str = "swb does not offer the extension (see `NOT_IN_SWB`)";
+
+const HALF_FLOAT_OF_WEBGL1: &str = "a WebGL 1 context has the extensions of ADR 0180 section 6 only: `EXT_color_buffer_half_float` and `OES_texture_half_float` of ADR 0181 come with ADR 0183, so `drawingBufferStorage(RGBA16F)` stays `INVALID_ENUM` and the format stays `SRGB8_ALPHA8`";
 
 /// Why the colors of the transparent pixels of an `img` element are lost.
 const NO_STRAIGHT_IMAGE: &str = "`createImageBitmap` of an `img` element with `premultiplyAlpha: 'none'` takes the engine's decoded image, which is premultiplied: a pixel of alpha 0 is black (Chrome keeps its color; a `Blob` and an `ImageData` keep it in swb too)";
@@ -618,6 +640,35 @@ fn transform_feedback_follows_the_rules_of_a_capture() {
         let mut failures = run_case("tf", &[], 0);
         failures.extend(run_case("tf-2", &[], 0));
         failures.extend(run_case("tf-3", &[], 0));
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `tf-uniform-buffers`: a capture whose program reads a
+/// uniform block; a buffer at a binding point of the bound transform
+/// feedback object and at a binding of `UNIFORM_BUFFER` (no call uses it,
+/// no block reads it, no capture writes it); `bindBufferBase`,
+/// `bindBufferRange` and `getIndexedParameter` with both targets (ADR
+/// 0180, ADR 0181 section 4).
+#[cfg(target_os = "macos")]
+#[test]
+fn transform_feedback_meets_the_uniform_buffers() {
+    on_page_thread(|| {
+        let failures = run_case("tf-uniform-buffers", &[], 0);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Probe case `webgl1-newer`: what a WebGL 1 context has of the features
+/// of ADR 0181. No member, name, target or capability of transform
+/// feedback and of the pixel buffers (`INVALID_ENUM`);
+/// `drawingBufferStorage` with `RGBA8`, and `SRGB8_ALPHA8` only with
+/// `EXT_sRGB`; an `ImageBitmap` and an `OffscreenCanvas` upload as in
+/// WebGL 2.
+#[test]
+fn a_webgl1_context_has_the_sources_and_no_newer_buffer_targets() {
+    on_page_thread(|| {
+        let failures = run_case("webgl1-newer", &[], 0);
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }

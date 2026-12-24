@@ -304,11 +304,16 @@ impl Gen<'_> {
                     literal(&name)
                 );
             }
-            let _ = writeln!(
-                out,
-                "{cfg}    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
-                literal(&iface.name)
-            );
+            // `[LegacyNoInterfaceObject]` (Web IDL §3.3.11): no property
+            // of the global object. The class and its prototype exist; the
+            // objects are made by other interfaces (WebGL's extensions).
+            if !iface.ext_attrs.has("LegacyNoInterfaceObject") {
+                let _ = writeln!(
+                    out,
+                    "{cfg}    b::glue::GlobalName {{ name: {}, class: {class}, factory: false, exposure: {exposure} }},",
+                    literal(&iface.name)
+                );
+            }
             let exposure = iface.exposure.window_only().rust();
             for alias in iface::window_aliases(iface) {
                 let _ = writeln!(

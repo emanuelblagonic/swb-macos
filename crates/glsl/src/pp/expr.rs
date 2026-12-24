@@ -171,6 +171,10 @@ impl<'t> ExprParser<'t> {
                 match parse_integer(&text) {
                     Ok(Number::Int(v) | Number::Uint(v)) => Ok(v as i32),
                     Ok(Number::Float { .. }) => Err(error_at(&t, &text, "invalid number")),
+                    // Chrome's preprocessor has its own words (measured).
+                    Err(crate::token::NumberError::Overflow) => {
+                        Err(error_at(&t, &text, "integer overflow"))
+                    }
                     Err(e) => Err(error_at(&t, &text, e.message())),
                 }
             }

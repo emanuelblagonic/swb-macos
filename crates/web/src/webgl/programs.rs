@@ -87,6 +87,9 @@ pub(super) struct ProgramState {
     rejected: bool,
     /// `VALIDATE_STATUS`.
     validated: bool,
+    /// The binding point of each uniform block of the last link
+    /// (`uniformBlockBinding`; 0 after a link, `uniform_buffers.rs`).
+    pub(super) block_bindings: Vec<u32>,
     /// `deleteProgram` was called: the program ends when it is not in use.
     deleted: bool,
     /// The values of the active uniforms (ADR 0060 section 3: `getUniform`
@@ -149,7 +152,7 @@ pub(crate) struct ActiveEntry {
 /// The characters that a name of the location queries may have: the GLSL
 /// ES source character set (WebGL 1 §6.18), without the control
 /// characters other than the white space.
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     name.chars().all(|c| {
         matches!(c, ' '..='~' | '\t' | '\n' | '\x0B' | '\x0C' | '\r')
             && !matches!(c, '"' | '$' | '\'' | '@' | '\\' | '`')
@@ -183,18 +186,30 @@ pub(super) fn components(kind: u32) -> u32 {
 /// vector limits of the driver allow scalars to pack past them).
 const TOO_MANY_UNIFORMS: &str = "ERROR: too many uniforms\n";
 
+/// The uniforms of a link that have locations: those of the default
+/// block. A uniform of a uniform block has no location and no value in the
+/// program (OpenGL ES 3.0.6 §2.12.6); the GPU process does not get it.
+fn located(result: &Program) -> impl Iterator<Item = &swb_glsl::ActiveUniform> {
+    result.uniforms.iter().filter(|u| u.block.is_none())
+}
+
 /// True if the uniform list of a link is one that the GPU process's
 /// decoder accepts (`decode_uniform_names`): the counts, the name lengths
 /// and the sum of the elements.
 fn uniform_list_fits(result: &Program) -> bool {
     let mut elements: u64 = 0;
-    for u in &result.uniforms {
+    for u in located(result) {
         elements += u64::from(if u.array { u.size } else { 1 });
         if u.emitted.len() > swb_gpu_ipc::MAX_UNIFORM_NAME || u.emitted.is_empty() {
             return false;
         }
     }
-    result.uniforms.len() <= swb_gpu_ipc::MAX_UNIFORMS as usize
+    let blocks_fit = result
+        .blocks
+        .iter()
+        .all(|b| !b.emitted.is_empty() && b.emitted.len() <= swb_gpu_ipc::MAX_UNIFORM_NAME);
+    blocks_fit
+        && located(result).count() <= swb_gpu_ipc::MAX_UNIFORMS as usize
         && elements <= swb_gpu_ipc::MAX_UNIFORM_ELEMENTS
 }
 
@@ -218,8 +233,12 @@ impl Context {
             max_draw_buffers: count(0x8824),
             min_program_texel_offset: int(0x8904),
             max_program_texel_offset: int(0x8905),
+            max_vertex_uniform_blocks: count(0x8A2B),
+            max_fragment_uniform_blocks: count(0x8A2D),
+            max_combined_uniform_blocks: count(0x8A2E),
+            max_uniform_block_size: count(0x8A30),
             dialect: swb_glsl::Dialect::native(),
-            ..swb_glsl::Limits::default()
+            ..self.webgl1_checker_limits()
         }
     }
 
@@ -307,8 +326,7 @@ impl Context {
     }
 
     /// `compileShader`: runs the checker at once (ADR 0061 section 1); the
-    /// status and the log are its result. A construct that swb does not
-    /// support logs a warning once per context.
+    /// status and the log are its result.
     pub(crate) fn compile_shader(&mut self, shader: ObjectRef) {
         if !self.live() {
             return;
@@ -325,15 +343,6 @@ impl Context {
             ShaderKind::Fragment => Stage::Fragment,
         };
         let result = swb_glsl::compile(stage, &state.source, &limits);
-        match result.unsupported {
-            Some(swb_glsl::Unsupported::Essl100) => {
-                self.warn_once("compileShader (GLSL ES 1.00 shaders)");
-            }
-            Some(swb_glsl::Unsupported::UniformBlocks) => {
-                self.warn_once("compileShader (uniform blocks)");
-            }
-            None => {}
-        }
         if let Some(state) = self.shadow.programs.shaders.get_mut(&id) {
             state.compiled = Some(Rc::new(result));
         }
@@ -617,7 +626,7 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        if name.chars().count() > MAX_NAME || !valid_name(name) {
+        if name.chars().count() > self.name_limit(MAX_NAME) || !valid_name(name) {
             self.error(ErrorCode::InvalidValue);
             return;
         }
@@ -684,9 +693,7 @@ impl Context {
             .map(|e| e.text.len() as u64)
             .sum::<u64>()
             + log.len() as u64;
-        let value_words: u64 = result
-            .uniforms
-            .iter()
+        let value_words: u64 = located(&result)
             .map(|u| u64::from(u.size) * u64::from(components(u.ty)))
             .sum();
         let (old_retained, old_values) = (state.retained, state.value_bytes);
@@ -710,9 +717,7 @@ impl Context {
                     result.fragment.as_ref().map(|e| e.text.clone()),
                 ),
             ];
-            let names: Vec<UniformName> = result
-                .uniforms
-                .iter()
+            let names: Vec<UniformName> = located(&result)
                 .map(|u| UniformName {
                     name: u.emitted.clone(),
                     size: if u.array { u.size } else { 1 },
@@ -726,15 +731,21 @@ impl Context {
             .iter()
             .map(|u| {
                 let at = first;
-                first = first.saturating_add(if u.array { u.size } else { 1 });
+                if u.block.is_none() {
+                    first = first.saturating_add(if u.array { u.size } else { 1 });
+                }
                 at
             })
             .collect();
         let values = result
             .uniforms
             .iter()
-            .map(|u| vec![0u32; (u.size * components(u.ty)) as usize])
+            .map(|u| match u.block {
+                None => vec![0u32; (u.size * components(u.ty)) as usize],
+                Some(_) => Vec::new(),
+            })
             .collect();
+        let block_bindings = vec![0; result.blocks.len()];
         if let Some(state) = self.shadow.programs.programs.get_mut(&id) {
             state.link = Some(Rc::new(result));
             state.log = log;
@@ -742,6 +753,7 @@ impl Context {
             state.rejected = false;
             state.validated = false;
             state.values = values;
+            state.block_bindings = block_bindings;
             state.first_element = first_element;
             state.retained = retained;
             state.value_bytes = value_words * 4;
@@ -876,7 +888,7 @@ impl Context {
             ACTIVE_UNIFORMS => count(linked.map_or(0, |l| l.uniforms.len())),
             TRANSFORM_FEEDBACK_BUFFER_MODE => Param::Int(state.feedback.mode()),
             TRANSFORM_FEEDBACK_VARYINGS => Param::Int(state.feedback.count()),
-            ACTIVE_UNIFORM_BLOCKS => Param::Int(0),
+            ACTIVE_UNIFORM_BLOCKS => count(linked.map_or(0, |l| l.blocks.len())),
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null
@@ -934,7 +946,7 @@ impl Context {
     /// `INVALID_VALUE` for a long name or a character outside the GLSL
     /// set; false (no error) for a reserved prefix.
     fn query_name(&mut self, name: &str) -> bool {
-        if name.chars().count() > MAX_NAME || !valid_name(name) {
+        if name.chars().count() > self.name_limit(MAX_NAME) || !valid_name(name) {
             self.error(ErrorCode::InvalidValue);
             return false;
         }
@@ -1052,8 +1064,10 @@ impl Context {
     /// `getActiveUniforms` (WebGL 2 §5.14.11, OpenGL ES 3.0.6 §2.12.6):
     /// the name (`INVALID_ENUM`; `UNIFORM_NAME_LENGTH` is not a WebGL
     /// name), an index past the active uniforms (`INVALID_VALUE`), then a
-    /// list of the uniforms' types or sizes; without uniform blocks the
-    /// block index, offsets and strides are -1 and no matrix is row major.
+    /// list of the uniforms' types or sizes, or of what the uniform has in
+    /// its uniform block: the block's index, the offset, the strides
+    /// (std140, ADR 0180) and whether a matrix is row major. A uniform of
+    /// the default block has -1 and false there.
     pub(crate) fn active_uniforms(
         &mut self,
         program: ObjectRef,
@@ -1062,6 +1076,9 @@ impl Context {
     ) -> Param {
         const TYPE: u32 = 0x8A37;
         const SIZE: u32 = 0x8A38;
+        const BLOCK_INDEX: u32 = 0x8A3A;
+        const OFFSET: u32 = 0x8A3B;
+        const ARRAY_STRIDE: u32 = 0x8A3C;
         const IS_ROW_MAJOR: u32 = 0x8A3E;
         if !self.live() {
             return Param::Null;
@@ -1096,10 +1113,26 @@ impl Context {
         match pname {
             TYPE => Param::Ints(entries.iter().map(|u| i64::from(u.ty)).collect()),
             SIZE => Param::Ints(entries.iter().map(|u| i64::from(u.size)).collect()),
-            IS_ROW_MAJOR => Param::Bools(vec![false; entries.len()]),
-            // UNIFORM_BLOCK_INDEX, UNIFORM_OFFSET, the array and matrix
-            // strides: no uniform blocks (ADR 0061 section 1).
-            _ => Param::Ints(vec![-1; entries.len()]),
+            IS_ROW_MAJOR => Param::Bools(
+                entries
+                    .iter()
+                    .map(|u| u.block.is_some_and(|b| b.row_major))
+                    .collect(),
+            ),
+            _ => Param::Ints(
+                entries
+                    .iter()
+                    .map(|u| {
+                        u.block.map_or(-1, |b| match pname {
+                            BLOCK_INDEX => i64::from(b.block),
+                            OFFSET => i64::from(b.offset),
+                            ARRAY_STRIDE => i64::from(b.array_stride),
+                            // UNIFORM_MATRIX_STRIDE.
+                            _ => i64::from(b.matrix_stride),
+                        })
+                    })
+                    .collect(),
+            ),
         }
     }
 
@@ -1152,12 +1185,12 @@ impl Context {
 fn not_compiled(stage: Stage) -> Shader {
     Shader {
         stage,
+        version: swb_glsl::Version::default(),
         compiled: false,
         log: String::new(),
         diagnostics: Vec::new(),
         tree: None,
         info: None,
-        unsupported: None,
     }
 }
 

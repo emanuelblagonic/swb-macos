@@ -15427,6 +15427,707 @@
      }
     }
    ]
+  },
+  {
+   "name": "tf-uniform-buffers",
+   "viewport": [
+    800,
+    600
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "two": [
+       [
+        "link",
+        true,
+        ""
+       ],
+       [
+        "draw without capture",
+        "undefined",
+        0
+       ],
+       [
+        "begin",
+        "undefined",
+        0
+       ],
+       [
+        "draw",
+        "undefined",
+        0
+       ],
+       [
+        "end",
+        "undefined",
+        0
+       ],
+       [
+        "captured",
+        "12,14,16,0",
+        0
+       ],
+       [
+        "uniform update during capture",
+        "102,104,16,0",
+        0
+       ],
+       [
+        "bind uniform point during capture",
+        "0,0",
+        0
+       ],
+       [
+        "indexed",
+        "true,true,true,16,0",
+        0
+       ]
+      ],
+      "same": [
+       [
+        "generic uniform is",
+        true,
+        0
+       ],
+       [
+        "uses by UNIFORM_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "uses by TRANSFORM_FEEDBACK_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "draw without capture",
+        "undefined",
+        1282
+       ],
+       [
+        "begin",
+        "undefined",
+        0
+       ],
+       [
+        "active",
+        true,
+        0
+       ],
+       [
+        "draw",
+        "undefined",
+        1282
+       ],
+       [
+        "end",
+        "undefined",
+        0
+       ],
+       [
+        "generic uniform null",
+        "undefined",
+        0
+       ],
+       [
+        "uses by TRANSFORM_FEEDBACK_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "draw without capture",
+        "undefined",
+        1282
+       ],
+       [
+        "uniform point null",
+        "undefined",
+        0
+       ],
+       [
+        "uses by TRANSFORM_FEEDBACK_BUFFER",
+        "0,0,0"
+       ],
+       [
+        "draw without block buffer",
+        "undefined",
+        1282
+       ]
+      ],
+      "unread": [
+       [
+        "other point",
+        "undefined",
+        0
+       ],
+       [
+        "uses by TRANSFORM_FEEDBACK_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "draw without capture",
+        "undefined",
+        0
+       ],
+       [
+        "begin",
+        "undefined",
+        0
+       ],
+       [
+        "active",
+        true,
+        0
+       ],
+       [
+        "draw",
+        "undefined",
+        1282
+       ],
+       [
+        "end",
+        "undefined",
+        0
+       ],
+       [
+        "range point",
+        "undefined",
+        0
+       ],
+       [
+        "uses by TRANSFORM_FEEDBACK_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "generic only",
+        "undefined",
+        0
+       ],
+       [
+        "uses by TRANSFORM_FEEDBACK_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "uses by UNIFORM_BUFFER",
+        "1282,1282,1282"
+       ],
+       [
+        "draw without capture",
+        "undefined",
+        0
+       ],
+       [
+        "begin",
+        "undefined",
+        0
+       ],
+       [
+        "active",
+        true,
+        0
+       ],
+       [
+        "draw",
+        "undefined",
+        1282
+       ],
+       [
+        "end",
+        "undefined",
+        0
+       ],
+       [
+        "free again",
+        "0,0,0"
+       ]
+      ],
+      "elsewhere": [
+       [
+        "object not bound",
+        "0,0,0"
+       ],
+       [
+        "draw",
+        "undefined",
+        0
+       ],
+       [
+        "bind the object",
+        "undefined",
+        0
+       ],
+       [
+        "object bound",
+        "1282,1282,1282"
+       ],
+       [
+        "draw",
+        "undefined",
+        1282
+       ],
+       [
+        "generic feedback only",
+        "0,0,0"
+       ],
+       [
+        "draw",
+        "undefined",
+        0
+       ],
+       [
+        "capture with x at the uniform point",
+        "12,14,0",
+        0
+       ]
+      ],
+      "points": [
+       [
+        "max",
+        "true,4",
+        0
+       ],
+       [
+        "element as uniform",
+        "undefined",
+        1282
+       ],
+       [
+        "element as feedback",
+        "undefined",
+        1282
+       ],
+       [
+        "uniform as feedback",
+        "undefined",
+        0
+       ],
+       [
+        "feedback as uniform",
+        "undefined",
+        0
+       ],
+       [
+        "both as array",
+        "undefined",
+        0
+       ],
+       [
+        "both as element",
+        "undefined",
+        1282
+       ],
+       [
+        "fresh as feedback",
+        "undefined",
+        0
+       ],
+       [
+        "fresh then element",
+        "undefined",
+        1282
+       ],
+       [
+        "target array",
+        "undefined",
+        1280
+       ],
+       [
+        "target copy",
+        "undefined",
+        1280
+       ],
+       [
+        "target 0",
+        "undefined",
+        1280
+       ],
+       [
+        "uniform index max",
+        "undefined",
+        1281
+       ],
+       [
+        "feedback index max",
+        "undefined",
+        1281
+       ],
+       [
+        "feedback index 4 of null",
+        "undefined",
+        1281
+       ],
+       [
+        "uniform range unaligned",
+        "undefined",
+        1281
+       ],
+       [
+        "feedback range unaligned",
+        "undefined",
+        1281
+       ],
+       [
+        "feedback range 4",
+        "undefined",
+        0
+       ],
+       [
+        "uniform range size 0",
+        "undefined",
+        1281
+       ],
+       [
+        "feedback range size 0",
+        "undefined",
+        1281
+       ],
+       [
+        "names",
+        "buffer,0,16,buffer,4,16",
+        0
+       ],
+       [
+        "name array",
+        null,
+        1280
+       ],
+       [
+        "name index",
+        ",1281,,1281,-1,1281",
+        0
+       ],
+       [
+        "delete",
+        ",,,,",
+        0
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "webgl1-newer",
+   "viewport": [
+    800,
+    600
+   ],
+   "results": [
+    {
+     "kind": "js",
+     "value": {
+      "webgl1": [
+       [
+        "members",
+        "undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,function,function,function,function",
+        0
+       ],
+       [
+        "attributes",
+        "32856,srgb,srgb,4",
+        0
+       ],
+       [
+        "constants",
+        "undefined,undefined,undefined,32856,34467",
+        0
+       ],
+       [
+        "getParameter TRANSFORM_FEEDBACK_BINDING",
+        null,
+        1280
+       ],
+       [
+        "getParameter TRANSFORM_FEEDBACK_BUFFER_BINDING",
+        null,
+        1280
+       ],
+       [
+        "getParameter TRANSFORM_FEEDBACK_ACTIVE",
+        null,
+        1280
+       ],
+       [
+        "getParameter TRANSFORM_FEEDBACK_PAUSED",
+        null,
+        1280
+       ],
+       [
+        "getParameter MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS",
+        null,
+        1280
+       ],
+       [
+        "getParameter RASTERIZER_DISCARD",
+        null,
+        1280
+       ],
+       [
+        "getParameter PIXEL_PACK_BUFFER_BINDING",
+        null,
+        1280
+       ],
+       [
+        "getParameter PIXEL_UNPACK_BUFFER_BINDING",
+        null,
+        1280
+       ],
+       [
+        "getParameter UNIFORM_BUFFER_BINDING",
+        null,
+        1280
+       ],
+       [
+        "getParameter PACK_ROW_LENGTH",
+        null,
+        1280
+       ],
+       [
+        "getParameter UNPACK_SKIP_PIXELS",
+        null,
+        1280
+       ],
+       [
+        "getParameter COMPRESSED_TEXTURE_FORMATS",
+        [
+         "Uint32Array",
+         []
+        ],
+        0
+       ],
+       [
+        "getParameter MAX_TEXTURE_MAX_ANISOTROPY_EXT",
+        null,
+        1280
+       ],
+       [
+        "getParameter UNMASKED_RENDERER",
+        null,
+        1280
+       ],
+       [
+        "getParameter COPY_READ_BUFFER_BINDING",
+        null,
+        1280
+       ],
+       [
+        "bindBuffer TRANSFORM_FEEDBACK_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bufferData TRANSFORM_FEEDBACK_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bindBuffer PIXEL_PACK_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bufferData PIXEL_PACK_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bindBuffer PIXEL_UNPACK_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bufferData PIXEL_UNPACK_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bindBuffer UNIFORM_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bufferData UNIFORM_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bindBuffer COPY_READ_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "bufferData COPY_READ_BUFFER",
+        "undefined",
+        1280
+       ],
+       [
+        "enable discard",
+        "undefined",
+        1280
+       ],
+       [
+        "isEnabled discard",
+        false,
+        1280
+       ],
+       [
+        "program varyings",
+        null,
+        1280
+       ],
+       [
+        "program mode",
+        null,
+        1280
+       ],
+       [
+        "program blocks",
+        null,
+        1280
+       ],
+       [
+        "pixelStorei UNPACK_ROW_LENGTH",
+        "undefined",
+        1280
+       ],
+       [
+        "pixelStorei UNPACK_SKIP_ROWS",
+        "undefined",
+        1280
+       ],
+       [
+        "pixelStorei PACK_ROW_LENGTH",
+        "undefined",
+        1280
+       ],
+       [
+        "pixelStorei PACK_SKIP_PIXELS",
+        "undefined",
+        1280
+       ],
+       [
+        "pixelStorei UNPACK_IMAGE_HEIGHT",
+        "undefined",
+        1280
+       ],
+       [
+        "hint",
+        "undefined",
+        1280
+       ],
+       [
+        "storage RGBA8",
+        "0,32856,4",
+        0
+       ],
+       [
+        "storage SRGB8_ALPHA8",
+        "1280,32856",
+        0
+       ],
+       [
+        "storage RGBA16F",
+        "1280,32856",
+        0
+       ],
+       [
+        "storage RGB8",
+        "1280,32856",
+        0
+       ],
+       [
+        "storage RGBA4",
+        "1280,32856",
+        0
+       ],
+       [
+        "EXT_sRGB",
+        true,
+        0
+       ],
+       [
+        "storage SRGB8_ALPHA8 with EXT_sRGB",
+        "0,35907",
+        0
+       ],
+       [
+        "half float",
+        "true,true",
+        0
+       ],
+       [
+        "storage RGBA16F with the extension",
+        "0,34842",
+        0
+       ],
+       [
+        "storage size",
+        "0,3,5,4",
+        0
+       ],
+       [
+        "color space",
+        "display-p3,display-p3,0",
+        0
+       ],
+       [
+        "compressed",
+        "undefined",
+        1280
+       ],
+       [
+        "bitmap default",
+        "0 255,0,0,255,255,0,0,255,0,0,128,128,0,0,128,128",
+        0
+       ],
+       [
+        "bitmap default with flip and premultiply",
+        "0 255,0,0,255,255,0,0,255,0,0,128,128,0,0,128,128",
+        0
+       ],
+       [
+        "bitmap flipY",
+        "0 0,0,128,128,0,0,128,128,255,0,0,255,255,0,0,255",
+        0
+       ],
+       [
+        "bitmap flipY with flip and premultiply",
+        "0 0,0,128,128,0,0,128,128,255,0,0,255,255,0,0,255",
+        0
+       ],
+       [
+        "bitmap none",
+        "0 255,0,0,255,255,0,0,255,0,0,255,128,0,0,255,128",
+        0
+       ],
+       [
+        "bitmap none with flip and premultiply",
+        "0 255,0,0,255,255,0,0,255,0,0,255,128,0,0,255,128",
+        0
+       ],
+       [
+        "bitmap premultiply",
+        "0 255,0,0,255,255,0,0,255,0,0,128,128,0,0,128,128",
+        0
+       ],
+       [
+        "bitmap premultiply with flip and premultiply",
+        "0 255,0,0,255,255,0,0,255,0,0,128,128,0,0,128,128",
+        0
+       ],
+       [
+        "offscreen canvas",
+        "0 0,255,0,255,0,255,0,255,0,255,0,255,0,255,0,255",
+        0
+       ],
+       [
+        "sub image bitmap",
+        "0 255,0,0,255,255,0,0,255,0,0,255,128,0,0,255,128",
+        0
+       ]
+      ]
+     }
+    }
+   ]
   }
  ]
 }

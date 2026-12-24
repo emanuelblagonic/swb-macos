@@ -3,17 +3,20 @@
 //!
 //! swb has the 2D context (`2d`, M18 step 2a, ADR 0051: `crate::canvas_2d`),
 //! in a build with the Cargo feature `webgl` the WebGL 2 context (`webgl2`,
-//! ADR 0060: `crate::webgl`), and no WebGL 1, `bitmaprenderer` or
-//! `OffscreenCanvas` (M12 owner decision, ADR 0060 section 10), so the
-//! method answers `null` for every other context id: the standard says
-//! `null` when the user agent does not support the context type. A canvas
-//! has one kind of context: with a 2D context it answers `null` for
-//! `webgl2`, with a WebGL 2 context `null` for `2d` (measured in Chromium,
-//! probe case `contexts` of `tools/probes/webgl-design.json`). A page that
-//! feature-detects WebGL (`MapLibre`, Matomo,
-//! Leaflet's `L.Browser.canvas` test of `getContext`) then takes its path
-//! for a browser without WebGL; this is also what Chromium does when WebGL
-//! is off, and the OSM site shows its WebGL message then. The checks of the
+//! ADR 0060) and the WebGL 1 context (`webgl` and its old name
+//! `experimental-webgl`, ADR 0180 section 6; both in `crate::webgl`), and
+//! no `bitmaprenderer` or `OffscreenCanvas` (M12 owner decision, ADR 0060
+//! section 10), so the method answers `null` for every other context id:
+//! the standard says `null` when the user agent does not support the
+//! context type. A canvas has one context: with a 2D context it answers
+//! `null` for the WebGL ids, with a WebGL context `null` for `2d` and for
+//! the other WebGL version (measured in Chromium, probe case `contexts` of
+//! `tools/probes/webgl-design.json` and `webgl1-context` of
+//! `tools/probes/webgl-shaders.json`). In a build without the feature, a
+//! page that feature-detects WebGL (`MapLibre`, Matomo, Leaflet's
+//! `L.Browser.canvas` test of `getContext`) takes its path for a browser
+//! without WebGL; this is also what Chromium does when WebGL is off, and
+//! the OSM site shows its WebGL message then. The checks of the
 //! arguments are Chromium's (measured, probe cases `canvas-2d-context` and
 //! `webgl-detection` in `tools/probes/web-osm-gaps.json`): the context id
 //! is required and converted to a string; the options are read for `2d`
@@ -44,9 +47,9 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
     /// `MapLibre` listens to it and puts its `type` in the message of its
     /// error, which OpenStreetMap's code reads (`JSON.parse(error.message).type`).
     /// Departure without the feature `webgl`: the event is an `Event`, not a
-    /// `WebGLContextEvent` (no such interface then); with it, a `webgl2`
-    /// context that cannot be made fires a `WebGLContextEvent`
-    /// (`crate::webgl::get_context`).
+    /// `WebGLContextEvent` (no such interface then); with it, a WebGL
+    /// context of either version that cannot be made fires a
+    /// `WebGLContextEvent` (`crate::webgl::get_context`).
     fn get_context(
         cx: &mut Cx<'_>,
         this: NodeId,
@@ -68,11 +71,20 @@ impl g::html_canvas_element::HTMLCanvasElementImpl for WebState {
             return crate::canvas_2d::get_context(cx, this, options);
         }
         #[cfg(feature = "webgl")]
-        if context_id == "webgl2" {
-            if has_2d {
+        if is_webgl(&context_id) {
+            // `webgl` and its old name `experimental-webgl` are WebGL 1
+            // (ADR 0180 section 6). A canvas has one context: the other
+            // version is `null` then (measured in Chromium).
+            let version = if context_id == "webgl2" {
+                crate::webgl::Version::WebGl2
+            } else {
+                crate::webgl::Version::WebGl1
+            };
+            let other = crate::webgl::context_version(cx.rt, this)?.is_some_and(|v| v != version);
+            if has_2d || other {
                 return Ok(None);
             }
-            return crate::webgl::get_context(cx, this, options);
+            return crate::webgl::get_context(cx, this, options, version);
         }
         log::debug!("canvas.getContext({context_id:?}): swb has no such context; null");
         if is_webgl(&context_id) && !has_2d && !has_webgl {

@@ -83,6 +83,9 @@ pub(crate) fn get_supported_extensions(
     cx: &mut Cx<'_>,
     this: Platform,
 ) -> b::Result<Option<Vec<String>>> {
+    if ctx(cx, this)?.webgl1() {
+        return super::webgl1_extensions::supported(cx, this);
+    }
     let names = ctx(cx, this)?.supported_extensions();
     Ok(names.map(|names| names.into_iter().map(str::to_owned).collect()))
 }
@@ -95,6 +98,9 @@ pub(crate) fn get_extension(
     this: Platform,
     name: &str,
 ) -> b::Result<Option<Gc<Object>>> {
+    if ctx(cx, this)?.webgl1() {
+        return super::webgl1_extensions::get(cx, this, name);
+    }
     let data = data(cx, this)?;
     let Some(extension) = data.ctx.enable_extension(name) else {
         return Ok(None);

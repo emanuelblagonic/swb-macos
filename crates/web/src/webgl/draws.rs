@@ -13,17 +13,19 @@
 //! checks the indices against the buffer, not against its range, which
 //! Chromium does not check either.
 //!
-//! The vertex ranges are not checked: the GPU process's contexts have
-//! robust buffer access, and Chromium gives no error for them (ADR 0060
-//! section 7, probe case `buffers-and-ranges`). On macOS the GPU process
-//! checks them, does not draw, and reports `INVALID_OPERATION` with the
-//! driver's errors (ADR 0179 section 5), as Chromium does there.
+//! The vertex ranges are not checked on Linux: the GPU process's contexts
+//! have robust buffer access, and Chromium gives no error for them (ADR
+//! 0060 section 7, probe case `buffers-and-ranges`). On macOS
+//! `array_bounds.rs` checks them at the call (`INVALID_OPERATION`, as
+//! Chromium does there), and the GPU process checks every draw again (ADR
+//! 0179 section 5).
 
 use std::rc::Rc;
 
 use swb_glsl::Program;
 use swb_gpu_ipc::{Capability, Command, DrawMode, ErrorCode, IndexType};
 
+use super::array_bounds::Reads;
 use super::context::Context;
 use super::limits::{MAX_DRAW_BUFFERS, MAX_ELEMENT_INDEX};
 use super::textures::target_index;
@@ -60,28 +62,37 @@ impl IndexBlocks {
     }
 }
 
+/// The index type of an indexed draw, and whether its maximum is the
+/// primitive restart index (WebGL 2) or a vertex (WebGL 1, which has no
+/// primitive restart).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Indices {
+    kind: IndexType,
+    restart: bool,
+}
+
 /// The largest index of `bytes` (indices of `kind`) that is not the
 /// restart index.
-fn scan_max(bytes: &[u8], kind: IndexType) -> Option<u32> {
+fn scan_max(bytes: &[u8], Indices { kind, restart }: Indices) -> Option<u32> {
     match kind {
         IndexType::UnsignedByte => bytes
             .iter()
             .map(|&b| u32::from(b))
-            .filter(|&v| v != 0xFF)
+            .filter(|&v| !restart || v != 0xFF)
             .max(),
         IndexType::UnsignedShort => bytes
             .as_chunks::<2>()
             .0
             .iter()
             .map(|c| u32::from(u16::from_le_bytes(*c)))
-            .filter(|&v| v != 0xFFFF)
+            .filter(|&v| !restart || v != 0xFFFF)
             .max(),
         IndexType::UnsignedInt => bytes
             .as_chunks::<4>()
             .0
             .iter()
             .map(|c| u32::from_le_bytes(*c))
-            .filter(|&v| v != u32::MAX)
+            .filter(|&v| !restart || v != u32::MAX)
             .max(),
     }
 }
@@ -98,15 +109,17 @@ fn type_slot(kind: IndexType) -> usize {
 /// The largest index of `count` indices of `kind` at `offset` of `data`
 /// that is not the primitive restart index (WebGL 2 §6.18: always on, the
 /// maximum of the type; `None` if all are), or `Err` if they run past the
-/// end. `offset` is a multiple of the index size.
+/// end. `offset` is a multiple of the index size. The block maxima of a
+/// buffer are those of one context, so of one value of `kind.restart`.
 fn largest_index(
     data: &[u8],
     blocks: &mut IndexBlocks,
-    kind: IndexType,
+    kind: Indices,
     offset: u64,
     count: u64,
 ) -> Result<Option<u32>, PastTheEnd> {
-    let size = index_size(kind);
+    let Indices { kind: ty, .. } = kind;
+    let size = index_size(ty);
     let range = count
         .checked_mul(size)
         .and_then(|n| offset.checked_add(n))
@@ -121,7 +134,7 @@ fn largest_index(
     if head >= tail {
         return Ok(scan_max(bytes(first, end), kind));
     }
-    let maxima = blocks.by_type[type_slot(kind)].get_or_insert_with(|| {
+    let maxima = blocks.by_type[type_slot(ty)].get_or_insert_with(|| {
         let all = bytes(0, data.len() / size);
         all.chunks_exact(BLOCK * size)
             .map(|chunk| scan_max(chunk, kind))
@@ -144,7 +157,8 @@ fn largest_index(
     .max())
 }
 
-/// Indices that run past the end of the element array buffer.
+/// Indices that run past the end of the element array buffer (or that no
+/// draw takes: above `MAX_ELEMENT_INDEX`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PastTheEnd;
 
@@ -199,14 +213,33 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        if !self.draw_state(program) || instances == Some(0) {
+        let (id, link) = (program.0, Rc::clone(&program.1));
+        let no_vertices = instances.is_some() && self.webgl1_instances_lack_vertices(&link);
+        if !self.draw_state(program) {
+            return;
+        }
+        if no_vertices {
+            self.error(ErrorCode::InvalidOperation);
+            return;
+        }
+        if instances == Some(0) {
             return;
         }
         let (first, count) = (first.cast_unsigned(), count.cast_unsigned());
         let copies = instances.map_or(1, i32::cast_unsigned);
+        let reads = Reads {
+            last_vertex: (u64::from(first) + u64::from(count)).checked_sub(1),
+            instances: u64::from(copies),
+        };
+        if count > 0 && self.arrays_are_too_small(&link, reads) {
+            self.error(ErrorCode::InvalidOperation);
+            return;
+        }
+        // Transform feedback last: a draw that passes counts its vertices.
         if !self.feedback_draw(mode.gl(), count, copies, false) || count == 0 {
             return;
         }
+        let hidden = self.webgl1_hide_textures(id);
         self.record(&match instances {
             None => Command::DrawArrays { mode, first, count },
             Some(n) => Command::DrawArraysInstanced {
@@ -216,6 +249,7 @@ impl Context {
                 instances: n.cast_unsigned(),
             },
         });
+        self.webgl1_show_textures(&hidden);
     }
 
     /// `drawElements`: the index range against the copy of the element
@@ -270,19 +304,35 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
-        if !self.draw_state(program) || draw.instances == Some(0) {
+        let (id, link) = (program.0, Rc::clone(&program.1));
+        let no_vertices = draw.instances.is_some() && self.webgl1_instances_lack_vertices(&link);
+        if !self.draw_state(program) {
+            return;
+        }
+        if no_vertices {
+            self.error(ErrorCode::InvalidOperation);
             return;
         }
         // Transform feedback takes no draw with indices; without a
         // capture nothing is counted.
-        if !self.feedback_draw(mode.gl(), 0, 0, true) {
+        if draw.instances == Some(0) || !self.feedback_draw(mode.gl(), 0, 0, true) {
             return;
         }
         let count = u64::from(draw.count.cast_unsigned());
         if count == 0 {
             return;
         }
-        if !self.indices_in_range(buffer, kind, offset, count) {
+        let too_small = match self.largest_checked_index(buffer, kind, offset, count) {
+            Ok(largest) => self.arrays_are_too_small(
+                &link,
+                Reads {
+                    last_vertex: largest.map(u64::from),
+                    instances: draw.instances.map_or(1, |n| u64::from(n.cast_unsigned())),
+                },
+            ),
+            Err(PastTheEnd) => true,
+        };
+        if too_small {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
@@ -290,6 +340,7 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
+        let hidden = self.webgl1_hide_textures(id);
         self.record(&match draw.instances {
             None => Command::DrawElements {
                 mode,
@@ -305,6 +356,7 @@ impl Context {
                 instances: n.cast_unsigned(),
             },
         });
+        self.webgl1_show_textures(&hidden);
     }
 
     /// The error of a draw whose mode is no draw mode: `INVALID_ENUM`.
@@ -319,19 +371,30 @@ impl Context {
         }
     }
 
-    /// The indices lie in the buffer and none is above `MAX_ELEMENT_INDEX`
-    /// (WebGL 1 §6.7, WebGL 2 §6.6), by the block maxima of the buffer.
-    fn indices_in_range(&mut self, buffer: u32, kind: IndexType, offset: u64, count: u64) -> bool {
-        let Some(state) = self.shadow.buffers.get_mut(&buffer) else {
-            return false;
-        };
+    /// The largest index of the range that is a vertex (`None`: the range
+    /// has restart indices only), by the block maxima of the buffer; `Err`
+    /// if the indices do not lie in the buffer or one is above
+    /// `MAX_ELEMENT_INDEX` (WebGL 1 §6.7, WebGL 2 §6.6).
+    fn largest_checked_index(
+        &mut self,
+        buffer: u32,
+        kind: IndexType,
+        offset: u64,
+        count: u64,
+    ) -> Result<Option<u32>, PastTheEnd> {
+        let state = self.shadow.buffers.get_mut(&buffer).ok_or(PastTheEnd)?;
         let copies = self.shared.copies.borrow();
         let data = copies.get(&buffer).map_or(&[][..], Vec::as_slice);
-        let Ok(largest) = largest_index(data, &mut state.index_blocks, kind, offset, count) else {
-            return false;
+        let kind = Indices {
+            kind,
+            restart: self.version == super::webgl1::Version::WebGl2,
         };
+        let largest = largest_index(data, &mut state.index_blocks, kind, offset, count)?;
         let max = u64::try_from(self.limits.int(MAX_ELEMENT_INDEX)).unwrap_or(0);
-        largest.is_none_or(|v| u64::from(v) <= max)
+        if largest.is_some_and(|v| u64::from(v) > max) {
+            return Err(PastTheEnd);
+        }
+        Ok(largest)
     }
 
     /// The program in use, linked and not rejected by the driver; else
@@ -375,7 +438,8 @@ impl Context {
             .iter()
             .all(|a| !a.enabled || a.buffer.is_some())
             && self.attribute_types_match(&link)
-            && self.outputs_match(&link);
+            && self.outputs_match(&link)
+            && self.uniform_blocks_backed(id, &link);
         if !self.stencil_consistent() || !attributes_ok || !self.samplers_ok(id) {
             self.error(ErrorCode::InvalidOperation);
             return false;
@@ -478,7 +542,39 @@ mod tests {
         offset: u64,
         count: u64,
     ) -> Result<Option<u32>, PastTheEnd> {
+        let kind = Indices {
+            kind,
+            restart: true,
+        };
         largest_index(data, &mut IndexBlocks::default(), kind, offset, count)
+    }
+
+    /// A WebGL 1 context has no primitive restart: the maximum of the type
+    /// is a vertex.
+    #[test]
+    fn largest_indices_count_the_maximum_without_primitive_restart() {
+        let data: Vec<u8> = [0u16, 65535, 9]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let short = Indices {
+            kind: IndexType::UnsignedShort,
+            restart: false,
+        };
+        let mut blocks = IndexBlocks::default();
+        assert_eq!(
+            largest_index(&data, &mut blocks, short, 0, 3),
+            Ok(Some(65535))
+        );
+        assert_eq!(largest_index(&data, &mut blocks, short, 4, 1), Ok(Some(9)));
+        let byte = Indices {
+            kind: IndexType::UnsignedByte,
+            restart: false,
+        };
+        assert_eq!(
+            largest_index(&[7, 255], &mut blocks, byte, 0, 2),
+            Ok(Some(255))
+        );
     }
 
     #[test]
@@ -510,8 +606,10 @@ mod tests {
             IndexType::UnsignedShort,
             IndexType::UnsignedInt,
         ];
-        for kind in types {
-            let size = index_size(kind) as usize;
+        let modes = [true, false];
+        for (ty, restart) in types.into_iter().flat_map(|t| modes.map(|m| (t, m))) {
+            let kind = Indices { kind: ty, restart };
+            let size = index_size(ty) as usize;
             let mut data = Vec::new();
             for i in 0..n {
                 let v = if i % 5000 == 77 { u32::MAX } else { value(i) };

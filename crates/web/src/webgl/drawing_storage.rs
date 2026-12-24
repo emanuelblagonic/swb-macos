@@ -107,12 +107,15 @@ impl Context {
     }
 
     /// The format of `drawingBufferStorage` for the enum `format`, if the
-    /// context takes it.
+    /// context takes it. A WebGL 1 context takes `SRGB8_ALPHA8` only with
+    /// `EXT_sRGB` (the WebGL specification; Chromium, measured: probe
+    /// case `webgl1-newer`).
     fn storage_format(&self, format: u32) -> Option<RenderbufferFormat> {
         let float = self.extensions.has(Extension::ColorBufferHalfFloat)
             || self.extensions.has(Extension::ColorBufferFloat);
         match RenderbufferFormat::from_gl(format)? {
             RenderbufferFormat::Rgba16f if !float => None,
+            RenderbufferFormat::Srgb8Alpha8 if self.lacks(super::webgl1::Extension::Srgb) => None,
             format if swb_gpu_ipc::DRAWING_FORMATS.contains(&format) => Some(format),
             _ => None,
         }

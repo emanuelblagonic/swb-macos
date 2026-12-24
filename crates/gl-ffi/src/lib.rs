@@ -108,6 +108,7 @@ mod program;
 mod queries;
 mod shm;
 mod transform_feedback;
+mod uniform_blocks;
 mod vertex;
 
 #[cfg(test)]

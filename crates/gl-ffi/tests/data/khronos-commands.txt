@@ -107,6 +107,7 @@ glGenTextures	void	GLsizei	GLuint *
 glGenTransformFeedbacks	void	GLsizei	GLuint *
 glGenVertexArrays	void	GLsizei	GLuint *
 glGenerateMipmap	void	GLenum
+glGetActiveUniformBlockiv	void	GLuint	GLuint	GLenum	GLint *
 glGetBufferParameteri64v	void	GLenum	GLenum	GLint64 *
 glGetError	GLenum
 glGetFloatv	void	GLenum	GLfloat *
@@ -125,6 +126,7 @@ glGetShaderiv	void	GLuint	GLenum	GLint *
 glGetString	const GLubyte *	GLenum
 glGetStringi	const GLubyte *	GLenum	GLuint
 glGetTransformFeedbackVarying	void	GLuint	GLuint	GLsizei	GLsizei *	GLsizei *	GLenum *	GLchar *
+glGetUniformBlockIndex	GLuint	GLuint	const GLchar *
 glGetUniformLocation	GLint	GLuint	const GLchar *
 glGetVertexAttribiv	void	GLuint	GLenum	GLint *
 glHint	void	GLenum	GLenum
@@ -168,6 +170,7 @@ glUniform3uiv	void	GLint	GLsizei	const GLuint *
 glUniform4fv	void	GLint	GLsizei	const GLfloat *
 glUniform4iv	void	GLint	GLsizei	const GLint *
 glUniform4uiv	void	GLint	GLsizei	const GLuint *
+glUniformBlockBinding	void	GLuint	GLuint	GLuint
 glUniformMatrix2fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix2x3fv	void	GLint	GLsizei	GLboolean	const GLfloat *
 glUniformMatrix2x4fv	void	GLint	GLsizei	GLboolean	const GLfloat *

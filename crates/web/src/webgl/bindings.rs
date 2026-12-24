@@ -37,6 +37,9 @@ pub(crate) struct ContextData {
     /// The objects of the extensions that `getExtension` returned (ADR
     /// 0181 section 2).
     pub(super) extensions: HashMap<swb_gpu_ipc::Extension, Gc<Object>>,
+    /// The objects of the WebGL 1 extensions whose features WebGL 2 has
+    /// (`webgl1_extensions.rs`).
+    pub(super) webgl1_extensions: Vec<(super::webgl1::Extension, Gc<Object>)>,
 }
 
 impl ContextData {
@@ -49,6 +52,7 @@ impl ContextData {
             pending: HashSet::new(),
             color_spaces: [PredefinedColorSpace::Srgb; 2],
             extensions: HashMap::new(),
+            webgl1_extensions: Vec::new(),
         }
     }
 }
@@ -56,6 +60,9 @@ impl ContextData {
 impl GenericData for ContextData {
     fn trace(&self, tracer: &mut Tracer<'_>) {
         for object in self.objects.values().chain(self.extensions.values()) {
+            tracer.object(*object);
+        }
+        for (_, object) in &self.webgl1_extensions {
             tracer.object(*object);
         }
     }
@@ -115,12 +122,6 @@ pub(super) fn new_object(
 /// a member that is not done, or past a cap).
 pub(crate) fn invalidated(cx: &mut Cx<'_>, class: ClassId) -> b::Result<Gc<Object>> {
     new_object(cx, class, ObjectRef { context: 0, id: 0 })
-}
-
-/// The rule for a member that is not done (ADR 0060 section 10).
-pub(crate) fn not_done(cx: &mut Cx<'_>, this: Platform, member: &'static str) -> b::Result<()> {
-    ctx(cx, this)?.not_done(member);
-    Ok(())
 }
 
 /// The script value of a query's answer.

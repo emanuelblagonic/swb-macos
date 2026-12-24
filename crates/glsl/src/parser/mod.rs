@@ -29,7 +29,7 @@ use crate::tree::{
     Interpolation, LayoutId, Member, Param, Qualifiers, Storage, StructDef, TypeBase, TypeSpec,
     VarDecl,
 };
-use crate::{Stage, Unsupported};
+use crate::{Stage, Version};
 
 /// The look-ahead slot.
 enum Slot {
@@ -71,8 +71,12 @@ pub(crate) struct Parser<'a> {
     /// Inside the members of a struct (an embedded struct definition is an
     /// error).
     in_struct: bool,
-    /// A construct that swb does not support was found.
-    pub(crate) unsupported: Option<Unsupported>,
+    /// GLSL ES 1.00: a precision qualifier that `qualifiers` read with the
+    /// other qualifiers, for the type specifier that follows.
+    taken_precision: Option<crate::tree::Precision>,
+    /// The type specifier that comes next is that of a constructor in an
+    /// expression (for the messages of GLSL ES 1.00).
+    constructor_type: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -85,22 +89,27 @@ impl<'a> Parser<'a> {
             limits,
             depth: 0,
             in_struct: false,
-            unsupported: None,
+            taken_precision: None,
+            constructor_type: false,
         }
+    }
+
+    /// The language version of the source, after `run`.
+    pub(crate) fn version(&self) -> Version {
+        self.pp.version
+    }
+
+    fn essl1(&self) -> bool {
+        self.pp.version == Version::Es100
     }
 
     /// Parses the whole shader.
     pub(crate) fn run(&mut self) -> Result<(), Diagnostic> {
-        match self.pp.start()? {
-            Start::Version300 => self.translation_unit(),
+        let start = self.pp.start()?;
+        self.sema.set_version(self.pp.version);
+        match start {
+            Start::Version300 | Start::Essl1 => self.translation_unit(),
             Start::Empty => Err(empty_source()),
-            Start::Essl1 => {
-                let (error, rejected) = self.pp.essl1_error();
-                if rejected {
-                    self.unsupported = Some(Unsupported::Essl100);
-                }
-                Err(error)
-            }
         }
     }
 
@@ -122,13 +131,17 @@ impl<'a> Parser<'a> {
         if self.slot.is_some() {
             return;
         }
+        let version = self.pp.version;
         let slot = match self.pp.next() {
-            Ok(t) => match convert(&t, &self.pp.names, &mut self.pp.warnings) {
+            Ok(t) => match convert(&t, &self.pp.names, &mut self.pp.warnings, version) {
                 Ok(token) => Slot::Token(token),
                 Err(e) => Slot::Error(e),
             },
             Err(e) => Slot::Error(e),
         };
+        // An `#extension` line before this token changed the state (GLSL ES
+        // 1.00 §3.4).
+        self.sema.behaviors = self.pp.behaviors;
         self.slot = Some(slot);
     }
 
@@ -236,7 +249,23 @@ impl<'a> Parser<'a> {
     }
 
     fn check_name(&self, d: Declared) -> Result<(), Diagnostic> {
-        Sema::check_declared_name(&self.pp.names, d)
+        Sema::check_declared_name(&self.pp.names, d, self.essl1())
+    }
+
+    /// Reads a parenthesized list up to its `)`, without a check.
+    fn skip_parameters(&mut self) -> Result<(), Diagnostic> {
+        self.expect(Punct::LParen)?;
+        let mut depth = 1_u32;
+        while depth > 0 {
+            match self.peek() {
+                Tok::Punct(Punct::LParen) => depth += 1,
+                Tok::Punct(Punct::RParen) => depth -= 1,
+                Tok::Eof | Tok::Error => return Err(self.unexpected()),
+                _ => {}
+            }
+            self.bump();
+        }
+        Ok(())
     }
 
     // ----- Translation unit -----
@@ -273,14 +302,27 @@ impl<'a> Parser<'a> {
                     | Keyword::Invariant
                     | Keyword::PrecisionStmt
                     | Keyword::Struct
+                    | Keyword::Attribute
+                    | Keyword::Varying
             )
         )
+    }
+
+    /// Whether the next token is the name of an interface block: an
+    /// identifier that is not a type name, after qualifiers.
+    fn starts_block(&mut self) -> bool {
+        matches!(self.peek(), Tok::Ident(n) if self.sema.type_name(n).is_none())
     }
 
     /// Whether the next token starts a type specifier.
     fn starts_type(&mut self) -> bool {
         match self.peek() {
-            Tok::Kw(Keyword::Type(_) | Keyword::Precision(_) | Keyword::Struct) => true,
+            Tok::Kw(
+                Keyword::Type(_)
+                | Keyword::Precision(_)
+                | Keyword::Struct
+                | Keyword::ExtensionType { .. },
+            ) => true,
             Tok::Ident(n) => self.sema.type_name(n).is_some(),
             _ => false,
         }
@@ -312,11 +354,28 @@ impl<'a> Parser<'a> {
                     .add_decl(DeclKind::Qualifiers(quals), loc, offset)
                     .map(Declaration::Decl);
             }
-            if matches!(self.peek(), Tok::Ident(n) if self.sema.type_name(n).is_none()) {
-                return Err(self.interface_block(&quals, storage_token));
+            if self.starts_block() {
+                if self.essl1() {
+                    return Err(self.essl1_not_a_type());
+                }
+                return self
+                    .interface_block(&quals, storage_token, loc, offset)
+                    .map(Declaration::Decl);
             }
         }
-        let spec = self.type_specifier(true)?;
+        // `uniform highp Name {`: Chromium takes a precision before the
+        // name of a block (measured).
+        let (spec_loc, _) = self.here();
+        let precision = self.precision_qualifier();
+        if precision.is_some() && self.essl1() && self.starts_block() {
+            return Err(self.essl1_not_a_type());
+        }
+        if precision.is_some() && !quals.is_empty() && self.starts_block() {
+            return self
+                .interface_block(&quals, storage_token, loc, offset)
+                .map(Declaration::Decl);
+        }
+        let spec = self.type_specifier_after(spec_loc, precision)?;
         self.declaration_after_type(
             FullType {
                 qualifiers: quals,
@@ -326,6 +385,23 @@ impl<'a> Parser<'a> {
             loc,
             offset,
         )
+    }
+
+    /// GLSL ES 1.00: the error for an identifier that is not a type name
+    /// after a qualifier or a precision (Chromium, measured): the grammar
+    /// takes the identifier as a type name and fails at the token after
+    /// it; before `{` it is an interface block.
+    fn essl1_not_a_type(&mut self) -> Diagnostic {
+        let name = self.bump();
+        if self.peek_is(Punct::LBrace) {
+            return Diagnostic::error(
+                name.loc,
+                name.offset,
+                name.text(&self.pp.names),
+                "interface blocks supported in GLSL ES 3.00 and above only",
+            );
+        }
+        self.unexpected()
     }
 
     /// The rest of a declaration after its type: no declarator, a function,
@@ -345,9 +421,24 @@ impl<'a> Parser<'a> {
             };
             return self.add_decl(kind, loc, offset).map(Declaration::Decl);
         }
+        // `float, a;`: an empty declarator before the list. The grammar
+        // has none (GLSL ES 3.00 §9); Chromium compiles it in both
+        // versions (measured), and pages of the Khronos tests have it.
+        let empty_first = self.peek_is(Punct::Comma);
+        if empty_first {
+            self.bump();
+        }
         let name = self.expect_name()?;
-        if self.peek_is(Punct::LParen) {
+        if self.peek_is(Punct::LParen) && !empty_first {
             if place == Place::Local {
+                if self.essl1() {
+                    // Chromium has the message of the prototype at its end
+                    // (measured): a `{` after the header comes first.
+                    self.skip_parameters()?;
+                    if !self.peek_is(Punct::Semicolon) {
+                        return Err(self.unexpected());
+                    }
+                }
                 // Chromium's message (measured).
                 return Err(Diagnostic::error(
                     name.loc,
@@ -390,10 +481,39 @@ impl<'a> Parser<'a> {
         let mut vars = Vec::new();
         let mut name = first;
         loop {
+            let (bracket_loc, bracket_offset) = self.here();
             let array = self.array_suffix()?;
+            if self.essl1() && array.is_some() && self.peek_is(Punct::LBracket) {
+                // Chromium's message (measured).
+                return Err(Diagnostic::error(
+                    bracket_loc,
+                    bracket_offset,
+                    "[]",
+                    "arrays of arrays supported in GLSL ES 3.10 and above only",
+                ));
+            }
+            if self.essl1() && array == Some(ArraySize::Unsized) {
+                // Chromium's message (measured).
+                return Err(Diagnostic::error(
+                    bracket_loc,
+                    bracket_offset,
+                    "[]",
+                    "implicitly sized array supported in GLSL ES 3.00 and above only",
+                ));
+            }
             let init = if self.peek_is(Punct::Assign) {
                 self.bump();
-                Some(self.assignment()?)
+                let init = self.assignment()?;
+                if self.essl1() && array.is_some() {
+                    // Chromium's message, after the initializer (measured).
+                    return Err(Diagnostic::error(
+                        bracket_loc,
+                        bracket_offset,
+                        "[]",
+                        "first-class arrays (array initializer) supported in GLSL ES 3.00 and above only",
+                    ));
+                }
+                Some(init)
             } else {
                 if array == Some(ArraySize::Unsized) {
                     // The grammar needs an initializer; Chromium's message
@@ -479,35 +599,83 @@ impl<'a> Parser<'a> {
         self.add_decl(DeclKind::Invariant { names }, loc, offset)
     }
 
-    /// `QUALIFIERS Name {`: an interface block. Uniform blocks are not in
-    /// M23 (ADR 0061 section 1); GLSL ES 3.00 has no other blocks
-    /// (Chromium's message, measured).
-    fn interface_block(&mut self, quals: &Qualifiers, storage: Option<Token>) -> Diagnostic {
-        let name = self.bump();
+    /// The error for a second `[` after an array size (Chromium's message,
+    /// probe case `uniform-block-compile`).
+    fn arrays_of_arrays(&mut self) -> Diagnostic {
+        let (loc, offset) = self.here();
+        Diagnostic::error(
+            loc,
+            offset,
+            "[]",
+            "arrays of arrays supported in GLSL ES 3.10 and above only",
+        )
+    }
+
+    /// `QUALIFIERS Name { members } [instance [N]];`: a uniform block (GLSL
+    /// ES 3.00 §4.3.7, §9 `interface_block`); the block name is next. GLSL
+    /// ES 3.00 has no other interface blocks (Chromium's message,
+    /// measured).
+    fn interface_block(
+        &mut self,
+        quals: &Qualifiers,
+        storage: Option<Token>,
+        loc: Location,
+        offset: usize,
+    ) -> Result<DeclId, Diagnostic> {
+        let name = self.expect_name()?;
         if !self.peek_is(Punct::LBrace) {
-            return self.unexpected();
+            return Err(self.unexpected());
         }
         match (quals.storage, storage) {
-            (Some(Storage::Uniform), _) => {
-                self.unsupported = Some(Unsupported::UniformBlocks);
-                Diagnostic::error(
-                    name.loc,
-                    name.offset,
-                    name.text(&self.pp.names),
-                    "uniform blocks are not supported by swb",
-                )
+            (Some(Storage::Uniform), _) => {}
+            (Some(_), Some(t)) => {
+                return Err(Diagnostic::error(
+                    t.loc,
+                    t.offset,
+                    t.text(&self.pp.names),
+                    "invalid qualifier: interface blocks must be uniform in version lower than GLSL ES 3.10",
+                ));
             }
-            (
-                Some(Storage::In | Storage::Out | Storage::CentroidIn | Storage::CentroidOut),
-                Some(t),
-            ) => Diagnostic::error(
-                t.loc,
-                t.offset,
-                t.text(&self.pp.names),
-                "invalid qualifier: interface blocks must be uniform in version lower than GLSL ES 3.10",
-            ),
-            _ => self.unexpected(),
+            _ => return Err(self.unexpected()),
         }
+        self.check_name(name)?;
+        let row_major = self.sema.begin_block(&self.pp.names, quals, name)?;
+        self.bump();
+        self.enter()?;
+        self.in_struct = true;
+        let members = self.struct_members(false);
+        self.in_struct = false;
+        let (members, _) = members?;
+        self.leave();
+        let instance = match self.peek() {
+            Tok::Ident(_) => {
+                let d = self.expect_name()?;
+                self.check_name(d)?;
+                Some(d)
+            }
+            _ => None,
+        };
+        let (array_loc, _) = self.here();
+        let array = match instance {
+            Some(_) => self.array_suffix()?,
+            None => None,
+        };
+        if array.is_some() && self.peek_is(Punct::LBracket) {
+            return Err(self.arrays_of_arrays());
+        }
+        let parsed = crate::sema::BlockParse {
+            name,
+            row_major,
+            members: &members,
+            instance,
+            array,
+            array_loc,
+        };
+        let block = self
+            .sema
+            .block_defined(&self.tree, &self.pp.names, &parsed)?;
+        self.expect(Punct::Semicolon)?;
+        self.add_decl(DeclKind::Block(block), loc, offset)
     }
 
     // ----- Qualifiers -----
@@ -515,6 +683,9 @@ impl<'a> Parser<'a> {
     /// The qualifiers before a type, in any order; the storage qualifier's
     /// token comes back for messages.
     fn qualifiers(&mut self) -> Result<(Qualifiers, Option<Token>), Diagnostic> {
+        if self.essl1() {
+            return self.essl1_qualifiers();
+        }
         let mut seq: Vec<(Qual, Token)> = Vec::new();
         let mut layout = Vec::new();
         loop {
@@ -543,6 +714,72 @@ impl<'a> Parser<'a> {
             seq.push((qual, t));
         }
         order_qualifiers(&seq, layout)
+    }
+
+    /// The qualifiers of GLSL ES 1.00 (§4.3, §4.5.2, §4.6.1; Chromium's
+    /// messages, measured): `invariant` first, one storage qualifier, then
+    /// a precision, which is kept for the type specifier. `in`, `out` and
+    /// `inout` qualify parameters only.
+    fn essl1_qualifiers(&mut self) -> Result<(Qualifiers, Option<Token>), Diagnostic> {
+        let mut q = Qualifiers::default();
+        let mut storage_token = None;
+        let mut precision = None;
+        loop {
+            let first = q.loc.is_none() && precision.is_none();
+            let storage = match self.peek() {
+                Tok::Kw(Keyword::Invariant) => {
+                    let t = self.bump();
+                    if !first {
+                        let m = "The invariant qualifier has to be first in the expression.";
+                        return Err(qualifier_error(&t, m));
+                    }
+                    q.invariant = true;
+                    q.loc = Some(t.loc);
+                    continue;
+                }
+                Tok::Kw(Keyword::Precision(p)) => {
+                    let t = self.bump();
+                    if precision.is_some() {
+                        let m = "The precision qualifier specified multiple times.";
+                        return Err(qualifier_error(&t, m));
+                    }
+                    precision = Some(p);
+                    continue;
+                }
+                Tok::Kw(Keyword::Const) => Storage::Const,
+                Tok::Kw(Keyword::Uniform) => Storage::Uniform,
+                Tok::Kw(Keyword::Attribute) => Storage::Attribute,
+                Tok::Kw(Keyword::Varying) => Storage::Varying,
+                Tok::Kw(Keyword::In | Keyword::Out | Keyword::InOut) => {
+                    let t = self.bump();
+                    return Err(Diagnostic::error(
+                        t.loc,
+                        t.offset,
+                        t.text(&self.pp.names),
+                        "storage qualifier supported in GLSL ES 3.00 and above only",
+                    ));
+                }
+                _ => break,
+            };
+            let t = self.bump();
+            if precision.is_some() {
+                let m = "Precision qualifiers have to be after storage qualifiers.";
+                return Err(qualifier_error(&t, m));
+            }
+            if q.storage.is_some() {
+                return Err(Diagnostic::error(
+                    t.loc,
+                    t.offset,
+                    t.text(&self.pp.names),
+                    "invalid qualifier combination",
+                ));
+            }
+            q.storage = Some(storage);
+            q.loc = q.loc.or(Some(t.loc));
+            storage_token = Some(t);
+        }
+        self.taken_precision = precision;
+        Ok((q, storage_token))
     }
 
     /// `( id [= value], ... )` of `layout`.
@@ -590,28 +827,87 @@ impl<'a> Parser<'a> {
     /// (`type_specifier_no_prec`).
     fn type_specifier(&mut self, precision: bool) -> Result<TypeSpec, Diagnostic> {
         let (loc, _) = self.here();
-        let prec = match self.peek() {
-            Tok::Kw(Keyword::Precision(p)) if precision => {
+        let prec = if precision {
+            self.precision_qualifier()
+        } else {
+            None
+        };
+        self.type_specifier_after(loc, prec)
+    }
+
+    /// A precision qualifier, if it is next.
+    fn precision_qualifier(&mut self) -> Option<crate::tree::Precision> {
+        if let Some(p) = self.taken_precision.take() {
+            return Some(p);
+        }
+        match self.peek() {
+            Tok::Kw(Keyword::Precision(p)) => {
                 self.bump();
                 Some(p)
             }
             _ => None,
-        };
+        }
+    }
+
+    /// GLSL ES 1.00: a second precision qualifier (Chromium's message,
+    /// measured).
+    fn one_precision(&mut self) -> Result<(), Diagnostic> {
+        if self.essl1() && matches!(self.peek(), Tok::Kw(Keyword::Precision(_))) {
+            let t = self.bump();
+            let m = "The precision qualifier specified multiple times.";
+            return Err(qualifier_error(&t, m));
+        }
+        Ok(())
+    }
+
+    /// The rest of a type specifier that starts at `loc`, after its
+    /// precision qualifier `prec`.
+    fn type_specifier_after(
+        &mut self,
+        loc: Location,
+        prec: Option<crate::tree::Precision>,
+    ) -> Result<TypeSpec, Diagnostic> {
+        let constructor = std::mem::take(&mut self.constructor_type);
+        if prec.is_some() {
+            self.one_precision()?;
+        }
         let base = match self.peek() {
             Tok::Kw(Keyword::Type(t)) => {
                 self.bump();
                 TypeBase::Basic(t)
             }
             Tok::Kw(Keyword::Struct) => TypeBase::StructDef(self.struct_specifier()?),
+            Tok::Kw(Keyword::ExtensionType { extension, .. }) => {
+                // Chromium's message (measured).
+                let t = self.bump();
+                let m = "extension is not supported";
+                return Err(Diagnostic::error(t.loc, t.offset, extension, m));
+            }
             Tok::Ident(n) => match self.sema.type_name(n) {
                 Some(id) => {
                     self.bump();
                     TypeBase::StructRef(id)
                 }
+                None if self.essl1() && prec.is_some() => return Err(self.essl1_not_a_type()),
                 None => return Err(self.unexpected()),
             },
             _ => return Err(self.unexpected()),
         };
+        if self.essl1() && self.peek_is(Punct::LBracket) {
+            // GLSL ES 1.00 has no array type specifier (Chromium's
+            // message, measured).
+            let (at, offset) = self.here();
+            if constructor {
+                let m = "array constructor supported in GLSL ES 3.00 and above only";
+                return Err(Diagnostic::error(at, offset, "[]", m));
+            }
+            return Err(Diagnostic::error(
+                loc,
+                offset,
+                "first-class array",
+                "not supported",
+            ));
+        }
         let array = self.array_suffix()?;
         Ok(TypeSpec {
             precision: prec,
@@ -636,23 +932,27 @@ impl<'a> Parser<'a> {
         let name = match self.peek() {
             Tok::Ident(n) => {
                 let t = self.bump();
-                let d = Declared {
+                Some(Declared {
                     name: n,
                     loc: t.loc,
                     offset: t.offset,
-                };
-                self.check_name(d)?;
-                Some(n)
+                })
             }
             _ => None,
         };
         self.expect(Punct::LBrace)?;
         self.enter()?;
         self.in_struct = true;
-        let members = self.struct_members();
+        let members = self.struct_members(true);
         self.in_struct = false;
         let (members, depth) = members?;
         self.leave();
+        // The name is checked after the members, as in Chromium
+        // (measured: `struct S__T { float f__g; }` names `f__g`).
+        if let Some(d) = name {
+            self.check_name(d)?;
+        }
+        let name = name.map(|d| d.name);
         let id = self.tree.add_struct(StructDef {
             name,
             members,
@@ -666,9 +966,9 @@ impl<'a> Parser<'a> {
         Ok(id)
     }
 
-    /// The members of a struct up to and with its `}`, and the struct's
-    /// nesting level.
-    fn struct_members(&mut self) -> Result<(Vec<Member>, usize), Diagnostic> {
+    /// The members of a struct or of a uniform block up to and with its
+    /// `}`, and for a struct (`nesting`) its nesting level.
+    fn struct_members(&mut self, nesting: bool) -> Result<(Vec<Member>, usize), Diagnostic> {
         let mut members = Vec::new();
         let mut depth = 1;
         loop {
@@ -689,7 +989,7 @@ impl<'a> Parser<'a> {
                     offset: t.offset,
                 };
                 self.check_name(d)?;
-                if let Some(id) = member_struct {
+                if let Some(id) = member_struct.filter(|_| nesting) {
                     let type_name = self.tree.struct_def(id).name;
                     depth = depth.max(self.sema.check_member_nesting(
                         &self.pp.names,
@@ -699,6 +999,9 @@ impl<'a> Parser<'a> {
                     )?);
                 }
                 let array = self.array_suffix()?;
+                if !nesting && array.is_some() && self.peek_is(Punct::LBracket) {
+                    return Err(self.arrays_of_arrays());
+                }
                 members.push(Member {
                     qualifiers: qualifiers.clone(),
                     spec,
@@ -753,6 +1056,7 @@ impl<'a> Parser<'a> {
         if self.peek_is(Punct::LBrace) {
             self.sema.begin_definition(&self.pp.names, name)?;
             f.body = Some(self.compound(false)?);
+            self.sema.end_definition(&self.pp.names, name)?;
             self.sema.pop_scope();
             let id = self.tree.add_function(f);
             self.sema.function_done();

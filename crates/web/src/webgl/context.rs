@@ -119,6 +119,8 @@ pub(super) struct Shadow {
     pub(super) array_buffer: Option<u32>,
     copy_read: Option<u32>,
     copy_write: Option<u32>,
+    /// The bindings of `UNIFORM_BUFFER` (`uniform_buffers.rs`).
+    pub(super) uniform: super::uniform_buffers::UniformBuffers,
     /// The pixel buffer bindings (`pixel_buffers.rs`).
     pub(super) pixel: super::pixel_buffers::PixelBuffers,
     /// The vertex arrays and the current attribute values (`vertex.rs`).
@@ -152,6 +154,7 @@ impl Shadow {
             array_buffer: None,
             copy_read: None,
             copy_write: None,
+            uniform: super::uniform_buffers::UniformBuffers::default(),
             pixel: super::pixel_buffers::PixelBuffers::default(),
             vertex: super::vertex::VertexArrays::new(attribs as usize),
             buffers: HashMap::new(),
@@ -226,6 +229,10 @@ pub(crate) struct Context {
     next_id: HashMap<ObjectKind, u32>,
     /// The members that logged their warning (not done).
     pub(super) warned: HashSet<&'static str>,
+    /// WebGL 1 or WebGL 2 (`webgl1.rs`).
+    pub(crate) version: super::webgl1::Version,
+    /// The WebGL 1 extensions that the page enabled.
+    pub(super) enabled: super::webgl1::Enabled,
 }
 
 impl std::fmt::Debug for Context {
@@ -272,6 +279,8 @@ impl Context {
             seen_loss: false,
             next_id: HashMap::new(),
             warned: HashSet::new(),
+            version: super::webgl1::Version::default(),
+            enabled: super::webgl1::Enabled::default(),
         }
     }
 
@@ -621,6 +630,7 @@ impl Context {
         };
         state.deleted = true;
         let shadow = &mut self.shadow;
+        shadow.uniform.deleted(id);
         for binding in [
             &mut shadow.array_buffer,
             &mut shadow.copy_read,
@@ -699,18 +709,18 @@ impl Context {
     }
 
     /// The protocol's target of a WebGL 2 buffer target: `Err(true)` for
-    /// another valid target (not done: uniform and transform feedback
-    /// buffers), `Err(false)` for an invalid one.
+    /// a valid target that is not done (none is left), `Err(false)` for an
+    /// invalid one.
     pub(super) fn buffer_target(target: u32) -> Result<BufferTarget, bool> {
         match target {
             ARRAY_BUFFER => Ok(BufferTarget::Array),
             ELEMENT_ARRAY_BUFFER => Ok(BufferTarget::ElementArray),
             COPY_READ_BUFFER => Ok(BufferTarget::CopyRead),
             COPY_WRITE_BUFFER => Ok(BufferTarget::CopyWrite),
+            UNIFORM_BUFFER => Ok(BufferTarget::Uniform),
             PIXEL_PACK_BUFFER => Ok(BufferTarget::PixelPack),
             PIXEL_UNPACK_BUFFER => Ok(BufferTarget::PixelUnpack),
             TRANSFORM_FEEDBACK_BUFFER => Ok(BufferTarget::TransformFeedback),
-            UNIFORM_BUFFER => Err(true),
             _ => Err(false),
         }
     }
@@ -723,6 +733,7 @@ impl Context {
             Ok(BufferTarget::ElementArray) => self.shadow.vertex.current().element_buffer,
             Ok(BufferTarget::CopyRead) => self.shadow.copy_read,
             Ok(BufferTarget::CopyWrite) => self.shadow.copy_write,
+            Ok(BufferTarget::Uniform) => self.shadow.uniform.generic,
             Ok(BufferTarget::PixelPack) => self.shadow.pixel.pack,
             Ok(BufferTarget::PixelUnpack) => self.shadow.pixel.unpack,
             Ok(BufferTarget::TransformFeedback) => self.shadow.feedback.generic,
@@ -749,7 +760,7 @@ impl Context {
             }
             Err(true) if buffer.is_none() => return,
             Err(true) => {
-                self.not_done(not_done_target(target));
+                self.not_done("bindBuffer");
                 return;
             }
         };
@@ -765,6 +776,7 @@ impl Context {
                 let (wanted, copy) = match kind {
                     BufferTarget::ElementArray => (BufferKind::ElementArray, false),
                     BufferTarget::Array
+                    | BufferTarget::Uniform
                     | BufferTarget::PixelPack
                     | BufferTarget::PixelUnpack
                     | BufferTarget::TransformFeedback => (BufferKind::Other, false),
@@ -787,6 +799,7 @@ impl Context {
             BufferTarget::Array => self.shadow.array_buffer = id,
             BufferTarget::CopyRead => self.shadow.copy_read = id,
             BufferTarget::CopyWrite => self.shadow.copy_write = id,
+            BufferTarget::Uniform => self.shadow.uniform.generic = id,
             BufferTarget::PixelPack => self.shadow.pixel.pack = id,
             BufferTarget::PixelUnpack => self.shadow.pixel.unpack = id,
             BufferTarget::TransformFeedback => self.shadow.feedback.generic = id,
@@ -1086,6 +1099,7 @@ impl Context {
             // The strings (ADR 0060 section 10).
             0x1F00 => Param::Text("WebKit"),
             0x1F01 => Param::Text("WebKit WebGL"),
+            0x1F02 | 0x8B8C if self.webgl1() => Param::Text(super::webgl1::text(pname)),
             0x1F02 => Param::Text("WebGL 2.0 (OpenGL ES 3.0 swb)"),
             0x8B8C => Param::Text("WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 swb)"),
             // The state of this module.
@@ -1110,10 +1124,15 @@ impl Context {
             0x8895 => buffer(self.shadow.vertex.current().element_buffer), // ELEMENT_ARRAY_BUFFER_BINDING
             0x8F36 => buffer(self.shadow.copy_read), // COPY_READ_BUFFER_BINDING
             0x8F37 => buffer(self.shadow.copy_write), // COPY_WRITE_BUFFER_BINDING
+            0x8A28 => buffer(self.shadow.uniform.generic), // UNIFORM_BUFFER_BINDING
             0x88ED => buffer(self.shadow.pixel.pack), // PIXEL_PACK_BUFFER_BINDING
             0x88EF => buffer(self.shadow.pixel.unpack), // PIXEL_UNPACK_BUFFER_BINDING
             0x85B5 => self.vertex_array_binding(),   // VERTEX_ARRAY_BINDING
             0x8CA7 => self.renderbuffer_binding(),   // RENDERBUFFER_BINDING
+            // RED_BITS to STENCIL_BITS of a framebuffer object.
+            0x0D52..=0x0D57 if self.shadow.framebuffers.draw.is_some() => {
+                Param::Int(i64::from(self.framebuffer_bits(pname)))
+            }
             // The drawing buffer (WebGL 1 §2.2, the attributes).
             0x0D52..=0x0D54 => Param::Int(8), // RED_BITS, GREEN_BITS, BLUE_BITS
             0x0D55 => bits(attrs.alpha, 8),   // ALPHA_BITS
@@ -1131,21 +1150,13 @@ impl Context {
             0x8B9B => int(0x1908),                    // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
             0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
             // The bindings of objects that are not made: SAMPLER_BINDING,
-            // UNIFORM_BUFFER_BINDING.
-            0x8919 | 0x8A28 => Param::Null,
+            // SAMPLER_BINDING.
+            0x8919 => Param::Null,
             // The transform feedback names (`transform_feedback.rs`).
             _ => self.feedback_parameter(pname).unwrap_or_else(|| {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null
             }),
         }
-    }
-}
-
-/// The name of `bindBuffer` with a target that M23 does not record.
-fn not_done_target(target: u32) -> &'static str {
-    match target {
-        TRANSFORM_FEEDBACK_BUFFER => "bindBuffer (TRANSFORM_FEEDBACK_BUFFER)",
-        _ => "bindBuffer (UNIFORM_BUFFER)",
     }
 }

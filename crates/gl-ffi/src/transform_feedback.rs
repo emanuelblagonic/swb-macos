@@ -624,13 +624,37 @@ impl GlContext {
             if !fits {
                 return Err(Error::Refused("a draw that captures past its buffer"));
             }
-            if self.vertex.reads(capture.serials[index]) {
+            let serial = capture.serials[index];
+            if self.vertex.reads(serial) || self.block_reads(serial) {
                 return Err(Error::Refused(
                     "a draw that reads the buffer of its capture",
                 ));
             }
         }
         Ok(Some(vertices))
+    }
+
+    /// True if the page has the buffer `serial` at a binding point of
+    /// `UNIFORM_BUFFER`: a uniform block of the draw can read it (the
+    /// values would be undefined, OpenGL ES 3.0.6 §2.15.2). The layer
+    /// keeps these bindings on macOS only (`uniform_blocks.rs`); with
+    /// another driver the browser side alone refuses such a draw, and the
+    /// driver's robust buffer access keeps the read inside the buffer.
+    fn block_reads(&self, serial: u64) -> bool {
+        #[cfg(target_os = "macos")]
+        let reads = serial != 0
+            && self
+                .vertex
+                .uniform
+                .page
+                .iter()
+                .any(|binding| binding.serial == serial);
+        #[cfg(not(target_os = "macos"))]
+        let reads = {
+            let _ = serial;
+            false
+        };
+        reads
     }
 
     /// After a draw that captured `vertices` vertices.

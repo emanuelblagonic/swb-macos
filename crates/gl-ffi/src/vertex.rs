@@ -53,8 +53,8 @@ use crate::consts::{
     GL_ARRAY_BUFFER, GL_BYTE, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
     GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_FIXED, GL_FLOAT, GL_HALF_FLOAT, GL_INT,
     GL_INT_2_10_10_10_REV, GL_MAP_READ_BIT, GL_MAX_VERTEX_ATTRIBS, GL_PIXEL_PACK_BUFFER,
-    GL_PIXEL_UNPACK_BUFFER, GL_SHORT, GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNSIGNED_BYTE,
-    GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
+    GL_PIXEL_UNPACK_BUFFER, GL_SHORT, GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNIFORM_BUFFER,
+    GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_INT_2_10_10_10_REV, GL_UNSIGNED_SHORT,
     GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
@@ -97,6 +97,8 @@ pub(crate) struct VertexShadow {
     array_buffer: u32,
     pub(crate) copy_read: u32,
     copy_write: u32,
+    /// The bindings of `UNIFORM_BUFFER` (`uniform_blocks.rs`).
+    pub(crate) uniform: crate::uniform_blocks::UniformBindings,
     /// The buffers of `PIXEL_PACK_BUFFER` and `PIXEL_UNPACK_BUFFER`
     /// (names; 0: none). They are recorded only: the driver has them
     /// bound only inside a call of the layer (`pixel_buffers.rs`).
@@ -189,6 +191,7 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.serial(self.array_buffer),
             GL_COPY_READ_BUFFER => self.serial(self.copy_read),
             GL_COPY_WRITE_BUFFER => self.serial(self.copy_write),
+            GL_UNIFORM_BUFFER => self.serial(self.uniform.generic),
             GL_PIXEL_PACK_BUFFER => self.serial(self.pixel_pack),
             GL_PIXEL_UNPACK_BUFFER => self.serial(self.pixel_unpack),
             GL_TRANSFORM_FEEDBACK_BUFFER => self.serial(self.feedback_buffer),
@@ -204,6 +207,7 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.array_buffer = buffer,
             GL_COPY_READ_BUFFER => self.copy_read = buffer,
             GL_COPY_WRITE_BUFFER => self.copy_write = buffer,
+            GL_UNIFORM_BUFFER => self.uniform.generic = buffer,
             GL_PIXEL_PACK_BUFFER => self.pixel_pack = buffer,
             GL_PIXEL_UNPACK_BUFFER => self.pixel_unpack = buffer,
             GL_TRANSFORM_FEEDBACK_BUFFER => self.feedback_buffer = buffer,
@@ -220,6 +224,7 @@ impl VertexShadow {
             GL_ARRAY_BUFFER => self.array_buffer != 0,
             GL_COPY_READ_BUFFER => self.copy_read != 0,
             GL_COPY_WRITE_BUFFER => self.copy_write != 0,
+            GL_UNIFORM_BUFFER => self.uniform.generic != 0,
             GL_PIXEL_PACK_BUFFER => self.pixel_pack != 0,
             GL_PIXEL_UNPACK_BUFFER => self.pixel_unpack != 0,
             GL_TRANSFORM_FEEDBACK_BUFFER => self.feedback_buffer != 0,
@@ -236,6 +241,7 @@ impl VertexShadow {
     /// and from the bound vertex array object.
     fn deleted(&mut self, name: u32) {
         let serial = self.buffers.remove(&name).unwrap_or(0);
+        self.uniform.deleted(name);
         for binding in [
             &mut self.array_buffer,
             &mut self.copy_read,
@@ -439,8 +445,8 @@ impl GlContext {
     }
 
     /// `glBindBuffer` of `ARRAY_BUFFER`, `ELEMENT_ARRAY_BUFFER`,
-    /// `COPY_READ_BUFFER` or `COPY_WRITE_BUFFER`. A bind of
-    /// `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER` is recorded and not
+    /// `COPY_READ_BUFFER`, `COPY_WRITE_BUFFER` or `UNIFORM_BUFFER`. A bind
+    /// of `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER` is recorded and not
     /// given to the driver (`pixel_buffers.rs`): it would change the
     /// meaning of the pointers of pixel transfers. Other targets are
     /// refused.
@@ -448,7 +454,11 @@ impl GlContext {
         let name = buffer.map_or(Ok(0), |b| b.name_in(self.id))?;
         if !matches!(
             target,
-            GL_ARRAY_BUFFER | GL_ELEMENT_ARRAY_BUFFER | GL_COPY_READ_BUFFER | GL_COPY_WRITE_BUFFER
+            GL_ARRAY_BUFFER
+                | GL_ELEMENT_ARRAY_BUFFER
+                | GL_COPY_READ_BUFFER
+                | GL_COPY_WRITE_BUFFER
+                | GL_UNIFORM_BUFFER
         ) {
             return self.record_pixel_buffer(target, name);
         }
@@ -477,9 +487,17 @@ impl GlContext {
         // SAFETY: the driver reads `size` bytes from `pointer`, which has
         // that many (the slice or the checked shared range), or none
         // (null).
-        unsafe { (gl.buffer_data)(target, size, pointer, usage) };
+        #[cfg(not(target_os = "macos"))]
+        unsafe {
+            (gl.buffer_data)(target, size, pointer, usage);
+        }
+        // SAFETY: as above; the function reads no other byte of `pointer`.
         #[cfg(target_os = "macos")]
-        self.bounds_stored(target);
+        unsafe {
+            crate::uniform_blocks::store_padded(gl, target, size, pointer, usage);
+        }
+        #[cfg(target_os = "macos")]
+        self.bounds_stored(target, size as u64);
         leave_pixel_target(gl, target);
         Ok(())
     }
@@ -798,6 +816,8 @@ impl GlContext {
         let gl = self.gl()?;
         self.check_driver_bindings(gl, false)?;
         #[cfg(target_os = "macos")]
+        self.uniform_blocks_fit(gl)?;
+        #[cfg(target_os = "macos")]
         let disabled = self.bounded_draw(gl, mac::Vertices::Arrays { first, count }, instances)?;
         match instances {
             // SAFETY: every enabled attribute reads from a buffer, inside its
@@ -812,6 +832,19 @@ impl GlContext {
             self.feedback_drawn(vertices);
         }
         Ok(())
+    }
+
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index (`PRIMITIVE_RESTART_FIXED_INDEX`, OpenGL ES 3.0.6 §2.9.1) on
+    /// or off; a WebGL 1 context turns it off (ADR 0180 section 6).
+    #[cfg(not(target_os = "macos"))]
+    pub fn primitive_restart(&self, on: bool) -> Result<(), Error> {
+        const GL_PRIMITIVE_RESTART_FIXED_INDEX: u32 = 0x8D69;
+        if on {
+            self.enable(GL_PRIMITIVE_RESTART_FIXED_INDEX)
+        } else {
+            self.disable(GL_PRIMITIVE_RESTART_FIXED_INDEX)
+        }
     }
 
     /// `glDrawElements` with an offset into the element array buffer;
@@ -844,6 +877,8 @@ impl GlContext {
         let gl = self.gl()?;
         self.check_driver_bindings(gl, true)?;
         #[cfg(target_os = "macos")]
+        self.uniform_blocks_fit(gl)?;
+        #[cfg(target_os = "macos")]
         let disabled = {
             let vertices = mac::Vertices::Elements {
                 count,
@@ -873,7 +908,7 @@ mod tests {
     use crate::consts::{
         GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT, GL_INT,
         GL_INT_2_10_10_10_REV, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER,
-        GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNSIGNED_BYTE,
+        GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNIFORM_BUFFER, GL_UNSIGNED_BYTE,
     };
 
     fn shadow() -> VertexShadow {
@@ -961,9 +996,16 @@ mod tests {
         assert_eq!(s.target_serial(GL_TRANSFORM_FEEDBACK_BUFFER), s.serial(6));
         s.deleted(6);
         assert_eq!(s.feedback_buffer, 0);
-        // UNIFORM_BUFFER is outside the subset.
-        assert!(s.bind(0x8A11, 4).is_err());
-        assert!(s.bound(0x8A11).is_err());
+        // And the generic binding of the uniform buffers.
+        assert!(s.bound(GL_UNIFORM_BUFFER).is_err());
+        s.bind(GL_UNIFORM_BUFFER, 7).expect("target");
+        assert!(s.bound(GL_UNIFORM_BUFFER).is_ok());
+        assert_eq!(s.target_serial(GL_UNIFORM_BUFFER), s.serial(7));
+        s.deleted(7);
+        assert_eq!(s.uniform.generic, 0);
+        // A target outside the subset (DRAW_INDIRECT_BUFFER).
+        assert!(s.bind(0x8F3F, 4).is_err());
+        assert!(s.bound(0x8F3F).is_err());
         assert!(s.set_enabled(16, true).is_err());
         assert!(VertexShadow::default().ready().is_err());
         assert_eq!(VertexShadow::new(1, 1000).count, 64);

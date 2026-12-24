@@ -546,6 +546,26 @@ Format: source, license (for code), what it influenced.
   the functions that `swb-gl-ffi` declares itself) — the backend of WebGL
   on macOS (ADR 0179). What Apple's drivers and compiler do is measured;
   no code from Chromium, ANGLE, Mesa or any other project.
+- OpenGL ES Shading Language 1.00 revision 17
+  (https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf),
+  OpenGL ES 2.0.25
+  (https://registry.khronos.org/OpenGL/specs/es/2.0/es_full_spec_2.0.pdf),
+  the uniform block sections of OpenGL ES 3.0.6 (§2.12.6) and of the
+  shading languages 3.00 and 4.10, and the specifications of eleven
+  extensions in the Khronos WebGL extension registry
+  (https://registry.khronos.org/webgl/extensions/: `OES_vertex_array_object`,
+  `ANGLE_instanced_arrays`, `OES_element_index_uint`,
+  `OES_standard_derivatives`, `EXT_shader_texture_lod`, `EXT_frag_depth`,
+  `WEBGL_draw_buffers`, `EXT_blend_minmax`, `EXT_sRGB`,
+  `WEBGL_depth_texture`, `OES_fbo_render_mipmap`) — uniform blocks, GLSL
+  ES 1.00 and WebGL 1 (ADR 0180). The IDL text of `WebGLRenderingContext`
+  and of the extensions is in `crates/web/idl/webgl.idl`
+  (`THIRD_PARTY_NOTICES.md`). What Chrome 159 does is measured
+  (`tools/probes/webgl-shaders.json`); the pages of the Khronos WebGL
+  conformance suite (https://registry.khronos.org/webgl/sdk/tests/) were
+  opened as web pages in Chrome and in swb and their verdicts counted,
+  and none of their code is in the repository. No code from Chromium,
+  ANGLE, Mesa or any other project.
 - Architecture decision records 0060 (WebGL2 architecture) and 0061 (GLSL
   ES 3.00 shader checker): written for M23 from the documents above and
   from black-box measurements of Chromium; no code from Chromium, ANGLE or

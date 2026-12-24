@@ -1,4 +1,5 @@
-//! The GLSL ES 3.00 shader checker of WebGL 2 (ADR 0061).
+//! The shader checker of WebGL: GLSL ES 3.00 (ADR 0061) and GLSL ES 1.00
+//! (ADR 0180 section 5).
 //!
 //! Every shader of a page goes through [`compile`] before the driver sees
 //! it. The front end (M23 step 4b): characters and lines, the `#version`
@@ -14,8 +15,15 @@
 //! (ADR 0061 sections 4 and 5), or GLSL 4.10 for the OpenGL of macOS
 //! ([`Dialect`], ADR 0179).
 //!
+//! A shader without `#version 300 es` is GLSL ES 1.00 ([`Version`]): the
+//! same front end with the keywords, built-ins and rules of that language
+//! (`sema/essl1.rs`), the restrictions of its Appendix A as WebGL requires
+//! them, and the same emitted text (GLSL ES 3.00 or GLSL 4.10).
+//!
 //! Specifications: GLSL ES 3.00 revision 6
 //! (<https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>),
+//! GLSL ES 1.00 revision 17
+//! (<https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf>),
 //! WebGL 1.0 (<https://registry.khronos.org/webgl/specs/latest/1.0/>) and
 //! 2.0 (<https://registry.khronos.org/webgl/specs/latest/2.0/>).
 //!
@@ -37,8 +45,11 @@ pub mod types;
 
 pub use diag::{Diagnostic, Location, Severity};
 pub use emit::{Dialect, Emitted, InterfaceKind, InterfaceVariable};
-pub use limits::Limits;
-pub use link::{ActiveAttribute, ActiveOutput, ActiveUniform, Bindings, Program, link};
+pub use limits::{Extensions, Limits};
+pub use link::{
+    ActiveAttribute, ActiveBlock, ActiveOutput, ActiveUniform, Bindings, BlockUniform, Program,
+    link,
+};
 pub use names::{NameId, Names};
 
 /// The shader stage.
@@ -50,14 +61,14 @@ pub enum Stage {
     Fragment,
 }
 
-/// A construct that swb does not support yet and that made the compile
-/// fail. The caller logs a warning for it (ADR 0061 section 1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unsupported {
-    /// A GLSL ES 1.00 shader (no `#version 300 es`).
-    Essl100,
-    /// A uniform block.
-    UniformBlocks,
+/// The language version of a shader (GLSL ES 3.00 §3.4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Version {
+    /// GLSL ES 1.00: no `#version` directive, or `#version 100`.
+    Es100,
+    /// GLSL ES 3.00: `#version 300 es`.
+    #[default]
+    Es300,
 }
 
 /// The result of a compile.
@@ -65,6 +76,9 @@ pub enum Unsupported {
 pub struct Shader {
     /// The stage that was compiled.
     pub stage: Stage,
+    /// The language version of the source (of a source that failed before
+    /// its version was known: GLSL ES 3.00).
+    pub version: Version,
     /// `COMPILE_STATUS`.
     pub compiled: bool,
     /// The info log (ADR 0061 section 6): "" without diagnostics, else one
@@ -77,20 +91,19 @@ pub struct Shader {
     pub tree: Option<tree::Tree>,
     /// The results of the semantic checks, when it compiled.
     pub info: Option<types::Info>,
-    /// What swb does not support, if that made the compile fail.
-    pub unsupported: Option<Unsupported>,
 }
 
-/// Checks one shader source of a WebGL 2 context.
+/// Checks one shader source. `limits` says whether the context is WebGL 1
+/// and which shader extensions it enabled.
 pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
     let fail = |error: Diagnostic| Shader {
         stage,
+        version: Version::default(),
         compiled: false,
         log: diag::info_log(std::slice::from_ref(&error)),
         diagnostics: vec![error],
         tree: None,
         info: None,
-        unsupported: None,
     };
     if source.len() > limits.source_length {
         let units: usize = source.chars().map(char::len_utf16).sum();
@@ -112,18 +125,18 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
     let source = source.split('\0').next().unwrap_or_default();
     let mut parser = parser::Parser::new(source, stage, limits);
     let result = parser.run();
-    let unsupported = parser.unsupported;
+    let version = parser.version();
     let (tree, warnings, info) = parser.finish();
     let compiled = result.is_ok();
     let diagnostics = diag::select(warnings, result.err());
     Shader {
         stage,
+        version,
         compiled,
         log: diag::info_log(&diagnostics),
         diagnostics,
         tree: compiled.then_some(tree),
         info: compiled.then_some(info),
-        unsupported: if compiled { None } else { unsupported },
     }
 }
 

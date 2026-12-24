@@ -42,6 +42,8 @@ function_table!(MacGlFunctions {
     get_active_attrib: c"glGetActiveAttrib" => fn(u32, u32, i32, *mut i32, *mut i32, *mut u32, *mut c_char);
     get_attrib_location: c"glGetAttribLocation" => fn(u32, *const c_char) -> i32;
     get_tex_parameteriv: c"glGetTexParameteriv" => fn(u32, u32, *mut i32);
+    get_integeri_v: c"glGetIntegeri_v" => fn(u32, u32, *mut i32);
+    get_integer64i_v: c"glGetInteger64i_v" => fn(u32, u32, *mut i64);
 });
 
 // A function of the system library (`libproc.h`), for `mac/memory.rs`.

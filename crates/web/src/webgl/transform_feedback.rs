@@ -202,7 +202,7 @@ impl Feedbacks {
     }
 
     /// True if the bound object has the buffer at a binding point.
-    fn has_at_point(&self, buffer: u32) -> bool {
+    pub(super) fn has_at_point(&self, buffer: u32) -> bool {
         self.current()
             .points
             .iter()
@@ -835,12 +835,14 @@ impl Context {
     }
 
     /// True if the buffer is bound to a binding point that is not one of
-    /// transform feedback: a target of `bindBuffer`, or an attribute of
-    /// the bound vertex array object (enabled or not).
+    /// transform feedback: a target of `bindBuffer`, a binding point of
+    /// `UNIFORM_BUFFER`, or an attribute of the bound vertex array object
+    /// (enabled or not).
     fn bound_outside_feedback(&self, buffer: u32) -> bool {
         let shadow = &self.shadow;
         let id = Some(buffer);
         shadow.array_buffer == id
+            || shadow.uniform.binds(buffer)
             || self.copy_bindings().contains(&id)
             || shadow.pixel.pack == id
             || shadow.pixel.unpack == id

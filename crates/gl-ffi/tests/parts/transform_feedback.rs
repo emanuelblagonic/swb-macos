@@ -6,8 +6,8 @@
 use swb_gl_ffi::{
     BufferData, Bytes, BytesMut, Error, GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT,
     GL_FRAGMENT_SHADER, GL_LINES, GL_NO_ERROR, GL_POINTS, GL_STATIC_DRAW,
-    GL_TRANSFORM_FEEDBACK_BUFFER, GL_TRIANGLES, GL_UNSIGNED_INT, GL_VERTEX_SHADER, GlContext,
-    Program,
+    GL_TRANSFORM_FEEDBACK_BUFFER, GL_TRIANGLES, GL_UNIFORM_BUFFER, GL_UNSIGNED_INT,
+    GL_VERTEX_SHADER, GlContext, Program,
 };
 
 use super::{FRAGMENT, VERTEX, context, floats, positions, program, target};
@@ -44,13 +44,27 @@ fn twice_and_sum(indices: &[usize]) -> Vec<u8> {
     floats(&values)
 }
 
+/// A vertex shader that reads a uniform block: one captured float for
+/// each vertex.
+const BLOCK_VERTEX: &str = "#version 300 es
+layout(location = 0) in vec2 a_position;
+layout(std140) uniform B { vec4 k; };
+out float v_out;
+void main() {
+    v_out = a_position.x * 2.0 + k.x;
+    gl_Position = vec4(a_position, 0.0, 1.0);
+}
+";
+
 /// A program of [`CAPTURE_VERTEX`] that captures `names`.
 fn capture_program(gl: &GlContext, names: &[&str], separate: bool) -> Program {
+    capture_program_of(gl, CAPTURE_VERTEX, names, separate)
+}
+
+/// A program of the vertex shader `vertex` that captures `names`.
+fn capture_program_of(gl: &GlContext, vertex: &str, names: &[&str], separate: bool) -> Program {
     let program = gl.create_program().expect("program");
-    for (kind, source) in [
-        (GL_VERTEX_SHADER, CAPTURE_VERTEX),
-        (GL_FRAGMENT_SHADER, FRAGMENT),
-    ] {
+    for (kind, source) in [(GL_VERTEX_SHADER, vertex), (GL_FRAGMENT_SHADER, FRAGMENT)] {
         let shader = gl.create_shader(kind).expect("shader");
         gl.shader_source(&shader, source.as_bytes())
             .expect("source");
@@ -444,5 +458,79 @@ fn captured_indices_reach_the_bounds_of_draws() {
         ),
         "the indices are 1000000 and more now"
     );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// A block with `k.x` = `k` as the new storage of the buffer bound to
+/// `UNIFORM_BUFFER`.
+fn store_block(gl: &GlContext, k: f32) {
+    gl.buffer_data(
+        GL_UNIFORM_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&floats(&[k, 0.0, 0.0, 0.0]))),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+}
+
+/// Transform feedback meets the uniform buffers (ADR 0180): a capture
+/// whose program reads a uniform block. The room of a capture is the size
+/// that the caller gave the buffer, not the padded storage of macOS
+/// (`mac/uniform_blocks.rs`); a draw that the check of the blocks refuses
+/// captures and counts nothing; and on macOS, where the layer keeps the
+/// uniform bindings, a draw does not capture into a buffer that is at a
+/// uniform binding point.
+#[test]
+fn a_capture_reads_a_uniform_block() {
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = capture_program_of(&gl, BLOCK_VERTEX, &["v_out"], false);
+    gl.use_program(Some(&program)).expect("use");
+    let _vertices = positions(&mut gl, 0, &POSITIONS);
+    let block = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_UNIFORM_BUFFER, Some(&block))
+        .expect("bind");
+    store_block(&gl, 10.0);
+    gl.bind_uniform_buffer(0, Some(&block), None).expect("base");
+    // 20 bytes: five vertices of 4 bytes (the storage on macOS: 32).
+    let out = store(&mut gl, 20);
+    gl.bind_feedback_buffer(0, Some(&out), None).expect("base");
+    gl.begin_transform_feedback(GL_POINTS).expect("begin");
+    gl.draw_arrays(GL_POINTS, 0, 4).expect("four vertices");
+    assert!(refused(&gl.draw_arrays(GL_POINTS, 0, 2)), "24 bytes of 20");
+    // New contents of the block during the capture.
+    store_block(&gl, 100.0);
+    gl.draw_arrays(GL_POINTS, 0, 1).expect("the fifth");
+    assert!(refused(&gl.draw_arrays(GL_POINTS, 0, 1)), "the sixth");
+    gl.end_transform_feedback().expect("end");
+    assert_eq!(
+        contents(&mut gl, &out, 20),
+        floats(&[11.0, 8.0, 16.0, 26.0, 101.0])
+    );
+
+    #[cfg(target_os = "macos")]
+    {
+        // The block has no buffer: the draw does not run, and the
+        // capture counts nothing.
+        gl.bind_uniform_buffer(0, None, None).expect("unbind");
+        gl.begin_transform_feedback(GL_POINTS).expect("begin");
+        assert!(matches!(
+            gl.draw_arrays(GL_POINTS, 0, 5),
+            Err(Error::OutOfRange)
+        ));
+        gl.bind_uniform_buffer(0, Some(&block), None).expect("base");
+        gl.draw_arrays(GL_POINTS, 2, 2).expect("two vertices");
+        // The buffer of the capture at a uniform binding point: a block
+        // could read what the draw writes.
+        gl.bind_uniform_buffer(1, Some(&out), None).expect("base");
+        assert!(refused(&gl.draw_arrays(GL_POINTS, 0, 1)));
+        gl.bind_uniform_buffer(1, None, None).expect("unbind");
+        gl.draw_arrays(GL_POINTS, 0, 3).expect("three more");
+        assert!(refused(&gl.draw_arrays(GL_POINTS, 0, 1)), "the sixth");
+        gl.end_transform_feedback().expect("end");
+        assert_eq!(
+            contents(&mut gl, &out, 20),
+            floats(&[106.0, 116.0, 101.0, 98.0, 106.0])
+        );
+    }
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }

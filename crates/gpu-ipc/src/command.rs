@@ -71,6 +71,10 @@ pub const MAX_SHADER_SOURCE: u64 = 16 << 20;
 /// process checks the driver's own `MAX_SAMPLES`).
 pub const MAX_SAMPLES: u32 = 16;
 
+/// The protocol's cap of the binding points of `UNIFORM_BUFFER` (the GPU
+/// process checks the driver's own `MAX_UNIFORM_BUFFER_BINDINGS`).
+pub const MAX_UNIFORM_BUFFER_BINDINGS: u32 = 256;
+
 /// The longest uniform list of a record: [`MAX_UNIFORMS`] names of
 /// [`MAX_UNIFORM_NAME`] bytes with their lengths and sizes.
 pub const MAX_UNIFORM_LIST: u64 = 4 + MAX_UNIFORMS as u64 * (8 + MAX_UNIFORM_NAME as u64);
@@ -712,6 +716,26 @@ pub enum Command<'a> {
     /// `endQuery`; `serial` names this end of the query in the results of
     /// the flush (`ToBrowser::QueryResults`).
     EndQuery { target: QueryTarget, serial: u32 },
+    /// `bindBufferBase` (`range` `None`) and `bindBufferRange` (offset and
+    /// size in bytes) of `UNIFORM_BUFFER`: the binding point `index` and
+    /// the generic binding (ADR 0180).
+    BindUniformBuffer {
+        index: u32,
+        buffer: Option<u32>,
+        range: Option<(u64, u64)>,
+    },
+    /// `uniformBlockBinding` of a linked program; `block` is the emitted
+    /// name of the block (`_bB`, `_bB[1]`), which the GPU process resolves
+    /// with `glGetUniformBlockIndex`.
+    UniformBlockBinding {
+        program: u32,
+        block: &'a str,
+        binding: u32,
+    },
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index: on in a new context (WebGL 2 §5.18), off for a WebGL 1
+    /// context, where the maximum is a vertex (ADR 0180 section 6).
+    PrimitiveRestart { on: bool },
 }
 
 /// The operation numbers of the records.
@@ -806,6 +830,11 @@ mod op {
     pub(super) const DELETE_QUERY: u32 = 88;
     pub(super) const BEGIN_QUERY: u32 = 89;
     pub(super) const END_QUERY: u32 = 90;
+    // Uniform buffers (ADR 0180). The numbers from 91 are free for other
+    // records.
+    pub(super) const BIND_UNIFORM_BUFFER: u32 = 120;
+    pub(super) const UNIFORM_BLOCK_BINDING: u32 = 121;
+    pub(super) const PRIMITIVE_RESTART: u32 = 122;
 }
 
 /// The largest `GLsizei` and `GLint` count.
@@ -1131,6 +1160,61 @@ fn read_floats<const N: usize>(r: &mut Reader<'_>) -> Result<[f32; N], Error> {
     Ok(values)
 }
 
+/// A binding point of `UNIFORM_BUFFER` below
+/// [`MAX_UNIFORM_BUFFER_BINDINGS`].
+fn read_binding_point(r: &mut Reader<'_>) -> Result<u32, Error> {
+    r.u32_max("uniform buffer binding", MAX_UNIFORM_BUFFER_BINDINGS - 1)
+}
+
+/// Decodes the records of the uniform buffers and of WebGL 1 (ADR 0180).
+fn decode_uniform_buffers<'a>(
+    op: u32,
+    r: &mut Reader<'a>,
+    ids: &dyn Ids,
+) -> Result<Command<'a>, Error> {
+    match op {
+        op::BIND_UNIFORM_BUFFER => read_bind_uniform_buffer(r, ids),
+        op::UNIFORM_BLOCK_BINDING => {
+            let program = read_id(r, ids, IdKind::Program)?;
+            let block = r.str("uniform block name", MAX_UNIFORM_NAME)?;
+            if block.is_empty() || block.contains('\0') {
+                return Err(Error::BadText("uniform block name"));
+            }
+            Ok(Command::UniformBlockBinding {
+                program,
+                block,
+                binding: read_binding_point(r)?,
+            })
+        }
+        op::PRIMITIVE_RESTART => Ok(Command::PrimitiveRestart { on: r.bool()? }),
+        other => Err(Error::UnknownCommand(other)),
+    }
+}
+
+/// The payload of [`Command::BindUniformBuffer`]. A range has a size
+/// above 0 and an end that a `u64` holds; no buffer has no range.
+fn read_bind_uniform_buffer<'a>(r: &mut Reader<'_>, ids: &dyn Ids) -> Result<Command<'a>, Error> {
+    let index = read_binding_point(r)?;
+    let buffer = read_optional_id(r, ids, IdKind::Buffer)?;
+    let ranged = r.bool()?;
+    let (offset, size) = (r.u64()?, r.u64()?);
+    let range = match (ranged, buffer) {
+        (false, _) if offset == 0 && size == 0 => None,
+        (true, Some(_)) if size > 0 && offset.checked_add(size).is_some() => Some((offset, size)),
+        _ => {
+            return Err(Error::OutOfRange {
+                what: "uniform buffer range",
+                value: size,
+            });
+        }
+    };
+    Ok(Command::BindUniformBuffer {
+        index,
+        buffer,
+        range,
+    })
+}
+
 /// An attribute index below [`MAX_VERTEX_ATTRIBS`].
 fn read_attrib_index(r: &mut Reader<'_>) -> Result<u32, Error> {
     r.u32_max("attribute index", MAX_VERTEX_ATTRIBS - 1)
@@ -1243,6 +1327,9 @@ impl Command<'_> {
             Command::DeleteQuery { .. } => op::DELETE_QUERY,
             Command::BeginQuery { .. } => op::BEGIN_QUERY,
             Command::EndQuery { .. } => op::END_QUERY,
+            Command::BindUniformBuffer { .. } => op::BIND_UNIFORM_BUFFER,
+            Command::UniformBlockBinding { .. } => op::UNIFORM_BLOCK_BINDING,
+            Command::PrimitiveRestart { .. } => op::PRIMITIVE_RESTART,
         }
     }
 
@@ -1772,6 +1859,28 @@ impl Command<'_> {
                 w.u32(target.gl());
                 w.u32(*serial);
             }
+            Command::BindUniformBuffer {
+                index,
+                buffer,
+                range,
+            } => {
+                w.u32(*index);
+                w.u32(buffer.unwrap_or(0));
+                w.bool(range.is_some());
+                let (offset, size) = range.unwrap_or((0, 0));
+                w.u64(offset);
+                w.u64(size);
+            }
+            Command::UniformBlockBinding {
+                program,
+                block,
+                binding,
+            } => {
+                w.u32(*program);
+                w.str(block);
+                w.u32(*binding);
+            }
+            Command::PrimitiveRestart { on } => w.bool(*on),
             Command::Ext(command) => command.encode(w),
             _ => {}
         }
@@ -1814,6 +1923,13 @@ impl Command<'_> {
                     what: "uniform values",
                     len: values.len() as u64,
                     max: u64::from(MAX_UNIFORM_VALUES),
+                })
+            }
+            Command::UniformBlockBinding { block, .. } if block.len() > MAX_UNIFORM_NAME => {
+                Err(Error::TooLong {
+                    what: "uniform block name",
+                    len: block.len() as u64,
+                    max: MAX_UNIFORM_NAME as u64,
                 })
             }
             // The shape that the decoder checks.
@@ -2489,7 +2605,7 @@ fn read_rectangle(r: &mut Reader<'_>) -> Result<[i32; 4], Error> {
 /// queries).
 fn decode_framebuffers<'a>(
     op: u32,
-    r: &mut Reader<'_>,
+    r: &mut Reader<'a>,
     ids: &dyn Ids,
 ) -> Result<Command<'a>, Error> {
     let framebuffer_target =
@@ -2566,7 +2682,7 @@ fn decode_framebuffers<'a>(
             target: query_target(r)?,
             serial: r.u32()?,
         },
-        other => return Err(Error::UnknownCommand(other)),
+        other => return decode_uniform_buffers(other, r, ids),
     })
 }
 

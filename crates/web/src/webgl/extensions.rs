@@ -197,14 +197,9 @@ fn integer_pairs(info: &FormatInfo, sized: Option<SizedFormat>) -> Vec<(u32, u32
 }
 
 impl Context {
-    /// The WebGL version of the context (1 or 2). The WebGL 1 context
-    /// sets it; this code only asks.
-    #[allow(
-        clippy::unused_self,
-        reason = "the WebGL 1 context will keep the version in the context"
-    )]
+    /// The WebGL version of the context (1 or 2).
     pub(super) fn webgl_version(&self) -> u8 {
-        2
+        if self.webgl1() { 1 } else { 2 }
     }
 
     /// The extensions that the context offers.

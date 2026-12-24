@@ -36,11 +36,13 @@ use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
     GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT, GL_PIXEL_PACK_BUFFER,
-    GL_PIXEL_UNPACK_BUFFER, GL_TRANSFORM_FEEDBACK_BUFFER, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+    GL_PIXEL_UNPACK_BUFFER, GL_TRANSFORM_FEEDBACK_BUFFER, GL_UNIFORM_BUFFER,
+    GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
 use crate::mac::bounds::{IndexRange, Layout, Reads, element_size, restart_index};
+use crate::mac::consts::GL_PRIMITIVE_RESTART;
 use crate::mac::consts::{
     GL_ACTIVE_ATTRIBUTES, GL_BUFFER_SIZE, GL_CURRENT_PROGRAM, GL_FLOAT_MAT2, GL_FLOAT_MAT2X3,
     GL_FLOAT_MAT2X4, GL_FLOAT_MAT3, GL_FLOAT_MAT3X2, GL_FLOAT_MAT3X4, GL_FLOAT_MAT4,
@@ -190,6 +192,7 @@ impl GlContext {
             GL_ARRAY_BUFFER => self.vertex.array_buffer,
             GL_COPY_READ_BUFFER => self.vertex.copy_read,
             GL_COPY_WRITE_BUFFER => self.vertex.copy_write,
+            GL_UNIFORM_BUFFER => self.vertex.uniform.generic,
             GL_PIXEL_PACK_BUFFER => self.vertex.pixel_pack,
             GL_PIXEL_UNPACK_BUFFER => self.vertex.pixel_unpack,
             GL_TRANSFORM_FEEDBACK_BUFFER => self.vertex.feedback_buffer,
@@ -198,8 +201,11 @@ impl GlContext {
     }
 
     /// Records the size that the driver has for the buffer bound to
-    /// `target`, after a `glBufferData`.
-    pub(crate) fn bounds_stored(&self, target: u32) {
+    /// `target`, after a `glBufferData` of `asked` bytes, which the layer
+    /// stored with padding (`mac/uniform_blocks.rs`). The size of the
+    /// buffer is `asked` if the driver has that storage; after a store
+    /// that failed it is what the driver has.
+    pub(crate) fn bounds_stored(&self, target: u32, asked: u64) {
         let serial = self.vertex.target_serial(target);
         let mut size = 0i64;
         // SAFETY: the query gives one integer; a buffer is bound to the
@@ -207,7 +213,13 @@ impl GlContext {
         unsafe {
             (self.display.api.mac.get_buffer_parameteri64v)(target, GL_BUFFER_SIZE, &raw mut size);
         }
-        let size = u64::try_from(size).unwrap_or(0);
+        let storage = u64::try_from(size).unwrap_or(0);
+        let padded = asked.checked_add(crate::uniform_blocks::padding(target, asked));
+        let size = if padded == Some(storage) {
+            asked
+        } else {
+            storage
+        };
         let name = if target == GL_ELEMENT_ARRAY_BUFFER {
             let mut binding = 0;
             // SAFETY: the query gives one integer.
@@ -221,7 +233,9 @@ impl GlContext {
         } else {
             self.target_name(target)
         };
-        self.mac.bounds.borrow_mut().set_size(serial, name, size);
+        let mut bounds = self.mac.bounds.borrow_mut();
+        bounds.set_size(serial, name, size);
+        bounds.set_storage(serial, storage);
     }
 
     /// Records a write to the buffer bound to `target`.
@@ -251,12 +265,16 @@ impl GlContext {
                 kind,
                 offset,
             } => {
+                let restart = !self.mac.no_restart.get();
                 let range = IndexRange {
                     kind,
                     offset: offset as u64,
                     count: non_negative(count)?,
+                    restart,
                 };
-                self.set_restart_index(kind);
+                if restart {
+                    self.set_restart_index(kind);
+                }
                 if range.count == 0 || instances == 0 {
                     None
                 } else {
@@ -301,6 +319,20 @@ impl GlContext {
         }
     }
 
+    /// Primitive restart with the maximum of the index type as the restart
+    /// index: on in a new context (WebGL 2 §5.18), off for a WebGL 1
+    /// context, which has none. The index check of the draws
+    /// ([`GlContext::bounded_draw`]) follows: without primitive restart the
+    /// maximum of the type is a vertex that the arrays must have.
+    pub fn primitive_restart(&self, on: bool) -> Result<(), Error> {
+        let gl = self.gl()?;
+        self.mac.no_restart.set(!on);
+        let switch = if on { gl.enable } else { gl.disable };
+        // SAFETY: a capability of OpenGL 4.1.
+        unsafe { switch(GL_PRIMITIVE_RESTART) };
+        Ok(())
+    }
+
     /// Sets the primitive restart index to the maximum of the index type
     /// `kind`, if it is another one now.
     fn set_restart_index(&self, kind: u32) {
@@ -321,16 +353,20 @@ impl GlContext {
         if serial == 0 || !self.is_buffer(serial, binding) {
             return Err(Error::OutOfRange);
         }
-        self.mac
-            .bounds
-            .borrow_mut()
-            .largest_index(serial, range, |size| self.read_element_array(gl, size))
+        let mut bounds = self.mac.bounds.borrow_mut();
+        // A buffer that was filled at another target has padding after its
+        // size (`uniform_blocks::store_padded`).
+        let storage = bounds.storage(serial);
+        bounds
+            .largest_index(serial, range, |size| {
+                self.read_element_array(gl, size, storage)
+            })
             .map_err(|_| Error::OutOfRange)
     }
 
-    /// The contents of the bound element array buffer, if the driver has
-    /// `size` bytes for it.
-    fn read_element_array(&self, gl: &GlFunctions, size: u64) -> Option<Vec<u8>> {
+    /// The first `size` bytes of the bound element array buffer, if the
+    /// driver has `storage` bytes for it (the size and the padding).
+    fn read_element_array(&self, gl: &GlFunctions, size: u64, storage: u64) -> Option<Vec<u8>> {
         let mut driver_size = 0i64;
         // SAFETY: the query gives one integer; the element array buffer is
         // bound (checked by the caller).
@@ -341,7 +377,7 @@ impl GlContext {
                 &raw mut driver_size,
             );
         }
-        if u64::try_from(driver_size).ok() != Some(size) {
+        if u64::try_from(driver_size).ok() != Some(storage) || size > storage {
             return None;
         }
         let len = usize::try_from(size).ok()?;
@@ -352,16 +388,17 @@ impl GlContext {
             return Some(data);
         }
         let length = isize::try_from(len).ok()?;
-        // SAFETY: maps the whole bound buffer for reading; null if the
-        // driver refuses (OpenGL 4.1 §2.9.3).
+        // SAFETY: maps the first `len` bytes of the bound buffer, which has
+        // as many (checked above), for reading; null if the driver refuses
+        // (OpenGL 4.1 §2.9.3).
         let mapped: *mut c_void =
             unsafe { (gl.map_buffer_range)(GL_ELEMENT_ARRAY_BUFFER, 0, length, GL_MAP_READ_BIT) };
         if mapped.is_null() {
             return None;
         }
-        // SAFETY: the mapping has `len` readable bytes (the driver's size
-        // of the buffer, asked above) and `data` has `len` writable bytes;
-        // they do not overlap.
+        // SAFETY: the mapping has `len` readable bytes (not more than the
+        // driver's size of the buffer, asked above) and `data` has `len`
+        // writable bytes; they do not overlap.
         unsafe { std::ptr::copy_nonoverlapping(mapped.cast::<u8>(), data.as_mut_ptr(), len) };
         // SAFETY: unmaps the buffer mapped above; the pointer is not used
         // after.

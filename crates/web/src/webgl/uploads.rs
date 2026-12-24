@@ -397,7 +397,10 @@ impl Context {
         let level = spec.level.cast_unsigned();
         let size = spec.size.map(i32::cast_unsigned);
         let cube = target.texture_target() == TextureTarget::CubeMap;
-        if !self.image_fits(target.texture_target(), level, size) || (cube && size[0] != size[1]) {
+        if !self.image_fits(target.texture_target(), level, size)
+            || (cube && size[0] != size[1])
+            || self.webgl1_level_is_wrong(level, size)
+        {
             self.error(ErrorCode::InvalidValue);
             return None;
         }
@@ -846,7 +849,10 @@ impl Context {
         let level = level.cast_unsigned();
         let size = [width.cast_unsigned(), height.cast_unsigned(), 1];
         let cube = target.texture_target() == TextureTarget::CubeMap;
-        if !self.image_fits(target.texture_target(), level, size) || (cube && size[0] != size[1]) {
+        if !self.image_fits(target.texture_target(), level, size)
+            || (cube && size[0] != size[1])
+            || self.webgl1_level_is_wrong(level, size)
+        {
             self.error(ErrorCode::InvalidValue);
             return;
         }

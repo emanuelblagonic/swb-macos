@@ -1,15 +1,17 @@
 {
-  "attribute_locations": 427,
-  "both_link": 427,
-  "compile_status": 762,
+  "attribute_locations": 431,
+  "both_link": 431,
+  "compile_status": 769,
   "compiles": 769,
-  "es100_rejected": 26,
+  "es100": 26,
+  "es100_status": 26,
   "first_error_line": 297,
-  "frag_data_locations": 427,
-  "link_status": 430,
+  "frag_data_locations": 431,
+  "link_status": 434,
   "links": 434,
-  "links_es100_rejected": 13,
-  "reflection_attributes": 427,
-  "reflection_uniforms": 420,
-  "uniform_locations": 427
+  "links_es100": 13,
+  "links_es100_status": 13,
+  "reflection_attributes": 431,
+  "reflection_uniforms": 424,
+  "uniform_locations": 431
 }

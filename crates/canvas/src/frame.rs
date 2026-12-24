@@ -81,21 +81,31 @@ pub fn pixmap_from_rgba(width: u32, height: u32, data: Vec<u8>) -> Option<Pixmap
     Pixmap::from_vec(data, size)
 }
 
+/// The pixels that [`premultiply_frame`] tests for opacity together.
+const OPAQUE_RUN: usize = 16;
+
 /// Makes the RGBA bytes of a frame premultiplied in place (ADR 0051
 /// section 3): `premultiplied` says that they are already (WebGL's
 /// `premultipliedAlpha`; a color above its alpha is cut to it), `opaque`
 /// that the alpha is 1 (`alpha: false`).
 pub fn premultiply_frame(data: &mut [u8], premultiplied: bool, opaque: bool) {
-    for pixel in data.as_chunks_mut::<4>().0 {
-        if opaque {
-            pixel[3] = 255;
-        } else if premultiplied {
-            let a = pixel[3];
-            for c in &mut pixel[..3] {
-                *c = (*c).min(a);
+    // Most frames are opaque nearly everywhere: such runs stay as they are.
+    for run in data.chunks_mut(OPAQUE_RUN * 4) {
+        let (pixels, _) = run.as_chunks_mut::<4>();
+        if pixels.iter().fold(255, |all, p| all & p[3]) == 255 {
+            continue;
+        }
+        for pixel in pixels {
+            if opaque {
+                pixel[3] = 255;
+            } else if premultiplied {
+                let a = pixel[3];
+                for c in &mut pixel[..3] {
+                    *c = (*c).min(a);
+                }
+            } else {
+                *pixel = color::premultiplied(*pixel);
             }
-        } else {
-            *pixel = color::premultiplied(*pixel);
         }
     }
 }
@@ -162,6 +172,15 @@ mod tests {
         let mut data = vec![255, 0, 0, 128];
         premultiply_frame(&mut data, false, true);
         assert_eq!(data, [255, 0, 0, 255]);
+        // Opaque runs around one pixel that is not opaque.
+        for at in [0, 15, 16, 39] {
+            let mut data = [200, 100, 50, 255].repeat(40);
+            data[at * 4 + 3] = 90;
+            let mut expected = data.clone();
+            expected[at * 4..at * 4 + 4].copy_from_slice(&[90, 90, 50, 90]);
+            premultiply_frame(&mut data, true, false);
+            assert_eq!(data, expected);
+        }
         assert!(pixmap_from_rgba(1, 1, vec![0; 3]).is_none());
         assert!(pixmap_from_rgba(0, 1, Vec::new()).is_none());
         assert!(pixmap_from_rgba(1, 1, vec![0; 4]).is_some());

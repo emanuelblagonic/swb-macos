@@ -86,6 +86,14 @@ name = "gpu_process_framebuffers"
 required-features = ["webgl"]
 
 [[test]]
+name = "gpu_process_uniform_blocks"
+required-features = ["webgl"]
+
+[[test]]
+name = "gpu_process_webgl1"
+required-features = ["webgl"]
+
+[[test]]
 name = "gpu_process_compressed"
 required-features = ["webgl"]
 

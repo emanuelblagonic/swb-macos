@@ -508,8 +508,8 @@ fn the_layer_refuses_what_would_read_or_write_other_memory() {
     );
     let buffer = gl.create_buffer().expect("buffer");
     assert!(
-        gl.bind_buffer(0x8A11, Some(&buffer)).is_err(),
-        "UNIFORM_BUFFER"
+        gl.bind_buffer(0x8F3F, Some(&buffer)).is_err(),
+        "DRAW_INDIRECT_BUFFER"
     );
     assert!(
         gl.buffer_data(GL_ARRAY_BUFFER, BufferData::Size(16), GL_STATIC_DRAW)
@@ -1246,10 +1246,87 @@ fn occlusion_queries_are_read_after_a_fence() {
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
 
+const UNIFORM_BLOCK_FRAGMENT: &str = "#version 300 es
+precision mediump float;
+layout(std140) uniform Colors { vec4 first; vec4 second; };
+out vec4 color;
+void main() { color = first + second; }
+";
+
+/// A uniform block reads the buffer of its binding point: the whole
+/// buffer (`glBindBufferBase`) or a range of it (`glBindBufferRange`).
+#[test]
+fn uniform_blocks_read_the_buffers_of_their_binding_points() {
+    let mut gl = context();
+    let _target = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, UNIFORM_BLOCK_FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let _positions = positions(&mut gl, 0, &[-1.0, -1.0, 3.0, -1.0, -1.0, 3.0]);
+    assert_eq!(gl.active_uniform_blocks(&program).ok(), Some(1));
+    let block = gl
+        .uniform_block_index(&program, "Colors")
+        .expect("query")
+        .expect("active");
+    assert_eq!(
+        gl.uniform_block_index(&program, "first").expect("query"),
+        None
+    );
+    assert_eq!(gl.uniform_block_data_size(&program, block).ok(), Some(32));
+    assert!(gl.uniform_block_data_size(&program, block + 1).is_err());
+    // Two blocks of data in one buffer at 0 and at 256 (a multiple of
+    // every offset alignment): red and blue, green and blue.
+    let mut bytes = floats(&[1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.5]);
+    bytes.resize(256, 0);
+    bytes.extend(floats(&[0.0, 1.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.5]));
+    let buffer = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(swb_gl_ffi::GL_UNIFORM_BUFFER, Some(&buffer))
+        .expect("bind");
+    gl.buffer_data(
+        swb_gl_ffi::GL_UNIFORM_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&bytes)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    let drawn = |gl: &mut GlContext| {
+        gl.clear_color([0.0; 4]).expect("clear color");
+        gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+        gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+        read_rgba(gl, 4)[..4].to_vec()
+    };
+    gl.bind_uniform_buffer(0, Some(&buffer), None)
+        .expect("base");
+    assert_eq!(drawn(&mut gl), [255, 0, 255, 255]);
+    gl.bind_uniform_buffer(0, Some(&buffer), Some((256, 32)))
+        .expect("range");
+    assert_eq!(drawn(&mut gl), [0, 255, 255, 255]);
+    // Another binding point for the block.
+    gl.bind_uniform_buffer(2, Some(&buffer), Some((0, 32)))
+        .expect("range");
+    gl.uniform_block_binding(&program, block, 2)
+        .expect("binding");
+    assert_eq!(drawn(&mut gl), [255, 0, 255, 255]);
+    // What the layer refuses: a binding point or a block that the driver
+    // does not have, a range without bytes.
+    assert!(gl.uniform_block_binding(&program, block, 100_000).is_err());
+    assert!(gl.uniform_block_binding(&program, block + 1, 0).is_err());
+    assert!(
+        gl.bind_uniform_buffer(100_000, Some(&buffer), None)
+            .is_err()
+    );
+    assert!(
+        gl.bind_uniform_buffer(0, Some(&buffer), Some((0, 0)))
+            .is_err()
+    );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
 // What only the macOS layer does (ADR 0179).
 #[cfg(target_os = "macos")]
 #[path = "macos/bounds.rs"]
 mod macos;
+#[cfg(target_os = "macos")]
+#[path = "macos/uniform_blocks.rs"]
+mod macos_uniform_blocks;
 
 #[path = "parts/pixel_buffers.rs"]
 mod pixel_buffers;

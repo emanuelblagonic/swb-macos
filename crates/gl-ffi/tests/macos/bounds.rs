@@ -5,9 +5,10 @@
 //! A test that lets a read past a buffer through ends with a fault.
 
 use swb_gl_ffi::{
-    BufferData, Bytes, Error, GL_ARRAY_BUFFER, GL_COLOR_BUFFER_BIT, GL_ELEMENT_ARRAY_BUFFER,
-    GL_FLOAT, GL_NEAREST, GL_NO_ERROR, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_TEXTURE_2D,
-    GL_TRIANGLES, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_SHORT, GlContext, PixelLayout,
+    BufferData, Bytes, Error, GL_ARRAY_BUFFER, GL_COLOR_BUFFER_BIT, GL_COPY_WRITE_BUFFER,
+    GL_ELEMENT_ARRAY_BUFFER, GL_FLOAT, GL_NEAREST, GL_NO_ERROR, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW,
+    GL_TEXTURE_2D, GL_TRIANGLES, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_SHORT, GlContext,
+    PixelLayout,
 };
 
 use super::{FRAGMENT, VERTEX, context, floats, positions, program, read_rgba, target};
@@ -281,6 +282,36 @@ fn an_index_past_the_end_of_an_array_buffer_is_not_drawn() {
         0,
         Some(3)
     )));
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// A buffer that got its indices at another target than
+/// `ELEMENT_ARRAY_BUFFER` has padding after its size in the driver: its
+/// draws are done, and its size is still that of the page.
+#[test]
+fn indices_that_were_stored_at_a_copy_target_are_drawn() {
+    let (mut gl, _keep) = scene();
+    let elements = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_COPY_WRITE_BUFFER, Some(&elements))
+        .expect("bind");
+    gl.buffer_data(
+        GL_COPY_WRITE_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&shorts(&[0, 1, 2]))),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&elements))
+        .expect("bind");
+    let short = |gl: &GlContext, mode, count, offset| {
+        gl.draw_elements(mode, count, GL_UNSIGNED_SHORT, offset)
+    };
+    assert_eq!(
+        drawn(&mut gl, |gl| short(gl, GL_TRIANGLES, 3, 0).expect("draw")),
+        Some(true)
+    );
+    // The padding is not a part of the buffer.
+    assert!(out_of_range(&short(&gl, GL_POINTS, 4, 0)));
+    assert!(out_of_range(&short(&gl, GL_POINTS, 1, 6)));
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
 

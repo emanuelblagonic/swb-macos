@@ -81,6 +81,28 @@ fn differences(path: &str, actual: &Value, expected: &Value, out: &mut Vec<Strin
     }
 }
 
+/// The departures of the draws that read an array past the end of its
+/// buffer, at the `paths` of a case: `INVALID_OPERATION` on macOS, where
+/// the GPU process does not do such a draw (ADR 0179 section 5) and the
+/// context says so at the call (ADR 0180 section 6), as Chrome 159 on
+/// macOS does (measured with the same cases). The recorded answers are
+/// those of a driver with robust buffer access, which draws.
+fn refused_on_macos(paths: &[&'static str]) -> Vec<(&'static str, &'static str, &'static str)> {
+    let why = "macOS: a draw past the end of an array is INVALID_OPERATION (ADR 0180 section 6)";
+    let value = |path: &str| {
+        if path.contains('.') {
+            r#"["undefined", 1282]"#
+        } else {
+            "1282"
+        }
+    };
+    if cfg!(target_os = "macos") {
+        paths.iter().map(|path| (*path, value(path), why)).collect()
+    } else {
+        Vec::new()
+    }
+}
+
 /// Runs the probe case `name` in swb and compares it with Chromium's
 /// answer; `departures` are the keys (paths from the case's value) that
 /// differ on purpose, with swb's value.
@@ -107,24 +129,16 @@ fn check_case(name: &str, departures: &[(&str, &str, &str)]) {
 }
 
 /// The interfaces and the members of `WebGL2RenderingContext`: all of
-/// Chromium's, `WebGLRenderingContext` aside (no WebGL 1, ADR 0060
-/// section 10).
+/// Chromium's (`WebGLRenderingContext` too: ADR 0180 section 6).
 #[test]
 fn the_interfaces_are_chromiums() {
     check_case(
         "prototype",
-        &[
-            (
-                "inWindow",
-                r#"["WebGL2RenderingContext", "WebGLObject", "WebGLBuffer", "WebGLFramebuffer", "WebGLProgram", "WebGLRenderbuffer", "WebGLShader", "WebGLTexture", "WebGLUniformLocation", "WebGLActiveInfo", "WebGLShaderPrecisionFormat", "WebGLQuery", "WebGLSampler", "WebGLSync", "WebGLTransformFeedback", "WebGLVertexArrayObject", "WebGLContextEvent"]"#,
-                "no WebGL 1",
-            ),
-            (
-                "accessors",
-                r#"[["canvas", false], ["drawingBufferWidth", false], ["drawingBufferHeight", false], ["drawingBufferFormat", false], ["drawingBufferColorSpace", true], ["unpackColorSpace", true]]"#,
-                "the IDL's order of the attributes (ADR 0028 section 5: swb keeps the specification's order)",
-            ),
-        ],
+        &[(
+            "accessors",
+            r#"[["canvas", false], ["drawingBufferWidth", false], ["drawingBufferHeight", false], ["drawingBufferFormat", false], ["drawingBufferColorSpace", true], ["unpackColorSpace", true]]"#,
+            "the IDL's order of the attributes (ADR 0028 section 5: swb keeps the specification's order)",
+        )],
     );
 }
 
@@ -134,18 +148,11 @@ fn the_interfaces_are_chromiums() {
 fn contexts_and_their_attributes() {
     check_case(
         "contexts",
-        &[
-            (
-                "extensions",
-                r#"["EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_depth_clamp", "EXT_float_blend", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "EXT_texture_filter_anisotropic", "EXT_texture_norm16", "KHR_parallel_shader_compile", "OES_texture_float_linear", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_s3tc_srgb", "WEBGL_debug_renderer_info", "WEBGL_debug_shaders", "WEBGL_lose_context"]"#,
-                "the extensions that swb implements (ADR 0181 section 2): a context without a driver offers all of them",
-            ),
-            (
-                "interfaces",
-                r#"["WebGL2RenderingContext", "WebGLContextEvent", "WebGLQuery", "WebGLSync", "WebGLSampler", "WebGLTransformFeedback", "WebGLVertexArrayObject", "WebGLActiveInfo", "WebGLShaderPrecisionFormat"]"#,
-                "no WebGL 1",
-            ),
-        ],
+        &[(
+            "extensions",
+            r#"["EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_depth_clamp", "EXT_float_blend", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "EXT_texture_filter_anisotropic", "EXT_texture_norm16", "KHR_parallel_shader_compile", "OES_texture_float_linear", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_s3tc_srgb", "WEBGL_debug_renderer_info", "WEBGL_debug_shaders", "WEBGL_lose_context"]"#,
+            "the extensions that swb implements (ADR 0181 section 2): a context without a driver offers all of them",
+        )],
     );
 }
 
@@ -238,39 +245,46 @@ fn parameters_through_scripts() {
     );
 }
 
-/// The rule for members that are not done (ADR 0060 section 10): a call of
-/// each kind of member gives `INVALID_OPERATION` once per call, records
-/// nothing, and returns what a lost context returns. (No member that
-/// creates an object is left: transform feedback is done, ADR 0181
-/// section 4.)
+/// The indexed binding points of both kinds side by side (ADR 0180, ADR
+/// 0181 section 4): `bindBufferBase`, `bindBufferRange` and
+/// `getIndexedParameter` take `UNIFORM_BUFFER` and
+/// `TRANSFORM_FEEDBACK_BUFFER`, another target is `INVALID_ENUM`, and
+/// `deleteBuffer` clears the points of both. No member is left that is
+/// "not done" (ADR 0060 section 10); `makeXRCompatible` gives a promise.
 #[test]
-fn members_that_are_not_done() {
-    let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
+fn indexed_buffer_points_of_both_kinds() {
+    let (mut rt, _recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
     let js = "(() => { const gl = document.getElementById('c').getContext('webgl2'); const e = () => gl.getError(); \
-        const out = {}; \
-        out.none = [gl.uniformBlockBinding(gl.createProgram(), 0, 0), e(), e()]; \
-        out.result = [gl.getUniformBlockIndex(gl.createProgram(), 'x'), e(), e()]; \
-        out.nullable = [gl.getActiveUniformBlockName(gl.createProgram(), 0), e(), e()]; \
-        out.any = [gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 0), e(), e()]; \
+        const out = {}; const I = (name, i) => gl.getIndexedParameter(name, i); \
+        const u = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, u); gl.bufferData(gl.UNIFORM_BUFFER, 512, gl.STATIC_DRAW); \
+        const t = gl.createBuffer(); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, t); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 64, gl.STATIC_DRAW); \
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, u); gl.bindBufferRange(gl.UNIFORM_BUFFER, 2, u, 256, 16); \
+        gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, t); gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 1, t, 8, 16); \
+        out.bound = [e(), I(gl.UNIFORM_BUFFER_BINDING, 1) === u, I(gl.UNIFORM_BUFFER_START, 2), I(gl.UNIFORM_BUFFER_SIZE, 2), \
+            I(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0) === t, I(gl.TRANSFORM_FEEDBACK_BUFFER_START, 1), I(gl.TRANSFORM_FEEDBACK_BUFFER_SIZE, 1), \
+            gl.getParameter(gl.UNIFORM_BUFFER_BINDING) === u, gl.getParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING) === t, e()]; \
+        gl.bindBufferBase(gl.ARRAY_BUFFER, 0, u); out.target = e(); \
+        out.name = [I(gl.ARRAY_BUFFER_BINDING, 0), e()]; \
+        gl.deleteBuffer(u); gl.deleteBuffer(t); \
+        out.deleted = [I(gl.UNIFORM_BUFFER_BINDING, 1), I(gl.UNIFORM_BUFFER_SIZE, 2), I(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING, 0), \
+            I(gl.TRANSFORM_FEEDBACK_BUFFER_SIZE, 1), gl.getParameter(gl.UNIFORM_BUFFER_BINDING), gl.getParameter(gl.TRANSFORM_FEEDBACK_BUFFER_BINDING), e()]; \
         out.xr = Object.prototype.toString.call(gl.makeXRCompatible()); \
         return out; })()";
-    let before = recorder.borrow().commands.len();
     assert_eq!(
         answer(&mut rt, js),
         serde_json::json!({
-            "none": [null, 1282, 0],
-            "result": [u32::MAX, 1282, 0],
-            "nullable": [null, 1282, 0],
-            "any": [null, 1282, 0],
+            "bound": [0, true, 256, 16, true, 8, 16, true, true, 0],
+            "target": 1280,
+            "name": [null, 1280],
+            "deleted": [null, 0, null, 0, null, null, 0],
             "xr": "[object Promise]",
         })
     );
-    // The only records are the programs'.
-    assert_eq!(recorder.borrow().commands.len(), before + 3);
 }
 
 /// Setting `width` or `height` resizes the drawing buffer; a canvas with a
-/// 2D context has no WebGL context and the reverse; WebGL 1 is `null`.
+/// 2D context has no WebGL context and the reverse; a canvas with a
+/// WebGL 2 context has no WebGL 1 context.
 #[test]
 fn sizes_and_other_context_types() {
     let (mut rt, recorder) =
@@ -356,28 +370,11 @@ fn program_calls_through_scripts() {
 fn links_and_reflection_through_scripts() {
     check_case(
         "link",
-        &[
-            (
-                "failed-compile.flog",
-                r#""ERROR: 0:4: 'x' : undeclared identifier\n\u0000""#,
-                "the first error only (ADR 0061 section 6)",
-            ),
-            (
-                "version-mix.fs",
-                "false",
-                "no GLSL ES 1.00 (ADR 0061 section 1)",
-            ),
-            (
-                "version-mix.flog",
-                r#""ERROR: 0:1: '' : swb supports only GLSL ES 3.00 shaders (#version 300 es)\n\u0000""#,
-                "no GLSL ES 1.00",
-            ),
-            (
-                "version-mix.log",
-                r#""Fragment shader is not compiled.\n\u0000""#,
-                "no GLSL ES 1.00",
-            ),
-        ],
+        &[(
+            "failed-compile.flog",
+            r#""ERROR: 0:4: 'x' : undeclared identifier\n\u0000""#,
+            "the first error only (ADR 0061 section 6)",
+        )],
     );
     check_case(
         "reflection",
@@ -430,7 +427,10 @@ fn draw_calls_through_scripts() {
             "an index above MAX_ELEMENT_INDEX is INVALID_OPERATION (WebGL 2 §6.6, ADR 0060 section 7); Chromium draws",
         )],
     );
-    check_case("buffers-and-ranges", &[]);
+    check_case(
+        "buffers-and-ranges",
+        &refused_on_macos(&["3", "4", "8", "9"]),
+    );
 }
 
 /// The page's script of the loss tests: a context, a buffer, and a log of
@@ -618,7 +618,8 @@ fn buffer_ranges_through_scripts() {
 fn vertex_attributes_and_arrays_through_scripts() {
     check_case("vertex-attrib-calls", &[]);
     check_case("attrib-types", &[]);
-    check_case("instanced-calls", &[]);
+    let paths = ["arrays.5", "divisorBuffer.1", "divisorBuffer.2", "range.5"];
+    check_case("instanced-calls", &refused_on_macos(&paths));
     check_case("vertex-array-calls", &[]);
 }
 

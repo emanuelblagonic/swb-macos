@@ -4484,11 +4484,73 @@ findings to the area where they belong.
 ### WebGL
 
 - WebGL 1 (`getContext('webgl')`, `'experimental-webgl'`,
-  `WebGLRenderingContext`) and GLSL ES 1.00 shaders, also in a WebGL 2
-  context, where Chromium compiles them. Not in M23 (owner, 2026-12-21).
-  (M23 step 3)
-- Uniform blocks in the checker and uniform buffer objects in the context
-  (owner: not in M23); transform feedback; pixel buffer objects; the
+  `WebGLRenderingContext`) exists since ADR 0180 section 6 (it was not
+  in M23). What is open (ADR 0180, step 3):
+  - Extensions: a WebGL 1 context has 11 (`webgl1_extensions.rs`); Chrome
+    159 lists 39. Pages ask most for `OES_texture_float`,
+    `OES_texture_half_float` (with their `_linear`),
+    `WEBGL_color_buffer_float`, `EXT_color_buffer_half_float`,
+    `WEBGL_lose_context`, `WEBGL_debug_renderer_info`,
+    `EXT_texture_filter_anisotropic` and the compressed formats. The
+    table and its hook in `getExtension` and `getSupportedExtensions`
+    must join the general extension mechanism when that exists.
+  - The class string of an extension object is the IDL name (`[object
+    OES_vertex_array_object]`); Chrome has `[object
+    OESVertexArrayObject]` and so on.
+  - Limits of a WebGL 1 context that differ from Chrome 159 on the same
+    machine: 64 combined texture units (32), 31 varying vectors (30),
+    points up to 256 or 64 pixels (511), 6 draw buffers with
+    `WEBGL_draw_buffers` (8).
+  - Chrome takes `texSubImage2D` from a canvas with another format or
+    type than the image's; swb refuses it as for every other source.
+    Chrome has the member `texElementSubImage2D`. Chrome keeps the size
+    and the type of a `vertexAttribPointer` call that fails.
+  - Not measured: the extensions of a context after a loss and a restore
+    (no page can lose a context without `WEBGL_lose_context`).
+  - A draw of a WebGL 1 context sends two records before and two after
+    it for each texture that WebGL 1 does not sample. If a page draws
+    much with such textures, keep the state of the units instead.
+  - The array check before a draw (`array_bounds.rs`) runs on macOS
+    only, for both versions, as Chrome 159 on macOS answers. Measure
+    Chromium on Linux with the cases `webgl1-draws`, `buffers-and-ranges`
+    and `instanced-calls`, and turn it on there if it answers the same.
+  - Linux, not compiled and not run: the record `PrimitiveRestart` in
+    `gl-ffi/src/vertex.rs` (`GL_PRIMITIVE_RESTART_FIXED_INDEX` off for a
+    WebGL 1 context) and `gpu_process_webgl1.rs`. A WebGL 2 context
+    sends no such record, so the defect "the GPU process on Linux never
+    enables `PRIMITIVE_RESTART_FIXED_INDEX`" below stays; with the
+    record its fix is one line in `Context::set_version`.
+  - Khronos pages of `conformance/{attribs,buffers,context,programs,
+    renderbuffers,rendering,state,textures/misc,uniforms}` that fail
+    (20 of 212 when the pages get their files; Chrome 159: 0), by cause.
+    Rules of both versions: a cube map with a missing face as an
+    attachment must be `FRAMEBUFFER_INCOMPLETE_ATTACHMENT`
+    (`cube-incomplete-fbo`); the feedback loop check must not count a
+    texture that is not complete (`rendering-sampling-feedback-loop`);
+    a new context after many dropped ones gives `OUT_OF_MEMORY`
+    (`context-creation-and-destruction`); a canvas with
+    `premultipliedAlpha: false` drawn to a 2D canvas
+    (`premultiplyalpha-test`); `UNPACK_PREMULTIPLY_ALPHA_WEBGL` and
+    `UNPACK_FLIP_Y_WEBGL` with views of the 16-bit types
+    (`tex-image-with-format-and-type`,
+    `tex-image-and-sub-image-2d-with-array-buffer-view`). Sources of
+    textures: five video pages, `texture-upload-size`, `gl-teximage`,
+    an SVG image without a size, `OffscreenCanvas`. Apple's software
+    renderer only: `gl-scissor-test`, `clipping-wide-points`,
+    `rendering-stencil-large-viewport`, `uniform-default-values`.
+    `out-of-bounds-uniform-array-access` does not end in a debug build.
+  - 11 more of those pages end without a `FAIL` line but with fewer
+    checks than in Chrome (`WEBGL_lose_context`, float and compressed
+    textures, `ImageBitmap`, `ImageDecoder`; `multisample-corruption` is
+    slow on the software renderer).
+  - No synchronous `XMLHttpRequest`: 13 Khronos pages fail for that
+    alone (`conformance/buffers/index-validation*` and others). It is
+    deprecated, but old pages load shaders with it.
+  - The hostile case `webgl1-hostile-draws` and the change of
+    `webgl-draw-of-2-31-vertices` were never run on Linux, and
+    `just tools-check` did not run on them (the port's machine has no
+    `uv`).
+- Transform feedback; pixel buffer objects; the
   texture sources `HTMLVideoElement`, `ImageBitmap`, `VideoFrame` and
   `OffscreenCanvas`; `drawingBufferStorage`; `makeXRCompatible`. Each
   logs a `warn!` and acts as on a lost context (ADR 0060 section 10). (M23
@@ -4516,7 +4578,71 @@ findings to the area where they belong.
   inside the arguments of a macro call (ADR 0061). (M23 step 4b)
 - The recorder of the Khronos verdicts (`swbtools webgl-cts record`)
   records no reflection of uniform blocks and no transform feedback
-  varyings; both are not in M23. (M23 step 4a)
+  varyings. (M23 step 4a; uniform blocks exist since ADR 0180, whose
+  recorded reflection is `crates/glsl/tests/data/chrome159-uniform-blocks.json`)
+- Uniform buffers (ADR 0180, step 1):
+  - macOS: `UNIFORM_BUFFER_OFFSET_ALIGNMENT` is Apple's 256 (Chrome on the
+    same machine and Mesa: 16). A page that binds ranges at multiples of
+    16 without reading the limit gets `INVALID_VALUE`. The layer could
+    copy such a range to an aligned place before a draw.
+  - macOS: the check of the uniform blocks asks the driver before every
+    draw (3 queries, and about 5 for each block). Keep the block sizes
+    and binding points of a program after its link.
+  - macOS: a channel that does not keep the rules can read and write the
+    padding of a buffer (at most 15 bytes of its own storage) with the
+    buffer calls; the browser's side checks the ranges against the size.
+  - The order of the errors of a draw is that of Chromium 148 on Linux
+    (the mode before the framebuffer and the state). Chrome 159 on macOS
+    checks negative values, the framebuffer, the state (with the uniform
+    blocks), then the mode. Measure on Linux and follow one of them.
+  - A member with `row_major` that is not a matrix: Chrome's log has a
+    `WARNING:` line, swb's is empty. Chrome 159 has new words for the
+    qualifier order, for repeated qualifiers, for reserved names and for
+    redefinitions (24 cases, `SAME_VERDICT` in `crates/glsl/tests/blocks.rs`).
+  - The caps of 14 uniform blocks a stage and 45 combined are below
+    Chrome's 16 a stage on macOS.
+  - `crates/gl-ffi/tests/data/khronos-commands.txt` has five commands
+    added by hand; run `swbtools khronos-registry` on Linux and compare.
+  - Not compiled and not run on Linux: the direct `glBindBufferRange`
+    path of `gl-ffi/src/uniform_blocks.rs` and the new GPU process test
+    `gpu_process_uniform_blocks.rs` (its expectations for a draw without
+    the bytes of a block are for macOS; on Linux it checks only that the
+    context lives).
+  - `conformance2/glsl3` of the Khronos pages: 53 of 60 pages pass (Chrome
+    159: 60; 46 before GLSL ES 1.00). Wrong pixels in
+    `array-in-complex-expression`, `array-length-side-effects`,
+    `loops-with-side-effects`, `short-circuiting-in-loop-condition`,
+    `tricky-loop-conditions` (the next item) and `texture-bias`; a script
+    error in `attrib-location-length-limits` (it reads a file with a
+    synchronous `XMLHttpRequest`; with the file it passes).
+- GLSL ES 1.00 (ADR 0180, step 2):
+  - macOS: Apple's GLSL compiler runs the right operand of `&&` and `||`
+    (software renderer) and both branches of `?:` (both renderers) also
+    when the language says not to. A shader with a write or a call with
+    an effect there gives a wrong picture (`conformance/glsl`:
+    `sequence-operator-evaluation-order`,
+    `shader-with-short-circuiting-operators`; five pages of
+    `conformance2/glsl3`). The emitter must write such an expression as
+    `if` statements for the GLSL 4.10 dialect, in loop conditions too.
+  - Linux (GLSL ES 3.00 dialect), not compiled and not run there: an
+    element of a sampler array at a loop index is a helper with one `if`
+    for each element when it is the sampler of a texture function; as an
+    argument of a user function the link fails with swb's sentence. A
+    uniform whose precisions differ between the stages fails the link
+    also when one stage does not use it (Mesa fails it; Chrome 159 on
+    macOS links it).
+  - Reflection: Chrome lists the members of `gl_DepthRange` that a shader
+    uses as active uniforms, and it lists struct members and samplers
+    after the other uniforms; swb does neither.
+  - Words: Chrome 159 has new words for `#version 310 es` and five other
+    rejections (`SAME_VERDICT` in `crates/glsl/tests/essl1.rs`); a struct
+    uniform that differs between the stages names the member in Chrome.
+  - A fragment shader that only reads `gl_FragColor` cannot draw in
+    Chrome (`INVALID_OPERATION`); swb draws.
+  - The two three.js target pages (`webgl_shaders_ocean`,
+    `webgl_postprocessing_unreal_bloom`) need `EXT_color_buffer_float`
+    for a picture; on the software renderer the ocean page ends at the
+    GPU process's deadline.
 - Shader checker, small differences from Chromium: `(x, y) = 1.0`
   compiles in Chromium (a comma expression as an l-value) and is an error
   in swb (GLSL §5.8); the limit of 1,048,576 private components counts
@@ -6780,6 +6906,16 @@ findings to the area where they belong.
     both pass alone. A second run: `language_hostile.rs`
     `long_digit_strings_parse_in_bounded_memory_and_time` (a deadline; 3 of 3 alone) and the
     two `import-call-base` cases of `probe_net` below (1 of 3 passes at a low load).
+  - macOS, 2026-12-24, the check of ADR 0180 step 3 (four test programs at once) beside the
+    work of another session, load averages of 120 to 160: `media_live.rs`
+    `a_seek_before_the_cached_start_of_a_live_stream_goes_to_the_start_of_buffered` (2 of 3
+    alone), `probe_net` `module_graph_probe_cases_match_chromium`
+    (`import-call-base-inserted` #0; 3 of 3 alone), `real_input.rs` `probe_cases` (a step
+    ran before the script of its page: `flush is not defined`; 3 of 3 alone), and two tests
+    of `engine/tests/webgl.rs` that were not in this list:
+    `a_small_read_into_a_large_view_writes_only_its_pixel` (the time limit of a script) and
+    `query_results_and_syncs_come_in_a_later_task` (its wait of 30 s; alone it takes 18 s on
+    Apple's software renderer); both 3 of 3 alone.
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,

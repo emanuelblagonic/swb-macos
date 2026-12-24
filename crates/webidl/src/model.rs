@@ -31,6 +31,7 @@ const INTERFACE_ATTRS: &[&str] = &[
     "Transferable",
     "SecureContext",
     "LegacyWindowAlias",
+    "LegacyNoInterfaceObject",
     "SwbLateMembers",
     "SwbNotANode",
     "SwbHtmlDda",

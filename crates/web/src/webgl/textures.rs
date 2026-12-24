@@ -847,7 +847,7 @@ impl Context {
                 && (faces == 1 || first.size[0] == first.size[1]);
             mippable && cube_complete
         });
-        let Some(first) = first.filter(|_| ok) else {
+        let Some(first) = first.filter(|first| ok && !self.webgl1_has_no_mipmaps(first)) else {
             self.error(ErrorCode::InvalidOperation);
             return;
         };

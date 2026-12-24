@@ -127,6 +127,17 @@ fn matrix(kind: u32) -> Option<(u8, u8)> {
     })
 }
 
+/// True for a matrix form with `transpose` true.
+fn transposed(form: Form) -> bool {
+    matches!(
+        form,
+        Form::Matrix {
+            transpose: true,
+            ..
+        }
+    )
+}
+
 /// True if the form and the data's class fit a uniform of GL type `kind`
 /// (OpenGL ES 3.0.6 §2.12.6: a bool takes any class; a sampler takes
 /// `uniform1i[v]`).
@@ -226,6 +237,11 @@ impl Context {
             self.error(ErrorCode::InvalidValue);
             return;
         };
+        // WebGL 1 §5.14.10: `transpose` must be false.
+        if self.webgl1() && transposed(form) {
+            self.error(ErrorCode::InvalidValue);
+            return;
+        }
         if !fits(kind, form, &data) {
             self.error(ErrorCode::InvalidOperation);
             return;

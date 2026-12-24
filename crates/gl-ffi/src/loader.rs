@@ -233,8 +233,6 @@ function_table!(GlFunctions {
     resume_transform_feedback: c"glResumeTransformFeedback" => fn();
     transform_feedback_varyings: c"glTransformFeedbackVaryings" => fn(u32, i32, *const *const c_char, u32);
     get_transform_feedback_varying: c"glGetTransformFeedbackVarying" => fn(u32, u32, i32, *mut i32, *mut i32, *mut u32, *mut c_char);
-    bind_buffer_base: c"glBindBufferBase" => fn(u32, u32, u32);
-    bind_buffer_range: c"glBindBufferRange" => fn(u32, u32, u32, isize, isize);
     gen_queries: c"glGenQueries" => fn(i32, *mut u32);
     delete_queries: c"glDeleteQueries" => fn(i32, *const u32);
     begin_query: c"glBeginQuery" => fn(u32, u32);
@@ -278,6 +276,13 @@ function_table!(GlFunctions {
     uniform_matrix4x2fv: c"glUniformMatrix4x2fv" => fn(i32, i32, u8, *const f32);
     uniform_matrix3x4fv: c"glUniformMatrix3x4fv" => fn(i32, i32, u8, *const f32);
     uniform_matrix4x3fv: c"glUniformMatrix4x3fv" => fn(i32, i32, u8, *const f32);
+    // Uniform buffers and uniform blocks (`uniform_blocks.rs`). The two
+    // indexed binds are those of transform feedback too.
+    bind_buffer_base: c"glBindBufferBase" => fn(u32, u32, u32);
+    bind_buffer_range: c"glBindBufferRange" => fn(u32, u32, u32, isize, isize);
+    get_uniform_block_index: c"glGetUniformBlockIndex" => fn(u32, *const c_char) -> u32;
+    uniform_block_binding: c"glUniformBlockBinding" => fn(u32, u32, u32);
+    get_active_uniform_blockiv: c"glGetActiveUniformBlockiv" => fn(u32, u32, u32, *mut i32);
     // Fences.
     fence_sync: c"glFenceSync" => fn(u32, u32) -> GlSync;
     client_wait_sync: c"glClientWaitSync" => fn(GlSync, u32, u64) -> u32;

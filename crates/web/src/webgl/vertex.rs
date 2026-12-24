@@ -48,7 +48,7 @@ pub(super) struct Attrib {
     integer: bool,
     stride: u32,
     offset: u64,
-    divisor: u32,
+    pub(super) divisor: u32,
     pub(super) buffer: Option<u32>,
 }
 
@@ -69,6 +69,23 @@ impl Default for Attrib {
 }
 
 impl Attrib {
+    /// The end, in bytes of the buffer, of the element `index` of the
+    /// array (OpenGL ES 3.0.6 §2.9, Table 2.9); `None` on overflow.
+    pub(super) fn end_of(&self, index: u64) -> Option<u64> {
+        let element = match AttribType::from_gl(self.kind) {
+            Some(AttribType::Int2101010Rev | AttribType::UnsignedInt2101010Rev) => 4,
+            kind => u64::from(self.size) * kind.map_or(4, type_size),
+        };
+        let stride = match self.stride {
+            0 => element,
+            stride => u64::from(stride),
+        };
+        index
+            .checked_mul(stride)?
+            .checked_add(self.offset)?
+            .checked_add(element)
+    }
+
     /// The class of the values that the attribute's array gives.
     fn class(&self) -> ValueClass {
         match (self.integer, AttribType::from_gl(self.kind)) {
@@ -161,6 +178,11 @@ pub(crate) enum AttribInput {
     Int(Vec<i32>),
     /// `vertexAttribI4ui[v]`.
     Uint(Vec<u32>),
+}
+
+/// The number of attribute locations of an input of the type `ty`.
+pub(super) fn locations(ty: u32) -> u32 {
+    input_class(ty).1
 }
 
 /// The class of the values of a shader input type and the locations that

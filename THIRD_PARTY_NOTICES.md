@@ -752,6 +752,10 @@ swb's MIT License. The file carries the notice of the MPL-2.0:
 https://registry.khronos.org/webgl/specs/latest/2.0/webgl2.idl, copied on 2026-12-22; M23 step 5a3a),
 with swb's changes listed at the top of the file. The binding glue of the WebGL interfaces in
 `crates/web/src/generated/` is generated from it (compiled only in builds with the `webgl` feature).
+Since ADR 0180 the file also has `WebGLRenderingContext` of the WebGL 1.0 file and the interfaces of eleven
+WebGL 1 extensions, whose text follows the IDL of their specifications in the Khronos WebGL extension registry
+(https://registry.khronos.org/webgl/extensions/, read on 2026-12-24; the registry is part of the same Khronos
+WebGL material).
 The notice of the Khronos files, which the IDL file keeps:
 
 ```

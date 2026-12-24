@@ -502,13 +502,28 @@ leave a choice.
 - **A buffer in two roles.** A buffer at a point of the bound transform
   feedback object that is also bound to another kind of binding point
   (`ARRAY_BUFFER`, an attribute of the bound vertex array object, a pixel
-  buffer target, a copy target) is not read or written:
+  buffer target, a copy target, the generic binding or a binding point
+  of `UNIFORM_BUFFER`) is not read or written:
   `bufferData`, `bufferSubData`, `getBufferSubData`, `copyBufferSubData`,
   `readPixels` into it and uploads from it give `INVALID_OPERATION`. A
-  draw is refused when an enabled attribute reads such a buffer, and
-  during a capture when any buffer of the object is so bound. A buffer of
-  any capture that runs (also paused, also of an object that is not
-  bound) is not read or written through any target.
+  draw is refused when an enabled attribute or a uniform block of the
+  program reads a buffer of a point of the bound object, and during a
+  capture when any buffer of the object is so bound. A buffer of any
+  capture that runs (also paused, also of an object that is not bound) is
+  not read or written through any target.
+- **Uniform buffers (ADR 0180).** `bindBufferBase`, `bindBufferRange` and
+  `getIndexedParameter` choose by the target or the name: transform
+  feedback here, `UNIFORM_BUFFER` in `uniform_buffers.rs`, anything else
+  `INVALID_ENUM`. The two kinds of binding points are independent: a bind
+  of a uniform binding point is no error during a capture, the begin of a
+  capture is no error with a buffer in two roles (its draws are), and a
+  deleted buffer leaves the points of both kinds (probe case
+  `tf-uniform-buffers`: all 73 rows equal Chrome's).
+- **WebGL 1.** A context of version 1 has no transform feedback and no
+  pixel buffers: its interface has none of the members, and the filter
+  of ADR 0180 section 6 answers the names, the targets and
+  `RASTERIZER_DISCARD` with `INVALID_ENUM` before the shared code sees
+  them (probe case `webgl1-newer`).
 
 A draw that the browser accepts counts its vertices in the browser's
 shadow. The GPU process can skip a draw that the browser counted (a
@@ -554,6 +569,11 @@ before the link.
   maxima of such a buffer are computed again before it is used as an
   element array buffer. A page cannot bind a buffer of both kinds, but
   the GPU process does not rely on the browser for that.
+- On macOS the layer keeps the page's uniform binding points
+  (ADR 0180), and a draw that captures into a buffer of such a point is
+  refused: a uniform block could read what the draw writes. The room of
+  a capture is the size that the page gave the buffer, not the padded
+  storage of ADR 0180, so a capture never writes into the padding.
 
 A refusal of the layer ends the context (`BadCommand`): the browser
 checked the same rule before it sent the command.
@@ -613,6 +633,11 @@ decode them). A float buffer is shown clamped to [0, 1].
 drawing buffer, as in Chrome (a set of the present value does nothing).
 swb shows the drawing buffer as sRGB in both cases and converts no
 upload.
+
+A WebGL 1 context has `drawingBufferStorage` too. It takes `RGBA8`, and
+`SRGB8_ALPHA8` only after `getExtension('EXT_sRGB')` (Chrome, measured:
+probe case `webgl1-newer`). `RGBA16F` needs `EXT_color_buffer_half_float`,
+which a WebGL 1 context of swb gets with ADR 0183.
 
 `makeXRCompatible()` stays a rejected promise (`InvalidStateError`): swb
 has no XR device.
@@ -732,11 +757,13 @@ names; "Known differences" has the result.
   (the objects and their points, the outputs of a link and the names that
   fail it, the limit of the components, begin, pause, resume and end with
   what each state forbids, the room of a draw for each mode and for
-  ranges, a buffer in two roles, the records),
-  `crates/gl-ffi/tests/parts/transform_feedback.rs` (the driver: a
-  capture stays inside its range, whole primitives, a pause, the separate
-  mode, deletes during a capture, and on macOS captured indices in the
-  bounds of a draw), `crates/swb/tests/gpu_process_transform_feedback.rs`
+  ranges, a buffer in two roles, a buffer at a uniform binding point, the
+  records), `crates/gl-ffi/tests/parts/transform_feedback.rs` (the
+  driver: a capture stays inside its range, whole primitives, a pause,
+  the separate mode, deletes during a capture, a capture that reads a
+  uniform block and whose buffer has padded storage, and on macOS
+  captured indices in the bounds of a draw and a capture buffer at a
+  uniform binding point), `crates/swb/tests/gpu_process_transform_feedback.rs`
   (the real GPU process: a capture with a pause and the count of its
   primitives, 21 bad commands that each lose their context and nothing
   else, and captured bytes as indices), the round trip and the limits of

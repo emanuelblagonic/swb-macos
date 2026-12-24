@@ -652,3 +652,116 @@ fn a_buffer_at_a_binding_point_and_elsewhere() {
     assert_eq!(draw(&mut gl, POINTS, 1), 0);
     assert_eq!(error(&mut gl), 0);
 }
+
+/// Transform feedback meets the uniform buffers (ADR 0180; Chrome,
+/// measured: probe case `tf-uniform-buffers`): the generic binding and the
+/// binding points of `UNIFORM_BUFFER` are bindings outside transform
+/// feedback, and a uniform block does not read a buffer of a binding
+/// point of the bound transform feedback object.
+#[test]
+fn a_buffer_at_a_binding_point_and_at_a_uniform_binding() {
+    const UNIFORM_BUFFER: u32 = 0x8A11;
+    const BLOCK_VS: &str = "#version 300 es
+uniform B { vec4 k; };
+in float a;
+out float v;
+void main() { v = a + k.x; gl_Position = vec4(a); }
+";
+    let (mut gl, recorder) = context();
+    let p = gl.create_program().unwrap();
+    for (kind, source) in [(VERTEX_SHADER, BLOCK_VS), (FRAGMENT_SHADER, FS)] {
+        let s = gl.create_shader(kind).unwrap().unwrap();
+        gl.shader_source(own(&gl, s).unwrap(), source.to_owned());
+        gl.compile_shader(own(&gl, s).unwrap());
+        gl.attach_shader(own(&gl, p).unwrap(), own(&gl, s).unwrap());
+    }
+    varyings(&mut gl, p, &["v"], INTERLEAVED);
+    gl.link_program(own(&gl, p).unwrap());
+    assert!(linked(&mut gl, p));
+    gl.use_program(own(&gl, p));
+    let block = buffer(&mut gl, UNIFORM_BUFFER, 16);
+    let out = buffer(&mut gl, TFB, 32);
+    gl.bind_buffer_base(UNIFORM_BUFFER, 0, own(&gl, block));
+    gl.feedback_bind_buffer(0, own(&gl, out), None);
+    gl.bind_buffer(UNIFORM_BUFFER, None);
+    assert_eq!(error(&mut gl), 0);
+
+    // Two buffers: draws with and without a capture; a bind of a uniform
+    // binding point is no error during a capture.
+    assert_eq!(draw(&mut gl, POINTS, 1), 0);
+    gl.begin_transform_feedback(POINTS);
+    assert_eq!(draw(&mut gl, POINTS, 2), 0);
+    assert_eq!(
+        last(&recorder),
+        "DrawArrays { mode: Points, first: 0, count: 2 }"
+    );
+    gl.bind_buffer_base(UNIFORM_BUFFER, 1, own(&gl, block));
+    gl.bind_buffer(UNIFORM_BUFFER, None);
+    assert_eq!(error(&mut gl), 0);
+    gl.end_transform_feedback();
+
+    // The buffer of the capture at a uniform binding point that no block
+    // reads, by `bindBufferBase` and by `bindBufferRange`: no call may
+    // use it, a draw without a capture runs, a draw of a capture does not
+    // (the begin is no error).
+    for range in [None, Some((0, 16))] {
+        match range {
+            None => gl.bind_buffer_base(UNIFORM_BUFFER, 3, own(&gl, out)),
+            Some((offset, size)) => {
+                gl.bind_buffer_range(UNIFORM_BUFFER, 3, own(&gl, out), offset, size);
+            }
+        }
+        gl.bind_buffer(UNIFORM_BUFFER, None);
+        assert_eq!(error(&mut gl), 0);
+        assert!(gl.feedback_refuses(out));
+        gl.bind_buffer(TFB, own(&gl, out));
+        gl.buffer_sub_data(TFB, 0, SubData::Bytes(&[0; 4]));
+        assert_eq!(error(&mut gl), INVALID_OPERATION);
+        assert_eq!(draw(&mut gl, POINTS, 1), 0);
+        gl.begin_transform_feedback(POINTS);
+        assert_eq!(error(&mut gl), 0);
+        let before = count(&recorder);
+        assert_eq!(draw(&mut gl, POINTS, 1), INVALID_OPERATION);
+        assert_eq!(count(&recorder), before, "nothing is recorded");
+        gl.end_transform_feedback();
+        gl.bind_buffer_base(UNIFORM_BUFFER, 3, None);
+        assert!(!gl.feedback_refuses(out));
+    }
+    // The generic binding alone is such a binding too.
+    gl.bind_buffer(UNIFORM_BUFFER, own(&gl, out));
+    assert!(gl.feedback_refuses(out));
+    assert_eq!(draw(&mut gl, POINTS, 1), 0);
+    gl.begin_transform_feedback(POINTS);
+    assert_eq!(draw(&mut gl, POINTS, 1), INVALID_OPERATION);
+    gl.end_transform_feedback();
+    gl.bind_buffer(UNIFORM_BUFFER, None);
+    assert_eq!(error(&mut gl), 0);
+
+    // The buffer of the block at a binding point of the bound object: no
+    // draw, with or without a capture. With another object bound, or with
+    // the buffer at the generic binding of transform feedback only, the
+    // draw runs.
+    gl.feedback_bind_buffer(1, own(&gl, block), None);
+    assert_eq!(error(&mut gl), 0);
+    assert!(gl.feedback_refuses(block));
+    assert_eq!(draw(&mut gl, POINTS, 1), INVALID_OPERATION);
+    gl.begin_transform_feedback(POINTS);
+    assert_eq!(draw(&mut gl, POINTS, 1), INVALID_OPERATION);
+    gl.end_transform_feedback();
+    let other = gl.create_transform_feedback().unwrap();
+    gl.bind_transform_feedback(TRANSFORM_FEEDBACK, own(&gl, other));
+    assert!(!gl.feedback_refuses(block));
+    assert_eq!(draw(&mut gl, POINTS, 1), 0);
+    gl.bind_buffer(TFB, own(&gl, block));
+    assert_eq!(draw(&mut gl, POINTS, 1), 0);
+    gl.bind_transform_feedback(TRANSFORM_FEEDBACK, None);
+    assert_eq!(draw(&mut gl, POINTS, 1), INVALID_OPERATION);
+
+    // A deleted buffer leaves the binding points of both kinds.
+    gl.delete_buffer(own(&gl, block));
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 1), Param::Null);
+    assert_eq!(gl.indexed_parameter(0x8A28, 0), Param::Null);
+    assert_eq!(gl.indexed_parameter(0x8A28, 1), Param::Null);
+    assert_eq!(error(&mut gl), 0);
+    assert_eq!(draw(&mut gl, POINTS, 1), INVALID_OPERATION, "no buffer");
+}
