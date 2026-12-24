@@ -4,6 +4,24 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: M23 step 9, the exit test
+
+- `crates/automation/tests/m23_exit.rs` maps the 9 works items of M23 to
+  their tests, probe cases, answer files, tool runs, hostile cases and
+  departures. Items 1, 3, 5, 6, 7 and 8 are met, 2 and 4 with listed
+  departures; item 9, the owner's try, is open, with the owner's decision
+  whether WebGL is on by default.
+- The other targets keep their scores in the default and the `webgl`
+  build; the hostile set passes (one stroke case is near its 5 s limit
+  and stops under load, as in M22).
+- The empty OpenStreetMap map seen twice in M23 is older than M23: under
+  a fixed CPU load the M23 plan commit's build fails too (1 of 50 runs;
+  the final build 5 of 50). Only the first tile is requested in a failing
+  run; the cause is in the backlog.
+- No test checks a reload with the saved world, the direction of mouse
+  look or the Wayland pointer lock: the owner's try covers them.
+- Next: the owner's try, then the maintenance of M23.
+
 ## 2026-12-23: M23 step 8c, fast raster paths for canvas images
 
 - A reproduction of the voxel frame without WebGL showed where the

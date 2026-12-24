@@ -3,8 +3,8 @@
 //! run here with the same input steps (`swb_automation::run_steps`) and the values of their
 //! queries are the ones that Chromium 148 gave (`tests/data/pointer-lock.json` and
 //! `tests/data/modifier-keys.json`: `swbtools probe --json --compact FILE`, three runs; the
-//! results of a case become the values of its `js` queries). Four cases of the pointer lock file
-//! are not compared with Chromium, for the reasons in [`NOT_COMPARED`]; five differ on purpose
+//! results of a case become the values of its `js` queries). One case of the pointer lock file
+//! is not compared with Chromium, for the reason in [`NOT_COMPARED`]; five differ on purpose
 //! ([`DEPARTURES`]). The tests below check what no probe can see: the host interface (`Ask` and
 //! `Refuse`), the end of the lock by the host and the window, a frame, and the held modifiers.
 

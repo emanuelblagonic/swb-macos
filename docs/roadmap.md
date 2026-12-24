@@ -822,6 +822,11 @@ Steps:
      (an opaque copy, a premultiplied blend), measured at scale 1 and 2
      before the owner's try.
 9. Exit test, hostile cases, the owner's try; then the maintenance.
+   - 9a (`measurer`): the other targets in the default and the `webgl`
+     build of the final code, and the whole hostile set (items 7, 8).
+   - 9b (`implementer`): the exit test `m23_exit.rs`.
+   - 9c (owner, 2026-12-24: after 9b; `measurer`, about 30 minutes of
+     CPU): is the empty OpenStreetMap map of 8a and 9a new in M23?
 
 ### M23 step 1: results (2026-12-21)
 
@@ -1442,6 +1447,34 @@ medians of 3 runs. Chromium 148 with `--webgl gpu-egl` (the same driver).
   time at both scales. The page's own work (scripts, the WebGL calls,
   the HUD canvas at device size) now takes the larger share of a frame:
   about 13 ms at scale 1 and 27 ms at scale 2.
+
+### M23 step 9: results (2026-12-24)
+
+- 9a, the other targets (llvmpipe; release builds of the M23 plan commit
+  2c206756, of a7e2ced6 and of its `webgl` build): with JavaScript off
+  the 14 fixtures are equal in the three builds and at or above
+  `fixtures/scores.json`; with JavaScript on no fixture is lower than at
+  2c206756, apart from the known noise (`senko-rts` random maps,
+  `ars-technica`, `super-on-and-off-road`). No other target makes a
+  WebGL 2 context. The whole hostile set at a7e2ced6: 859 cases, 814 ok,
+  the known failure `nest-div-100000`, 43 skipped (media and WebGL; the
+  WebGL cases run in `just check-webgl`), and `canvas-stroke-curve-spans`
+  stopped by the 5 s script limit under load (3 of 3 alone passed; flaky
+  list).
+- 9c: one JS-on run of `osm-zagreb` in 9a had an empty map, as one in 8a.
+  Under a fixed CPU load the build of 2c206756 failed 1 of 50 runs and the
+  one of a7e2ced6 5 of 50 (p = 0.20); without added load none failed. The
+  failure is older than M23 (backlog, "Flaky tests").
+- 9b, the exit test `crates/automation/tests/m23_exit.rs`: items 1, 3, 5,
+  6, 7 and 8 met; 2 and 4 met with listed departures; 9 (the owner's try)
+  open, with the owner's decision whether WebGL is on by default (item
+  6). The review made the guard of the default feature check every line
+  of the manifests that names `webgl`. `just check`, `just check-webgl`
+  and `just check-media` passed (`check-media` with one test of the flaky
+  list).
+- What no test checks, for the owner's try: a reload with the saved
+  world, the direction and feel of mouse look, the Wayland pointer lock,
+  mining, placing and the hotbar with real input in the window.
 
 ## Backlog
 
@@ -6438,8 +6471,10 @@ findings to the area where they belong.
     race).
   - `slow_replay.rs` `an_abort_controller_cancels_a_late_fetch` (empty log
     or index out of bounds; failed in M16 step 4, M19 step 2, M20 steps 4a
-    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; a test that waits for the
-    abort's rejection instead of 30 ms of quiet would close it) and
+    and 7a, M22 steps 5.1 and 5.3, M23 step 4d; M23 step 9b in `just
+    check-media`, and then once in 3 runs alone on a quiet machine; a test
+    that waits for the abort's rejection instead of 30 ms of quiet would
+    close it) and
     `after_and_count_choose_the_late_requests` (two late completions of
     equal delay in the other order; M20 steps 3a and 8b; M23 step 5a3a
     while an agent built in parallel, 3 of 3 alone; M23 step 8c, 3 of 3
@@ -6536,11 +6571,23 @@ findings to the area where they belong.
 - `compare --js` of Ars Technica varies from run to run, at the base too
   (pixels 0.9901 or 0.9891, one extra element); cause not looked for. (M9
   feature 12b2)
-- `compare --js osm-zagreb` gave an empty map once in four runs (the
-  `webgl` build of 240a8f48, beside a full `just check`: geometry 0.8082,
-  pixels 0.4974, 23 of 25 tile images missing); three reruns gave 1.0000
-  and 0.9982, as the default builds. Cause not looked for; the failed run
-  had no debug log. (M23 step 8a)
+- `compare --js osm-zagreb` sometimes gives an empty map under load
+  (geometry 0.8082, pixels 0.4974, 23 of 25 tile images missing; otherwise
+  1.0000 and 0.9982): once in step 8a (the `webgl` build of 240a8f48,
+  beside a full `just check`), once in step 9a (the default build of
+  a7e2ced6). Step 9c: without added load 0 of 10 runs failed; under 16
+  busy processes the build of the M23 plan commit 2c206756 failed 1 of 50
+  runs and the one of a7e2ced6 5 of 50 (p = 0.20), so it is older than M23
+  and not WebGL code. In a failing run the map container has its full
+  box, the style sheets and scripts came before the first tile, and the
+  page requests only the first of the 24 tiles; no warning or script error.
+  Next: log the engine's image fetches and the page's console in a failing
+  run. The test `osm_zagreb` showed the same symptom under load in M23
+  step 5a3b. (M23 steps 8a, 9a and 9c)
+- Hostile case `canvas-stroke-curve-spans` (16 canvases of 2,100,000
+  calls): 4.5 to 4.8 s alone since M19 against the 5 s script limit, so
+  under load the limit stops it ("inactive", no "canvas done"): M22 step
+  3.4 and M23 step 9a; 3 of 3 alone passed. (M23 step 9a)
 
 ### Code quality
 
