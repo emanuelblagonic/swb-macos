@@ -291,6 +291,36 @@ had.
 - `web/tests/webgl_offscreen.rs` runs on both systems (a recorder, no driver). The cases `offscreen-webgl-*` of
   `engine/tests/webgl_complete.rs` are macOS only.
 
+### Canvases in messages and workers, WebGL in workers (ADR 0183 section 3)
+
+New in shared code, written on the Mac; **nobody compiled or ran it for Linux**. Nothing of it is in the driver
+code or in the GPU process.
+
+- An `ImageBitmap` and an `OffscreenCanvas` in a message (`web/src/structured.rs`, `structured/stored.rs`),
+  `HTMLCanvasElement.transferControlToOffscreen()`, the placeholder canvas (`canvas/src/placeholder.rs`, new:
+  two threads share a slot for the newest frame; `engine/src/document/canvases.rs`), `requestAnimationFrame`
+  and rendering updates in a dedicated worker (`engine/src/workers/thread.rs`), the 2D and WebGL contexts of a
+  worker (`web/idl/webgl.idl`: `[Exposed=(Window,Worker)]`).
+- `swb-gpu-ipc` (`host/mod.rs`, `host/channel.rs`): a page and its workers share a `PageAccount` (the blame
+  count); a channel for each worker that uses WebGL (`Channel::of_page`); limits of connected channels (8 for the
+  workers of a page, 48 for a host; `HostError::TooManyChannels`). **Changed behaviour on both systems:** the
+  49th connected channel of a host is refused in the browser; before, the 65th was refused by the GPU process,
+  which the browser took for a crash.
+- **Changed behaviour on both systems:** a worker has 4 WebGL contexts and a page 16 (`web/src/webgl/page.rs`);
+  a canvas element whose control was transferred has no bitmap of its own; `structuredClone` of a canvas
+  detaches it before the clone is made; `IMPLEMENTATION_COLOR_READ_FORMAT` and `_TYPE` are `null` with
+  `INVALID_OPERATION` without a readable image; the members of the three extension objects of WebGL 1 make no
+  error on a lost context; `getTranslatedShaderSource` keeps the source of the last compile (ADR 0183, "Rules
+  of both versions that changed with this work").
+- Tests on both systems: `engine/tests/webgl_workers.rs` (a real GPU process; `just test-webgl` names it;
+  **never run on llvmpipe**), `web/tests/structured_clone.rs`, `gpu-ipc/src/host/tests.rs`, the canvas tests of
+  the engine. macOS only: the cases of `engine/tests/webgl_complete.rs`. The hostile cases `offscreen-*`
+  (`tools/swbtools/hostile_cases/offscreen.py`, 7) **never ran with `swbtools hostile`** (the port's Mac has no
+  `uv`); they ran by hand there.
+- Apple's software renderer only: an attribute whose divisor goes from 1 back to 0 is still read at element 0
+  (roadmap backlog); the accelerated renderer is right. The heavy three.js pages (`webgl_shaders_ocean`,
+  `webgl_gpgpu_water`) reach the 5 s deadline of the GPU process on the software renderer.
+
 ### Drawing
 
 - An image at its own size in device pixels (a canvas, a video, a picture) is copied in place of sampled

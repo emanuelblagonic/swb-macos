@@ -20,7 +20,7 @@
 //! | Item | Verdict |
 //! |------|---------|
 //! | 1. git.kernel.org in the GUI | met: the live run of step 7.2 (the window on Xvfb): the list after 2.75 s, a reload and a click on a repository without a new challenge; the challenge takes 1.9 s on average at difficulty 5 (the goal: below 30 s); two transient HTTP 502 of the server; the owner's own try is item 9 |
-//! | 2. Dedicated workers | met with departures: 76 probe cases, the 36 of the three planned probe files and 40 of four files of steps 3.1 to 3.6; the 70 cases of the six files that `workers.rs` runs equal Chromium 148 in real and in virtual time except 51 listed departures in 14 cases (data: workers have an opaque origin, no JSON modules, depth 16, no `requestAnimationFrame`) |
+//! | 2. Dedicated workers | met with departures: 76 probe cases, the 36 of the three planned probe files and 40 of four files of steps 3.1 to 3.6; the 70 cases of the six files that `workers.rs` runs equal Chromium 148 in real and in virtual time except 50 listed departures in 13 cases (data: workers have an opaque origin, no JSON modules, depth 16; 51 in 14 cases before ADR 0183 gave workers `requestAnimationFrame`) |
 //! | 3. Time limits, limits of number and memory, the end of a thread | met: no limit of 5 s for a worker's task, 128 threads, 1,024 waiting, 512 MiB of heap, 32,768 `Worker` objects; `terminate()`, the end of a document and of the page stop the thread in each state; 29 hostile cases |
 //! | 4. `isSecureContext` and `crypto.subtle` | met with departures: 232 queries of 8 probe cases equal Chromium except 13 listed departures (no key generation, export, JWK, PBKDF2, HKDF, AES-KW, Ed25519); the published test vectors pass; `isSecureContext` equals Chromium in 14 kinds of document and worker at 3 origins; wpt `crypto` 1,572 of 3,022 (Chromium 1,606) |
 //! | 5. Streams and bodies | met with departures: 47 probe cases with 21 listed departures (no byte streams, no request streams, the order of the dictionary members); the ratchet of the web platform tests is 4,634 (437 before; Chromium 4,607): `streams` 1,712 (Chromium 1,638), `bodies` 1,247 (1,245), `crypto` 1,572, `workers` 103 |
@@ -251,9 +251,10 @@ mod item2_workers {
     //! `workers` 103 of Chromium's 118 (14 of the 15 are the opaque origin of `data:` workers, one
     //! is `SharedWorker`).
     //!
-    //! Departures: `DEPARTURES` in `workers.rs` (51 entries in 14 cases), `VIRTUAL_DEPARTURES` (1)
-    //! and the lists of `worker_global.rs`. The reasons: no `requestAnimationFrame`, `OffscreenCanvas`
-    //! or WebAssembly in a worker; `terminate()` also drops the errors that wait; the errors of
+    //! Departures: `DEPARTURES` in `workers.rs` (50 entries in 13 cases), `VIRTUAL_DEPARTURES` (1)
+    //! and the lists of `worker_global.rs`. The reasons: no WebAssembly in a worker (at the exit
+    //! also no `requestAnimationFrame` and no `OffscreenCanvas`, which ADR 0167 and ADR 0183
+    //! added); `terminate()` also drops the errors that wait; the errors of
     //! scripts of other origins are not muted and their rejections fire `unhandledrejection`
     //! (backlog of step 3.5); a `data:` worker has an opaque origin where Chromium gives it the
     //! owner's (backlog of steps 3.3, 3.5 and 3.6; 14 web platform tests); no JSON modules, as on
@@ -1920,7 +1921,7 @@ mod guards {
     fn the_departure_tables_have_the_sizes_of_the_maps() {
         assert_eq!(
             table_entries("crates/engine/tests/workers.rs", "DEPARTURES"),
-            51,
+            50,
             "item 2: DEPARTURES of workers.rs"
         );
         assert_eq!(

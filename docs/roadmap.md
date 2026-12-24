@@ -6908,6 +6908,26 @@ findings to the area where they belong.
   - macOS, 2026-12-24, the tests of ADR 0183 section 3 beside two other builds:
     `engine/tests/webgl.rs` `a_small_read_into_a_large_view_writes_only_its_pixel` again
     (the time limit of a script; 1 of 2 alone, in 4.9 s of the 5 s).
+  - macOS, 2026-12-24, the check of ADR 0183 (all engine tests, four programs at a time,
+    beside other builds with a load average of 300 to 460): 5 of 2,009 tests failed.
+    `a_small_read_into_a_large_view_writes_only_its_pixel` again, 0 of 3 alone at that
+    load and 3 of 3 alone at a load average of 110, in 4.56 s each: its loop over 65
+    million bytes takes 4.5 to 4.9 s of the 5 s for a script, so it fails whenever the
+    machine is busier; the test needs a smaller view or a count in native code.
+    `probe_net.rs` `module_graph_probe_cases_match_chromium`
+    (`import-call-base-cors-absolute`; 1 of 3 alone). `webgl_chrome_mac.rs`
+    `a_video_with_ranges_of_two_origins_is_not_uploaded` (2 of 3 alone) and, not in this
+    list before, `media_origin.rs`
+    `a_video_from_another_origin_stays_unreadable_after_a_range_of_the_pages_origin`
+    (2 of 3 alone; it ends in 0.05 s with `ok` for the reads and `InvalidStateError`
+    for `createImageBitmap`: the video has no frame yet at `loadeddata`, so nothing is
+    drawn and nothing is read; no pixel of another origin is read, but the test cannot
+    tell; the same symptom as the test before it, so probably the wait for the first
+    frame in `engine/src/media/frames.rs`; not checked on the commit before ADR 0183).
+    Not in this list before:
+    `media_controls_timers.rs`
+    `hidden_controls_make_a_playing_video_wake_the_loop_no_more_than_the_video_does`
+    (50 renders with controls, 48 without, in a window of real time; 3 of 3 alone).
   - `frames` `the_long_tasks_of_frames_leave_the_top_level_running` (time limit of a task;
     once, macOS, 2026-12-23, load average about 100; 3 of 3 alone).
   - `media_frame_loop.rs` `the_frame_decision_sees_a_due_frame_without_a_poll` (macOS,
@@ -6972,7 +6992,9 @@ findings to the area where they belong.
   - `swb-web` `node_iterator` `a_million_iterators_made_and_dropped_all_work`, and
     `osm_gaps_limits` `thousands_of_workers_with_large_messages_stay_bounded` and
     `an_element_with_many_attributes_reads_as_nodes` (the time limit of scripts; macOS,
-    2026-12-23, beside builds with a load average of 40 to 90; each 3 of 3 alone).
+    2026-12-23, beside builds with a load average of 40 to 90; each 3 of 3 alone; all
+    three again on 2026-12-24 in the check of ADR 0183 at a load average of 110, each 1
+    of 1 alone).
   - `media_playback.rs`
     `removal_play_after_a_seek_to_the_end_autoplay_and_pause_during_a_seek_match_chromium`
     (macOS, 2026-12-23, all test binaries at once: a position of 0.5 s instead
