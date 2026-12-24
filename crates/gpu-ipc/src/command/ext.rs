@@ -13,6 +13,7 @@
 //! transfer fits its buffer: the GPU process checks that against the size
 //! of the buffer before the driver runs the transfer.
 
+use super::feedback::{self, FeedbackCommand};
 use super::{
     Command, Data, MAX_3D_TEXTURE_SIZE, MAX_LEVELS, MAX_TEXTURE_SIZE, PixelStore, image_limits,
     read_data, read_enum, read_side, read_store, read_texture_target, write_data,
@@ -128,12 +129,15 @@ pub enum ExtCommand<'a> {
         format: CompressedFormat,
         source: u64,
     },
+    /// A transform feedback command (ADR 0181 section 4).
+    Feedback(FeedbackCommand<'a>),
 }
 
 impl ExtCommand<'_> {
     /// The operation number.
     pub(super) fn op(&self) -> u32 {
         match self {
+            ExtCommand::Feedback(command) => command.op(),
             ExtCommand::CompressedTexImage { .. } => COMPRESSED_TEX_IMAGE,
             ExtCommand::CompressedTexSubImage { .. } => COMPRESSED_TEX_SUB_IMAGE,
             ExtCommand::CompressedTexStorage { .. } => COMPRESSED_TEX_STORAGE,
@@ -157,6 +161,7 @@ impl ExtCommand<'_> {
     /// The payload of the record.
     pub(super) fn encode(&self, w: &mut Writer) {
         match self {
+            ExtCommand::Feedback(command) => command.encode(w),
             ExtCommand::CompressedTexImage {
                 target,
                 level,
@@ -297,10 +302,11 @@ impl ExtCommand<'_> {
                 w.u32(format.gl());
                 w.u64(*source);
             }
-            // The records with data: `encode`.
+            // The records with data and the others: `encode`.
             ExtCommand::CompressedTexImage { .. }
             | ExtCommand::CompressedTexSubImage { .. }
-            | ExtCommand::CompressedTexStorage { .. } => {}
+            | ExtCommand::CompressedTexStorage { .. }
+            | ExtCommand::Feedback(_) => {}
         }
     }
 
@@ -420,10 +426,13 @@ fn read_image_data<'a>(
 pub(super) fn decode<'a>(
     op: u32,
     r: &mut Reader<'a>,
-    _ids: &dyn super::Ids,
+    ids: &dyn super::Ids,
     transfer_len: u64,
 ) -> Result<ExtCommand<'a>, Error> {
     Ok(match op {
+        feedback::FIRST_OP..=feedback::LAST_OP => {
+            ExtCommand::Feedback(feedback::decode(op, r, ids)?)
+        }
         COMPRESSED_TEX_IMAGE => {
             let target = read_enum(r, "image target", ImageTarget::from_gl)?;
             let level = r.u32_max("level", MAX_LEVELS - 1)?;

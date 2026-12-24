@@ -80,8 +80,12 @@ mod tests_pixel_buffers;
 mod tests_present;
 #[cfg(test)]
 mod tests_textures;
+#[cfg(test)]
+mod tests_transform_feedback;
 mod texture_bindings;
 mod textures;
+mod transform_feedback;
+mod transform_feedback_bindings;
 mod uniforms;
 mod uploads;
 mod vertex;

@@ -54,7 +54,6 @@ const ACTIVE_ATTRIBUTES: u32 = 0x8B89;
 const TRANSFORM_FEEDBACK_BUFFER_MODE: u32 = 0x8C7F;
 const TRANSFORM_FEEDBACK_VARYINGS: u32 = 0x8C83;
 const ACTIVE_UNIFORM_BLOCKS: u32 = 0x8A36;
-const INTERLEAVED_ATTRIBS: u32 = 0x8C8C;
 
 /// A shader object.
 #[derive(Debug)]
@@ -101,6 +100,9 @@ pub(super) struct ProgramState {
     /// and of the value shadow that count against the page's memory.
     retained: u64,
     value_bytes: u64,
+    /// The outputs that transform feedback captures
+    /// (`transform_feedback.rs`).
+    pub(super) feedback: super::transform_feedback::ProgramFeedback,
 }
 
 impl ProgramState {
@@ -641,6 +643,12 @@ impl Context {
         let Some(id) = self.program_arg(program) else {
             return;
         };
+        // The program of a capture, also of a paused one (OpenGL ES 3.0.6
+        // §2.15.2).
+        if self.shadow.feedback.holds_program(id) {
+            self.error(ErrorCode::InvalidOperation);
+            return;
+        }
         let limits = self.checker_limits();
         let Some(state) = self.shadow.programs.programs.get(&id) else {
             return;
@@ -667,6 +675,8 @@ impl Context {
                 (result, log)
             }
         };
+        let (result, log, captured) =
+            super::transform_feedback::link(&state.feedback, &vertex, result, log);
         let retained = result
             .vertex
             .iter()
@@ -735,6 +745,7 @@ impl Context {
             state.first_element = first_element;
             state.retained = retained;
             state.value_bytes = value_words * 4;
+            state.feedback.linked(linked, captured);
         }
         let Some((texts, uniforms)) = records else {
             return;
@@ -751,6 +762,7 @@ impl Context {
         let Some(uniforms) = self.inline_or_transfer(&uniforms) else {
             return;
         };
+        self.record_feedback_varyings(id);
         self.record(&Command::LinkProgram {
             program: id,
             uniforms,
@@ -812,6 +824,12 @@ impl Context {
                 Some(id)
             }
         };
+        // Not while a capture runs, also for the program in use (OpenGL
+        // ES 3.0.6 §2.15.2; Chrome, measured).
+        if self.shadow.feedback.capturing() {
+            self.error(ErrorCode::InvalidOperation);
+            return;
+        }
         let old = std::mem::replace(&mut self.shadow.programs.current, id);
         self.record(&Command::UseProgram { program: id });
         if let Some(old) = old
@@ -856,14 +874,9 @@ impl Context {
             ),
             ACTIVE_ATTRIBUTES => count(linked.map_or(0, |l| l.attributes.len())),
             ACTIVE_UNIFORMS => count(linked.map_or(0, |l| l.uniforms.len())),
-            // `INTERLEAVED_ATTRIBS` before the first link that passed and 0
-            // after it (Chromium, measured: probe case `program-calls`).
-            TRANSFORM_FEEDBACK_BUFFER_MODE => Param::Int(if linked.is_some() {
-                0
-            } else {
-                i64::from(INTERLEAVED_ATTRIBS)
-            }),
-            TRANSFORM_FEEDBACK_VARYINGS | ACTIVE_UNIFORM_BLOCKS => Param::Int(0),
+            TRANSFORM_FEEDBACK_BUFFER_MODE => Param::Int(state.feedback.mode()),
+            TRANSFORM_FEEDBACK_VARYINGS => Param::Int(state.feedback.count()),
+            ACTIVE_UNIFORM_BLOCKS => Param::Int(0),
             _ => {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null

@@ -282,8 +282,11 @@ impl Context {
         let Some(read) = self.checked_read(rect, format, kind, Into::PackBuffer) else {
             return;
         };
+        // The last: a buffer that transform feedback holds
+        // (`transform_feedback.rs`).
         if !offset.is_multiple_of(type_bytes(kind))
             || !ends_inside(offset, read.needed, self.buffer_size(buffer))
+            || self.feedback_refuses(buffer)
         {
             self.error(ErrorCode::InvalidOperation);
             return;

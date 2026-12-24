@@ -33,7 +33,9 @@
 use std::ffi::c_void;
 
 use crate::Error;
-use crate::consts::{GL_COPY_READ_BUFFER, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER};
+use crate::consts::{
+    GL_COPY_READ_BUFFER, GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_TRANSFORM_FEEDBACK_BUFFER,
+};
 use crate::context::GlContext;
 use crate::data::Bytes;
 use crate::images::{PACK, apply_layout, sizei, unpack_source};
@@ -90,8 +92,15 @@ fn check_rows(size: [u32; 3], layout: &PixelLayout) -> Result<(), Error> {
     Ok(())
 }
 
+/// True for a target whose buffer the driver has bound only inside a
+/// function of the layer: the two pixel buffer targets, and the generic
+/// binding point of transform feedback (`transform_feedback.rs`: its
+/// buffer functions work as those of a pixel buffer target).
 fn is_pixel_target(target: u32) -> bool {
-    matches!(target, GL_PIXEL_PACK_BUFFER | GL_PIXEL_UNPACK_BUFFER)
+    matches!(
+        target,
+        GL_PIXEL_PACK_BUFFER | GL_PIXEL_UNPACK_BUFFER | GL_TRANSFORM_FEEDBACK_BUFFER
+    )
 }
 
 /// Takes the buffer of a pixel buffer target from the driver again (the
@@ -126,6 +135,7 @@ impl GlContext {
         match target {
             GL_PIXEL_PACK_BUFFER => self.vertex.pixel_pack,
             GL_PIXEL_UNPACK_BUFFER => self.vertex.pixel_unpack,
+            GL_TRANSFORM_FEEDBACK_BUFFER => self.vertex.feedback_buffer,
             _ => 0,
         }
     }
@@ -144,7 +154,7 @@ impl GlContext {
 
     /// The size of the live buffer `name` in bytes. On macOS not more than
     /// the size that the bounds of draws have for it.
-    fn buffer_size(&self, gl: &GlFunctions, name: u32) -> u64 {
+    pub(crate) fn buffer_size(&self, gl: &GlFunctions, name: u32) -> u64 {
         let mut size = 0i64;
         // SAFETY: a name from glGenBuffers that was not deleted.
         unsafe { (gl.bind_buffer)(GL_COPY_READ_BUFFER, name) };

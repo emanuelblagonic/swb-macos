@@ -40,6 +40,7 @@ pub(crate) enum ObjectKind {
     Sampler,
     Renderbuffer,
     Query,
+    TransformFeedback,
 }
 
 /// A WebGL object as a call gets it: the key of the context that made it
@@ -135,6 +136,8 @@ pub(super) struct Shadow {
     pub(super) renderbuffers: super::renderbuffers::Renderbuffers,
     /// Query objects and the active queries (`queries.rs`).
     pub(super) queries: super::queries::Queries,
+    /// Transform feedback objects (`transform_feedback.rs`).
+    pub(super) feedback: super::transform_feedback::Feedbacks,
 }
 
 impl Shadow {
@@ -158,6 +161,7 @@ impl Shadow {
             samplers: super::samplers::Samplers::new(units),
             renderbuffers: super::renderbuffers::Renderbuffers::default(),
             queries: super::queries::Queries::default(),
+            feedback: super::transform_feedback::Feedbacks::default(),
         }
     }
 }
@@ -625,7 +629,8 @@ impl Context {
                 *binding = None;
             }
         }
-        let array = shadow.vertex.current_mut();
+        self.feedback_buffer_deleted(id);
+        let array = self.shadow.vertex.current_mut();
         let mut dropped = 0;
         if array.element_buffer == Some(id) {
             array.element_buffer = None;
@@ -685,6 +690,11 @@ impl Context {
             .refund(&self.shared, state.size + copy, state.size);
     }
 
+    /// The buffers of `COPY_READ_BUFFER` and `COPY_WRITE_BUFFER`.
+    pub(super) fn copy_bindings(&self) -> [Option<u32>; 2] {
+        [self.shadow.copy_read, self.shadow.copy_write]
+    }
+
     /// The protocol's target of a WebGL 2 buffer target: `Err(true)` for
     /// another valid target (not done: uniform and transform feedback
     /// buffers), `Err(false)` for an invalid one.
@@ -696,7 +706,8 @@ impl Context {
             COPY_WRITE_BUFFER => Ok(BufferTarget::CopyWrite),
             PIXEL_PACK_BUFFER => Ok(BufferTarget::PixelPack),
             PIXEL_UNPACK_BUFFER => Ok(BufferTarget::PixelUnpack),
-            TRANSFORM_FEEDBACK_BUFFER | UNIFORM_BUFFER => Err(true),
+            TRANSFORM_FEEDBACK_BUFFER => Ok(BufferTarget::TransformFeedback),
+            UNIFORM_BUFFER => Err(true),
             _ => Err(false),
         }
     }
@@ -711,6 +722,7 @@ impl Context {
             Ok(BufferTarget::CopyWrite) => self.shadow.copy_write,
             Ok(BufferTarget::PixelPack) => self.shadow.pixel.pack,
             Ok(BufferTarget::PixelUnpack) => self.shadow.pixel.unpack,
+            Ok(BufferTarget::TransformFeedback) => self.shadow.feedback.generic,
             Err(_) => None,
         }
     }
@@ -749,9 +761,10 @@ impl Context {
                 };
                 let (wanted, copy) = match kind {
                     BufferTarget::ElementArray => (BufferKind::ElementArray, false),
-                    BufferTarget::Array | BufferTarget::PixelPack | BufferTarget::PixelUnpack => {
-                        (BufferKind::Other, false)
-                    }
+                    BufferTarget::Array
+                    | BufferTarget::PixelPack
+                    | BufferTarget::PixelUnpack
+                    | BufferTarget::TransformFeedback => (BufferKind::Other, false),
                     BufferTarget::CopyRead | BufferTarget::CopyWrite => (BufferKind::Other, true),
                 };
                 if state.kind != BufferKind::Undefined && state.kind != wanted && !copy {
@@ -773,6 +786,7 @@ impl Context {
             BufferTarget::CopyWrite => self.shadow.copy_write = id,
             BufferTarget::PixelPack => self.shadow.pixel.pack = id,
             BufferTarget::PixelUnpack => self.shadow.pixel.unpack = id,
+            BufferTarget::TransformFeedback => self.shadow.feedback.generic = id,
             BufferTarget::ElementArray => {
                 let old =
                     std::mem::replace(&mut self.shadow.vertex.current_mut().element_buffer, id);
@@ -805,6 +819,9 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
+        if !self.feedback_allows(id) {
+            return;
+        }
         let Some(usage_kind) = BufferUsage::from_gl(usage) else {
             self.error(ErrorCode::InvalidEnum);
             return;
@@ -1104,15 +1121,14 @@ impl Context {
             0x86A3 => Param::Uint32Array(Vec::new()), // COMPRESSED_TEXTURE_FORMATS
             0x8B9B => int(0x1908),                    // IMPLEMENTATION_COLOR_READ_FORMAT: RGBA
             0x8B9A => int(0x1401), // IMPLEMENTATION_COLOR_READ_TYPE: UNSIGNED_BYTE
-            0x8E24 | 0x8E23 => Param::Bool(false), // TRANSFORM_FEEDBACK_ACTIVE, _PAUSED
             // The bindings of objects that are not made: SAMPLER_BINDING,
-            // TRANSFORM_FEEDBACK_BINDING, TRANSFORM_FEEDBACK_BUFFER_BINDING,
             // UNIFORM_BUFFER_BINDING.
-            0x8919 | 0x8E25 | 0x8C8F | 0x8A28 => Param::Null,
-            _ => {
+            0x8919 | 0x8A28 => Param::Null,
+            // The transform feedback names (`transform_feedback.rs`).
+            _ => self.feedback_parameter(pname).unwrap_or_else(|| {
                 self.error(ErrorCode::InvalidEnum);
                 Param::Null
-            }
+            }),
         }
     }
 }

@@ -192,20 +192,21 @@ impl Context {
             return;
         }
         let Some(mode) = DrawMode::from_gl(mode) else {
-            self.error(ErrorCode::InvalidEnum);
+            self.error(self.bad_mode_error(negative));
             return;
         };
         if negative {
             self.error(ErrorCode::InvalidValue);
             return;
         }
-        if !self.draw_state(program) {
-            return;
-        }
-        if count == 0 || instances == Some(0) {
+        if !self.draw_state(program) || instances == Some(0) {
             return;
         }
         let (first, count) = (first.cast_unsigned(), count.cast_unsigned());
+        let copies = instances.map_or(1, i32::cast_unsigned);
+        if !self.feedback_draw(mode.gl(), count, copies, false) || count == 0 {
+            return;
+        }
         self.record(&match instances {
             None => Command::DrawArrays { mode, first, count },
             Some(n) => Command::DrawArraysInstanced {
@@ -269,11 +270,16 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
-        if !self.draw_state(program) {
+        if !self.draw_state(program) || draw.instances == Some(0) {
+            return;
+        }
+        // Transform feedback takes no draw with indices; without a
+        // capture nothing is counted.
+        if !self.feedback_draw(mode.gl(), 0, 0, true) {
             return;
         }
         let count = u64::from(draw.count.cast_unsigned());
-        if count == 0 || draw.instances == Some(0) {
+        if count == 0 {
             return;
         }
         if !self.indices_in_range(buffer, kind, offset, count) {
@@ -299,6 +305,18 @@ impl Context {
                 instances: n.cast_unsigned(),
             },
         });
+    }
+
+    /// The error of a draw whose mode is no draw mode: `INVALID_ENUM`.
+    /// While a capture of transform feedback runs, every mode but the
+    /// capture's is `INVALID_OPERATION`, also this one, and a negative
+    /// count comes before that (Chrome, measured: probe case `tf-3`).
+    fn bad_mode_error(&self, negative: bool) -> ErrorCode {
+        match (self.shadow.feedback.capturing(), negative) {
+            (false, _) => ErrorCode::InvalidEnum,
+            (true, true) => ErrorCode::InvalidValue,
+            (true, false) => ErrorCode::InvalidOperation,
+        }
     }
 
     /// The indices lie in the buffer and none is above `MAX_ELEMENT_INDEX`

@@ -107,6 +107,7 @@ mod pixels;
 mod program;
 mod queries;
 mod shm;
+mod transform_feedback;
 mod vertex;
 
 #[cfg(test)]
@@ -123,7 +124,7 @@ pub use display::RENDERER_ENV;
 pub use display::{Display, DisplayInfo, DisplayKind};
 pub use handles::{
     Buffer, Fence, Framebuffer, Program, Query, Renderbuffer, Sampler, Shader, Texture,
-    UniformLocation, VertexArray,
+    TransformFeedback, UniformLocation, VertexArray,
 };
 #[cfg(target_os = "macos")]
 pub use mac::memory::memory_footprint;
@@ -132,6 +133,7 @@ pub use pixels::{PixelLayout, group_size, transfer_size};
 pub use shm::{Access, SharedMemory, SharedRange};
 #[cfg(target_os = "macos")]
 pub use shm::{SharedMapping, shared_memory_file};
+pub use transform_feedback::FEEDBACK_BUFFERS;
 pub use vertex::{AttribValue, BufferData};
 
 /// The errors of the crate.

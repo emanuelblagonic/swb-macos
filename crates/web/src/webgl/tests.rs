@@ -703,7 +703,7 @@ fn a_member_that_is_not_done_sets_invalid_operation_only() {
         "clearColor",
         "texImage2D",
         "createQuery",
-        "getTransformFeedbackVarying",
+        "getUniformBlockIndex",
     ] {
         gl.not_done(member);
         assert_eq!(error(&mut gl), INVALID_OPERATION, "{member}");

@@ -37,19 +37,21 @@ mod socket;
 mod wire;
 
 pub use command::{
-    BufferSource, ClearValue, Command, Data, Decoder, Encoder, ExtCommand, INLINE_DATA_MAX, IdKind,
-    Ids, MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SAMPLES, MAX_SHADER_SOURCE,
+    BufferSource, ClearValue, Command, Data, Decoder, Encoder, ExtCommand, FeedbackCommand,
+    INLINE_DATA_MAX, IdKind, Ids, MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_FEEDBACK_BUFFERS,
+    MAX_FEEDBACK_NAME, MAX_FEEDBACK_VARYINGS, MAX_LEVELS, MAX_SAMPLES, MAX_SHADER_SOURCE,
     MAX_STRIDE, MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST,
     MAX_UNIFORM_NAME, MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore,
-    UniformName, UniformValues, Vec4Value, decode_uniform_names, encode_uniform_names,
+    UniformName, UniformValues, Vec4Value, decode_uniform_names, decode_varying_names,
+    encode_uniform_names, encode_varying_names,
 };
 pub use compressed::CompressedFormat;
 pub use enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
-    Capability, ColorBuffer, CompareFunc, DrawMode, ErrorCode, Face, FramebufferTarget, FrontFace,
-    HintMode, HintTarget, ImageTarget, IndexType, InternalFormat, PixelFormat, PixelType,
-    QueryTarget, RenderbufferFormat, ShaderKind, SizedFormat, StencilAction, TextureImageTarget,
-    TextureParameter, TextureTarget, UnsizedFormat,
+    Capability, ColorBuffer, CompareFunc, DrawMode, ErrorCode, Face, FeedbackMode,
+    FramebufferTarget, FrontFace, HintMode, HintTarget, ImageTarget, IndexType, InternalFormat,
+    PixelFormat, PixelType, QueryTarget, RenderbufferFormat, ShaderKind, SizedFormat,
+    StencilAction, TextureImageTarget, TextureParameter, TextureTarget, UnsizedFormat,
 };
 pub use extensions::{Extension, ExtensionSet};
 pub use host::{

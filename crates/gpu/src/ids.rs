@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use swb_gpu_ipc::{Command, IdKind, Ids};
+use swb_gpu_ipc::{Command, ExtCommand, FeedbackCommand, IdKind, Ids};
 
 /// The ids of one context.
 #[derive(Debug, Default)]
@@ -20,6 +20,7 @@ pub(crate) struct ContextIds {
     samplers: HashSet<u32>,
     renderbuffers: HashSet<u32>,
     queries: HashSet<u32>,
+    feedbacks: HashSet<u32>,
     /// Each program with the uniform elements of its last link.
     programs: HashMap<u32, u32>,
     /// The uniform elements of the program in use (it keeps them after a
@@ -81,6 +82,12 @@ impl ContextIds {
             Command::DeleteQuery { query } => {
                 self.queries.remove(&query);
             }
+            Command::Ext(ExtCommand::Feedback(FeedbackCommand::Create { feedback })) => {
+                self.feedbacks.insert(feedback);
+            }
+            Command::Ext(ExtCommand::Feedback(FeedbackCommand::Delete { feedback })) => {
+                self.feedbacks.remove(&feedback);
+            }
             Command::CreateProgram { program } => {
                 self.programs.insert(program, 0);
             }
@@ -116,6 +123,7 @@ impl ContextIds {
             IdKind::Sampler => self.samplers.contains(&id),
             IdKind::Renderbuffer => self.renderbuffers.contains(&id),
             IdKind::Query => self.queries.contains(&id),
+            IdKind::TransformFeedback => self.feedbacks.contains(&id),
         }
     }
 }
@@ -157,6 +165,18 @@ mod tests {
             0,
         );
         ids.apply(&Command::CreateProgram { program: 7 }, 0);
+        let feedback = |command| Command::Ext(swb_gpu_ipc::ExtCommand::Feedback(command));
+        ids.apply(
+            &feedback(swb_gpu_ipc::FeedbackCommand::Create { feedback: 9 }),
+            0,
+        );
+        assert!(ids.contains(IdKind::TransformFeedback, 9));
+        assert!(!ids.contains(IdKind::TransformFeedback, 3));
+        ids.apply(
+            &feedback(swb_gpu_ipc::FeedbackCommand::Delete { feedback: 9 }),
+            0,
+        );
+        assert!(!ids.contains(IdKind::TransformFeedback, 9));
         assert!(ids.contains(IdKind::Buffer, 3));
         assert!(!ids.contains(IdKind::Buffer, 4));
         assert!(!ids.contains(IdKind::Texture, 3));

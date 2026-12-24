@@ -483,8 +483,8 @@ fn the_layer_refuses_what_would_read_or_write_other_memory() {
     );
     let buffer = gl.create_buffer().expect("buffer");
     assert!(
-        gl.bind_buffer(0x8C8E, Some(&buffer)).is_err(),
-        "TRANSFORM_FEEDBACK_BUFFER"
+        gl.bind_buffer(0x8A11, Some(&buffer)).is_err(),
+        "UNIFORM_BUFFER"
     );
     assert!(
         gl.buffer_data(GL_ARRAY_BUFFER, BufferData::Size(16), GL_STATIC_DRAW)
@@ -1228,3 +1228,6 @@ mod macos;
 
 #[path = "parts/pixel_buffers.rs"]
 mod pixel_buffers;
+
+#[path = "parts/transform_feedback.rs"]
+mod transform_feedback;

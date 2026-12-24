@@ -266,7 +266,8 @@ impl Shadow {
             // (`pixel_buffers.rs`).
             ExtCommand::PackPixels { .. }
             | ExtCommand::UnpackImage { .. }
-            | ExtCommand::UnpackSubImage { .. } => {
+            | ExtCommand::UnpackSubImage { .. }
+            | ExtCommand::Feedback(_) => {
                 return Err(refuse("a pixel buffer command that was not run"));
             }
         }

@@ -44,11 +44,11 @@ const WEBM: &str = "fixtures/media/webm-vp8-vorbis.webm";
 /// byte source): the header and the first frames are in it.
 const CUT: usize = 65_536;
 
-/// `load(src)`: a video in the document after `loadeddata` or `error`. (It
-/// has a box, so its first frame is converted when it is decoded and stays
-/// when the resource fails later. A video without a box converts its frame
-/// at the first read, which is too late after the failure: such a video
-/// then has no pixels at all.) `reads(v)`: the name of the exception (or
+/// `load(src)`: a video in the document after `loadeddata` or `error`. (The
+/// tests read it before the later range fails the resource, see `Detour`:
+/// a frame that was not converted before the failure cannot be decoded
+/// again, and such a video has no pixels at all.) `reads(v)`: the name of
+/// the exception (or
 /// `ok`) of each way to the pixels of `v`.
 const SCRIPT: &str = "<script>\
     const name = async f => { try { await f(); return 'ok'; } catch (e) { return e.name; } };\
@@ -121,17 +121,23 @@ fn eventually(page: &mut Page, js: &str, expected: &Value) -> Value {
 #[test]
 fn a_later_range_from_another_origin_makes_the_video_unreadable() {
     on_page_thread(|| {
-        let (mut page, site) = page_with(vec![Detour::new(
+        // The later range waits at the server until the video was read
+        // (see `Detour`).
+        let detour = Detour::new(
             ("main.test", "video.webm"),
             1,
             CUT,
             "http://other.test/case-1/video.webm",
-        )]);
+        );
+        let (mut page, site) = page_with(vec![detour.held()]);
         let loaded = evaluate(
             &mut page,
             "(async () => { window.v = await load('video.webm'); return v.readyState >= 2; })()",
         );
         assert_eq!(loaded, json!(true));
+        let readable = all("ok");
+        assert_eq!(eventually(&mut page, "reads(v)", &readable), readable);
+        site.detours[0].release();
         wait_for_requests(&mut page, &site.detours[0], 2);
         let unreadable = all("SecurityError");
         assert_eq!(eventually(&mut page, "reads(v)", &unreadable), unreadable);
@@ -169,14 +175,17 @@ fn a_video_from_another_origin_stays_unreadable_after_a_range_of_the_pages_origi
                 1,
                 CUT,
                 "http://main.test/case-1/video.webm",
-            ),
+            )
+            .held(),
         ]);
         let unreadable = all("SecurityError");
-        let first = evaluate(
+        let loaded = evaluate(
             &mut page,
-            "(async () => { window.v = await load('hop.webm'); return [v.readyState >= 2, await reads(v)]; })()",
+            "(async () => { window.v = await load('hop.webm'); return v.readyState >= 2; })()",
         );
-        assert_eq!(first, json!([true, unreadable]));
+        assert_eq!(loaded, json!(true));
+        assert_eq!(eventually(&mut page, "reads(v)", &unreadable), unreadable);
+        site.detours[1].release();
         wait_for_requests(&mut page, &site.detours[1], 2);
         page.run_event_loop(Duration::from_millis(200), Duration::from_secs(10));
         assert_eq!(evaluate(&mut page, "reads(v)"), unreadable);

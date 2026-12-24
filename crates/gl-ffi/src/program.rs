@@ -122,8 +122,12 @@ impl GlContext {
     pub fn delete_program(&self, program: Program) -> Result<(), Error> {
         let name = program.into_name_in(self.id)?;
         let gl = self.gl()?;
-        // SAFETY: one name.
-        unsafe { (gl.delete_program)(name) };
+        // A program that captures lives until its capture ends
+        // (`transform_feedback.rs`).
+        if !self.feedback_keeps_program(name) {
+            // SAFETY: one name.
+            unsafe { (gl.delete_program)(name) };
+        }
         Ok(())
     }
 
@@ -148,6 +152,7 @@ impl GlContext {
     /// `glLinkProgram`.
     pub fn link_program(&self, program: &Program) -> Result<(), Error> {
         let name = program.name_in(self.id)?;
+        self.feedback_allows_link(name)?;
         let gl = self.gl()?;
         // SAFETY: one name.
         unsafe { (gl.link_program)(name) };
@@ -180,6 +185,7 @@ impl GlContext {
     /// `glUseProgram`; `None` for 0.
     pub fn use_program(&self, program: Option<&Program>) -> Result<(), Error> {
         let name = program.map_or(Ok(0), |p| p.name_in(self.id))?;
+        self.feedback_allows_use_program()?;
         let gl = self.gl()?;
         // SAFETY: one name.
         unsafe { (gl.use_program)(name) };

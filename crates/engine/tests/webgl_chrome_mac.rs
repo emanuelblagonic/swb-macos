@@ -94,6 +94,24 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "`texImage3D` with `null` while a buffer is bound to `PIXEL_UNPACK_BUFFER`: `INVALID_OPERATION` as the specification says and as `texImage2D` gives in Chrome too (Chrome: no error)",
     ),
     (
+        "tf",
+        ".objects[11][0]",
+        "64",
+        "`MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is the limit of Apple's OpenGL 4.1 (Chrome: 128)",
+    ),
+    (
+        "tf",
+        ".buffers[44][0]",
+        "false",
+        "a deleted buffer leaves the binding points of every transform feedback object (Chrome: of the bound one only; ADR 0181 section 4)",
+    ),
+    (
+        "tf-3",
+        ".r[16][1]",
+        "0",
+        "the vertex ranges of a draw are checked in the GPU process (ADR 0179): `INVALID_OPERATION` comes after the flush, not with the call",
+    ),
+    (
         "extension-list",
         ".count",
         "14",
@@ -556,6 +574,22 @@ fn transfers_through_pixel_buffers() {
     });
 }
 
+/// Probe cases `tf`, `tf-2` and `tf-3`: transform feedback objects and
+/// their binding points, the outputs that a link captures, the rules of
+/// a capture and of its draws, the captured values, and the rule that a
+/// buffer is not at a binding point and elsewhere at once (ADR 0181
+/// section 4).
+#[cfg(target_os = "macos")]
+#[test]
+fn transform_feedback_follows_the_rules_of_a_capture() {
+    on_page_thread(|| {
+        let mut failures = run_case("tf", &[], 0);
+        failures.extend(run_case("tf-2", &[], 0));
+        failures.extend(run_case("tf-3", &[], 0));
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
 /// Probe case `video-sources`: a video without data is `INVALID_VALUE`; a
 /// video with data uploads the frame that it shows at its natural size,
 /// with or without a box.
@@ -627,8 +661,7 @@ const UPLOADS_OF_V: &str = "(async () => { const gl = window.gl, T = gl.TEXTURE_
 
 /// Makes the context, binds textures and loads `src` into the video `v`
 /// in the document (after `loadeddata` or `error`); gives whether the
-/// video has data. The video has a box, so that its first frame is
-/// converted before the resource fails (see `media_origin.rs`).
+/// video has data.
 #[cfg(feature = "media")]
 fn load_video_js(src: &str) -> String {
     format!(
@@ -639,6 +672,19 @@ fn load_video_js(src: &str) -> String {
          return v.readyState >= 2; }})()"
     )
 }
+
+/// One upload of the video `window.v`: the name of its exception (or
+/// `ok`) and the WebGL error.
+#[cfg(feature = "media")]
+const FIRST_UPLOAD_OF_V: &str = "(() => { const gl = window.gl; let name = 'ok'; \
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } catch (e) { name = e.name; } \
+    return [name, gl.getError()]; })()";
+
+/// The state of the video `window.v`, for the message of a failure.
+#[cfg(feature = "media")]
+const STATE_OF_V: &str = "JSON.stringify({ready: v.readyState, network: v.networkState, \
+    error: v.error && [v.error.code, v.error.message], time: v.currentTime, \
+    size: [v.videoWidth, v.videoHeight], seeking: v.seeking})";
 
 /// Evaluates `js` until it gives `expected` (a response arrives on a
 /// network thread), at most 10 s, and returns the last value.
@@ -656,65 +702,88 @@ fn eventually(page: &mut Page, js: &str, expected: &Value) -> Value {
 
 /// Each `Range` request of a video has its own redirects (ADR 0181 section
 /// 1, HTML "verify a media response"). The first range is the page's own
-/// and the server sends the next one to another origin, or the reverse:
-/// the video is not origin-clean, whatever the URL of its first response
-/// is. Every upload of it, and of a bitmap or canvas made of it, throws a
-/// `SecurityError` and sets no WebGL error. (`media_origin.rs` has the same
-/// videos with Canvas 2D.)
+/// and the server sends the next one to another origin: with the first
+/// range only the video uploads; after the later range it is not
+/// origin-clean, whatever the URL of its first response is. Every upload
+/// of it, and of a bitmap or canvas made of it, throws a `SecurityError`
+/// and sets no WebGL error. (`media_origin.rs` has the same videos with
+/// Canvas 2D.)
 #[cfg(feature = "media")]
 #[test]
-fn a_video_with_ranges_of_two_origins_is_not_uploaded() {
+fn a_video_with_a_later_range_of_another_origin_is_not_uploaded() {
     use common::media_site::Detour;
+    let detour = Detour::new(("main.test", "video.webm"), 1, CUT, OTHER_VIDEO);
+    ranges_of_two_origins("video.webm", "ok", vec![detour.held()]);
+}
+
+/// The reverse of the test above: the first range comes from another
+/// origin and the later one from the page's own. The video is not
+/// origin-clean before and after.
+#[cfg(feature = "media")]
+#[test]
+fn a_video_of_another_origin_with_a_later_range_of_the_pages_is_not_uploaded() {
+    use common::media_site::Detour;
+    let detours = vec![
+        Detour::new(("other.test", "video.webm"), 1, CUT, OWN_VIDEO).held(),
+        Detour::new(("main.test", "hop.webm"), 0, 0, OTHER_VIDEO),
+    ];
+    ranges_of_two_origins("hop.webm", "SecurityError", detours);
+}
+
+#[cfg(feature = "media")]
+const OTHER_VIDEO: &str = "http://other.test/case-1/video.webm";
+#[cfg(feature = "media")]
+const OWN_VIDEO: &str = "http://main.test/case-1/video.webm";
+/// One block of the byte source: the header and the first frames.
+#[cfg(feature = "media")]
+const CUT: usize = 65_536;
+
+/// Loads the video `src` of a site with `detours` (the first one is held:
+/// the later range waits at the server). `before` is the answer of an
+/// upload with the first range only (`ok` or the name of the exception);
+/// after the later range every upload is refused.
+#[cfg(feature = "media")]
+fn ranges_of_two_origins(
+    src: &'static str,
+    before: &'static str,
+    detours: Vec<common::media_site::Detour>,
+) {
     use std::sync::atomic::Ordering;
-    const OTHER: &str = "http://other.test/case-1/video.webm";
-    const OWN: &str = "http://main.test/case-1/video.webm";
-    // One block of the byte source: the header and the first frames.
-    const CUT: usize = 65_536;
-    on_page_thread(|| {
+    on_page_thread(move || {
         let cases = cases();
         let (case, _) = cases["video-sources"];
         let host = host();
         let files = [("video.webm", "fixtures/media/webm-vp8-vorbis.webm")];
         let s = "SecurityError";
         let refused = serde_json::json!([s, s, s, s, s, s, s, 0]);
-        let orders: [(&str, Vec<Detour>); 2] = [
-            (
-                "video.webm",
-                vec![Detour::new(("main.test", "video.webm"), 1, CUT, OTHER)],
-            ),
-            (
-                "hop.webm",
-                vec![
-                    Detour::new(("other.test", "video.webm"), 1, CUT, OWN),
-                    Detour::new(("main.test", "hop.webm"), 0, 0, OTHER),
-                ],
-            ),
-        ];
-        for (src, detours) in orders {
-            let mut site = site_of(case, &files);
-            site.detours = detours;
-            let (mut page, site) = open_site(site, &host);
-            let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
-            assert_eq!(loaded, serde_json::json!(true), "{src}");
-            // The range after the cut was asked for, and redirected.
-            let deadline = std::time::Instant::now() + Duration::from_secs(20);
-            while site.detours[0].seen.load(Ordering::Relaxed) < 2 {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "{src}: no later range"
-                );
-                page.run_event_loop(Duration::from_millis(1), Duration::from_secs(1));
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            assert_eq!(
-                eventually(&mut page, UPLOADS_OF_V, &refused),
-                refused,
-                "{src}"
+        let mut site = site_of(case, &files);
+        site.detours = detours;
+        let (mut page, site) = open_site(site, &host);
+        // The load ends when the pipeline stops waiting for the later
+        // range (see `Detour`): the frames of the first range are there.
+        let loaded = common::media_probe::evaluate(&mut page, &load_video_js(src));
+        assert_eq!(loaded, serde_json::json!(true), "{src}");
+        let before = serde_json::json!([before, 0]);
+        let first = eventually(&mut page, FIRST_UPLOAD_OF_V, &before);
+        let state = common::media_probe::evaluate(&mut page, STATE_OF_V);
+        assert_eq!(first, before, "{src}: the video is {state}");
+        // The range after the cut was asked for; now it is redirected.
+        site.detours[0].release();
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while site.detours[0].seen.load(Ordering::Relaxed) < 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{src}: no later range"
             );
-            page.run_event_loop(Duration::from_millis(200), Duration::from_secs(10));
-            let later = common::media_probe::evaluate(&mut page, UPLOADS_OF_V);
-            assert_eq!(later, refused, "{src}");
+            page.run_event_loop(Duration::from_millis(1), Duration::from_secs(1));
+            std::thread::sleep(Duration::from_millis(10));
         }
+        let uploads = eventually(&mut page, UPLOADS_OF_V, &refused);
+        let state = common::media_probe::evaluate(&mut page, STATE_OF_V);
+        assert_eq!(uploads, refused, "{src}: the video is {state}");
+        page.run_event_loop(Duration::from_millis(200), Duration::from_secs(10));
+        let later = common::media_probe::evaluate(&mut page, UPLOADS_OF_V);
+        assert_eq!(later, refused, "{src}");
     });
 }
 

@@ -4743,6 +4743,48 @@ findings to the area where they belong.
     misc`, 42 pages: 39 in Chrome, 26 in swb after this step
     (`pbo-texture-uploads`, `tex-unpack-params` and
     `tex-unpack-params-with-flip-y-and-premultiply-alpha` are new).
+- WebGL transform feedback (ADR 0181 section 4), what is left
+  (2026-12-24):
+  - A deleted buffer leaves the binding points of every transform
+    feedback object. OpenGL ES (appendix D.1.2) and Chrome keep it at
+    the points of the objects that are not bound, and a capture can
+    write into it (3 assertions of the Khronos page
+    `transform_feedback/transform_feedback.html`). To follow them,
+    `swb-gl-ffi` must keep a deleted buffer alive in the driver while a
+    transform feedback object holds it, and do itself what the driver
+    does at a delete (the unbinds of the context and of the bound vertex
+    array); the bounds of draws on macOS depend on that state.
+  - A program that captures an array, an array element or a member of a
+    struct does not link. Chrome on macOS links a member of a struct.
+  - `MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is 64 (Apple's
+    OpenGL 4.1); Chrome has 128.
+  - The name of an output in the emitted shader has at most 256 bytes;
+    a longer one fails the link.
+  - The browser counts the vertices of a draw that the GPU process then
+    skips (a vertex range outside its buffers on macOS, a program that
+    the driver did not link): later draws of that capture are refused
+    earlier than the driver would need.
+  - `swb-gl-ffi`: one run of the driver tests hung in Apple's software
+    renderer (`glDrawArrays` waited in `cvmRequestFunctionPointerArrayWrite`)
+    in the test `deletes_during_a_capture`, while another test of the
+    binary failed at the same time; not seen again in 7 runs.
+  - Khronos `conformance2/transform_feedback`, 10 pages: 9 pass in Chrome
+    159 (`transform_feedback.html` did not finish headless: 62 pass, no
+    failure), 8 in swb. `simultaneous_binding.html` needs uniform
+    blocks; `transform_feedback.html` has 115 passes and 9 failures in
+    swb: the deleted buffer above, and programs of GLSL ES 1.00 shaders.
+    `conformance2/buffers`: 3 of 13 in swb now
+    (`get-buffer-sub-data-validity` is new); the others need
+    `UNIFORM_BUFFER`.
+- Media, found with the tests of videos whose ranges come from two
+  origins (2026-12-24): when a resource fails before its first frame is
+  decoded (the response of a later range arrives while the demuxer still
+  waits for it), the failure and the first decode race, and a video that
+  loses has no frame at all although `readyState` is 4. The tests
+  `media_origin.rs` and `webgl_chrome_mac.rs` failed for this when their
+  whole file ran (5 of 6 runs with 11 tests in parallel); they now hold
+  the later range at the test server until the video was read
+  (`Detour::held`), and take 10 s each.
 - Found during the macOS port of WebGL, in code of the original
   (2026-12-24): the GPU process on Linux never enables
   `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart

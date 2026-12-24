@@ -1251,6 +1251,21 @@ ADR 0181. What it adds to the parts above:
    there against the size that the driver has for the buffer. On macOS
    a pack tells the bounds of draws that the buffer changed
    (`gl-ffi/src/mac/bounds.rs`).
+4. Transform feedback. The browser side keeps the objects, their four
+   binding points, the outputs that each program captures and the
+   vertices that each capture wrote, and refuses a draw that does not
+   fit into its buffers (`web/src/webgl/transform_feedback.rs`; the
+   script side is `transform_feedback_bindings.rs`). The types of the
+   outputs come from the shader checker, and the browser sends the
+   names of the emitted shader before each link. The commands are
+   `gpu-ipc/src/command/feedback.rs` (136 to 144);
+   `gpu/src/execute/transform_feedback.rs` keeps only the handles.
+   `gl-ffi/src/transform_feedback.rs` keeps the state of every capture
+   again: the driver has buffers bound for transform feedback only
+   between a begin and an end, as ranges that end inside their buffers,
+   and each draw is checked against the room that is left. On macOS a
+   draw that captured tells the bounds of draws that its buffers
+   changed.
 
 ## The JavaScript setting
 

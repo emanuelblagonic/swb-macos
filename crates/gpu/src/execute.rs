@@ -33,6 +33,7 @@ use crate::drawing::{DrawingBuffer, PageBindings, PageState};
 
 mod compressed;
 mod pixel_buffers;
+mod transform_feedback;
 
 /// The size of the parts in which `BufferData::Zeroed` fills its zeros.
 pub(crate) const ZERO_PART: usize = 1 << 20;
@@ -185,6 +186,7 @@ struct Objects {
     programs: HashMap<u32, ProgramObject>,
     vertex_arrays: HashMap<u32, VertexArray>,
     samplers: HashMap<u32, Sampler>,
+    feedbacks: HashMap<u32, swb_gl_ffi::TransformFeedback>,
     in_use: Option<InUse>,
     /// The id of the program in use.
     current: Option<u32>,
@@ -400,6 +402,9 @@ impl Live {
         let objects = &mut self.objects;
         match command {
             Command::UseContext { .. } => {}
+            Command::Ext(swb_gpu_ipc::ExtCommand::Feedback(command)) => {
+                transform_feedback::execute(gl, objects, command)?;
+            }
             Command::Ext(command) => {
                 if !self.execute_pixel_buffer(command, env)? {
                     self.objects

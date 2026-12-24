@@ -47,6 +47,7 @@ protocol_enum!(
         CopyWrite = 0x8F37 ("COPY_WRITE_BUFFER"),
         PixelPack = 0x88EB ("PIXEL_PACK_BUFFER"),
         PixelUnpack = 0x88EC ("PIXEL_UNPACK_BUFFER"),
+        TransformFeedback = 0x8C8E ("TRANSFORM_FEEDBACK_BUFFER"),
     }
 );
 
@@ -779,6 +780,35 @@ impl QueryTarget {
             QueryTarget::AnySamplesPassed | QueryTarget::AnySamplesPassedConservative => 0,
             QueryTarget::TransformFeedbackPrimitivesWritten => 1,
         }
+    }
+}
+
+protocol_enum!(
+    /// The primitive mode of `beginTransformFeedback` (OpenGL ES 3.0.6
+    /// §2.15.2).
+    FeedbackMode {
+        Points = 0x0000 ("POINTS"),
+        Lines = 0x0001 ("LINES"),
+        Triangles = 0x0004 ("TRIANGLES"),
+    }
+);
+
+impl FeedbackMode {
+    /// The vertices of one primitive.
+    pub fn vertices(self) -> u64 {
+        match self {
+            FeedbackMode::Points => 1,
+            FeedbackMode::Lines => 2,
+            FeedbackMode::Triangles => 3,
+        }
+    }
+
+    /// The vertices that a draw of `count` vertices and `instances`
+    /// instances captures: whole primitives only (OpenGL ES 3.0.6
+    /// §2.15.2).
+    pub fn captured(self, count: u32, instances: u32) -> u64 {
+        let per = self.vertices();
+        (u64::from(count) / per * per).saturating_mul(u64::from(instances))
     }
 }
 

@@ -36,7 +36,7 @@ use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
     GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_LINK_STATUS, GL_MAP_READ_BIT, GL_PIXEL_PACK_BUFFER,
-    GL_PIXEL_UNPACK_BUFFER, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+    GL_PIXEL_UNPACK_BUFFER, GL_TRANSFORM_FEEDBACK_BUFFER, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
 };
 use crate::context::GlContext;
 use crate::loader::GlFunctions;
@@ -97,19 +97,6 @@ fn non_negative(value: i32) -> Result<u64, Error> {
 }
 
 impl VertexShadow {
-    /// The serial of the buffer bound to `target` (0: none).
-    fn target_serial(&self, target: u32) -> u64 {
-        match target {
-            GL_ARRAY_BUFFER => self.serial(self.array_buffer),
-            GL_COPY_READ_BUFFER => self.serial(self.copy_read),
-            GL_COPY_WRITE_BUFFER => self.serial(self.copy_write),
-            GL_PIXEL_PACK_BUFFER => self.serial(self.pixel_pack),
-            GL_PIXEL_UNPACK_BUFFER => self.serial(self.pixel_unpack),
-            GL_ELEMENT_ARRAY_BUFFER => self.current().map_or(0, |array| array.element_buffer),
-            _ => 0,
-        }
-    }
-
     /// The serial of the buffer that the attribute `index` of the bound
     /// vertex array object reads (0: none).
     pub(super) fn attribute_serial(&self, index: u32) -> u64 {
@@ -205,6 +192,7 @@ impl GlContext {
             GL_COPY_WRITE_BUFFER => self.vertex.copy_write,
             GL_PIXEL_PACK_BUFFER => self.vertex.pixel_pack,
             GL_PIXEL_UNPACK_BUFFER => self.vertex.pixel_unpack,
+            GL_TRANSFORM_FEEDBACK_BUFFER => self.vertex.feedback_buffer,
             _ => 0,
         }
     }

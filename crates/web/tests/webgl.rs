@@ -240,16 +240,17 @@ fn parameters_through_scripts() {
 
 /// The rule for members that are not done (ADR 0060 section 10): a call of
 /// each kind of member gives `INVALID_OPERATION` once per call, records
-/// nothing, and returns what a lost context returns.
+/// nothing, and returns what a lost context returns. (No member that
+/// creates an object is left: transform feedback is done, ADR 0181
+/// section 4.)
 #[test]
 fn members_that_are_not_done() {
     let (mut rt, recorder) = runtime("<!DOCTYPE html><canvas id=c></canvas>");
     let js = "(() => { const gl = document.getElementById('c').getContext('webgl2'); const e = () => gl.getError(); \
         const out = {}; \
-        out.none = [gl.beginTransformFeedback(gl.POINTS), e(), e()]; \
+        out.none = [gl.uniformBlockBinding(gl.createProgram(), 0, 0), e(), e()]; \
         out.result = [gl.getUniformBlockIndex(gl.createProgram(), 'x'), e(), e()]; \
-        const t = gl.createTransformFeedback(); out.create = [Object.prototype.toString.call(t), e(), gl.isTransformFeedback(t), e()]; \
-        out.nullable = [gl.getTransformFeedbackVarying(gl.createProgram(), 0), e(), e()]; \
+        out.nullable = [gl.getActiveUniformBlockName(gl.createProgram(), 0), e(), e()]; \
         out.any = [gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 0), e(), e()]; \
         out.xr = Object.prototype.toString.call(gl.makeXRCompatible()); \
         return out; })()";
@@ -259,14 +260,13 @@ fn members_that_are_not_done() {
         serde_json::json!({
             "none": [null, 1282, 0],
             "result": [u32::MAX, 1282, 0],
-            "create": ["[object WebGLTransformFeedback]", 1282, false, 1282],
             "nullable": [null, 1282, 0],
             "any": [null, 1282, 0],
             "xr": "[object Promise]",
         })
     );
     // The only records are the programs'.
-    assert_eq!(recorder.borrow().commands.len(), before + 2);
+    assert_eq!(recorder.borrow().commands.len(), before + 3);
 }
 
 /// Setting `width` or `height` resizes the drawing buffer; a canvas with a

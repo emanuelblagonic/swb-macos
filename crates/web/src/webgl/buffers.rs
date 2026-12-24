@@ -112,6 +112,9 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
+        if !self.feedback_allows(id) {
+            return;
+        }
         let size = self.shadow.buffers.get(&id).map_or(0, |s| s.size);
         let Ok(offset) = u64::try_from(offset) else {
             self.error(ErrorCode::InvalidValue);
@@ -170,6 +173,9 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         };
+        if !self.feedback_allows(source) || !self.feedback_allows(destination) {
+            return;
+        }
         let facts = |id: u32| {
             self.shadow
                 .buffers
@@ -237,6 +243,9 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return None;
         };
+        if !self.feedback_allows(id) {
+            return None;
+        }
         let ReadInto::Bytes(len) = into else {
             self.error(ErrorCode::InvalidValue);
             return None;

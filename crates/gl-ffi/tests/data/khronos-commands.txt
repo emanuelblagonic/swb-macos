@@ -27,11 +27,15 @@ eglQueryString	const char *	EGLDisplay	EGLint
 glActiveTexture	void	GLenum
 glAttachShader	void	GLuint	GLuint
 glBeginQuery	void	GLenum	GLuint
+glBeginTransformFeedback	void	GLenum
 glBindBuffer	void	GLenum	GLuint
+glBindBufferBase	void	GLenum	GLuint	GLuint
+glBindBufferRange	void	GLenum	GLuint	GLuint	GLintptr	GLsizeiptr
 glBindFramebuffer	void	GLenum	GLuint
 glBindRenderbuffer	void	GLenum	GLuint
 glBindSampler	void	GLuint	GLuint
 glBindTexture	void	GLenum	GLuint
+glBindTransformFeedback	void	GLenum	GLuint
 glBindVertexArray	void	GLuint
 glBlendColor	void	GLfloat	GLfloat	GLfloat	GLfloat
 glBlendEquationSeparate	void	GLenum	GLenum
@@ -71,6 +75,7 @@ glDeleteSamplers	void	GLsizei	const GLuint *
 glDeleteShader	void	GLuint
 glDeleteSync	void	GLsync
 glDeleteTextures	void	GLsizei	const GLuint *
+glDeleteTransformFeedbacks	void	GLsizei	const GLuint *
 glDeleteVertexArrays	void	GLsizei	const GLuint *
 glDepthFunc	void	GLenum
 glDepthMask	void	GLboolean
@@ -86,6 +91,7 @@ glDrawElementsInstanced	void	GLenum	GLsizei	GLenum	const void *	GLsizei
 glEnable	void	GLenum
 glEnableVertexAttribArray	void	GLuint
 glEndQuery	void	GLenum
+glEndTransformFeedback	void
 glFenceSync	GLsync	GLenum	GLbitfield
 glFlush	void
 glFramebufferRenderbuffer	void	GLenum	GLenum	GLenum	GLuint
@@ -98,6 +104,7 @@ glGenQueries	void	GLsizei	GLuint *
 glGenRenderbuffers	void	GLsizei	GLuint *
 glGenSamplers	void	GLsizei	GLuint *
 glGenTextures	void	GLsizei	GLuint *
+glGenTransformFeedbacks	void	GLsizei	GLuint *
 glGenVertexArrays	void	GLsizei	GLuint *
 glGenerateMipmap	void	GLenum
 glGetBufferParameteri64v	void	GLenum	GLenum	GLint64 *
@@ -117,17 +124,20 @@ glGetShaderPrecisionFormat	void	GLenum	GLenum	GLint *	GLint *
 glGetShaderiv	void	GLuint	GLenum	GLint *
 glGetString	const GLubyte *	GLenum
 glGetStringi	const GLubyte *	GLenum	GLuint
+glGetTransformFeedbackVarying	void	GLuint	GLuint	GLsizei	GLsizei *	GLsizei *	GLenum *	GLchar *
 glGetUniformLocation	GLint	GLuint	const GLchar *
 glGetVertexAttribiv	void	GLuint	GLenum	GLint *
 glHint	void	GLenum	GLenum
 glLineWidth	void	GLfloat
 glLinkProgram	void	GLuint
 glMapBufferRange	void *	GLenum	GLintptr	GLsizeiptr	GLbitfield
+glPauseTransformFeedback	void
 glPixelStorei	void	GLenum	GLint
 glPolygonOffset	void	GLfloat	GLfloat
 glReadBuffer	void	GLenum
 glReadPixels	void	GLint	GLint	GLsizei	GLsizei	GLenum	GLenum	void *
 glRenderbufferStorageMultisample	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
+glResumeTransformFeedback	void
 glSampleCoverage	void	GLfloat	GLboolean
 glSamplerParameterf	void	GLuint	GLenum	GLfloat
 glSamplerParameteri	void	GLuint	GLenum	GLint
@@ -145,6 +155,7 @@ glTexStorage2D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei
 glTexStorage3D	void	GLenum	GLsizei	GLenum	GLsizei	GLsizei	GLsizei
 glTexSubImage2D	void	GLenum	GLint	GLint	GLint	GLsizei	GLsizei	GLenum	GLenum	const void *
 glTexSubImage3D	void	GLenum	GLint	GLint	GLint	GLint	GLsizei	GLsizei	GLsizei	GLenum	GLenum	const void *
+glTransformFeedbackVaryings	void	GLuint	GLsizei	const GLchar * const *	GLenum
 glUniform1fv	void	GLint	GLsizei	const GLfloat *
 glUniform1iv	void	GLint	GLsizei	const GLint *
 glUniform1uiv	void	GLint	GLsizei	const GLuint *

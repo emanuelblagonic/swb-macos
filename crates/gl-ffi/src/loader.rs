@@ -224,6 +224,17 @@ function_table!(GlFunctions {
     framebuffer_texture_layer: c"glFramebufferTextureLayer" => fn(u32, u32, u32, i32, i32);
     get_internalformativ: c"glGetInternalformativ" => fn(u32, u32, u32, i32, *mut i32);
     // Queries.
+    gen_transform_feedbacks: c"glGenTransformFeedbacks" => fn(i32, *mut u32);
+    delete_transform_feedbacks: c"glDeleteTransformFeedbacks" => fn(i32, *const u32);
+    bind_transform_feedback: c"glBindTransformFeedback" => fn(u32, u32);
+    begin_transform_feedback: c"glBeginTransformFeedback" => fn(u32);
+    end_transform_feedback: c"glEndTransformFeedback" => fn();
+    pause_transform_feedback: c"glPauseTransformFeedback" => fn();
+    resume_transform_feedback: c"glResumeTransformFeedback" => fn();
+    transform_feedback_varyings: c"glTransformFeedbackVaryings" => fn(u32, i32, *const *const c_char, u32);
+    get_transform_feedback_varying: c"glGetTransformFeedbackVarying" => fn(u32, u32, i32, *mut i32, *mut i32, *mut u32, *mut c_char);
+    bind_buffer_base: c"glBindBufferBase" => fn(u32, u32, u32);
+    bind_buffer_range: c"glBindBufferRange" => fn(u32, u32, u32, isize, isize);
     gen_queries: c"glGenQueries" => fn(i32, *mut u32);
     delete_queries: c"glDeleteQueries" => fn(i32, *const u32);
     begin_query: c"glBeginQuery" => fn(u32, u32);
