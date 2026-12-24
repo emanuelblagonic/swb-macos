@@ -23,13 +23,15 @@
 //!   leave the element array buffer, the draw is not done and the caller
 //!   gets [`Error::OutOfRange`] (WebGL 1 §6.6: `INVALID_OPERATION`, which
 //!   Chromium on macOS gives too; probe case `buffers-and-ranges`).
-//! - If the program does not read the attribute, the layer disables the
-//!   array in the driver for this draw only, so the driver has no reason
-//!   to read it (Chromium draws in this case).
+//! - If the program does not read the attribute, or the draw has no vertex
+//!   (no indices, or only restart indices: an attribute with a divisor can
+//!   still be too short for the instances), the layer disables the array in
+//!   the driver for this draw only, so the driver has no reason to read it
+//!   (Chromium draws in these cases).
 
 use std::ffi::{c_char, c_void};
 
-use super::VertexShadow;
+use super::{ArrayShadow, VertexShadow};
 use crate::Error;
 use crate::consts::{
     GL_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, GL_ELEMENT_ARRAY_BUFFER,
@@ -106,29 +108,90 @@ impl VertexShadow {
         }
     }
 
-    /// True if a vertex array object reads through the buffer `serial`.
-    fn referenced(&self, serial: u64) -> bool {
-        self.arrays.values().any(|array| {
-            array.element_buffer == serial
-                || array.attributes.iter().any(|&(_, buffer)| buffer == serial)
+    /// The serial of the buffer that the attribute `index` of the bound
+    /// vertex array object reads (0: none).
+    pub(super) fn attribute_serial(&self, index: u32) -> u64 {
+        self.current()
+            .ok()
+            .and_then(|array| array.attributes.get(index as usize))
+            .map_or(0, |&(_, serial)| serial)
+    }
+
+    /// The serial of the buffer `name` and the number of references of the
+    /// bound vertex array object to it, which the deletion of the buffer
+    /// takes away (OpenGL ES 3.0.6 §2.10.1).
+    pub(super) fn bound_references(&self, name: u32) -> (u64, u32) {
+        let serial = self.serial(name);
+        let count = self.current().map_or(0, |array| references(array, serial));
+        (serial, count)
+    }
+
+    /// The buffers that the vertex array object `name` refers to, one entry
+    /// for each reference; none for a name without an object.
+    pub(super) fn array_references(&self, name: u32) -> Vec<u64> {
+        self.arrays.get(&name).map_or_else(Vec::new, |array| {
+            std::iter::once(array.element_buffer)
+                .chain(array.attributes.iter().map(|&(_, serial)| serial))
+                .filter(|&serial| serial != 0)
+                .collect()
         })
     }
 }
 
+/// The number of references of `array` to the buffer `serial` (0 for no
+/// buffer).
+fn references(array: &ArrayShadow, serial: u64) -> u32 {
+    if serial == 0 {
+        return 0;
+    }
+    let attributes = array
+        .attributes
+        .iter()
+        .filter(|&&(_, buffer)| buffer == serial)
+        .count();
+    attributes as u32 + u32::from(array.element_buffer == serial)
+}
+
 impl GlContext {
-    /// Records the deletion of the buffer that had `serial`, after the
-    /// shadow recorded it.
-    pub(crate) fn bounds_deleted(&self, serial: u64) {
+    /// Records the deletion of a buffer, after the shadow recorded it:
+    /// `released` is what [`VertexShadow::bound_references`] gave before.
+    pub(crate) fn bounds_deleted(&self, (serial, count): (u64, u32)) {
         let mut bounds = self.mac.bounds.borrow_mut();
-        bounds.delete(serial, self.vertex.referenced(serial));
-        bounds.prune(|serial| self.vertex.referenced(serial));
+        bounds.released(serial, count);
+        bounds.delete(serial);
     }
 
-    /// Forgets the deleted buffers that no vertex array object refers to,
-    /// after a vertex array object was deleted.
-    pub(crate) fn bounds_pruned(&self) {
+    /// Records the deletion of a vertex array object: `released` is what
+    /// [`VertexShadow::array_references`] gave before.
+    pub(crate) fn bounds_released(&self, released: &[u64]) {
         let mut bounds = self.mac.bounds.borrow_mut();
-        bounds.prune(|serial| self.vertex.referenced(serial));
+        for &serial in released {
+            bounds.released(serial, 1);
+        }
+    }
+
+    /// Records a `glBindBuffer` of `name` to `target`, before the shadow
+    /// records it: the element array binding of the bound vertex array
+    /// object is a reference to its buffer.
+    pub(crate) fn bounds_binding(&self, target: u32, name: u32) {
+        if target != GL_ELEMENT_ARRAY_BUFFER {
+            return;
+        }
+        if let Ok(array) = self.vertex.current() {
+            let new = self.vertex.serial(name);
+            self.mac
+                .bounds
+                .borrow_mut()
+                .moved(array.element_buffer, new);
+        }
+    }
+
+    /// Records that the pointer of the attribute `index` was set: it read
+    /// the buffer `before` (what [`VertexShadow::attribute_serial`] gave
+    /// before the call).
+    pub(crate) fn bounds_pointer(&self, index: u32, before: u64) {
+        let now = self.vertex.attribute_serial(index);
+        self.mac.bounds.borrow_mut().moved(before, now);
     }
 
     /// The name of the buffer bound to `target` in the shadow (0: none or
@@ -223,7 +286,10 @@ impl GlContext {
         if failing == 0 {
             return Ok(Disabled(0));
         }
-        if failing & self.used_attributes(gl) != 0 {
+        // A draw without a vertex (no indices, or restart indices only)
+        // draws nothing: it is not refused, and the arrays that would not
+        // fit are off for it.
+        if reads.last_vertex.is_some() && failing & self.used_attributes(gl) != 0 {
             return Err(Error::OutOfRange);
         }
         for index in (0..64).filter(|index| failing & (1 << index) != 0) {

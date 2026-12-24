@@ -41,6 +41,7 @@ function_table!(MacGlFunctions {
     get_vertex_attrib_pointerv: c"glGetVertexAttribPointerv" => fn(u32, u32, *mut *mut c_void);
     get_active_attrib: c"glGetActiveAttrib" => fn(u32, u32, i32, *mut i32, *mut i32, *mut u32, *mut c_char);
     get_attrib_location: c"glGetAttribLocation" => fn(u32, *const c_char) -> i32;
+    get_tex_parameteriv: c"glGetTexParameteriv" => fn(u32, u32, *mut i32);
 });
 
 // A function of the system library (`libproc.h`), for `mac/memory.rs`.

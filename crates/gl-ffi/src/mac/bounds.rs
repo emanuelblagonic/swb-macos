@@ -17,15 +17,21 @@
 //! `glBufferData`), by the buffer's serial number of `vertex.rs`, and a
 //! copy of the contents of each buffer that an indexed draw used as its
 //! element array, read back from the driver. A write to the buffer drops
-//! the copy.
+//! the copy. The largest index of a range comes from the largest index of
+//! each block of [`BLOCK`] indices (made once for a copy and an index
+//! type) and a scan of the two partial blocks at the ends of the range, so
+//! a draw costs the same whatever ranges the draws before it had.
 //!
 //! A deleted buffer stays attached to the vertex array objects that are
 //! not bound (OpenGL ES 3.0.6 Appendix D.1.2), and a draw through such an
 //! object reads it. So the layer keeps the size and the copy of a deleted
-//! buffer while a vertex array object still refers to it.
+//! buffer while a vertex array object still refers to it. It counts the
+//! references of the vertex array objects to each buffer (an attribute's
+//! pointer, the element array binding), so that a deletion costs no search
+//! through the vertex array objects.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use crate::consts::{
     GL_BYTE, GL_FIXED, GL_FLOAT, GL_HALF_FLOAT, GL_INT, GL_INT_2_10_10_10_REV, GL_SHORT,
@@ -164,15 +170,63 @@ impl IndexRange {
     }
 }
 
-/// The ranges whose largest index a copy remembers.
-const REMEMBERED_RANGES: usize = 8;
+/// The indices of one block of the block maxima.
+const BLOCK: usize = 4096;
 
-/// The contents of an element array buffer and the largest indices of the
-/// ranges that the last draws used.
+/// The contents of an element array buffer and, for each index type that a
+/// draw used, the largest index of each whole block of [`BLOCK`] indices
+/// (`None` for a block of restart indices only).
 #[derive(Debug, Default)]
 struct IndexCopy {
     data: Vec<u8>,
-    ranges: Vec<(IndexRange, Option<u32>)>,
+    /// By index type: bytes, shorts, ints.
+    blocks: [Option<Vec<Option<u32>>>; 3],
+}
+
+impl IndexCopy {
+    /// The largest index of the indices of `bytes` (a range of the data
+    /// that starts at a multiple of the index size) that is not the restart
+    /// index.
+    fn largest(&mut self, bytes: std::ops::Range<usize>, kind: u32) -> Option<u32> {
+        let (size, slot) = match kind {
+            GL_UNSIGNED_BYTE => (1, 0),
+            GL_UNSIGNED_SHORT => (2, 1),
+            GL_UNSIGNED_INT => (4, 2),
+            _ => return None,
+        };
+        let data = &self.data;
+        let scan =
+            |from: usize, to: usize| largest_index(data.get(from..to).unwrap_or_default(), kind);
+        // The whole blocks inside the range, in blocks of the buffer (a
+        // range that starts between two indices of the type has none: its
+        // indices are not those of the blocks).
+        let block = BLOCK * size;
+        let first = bytes.start.div_ceil(block);
+        let last = bytes.end / block;
+        if !bytes.start.is_multiple_of(size) || first >= last {
+            return scan(bytes.start, bytes.end);
+        }
+        let maxima = self.blocks[slot].get_or_insert_with(|| {
+            data.chunks_exact(block)
+                .map(|chunk| largest_index(chunk, kind))
+                .collect()
+        });
+        let middle = maxima
+            .get(first..last)
+            .unwrap_or_default()
+            .iter()
+            .flatten()
+            .copied()
+            .max();
+        [
+            scan(bytes.start, first * block),
+            middle,
+            scan(last * block, bytes.end),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
 }
 
 /// The buffer sizes and index copies of one context; see the module docs.
@@ -183,8 +237,11 @@ pub(crate) struct Bounds {
     sizes: HashMap<u64, (u64, u32)>,
     /// The copies of the element array buffers, by serial.
     indices: HashMap<u64, IndexCopy>,
+    /// The number of references of the vertex array objects to each buffer
+    /// that has one, by serial.
+    references: HashMap<u64, u32>,
     /// The deleted buffers that a vertex array object still refers to.
-    deleted: Vec<u64>,
+    deleted: HashSet<u64>,
 }
 
 impl Bounds {
@@ -208,23 +265,43 @@ impl Bounds {
         self.sizes.get(&serial).map(|&(_, name)| name)
     }
 
-    /// Records the deletion of the buffer `serial`. The layer forgets it
-    /// unless a vertex array object still refers to it (`referenced`).
-    pub(crate) fn delete(&mut self, serial: u64, referenced: bool) {
-        if referenced {
-            self.deleted.push(serial);
-        } else {
+    /// Records that a reference of a vertex array object (an attribute's
+    /// pointer, or the element array binding) names the buffer `new` and no
+    /// longer the buffer `old` (0: no buffer).
+    pub(crate) fn moved(&mut self, old: u64, new: u64) {
+        if old == new {
+            return;
+        }
+        if new != 0 {
+            *self.references.entry(new).or_default() += 1;
+        }
+        self.released(old, 1);
+    }
+
+    /// Records that `count` references to the buffer `serial` are gone.
+    /// The layer forgets a deleted buffer without references.
+    pub(crate) fn released(&mut self, serial: u64, count: u32) {
+        let Entry::Occupied(mut references) = self.references.entry(serial) else {
+            return;
+        };
+        let left = references.get().saturating_sub(count);
+        if left > 0 {
+            *references.get_mut() = left;
+            return;
+        }
+        references.remove();
+        if self.deleted.remove(&serial) {
             self.forget(serial);
         }
     }
 
-    /// Forgets the deleted buffers that `referenced` no longer names.
-    pub(crate) fn prune(&mut self, referenced: impl Fn(u64) -> bool) {
-        let (kept, gone): (Vec<u64>, Vec<u64>) = std::mem::take(&mut self.deleted)
-            .into_iter()
-            .partition(|&serial| referenced(serial));
-        self.deleted = kept;
-        for serial in gone {
+    /// Records the deletion of the buffer `serial`, after the references
+    /// that the deletion took away were released. The layer forgets the
+    /// buffer unless a vertex array object still refers to it.
+    pub(crate) fn delete(&mut self, serial: u64) {
+        if self.references.contains_key(&serial) {
+            self.deleted.insert(serial);
+        } else {
             self.forget(serial);
         }
     }
@@ -262,19 +339,14 @@ impl Bounds {
                 }
                 slot.insert(IndexCopy {
                     data,
-                    ranges: Vec::new(),
+                    blocks: [None, None, None],
                 })
             }
         };
-        if let Some(&(_, largest)) = copy.ranges.iter().find(|(r, _)| *r == range) {
-            return Ok(largest);
+        if bytes.end > copy.data.len() {
+            return Err(OutOfBounds);
         }
-        let largest = largest_index(copy.data.get(bytes).ok_or(OutOfBounds)?, range.kind);
-        if copy.ranges.len() >= REMEMBERED_RANGES {
-            copy.ranges.remove(0);
-        }
-        copy.ranges.push((range, largest));
-        Ok(largest)
+        Ok(copy.largest(bytes, range.kind))
     }
 }
 
@@ -285,8 +357,8 @@ pub(crate) struct OutOfBounds;
 #[cfg(test)]
 mod tests {
     use super::{
-        Bounds, IndexRange, Layout, OutOfBounds, Reads, element_size, index_size, largest_index,
-        restart_index,
+        BLOCK, Bounds, IndexRange, Layout, OutOfBounds, Reads, element_size, index_size,
+        largest_index, restart_index,
     };
     use crate::consts::{
         GL_FLOAT, GL_INT_2_10_10_10_REV, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_SHORT,
@@ -428,7 +500,7 @@ mod tests {
         bounds.written(7);
         assert_eq!(largest(&mut bounds, 0, 6), Ok(Some(9)));
         assert_eq!(reads.get(), 2);
-        // More ranges than the copy remembers.
+        // Many ranges: the copy is still read once.
         for offset in 0..6 {
             for count in 0..2 {
                 assert!(largest(&mut bounds, offset * 2, count).is_ok());
@@ -436,6 +508,84 @@ mod tests {
         }
         assert_eq!(largest(&mut bounds, 0, 6), Ok(Some(9)));
         assert_eq!(reads.get(), 2);
+    }
+
+    /// The largest index of every kind of range equals a plain scan: ranges
+    /// inside one block, across blocks, with whole blocks, at an offset
+    /// between two indices, and blocks of restart indices only.
+    #[test]
+    fn the_block_maxima_give_the_largest_index_of_a_plain_scan() {
+        let count = 3 * BLOCK + 100;
+        let mut state = 12_345u32;
+        let mut values: Vec<u16> = (0..count)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (state >> 16) as u16 % 60_000
+            })
+            .collect();
+        // The second block has restart indices only.
+        values[BLOCK..2 * BLOCK].fill(0xFFFF);
+        let data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        for kind in [GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT] {
+            let size = index_size(kind).unwrap();
+            let mut bounds = Bounds::default();
+            bounds.set_size(1, 10, data.len() as u64);
+            let total = data.len() as u64 / size;
+            let block = BLOCK as u64;
+            let ranges = [
+                (0, total),
+                (0, 1),
+                (5, block),
+                (block - 1, 2),
+                (block, block),
+                (block, block + 1),
+                (block - 1, block + 2),
+                (1, total - 1),
+                (block + 7, total.saturating_sub(block + 7)),
+                (total - 1, 1),
+                (total, 0),
+            ];
+            for (first, count) in ranges.into_iter().filter(|&(f, c)| f + c <= total) {
+                // Offset 0 and an offset between two indices.
+                for shift in [0, 1] {
+                    let offset = first * size + shift;
+                    let range = range(kind, offset, count - shift.min(count));
+                    let Some(bytes) = range.bytes(data.len() as u64) else {
+                        continue;
+                    };
+                    assert_eq!(
+                        bounds.largest_index(1, range, |_| Some(data.clone())),
+                        Ok(largest_index(&data[bytes], kind)),
+                        "{range:?}"
+                    );
+                }
+            }
+        }
+        // A block of restart indices only has no largest index.
+        let mut bounds = Bounds::default();
+        bounds.set_size(1, 10, data.len() as u64);
+        let restart = range(GL_UNSIGNED_SHORT, 2 * BLOCK as u64, BLOCK as u64);
+        assert_eq!(
+            bounds.largest_index(1, restart, |_| Some(data.clone())),
+            Ok(None)
+        );
+    }
+
+    /// A draw of a long range scans at most the two blocks at its ends:
+    /// 1,000 draws of a million indices each take the time of a few scans.
+    #[test]
+    fn a_range_costs_its_ends_only() {
+        let data = vec![1u8; 4 << 20];
+        let mut bounds = Bounds::default();
+        bounds.set_size(1, 10, data.len() as u64);
+        let start = std::time::Instant::now();
+        for draw in 0..1000u64 {
+            let range = range(GL_UNSIGNED_INT, draw * 4, 1_000_000);
+            let largest = bounds.largest_index(1, range, |_| Some(data.clone()));
+            assert_eq!(largest, Ok(Some(0x0101_0101)));
+        }
+        // A plain scan of each range is 4 GB of indices.
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]
@@ -466,20 +616,28 @@ mod tests {
             bounds.largest_index(1, one, |_| Some(vec![6; 2])),
             Ok(Some(6))
         );
-        // Deleted, but a vertex array object still reads it.
-        bounds.delete(1, true);
+        // Deleted, but two references of vertex array objects still read
+        // it.
+        bounds.moved(0, 1);
+        bounds.moved(0, 1);
+        bounds.delete(1);
         assert_eq!(bounds.size(1), 2);
         assert_eq!(
             bounds.largest_index(1, one, |_| Some(vec![0; 2])),
             Ok(Some(6))
         );
-        bounds.prune(|serial| serial == 1);
+        bounds.released(1, 1);
         assert_eq!(bounds.size(1), 2);
-        bounds.prune(|_| false);
+        // The last reference moves to another buffer.
+        bounds.set_size(2, 20, 8);
+        bounds.moved(1, 2);
         assert_eq!(bounds.size(1), 0);
         assert_eq!(bounds.name(1), None);
-        bounds.set_size(2, 20, 8);
-        bounds.delete(2, false);
+        // A buffer without references is forgotten at its deletion; a live
+        // buffer stays when its references go.
+        bounds.released(2, 1);
+        assert_eq!(bounds.size(2), 8);
+        bounds.delete(2);
         assert_eq!(bounds.size(2), 0);
         assert_eq!(
             bounds.largest_index(1, one, |_| Some(vec![0; 2])),
@@ -488,5 +646,38 @@ mod tests {
         // No buffer.
         bounds.set_size(0, 0, 100);
         assert_eq!(bounds.size(0), 0);
+        bounds.moved(0, 0);
+        bounds.released(0, 3);
+        bounds.delete(0);
+        assert!(bounds.references.is_empty() && bounds.deleted.is_empty());
+    }
+
+    /// 20,000 buffers, each read by a vertex array object of its own, are
+    /// deleted, then the vertex array objects: each step costs the same,
+    /// whatever the number of buffers and vertex array objects (a search
+    /// through them for each deletion took minutes here).
+    #[test]
+    fn deletions_cost_the_same_with_many_buffers_and_arrays() {
+        const COUNT: u64 = 20_000;
+        let mut bounds = Bounds::default();
+        let start = std::time::Instant::now();
+        for serial in 1..=COUNT {
+            bounds.set_size(serial, serial as u32, 16);
+            // An attribute's pointer and the element array binding.
+            bounds.moved(0, serial);
+            bounds.moved(0, serial);
+        }
+        for serial in 1..=COUNT {
+            bounds.delete(serial);
+        }
+        assert_eq!(bounds.deleted.len() as u64, COUNT);
+        assert_eq!(bounds.size(COUNT), 16);
+        for serial in 1..=COUNT {
+            bounds.released(serial, 1);
+            bounds.released(serial, 1);
+        }
+        assert!(bounds.sizes.is_empty() && bounds.references.is_empty());
+        assert!(bounds.deleted.is_empty());
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
     }
 }

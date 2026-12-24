@@ -6,8 +6,8 @@
 
 use swb_gl_ffi::{
     BufferData, Bytes, Error, GL_ARRAY_BUFFER, GL_COLOR_BUFFER_BIT, GL_ELEMENT_ARRAY_BUFFER,
-    GL_FLOAT, GL_NEAREST, GL_NO_ERROR, GL_RGBA, GL_STATIC_DRAW, GL_TEXTURE_2D, GL_TRIANGLES,
-    GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_SHORT, GlContext, PixelLayout,
+    GL_FLOAT, GL_NEAREST, GL_NO_ERROR, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_TEXTURE_2D,
+    GL_TRIANGLES, GL_UNSIGNED_BYTE, GL_UNSIGNED_INT, GL_UNSIGNED_SHORT, GlContext, PixelLayout,
 };
 
 use super::{FRAGMENT, VERTEX, context, floats, positions, program, read_rgba, target};
@@ -370,6 +370,389 @@ fn luminance_and_alpha_textures_sample_as_in_opengl_es() {
     .expect("sub image");
     gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
     assert_eq!(read_rgba(&mut gl, 4)[..4], [7, 7, 7, 9]);
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+    // A storage call that fails (no such format) leaves the luminance
+    // image and its swizzle.
+    gl.tex_storage_2d(GL_TEXTURE_2D, 1, LUMINANCE_ALPHA, 1, 1)
+        .expect("storage");
+    assert_ne!(gl.get_error().expect("error"), GL_NO_ERROR);
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    assert_eq!(read_rgba(&mut gl, 4)[..4], [7, 7, 7, 9]);
+    // The storage of a sized format after the luminance image: the
+    // swizzle goes.
+    gl.tex_storage_2d(GL_TEXTURE_2D, 1, GL_RGBA8, 1, 1)
+        .expect("storage");
+    gl.tex_sub_image_2d(
+        GL_TEXTURE_2D,
+        0,
+        [0, 0],
+        [1, 1],
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &PixelLayout::TIGHT,
+        Bytes::Slice(&[10, 20, 30, 40]),
+    )
+    .expect("sub image");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    assert_eq!(read_rgba(&mut gl, 4)[..4], [10, 20, 30, 40]);
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// A copy from the framebuffer into an `ALPHA` or a `LUMINANCE_ALPHA`
+/// texture stores the framebuffer's alpha (OpenGL ES 3.0.6 Table 3.15),
+/// also for a copy of more rows than the layer reads at once.
+#[test]
+fn a_copy_into_an_alpha_texture_stores_the_alpha_of_the_framebuffer() {
+    const TEXTURE_2D_ARRAY: u32 = 0x8C1A;
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, SAMPLE_FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let _positions = positions(&mut gl, 0, &TRIANGLE);
+    let cases = [
+        (LUMINANCE, [255, 255, 255, 255]),
+        (ALPHA, [0, 0, 0, 191]),
+        (LUMINANCE_ALPHA, [255, 255, 255, 191]),
+        (GL_RGBA, [255, 128, 64, 191]),
+    ];
+    for (format, expected) in cases {
+        gl.clear_color([1.0, 0.5, 0.25, 0.75]).expect("clear color");
+        gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+        let texture = gl.create_texture().expect("texture");
+        gl.bind_texture(GL_TEXTURE_2D, Some(&texture))
+            .expect("bind");
+        for pname in [GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER] {
+            gl.tex_parameteri(GL_TEXTURE_2D, pname, GL_NEAREST as i32)
+                .expect("filter");
+        }
+        gl.tex_image_2d(
+            GL_TEXTURE_2D,
+            0,
+            format,
+            [4, 4],
+            format,
+            GL_UNSIGNED_BYTE,
+            &PixelLayout::TIGHT,
+            Some(Bytes::Slice(&[9; 64])),
+        )
+        .expect("image");
+        gl.copy_tex_sub_image_2d(GL_TEXTURE_2D, 0, [1, 1], [0, 0], [3, 3])
+            .expect("copy");
+        gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+        let pixels = read_rgba(&mut gl, 4);
+        // The program samples the middle of the texture, which the copy
+        // wrote.
+        assert_eq!(pixels[..4], expected, "{format:#x}");
+        assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR, "{format:#x}");
+        gl.delete_texture(texture).expect("delete");
+    }
+    // A layer of an array texture, from a framebuffer of 2,048 rows of
+    // 1,024 pixels (8 MiB of RGBA: two reads).
+    let (_large, _large_color) = target(&gl, 2048, 0);
+    gl.clear_color([0.0, 0.0, 0.0, 0.5]).expect("clear color");
+    gl.clear(GL_COLOR_BUFFER_BIT).expect("clear");
+    let texture = gl.create_texture().expect("texture");
+    gl.bind_texture(TEXTURE_2D_ARRAY, Some(&texture))
+        .expect("bind");
+    gl.tex_image_3d(
+        TEXTURE_2D_ARRAY,
+        0,
+        LUMINANCE_ALPHA,
+        [1024, 2048, 2],
+        LUMINANCE_ALPHA,
+        GL_UNSIGNED_BYTE,
+        &PixelLayout::TIGHT,
+        None,
+    )
+    .expect("image");
+    gl.copy_tex_sub_image_3d(TEXTURE_2D_ARRAY, 0, [0, 0, 1], [0, 0], [1024, 2048])
+        .expect("copy");
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// The same for the storage of an array texture (`glTexStorage3D`): no
+/// swizzle is left of a luminance image of the texture.
+#[test]
+fn the_storage_of_an_array_texture_has_no_swizzle() {
+    const TEXTURE_2D_ARRAY: u32 = 0x8C1A;
+    const ARRAY_FRAGMENT: &str = "#version 300 es
+precision mediump float;
+uniform mediump sampler2DArray u_texture;
+out vec4 color;
+void main() { color = texture(u_texture, vec3(0.5, 0.5, 0.0)); }
+";
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = program(&gl, VERTEX, ARRAY_FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    let _positions = positions(&mut gl, 0, &TRIANGLE);
+    let texture = gl.create_texture().expect("texture");
+    gl.bind_texture(TEXTURE_2D_ARRAY, Some(&texture))
+        .expect("bind");
+    for pname in [GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER] {
+        gl.tex_parameteri(TEXTURE_2D_ARRAY, pname, GL_NEAREST as i32)
+            .expect("filter");
+    }
+    gl.tex_image_3d(
+        TEXTURE_2D_ARRAY,
+        0,
+        LUMINANCE,
+        [1, 1, 1],
+        LUMINANCE,
+        GL_UNSIGNED_BYTE,
+        &PixelLayout::TIGHT,
+        Some(Bytes::Slice(&[100])),
+    )
+    .expect("image");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    assert_eq!(read_rgba(&mut gl, 4)[..4], [100, 100, 100, 255]);
+    gl.tex_storage_3d(TEXTURE_2D_ARRAY, 1, GL_RGBA8, [1, 1, 1])
+        .expect("storage");
+    gl.tex_sub_image_3d(
+        TEXTURE_2D_ARRAY,
+        0,
+        [0, 0, 0],
+        [1, 1, 1],
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        &PixelLayout::TIGHT,
+        Bytes::Slice(&[10, 20, 30, 40]),
+    )
+    .expect("sub image");
+    gl.draw_arrays(GL_TRIANGLES, 0, 3).expect("draw");
+    assert_eq!(read_rgba(&mut gl, 4)[..4], [10, 20, 30, 40]);
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// A deleted buffer keeps its size while a vertex array object reads it,
+/// through every way that a reference comes and goes: a new pointer, a new
+/// element array binding, the deletion of the vertex array object.
+#[test]
+fn a_deleted_buffer_is_known_while_a_vertex_array_object_reads_it() {
+    let (mut gl, _keep) = scene();
+    let array = gl.create_vertex_array().expect("vertex array");
+    gl.bind_vertex_array(Some(&array)).expect("bind");
+    let buffer = positions(&mut gl, 0, &TRIANGLE);
+    let elements = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&elements))
+        .expect("bind");
+    let indices = shorts(&[0, 1, 2]);
+    gl.buffer_data(
+        GL_ELEMENT_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&indices)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    let indexed = |gl: &GlContext| gl.draw_elements(GL_TRIANGLES, 3, GL_UNSIGNED_SHORT, 0);
+    // Deleted while another vertex array object is bound: the object
+    // keeps both buffers, and a draw through it reads them.
+    gl.bind_vertex_array(None).expect("bind");
+    gl.delete_buffer(buffer).expect("delete");
+    gl.delete_buffer(elements).expect("delete");
+    gl.bind_vertex_array(Some(&array)).expect("bind");
+    assert_eq!(drawn(&mut gl, |gl| indexed(gl).expect("draw")), Some(true));
+    assert!(out_of_range(&gl.draw_arrays(GL_TRIANGLES, 0, 4)));
+    // The pointer and the binding move to new buffers: the deleted ones
+    // have no reference left, and the new ones count.
+    let short = positions(&mut gl, 0, &TRIANGLE[..4]);
+    assert!(out_of_range(&indexed(&gl)));
+    let other = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&other))
+        .expect("bind");
+    let two = shorts(&[0, 1]);
+    gl.buffer_data(
+        GL_ELEMENT_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&two)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    assert!(gl.draw_elements(GL_POINTS, 2, GL_UNSIGNED_SHORT, 0).is_ok());
+    assert!(out_of_range(&indexed(&gl)));
+    // The deletion of the bound vertex array object ends its references.
+    gl.delete_vertex_array(array).expect("delete");
+    gl.delete_buffer(short).expect("delete");
+    gl.delete_buffer(other).expect("delete");
+    assert_eq!(
+        drawn(&mut gl, |gl| gl
+            .draw_arrays(GL_TRIANGLES, 0, 3)
+            .expect("draw")),
+        Some(true)
+    );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// 20,000 vertex array objects with a buffer each: the buffers are
+/// deleted while no object that reads them is bound, then the objects. The
+/// layer's part of each deletion does not grow with their number (a
+/// search through the objects for each deletion took minutes here).
+#[test]
+fn many_deletions_of_buffers_and_vertex_array_objects_are_fast() {
+    const COUNT: usize = 20_000;
+    let (mut gl, _keep) = scene();
+    let start = std::time::Instant::now();
+    let mut arrays = Vec::new();
+    let mut buffers = Vec::new();
+    for _ in 0..COUNT {
+        let array = gl.create_vertex_array().expect("vertex array");
+        gl.bind_vertex_array(Some(&array)).expect("bind");
+        buffers.push(positions(&mut gl, 0, &TRIANGLE));
+        arrays.push(array);
+    }
+    gl.bind_vertex_array(None).expect("bind");
+    let made = start.elapsed();
+    for buffer in buffers {
+        gl.delete_buffer(buffer).expect("delete");
+    }
+    // The last object still draws through its deleted buffer.
+    gl.bind_vertex_array(arrays.last()).expect("bind");
+    assert_eq!(
+        drawn(&mut gl, |gl| gl
+            .draw_arrays(GL_TRIANGLES, 0, 3)
+            .expect("draw")),
+        Some(true)
+    );
+    gl.bind_vertex_array(None).expect("bind");
+    for array in arrays {
+        gl.delete_vertex_array(array).expect("delete");
+    }
+    let all = start.elapsed();
+    println!("{COUNT} vertex array objects: made in {made:?}, all in {all:?}");
+    assert!(
+        all < std::time::Duration::from_secs(5),
+        "{COUNT} deletions took {all:?}"
+    );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// A draw without a vertex (no indices, or restart indices only) is not
+/// refused for an attribute with a divisor that is too short for the
+/// instances: it draws nothing (Chromium gives no error either), and the
+/// driver does not get the array.
+#[test]
+fn a_draw_without_a_vertex_is_not_refused() {
+    let (mut gl, _keep) = scene();
+    // Attribute 1: one float for each instance, in a buffer of one float.
+    let instanced = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ARRAY_BUFFER, Some(&instanced))
+        .expect("bind");
+    let one = floats(&[1.0]);
+    gl.buffer_data(
+        GL_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&one)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    gl.vertex_attrib_pointer(1, 1, GL_FLOAT, false, 0, 0)
+        .expect("pointer");
+    gl.enable_vertex_attrib_array(1).expect("enable");
+    gl.vertex_attrib_divisor(1, 1).expect("divisor");
+    let elements = gl.create_buffer().expect("buffer");
+    gl.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, Some(&elements))
+        .expect("bind");
+    let indices = shorts(&[0xFFFF, 0xFFFF, 0xFFFF, 0, 1, 2]);
+    gl.buffer_data(
+        GL_ELEMENT_ARRAY_BUFFER,
+        BufferData::Bytes(Bytes::Slice(&indices)),
+        GL_STATIC_DRAW,
+    )
+    .expect("data");
+    let draw = |gl: &GlContext, count, offset, instances| {
+        gl.draw_elements_instanced(
+            GL_TRIANGLES,
+            count,
+            GL_UNSIGNED_SHORT,
+            offset,
+            Some(instances),
+        )
+    };
+    // Restart indices only, and no index, with 1,000 instances.
+    assert_eq!(
+        drawn(&mut gl, |gl| draw(gl, 3, 0, 1000).expect("draw")),
+        Some(false)
+    );
+    assert_eq!(
+        drawn(&mut gl, |gl| draw(gl, 0, 0, 1000).expect("draw")),
+        Some(false)
+    );
+    assert_eq!(
+        drawn(&mut gl, |gl| gl
+            .draw_arrays_instanced(GL_TRIANGLES, 0, 0, Some(1000))
+            .expect("draw")),
+        Some(false)
+    );
+    // The array is on again after the draw: one instance fits, and the
+    // program does not read attribute 1, so more instances draw too.
+    assert_eq!(
+        drawn(&mut gl, |gl| draw(gl, 3, 6, 1).expect("draw")),
+        Some(true)
+    );
+    assert_eq!(
+        drawn(&mut gl, |gl| draw(gl, 3, 6, 2).expect("draw")),
+        Some(true)
+    );
+    assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
+}
+
+/// An attribute of 3 bytes whose last vertex ends exactly at the end of
+/// its buffer is drawn, for buffers of whole pages too (a driver that read
+/// 4 bytes for it would read past the buffer; the test cannot see such a
+/// read unless it faults, so it is a check, not a proof). One vertex more
+/// is refused.
+#[test]
+fn an_attribute_of_three_bytes_at_the_end_of_a_buffer_is_drawn() {
+    const COLOR_VERTEX: &str = "#version 300 es
+layout(location = 0) in vec3 a_color;
+out vec3 v_color;
+void main() {
+    v_color = a_color;
+    vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+    gl_Position = vec4(corners[gl_VertexID % 3], 0.0, 1.0);
+}
+";
+    const COLOR_FRAGMENT: &str = "#version 300 es
+precision mediump float;
+in vec3 v_color;
+out vec4 color;
+void main() { color = vec4(v_color, 1.0); }
+";
+    let mut gl = context();
+    let (_framebuffer, _color) = target(&gl, 4, 0);
+    let program = program(&gl, COLOR_VERTEX, COLOR_FRAGMENT);
+    gl.use_program(Some(&program)).expect("use");
+    gl.enable_vertex_attrib_array(0).expect("enable");
+    // 16 KiB is the page size of the Apple M1.
+    for size in [3usize, 16 << 10, 1 << 20, 16 << 20] {
+        let data = vec![255u8; size];
+        let buffer = gl.create_buffer().expect("buffer");
+        gl.bind_buffer(GL_ARRAY_BUFFER, Some(&buffer))
+            .expect("bind");
+        gl.buffer_data(
+            GL_ARRAY_BUFFER,
+            BufferData::Bytes(Bytes::Slice(&data)),
+            GL_STATIC_DRAW,
+        )
+        .expect("data");
+        let offset = size % 3;
+        let count = i32::try_from((size - offset) / 3).expect("a count");
+        gl.vertex_attrib_pointer(0, 3, GL_UNSIGNED_BYTE, true, 0, offset as u64)
+            .expect("pointer");
+        if count >= 3 {
+            assert_eq!(
+                drawn(&mut gl, |gl| gl
+                    .draw_arrays(GL_TRIANGLES, count - 3, 3)
+                    .expect("draw")),
+                Some(true),
+                "{size}"
+            );
+        }
+        assert!(gl.draw_arrays(GL_POINTS, count - 1, 1).is_ok(), "{size}");
+        assert!(
+            out_of_range(&gl.draw_arrays(GL_POINTS, count - 1, 2)),
+            "{size}"
+        );
+        assert!(out_of_range(&gl.draw_arrays(GL_POINTS, count, 1)), "{size}");
+        gl.delete_buffer(buffer).expect("delete");
+    }
     assert_eq!(gl.get_error().expect("error"), GL_NO_ERROR);
 }
 

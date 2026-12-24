@@ -128,9 +128,10 @@ pub fn compile(stage: Stage, source: &str, limits: &Limits) -> Shader {
 }
 
 /// The emitted text of one compiled shader without a link (ADR 0061
-/// section 5), in the dialect of `limits`: vertex inputs at the locations that a link without
-/// bindings gives (in declaration order where those conflict). `None` for
-/// a shader that did not compile or whose page names collide.
+/// section 5), in the dialect of `limits`: vertex inputs at the locations
+/// that a link without bindings gives (in declaration order where those
+/// conflict). `None` for a shader that did not compile or whose page names
+/// collide.
 pub fn emit(shader: &Shader, limits: &Limits) -> Option<Emitted> {
     let (tree, info) = (shader.tree.as_ref()?, shader.info.as_ref()?);
     let side = link::Side { tree, info };

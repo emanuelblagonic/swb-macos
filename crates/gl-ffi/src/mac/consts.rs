@@ -45,6 +45,9 @@ pub(crate) const GL_RGB565: u32 = 0x8D62;
 pub(crate) const GL_RGBA4: u32 = 0x8056;
 pub(crate) const GL_RGB5_A1: u32 = 0x8057;
 pub(crate) const GL_TEXTURE_SWIZZLE_R: u32 = 0x8E42;
+pub(crate) const GL_TEXTURE_SWIZZLE_A: u32 = 0x8E45;
+/// True for a texture with the storage of `glTexStorage*`.
+pub(crate) const GL_TEXTURE_IMMUTABLE_FORMAT: u32 = 0x912F;
 pub(crate) const GL_ZERO: u32 = 0;
 pub(crate) const GL_ONE: u32 = 1;
 pub(crate) const GL_GREEN: u32 = 0x1904;

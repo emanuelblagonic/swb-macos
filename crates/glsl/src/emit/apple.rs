@@ -12,6 +12,16 @@
 //!   `unpackHalf2x16` are helper functions (`_m` + a name; the helpers'
 //!   locals start with `_m` too), written only into a shader that calls
 //!   them.
+//! - **Constant calls:** a call of a built-in function with constant
+//!   arguments is a constant expression in GLSL ES 3.00 (§4.3.3). Apple's
+//!   compiler does not take every such call as one: a call of a helper
+//!   function never is, and `inverse` and `determinant` are not (`const
+//!   mat2 m = inverse(mat2(1.0));` gives "Initializer not allowed", and a
+//!   global constant from `inverse` of a `mat3` or `mat4` ends the process
+//!   on the M1 renderer). So each call of a built-in function that the
+//!   checker folded is written as its value: a literal, or a constructor
+//!   of literals. The value is the checker's, the same that the checker
+//!   used for an array size or a `case` label.
 //! - **Built-in constants** that Apple's GLSL 4.10 does not have
 //!   (`gl_MaxVertexOutputVectors`, `gl_MaxFragmentInputVectors`,
 //!   `gl_MinProgramTexelOffset`, `gl_MaxProgramTexelOffset`) are written as
@@ -31,9 +41,12 @@
 
 use std::collections::HashMap;
 
-use super::Emitter;
+use super::expr::{float_literal, int_literal};
+use super::{Emitter, num_name};
 use crate::Limits;
+use crate::sema::Value;
 use crate::tree::{ExprId, StmtId, StmtKind};
+use crate::types::Base;
 
 /// The GLSL dialect of the emitted text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -166,6 +179,19 @@ float _mg(uint _mx) {
 }
 ";
 
+/// The text of one component of a folded value. A float that is not
+/// finite has no literal: it is written by its bits, which Apple's
+/// compiler takes as a constant expression.
+fn component(value: Value) -> String {
+    match value {
+        Value::Bool(v) => v.to_string(),
+        Value::Int(v) => int_literal(v),
+        Value::Uint(v) => format!("{v}u"),
+        Value::Float(v) if v.is_finite() => float_literal(v),
+        Value::Float(v) => format!("uintBitsToFloat(0x{:08x}u)", v.to_bits()),
+    }
+}
+
 /// The state of the dialect in one emission.
 #[derive(Default)]
 pub(super) struct State {
@@ -193,6 +219,36 @@ impl Emitter<'_> {
             }
             None => name,
         }
+    }
+
+    /// The value of the call `e` of a built-in function, if the checker
+    /// folded it, as the text of a constant expression: a literal for a
+    /// scalar, a constructor of literals for a vector or a matrix (in
+    /// column order, as the constructor takes them). `None` in the other
+    /// dialect and for a call that is not constant.
+    pub(super) fn folded_call(&self, e: ExprId) -> Option<String> {
+        if self.target.dialect != Dialect::AppleGl410 {
+            return None;
+        }
+        let info = self.info.exprs.get(e.index())?;
+        let value = self
+            .info
+            .folded_calls
+            .get(&u32::try_from(e.index()).ok()?)?;
+        let Base::Num { scalar, cols, rows } = info.ty.base else {
+            return None;
+        };
+        let count = usize::from(cols) * usize::from(rows);
+        if info.ty.array.is_some() || value.len() != count {
+            return None;
+        }
+        let components: Vec<String> = value.iter().map(|&v| component(v)).collect();
+        Some(match components.as_slice() {
+            // A sign needs parentheses: `x - -1.0` must not read as `x--1.0`.
+            [one] if one.starts_with('-') => format!("({one})"),
+            [one] => one.clone(),
+            many => format!("{}({})", num_name(scalar, cols, rows), many.join(", ")),
+        })
     }
 
     /// The helper functions that the shader calls.
@@ -391,6 +447,68 @@ mod tests {
         assert!(text.contains("float _mg(uint _mx)"), "{text}");
         assert!(text.contains("vec4(_mUnpackHalf(_up), 0.0, 1.0)"), "{text}");
         assert!(!text.contains("_mPackSnorm"), "{text}");
+    }
+
+    /// A call of a built-in function with constant arguments is written
+    /// as its value: Apple's compiler takes no helper call, no `inverse`
+    /// and no `determinant` as a constant expression.
+    #[test]
+    fn constant_calls_of_built_in_functions_are_their_values() {
+        let text = flat(&fs(
+            "const vec2 h = unpackHalf2x16(0x3c003c00u);\nconst uint g = packSnorm2x16(vec2(1.));\nconst float k = inverse(mat2(2.))[0][0];\nfloat a[int(determinant(mat2(2.)))];\nvoid main() { o = vec4(h, float(g), k + float(a.length())); switch (u) { case int(packHalf2x16(vec2(0))): o = vec4(1); break; default: break; } }",
+        ));
+        for part in [
+            "= vec2(1.0, 1.0);",
+            "= 2147450879u;",
+            "= mat2(0.5, -0.0, -0.0, 0.5)[0][0];",
+            // The checker gives the size of an array.
+            "[4];",
+            "case int(0u):",
+        ] {
+            assert!(text.contains(part), "{part:?} is not in\n{text}");
+        }
+        for part in ["_m", "inverse", "determinant", "pack"] {
+            assert!(!text.contains(part), "{part:?} is in\n{text}");
+        }
+        // Signs, values that are not finite, and the other scalar kinds.
+        let text = flat(&fs(
+            "void main() { float f = 2.0 - sin(-0.5) - log(0.0) + sqrt(-1.0) + min(-0.0, 1.0); int i = 7 - min(-2, 1) - abs(-3); uint n = max(3u, 4u); bvec2 b = lessThan(vec2(1.0), vec2(2.0, 0.0)); bool c = any(b) && all(bvec2(true)); mat2x3 m = outerProduct(vec3(1.0, 2.0, 3.0), vec2(1.0, -1.0)); o = vec4(f, float(i), float(n), m[1][2]); }",
+        ));
+        for part in [
+            "2.0 - (-0.47942555) - uintBitsToFloat(0xff800000u) + uintBitsToFloat(0x7fc00000u) + (-0.0);",
+            "7 - 0xfffffffe - 3;",
+            "= 4u;",
+            "= bvec2(true, false);",
+            "&& true;",
+            "= mat2x3(1.0, 2.0, 3.0, -1.0, -2.0, -3.0);",
+        ] {
+            assert!(text.contains(part), "{part:?} is not in\n{text}");
+        }
+        // A call that is not constant stays, and a constructor stays.
+        let text = flat(&fs(
+            "void main() { o = vec4(sin(float(u)), inverse(mat2(float(u)))[0], float(int(3.5))); }",
+        ));
+        assert!(text.contains("sin(float(_uu))"), "{text}");
+        assert!(text.contains("inverse(mat2(float(_uu)))"), "{text}");
+        assert!(text.contains("float(int(3.5))"), "{text}");
+        // The other dialect keeps the calls.
+        let source = format!(
+            "{FS}const float k = inverse(mat2(2.))[0][0];\nvoid main() {{ o = vec4(k, sin(0.5), 0, 1); }}\n"
+        );
+        let shader = compile(Stage::Fragment, &source, &Limits::default());
+        assert!(
+            shader
+                .info
+                .as_ref()
+                .is_some_and(|i| i.folded_calls.is_empty())
+        );
+        let es = crate::emit(&shader, &Limits::default())
+            .expect("emitted")
+            .text;
+        assert!(
+            es.contains("inverse(mat2(2.0))") && es.contains("sin(0.5)"),
+            "{es}"
+        );
     }
 
     #[test]

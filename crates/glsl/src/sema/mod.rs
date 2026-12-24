@@ -43,6 +43,7 @@ use crate::types::{
 };
 pub(crate) use decl::DeclType;
 use value::Const;
+pub(crate) use value::Value;
 
 /// What a name of a scope is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -534,9 +535,25 @@ impl<'a> Sema<'a> {
 
     // ----- Results -----
 
+    /// The values of the constant calls of built-in functions, for the
+    /// dialect that writes them in place of the calls (`emit/apple.rs`);
+    /// nothing for the other dialect.
+    fn folded_calls(&self) -> HashMap<u32, Const> {
+        if self.limits.dialect != crate::Dialect::AppleGl410 {
+            return HashMap::new();
+        }
+        let call = |e: &ExprInfo| matches!(e.target, Some(Target::Builtin(_)));
+        (0u32..)
+            .zip(&self.exprs)
+            .filter(|(_, e)| call(e))
+            .filter_map(|(i, e)| Some((i, e.value.clone()?)))
+            .collect()
+    }
+
     /// The results for the caller.
     pub(crate) fn into_info(self, names: &Names) -> Info {
         Info {
+            folded_calls: self.folded_calls(),
             exprs: self
                 .exprs
                 .into_iter()

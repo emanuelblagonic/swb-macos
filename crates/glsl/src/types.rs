@@ -7,7 +7,11 @@
 //! 1 column of N rows, `matCxR` C columns of R rows. Arrays are
 //! one-dimensional (GLSL ES 3.00 §4.1.9).
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use crate::diag::Location;
+use crate::sema::Value;
 use crate::tree::{BasicType, Interpolation, Precision, StructId};
 
 /// The scalar kind of a numeric or Boolean type.
@@ -337,6 +341,11 @@ pub struct Info {
     pub functions: Vec<FunctionInfo>,
     /// The struct types, by [`crate::tree::StructId`].
     pub structs: Vec<StructType>,
+    /// The values of the calls of built-in functions that are constant
+    /// expressions, by the index of the call's expression. The checks fill
+    /// it only for the dialect that writes those values
+    /// ([`crate::Dialect::AppleGl410`], ADR 0179 section 6).
+    pub(crate) folded_calls: HashMap<u32, Arc<[Value]>>,
 }
 
 impl Info {

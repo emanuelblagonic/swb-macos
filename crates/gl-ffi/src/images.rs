@@ -179,6 +179,8 @@ impl GlContext {
         let gl = self.gl()?;
         // SAFETY: values only.
         unsafe { (gl.tex_storage_2d)(target, levels, format, width, height) };
+        #[cfg(target_os = "macos")]
+        self.storage_swizzle(gl, target);
         Ok(())
     }
 
@@ -194,6 +196,8 @@ impl GlContext {
         let [width, height, depth] = size;
         // SAFETY: values only.
         unsafe { (gl.tex_storage_3d)(target, levels, format, width, height, depth) };
+        #[cfg(target_os = "macos")]
+        self.storage_swizzle(gl, target);
         Ok(())
     }
 
@@ -372,7 +376,7 @@ impl GlContext {
         reason = "the arguments of glCopyTexSubImage2D"
     )]
     pub fn copy_tex_sub_image_2d(
-        &self,
+        &mut self,
         target: u32,
         level: i32,
         offset: [i32; 2],
@@ -380,6 +384,10 @@ impl GlContext {
         size: [u32; 2],
     ) -> Result<(), Error> {
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        #[cfg(target_os = "macos")]
+        if self.copy_with_alpha(target, level, [offset[0], offset[1], 0], source, size)? {
+            return Ok(());
+        }
         let gl = self.gl()?;
         // SAFETY: values only.
         unsafe {
@@ -392,7 +400,7 @@ impl GlContext {
 
     /// `glCopyTexSubImage3D` into layer or slice `offset[2]`.
     pub fn copy_tex_sub_image_3d(
-        &self,
+        &mut self,
         target: u32,
         level: i32,
         offset: [i32; 3],
@@ -400,6 +408,10 @@ impl GlContext {
         size: [u32; 2],
     ) -> Result<(), Error> {
         let [width, height] = [sizei(size[0])?, sizei(size[1])?];
+        #[cfg(target_os = "macos")]
+        if self.copy_with_alpha(target, level, offset, source, size)? {
+            return Ok(());
+        }
         let gl = self.gl()?;
         // SAFETY: values only.
         unsafe {

@@ -73,7 +73,7 @@ fn assign(op: AssignOp) -> &'static str {
 }
 
 /// The text of a float literal that reads back as the same `f32`.
-fn float_literal(v: f32) -> String {
+pub(super) fn float_literal(v: f32) -> String {
     if v.is_infinite() {
         // A literal too large for a float (Chromium warns and gives
         // infinity).
@@ -90,7 +90,7 @@ fn float_literal(v: f32) -> String {
 /// The text of an int literal: its 32 bits, in hexadecimal when the value
 /// is negative (a source literal such as `3000000000` wraps, GLSL ES 3.00
 /// §4.1.3).
-fn int_literal(v: i32) -> String {
+pub(super) fn int_literal(v: i32) -> String {
     if v < 0 {
         format!("0x{:x}", v as u32)
     } else {
@@ -275,7 +275,12 @@ impl Emitter<'_> {
                         parts.push(Text("texelFetchUnchecked"));
                     }
                 }
-                Some(Target::Builtin(name)) => parts.push(Text(self.builtin_name(name))),
+                Some(Target::Builtin(name)) => {
+                    if let Some(value) = self.folded_call(e) {
+                        return vec![Owned(value)];
+                    }
+                    parts.push(Text(self.builtin_name(name)));
+                }
                 _ => {
                     // A call without a resolved target (never in a checked
                     // shader): it could be a texel fetch, so it fails.

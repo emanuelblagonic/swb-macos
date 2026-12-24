@@ -14,7 +14,9 @@
 //! with a buffer bound. A draw with an enabled attribute without a buffer,
 //! and an indexed draw without an element array buffer, are refused. Reads
 //! past the end of a buffer rely on robust buffer access (ADR 0060 section
-//! 7), which every context has.
+//! 7), which every context has. macOS has no robust buffer access: there
+//! the layer checks the bounds of every draw itself (`mac/draws.rs`, ADR
+//! 0179 section 5).
 //!
 //! The shadow follows the driver only if every call that changes it
 //! succeeds in the driver. So the layer checks the arguments of those calls
@@ -377,10 +379,10 @@ impl GlContext {
         // SAFETY: one name.
         unsafe { (gl.delete_buffers)(1, &raw const name) };
         #[cfg(target_os = "macos")]
-        let serial = self.vertex.serial(name);
+        let released = self.vertex.bound_references(name);
         self.vertex.deleted(name);
         #[cfg(target_os = "macos")]
-        self.bounds_deleted(serial);
+        self.bounds_deleted(released);
         Ok(())
     }
 
@@ -402,6 +404,8 @@ impl GlContext {
         // was not deleted (or 0); OpenGL ES 3.0.6 §2.10.1: the bind then
         // succeeds.
         unsafe { (gl.bind_buffer)(target, name) };
+        #[cfg(target_os = "macos")]
+        self.bounds_binding(target, name);
         self.vertex.bind(target, name)
     }
 
@@ -538,7 +542,11 @@ impl GlContext {
         let offset = usize::try_from(offset).map_err(|_| Error::Refused("offset"))?;
         self.vertex.ready()?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        let before = self.vertex.attribute_serial(index);
         self.vertex.pointer(index, size, kind, stride, false)?;
+        #[cfg(target_os = "macos")]
+        self.bounds_pointer(index, before);
         // SAFETY: a buffer is bound to ARRAY_BUFFER, so the pointer is an
         // offset into it (OpenGL ES 3.0.6 §2.10.6), not an address; the
         // arguments pass the checks of §2.9.6, so the driver records the
@@ -569,7 +577,11 @@ impl GlContext {
         let offset = usize::try_from(offset).map_err(|_| Error::Refused("offset"))?;
         self.vertex.ready()?;
         let gl = self.gl()?;
+        #[cfg(target_os = "macos")]
+        let before = self.vertex.attribute_serial(index);
         self.vertex.pointer(index, size, kind, stride, true)?;
+        #[cfg(target_os = "macos")]
+        self.bounds_pointer(index, before);
         // SAFETY: as in `vertex_attrib_pointer`: the pointer is an offset
         // into the bound array buffer.
         unsafe {
@@ -683,6 +695,8 @@ impl GlContext {
     pub fn delete_vertex_array(&mut self, array: VertexArray) -> Result<(), Error> {
         let name = array.into_name_in(self.id)?;
         self.vertex.ready()?;
+        #[cfg(target_os = "macos")]
+        let released = self.vertex.array_references(name);
         if name == self.vertex.own || self.vertex.arrays.remove(&name).is_none() {
             return Err(Error::Refused("a vertex array object that does not exist"));
         }
@@ -690,7 +704,7 @@ impl GlContext {
         // SAFETY: one name.
         unsafe { (gl.delete_vertex_arrays)(1, &raw const name) };
         #[cfg(target_os = "macos")]
-        self.bounds_pruned();
+        self.bounds_released(&released);
         if self.vertex.bound == name {
             let own = self.vertex.own;
             // SAFETY: the context's own vertex array object, which exists.

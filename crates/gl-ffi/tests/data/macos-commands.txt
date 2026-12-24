@@ -2,14 +2,16 @@
 # (crates/gl-ffi/src/mac/loader.rs, ADR 0179): the return type and the
 # parameter types. Test data of swb-gl-ffi (the test `declarations`).
 #
-# Sources:
-#   The gl* functions: gl.xml of https://github.com/KhronosGroup/OpenGL-Registry
-#   (the commit of khronos-commands.txt). Copyright 2013-2026 The Khronos
-#   Group Inc. SPDX-License-Identifier: Apache-2.0
+# Written by hand (the tool `swbtools khronos-registry` does not write this
+# file). Sources:
+#   The gl* functions: the declarations of the macOS SDK header
+#   OpenGL/gl3.h (the public API of the OpenGL framework), written in the
+#   form of the registry: types and parameter order only (`GLvoid` as
+#   `void`). They are functions of OpenGL 4.1, so gl.xml of
+#   https://github.com/KhronosGroup/OpenGL-Registry has them too; these
+#   lines were not compared with it.
 #   The CGL* functions: the declarations of the macOS SDK headers
-#   OpenGL/OpenGL.h and OpenGL/CGLTypes.h (the public API of the OpenGL
-#   framework), written in the form of the registry: types and parameter
-#   order only.
+#   OpenGL/OpenGL.h and OpenGL/CGLTypes.h, in the same form.
 #   proc_pid_rusage: the declaration of the macOS SDK header libproc.h, in
 #   the same form. Its buffer is declared here as its target type
 #   (`rusage_info_t` is `void *`, and the function fills the struct that
@@ -26,6 +28,7 @@ CGLSetCurrentContext	CGLError	CGLContextObj
 glGetActiveAttrib	void	GLuint	GLuint	GLsizei	GLsizei *	GLint *	GLenum *	GLchar *
 glGetAttribLocation	GLint	GLuint	const GLchar *
 glGetBufferParameteri64v	void	GLenum	GLenum	GLint64 *
+glGetTexParameteriv	void	GLenum	GLenum	GLint *
 glGetVertexAttribPointerv	void	GLuint	GLenum	void * *
 glPrimitiveRestartIndex	void	GLuint
 proc_pid_rusage	int	int	int	rusage_info_t

@@ -32,6 +32,10 @@ enum Behavior {
     HangThenCrashOnPresent,
     /// Makes a context, then never reads its channel again.
     StopReading,
+    /// Ends a channel at its first message, as the GPU process ends every
+    /// channel (a shutdown of the socket); the process goes on.
+    #[cfg(target_os = "macos")]
+    EndChannel,
 }
 
 /// The state of one fake process.
@@ -112,6 +116,11 @@ fn serve_control(fake: &Arc<Fake>, control: &UnixStream) {
 fn serve_channel(fake: &Fake, socket: &UnixStream) {
     while let Ok(received) = receive::<ToGpu>(socket) {
         let created = matches!(received.message, ToGpu::CreateContext { .. });
+        #[cfg(target_os = "macos")]
+        if fake.behavior == Behavior::EndChannel {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+            return;
+        }
         let answers = match received.message {
             ToGpu::CreateContext { context, .. } => vec![ToBrowser::ContextCreated {
                 context,
@@ -458,6 +467,31 @@ fn a_send_to_a_process_that_does_not_read_ends_at_the_deadline() {
     assert_eq!(page.blame_count(), 1);
     assert_eq!(host.process_ends(), 1);
     assert_eq!(lost(&page.take_events()), [(ctx, Loss::ProcessEnded)]);
+}
+
+/// macOS (ADR 0179 section 7): the browser still holds the GPU process's
+/// end of the channel socket when the GPU process ends the channel before
+/// its first reply. The GPU process ends a channel with a shutdown of the
+/// socket, which the browser reads as the end of the stream at once, not
+/// at the deadline (10 s here).
+#[cfg(target_os = "macos")]
+#[test]
+fn a_channel_that_the_process_ends_before_its_first_reply_closes_at_once() {
+    let counts = Arc::new(Counts::default());
+    let shared = Arc::clone(&counts);
+    let mut config = HostConfig::new("fake-gpu-process".into());
+    config.deadline = Duration::from_secs(10);
+    config.launcher = Launcher::Thread(Arc::new(move |control| {
+        fake_process(&control, Behavior::EndChannel, &shared);
+    }));
+    let host = GpuHost::new(config);
+    let mut page = Channel::new(&host);
+    let start = Instant::now();
+    let result = page.create_context(ContextAttributes::default(), 4, 4);
+    let waited = start.elapsed();
+    assert!(matches!(result, Err(HostError::ProcessEnded)), "{result:?}");
+    assert!(waited < Duration::from_secs(3), "{waited:?}");
+    assert_eq!(host.process_ends(), 1);
 }
 
 #[test]

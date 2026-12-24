@@ -15,6 +15,15 @@
 //! close the channel socket. So a wait in that time also asks the host
 //! whether the process still holds its control socket, and a process that
 //! ended counts as a closed channel, as on Linux.
+//!
+//! A GPU process that ends one channel and goes on does it with a shutdown
+//! of the socket (every such place in `swb-gpu`: `server.rs`), and a
+//! shutdown reaches the browser as the end of the stream while the browser
+//! holds the end (a test of the host shows it). Only a process that closes
+//! its descriptor without a shutdown gives no end of the stream in that
+//! time; the GPU process has no such path. If it had one, the browser
+//! would wait for the reply until the deadline and end the process then,
+//! where Linux sees the closed channel at once.
 
 use std::time::{Duration, Instant};
 

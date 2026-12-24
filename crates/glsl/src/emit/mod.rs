@@ -53,7 +53,8 @@ use crate::types::{BUILTIN_DEPTH_RANGE, Base, Info, Scalar, Storage, Type, Varia
 /// The emitted text of one shader and its interface map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Emitted {
-    /// The GLSL ES 3.00 text for the driver.
+    /// The text for the driver: GLSL ES 3.00, or the GLSL of the dialect
+    /// ([`Dialect`]).
     pub text: String,
     /// The interface variables (uniforms, inputs, outputs) in declaration
     /// order.
