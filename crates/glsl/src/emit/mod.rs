@@ -19,7 +19,9 @@
 //!   variables `_lN` (N: the variable's index in `Info::variables`), user
 //!   functions `_fN`, other structs `_tN`. Helpers are `_zN` (zero values)
 //!   and `_xN` (texel fetches); their locals start with `_` and one other
-//!   letter that no other name uses.
+//!   letter that no other name uses. The GLSL 4.10 text also has the
+//!   temporaries `_wN` of expressions that are written as statements
+//!   (`lower.rs`).
 //! - **Defensive transforms:** dynamic indices of arrays, vectors and
 //!   matrices clamped (`clamp(i, 0, N - 1)`, `min(i, N - 1u)`; the index is
 //!   evaluated once); zero for locals and globals without an initializer
@@ -38,8 +40,10 @@
 
 mod apple;
 mod blocks;
+mod effects;
 mod essl1;
 mod expr;
+mod lower;
 
 pub use apple::Dialect;
 pub(crate) use apple::Target;
@@ -224,6 +228,10 @@ struct Emitter<'a> {
     apple: apple::State,
     /// The state of a GLSL ES 1.00 shader.
     essl1: essl1::State,
+    /// The expressions that are written as statements
+    /// ([`Dialect::AppleGl410`], `lower.rs`); `None` when the shader has
+    /// none.
+    effects: Option<effects::Effects>,
 }
 
 impl<'a> Emitter<'a> {
@@ -318,6 +326,9 @@ impl<'a> Emitter<'a> {
             target,
             apple: apple::State::default(),
             essl1: essl1::State::new(copied),
+            effects: (target.dialect == Dialect::AppleGl410)
+                .then(|| effects::Effects::new(tree, info))
+                .flatten(),
         })
     }
 
@@ -847,10 +858,13 @@ impl<'a> Emitter<'a> {
                 self.line("}");
             }
             StmtKind::Decl(d) => {
-                if let Some(text) = self.local_decl(*d) {
+                if !self.lowered_decl(*d)
+                    && let Some(text) = self.local_decl(*d)
+                {
                     self.line(&format!("{text};"));
                 }
             }
+            StmtKind::Expr(Some(e)) if self.unfolds(*e) => self.lowered_stmt(*e),
             StmtKind::Expr(e) => {
                 let text = e.map_or(String::new(), |e| self.expr(e, 1));
                 self.line(&format!("{text};"));
@@ -860,7 +874,7 @@ impl<'a> Emitter<'a> {
                 then,
                 otherwise,
             } => {
-                let c = self.expr(*cond, 1);
+                let c = self.lowered(*cond, 1);
                 self.line(&format!("if ({c})"));
                 self.body(*then);
                 if let Some(o) = otherwise {
@@ -869,7 +883,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             StmtKind::Switch { selector, body } => {
-                let c = self.expr(*selector, 1);
+                let c = self.lowered(*selector, 1);
                 if self.target.dialect == Dialect::AppleGl410 {
                     return self.apple_switch(s, &c, body);
                 }
@@ -888,12 +902,39 @@ impl<'a> Emitter<'a> {
                 };
                 self.line(&text);
             }
+            StmtKind::While { .. } | StmtKind::DoWhile { .. } | StmtKind::For { .. } => {
+                self.loop_stmt(s);
+            }
+            StmtKind::Continue => self.continue_stmt(),
+            StmtKind::Break => self.line("break;"),
+            StmtKind::Discard => self.line("discard;"),
+            StmtKind::Return(e) => {
+                let text = match e {
+                    Some(e) => format!("return {};", self.lowered(*e, 1)),
+                    None => "return;".to_owned(),
+                };
+                self.line(&text);
+            }
+        }
+    }
+
+    /// A loop. One whose condition or third expression needs statements
+    /// is written by `lower.rs`.
+    fn loop_stmt(&mut self, s: StmtId) {
+        let tree = self.tree;
+        match &tree.stmt(s).kind {
             StmtKind::While { cond, body } => {
+                if self.lowered_while(*cond, *body) {
+                    return;
+                }
                 let c = self.condition(*cond);
                 self.line(&format!("while ({c})"));
                 self.loop_body(*body);
             }
             StmtKind::DoWhile { body, cond } => {
+                if self.lowered_do(*body, *cond) {
+                    return;
+                }
                 self.line("do");
                 self.loop_body(*body);
                 let c = self.expr(*cond, 1);
@@ -905,6 +946,9 @@ impl<'a> Emitter<'a> {
                 step,
                 body,
             } => {
+                if self.lowered_for(*init, *cond, *step, *body) {
+                    return;
+                }
                 let init = match &tree.stmt(*init).kind {
                     StmtKind::Decl(d) => self.local_decl(*d).unwrap_or_default(),
                     StmtKind::Expr(Some(e)) => self.expr(*e, 1),
@@ -915,16 +959,7 @@ impl<'a> Emitter<'a> {
                 self.line(&format!("for ({init}; {c}; {st})"));
                 self.loop_body(*body);
             }
-            StmtKind::Continue => self.continue_stmt(),
-            StmtKind::Break => self.line("break;"),
-            StmtKind::Discard => self.line("discard;"),
-            StmtKind::Return(e) => {
-                let text = match e {
-                    Some(e) => format!("return {};", self.expr(*e, 1)),
-                    None => "return;".to_owned(),
-                };
-                self.line(&text);
-            }
+            _ => {}
         }
     }
 

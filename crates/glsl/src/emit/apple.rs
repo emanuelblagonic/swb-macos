@@ -38,6 +38,14 @@
 //!   in a `switch` in a loop does not link. A flag (`_c` + a number) takes
 //!   its place: the `continue` sets the flag and breaks out of the
 //!   `switch`, and the loop continues after the `switch`.
+//! - **Expressions with effects** (ADR 0185): Apple's compiler evaluates
+//!   the right operand of `&&` and `||` always, does not evaluate the
+//!   object of `.length()`, and evaluates the index of an `inout` argument
+//!   twice (M1 renderer). With an assignment, `++`, `--` or a call with an
+//!   effect there, the result is wrong. Such an expression is written as
+//!   statements with temporaries (`_w` + a number): `effects.rs` finds
+//!   them, `lower.rs` writes them. A shader without such an expression
+//!   keeps its text.
 
 use std::collections::HashMap;
 
@@ -206,6 +214,18 @@ pub(super) struct State {
     flag_count: usize,
     /// Whether a `switch` holds a `continue` of a loop around it.
     continues: HashMap<usize, bool>,
+    /// The temporaries made for expressions that are written as
+    /// statements (`lower.rs`).
+    temporaries: usize,
+}
+
+impl State {
+    /// The name of a new temporary: `_w` and a number, which no other
+    /// emitted name starts with.
+    pub(super) fn temporary(&mut self) -> String {
+        self.temporaries += 1;
+        format!("_w{}", self.temporaries - 1)
+    }
 }
 
 impl Emitter<'_> {
@@ -343,7 +363,7 @@ impl Emitter<'_> {
     /// Whether the statement holds a `continue` of a loop around it (not
     /// of a loop in it). The answer for a `switch` is kept, so that nested
     /// `switch` statements are each read once.
-    fn continues(&mut self, s: StmtId) -> bool {
+    pub(super) fn continues(&mut self, s: StmtId) -> bool {
         let tree = self.tree;
         match &tree.stmt(s).kind {
             StmtKind::Continue => true,
