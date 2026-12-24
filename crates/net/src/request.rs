@@ -410,6 +410,29 @@ pub struct Request {
     /// them and fails the request with [`NetError::Integrity`](crate::NetError);
     /// the fetchers do not look at them.
     pub integrity: Option<Arc<Integrity>>,
+    /// What a `blob:` URL names. The owner of the Blob URL store sets it when
+    /// it makes the request (the "blob URL entry" of the URL), so a script can
+    /// revoke the URL afterwards. A request of a `blob:` URL without it fails.
+    pub blob: Option<Arc<BlobBody>>,
+}
+
+/// The content of a `blob:` URL ([`Request::blob`]).
+#[derive(Clone, PartialEq, Eq)]
+pub struct BlobBody {
+    /// The bytes of the blob.
+    pub bytes: Arc<Vec<u8>>,
+    /// The type of the blob; empty if it has none.
+    pub content_type: String,
+}
+
+impl fmt::Debug for BlobBody {
+    /// The bytes can be many: only their number.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BlobBody")
+            .field("len", &self.bytes.len())
+            .field("content_type", &self.content_type)
+            .finish()
+    }
 }
 
 fn default_mode(destination: Destination) -> RequestMode {
@@ -451,6 +474,7 @@ impl Request {
             cache: CacheMode::Default,
             partition: None,
             integrity: None,
+            blob: None,
         }
     }
 

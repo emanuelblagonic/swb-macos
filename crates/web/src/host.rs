@@ -1247,6 +1247,13 @@ pub trait EngineHost: Any {
         false
     }
 
+    /// The Blob URLs of the agent of the document, for its images, scripts, style sheets
+    /// and fonts. The runtime calls it each time it gets the document. The default loads no
+    /// `blob:` URL.
+    fn use_blob_urls(&mut self, urls: &crate::BlobUrlStore) {
+        let _ = urls;
+    }
+
     /// Starts the fetch of a module of the module map (ADR 0034 section 8)
     /// at `url` (absolute, without a fragment), as a module script
     /// (`cors`, the JavaScript MIME type check, UTF-8): the engine hands

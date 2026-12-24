@@ -363,7 +363,7 @@ impl DocumentState {
         let Some((url, destination, access)) = self.preload_target(node) else {
             return;
         };
-        if !self.may_load(&url) {
+        if !self.may_load_resource(&url) {
             log::warn!("not allowed to preload {url}");
             self.sheet_event(node, false);
             return;
@@ -525,6 +525,8 @@ impl DocumentState {
         if request.method != Method::Get
             || request.body.is_some()
             || request.headers.contains("range")
+            // The URL can name nothing any more when the other one starts.
+            || request.url.scheme() == "blob"
         {
             return;
         }
@@ -582,7 +584,7 @@ impl DocumentState {
             return;
         };
         if !self.media_matches(element)
-            || !self.may_load(&url)
+            || !self.may_load_resource(&url)
             || self.preloads.prefetches.len() >= MAX_PRELOADS
         {
             return;

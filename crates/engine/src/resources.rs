@@ -443,8 +443,10 @@ impl Sheets {
 /// `about:blank` and `srcdoc`), not its URL. An opaque origin is never the
 /// same, so a `file:` URL in a `file:` page taints. This is the rule for a
 /// request without CORS; [`Images::note_origin`] adds what the fetch found.
+/// A `blob:` URL that loaded is one of the document's origin (`document/blobs.rs`),
+/// also if that is opaque.
 pub(crate) fn response_origin_clean(document: &Origin, response: &Url) -> bool {
-    if response.scheme() == "data" {
+    if matches!(response.scheme(), "data" | "blob") {
         return true;
     }
     let origin = response.origin();
@@ -1264,10 +1266,10 @@ pub(crate) const MAX_SCRIPT_FETCHES: usize = 64;
 #[derive(Clone, Debug)]
 pub(crate) struct ScriptFetch {
     pub(crate) target: ScriptTarget,
-    pub(crate) url: Url,
+    /// The request, with the hashes that the page wants of the script and the
+    /// content of a `blob:` URL (the page can revoke the URL while it waits).
+    pub(crate) request: Box<swb_net::Request>,
     pub(crate) mode: swb_web::ScriptFetchMode,
-    /// The hashes that the page wants of it.
-    pub(crate) integrity: Option<Arc<swb_net::Integrity>>,
 }
 
 /// The fetches of the scripts of script elements and of the module map

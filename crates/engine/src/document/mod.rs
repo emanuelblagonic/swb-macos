@@ -33,6 +33,7 @@
 mod adopted_sheets;
 mod animations;
 mod api_fetches;
+mod blobs;
 pub(crate) mod canvas_hooks;
 mod canvases;
 mod changes;
@@ -351,6 +352,9 @@ pub struct DocumentState {
     pub(crate) dialogs: Option<Rc<crate::dialogs::Dialogs>>,
     /// See [`DocumentInit::body_budget`].
     pub(crate) body_budget: Option<Arc<ByteBudget>>,
+    /// The Blob URLs that the document can load ([`blobs`]); `None`
+    /// before a script runtime had it.
+    pub(crate) blobs: Option<blobs::Blobs>,
     pub(crate) encoding: &'static Encoding,
     /// The content type of the response (`document.contentType`).
     content_type: String,
@@ -645,6 +649,7 @@ impl DocumentState {
             referrer_policy: init.referrer_policy,
             refresh_header: None,
             body_budget: init.body_budget,
+            blobs: None,
             url,
             encoding: init.encoding,
             content_type: init.content_type,
@@ -846,6 +851,10 @@ impl swb_web::EngineHost for DocumentState {
 
     fn fetch_script(&mut self, node: NodeId, url: &str, mode: swb_web::ScriptFetchMode) -> bool {
         self.fetch_script(node, url, mode)
+    }
+
+    fn use_blob_urls(&mut self, urls: &swb_web::BlobUrlStore) {
+        self.use_blob_urls(urls);
     }
 
     fn fetch_module(&mut self, id: u64, url: &str, options: swb_web::ModuleFetch) -> bool {

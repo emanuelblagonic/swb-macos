@@ -348,6 +348,7 @@ pub(crate) fn preflight_request(request: &Request) -> Request {
         download: None,
         share: None,
         integrity: None,
+        blob: None,
         cache: crate::request::CacheMode::NoStore,
         partition: None,
         event_stream: false,

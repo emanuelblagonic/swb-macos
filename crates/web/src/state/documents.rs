@@ -70,7 +70,8 @@ pub(super) fn borrow_document(state: &mut WebState, record: &mut DocState) {
         return;
     };
     let key = crate::runtime::DocumentKey::of(record.key);
-    if let Some(host) = frames.take_document(record.frame, key) {
+    if let Some(mut host) = frames.take_document(record.frame, key) {
+        host.use_blob_urls(&state.blob_urls);
         record.host = Some(host);
         record.note_storage_key();
         state.lent.push(record.key);
@@ -126,7 +127,8 @@ pub(crate) fn ensure_current_lent(rt: &mut Runtime) {
         log::warn!("the frame registry is in use: a document is not available");
         return;
     };
-    if let Some(host) = frames.take_document(frame, crate::runtime::DocumentKey::of(key)) {
+    if let Some(mut host) = frames.take_document(frame, crate::runtime::DocumentKey::of(key)) {
+        host.use_blob_urls(&state.blob_urls);
         state.doc.host = Some(host);
         state.doc.note_storage_key();
         state.lent.push(key);

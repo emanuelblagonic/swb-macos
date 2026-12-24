@@ -140,6 +140,17 @@ impl BlobUrlStore {
         Some((bytes.to_vec(), kind))
     }
 
+    /// What `url` names, for a request that a document makes for itself (an image, a
+    /// script, a style sheet), if `fits` takes its length. Without a copy if the blob is a
+    /// whole vector.
+    pub fn body(&self, url: &str, fits: impl FnOnce(u64) -> bool) -> Option<swb_net::BlobBody> {
+        let (bytes, content_type) = self.get(url)?;
+        fits(bytes.len()).then(|| swb_net::BlobBody {
+            bytes: bytes.shared(),
+            content_type,
+        })
+    }
+
     /// The bytes and the type of the entry for `url`.
     pub(crate) fn get(&self, url: &str) -> Option<(BlobBytes, String)> {
         self.lock()

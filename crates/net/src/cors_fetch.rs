@@ -214,6 +214,9 @@ fn set_tainting(request: &mut Request) -> Result<(), NetError> {
     let scheme = request.url.scheme();
     if request.initiator.is_none()
         || matches!(scheme, "data" | "about")
+        // A document finds only the blobs of its own origin, also one whose
+        // origin is opaque (`blob:null/...`).
+        || request.blob.is_some()
         || request.mode == RequestMode::Navigate
         || (request.is_same_origin() && request.tainting == Tainting::Basic)
     {

@@ -152,15 +152,17 @@ impl DocumentState {
         let Ok(url) = Url::parse(url) else {
             return false;
         };
-        if !self.may_load(&url) {
+        if !self.may_load_resource(&url) {
             log::warn!("not allowed to load the script {url}");
             return false;
         }
+        let mut request = Box::new(Request::get(url, Destination::Script));
+        request.integrity = integrity;
+        self.attach_blob(&mut request);
         let fetch = ScriptFetch {
             target,
-            url,
+            request,
             mode,
-            integrity,
         };
         if self.script_fetches.in_flight >= MAX_SCRIPT_FETCHES {
             if target.is_quiet() {
@@ -176,14 +178,11 @@ impl DocumentState {
     fn start_script_fetch(&mut self, fetch: ScriptFetch) {
         let ScriptFetch {
             target,
-            url,
+            mut request,
             mode,
-            integrity,
         } = fetch;
         #[cfg(test)]
-        self.load_log.push(format!("script {url}"));
-        let mut request = Request::get(url, Destination::Script);
-        request.integrity = integrity;
+        self.load_log.push(format!("script {}", request.url));
         if let ScriptFetchMode::Module { credentials }
         | ScriptFetchMode::ClassicCors { credentials } = mode
         {
@@ -203,7 +202,7 @@ impl DocumentState {
             && matches!(target, ScriptTarget::Element(node)
                 if self.is_in_head(node)
                     && self.dom.element(node).is_some_and(|e| e.attr("async").is_none() && e.attr("defer").is_none()));
-        let id = self.start_recorded(request, "script", blocking);
+        let id = self.start_recorded(*request, "script", blocking);
         self.requests
             .pending
             .insert(id, Pending::Script { target, mode });
@@ -255,7 +254,9 @@ impl DocumentState {
             return None;
         }
         let module = matches!(mode, ScriptFetchMode::Module { .. });
-        if script_type_is_refused(response, module) {
+        // Chrome 159 runs a classic script of a Blob of any type, also `image/png`.
+        let any_type = !module && response.url.scheme() == "blob";
+        if !any_type && script_type_is_refused(response, module) {
             return None;
         }
         let charset = response.content_type().and_then(|c| c.charset);

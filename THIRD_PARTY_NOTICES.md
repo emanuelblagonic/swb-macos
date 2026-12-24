@@ -754,8 +754,9 @@ with swb's changes listed at the top of the file. The binding glue of the WebGL 
 `crates/web/src/generated/` is generated from it (compiled only in builds with the `webgl` feature).
 Since ADR 0180 the file also has `WebGLRenderingContext` of the WebGL 1.0 file and the interfaces of eleven
 WebGL 1 extensions, whose text follows the IDL of their specifications in the Khronos WebGL extension registry
-(https://registry.khronos.org/webgl/extensions/, read on 2026-12-24; the registry is part of the same Khronos
-WebGL material).
+(https://registry.khronos.org/webgl/extensions/, read on 2026-12-24). The sources of that registry are in the
+repository https://github.com/KhronosGroup/WebGL (`extensions/`), whose license is the MIT license ("Copyright
+2021-2026 The Khronos Group Inc."; the text is in `crates/glsl/tests/data/KHRONOS-WEBGL-LICENSE.txt`).
 The notice of the Khronos files, which the IDL file keeps:
 
 ```

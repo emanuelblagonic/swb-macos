@@ -5588,11 +5588,13 @@ findings to the area where they belong.
   `history.back()` to an earlier document of a frame does not run that
   document again; a `<meta http-equiv=refresh>` in a frame with a later
   script is not followed. (M9 feature 14b)
-- `web`/`engine`: `blob:` URLs for `img`, `link`, scripts and modules and
-  the page's loader (`img.src = URL.createObjectURL(blob)` fires `error`;
-  upload previews use it; an `import()` of a Blob URL fails with "not
-  allowed to load the script"); the Blob URL store is per runtime, so a
-  same-origin frame cannot read its parent's Blob URLs (not measured);
+- `web`/`engine`: `blob:` URLs of images, scripts, modules, `import()`,
+  style sheets and fonts: done (2026-12-24, `document/blobs.rs`). Open: a
+  `link` whose Blob URL the same task revokes loads no sheet (Chrome 159
+  takes the content at the insertion); frames and `window.open()` of a
+  Blob URL (the item of M8 feature 10b below); a style sheet of any MIME
+  type applies, also `text/plain` in a page without quirks (Chrome 159 does
+  not apply a Blob of `text/plain`; responses of a server not measured);
   synchronous XHR (a departure); more than one `progress` event for large
   bodies (XHR, `FileReader`) and the XHR `progress` at `readyState` 4; the
   events of `modulepreload` (those of `rel=preload`: done, ADR 0172); `sizes=auto` images fire no

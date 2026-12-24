@@ -89,6 +89,7 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | Rest of the 2D canvas: `measureText`, `strokeText`, `Path2D`, `roundRect`, patterns, shadows, `filter`, `toBlob`, `ImageBitmap`, `OffscreenCanvas` | All | 3c61292c | 0167 | No `transferControlToOffscreen`; no `ImageBitmap` in `postMessage`; SVG images and videos draw nothing |
 | `CompressionStream`, `DecompressionStream` | All | 4e721b24 | 0058 | |
 | Obsolete reflecting members, `ARIAMixin` | All | 4e721b24 | none | No element references |
+| `blob:` URLs of images, scripts, modules, `import()`, style sheets and fonts | All | 2026-12-24 | none (`document/blobs.rs`) | Not frames, not `window.open()`; 256 MiB of blobs on their way for a page |
 | All methods of `console` | All | de0f4e5d | none | `table` prints no table |
 | Resource Timing, `stack` of `DOMException` | All | 6dba543a | 0178 | No worker script, no media, no `serverTiming` |
 | Computed values of 102 properties that swb does not support | All | dc4c69c2 | none | `CSS.supports()` still says no |

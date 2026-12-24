@@ -92,7 +92,8 @@ pub use media::{
 pub use network::{NetworkFetcher, USER_AGENT};
 pub use referrer::{ReferrerPolicy, ReferrerSource, SENDS_REFERRER, referrer_for};
 pub use request::{
-    CacheMode, CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode, Tainting,
+    BlobBody, CacheMode, CredentialsMode, Destination, Method, RedirectMode, Request, RequestMode,
+    Tainting,
 };
 pub use response::{ContentType, Response};
 pub use route::{ReplayRoute, RouteError, RouteFetcher};

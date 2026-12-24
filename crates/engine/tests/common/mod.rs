@@ -113,7 +113,8 @@ pub(crate) fn png_response(url: &Url, redirected: bool) -> Response {
 type Serve = Box<dyn Fn(&Request) -> Option<Response> + Send + Sync>;
 
 /// A fetcher for a page at `http://a.test/page.html` that logs the URL of every request.
-/// `serve` answers the other URLs (`None`: a 404); a `data:` URL goes to the real fetcher.
+/// `serve` answers the other URLs (`None`: a 404); a `data:` or `blob:` URL goes to the real
+/// fetcher.
 pub(crate) struct LoggedSite {
     /// The URLs requested so far, in order.
     pub(crate) requests: Mutex<Vec<String>>,
@@ -128,7 +129,7 @@ impl Fetcher for LoggedSite {
             .lock()
             .expect("the log is not poisoned")
             .push(url.to_owned());
-        if request.url.scheme() == "data" {
+        if matches!(request.url.scheme(), "data" | "blob") {
             return NetworkFetcher::new().fetch(request);
         }
         if url == "http://a.test/page.html" {

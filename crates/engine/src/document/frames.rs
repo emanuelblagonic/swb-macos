@@ -135,7 +135,10 @@ impl DocumentState {
     pub(crate) fn start_subresource(&self, request: Request) -> RequestId {
         let mut request = request.with_site_for_cookies(self.site_for_cookies.clone());
         self.initiator().sign(&mut request);
-        if let Some(budget) = &self.body_budget {
+        self.attach_blob(&mut request);
+        if let Some(budget) = &self.body_budget
+            && request.reservation.is_none()
+        {
             // A frame document's bodies that the page has not taken yet
             // count against the page (a reservation of 0 bytes always fits;
             // the worker grows it by the body).

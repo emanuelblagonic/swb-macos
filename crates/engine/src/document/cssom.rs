@@ -74,10 +74,11 @@ pub(super) fn is_readable(document: &Url, sheet: &Url, kind: ResponseKind) -> bo
 /// `document`: true for the same origin. Chromium measured: the rules of a
 /// sheet of another origin throw `SecurityError`. A `file:` sheet of a
 /// `file:` document and a `data:` sheet count as clean (swb's choice; the
-/// `url` crate gives both opaque origins).
+/// `url` crate gives both opaque origins). A `blob:` sheet that loaded is of the
+/// document's origin (`blobs.rs`).
 fn origin_clean(document: &Url, sheet: &Url) -> bool {
     match sheet.scheme() {
-        "data" => true,
+        "data" | "blob" => true,
         "file" => document.scheme() == "file",
         _ => sheet.origin() == document.origin(),
     }

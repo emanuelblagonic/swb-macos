@@ -163,7 +163,7 @@ impl DocumentState {
     /// fails.
     fn start_stylesheets(&mut self, loads: Vec<(NodeId, u64, Url)>) {
         for (owner, serial, url) in loads {
-            if !self.may_load(&url) {
+            if !self.may_load_resource(&url) {
                 if let Some(sheet) = self.sheets.of(owner) {
                     sheet.failed = true;
                 }
@@ -333,7 +333,7 @@ impl DocumentState {
         if self.images.by_url.contains_key(&key) {
             return;
         }
-        if !self.may_load(&key.url) {
+        if !self.may_load_resource(&key.url) {
             self.images.by_url.insert(key.clone(), ImageState::Failed);
             self.images.load_ended(&key);
             return;
@@ -553,7 +553,7 @@ impl DocumentState {
                 }
                 Some(FontFile::Failed) => {}
                 None => {
-                    if self.may_load(&url) {
+                    if self.may_load_resource(&url) {
                         self.start_font_file(url, id, index);
                         return;
                     }
