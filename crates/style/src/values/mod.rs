@@ -73,6 +73,11 @@ pub enum GenericFamily {
     Emoji,
 }
 
+/// True if `-apple-system` is `system-ui`. In Chrome 159 on macOS it is the name
+/// of a family that does not exist, so the next family of the list counts;
+/// `BlinkMacSystemFont` is the system font.
+const APPLE_SYSTEM_IS_GENERIC: bool = !cfg!(target_os = "macos");
+
 impl GenericFamily {
     /// Parses a generic family keyword (ASCII case-insensitive).
     pub fn from_ident(ident: &str) -> Option<Self> {
@@ -82,7 +87,8 @@ impl GenericFamily {
             "monospace" => Self::Monospace,
             "cursive" => Self::Cursive,
             "fantasy" => Self::Fantasy,
-            "system-ui" | "-apple-system" | "blinkmacsystemfont" => Self::SystemUi,
+            "system-ui" | "blinkmacsystemfont" => Self::SystemUi,
+            "-apple-system" if APPLE_SYSTEM_IS_GENERIC => Self::SystemUi,
             "math" => Self::Math,
             "emoji" => Self::Emoji,
             _ => return None,

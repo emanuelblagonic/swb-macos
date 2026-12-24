@@ -121,6 +121,7 @@ impl Page {
         if old == new {
             return;
         }
+        self.in_frame(old, Page::finish_in_document);
         if old != FrameId::TOP {
             self.in_frame(old, Page::blur_focused_element);
             self.run_task_in(old, |s| s.window_focus(false));
@@ -280,6 +281,7 @@ impl Page {
         if focused {
             self.regain_window_focus();
         } else {
+            self.finish_composition();
             self.blur_window();
         }
     }

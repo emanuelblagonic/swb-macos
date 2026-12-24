@@ -20,7 +20,9 @@
 //! 4. the first font of the query (the text renders with `.notdef`).
 //!
 //! On macOS, emoji take the emoji font before step 1 (with U+FE0F) or before
-//! step 2, and dingbats take Zapf Dingbats before step 2.
+//! step 2, and dingbats take Zapf Dingbats before step 2. The default font
+//! (Times) comes before step 2 too, and the order of step 2 depends on the
+//! first font.
 //!
 //! Whitespace, control characters and default-ignorable characters stay in
 //! the current run if its font covers them.
@@ -183,9 +185,17 @@ impl FontContext {
         let Some(base) = base else {
             return primary;
         };
+        // Chrome on macOS takes the default font (Times) before the fallback.
+        if self.mac_rules() {
+            let default = self.default_font(query);
+            if self.covers_cluster(default, cluster) {
+                return default;
+            }
+        }
         // System fallback, asked for each character that the first font
         // lacks (the base first).
         let mut base_fallback = None;
+        let order = self.fallback_base(primary, query);
         // Each fallback font is checked against the cluster once, so long
         // clusters (many combining marks) cost linear time.
         let mut checked: Vec<FontId> = Vec::new();
@@ -193,7 +203,7 @@ impl FontContext {
             if self.has_glyph(primary, c) {
                 continue;
             }
-            if let Some(font) = self.fallback_font(c, language, query) {
+            if let Some(font) = self.fallback_font(c, (language, order), query) {
                 if !checked.contains(&font) {
                     if self.covers_cluster(font, cluster) {
                         return font;

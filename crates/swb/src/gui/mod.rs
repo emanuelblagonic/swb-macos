@@ -36,7 +36,7 @@ use swb_engine::{
 use swb_net::Fetcher;
 use swb_text::FontContext;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, Ime, KeyEvent, MouseScrollDelta, StartCause, WindowEvent,
 };
@@ -316,6 +316,12 @@ struct App {
     clipboard: Option<arboard::Clipboard>,
     /// The input method composes a text in the page.
     composition: Composition,
+    /// Input came that can move the caret: [`App::place_candidates`].
+    caret_moved: bool,
+    /// The place of the caret that the input method has.
+    caret_area: Option<swb_layout::Rect>,
+    /// Only keyboard layouts are allowed ([`App::sync_input_method`]).
+    only_layouts: bool,
     automation: Option<Automation>,
     /// The pointer move and the wheel delta that the current batch of
     /// window events left for its end (ADR 0040 section 1).
@@ -436,6 +442,9 @@ impl App {
             pointer_inside: false,
             clipboard: None,
             composition: Composition::None,
+            caret_moved: false,
+            caret_area: None,
+            only_layouts: false,
             automation: None,
             batch: InputBatch::default(),
             drawn: None,
@@ -523,6 +532,7 @@ impl App {
     fn before_input(&mut self, input: Input) {
         // The user's input tries a failed frame again.
         self.frame_failed = false;
+        self.caret_moved |= matches!(input, Input::Key | Input::Button);
         if let Some(position) = self.batch.push(input) {
             self.apply_move(position);
         }
@@ -625,6 +635,10 @@ impl App {
         if text.chars().any(char::is_control) {
             return;
         }
+        // The event belongs to a composition that has just ended.
+        if self.sync_input_method() {
+            return;
+        }
         if let Some(field) = self.toolbar.field() {
             field.insert(text);
             self.find_typed();
@@ -634,11 +648,20 @@ impl App {
         }
     }
 
-    /// The text that the input method composes: editable content shows it.
+    /// The text that the input method composes: the focused field or the
+    /// editable content shows it.
     /// winit sends an empty text before the end of each composition, with or
     /// without a result: [`App::end_composition`] finds out which.
     fn show_composed(&mut self, text: String) {
-        if self.toolbar.has_focus() || !self.page.has_editable_focus() {
+        // The event belongs to a composition that has just ended.
+        if self.sync_input_method() {
+            return;
+        }
+        if let Some(field) = self.toolbar.field() {
+            field.set_composed(&text);
+            return;
+        }
+        if !self.page.has_editable_focus() {
             return;
         }
         if !text.is_empty() {
@@ -649,12 +672,105 @@ impl App {
         }
     }
 
+    /// Ends the composition because the user pressed the mouse or shows another
+    /// tab: the composed text stays where it is, and the input method starts
+    /// again.
+    fn finish_composition(&mut self) {
+        let mut ended = self.toolbar.finish_composition(false);
+        if std::mem::replace(&mut self.composition, Composition::None) != Composition::None {
+            self.page.finish_composition();
+            ended = true;
+        }
+        if ended {
+            self.find_typed();
+            self.restart_input_method();
+        }
+    }
+
+    /// Ends a composition whose field lost the focus or cannot be edited any
+    /// more, and allows input methods with candidates, except in a password
+    /// field: their window would show the password. Returns true if a
+    /// composition ended.
+    fn sync_input_method(&mut self) -> bool {
+        if !MAC {
+            return false;
+        }
+        let in_page = !self.toolbar.has_focus();
+        let mut ended = self.toolbar.finish_composition(true);
+        if self.composition != Composition::None && !(in_page && self.page.is_composing()) {
+            self.composition = Composition::None;
+            self.page.finish_composition();
+            ended = true;
+        }
+        if ended {
+            self.find_typed();
+            self.restart_input_method();
+        }
+        let password = in_page && self.page.is_password_focused();
+        if password != self.only_layouts {
+            self.only_layouts = password;
+            #[cfg(target_os = "macos")]
+            if let Some(gfx) = &self.gfx {
+                swb_macos::allow_only_layouts(&*gfx.window, password);
+            }
+        }
+        ended
+    }
+
+    /// Makes the input method forget what it composes. winit keeps its own copy
+    /// of the text, which it drops when the input methods go off.
+    fn restart_input_method(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(gfx) = &self.gfx {
+            swb_macos::discard_composition(&*gfx.window);
+            gfx.window.set_ime_allowed(false);
+            gfx.window.set_ime_allowed(true);
+        }
+    }
+
     /// After the events of the input method: an empty text without a result
     /// after it ended the composition.
     fn end_composition(&mut self) {
         if self.composition == Composition::Ending {
             self.composition = Composition::None;
             self.page.compose(&CompositionStep::Cancel);
+        }
+    }
+
+    /// Tells the input method where the caret is: its window with the
+    /// candidates goes there. Only macOS has input methods in the window
+    /// (`set_ime_allowed`).
+    fn place_candidates(&mut self) {
+        // A scroll or a script can move the field during a composition.
+        let composing = self.composition != Composition::None;
+        if !MAC || !(std::mem::take(&mut self.caret_moved) || composing) {
+            return;
+        }
+        let width = self.window_size().width;
+        let area = if self.toolbar.has_focus() {
+            self.toolbar.caret_area(self.page.fonts(), width)
+        } else if self.page.has_editable_focus() {
+            let (zoom, top) = (self.zoom, self.toolbar_height());
+            self.page.caret_area().map(|r| {
+                swb_layout::Rect::new(
+                    r.x * zoom,
+                    r.y * zoom + top,
+                    r.width * zoom,
+                    r.height * zoom,
+                )
+            })
+        } else {
+            None
+        };
+        let scale = self.scale();
+        if let (Some(area), Some(gfx)) = (area, &self.gfx)
+            && self.caret_area != Some(area)
+        {
+            self.caret_area = Some(area);
+            gfx.window.set_ime_cursor_area(
+                PhysicalPosition::new(area.x * scale, area.y * scale),
+                PhysicalSize::new(area.width * scale, area.height * scale),
+            );
         }
     }
 
@@ -1716,6 +1832,8 @@ impl ApplicationHandler<UserEvent> for App {
             event_loop.exit();
             return;
         }
+        self.sync_input_method();
+        self.place_candidates();
         let frame = self.frame_wanted();
         if frame {
             self.request_redraw();
@@ -1828,6 +1946,9 @@ impl ApplicationHandler<UserEvent> for App {
                     ElementState::Released => counts.releases += 1,
                 }
                 self.before_input(Input::Button);
+                if state == ElementState::Pressed {
+                    self.finish_composition();
+                }
                 self.handle_mouse_button(button, state);
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {

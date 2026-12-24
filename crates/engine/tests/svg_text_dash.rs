@@ -110,7 +110,6 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
         1,
         "`direction: rtl` does not reverse the anchor",
     ),
-    ("text-kerning", 0, "`font-kerning: none` is not supported"),
     (
         "text-decoration",
         0,
@@ -144,7 +143,7 @@ const DEPARTURES: &[(&str, usize, &str)] = &[
     (
         "text-computed-properties",
         0,
-        "`alignment-baseline`, `baseline-shift`, `font-kerning`, `text-rendering` and `writing-mode` are not properties of swb",
+        "`alignment-baseline`, `baseline-shift`, `text-rendering` and `writing-mode` are not properties of swb",
     ),
     (
         "alignment-baseline-and-shift",

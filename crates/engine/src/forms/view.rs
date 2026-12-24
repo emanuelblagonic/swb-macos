@@ -160,7 +160,11 @@ fn text_view(
     reveal: bool,
 ) {
     let password = state.ty == ControlType::Input(InputType::Password);
-    let value = state.edit.text();
+    let shown = state.edit.shown_composition().filter(|_| focused);
+    let (value, cursor) = shown.as_ref().map_or_else(
+        || (state.edit.text(), state.edit.cursor()),
+        |shown| (shown.text.as_str(), shown.caret),
+    );
     if value.is_empty() {
         if let Some(placeholder) = e.attr("placeholder").filter(|p| !p.is_empty()) {
             control.text = if state.ty == ControlType::TextArea {
@@ -183,9 +187,9 @@ fn text_view(
     let cursor = if control.placeholder {
         0
     } else {
-        display_offset(value, state.edit.cursor(), password)
+        display_offset(value, cursor, password)
     };
-    if state.is_editable(e) && state.edit.selection().is_empty() {
+    if state.is_editable(e) && (shown.is_some() || state.edit.selection().is_empty()) {
         control.caret = Some(cursor);
     }
     control.scroll = state.scroll;

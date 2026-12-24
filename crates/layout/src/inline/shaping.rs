@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use swb_style::{
-    ComputedStyle, FontVariantCaps, UnicodeBidi, VerticalAlign, VerticalAlignKeyword, WhiteSpace,
+    ComputedStyle, FontKerning, FontVariantCaps, UnicodeBidi, VerticalAlign, VerticalAlignKeyword,
+    WhiteSpace,
 };
 use swb_text::{Feature, FontContext, FontId, FontQuery, FontRun, GlyphId, ShapeOptions};
 use unicode_segmentation::UnicodeSegmentation;
@@ -236,19 +237,21 @@ fn same_font(a: &ComputedStyle, b: &ComputedStyle) -> bool {
             && a.font_variant_numeric == b.font_variant_numeric
             && a.font_variation_settings == b.font_variation_settings
             && a.font_feature_settings == b.font_feature_settings
+            && a.rare_inherited().font_kerning == b.rare_inherited().font_kerning
             && a.letter_spacing == b.letter_spacing
             && a.word_spacing == b.word_spacing)
 }
 
-/// The OpenType features of `font-variant-ligatures`,
+/// The OpenType features of `font-kerning`, `font-variant-ligatures`,
 /// `font-variant-numeric` and `font-feature-settings`, in this order: a
 /// later setting of a feature wins, so `font-feature-settings` overrides
 /// the variants (CSS Fonts 4 section 6.12; measured in Chromium 148).
 pub(crate) fn style_features(style: &ComputedStyle) -> Vec<Feature> {
-    style
-        .font_variant_ligatures
-        .features()
+    let kerning =
+        (style.rare_inherited().font_kerning == FontKerning::None).then_some((*b"kern", 0));
+    kerning
         .into_iter()
+        .chain(style.font_variant_ligatures.features())
         .chain(style.font_variant_numeric.features())
         .chain(style.font_feature_settings.iter().copied())
         .map(|(tag, value)| Feature::from_setting(tag, value))

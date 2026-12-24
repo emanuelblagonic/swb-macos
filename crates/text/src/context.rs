@@ -18,7 +18,7 @@ use crate::query::{FamilyName, FontQuery, FontStyle, GenericFamily, GenericFamil
 use crate::raster::{self, GlyphMask, OutlineSegment};
 use crate::smoothing::Smoothing;
 use crate::source::directory::DirectorySource;
-use crate::source::{EmptySource, FontSource};
+use crate::source::{DesignClass, EmptySource, FallbackBase, FontSource};
 use crate::system_ui::{self, SizeAdaptation};
 use crate::web::WebFonts;
 use crate::{FontId, GlyphId};
@@ -170,6 +170,9 @@ struct SelectionKey {
     optical_size: Option<u32>,
 }
 
+/// The face for each language and character; `None` if no font has it.
+type FallbackByLanguage = HashMap<String, HashMap<char, Option<usize>>>;
+
 /// The font database and all font caches: family resolution, selected
 /// fonts, fallback results, shape plans and glyph masks.
 ///
@@ -193,8 +196,12 @@ pub struct FontContext {
     /// index `i` is `i + 1`.
     variation_sets: Vec<Vec<([u8; 4], f32)>>,
     variation_set_ids: HashMap<Vec<([u8; 4], u32)>, u32>,
-    /// System fallback result per language and character.
-    fallback: HashMap<String, HashMap<char, Option<usize>>>,
+    /// The fonts that have a fallback order of their own; `fallback` uses the
+    /// index.
+    fallback_bases: Vec<FallbackBase>,
+    fallback_base_ids: HashMap<FontId, Option<usize>>,
+    /// System fallback result per base font, language and character.
+    fallback: HashMap<Option<usize>, FallbackByLanguage>,
     masks: MaskCache,
     /// Faces for which "color glyphs are not supported" was logged.
     color_warned: HashSet<usize>,
@@ -228,6 +235,8 @@ impl FontContext {
             instance_ids: HashMap::new(),
             variation_sets: Vec::new(),
             variation_set_ids: HashMap::new(),
+            fallback_bases: Vec::new(),
+            fallback_base_ids: HashMap::new(),
             fallback: HashMap::new(),
             masks: MaskCache::new(MASK_CACHE_BUDGET),
             color_warned: HashSet::new(),
@@ -646,19 +655,26 @@ impl FontContext {
     }
 
     /// A font for `c` from system fallback, with Chromium's synthesis rules
-    /// for fallback fonts. `language` comes from [`fallback_language`].
+    /// for fallback fonts. `language` comes from [`fallback_language`], `base`
+    /// from [`FontContext::fallback_base`].
     pub(crate) fn fallback_font(
         &mut self,
         c: char,
-        language: &str,
+        (language, base): (&str, Option<usize>),
         query: &FontQuery<'_>,
     ) -> Option<FontId> {
-        let cached = self.fallback.get(language).and_then(|m| m.get(&c));
+        let cached = self
+            .fallback
+            .get(&base)
+            .and_then(|m| m.get(language))
+            .and_then(|m| m.get(&c));
         let face = if let Some(face) = cached {
             *face
         } else {
-            let face = self.find_fallback_face(c, language);
+            let face = self.find_fallback_face(c, language, base);
             self.fallback
+                .entry(base)
+                .or_default()
                 .entry(language.to_owned())
                 .or_default()
                 .insert(c, face);
@@ -686,13 +702,67 @@ impl FontContext {
         }))
     }
 
+    /// The id of the fallback order of a text with the first font `primary`.
+    /// `None` without the rules of macOS: the order is then the same for all
+    /// text.
+    pub(crate) fn fallback_base(
+        &mut self,
+        primary: FontId,
+        query: &FontQuery<'_>,
+    ) -> Option<usize> {
+        if !self.mac_rules {
+            return None;
+        }
+        if let Some(&known) = self.fallback_base_ids.get(&primary) {
+            return known;
+        }
+        let id = self.new_fallback_base(primary, query).map(|base| {
+            let known = self.fallback_bases.iter().position(|b| *b == base);
+            known.unwrap_or_else(|| {
+                self.fallback_bases.push(base);
+                self.fallback_bases.len() - 1
+            })
+        });
+        self.fallback_base_ids.insert(primary, id);
+        id
+    }
+
+    fn new_fallback_base(&self, primary: FontId, query: &FontQuery<'_>) -> Option<FallbackBase> {
+        let instance = self.instance(primary)?;
+        let id = instance.key.face?;
+        let face = instance.face.as_ref()?;
+        let desc = &self.faces.get(id)?.desc;
+        let key = (desc.path.clone(), desc.index);
+        let bold = face.wght.is_some() && query.clamped_weight() >= 600.0;
+        if self.face_ids.get(&key) == Some(&id) {
+            return Some(FallbackBase::Installed {
+                path: key.0,
+                index: key.1,
+                bold,
+            });
+        }
+        Some(FallbackBase::Web {
+            class: DesignClass::of(&face.font()?),
+            bold: bold || face.wght.is_none() && face.weight >= 600.0,
+        })
+    }
+
     /// Asks the source for fallback faces for `c`, in its order, until one
     /// loads and has a glyph for `c`. The source and the loaded face can
     /// disagree about coverage, and a face file can fail to parse; then the
     /// search continues with the next candidate.
-    fn find_fallback_face(&mut self, c: char, language: &str) -> Option<usize> {
+    fn find_fallback_face(
+        &mut self,
+        c: char,
+        language: &str,
+        base: Option<usize>,
+    ) -> Option<usize> {
+        let base = base.and_then(|id| self.fallback_bases.get(id).cloned());
         let mut from = 0;
-        while let Some((position, desc)) = self.source.fallback_face(c, language, from) {
+        while let Some((position, desc)) =
+            self.source
+                .fallback_face_for(c, language, base.as_ref(), from)
+        {
             let face = self.add_face(desc);
             if self.load(face).is_some_and(|f| f.covers(c)) {
                 return Some(face);
@@ -704,6 +774,18 @@ impl FontContext {
     }
 
     fn resolve_family(&mut self, family: FamilyName<'_>) -> Option<usize> {
+        // The style crate keeps this name on macOS, where it is no family. The
+        // fonts of a directory give the same layout as on the other systems.
+        let family = match family {
+            FamilyName::Named(name)
+                if cfg!(target_os = "macos")
+                    && !self.mac_rules
+                    && name.eq_ignore_ascii_case("-apple-system") =>
+            {
+                FamilyName::Generic(GenericFamily::SystemUi)
+            }
+            _ => family,
+        };
         match family {
             FamilyName::Named(name) => {
                 let name = name.trim();
@@ -846,7 +928,7 @@ impl FontContext {
             family,
             weight: desired.weight.to_bits(),
             style: desired.style,
-            stretch: desired.stretch.to_bits(),
+            stretch: query.stretch.to_bits(),
             custom,
             optical_size: optical_size.filter(|_| self.families[family].sized),
         };
@@ -884,11 +966,20 @@ impl FontContext {
                 oblique: matching::synthesize_oblique(desired.style, self.faces[face].desc.style),
             };
             let opsz = self.optical_size(face, query);
+            // The system font has a width axis; `font-stretch` is its value
+            // (measured in Chrome 159: also below 50 %).
+            let wdth = loaded
+                .adaptation
+                .as_ref()
+                .and(loaded.wdth)
+                .filter(|_| query.stretch.is_finite() && query.stretch != 100.0)
+                .map(|axis| query.stretch.clamp(axis.min, axis.max).to_bits());
             let font = self.intern(InstanceKey {
                 face: Some(face),
                 synthesis,
                 variations: Variations {
                     wght,
+                    wdth,
                     opsz,
                     custom,
                     ..Variations::default()

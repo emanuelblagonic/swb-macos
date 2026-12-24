@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use swb_engine::TextEdit;
+use swb_engine::{ShownText, TextEdit};
 use swb_layout::{Point, PositionedGlyph, Rect};
 use swb_paint::{DisplayItem, DisplayList};
 use swb_style::{BorderStyle, Rgba};
@@ -82,6 +82,16 @@ pub(crate) struct Toolbar {
     pub(crate) look: chrome::Look,
 }
 
+/// What the focused field `field` of the browser shows: its text with the text
+/// that an input method composes.
+pub(super) fn shown_text(field: &TextEdit) -> ShownText {
+    field.shown_composition().unwrap_or_else(|| ShownText {
+        text: field.text().to_owned(),
+        composed: 0..0,
+        caret: field.cursor(),
+    })
+}
+
 fn button_rect(index: usize) -> Rect {
     Rect::new(
         6.0 + index as f32 * (BUTTON + 4.0),
@@ -122,6 +132,26 @@ impl Toolbar {
         if let Some(find) = &mut self.find {
             find.focused = false;
         }
+    }
+
+    /// Ends the composition of an input method in the fields of the browser: the
+    /// composed text stays. With `lost` only in a field without the focus.
+    /// Returns true if there was one.
+    pub(super) fn finish_composition(&mut self, lost: bool) -> bool {
+        let in_address = !(lost && self.focused) && self.address.keep_composed();
+        let find_focused = self.find_focused();
+        let find = self.find.as_mut().filter(|_| !(lost && find_focused));
+        find.is_some_and(|find| find.text.keep_composed()) || in_address
+    }
+
+    /// The caret of the focused field of the browser, in CSS px of the window
+    /// (macOS).
+    pub(super) fn caret_area(&self, fonts: &mut FontContext, width: f32) -> Option<Rect> {
+        if self.focused {
+            return Some(chrome::address_caret(&self.address, fonts, width));
+        }
+        let find = self.find.as_ref().filter(|find| find.focused)?;
+        Some(find.caret(fonts, width))
     }
 
     /// What is at (x, y), in CSS px of the window.

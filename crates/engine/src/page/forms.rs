@@ -86,6 +86,32 @@ impl Page {
         true
     }
 
+    /// Shows the text that an input method composes in the text control `node`
+    /// (empty: no text). The value of the control stays, and scripts see
+    /// nothing (departure: Chrome puts the text in the value and fires
+    /// composition events). Returns false if there is no such control.
+    pub(super) fn show_composed(&mut self, node: NodeId, text: &str) -> bool {
+        let Some(state) = self.forms_mut().and_then(|f| f.get_mut(node)) else {
+            return false;
+        };
+        let changed = if state.ty == ControlType::Input(InputType::Number) {
+            state.edit.set_composed(&number_characters(text))
+        } else {
+            state.edit.set_composed(text)
+        };
+        if changed {
+            self.invalidate_layout();
+        }
+        true
+    }
+
+    /// Takes the text that an input method composes out of the control `node`.
+    pub(super) fn take_composed(&mut self, node: NodeId) -> Option<String> {
+        let text = self.forms_mut()?.get_mut(node)?.edit.take_composed();
+        self.invalidate_layout();
+        Some(text).filter(|text| !text.is_empty())
+    }
+
     /// Cuts the selection of the focused editable text control: returns
     /// the selected text and deletes it. Empty without a selection (and
     /// for password fields, which cannot be copied). With scripts,
@@ -184,7 +210,7 @@ impl Page {
     }
 
     /// The focused text control, if it can be edited.
-    fn editable_focus(&self) -> Option<NodeId> {
+    pub(super) fn editable_focus(&self) -> Option<NodeId> {
         let node = self.focused_element().filter(|&n| !self.is_slider(n))?;
         let e = self.document()?.element(node)?;
         self.forms()?.get(node)?.is_editable(e).then_some(node)
@@ -199,6 +225,9 @@ impl Page {
             return false;
         };
         let new = doc.states.focus;
+        if let Some(old) = old.filter(|_| old != new) {
+            doc.keep_composed_text(old);
+        }
         let forms = doc.forms.value_mut();
         if let Some(old) = old.filter(|&o| Some(o) != new)
             && forms.note_blur(old)

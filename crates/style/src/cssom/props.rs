@@ -680,6 +680,7 @@ const SHORTHANDS: &[Shorthand] = &[
             "font-family",
             "font-variant-ligatures",
             "font-variant-numeric",
+            "font-kerning",
         ],
         Kind::Font,
     ),

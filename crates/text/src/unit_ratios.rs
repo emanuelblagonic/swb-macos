@@ -4,7 +4,10 @@
 //! <https://www.w3.org/TR/css-values-4/#font-relative-lengths>: `ex` is the
 //! x-height of the first available font, `ch` the advance measure of the
 //! "0" glyph in it. When a font has no x-height or no "0" glyph, or when no
-//! font is available, the specification allows 0.5em; swb uses that.
+//! font is available, the specification allows 0.5em; swb uses that. A font
+//! that changes with the font size (the system font of macOS) has other
+//! measures for each size of the query; its tracking does not count
+//! (measured in Chrome).
 
 use crate::query::FontQuery;
 use crate::shape::ShapeOptions;
@@ -51,7 +54,7 @@ impl FontContext {
         let ex = metrics.x_height / MEASURE_SIZE;
         let ch = if self.has_glyph(font, '0') {
             let run = self.shape(font, MEASURE_SIZE, "0", &ShapeOptions::default());
-            run.advance / MEASURE_SIZE
+            (run.advance - self.tracking(font, MEASURE_SIZE)) / MEASURE_SIZE
         } else {
             0.0
         };

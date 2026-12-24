@@ -515,6 +515,17 @@ impl DocumentState {
         }
     }
 
+    /// The caret of editing host `host` in viewport coordinates. The layout
+    /// must be current.
+    pub(crate) fn host_caret(&self, host: NodeId) -> Option<swb_layout::Rect> {
+        let at = self.dom.selection()?.focus();
+        let mark = self.caret_mark(self.fragments.as_ref()?, CaretPoint { host, at })?;
+        Some(
+            mark.rect
+                .translate(swb_layout::Point::new(-self.scroll.x, -self.scroll.y)),
+        )
+    }
+
     /// Scrolls so that the caret of the editable content (or the focus of its
     /// selection) is visible.
     pub(crate) fn reveal_caret(&mut self, fonts: &mut swb_text::FontContext) -> bool {

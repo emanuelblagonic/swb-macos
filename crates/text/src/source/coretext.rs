@@ -22,21 +22,23 @@
 //!   case, also under a localized name; else the single face with that
 //!   PostScript name (`Helvetica-Bold`). Names that start with `.` (the
 //!   system's hidden fonts) do not exist. `BlinkMacSystemFont` is the system
-//!   font, `-apple-system` is not. (Through swb's style crate, both names
-//!   already arrive as `system-ui`.)
+//!   font, `-apple-system` is not. (Through swb's style crate,
+//!   `BlinkMacSystemFont` already arrives as `system-ui`.)
 //! - Generic families: Times, Helvetica, Menlo, Apple Chancery, Papyrus,
 //!   STIX Two Math and the system font. `emoji` has no family.
 //! - No family of the list exists: Times.
 //!
 //! Character fallback is Core Text's cascade list for the content language,
-//! then every installed face, regular faces first. The list is the one of
-//! Helvetica for all text: a font source does not know the primary font.
+//! then every installed face, regular faces first. The list is the one of the
+//! first font of the text (serif, sans-serif, monospace and system fonts
+//! have different ones, and bold fonts have bold ones). A web font has the one
+//! of its class ([`DesignClass`]).
 //! Private use characters have no fallback, except U+F8FF, Apple's logo.
 //!
 //! Faces without outlines that swb can draw are left out. `PingFang`, the
 //! Chinese system font, is one of them: its outlines are in Apple's
 //! undocumented `hvgl` table. In the cascade list, older Chinese fonts of
-//! macOS take its place ([`PINGFANG_SUBSTITUTES`]).
+//! macOS take its place ([`SUBSTITUTES`]).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -47,7 +49,7 @@ use core_foundation::string::CFString;
 use core_text::font::{self, CTFont};
 use core_text::font_collection;
 use core_text::font_descriptor::{
-    CTFontDescriptor, SymbolicTraitAccessors, TraitAccessors, kCTFontItalicTrait,
+    CTFontDescriptor, SymbolicTraitAccessors, TraitAccessors, kCTFontBoldTrait, kCTFontItalicTrait,
 };
 use skrifa::raw::types::NameId;
 use skrifa::{FontRef, MetadataProvider};
@@ -55,13 +57,14 @@ use skrifa::{FontRef, MetadataProvider};
 use crate::face::{self, FaceDesc, FamilyDesc, TableDirectory};
 use crate::matching::FaceStyle;
 use crate::query::GenericFamily;
-use crate::source::FontSource;
+use crate::source::{DesignClass, FallbackBase, FontSource};
 
 /// The size of the Core Text fonts that this module creates. No result
 /// depends on it.
 const POINT_SIZE: f64 = 16.0;
 
-/// The base font of the fallback order.
+/// The base font of the fallback order if the text's first font is not an
+/// installed one.
 const CASCADE_BASE: &str = "Helvetica";
 
 /// The language of the fallback order if the content language is not a
@@ -89,23 +92,101 @@ const COMMON_UNLISTED: [(&str, &str); 2] = [
     ("Courier", "/System/Library/Fonts/Courier.ttc"),
 ];
 
-/// The most languages with a cascade list of their own. A page can name any
-/// number of languages; the ones after these get the default list.
-const MAX_CASCADES: usize = 64;
+/// The most cascade lists, one for each language and base font. A page can
+/// name any number of languages; the ones after these get the default list.
+const MAX_CASCADES: usize = 256;
 
 /// The largest table that a face description reads.
 const MAX_TABLE_LEN: u32 = 16 << 20;
 
-/// The fonts that stand in for `PingFang` in the cascade list, by the start of
-/// its PostScript name: Hiragino Sans GB has the simplified forms of the
-/// Chinese characters, Heiti TC the traditional ones. Without them, the next
-/// font of the list would give the Japanese forms.
-const PINGFANG_SUBSTITUTES: [(&str, &str); 4] = [
-    ("PingFangSC", "HiraginoSansGB-W3"),
-    ("PingFangTC", "STHeitiTC-Medium"),
-    ("PingFangHK", "STHeitiTC-Medium"),
-    ("PingFangMO", "STHeitiTC-Medium"),
+/// The fonts that stand in for fonts of the cascade list that have no file or
+/// no usable outlines, by the start of the PostScript name: the regular and
+/// the bold one.
+///
+/// `PingFang` is not drawn, and the system font's list names its Chinese,
+/// Japanese and Korean fonts by aliases without a file. Hiragino Sans GB has
+/// the simplified forms of the Chinese characters, Heiti TC the traditional
+/// ones; without them, the next font of the list would give the Japanese
+/// forms.
+/// `.TimesFB` is Times New Roman (measured in Chrome).
+const SUBSTITUTES: [(&str, &str, &str); 15] = [
+    (
+        ".TimesFB-BoldItalic",
+        "TimesNewRomanPS-BoldItalicMT",
+        "TimesNewRomanPS-BoldItalicMT",
+    ),
+    (
+        ".TimesFB-Italic",
+        "TimesNewRomanPS-ItalicMT",
+        "TimesNewRomanPS-ItalicMT",
+    ),
+    (TIMES_ALIAS, "TimesNewRomanPSMT", "TimesNewRomanPS-BoldMT"),
+    ("PingFangSC", "HiraginoSansGB-W3", "HiraginoSansGB-W6"),
+    ("PingFangTC", "STHeitiTC-Medium", "STHeitiTC-Medium"),
+    ("PingFangHK", "STHeitiTC-Medium", "STHeitiTC-Medium"),
+    ("PingFangMO", "STHeitiTC-Medium", "STHeitiTC-Medium"),
+    (
+        ".AppleSimplifiedChineseFont",
+        "HiraginoSansGB-W3",
+        "HiraginoSansGB-W6",
+    ),
+    (
+        ".AppleTraditionalChineseFont",
+        "STHeitiTC-Medium",
+        "STHeitiTC-Medium",
+    ),
+    (
+        ".AppleHongKongChineseFont",
+        "STHeitiTC-Medium",
+        "STHeitiTC-Medium",
+    ),
+    (
+        ".AppleMacaoChineseFont",
+        "STHeitiTC-Medium",
+        "STHeitiTC-Medium",
+    ),
+    (".AppleJapaneseFont", "HiraginoSans-W3", "HiraginoSans-W6"),
+    (
+        ".AppleKoreanFont",
+        "AppleSDGothicNeo-Regular",
+        "AppleSDGothicNeo-Bold",
+    ),
+    (
+        ".AppleUrduFont",
+        "NotoNastaliqUrdu",
+        "NotoNastaliqUrdu-Bold",
+    ),
+    (SYMBOLS_ALIAS, "AppleSymbols", "AppleSymbols"),
 ];
+
+/// The alias of Apple Symbols near the start of the cascade lists.
+const SYMBOLS_ALIAS: &str = ".AppleSymbolsFB";
+
+/// The alias of Times New Roman at the start of the serif lists.
+const TIMES_ALIAS: &str = ".TimesFB";
+
+/// True if the font `name` of a cascade list counts for `c`. Two aliases have
+/// fewer characters than their fonts (measured in Chrome): Apple Symbols only
+/// the block Mathematical Operators (it follows once more at the end of the
+/// list), and Times New Roman no Arabic ones.
+fn alias_has(name: &str, c: char) -> bool {
+    if name.starts_with(SYMBOLS_ALIAS) {
+        return ('\u{2200}'..='\u{22FF}').contains(&c);
+    }
+    let arabic = matches!(
+        c,
+        '\u{0600}'..='\u{077F}' | '\u{FB50}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}'
+    );
+    !(arabic && name.starts_with(TIMES_ALIAS))
+}
+
+/// One entry of a cascade list.
+#[derive(Clone)]
+struct Candidate {
+    face: FaceDesc,
+    /// The name in the list, for [`alias_has`].
+    name: String,
+}
 
 /// The tables with the outlines that swb draws.
 const OUTLINE_TABLES: [[u8; 4]; 3] = [*b"glyf", *b"CFF ", *b"CFF2"];
@@ -142,8 +223,8 @@ impl FileFace {
 pub(crate) struct CoreTextSource {
     /// The usable faces of the font files that were needed so far.
     files: HashMap<PathBuf, Vec<FileFace>>,
-    /// Core Text's fallback candidates per language.
-    cascades: HashMap<String, Vec<FaceDesc>>,
+    /// Core Text's fallback candidates per base font and language.
+    cascades: HashMap<(Option<FallbackBase>, String), Vec<Candidate>>,
     /// The faces of the system's fonts that Core Text does not list. Read on
     /// first use.
     unlisted: Option<Vec<FileFace>>,
@@ -365,37 +446,80 @@ impl CoreTextSource {
         family(GenericFamily::SystemUi.css_name().to_owned(), faces)
     }
 
-    /// Core Text's fallback candidates for a language, in its order.
-    fn cascade(&mut self, language: &str) -> Vec<FaceDesc> {
-        let Some((_, base)) = self.installed_font(CASCADE_BASE) else {
+    /// Core Text's fallback candidates for a base font and a language, in its
+    /// order.
+    fn cascade(&mut self, base: Option<&FallbackBase>, language: &str) -> Vec<Candidate> {
+        let base = base
+            .and_then(|base| self.base_font(base))
+            .or_else(|| Some(self.installed_font(CASCADE_BASE)?.1));
+        let Some(base) = base else {
             return Vec::new();
         };
         let languages = CFArray::from_CFTypes(&[CFString::new(language)]);
-        let mut faces: Vec<FaceDesc> = Vec::new();
+        let mut candidates: Vec<Candidate> = Vec::new();
         for descriptor in &font::cascade_list_for_languages(&base, &languages) {
-            if let Some(face) = self.face_of(&descriptor)
-                && !faces
-                    .iter()
-                    .any(|f| f.path == face.path && f.index == face.index)
-            {
-                faces.push(face);
+            let name = descriptor.font_name();
+            if let Some(face) = self.face_of(&descriptor) {
+                candidates.push(Candidate { face, name });
             }
         }
-        faces
+        candidates
+    }
+
+    /// The Core Text font of the first font of a text. Its name comes from an
+    /// installed file, so Core Text has it.
+    fn base_font(&mut self, base: &FallbackBase) -> Option<CTFont> {
+        let (font, bold) = match base {
+            FallbackBase::Installed { path, index, bold } => {
+                let mut faces = self.file(path).iter();
+                let face = faces.find(|f| f.desc.index == *index)?;
+                let font = if face.is_hidden() {
+                    // The system font: a page reaches no other hidden one.
+                    font::new_ui_font_for_language(font::kCTFontSystemFontType, POINT_SIZE, None)
+                } else {
+                    font::new_from_name(&face.postscript_name, POINT_SIZE).ok()?
+                };
+                (font, *bold)
+            }
+            FallbackBase::Web { class, bold } => {
+                // Not Helvetica: its own list does not name it.
+                let name = match class {
+                    DesignClass::Serif => "TimesNewRomanPSMT",
+                    DesignClass::SansSerif => "ArialMT",
+                    DesignClass::Monospace => "CourierNewPSMT",
+                };
+                (self.installed_font(name)?.1, *bold)
+            }
+        };
+        if bold {
+            font.clone_with_symbolic_traits(kCTFontBoldTrait, kCTFontBoldTrait)
+                .or(Some(font))
+        } else {
+            Some(font)
+        }
     }
 
     /// The usable face that a descriptor of the cascade list names, or its
     /// substitute.
     fn face_of(&mut self, descriptor: &CTFontDescriptor) -> Option<FaceDesc> {
-        let path = descriptor.font_path()?;
         let name = descriptor.font_name();
-        if let Some(face) = self.face_by_postscript_name(&path, &name) {
-            return Some(face.desc.clone());
+        if let Some(path) = descriptor.font_path() {
+            if let Some(face) = self.face_by_postscript_name(&path, &name) {
+                return Some(face.desc.clone());
+            }
+            // An alias of a hidden font (`.AppleArabicFont-Regular` is
+            // `.SFArabic-Regular`).
+            if name.starts_with('.')
+                && let Some(face) = self.file(&path).first()
+            {
+                return Some(face.desc.clone());
+            }
         }
-        let (_, substitute) = PINGFANG_SUBSTITUTES
+        let (_, regular, bold) = SUBSTITUTES
             .iter()
-            .find(|(prefix, _)| name.starts_with(prefix))?;
-        let (name, font) = self.installed_font(substitute)?;
+            .find(|(prefix, ..)| name.starts_with(prefix))?;
+        let is_bold = name.ends_with("bold") || name.ends_with("Bold");
+        let (name, font) = self.installed_font(if is_bold { bold } else { regular })?;
         self.face_by_postscript_name(&font_path(&font)?, &name)
             .map(|f| f.desc.clone())
     }
@@ -487,32 +611,46 @@ impl FontSource for CoreTextSource {
             .or_else(|| self.system_family())
     }
 
-    /// Candidate order: Core Text's cascade list for `language`, then the
-    /// installed faces.
     fn fallback_face(&mut self, c: char, language: &str, from: usize) -> Option<(usize, FaceDesc)> {
+        self.fallback_face_for(c, language, None, from)
+    }
+
+    /// Candidate order: Core Text's cascade list for `base` and `language`,
+    /// then the installed faces.
+    fn fallback_face_for(
+        &mut self,
+        c: char,
+        language: &str,
+        base: Option<&FallbackBase>,
+        from: usize,
+    ) -> Option<(usize, FaceDesc)> {
         if !has_fallback(c) {
             return None;
         }
-        let known = self.cascades.contains_key(language);
-        // One place stays free for the default language.
-        let free = self.cascades.len() + 1 < MAX_CASCADES;
-        let language = if known || free && is_language_tag(language) {
-            language
-        } else {
-            DEFAULT_LANGUAGE
-        };
-        if !self.cascades.contains_key(language) {
-            let list = self.cascade(language);
-            self.cascades.insert(language.to_owned(), list);
+        let mut key = (base.cloned(), language.to_owned());
+        if !self.cascades.contains_key(&key) {
+            // One place stays free for the default list.
+            if self.cascades.len() + 1 >= MAX_CASCADES {
+                key = (None, DEFAULT_LANGUAGE.to_owned());
+            } else if !is_language_tag(language) {
+                DEFAULT_LANGUAGE.clone_into(&mut key.1);
+            }
+        }
+        if !self.cascades.contains_key(&key) {
+            let list = self.cascade(key.0.as_ref(), &key.1);
+            self.cascades.insert(key.clone(), list);
         }
         let mut position = from;
         loop {
-            let cascade = self.cascades.get(language)?;
-            let face = match position.checked_sub(cascade.len()) {
-                None => cascade.get(position)?.clone(),
-                Some(index) => self.installed().get(index)?.1.clone(),
+            let cascade = self.cascades.get(&key)?;
+            let (face, usable) = match position.checked_sub(cascade.len()) {
+                None => {
+                    let candidate = cascade.get(position)?;
+                    (candidate.face.clone(), alias_has(&candidate.name, c))
+                }
+                Some(index) => (self.installed().get(index)?.1.clone(), true),
             };
-            if self.covers(&face, c) {
+            if usable && self.covers(&face, c) {
                 return Some((position, face));
             }
             position += 1;
@@ -848,6 +986,83 @@ mod tests {
             assert_eq!(face.0, default.0);
         }
         assert!(source.cascades.len() <= MAX_CASCADES);
+    }
+
+    /// The first fallback candidate for `c` after the font `family`.
+    fn fallback_after(
+        source: &mut CoreTextSource,
+        family: &str,
+        bold: bool,
+        c: char,
+    ) -> Option<(String, f32)> {
+        let family = if family == "system-ui" {
+            source.system_family()
+        } else {
+            source.named_family(family)
+        };
+        let face = family?.faces.into_iter().find(is_regular)?;
+        let base = FallbackBase::Installed {
+            path: face.path,
+            index: face.index,
+            bold,
+        };
+        let (_, found) = source.fallback_face_for(c, "en-us", Some(&base), 0)?;
+        Some((found.family, found.weight?.0))
+    }
+
+    #[test]
+    fn fallback_follows_the_first_font() {
+        let mut source = source();
+        for (family, c, expected) in [
+            // Measured in Chrome 159 by the widths of the characters.
+            ("Times", 'ƀ', "Times New Roman"),
+            ("Georgia", 'ש', "Times New Roman"),
+            // `.TimesFB` has no Arabic characters.
+            ("Times", 'ب', "Geeza Pro"),
+            ("Times", 'क', "ITF Devanagari"),
+            ("Helvetica", 'क', "Kohinoor Devanagari"),
+            ("Verdana", 'ƀ', "Helvetica"),
+            ("Georgia", '한', "AppleMyungjo"),
+            ("Arial", '한', "Apple SD Gothic Neo"),
+            ("Menlo", 'ส', "Ayuthaya"),
+            // `.AppleSymbolsFB` has the mathematical operators only.
+            ("Helvetica", '∀', "Apple Symbols"),
+            ("Helvetica", '⇒', "Hiragino Sans"),
+            // The list of the system font names aliases without a file.
+            ("system-ui", '한', "Apple SD Gothic Neo"),
+            ("system-ui", '这', "Hiragino Sans GB"),
+        ] {
+            let found = fallback_after(&mut source, family, false, c);
+            assert_eq!(
+                found.map(|f| f.0).as_deref(),
+                Some(expected),
+                "{c} after {family}"
+            );
+        }
+        let bold = fallback_after(&mut source, "Helvetica", true, '한');
+        assert_eq!(bold, Some(("Apple SD Gothic Neo".to_owned(), 700.0)));
+    }
+
+    #[test]
+    fn web_fonts_have_the_order_of_their_class() {
+        let mut source = source();
+        for (class, expected) in [
+            (DesignClass::Serif, "ITF Devanagari"),
+            (DesignClass::SansSerif, "Kohinoor Devanagari"),
+            (DesignClass::Monospace, "Kohinoor Devanagari"),
+        ] {
+            let base = FallbackBase::Web { class, bold: false };
+            let found = source.fallback_face_for('क', "en-us", Some(&base), 0);
+            assert_eq!(found.unwrap().1.family, expected, "{class:?}");
+        }
+        let class = |file: &str| {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts");
+            let data = std::fs::read(dir.join(file)).unwrap();
+            DesignClass::of(&FontRef::new(&data).unwrap())
+        };
+        assert_eq!(class("LiberationSerif-Regular.ttf"), DesignClass::Serif);
+        assert_eq!(class("LiberationSans-Regular.ttf"), DesignClass::SansSerif);
+        assert_eq!(class("LiberationMono-Regular.ttf"), DesignClass::Monospace);
     }
 
     #[test]

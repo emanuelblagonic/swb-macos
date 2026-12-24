@@ -5,14 +5,14 @@
 
 use std::sync::Arc;
 
-use swb_engine::Url;
+use swb_engine::{ShownText, TextEdit, Url};
 use swb_layout::svg::{PathSegment, StrokeStyle, SvgPath};
 use swb_layout::{Matrix, Point, Rect};
 use swb_paint::{DisplayItem, DisplayList};
 use swb_style::{FillRule, Rgba, StrokeLinecap, StrokeLinejoin};
 use swb_text::FontContext;
 
-use super::toolbar::{Toolbar, ToolbarHit, ToolbarState, UiLine, rect, shape_line};
+use super::toolbar::{Toolbar, ToolbarHit, ToolbarState, UiLine, rect, shape_line, shown_text};
 
 /// Height of the tab strip in CSS px.
 pub(super) const STRIP_HEIGHT: f32 = 40.0;
@@ -182,6 +182,37 @@ fn text_room(width: f32) -> f32 {
 /// the field.
 pub(super) fn text_shift(caret: f32, width: f32) -> f32 {
     (caret - text_room(width) + 2.0).max(0.0)
+}
+
+/// The caret of the address field `address` while it has the focus.
+pub(super) fn address_caret(address: &TextEdit, fonts: &mut FontContext, width: f32) -> Rect {
+    let field = field_rect(width);
+    let shown = shown_text(address);
+    let caret = shape_line(fonts, &shown.text, TEXT_SIZE).x_at(shown.caret);
+    Rect::new(
+        (field.x + FIELD_PADDING - text_shift(caret, width) + caret).round(),
+        field.y + 8.0,
+        1.0,
+        field.height - 16.0,
+    )
+}
+
+/// The line under the text that an input method composes in a field whose text
+/// starts at `start` (on the baseline).
+pub(super) fn push_underline(
+    items: &mut Vec<DisplayItem>,
+    line: &UiLine,
+    shown: &ShownText,
+    start: Point,
+    colors: &Colors,
+) {
+    if shown.composed.is_empty() {
+        return;
+    }
+    let x0 = line.x_at(shown.composed.start);
+    let x1 = line.x_at(shown.composed.end);
+    let under = Rect::new(start.x + x0, (start.y + 3.0).round(), x1 - x0, 1.0);
+    items.push(rect(under, colors.text));
 }
 
 /// True if tab `index` shows its close button.
@@ -569,11 +600,12 @@ fn push_field(
         field.height,
     )));
     if toolbar.focused {
-        let line = shape_line(fonts, address, TEXT_SIZE);
-        let caret = line.x_at(toolbar.address.cursor());
-        let start = x - text_shift(caret, width);
+        let shown = shown_text(&toolbar.address);
+        let line = shape_line(fonts, &shown.text, TEXT_SIZE);
+        let start = x - text_shift(line.x_at(shown.caret), width);
         let selection = toolbar.address.selection();
-        if !selection.is_empty() {
+        let composing = !shown.composed.is_empty();
+        if !selection.is_empty() && !composing {
             let (x0, x1) = (line.x_at(selection.start), line.x_at(selection.end));
             items.push(rect(
                 Rect::new(start + x0, field.y + 7.0, x1 - x0, field.height - 14.0),
@@ -581,18 +613,12 @@ fn push_field(
             ));
         }
         line.push_items(items, Point::new(start, baseline), colors.text);
-        if selection.is_empty() {
-            items.push(rect(
-                Rect::new(
-                    (start + caret).round(),
-                    field.y + 8.0,
-                    1.0,
-                    field.height - 16.0,
-                ),
-                colors.text,
-            ));
+        push_underline(items, &line, &shown, Point::new(start, baseline), &colors);
+        if selection.is_empty() || composing {
+            let caret = address_caret(&toolbar.address, fonts, width);
+            items.push(rect(caret, colors.text));
         }
-        if address.is_empty() {
+        if shown.text.is_empty() {
             shape_line(fonts, "Search or type an address", TEXT_SIZE).push_items(
                 items,
                 Point::new(x + 2.0, baseline),
@@ -714,6 +740,49 @@ mod tests {
         assert!(!is_insecure("http://localhost:3000/"));
         assert!(!is_insecure("https://example.com/"));
         assert!(!is_insecure("http://[::1]:3000/") && !is_insecure("http://a.localhost/"));
+    }
+
+    #[test]
+    fn composed_text_shows_in_the_address_field() {
+        let mut fonts = FontContext::for_tests();
+        let mut toolbar = Toolbar {
+            focused: true,
+            look: look(1),
+            ..Toolbar::default()
+        };
+        toolbar.address.set_text("ab");
+        toolbar.address.move_to(1, false);
+        let before = toolbar.caret_area(&mut fonts, 900.0).unwrap();
+        toolbar.address.set_composed("ni");
+        let after = toolbar.caret_area(&mut fonts, 900.0).unwrap();
+        assert!(after.x > before.x, "{after:?} after {before:?}");
+        assert!(field_rect(900.0).x < before.x && after.bottom() < STRIP_HEIGHT + BAR_HEIGHT);
+
+        let shown = shown_text(&toolbar.address);
+        assert_eq!(
+            (shown.text.as_str(), shown.composed.clone()),
+            ("anib", 1..3)
+        );
+        let line = shape_line(&mut fonts, &shown.text, TEXT_SIZE);
+        let mut items = Vec::new();
+        let start = Point::new(10.0, 20.0);
+        push_underline(&mut items, &line, &shown, start, &toolbar.look.colors());
+        let [DisplayItem::Rect { rect, .. }] = items.as_slice() else {
+            panic!("no underline: {items:?}");
+        };
+        assert_eq!(rect.x, 10.0 + line.x_at(1));
+        assert_eq!(rect.right(), 10.0 + line.x_at(3));
+        assert_eq!(rect.y, 23.0);
+
+        // The text gets the result only.
+        assert_eq!(toolbar.address.text(), "ab");
+        // The composition ends when the focus leaves; the text stays.
+        assert!(!toolbar.finish_composition(true));
+        toolbar.blur();
+        assert!(toolbar.finish_composition(true));
+        assert_eq!(toolbar.address.shown_composition(), None);
+        assert_eq!(toolbar.address.text(), "anib");
+        assert!(!toolbar.finish_composition(false));
     }
 
     #[test]

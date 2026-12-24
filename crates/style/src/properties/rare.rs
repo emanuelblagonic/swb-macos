@@ -24,10 +24,10 @@ use crate::parse::color::parse_color;
 use crate::parse::{ParseResult, ParserContext, parse_integer};
 use crate::values::{
     BackfaceVisibility, BorderImageRepeat, BorderImageSide, BorderImageSlice, BorderStyle,
-    BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontOpticalSizing, ForcedColorAdjust,
-    Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes, ScrollBehavior,
-    ScrollbarGutter, SnapAlign, SnapAxis, SnapStop, SpecifiedLengthPercentage as Lp, TextAlignLast,
-    TextRendering, TransformStyle,
+    BreakBetween, BreakInside, Color, ColumnFill, ColumnSpan, FontKerning, FontOpticalSizing,
+    ForcedColorAdjust, Image, LengthContext, MixBlendMode, PaintOrder, PrintColorAdjust, Quotes,
+    ScrollBehavior, ScrollbarGutter, SnapAlign, SnapAxis, SnapStop,
+    SpecifiedLengthPercentage as Lp, TextAlignLast, TextRendering, TransformStyle,
 };
 
 /// The value of `scroll-snap-type` other than `none` (CSS Scroll Snap 1
@@ -133,6 +133,8 @@ pub struct RareInherited {
     pub paint_order: PaintOrder,
     /// `print-color-adjust`.
     pub print_color_adjust: PrintColorAdjust,
+    /// `font-kerning`.
+    pub font_kerning: FontKerning,
     /// `text-rendering`.
     pub text_rendering: TextRendering,
     /// `font-optical-sizing`.
@@ -154,6 +156,7 @@ impl Default for RareInherited {
             quotes: Quotes::default(),
             paint_order: PaintOrder::default(),
             print_color_adjust: PrintColorAdjust::default(),
+            font_kerning: FontKerning::default(),
             text_rendering: TextRendering::default(),
             font_optical_sizing: FontOpticalSizing::default(),
             orphans: 2,
@@ -248,6 +251,7 @@ pub(crate) fn parse_longhand(
         L::Quotes => V::Quotes(parse_quotes(p)?),
         L::PaintOrder => V::PaintOrder(parse_paint_order(p)?),
         L::PrintColorAdjust => V::PrintColorAdjust(keyword(p, PrintColorAdjust::from_ident)?),
+        L::FontKerning => V::FontKerning(keyword(p, FontKerning::from_ident)?),
         L::TextRendering => V::TextRendering(keyword(p, TextRendering::from_ident)?),
         L::FontOpticalSizing => V::FontOpticalSizing(keyword(p, FontOpticalSizing::from_ident)?),
         L::Orphans => V::Orphans(parse_line_count(p)?),
@@ -309,6 +313,7 @@ fn apply_inherited(value: &LonghandValue, s: &mut ComputedStyle) -> bool {
             | V::Quotes(_)
             | V::PaintOrder(_)
             | V::PrintColorAdjust(_)
+            | V::FontKerning(_)
             | V::TextRendering(_)
             | V::FontOpticalSizing(_)
             | V::Orphans(_)
@@ -325,6 +330,7 @@ fn apply_inherited(value: &LonghandValue, s: &mut ComputedStyle) -> bool {
         V::Quotes(v) => r.quotes = v.clone(),
         V::PaintOrder(v) => r.paint_order = *v,
         V::PrintColorAdjust(v) => r.print_color_adjust = *v,
+        V::FontKerning(v) => r.font_kerning = *v,
         V::TextRendering(v) => r.text_rendering = *v,
         V::FontOpticalSizing(v) => r.font_optical_sizing = *v,
         V::Orphans(v) => r.orphans = *v,
@@ -377,6 +383,7 @@ pub(crate) fn text(s: &ComputedStyle, id: LonghandId) -> Option<String> {
         L::Quotes => quotes_text(&i.quotes),
         L::PaintOrder => i.paint_order.as_str().to_owned(),
         L::PrintColorAdjust => i.print_color_adjust.as_str().to_owned(),
+        L::FontKerning => i.font_kerning.as_str().to_owned(),
         L::TextRendering => i.text_rendering.as_str().to_owned(),
         L::FontOpticalSizing => i.font_optical_sizing.as_str().to_owned(),
         L::Orphans => i.orphans.to_string(),

@@ -93,6 +93,8 @@ pub(super) struct InputState {
     pub(super) last_point: Option<Point>,
     /// The press in progress, for the events that follow it.
     pub(super) down: Option<Down>,
+    /// The composition of an input method that runs in the document.
+    pub(super) composition: Option<super::editing::Composition>,
     /// True after Tab left the page: the window lost the focus.
     pub(super) window_blurred: bool,
     /// The element on which Space went down; it is clicked on release.
@@ -484,6 +486,7 @@ impl Page {
         modifiers: Modifiers,
         click_count: u32,
     ) -> bool {
+        self.finish_composition();
         self.input.modifiers = modifiers;
         self.menu_canceled = false;
         let point = self.point_while_locked(Point::new(x, y));

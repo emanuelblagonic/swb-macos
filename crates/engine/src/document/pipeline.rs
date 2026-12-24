@@ -1072,10 +1072,12 @@ impl DocumentState {
                 from: mark.from,
                 rect: mark.local,
             });
-        if page.is_some() || control.is_some() || caret.is_some() {
+        let composed = self.control_composition();
+        if page.is_some() || control.is_some() || caret.is_some() || composed.is_some() {
             let highlight = Highlight {
                 page,
                 control,
+                composed,
                 caret,
                 order,
                 doc: &self.dom,
@@ -1091,15 +1093,30 @@ impl DocumentState {
     pub(crate) fn control_selection(&self) -> Option<(swb_dom::NodeId, u32, u32)> {
         let node = self.states.focus?;
         let state = self.forms.value().get(node).filter(|s| s.ty.is_text())?;
-        let range = state.edit.selection();
-        if range.is_empty() {
+        if state.edit.shown_composition().is_some() {
+            // The composed text shows in the place of the selection.
             return None;
         }
-        let password = state.ty == ControlType::Input(InputType::Password);
-        let to_u32 = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
-        let start = display_offset(state.edit.text(), range.start, password);
-        let end = display_offset(state.edit.text(), range.end, password);
-        Some((node, to_u32(start), to_u32(end)))
+        shown_range(node, state, state.edit.text(), state.edit.selection())
+    }
+
+    /// The text that an input method composes in the focused text control, as
+    /// offsets in its shown text (for the underline).
+    fn control_composition(&self) -> Option<(swb_dom::NodeId, u32, u32)> {
+        let node = self.states.focus?;
+        let state = self.forms.value().get(node).filter(|s| s.ty.is_text())?;
+        let shown = state.edit.shown_composition()?;
+        shown_range(node, state, &shown.text, shown.composed)
+    }
+
+    /// The caret of the focused text control in viewport coordinates, or its
+    /// box while a range is selected. The layout must be current.
+    pub(crate) fn control_caret(&self) -> Option<swb_layout::Rect> {
+        let node = self.states.focus?;
+        self.forms.value().get(node).filter(|s| s.ty.is_text())?;
+        let offsets = self.scroll_offsets();
+        let rect = crate::selection::control_caret(self.fragments.as_ref()?, offsets, node)?;
+        Some(rect.translate(Point::new(-self.scroll.x, -self.scroll.y)))
     }
 
     /// Builds the stylist if it is dirty, from the parsed sheets (a sheet
@@ -1309,4 +1326,20 @@ impl DocumentState {
             self.draw_indicators(target, None, fonts);
         }
     }
+}
+
+/// The part `range` of `text` in text control `node`, as offsets in what the
+/// control shows; `None` if it is empty.
+fn shown_range(
+    node: swb_dom::NodeId,
+    state: &crate::forms::ControlState,
+    text: &str,
+    range: std::ops::Range<usize>,
+) -> Option<(swb_dom::NodeId, u32, u32)> {
+    if range.is_empty() {
+        return None;
+    }
+    let password = state.ty == ControlType::Input(InputType::Password);
+    let shown = |at| u32::try_from(display_offset(text, at, password)).unwrap_or(u32::MAX);
+    Some((node, shown(range.start), shown(range.end)))
 }

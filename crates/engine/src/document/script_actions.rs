@@ -227,6 +227,9 @@ impl DocumentState {
     /// Moves the focus. The styles that depend on `:focus` are outdated
     /// until the next flush.
     pub(crate) fn script_set_focus(&mut self, node: Option<NodeId>, visible: bool) {
+        if let Some(old) = self.states.focus.filter(|&old| Some(old) != node) {
+            self.keep_composed_text(old);
+        }
         if let Some(old) = self.states.focus.filter(|&old| Some(old) != node)
             && self.forms.value_mut().note_blur(old)
         {
@@ -255,6 +258,7 @@ impl DocumentState {
     /// `change` event and its value differs from the one before the edit.
     /// Forgets the edit of the control.
     pub(crate) fn script_take_pending_change(&mut self, node: NodeId) -> bool {
+        self.keep_composed_text(node);
         if self
             .commit_baseline
             .as_ref()
@@ -282,6 +286,26 @@ impl DocumentState {
         }
         let value = self.script_control_value(node).unwrap_or_default();
         self.commit_baseline = Some((node, value));
+    }
+
+    /// Puts the text that an input method composes in control `node` into its
+    /// value: the control loses the focus or cannot be edited any more. Returns
+    /// true if the value changed.
+    pub(crate) fn keep_composed_text(&mut self, node: NodeId) -> bool {
+        let state = self.forms.value().get(node);
+        if state.is_none_or(|s| s.edit.shown_composition().is_none()) {
+            return false;
+        }
+        self.note_user_edit(node);
+        let Some(state) = self.forms.value_mut().get_mut(node) else {
+            return false;
+        };
+        let changed = state.edit.keep_composed();
+        state.dirty |= changed;
+        state.user_edited |= changed;
+        self.controls_stale = true;
+        self.invalidate_layout();
+        changed
     }
 
     /// Stores the request to follow the link of `node` (an `a` or `area`

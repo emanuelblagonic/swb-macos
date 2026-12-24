@@ -8,8 +8,8 @@ use swb_paint::{DisplayItem, DisplayList};
 use swb_text::FontContext;
 use winit::keyboard::{Key, NamedKey};
 
-use super::chrome::{CROSS, Look, line_icon, round};
-use super::toolbar::{TOOLBAR_HEIGHT, rect, shape_line};
+use super::chrome::{CROSS, Look, line_icon, push_underline, round};
+use super::toolbar::{TOOLBAR_HEIGHT, rect, shape_line, shown_text};
 use super::{App, KeyPress};
 
 const WIDTH: f32 = 372.0;
@@ -100,6 +100,15 @@ impl FindBar {
         self.text.move_to(line.offset_at(x), select);
     }
 
+    /// The caret of the field in a window `width` CSS px wide.
+    pub(super) fn caret(&self, fonts: &mut FontContext, width: f32) -> Rect {
+        let bar = bar_rect(width);
+        let shown = shown_text(&self.text);
+        let caret = shape_line(fonts, &shown.text, TEXT_SIZE).x_at(shown.caret);
+        let x = bar.x + PADDING - shift(caret) + caret;
+        Rect::new(x.round(), bar.y + 14.0, 1.0, HEIGHT - 28.0)
+    }
+
     /// The display list of the bar for a window `width` CSS px wide, and its
     /// rectangle with its shadow.
     pub(super) fn display_list(
@@ -123,11 +132,12 @@ impl FindBar {
             TEXT_ROOM + 2.0,
             HEIGHT,
         )));
-        let line = shape_line(fonts, self.text.text(), TEXT_SIZE);
-        let caret = line.x_at(self.text.cursor());
-        let start = x - shift(caret);
+        let shown = shown_text(&self.text);
+        let line = shape_line(fonts, &shown.text, TEXT_SIZE);
+        let start = x - shift(line.x_at(shown.caret));
         let selection = self.text.selection();
-        if self.focused && !selection.is_empty() {
+        let composing = !shown.composed.is_empty();
+        if self.focused && !composing && !selection.is_empty() {
             let (x0, x1) = (line.x_at(selection.start), line.x_at(selection.end));
             items.push(rect(
                 Rect::new(start + x0, bar.y + 13.0, x1 - x0, HEIGHT - 26.0),
@@ -135,11 +145,15 @@ impl FindBar {
             ));
         }
         line.push_items(&mut items, Point::new(start, baseline), colors.text);
-        if self.focused && selection.is_empty() {
-            items.push(rect(
-                Rect::new((start + caret).round(), bar.y + 14.0, 1.0, HEIGHT - 28.0),
-                colors.text,
-            ));
+        push_underline(
+            &mut items,
+            &line,
+            &shown,
+            Point::new(start, baseline),
+            &colors,
+        );
+        if self.focused && (selection.is_empty() || composing) {
+            items.push(rect(self.caret(fonts, width), colors.text));
         }
         items.push(DisplayItem::PopClip);
         let buttons = button_rect(bar, BUTTONS.len() - 1).x;
@@ -260,6 +274,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::super::toolbar::Toolbar;
     use super::*;
 
     #[test]
@@ -274,6 +289,42 @@ mod tests {
             Some(FindHit::Text(5.0))
         );
         assert_eq!(hit(bar.x - 1.0, bar.y + 20.0, 1000.0), None);
+    }
+
+    #[test]
+    fn the_bar_shows_composed_text() {
+        let mut fonts = FontContext::for_tests();
+        let mut toolbar = Toolbar {
+            find: Some(FindBar {
+                focused: true,
+                ..FindBar::default()
+            }),
+            ..Toolbar::default()
+        };
+        let lines = |toolbar: &Toolbar, fonts: &mut FontContext| {
+            let find = toolbar.find.as_ref().unwrap();
+            let (list, _) = find.display_list(fonts, &Look::default(), 1000.0);
+            let caret = find.caret(fonts, 1000.0);
+            let y = bar_rect(1000.0).y + HEIGHT / 2.0 + 7.5;
+            let under = list.items.iter().find_map(|item| match item {
+                DisplayItem::Rect { rect, .. } if rect.height == 1.0 && rect.y == y.round() => {
+                    Some(*rect)
+                }
+                _ => None,
+            });
+            (caret, under)
+        };
+        let (empty, none) = lines(&toolbar, &mut fonts);
+        assert_eq!(none, None);
+        toolbar.field().unwrap().set_composed("ni");
+        let (caret, under) = lines(&toolbar, &mut fonts);
+        assert!(caret.x > empty.x);
+        assert_eq!(under.unwrap().right().round(), caret.x);
+        // The address field takes the focus.
+        toolbar.focused = true;
+        assert!(toolbar.finish_composition(true));
+        assert_eq!(toolbar.find.as_ref().unwrap().text.text(), "ni");
+        assert_eq!(lines(&toolbar, &mut fonts).1, None);
     }
 
     #[test]

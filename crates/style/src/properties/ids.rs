@@ -34,18 +34,18 @@ use crate::values::{
     BoxOrient, BoxSizing, BreakBetween, BreakInside, CaptionSide, Clear, Color, ColumnFill,
     ColumnSpan, CompositeOperator, Contain, ContainerName, ContainerType, ContentVisibility,
     CornerShape, CounterList, Cursor, Direction, Display, DominantBaseline, EmptyCells,
-    FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontOpticalSizing,
-    FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric,
-    ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens, ImageRendering,
-    InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType, MaskClip, MaskMode,
-    MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor, OverflowWrap, Overlay,
-    OverscrollBehavior, PaintOrder, PointerEvents, Position, PrintColorAdjust, Quotes, Resize,
-    Rotate, Scale, ScrollBehavior, ScrollbarGutter, ScrollbarWidth, ShapeRendering, SnapAlign,
-    SnapStop, SpaceCollapse, SpecifiedLengthPercentage as Lp, SpecifiedTrackList,
-    SpecifiedTrackSize, StrokeLinecap, StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast,
-    TextAnchor, TextDecorationLine, TextDecorationStyle, TextOverflow, TextRendering,
-    TextSizeAdjust, TextTransform, TextWrapStyle, TransformStyle, UnicodeBidi, UserSelect,
-    VectorEffect, Visibility, WordBreak, ZIndex,
+    FieldSizing, FillRule, FlexDirection, FlexWrap, Float, FontFamily, FontKerning,
+    FontOpticalSizing, FontSmoothing, FontStyle, FontVariantCaps, FontVariantLigatures,
+    FontVariantNumeric, ForcedColorAdjust, GridAutoFlow, GridLine, GridTemplateAreas, Hyphens,
+    ImageRendering, InterpolateSize, Isolation, LineBreak, ListStylePosition, ListStyleType,
+    MaskClip, MaskMode, MixBlendMode, ObjectFit, OutlineStyle, Overflow, OverflowAnchor,
+    OverflowWrap, Overlay, OverscrollBehavior, PaintOrder, PointerEvents, Position,
+    PrintColorAdjust, Quotes, Resize, Rotate, Scale, ScrollBehavior, ScrollbarGutter,
+    ScrollbarWidth, ShapeRendering, SnapAlign, SnapStop, SpaceCollapse,
+    SpecifiedLengthPercentage as Lp, SpecifiedTrackList, SpecifiedTrackSize, StrokeLinecap,
+    StrokeLinejoin, SvgPaint, TableLayout, TextAlignLast, TextAnchor, TextDecorationLine,
+    TextDecorationStyle, TextOverflow, TextRendering, TextSizeAdjust, TextTransform, TextWrapStyle,
+    TransformStyle, UnicodeBidi, UserSelect, VectorEffect, Visibility, WordBreak, ZIndex,
 };
 
 /// The computed value of one longhand alone ([`LonghandId::value_of`]):
@@ -596,6 +596,7 @@ longhands! {
     Quotes "quotes" inherited rare_inherited quotes: Quotes;
     PaintOrder "paint-order" inherited rare_inherited paint_order: PaintOrder;
     PrintColorAdjust "print-color-adjust" inherited rare_inherited print_color_adjust: PrintColorAdjust;
+    FontKerning "font-kerning" inherited rare_inherited font_kerning: FontKerning;
     TextRendering "text-rendering" inherited rare_inherited text_rendering: TextRendering;
     FontOpticalSizing "font-optical-sizing" inherited rare_inherited font_optical_sizing: FontOpticalSizing;
     Orphans "orphans" inherited rare_inherited orphans: i32;

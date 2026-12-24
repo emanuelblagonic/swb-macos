@@ -443,12 +443,9 @@ in headless Chrome; ADR 0021):
   (`Helvetica Bold`) does not. Hidden fonts (`.AppleSystemUIFont`) do not
   exist.
 
-**Fallback.** The cascade list of Helvetica for the content language, then
-all installed faces, regular ones first. Chrome's fallback also depends on
-the primary font (Hindi text has another width in Times than in
-Helvetica); the `FontSource` interface does not pass the primary font. When a family of
-the page exists but lacks a character, Chrome tries Times before the
-fallback; swb does not. Private use characters have no fallback (measured for
+**Fallback.** Times first, then the cascade list of the first font of the text
+for the content language, then all installed faces, regular ones first (see the
+update of 2026-12-23). Private use characters have no fallback (measured for
 U+E000 to U+F8FE and samples of planes 15 and 16), except U+F8FF, Apple's
 logo: the icons of a web font that did not load do not become glyphs of
 another font.
@@ -491,7 +488,7 @@ within 0.05 px of Chrome's at 25 sizes from 6 to 200 px in six styles (before:
 font size there too, as in Chromium, but no tracking (2026-12-23; without it
 the headings in Inter were 7 % too wide). `font-optical-sizing: none` is not
 supported, and with CSS `zoom` swb takes the zoomed size, Chromium the
-specified one. `ch` is still measured at one size.
+specified one.
 
 **Emoji and dingbats.** Apple Color Emoji stores PNG pictures in the table
 `sbix` (190 MB of 192). `text/src/color_bitmap.rs` builds a font of the other
@@ -525,3 +522,43 @@ the first drawing of a glyph costs more than without it; the masks are cached.
 The display list carries the smoothing of each text, because
 `-webkit-font-smoothing` can switch it off. Text of SVG and canvas text under a
 rotation are drawn as paths, without smoothing.
+
+## Update (2026-12-23): fallback by the first font, widths of the system font
+
+On macOS only, with the system fonts (`FontContext::mac_rules`), measured in
+Chrome 159 by the widths of single characters and texts.
+
+**Fallback.** Core Text has a cascade list for each font: serif text gets other
+Hindi, Chinese and Korean fonts than sans-serif text, and bold text gets bold
+ones. `FontSource::fallback_face_for` has the first font of the text
+(`FallbackBase`); the orders are cached for each font and language, at most 256.
+A web font has the order of its class (`DesignClass`): monospace if the `post`
+table says fixed pitch, serif for the classes 1 to 5 and 7 of `sFamilyClass`,
+else sans-serif. The PANOSE numbers do not count. Before the list, Chrome tries
+Times, also when the page's list names no other font. The lists contain aliases
+that name no file (`.TimesFB`, `.AppleSymbolsFB`, PingFang); `SUBSTITUTES` has
+the font that Chrome's widths show for each, and `alias_has` the characters that
+an alias does not have although its font does.
+
+Of 48,856 pairs of a character and a font (6107 characters from U+00A0 to U+FFFF,
+8 fonts), 44,726 have Chrome's width; before, 39,015. For Times and Georgia it
+is 5858 of 6107, for `system-ui` 4868. Left: PingFang, which has no outlines
+that swb can read; characters after the end of the list, where Chrome picks
+other rare fonts; several aliases of the system font for Chinese, Japanese and
+the scripts of India; and texts with several symbols, for which Chrome takes one
+font and swb the best font for each character.
+
+**`font-stretch`** of the system font is its `wdth` axis, from 30 to 300 %. The
+italic face has no such axis, in Chrome neither. The widths are within 0.05 px
+of Chrome's in seven styles.
+
+**`ch` and `ex`** of the system font depend on the font size. They are linear
+between 17, 19, 24 and 28 px and constant outside, so swb measures the font at
+these four sizes only (`FONT_UNIT_SIZES`): the size is not part of the key, and
+nested or animated sizes in `ch` need no other measure. They are within 0.001 em
+of a direct measure, and those within 0.0003 em of Chrome's.
+
+**`-apple-system`** is an unknown family in Chrome 159 on macOS: the next family
+of the list counts, and Times if there is none. So it is one in swb on macOS.
+`BlinkMacSystemFont` and `system-ui` are the system font. With the test fonts and
+on other systems `-apple-system` stays `system-ui`.

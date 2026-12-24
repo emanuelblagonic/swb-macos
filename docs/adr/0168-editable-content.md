@@ -134,7 +134,14 @@ Chrome). `navigator.clipboard` stays closed (ADR 0028).
 `compositionstart`, `compositionupdate`, `beforeinput`
 (`insertCompositionText`, not cancelable) and `input` for each text,
 `compositionend`. The engine remembers which text is composed and replaces
-it. Text controls get only the result.
+it. Text controls get only the result; they show the composed text with an
+underline until then (`TextEdit::set_composed`).
+
+A composition ends when its host or control loses the focus or can no longer be
+edited, when the window loses the focus, and at a press of the mouse. The composed
+text stays (measured in Chrome 159; there a press ends it through the window of
+macOS). A text control gets the text as typed text then; without `beforeinput` and
+`input` if a script moved the focus or made it read-only.
 
 ## Departures from Chrome
 

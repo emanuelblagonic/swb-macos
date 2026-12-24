@@ -31,8 +31,8 @@ use crate::parse::length::{LengthOptions, parse_length_percentage};
 use crate::parse::{ParseResult, ParserContext, parse_non_negative_number};
 use crate::values::{
     BackgroundAttachment, BackgroundBox, BackgroundRepeatKeyword, BorderStyle, Color,
-    ContainerType, FlexDirection, FlexWrap, FontFamily, FontStyle, FontVariantCaps, GenericFamily,
-    Length, ListStylePosition, ListStyleType, OutlineStyle, Overflow, Rgba,
+    ContainerType, FlexDirection, FlexWrap, FontFamily, FontKerning, FontStyle, FontVariantCaps,
+    GenericFamily, Length, ListStylePosition, ListStyleType, OutlineStyle, Overflow, Rgba,
     SpecifiedLengthPercentage as Lp, TextDecorationLine, TextDecorationStyle, TextWrapStyle,
     WhiteSpace,
 };
@@ -139,7 +139,8 @@ shorthands! {
     WebkitMaskComposite "-webkit-mask-composite" [MaskComposite];
     Font "font" [
         FontStyle, FontVariantCaps, FontVariantLigatures, FontVariantNumeric, FontWeight,
-        FontStretch, FontSize, LineHeight, FontFamily, FontVariationSettings, FontFeatureSettings
+        FontStretch, FontSize, LineHeight, FontFamily, FontVariationSettings, FontFeatureSettings,
+        FontKerning
     ];
     FontVariant "font-variant" [FontVariantLigatures, FontVariantCaps, FontVariantNumeric];
     ListStyle "list-style" [ListStyleType, ListStylePosition, ListStyleImage];
@@ -1093,6 +1094,7 @@ fn parse_font(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<(
             LonghandValue::FontFamily(Arc::from([FontFamily::Generic(GenericFamily::SystemUi)])),
             LonghandValue::FontVariationSettings(Arc::from([])),
             LonghandValue::FontFeatureSettings(Arc::from([])),
+            LonghandValue::FontKerning(FontKerning::Auto),
         ]);
         return Ok(());
     }
@@ -1150,6 +1152,7 @@ fn parse_font(p: &mut Parser<'_>, out: &mut Vec<LonghandValue>) -> ParseResult<(
         // Measured in Chromium 148: `font` resets these too.
         LonghandValue::FontVariationSettings(Arc::from([])),
         LonghandValue::FontFeatureSettings(Arc::from([])),
+        LonghandValue::FontKerning(FontKerning::Auto),
     ]);
     Ok(())
 }

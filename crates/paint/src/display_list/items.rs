@@ -562,6 +562,12 @@ pub trait Highlights {
     fn caret(&self) -> Option<CaretRect> {
         None
     }
+
+    /// The part of the text of form control `node` that an input method
+    /// composes: it has an underline.
+    fn composed(&self, _node: NodeId) -> Option<(u32, u32)> {
+        None
+    }
 }
 
 /// No selection.
