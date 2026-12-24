@@ -302,6 +302,8 @@ pub(crate) struct DataSource {
     pub(crate) width: u32,
     /// The height in pixels.
     pub(crate) height: u32,
+    /// `colorSpace` is `display-p3`.
+    pub(crate) display_p3: bool,
     /// The buffer and the byte offset of the first pixel.
     data: Option<(Gc<Object>, usize)>,
 }
@@ -309,7 +311,7 @@ pub(crate) struct DataSource {
 /// The texture source of `object` if it is an `ImageData`.
 #[cfg(feature = "webgl")]
 pub(crate) fn data_source(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Option<DataSource>> {
-    let Some((width, height, _, data)) = object_state(rt, object) else {
+    let Some((width, height, display_p3, data)) = object_state(rt, object) else {
         return Ok(None);
     };
     let data = match rt.slots_of(data)? {
@@ -323,6 +325,7 @@ pub(crate) fn data_source(rt: &mut Runtime, object: Gc<Object>) -> b::Result<Opt
     Ok(Some(DataSource {
         width,
         height,
+        display_p3,
         data,
     }))
 }

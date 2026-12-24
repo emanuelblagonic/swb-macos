@@ -181,6 +181,8 @@ struct ImageSource {
     /// `ImageBitmap`): its pixels go as they are, and the unpack flags do
     /// not apply.
     own_state: bool,
+    /// The source is an `HTMLImageElement` or an `HTMLVideoElement`.
+    is_element: bool,
 }
 
 impl ImageSource {
@@ -394,7 +396,23 @@ fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Op
         height,
         pixels,
         own_state,
+        is_element: matches!(
+            source,
+            Source::HTMLImageElement(_) | Source::HTMLVideoElement(_)
+        ),
     }))
+}
+
+/// Whether an upload of `image` converts its colors: `unpackColorSpace` is `display-p3`, and the
+/// pixels are not in that space. `UNPACK_COLORSPACE_CONVERSION_WEBGL` of `NONE` keeps the pixels
+/// of an image and a video element only (Chrome 159, measured for every source).
+fn to_display_p3(cx: &mut Cx<'_>, this: Platform, image: &ImageSource) -> b::Result<bool> {
+    if super::bindings::unpack_color_space(cx, this)? != t::PredefinedColorSpace::DisplayP3 {
+        return Ok(false);
+    }
+    let labelled = matches!(&image.pixels, Pixels::ImageData(data) if data.display_p3);
+    let kept = image.is_element && !ctx(cx, this)?.unpack_converts_colors();
+    Ok(!labelled && !kept)
 }
 
 /// The pixels of the window that an upload asked for, as the source of the
@@ -411,7 +429,19 @@ fn window_source(
     } else {
         ctx(cx, this)?.unpack_flags()
     };
-    let rgba = image.read(cx, window, flags)?;
+    let rgba = if to_display_p3(cx, this, image)? {
+        // The colors change in straight pixels, also those of a bitmap that is premultiplied.
+        let mut rgba = image.read(cx, window, (flags.0, false))?;
+        super::unpack_colors::srgb_to_p3(&mut rgba);
+        if flags.1 && !matches!(image.pixels, Pixels::Straight(..)) {
+            premultiply_in_place(&mut rgba);
+        }
+        // Many pixels take long.
+        cx.rt.check_time()?;
+        rgba
+    } else {
+        image.read(cx, window, flags)?
+    };
     Ok(PixelSource::Image {
         width: image.width,
         height: image.height,

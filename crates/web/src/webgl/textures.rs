@@ -934,6 +934,11 @@ impl Context {
         (store.flip_y, store.premultiply)
     }
 
+    /// Whether `UNPACK_COLORSPACE_CONVERSION_WEBGL` has its default value (and not `NONE`).
+    pub(crate) fn unpack_converts_colors(&self) -> bool {
+        self.shadow.textures.store.colorspace != 0
+    }
+
     /// The `getParameter` answers of the texture state, `None` for another
     /// name.
     pub(super) fn texture_parameter(&self, pname: u32) -> Option<Param> {

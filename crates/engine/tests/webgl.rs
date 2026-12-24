@@ -629,6 +629,101 @@ fn svg_images_upload_at_the_size_of_the_element() {
     });
 }
 
+/// `unpackColorSpace = 'display-p3'`: the sources give the coordinates of their colors in that
+/// space; an image element keeps its pixels with `UNPACK_COLORSPACE_CONVERSION_WEBGL` of `NONE`,
+/// and an array has no color space. The expected values are Chrome 159's (a half transparent color
+/// of a canvas or a bitmap is one level higher there in one channel).
+#[test]
+fn image_sources_convert_to_the_unpack_color_space() {
+    const JS: &str = r#"(async () => {
+        const g = document.createElement('canvas').getContext('webgl2');
+        const fill = c => {
+            c.width = 3; c.height = 1;
+            const x = c.getContext('2d');
+            ['rgb(0,255,0)', 'rgb(10,200,90)', 'rgba(0,255,0,0.5)'].forEach((color, i) => {
+                x.fillStyle = color; x.fillRect(i, 0, 1, 1);
+            });
+            return c;
+        };
+        const canvas = fill(document.createElement('canvas'));
+        const image = new Image();
+        image.src = canvas.toDataURL();
+        await image.decode();
+        const out = {};
+        const read = () => {
+            g.bindFramebuffer(g.FRAMEBUFFER, g.createFramebuffer());
+            g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, g.getParameter(g.TEXTURE_BINDING_2D), 0);
+            const p = new Uint8Array(12);
+            g.readPixels(0, 0, 3, 1, g.RGBA, g.UNSIGNED_BYTE, p);
+            return g.getError() + ' ' + [...p].join(' ');
+        };
+        const upload = (name, ...source) => {
+            g.bindTexture(g.TEXTURE_2D, g.createTexture());
+            g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, ...source);
+            out[name] = read();
+        };
+        const of = (name, source) => upload(name, g.RGBA, g.UNSIGNED_BYTE, source);
+        of('canvas in srgb', canvas);
+        g.unpackColorSpace = 'display-p3';
+        of('canvas', canvas);
+        of('offscreen', fill(new OffscreenCanvas(3, 1)));
+        of('image', image);
+        of('image data', canvas.getContext('2d').getImageData(0, 0, 3, 1));
+        of('p3 image data', new ImageData(new Uint8ClampedArray([0, 255, 0, 255, 10, 200, 90, 255, 0, 255, 0, 128]), 3, 1, { colorSpace: 'display-p3' }));
+        of('bitmap', await createImageBitmap(canvas));
+        of('straight bitmap', await createImageBitmap(canvas, { premultiplyAlpha: 'none' }));
+        g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        of('premultiplied canvas', canvas);
+        of('premultiplied, straight bitmap', await createImageBitmap(canvas, { premultiplyAlpha: 'none' }));
+        g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE);
+        of('canvas, no conversion', canvas);
+        of('image, no conversion', image);
+        upload('array', 3, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([0, 255, 0, 255, 10, 200, 90, 255, 0, 255, 0, 128]));
+        return out;
+    })()"#;
+    on_page_thread(|| {
+        let host = host(TEST_DEADLINE);
+        let site = CaseSite::new("<!DOCTYPE html><p>x</p>", HashMap::new()).with_data_urls();
+        let mut page = open_site(site, swb_engine::Size::new(400.0, 300.0), &host);
+        answer(
+            &mut page,
+            &format!(
+                "{JS}.then(v => {{ window.__value = v; }}, e => {{ window.__value = 'error: ' + e; }}), 1"
+            ),
+        );
+        until(
+            &mut page,
+            "window.__value !== undefined",
+            Duration::from_secs(30),
+            |page| {
+                page.pump();
+            },
+        );
+        let srgb = "0 0 255 0 255 10 200 90 255 0 255 0 128";
+        let p3 = "0 117 251 76 255 91 197 103 255 117 251 76 128";
+        let premultiplied = "0 117 251 76 255 91 197 103 255 59 126 38 128";
+        assert_eq!(
+            answer(&mut page, "window.__value"),
+            serde_json::json!({
+                "canvas in srgb": srgb,
+                "canvas": p3,
+                "offscreen": p3,
+                "image": p3,
+                "image data": p3,
+                "p3 image data": srgb,
+                "bitmap": premultiplied,
+                "straight bitmap": p3,
+                "premultiplied canvas": premultiplied,
+                "premultiplied, straight bitmap": p3,
+                "canvas, no conversion": p3,
+                "image, no conversion": srgb,
+                "array": srgb,
+            })
+        );
+    });
+}
+
 /// Probe case `blit-pixels` (M23 step 5b3): a multisampled renderbuffer
 /// drawn and resolved with `blitFramebuffer`, blits from and to the
 /// drawing buffer with and without `antialias`, a source rectangle partly

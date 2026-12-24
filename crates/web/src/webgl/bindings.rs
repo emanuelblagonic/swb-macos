@@ -30,9 +30,10 @@ pub(crate) struct ContextData {
     /// attached or in use): the only script objects whose state can end
     /// later.
     pub(super) pending: HashSet<(ObjectKind, u32)>,
-    /// `drawingBufferColorSpace` and `unpackColorSpace`: kept. swb shows
-    /// the drawing buffer as sRGB and converts no upload; a new
-    /// `drawingBufferColorSpace` clears the drawing buffer, as in Chromium.
+    /// `drawingBufferColorSpace` and `unpackColorSpace`. swb shows the
+    /// drawing buffer as sRGB; a new `drawingBufferColorSpace` clears it,
+    /// as in Chromium. An upload of an image source has the colors of
+    /// `unpackColorSpace` (`unpack_colors.rs`).
     color_spaces: [PredefinedColorSpace; 2],
     /// The objects of the extensions that `getExtension` returned (ADR
     /// 0181 section 2).

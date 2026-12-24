@@ -93,6 +93,7 @@ mod transform_feedback_bindings;
 mod uniform_buffer_bindings;
 mod uniform_buffers;
 mod uniforms;
+mod unpack_colors;
 mod uploads;
 mod vertex;
 mod webgl1;
