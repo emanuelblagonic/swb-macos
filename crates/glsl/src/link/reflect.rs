@@ -16,7 +16,8 @@ use std::collections::HashMap;
 
 use super::{Program, Side, gl_type};
 use crate::emit::interface_name;
-use crate::types::{Base, Info, Storage, Type, Variable};
+use crate::sema::builtins::DEPTH_RANGE_MEMBERS;
+use crate::types::{BUILTIN_DEPTH_RANGE, Base, Info, Scalar, Storage, Type, Variable};
 
 /// An active vertex input.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +42,8 @@ pub struct ActiveUniform {
     pub ty: u32,
     /// The array size, 1 for a value that is not an array.
     pub size: u32,
-    /// The emitted name of the entry, without `[0]` for an array.
+    /// The emitted name of the entry, without `[0]` for an array. Empty for
+    /// an entry without a location ([`ActiveUniform::has_location`]).
     pub emitted: String,
     /// The entry is an array.
     pub array: bool,
@@ -68,6 +70,12 @@ pub struct BlockUniform {
 }
 
 impl ActiveUniform {
+    /// Whether the page can set the uniform: it is in the default block and
+    /// not one of the built-in `gl_DepthRange`.
+    pub fn has_location(&self) -> bool {
+        !self.emitted.is_empty()
+    }
+
     /// The emitted name of one element, for the driver's
     /// `glGetUniformLocation`.
     pub fn emitted_element(&self, element: u32) -> String {
@@ -133,6 +141,7 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
             );
         }
     }
+    let in_vertex = depth_range(v, &mut uniforms);
     for (_, x) in f.globals(Storage::Uniform) {
         if x.used && !of_vertex.contains_key(x.name.as_str()) {
             enumerate(
@@ -143,6 +152,9 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
                 &mut uniforms,
             );
         }
+    }
+    if !in_vertex {
+        depth_range(f, &mut uniforms);
     }
     let mut outputs: Vec<ActiveOutput> = f
         .globals(Storage::Out)
@@ -205,6 +217,33 @@ fn essl1_outputs(f: Side<'_>) -> Vec<ActiveOutput> {
     });
     let data = builtin("gl_FragData").map(|x| output(x, Some(data_size)));
     color.into_iter().chain(data).collect()
+}
+
+/// The entries of `gl_DepthRange`, all three members, if the shader uses it
+/// (OpenGL ES 3.0.6 §2.12.6 lists built-in uniforms; they have no location).
+/// True if it does.
+fn depth_range(side: Side<'_>, out: &mut Vec<ActiveUniform>) -> bool {
+    let range = |t: Type| matches!(t.base, Base::Struct(id) if id == BUILTIN_DEPTH_RANGE);
+    let used = side
+        .info
+        .variables
+        .iter()
+        .any(|x| x.builtin && x.used && x.storage == Storage::Uniform && range(x.ty));
+    if used {
+        out.extend(DEPTH_RANGE_MEMBERS.iter().map(|member| ActiveUniform {
+            name: format!("gl_DepthRange.{member}"),
+            ty: gl_type(Type::of(Base::Num {
+                scalar: Scalar::Float,
+                cols: 1,
+                rows: 1,
+            })),
+            size: 1,
+            emitted: String::new(),
+            array: false,
+            block: None,
+        }));
+    }
+    used
 }
 
 /// The entries of a uniform of type `ty` named `name` (emitted `emitted`).

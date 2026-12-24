@@ -127,7 +127,7 @@ impl Program {
     /// uniform of a block has no location.
     pub fn uniform_location(&self, name: &str) -> Option<(usize, u32)> {
         let (i, element) = self.uniform_element(name)?;
-        self.uniforms[i].block.is_none().then_some((i, element))
+        self.uniforms[i].has_location().then_some((i, element))
     }
 
     fn uniform_element(&self, name: &str) -> Option<(usize, u32)> {

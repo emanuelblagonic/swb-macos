@@ -245,12 +245,9 @@ fn link_difference(c: &Value, context: &str, limits: &Limits) -> Option<String> 
             chrome["attributes"]
         ));
     }
-    // Chrome lists the members of `gl_DepthRange` that a shader uses as
-    // active uniforms; swb does not (they have no location).
     let mut theirs: Vec<String> = chrome["uniforms"]
         .as_array()?
         .iter()
-        .filter(|u| !u[0].as_str().unwrap_or_default().starts_with("gl_"))
         .map(Value::to_string)
         .collect();
     theirs.sort();

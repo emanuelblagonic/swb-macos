@@ -575,11 +575,11 @@ both and the Khronos pages need them:
   Seven cases have other words for the same rejection (`#version 310 es`,
   a struct with an array as a return type, `gl_DepthRangeParameters` as
   a name, `##` in a macro, an array of 1e40 elements).
-- GLSL ES 1.00, reflection: Chrome lists the members of `gl_DepthRange`
-  that a shader uses as active uniforms; swb does not. Chrome lists the
-  members of structs and the samplers after the other uniforms; swb
-  lists every uniform in the order of the declarations (ADR 0061 section
-  4).
+- GLSL ES 1.00, reflection: Chrome lists the members of structs and the
+  samplers after the other uniforms; swb lists every uniform in the order
+  of the declarations (ADR 0061 section 4). A shader that uses
+  `gl_DepthRange` has its three members among the active uniforms, without
+  a location, in both browsers.
 - A struct uniform whose two definitions differ: Chrome names the first
   member that differs (`Precisions of uniform 'u' member 'u.f' differ`),
   swb the uniform (`Types of uniform 'u' differ`). Both fail the link.

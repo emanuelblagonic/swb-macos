@@ -716,6 +716,39 @@ fn uniform_indices() {
     }
 }
 
+/// `gl_DepthRange` is listed with its three members when a shader uses one,
+/// once for both shaders, and has no location (Chrome 159; the Khronos page
+/// `biuDepthRange_001_to_002.html`).
+#[test]
+fn the_built_in_depth_range() {
+    let vs =
+        "#version 300 es\nuniform vec4 u;\nvoid main() { gl_Position = u * gl_DepthRange.near; }\n";
+    let fs = |value: &str| {
+        format!("{FS}uniform float z;\nvoid main() {{ o = vec4({value}, 0.0, z, 1.0); }}\n")
+    };
+    let names = |p: &Program| -> Vec<(String, u32, bool)> {
+        let uniforms = p.uniforms.iter();
+        uniforms
+            .map(|u| (u.name.clone(), u.ty, u.has_location()))
+            .collect()
+    };
+    let range = ["near", "far", "diff"].map(|m| (format!("gl_DepthRange.{m}"), 0x1406, false));
+    let (u, z) = (
+        ("u".to_owned(), 0x8B52, true),
+        ("z".to_owned(), 0x1406, true),
+    );
+    let both = links(vs, &fs("gl_DepthRange.far"));
+    let [near, far, diff] = range.clone();
+    assert_eq!(names(&both), [u, near, far, diff, z.clone()]);
+    assert!(both.uniform_index("gl_DepthRange.near").is_some());
+    assert_eq!(both.uniform_location("gl_DepthRange.near"), None);
+    assert!(both.uniform_location("z").is_some());
+    let [near, far, diff] = range;
+    let fragment = links(VS_A, &fs("gl_DepthRange.diff"));
+    assert_eq!(names(&fragment), [z.clone(), near, far, diff]);
+    assert_eq!(names(&links(VS_A, &fs("1.0"))), [z]);
+}
+
 /// The outputs keep their element types (M23 step 5b3: the draws check
 /// them against the color buffers); an output that is never written is
 /// not active.

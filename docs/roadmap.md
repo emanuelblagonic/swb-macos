@@ -4638,9 +4638,8 @@ findings to the area where they belong.
     text. The sequence operator with arrays and `?:` with `void`
     operands are written as they are (GLSL ES 3.00 need not take them;
     `OPTIONAL_IN_ES300` in `crates/glsl/tests/essl1.rs`).
-  - Reflection: Chrome lists the members of `gl_DepthRange` that a shader
-    uses as active uniforms, and it lists struct members and samplers
-    after the other uniforms; swb does neither.
+  - Reflection: Chrome lists struct members and samplers after the other
+    uniforms; swb lists all in the order of the declarations.
   - Words: Chrome 159 has new words for `#version 310 es` and five other
     rejections (`SAME_VERDICT` in `crates/glsl/tests/essl1.rs`); a struct
     uniform that differs between the stages names the member in Chrome.

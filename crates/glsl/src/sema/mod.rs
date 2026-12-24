@@ -23,7 +23,7 @@
 //! <https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf>
 
 mod blocks;
-mod builtins;
+pub(crate) mod builtins;
 mod builtins_essl1;
 mod count;
 mod decl;

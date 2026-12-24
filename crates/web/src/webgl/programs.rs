@@ -190,7 +190,7 @@ const TOO_MANY_UNIFORMS: &str = "ERROR: too many uniforms\n";
 /// block. A uniform of a uniform block has no location and no value in the
 /// program (OpenGL ES 3.0.6 §2.12.6); the GPU process does not get it.
 fn located(result: &Program) -> impl Iterator<Item = &swb_glsl::ActiveUniform> {
-    result.uniforms.iter().filter(|u| u.block.is_none())
+    result.uniforms.iter().filter(|u| u.has_location())
 }
 
 /// True if the uniform list of a link is one that the GPU process's
@@ -731,7 +731,7 @@ impl Context {
             .iter()
             .map(|u| {
                 let at = first;
-                if u.block.is_none() {
+                if u.has_location() {
                     first = first.saturating_add(if u.array { u.size } else { 1 });
                 }
                 at
@@ -740,9 +740,12 @@ impl Context {
         let values = result
             .uniforms
             .iter()
-            .map(|u| match u.block {
-                None => vec![0u32; (u.size * components(u.ty)) as usize],
-                Some(_) => Vec::new(),
+            .map(|u| {
+                if u.has_location() {
+                    vec![0u32; (u.size * components(u.ty)) as usize]
+                } else {
+                    Vec::new()
+                }
             })
             .collect();
         let block_bindings = vec![0; result.blocks.len()];
