@@ -201,6 +201,11 @@ impl Parser<'_> {
                     };
                     let t = self.bump();
                     if self.peek_is(Punct::LParen) {
+                        if self.essl1() {
+                            // Chromium's message (measured).
+                            let m = "methods supported in GLSL ES 3.00 and above only";
+                            return Err(Diagnostic::error(t.loc, t.offset, "", m));
+                        }
                         let args = self.call_arguments()?;
                         let kind = ExprKind::Method {
                             object: e,
@@ -242,8 +247,10 @@ impl Parser<'_> {
                 self.add_expr(ExprKind::Ident(n), loc, offset)
             }
             Tok::Ident(_) | Tok::Kw(Keyword::Type(_) | Keyword::Precision(_)) => {
-                let spec = self.type_specifier(true)?;
-                self.constructor(spec, offset)
+                self.constructor_type = true;
+                let spec = self.type_specifier(true);
+                self.constructor_type = false;
+                self.constructor(spec?, offset)
             }
             Tok::Int(v) => {
                 self.bump();

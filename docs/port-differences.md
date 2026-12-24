@@ -190,6 +190,17 @@ The port's machine cannot build for Linux, so **nobody compiled these changes fo
   `programs.rs`, `draws.rs`, `members.rs`). On Linux `bindBufferRange` goes to the driver at the bind, and the driver's
   robust buffer access guards a block's read; there is no padding. `justfile`: `test-webgl` names the new test program
   `gpu_process_uniform_blocks`.
+- GLSL ES 1.00 (ADR 0180 section 5; new on all systems, **the Linux path was not compiled or run**): `swb-glsl`
+  (`sema/essl1.rs`, `sema/builtins_essl1.rs`, `emit/essl1.rs`, and hooks in `pp/`, `token.rs`, `parser/`, `sema/`,
+  `link/`, `emit/`, `types.rs`, `tree.rs`, `limits.rs`: `Limits::webgl1`, `Limits::extensions`,
+  `Limits::token_length`; `Shader::unsupported` is gone, `Shader::version` is new), `swb-web` (`webgl/programs.rs`: no
+  own log line for GLSL ES 1.00). Two rules depend on the dialect and so differ between the systems: with the GLSL ES
+  3.00 text of Linux, a uniform with different precisions in the two stages fails the link also when one stage does
+  not use it, and an element of a sampler array at a loop index is a call of an emitted helper (as the sampler of a
+  texture function) or a link error (elsewhere). Rules that changed for GLSL ES 3.00 shaders too, on both systems,
+  from measurements in Chrome 159: a function with a return type needs a `return` statement, a fragment input that
+  only an uncalled function names needs its vertex output, `float, a;` compiles, the name of a struct is checked after
+  its members, a global that a global initializer names counts as used.
 - Tests: a table of macOS values in `engine/tests/webgl.rs` (the Linux values stay), `cfg` parts in the GPU process
   tests of `swb`.
 

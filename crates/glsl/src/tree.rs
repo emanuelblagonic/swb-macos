@@ -236,6 +236,10 @@ pub enum Storage {
     CentroidIn,
     CentroidOut,
     Uniform,
+    /// GLSL ES 1.00 `attribute`: a vertex input.
+    Attribute,
+    /// GLSL ES 1.00 `varying`: a vertex output or a fragment input.
+    Varying,
 }
 
 /// An interpolation qualifier (GLSL ES 3.00 §4.3.9).

@@ -199,6 +199,9 @@ impl Sema<'_> {
             Some(Written::In) => Some("in"),
             Some(Written::Out) => Some("out"),
             Some(Written::CentroidIn | Written::CentroidOut) => Some("centroid"),
+            // The grammar of GLSL ES 3.00 does not make these.
+            Some(Written::Attribute) => Some("attribute"),
+            Some(Written::Varying) => Some("varying"),
         };
         let word = match (q.invariant, q.interpolation) {
             (true, _) => Some("invariant"),
@@ -399,6 +402,7 @@ impl Sema<'_> {
                 invariant: false,
                 location: None,
                 used: false,
+                referenced: false,
                 loc: d.loc,
             },
             value: None,

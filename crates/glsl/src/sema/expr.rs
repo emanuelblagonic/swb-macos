@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use super::builtins::{self, Overload};
+use super::essl1::ESSL1_BITWISE;
 use super::value::{self, Const, Value};
 use super::{ExprInfo, Sema, Symbol, error, max_precision};
 use crate::Stage;
@@ -98,6 +99,9 @@ impl Sema<'_> {
         let Some(v) = var else {
             return Err(error(e.loc, e.offset, text, "undeclared identifier"));
         };
+        if self.essl1() && self.vars[v as usize].public.builtin {
+            self.essl1_builtin_use(text, e.loc, e.offset)?;
+        }
         self.use_variable(v, id);
         let var = &self.vars[v as usize];
         Ok(ExprInfo {
@@ -114,7 +118,12 @@ impl Sema<'_> {
         if let Some(&v) = self.builtin_vars.get(name) {
             return Some(v);
         }
-        let b = builtins::builtin_var(name, self.stage, self.limits)?;
+        let b = if self.essl1() {
+            let size = self.frag_data_size();
+            builtins::essl1_builtin_var(name, self.stage, self.limits, size)?
+        } else {
+            builtins::builtin_var(name, self.stage, self.limits)?
+        };
         let v = self.add_var(super::Var {
             public: crate::types::Variable {
                 name: b.name.to_owned(),
@@ -128,6 +137,7 @@ impl Sema<'_> {
                 invariant: false,
                 location: None,
                 used: false,
+                referenced: false,
                 loc: crate::diag::Location::NOWHERE,
             },
             value: b.value.map(|x| Arc::from([Value::Int(x)])),
@@ -148,6 +158,11 @@ impl Sema<'_> {
         var.referenced = true;
         if !var.public.global || self.dead > 0 {
             return;
+        }
+        if self.current.is_none() {
+            // A global initializer (GLSL ES 1.00 has uniforms in them): it
+            // runs with `main`.
+            self.global_uses.push((v, e));
         }
         if let Some(f) = self.current
             && let Some(func) = self.fns.get_mut(f as usize)
@@ -175,6 +190,9 @@ impl Sema<'_> {
             (_, UnaryOp::Not) => "!",
             (_, UnaryOp::BitNot) => "~",
         };
+        if self.essl1() && op == UnaryOp::BitNot {
+            return Err(error(e.loc, e.offset, token, ESSL1_BITWISE));
+        }
         let ok = match (op, x.ty.as_num()) {
             (
                 UnaryOp::Plus | UnaryOp::Minus | UnaryOp::PreInc | UnaryOp::PreDec,
@@ -212,6 +230,9 @@ impl Sema<'_> {
         rhs: ExprId,
     ) -> Result<ExprInfo, Diagnostic> {
         let (a, b) = (self.info(lhs), self.info(rhs));
+        if self.essl1() {
+            self.essl1_binary(e, op, a.ty, b.ty)?;
+        }
         if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
             let message = "Invalid operation for interface blocks";
             Self::no_blocks(&[a.ty, b.ty], e.loc, e.offset, binary_token(op), message)?;
@@ -219,11 +240,12 @@ impl Sema<'_> {
         if op == BinaryOp::Comma {
             let message = "sequence operator is not allowed for interface blocks";
             Self::no_blocks(&[a.ty, b.ty], e.loc, e.offset, ",", message)?;
-            // WebGL 2 §6.26 (Chromium's message, measured). A sequence is
-            // never a constant expression (GLSL §4.3.3).
-            if [a.ty, b.ty]
-                .iter()
-                .any(|t| t.is_void() || self.has_array(*t))
+            // WebGL 2 §6.26 (Chromium's message, measured: a WebGL 1
+            // context does not have the rule).
+            if !self.limits.webgl1
+                && [a.ty, b.ty]
+                    .iter()
+                    .any(|t| t.is_void() || self.has_array(*t))
             {
                 return Err(error(
                     e.loc,
@@ -232,7 +254,16 @@ impl Sema<'_> {
                     "sequence operator is not allowed for void, arrays, or structs containing arrays",
                 ));
             }
-            return Ok(ExprInfo::new(b.ty, b.precision));
+            // A sequence is no constant expression in GLSL ES 3.00
+            // (§4.3.3). In GLSL ES 1.00 a sequence of constant
+            // expressions is one, with the value of the last (§5.10 has
+            // no rule against it; Chromium, measured: `float a[(2, 3)]`
+            // has 3 elements).
+            let mut out = ExprInfo::new(b.ty, b.precision);
+            if self.essl1() && a.value.is_some() {
+                out.value.clone_from(&b.value);
+            }
+            return Ok(out);
         }
         let token = binary_token(op);
         let Some(ty) = self.binary_type(op, a.ty, b.ty) else {
@@ -389,6 +420,12 @@ impl Sema<'_> {
     ) -> Result<ExprInfo, Diagnostic> {
         self.check_lvalue(tree, names, lhs, e, "assign")?;
         let (a, b) = (self.info(lhs), self.info(rhs));
+        if self.essl1() {
+            self.essl1_assign(e, op, a.ty, b.ty)?;
+        } else if op == AssignOp::Assign && a.ty.array.is_some() != b.ty.array.is_some() {
+            // Chrome 159 (measured).
+            return Err(error(e.loc, e.offset, "=", "array / non-array mismatch"));
+        }
         let ok = match assign_binary(op) {
             None => a.ty == b.ty,
             Some(bop) => self.binary_type(bop, a.ty, b.ty) == Some(a.ty),
@@ -423,7 +460,7 @@ impl Sema<'_> {
             };
             Err(error(at.loc, at.offset, token, message))
         };
-        if self.has_sampler(self.info(target).ty) {
+        if self.has_sampler(self.info(target).ty) && !self.essl1() {
             return fail("can't modify a sampler");
         }
         let mut id = target;
@@ -438,6 +475,15 @@ impl Sema<'_> {
                     };
                     let var = &self.vars[v as usize];
                     let name = &var.public.name;
+                    if self.essl1() {
+                        if self.is_loop_index(v) {
+                            let m = "Loop index cannot be statically assigned to within the body of the loop";
+                            return Err(error(at.loc, at.offset, name, m));
+                        }
+                        if let Some(why) = self.essl1_not_lvalue(v) {
+                            return fail(&why);
+                        }
+                    }
                     return match var.public.storage {
                         Storage::Const | Storage::Param { is_const: true, .. } => {
                             fail("can't modify a const")
@@ -495,7 +541,7 @@ impl Sema<'_> {
         let message = "ternary operator is not allowed for interface blocks";
         Self::no_blocks(&[x.ty, y.ty], e.loc, e.offset, "?:", message)?;
         // WebGL 2 §6.26 (Chromium's messages, measured).
-        let rule = if x.ty.is_void() || y.ty.is_void() {
+        let rule = if (x.ty.is_void() || y.ty.is_void()) && !self.limits.webgl1 {
             Some("ternary operator is not allowed for void")
         } else if x.ty.array.is_some() || y.ty.array.is_some() {
             Some("ternary operator is not allowed for arrays in ESSL 1.0 and webgl")
@@ -508,8 +554,10 @@ impl Sema<'_> {
             return Err(error(e.loc, e.offset, "?:", message));
         }
         if x.ty != y.ty || self.has_sampler(x.ty) {
+            // Chrome 159 leaves one quote out (measured for GLSL ES 1.00).
+            let quote = if self.essl1() { "" } else { "'" };
             let message = format!(
-                "mismatching ternary operator operand types '{}' and '{}'",
+                "mismatching ternary operator operand types '{}{quote} and '{}'",
                 self.describe_expr(names, &x),
                 self.describe_expr(names, &y)
             );
@@ -544,16 +592,32 @@ impl Sema<'_> {
                 (Type::vector(s, rows), u32::from(cols), "matrix")
             }
             _ => {
-                return Err(error(
-                    e.loc,
-                    e.offset,
-                    "[",
-                    "left of '[' is not of type array, matrix, or vector",
-                ));
+                // The words of Chrome 159 (measured in both versions of
+                // the language), with their spaces.
+                let token = match (&tree.expr(a).kind, base.target) {
+                    (ExprKind::Ident(_), Some(Target::Variable(v))) => {
+                        self.vars[v as usize].public.name.clone()
+                    }
+                    _ => "expression".to_owned(),
+                };
+                let m = " left of '[' is not of type array, matrix, or vector ";
+                return Err(error(e.loc, e.offset, token, m));
             }
         };
         let constant = index.value.as_ref().and_then(|v| v.first().copied());
-        if what == "array" && matches!(result.base, Base::Sampler(_)) && constant.is_none() {
+        let frag_data = self.essl1() && self.is_fragment_output(tree, a);
+        if frag_data {
+            self.essl1_frag_data_index(e, constant.map(Value::as_i64))?;
+        }
+        if self.essl1() {
+            self.essl1_index(tree, e, a, i)?;
+        }
+        let essl1 = self.essl1();
+        if what == "array"
+            && matches!(result.base, Base::Sampler(_))
+            && constant.is_none()
+            && !essl1
+        {
             // GLSL §4.1.7.1 (Chromium's message, measured).
             return Err(error(
                 e.loc,
@@ -572,7 +636,7 @@ impl Sema<'_> {
                 "array indexes for uniform block arrays must be constant integral expressions",
             ));
         }
-        if constant.is_none() && self.is_fragment_output(tree, a) {
+        if constant.is_none() && !essl1 && self.is_fragment_output(tree, a) {
             return Err(error(
                 e.loc,
                 e.offset,
@@ -632,12 +696,7 @@ impl Sema<'_> {
             return self.block_field(e, &base, block, f, text);
         }
         if base.ty.array.is_some() {
-            return Err(error(
-                e.loc,
-                e.offset,
-                text,
-                " field selection requires structure, vector, or interface block on left hand side",
-            ));
+            return Err(error(e.loc, e.offset, text, self.field_selection_message()));
         }
         match base.ty.base {
             Base::Struct(id) => self.struct_field(names, e, &base, id, f),
@@ -647,12 +706,14 @@ impl Sema<'_> {
                 rows,
             } if rows > 1 => {
                 let Some(picks) = swizzle(text, rows) else {
-                    return Err(error(
-                        e.loc,
-                        e.offset,
-                        text,
-                        "illegal vector field selection",
-                    ));
+                    let mixed = self.essl1() && mixed_sets(text);
+                    let m = if mixed {
+                        // The words of Chrome 159 (measured).
+                        "illegal - vector component fields not from the same set"
+                    } else {
+                        "illegal vector field selection"
+                    };
+                    return Err(error(e.loc, e.offset, text, m));
                 };
                 #[allow(clippy::cast_possible_truncation)]
                 let ty = Type::vector(scalar, picks.len() as u8);
@@ -664,12 +725,7 @@ impl Sema<'_> {
                 }
                 Ok(out)
             }
-            _ => Err(error(
-                e.loc,
-                e.offset,
-                text,
-                " field selection requires structure, vector, or interface block on left hand side",
-            )),
+            _ => Err(error(e.loc, e.offset, text, self.field_selection_message())),
         }
     }
 
@@ -784,6 +840,16 @@ impl Sema<'_> {
         Ok(out)
     }
 
+    /// The message for a field selection on a value without fields; GLSL
+    /// ES 1.00 has no interface blocks (the words of Chrome 159, measured).
+    fn field_selection_message(&self) -> &'static str {
+        if self.essl1() {
+            " field selection requires structure or vector on left hand side"
+        } else {
+            " field selection requires structure, vector, or interface block on left hand side"
+        }
+    }
+
     // ----- Calls -----
 
     fn call(
@@ -801,30 +867,22 @@ impl Sema<'_> {
             return Err(error(e.loc, e.offset, text, "function name expected"));
         }
         if self.fn_names.contains_key(&n) {
-            let Some(&f) = self.fn_sigs.get(&(n, types)) else {
-                return Err(error(
-                    e.loc,
-                    e.offset,
-                    text,
-                    "no matching overloaded function found",
-                ));
-            };
-            return self.user_call(tree, names, f, args);
+            // GLSL ES 1.00 lets a shader overload a built-in function
+            // (§6.1): a call that matches no user function may match it.
+            match self.fn_sigs.get(&(n, types.clone())) {
+                Some(&f) => return self.user_call(tree, names, f, args),
+                None if self.essl1() => {}
+                None => {
+                    return Err(error(
+                        e.loc,
+                        e.offset,
+                        text,
+                        "no matching overloaded function found",
+                    ));
+                }
+            }
         }
-        let overloads = builtins::overloads(text);
-        if overloads.is_empty() {
-            return Err(error(
-                e.loc,
-                e.offset,
-                text,
-                "no matching overloaded function found",
-            ));
-        }
-        let fragment = self.stage == Stage::Fragment;
-        let Some(o) = overloads
-            .iter()
-            .find(|o| o.params == types && (fragment || !o.fragment_only))
-        else {
+        let Some(o) = self.builtin_overload(text, &types) else {
             return Err(error(
                 e.loc,
                 e.offset,
@@ -832,7 +890,27 @@ impl Sema<'_> {
                 "no matching overloaded function found",
             ));
         };
+        if let Some(x) = o.extension {
+            self.use_extension(x, e.loc, e.offset)?;
+        }
         self.builtin_call(tree, names, e, o, args, &arg_infos)
+    }
+
+    /// The built-in function `name` that takes `types` in this version,
+    /// stage and context.
+    pub(super) fn builtin_overload(&self, name: &str, types: &[Type]) -> Option<&'static Overload> {
+        let fragment = self.stage == Stage::Fragment;
+        let overloads = if self.essl1() {
+            builtins::essl1_overloads(name)
+        } else {
+            builtins::overloads(name)
+        };
+        overloads.iter().find(|o| {
+            o.params == types
+                && (fragment || !o.fragment_only)
+                && (!fragment || !o.vertex_only)
+                && o.extension.is_none_or(|x| self.extension(x).is_some())
+        })
     }
 
     fn user_call(
@@ -890,7 +968,7 @@ impl Sema<'_> {
                 .fold(None, |p, a| max_precision(p, a.precision))
         };
         let mut out = ExprInfo::new(o.ret, precision);
-        out.target = Some(Target::Builtin(o.name));
+        out.target = Some(Target::Builtin(o.emit));
         if infos.iter().all(|a| a.value.is_some()) {
             let work: u64 = infos
                 .iter()
@@ -1099,6 +1177,10 @@ impl Sema<'_> {
             return fail("array size must be a constant integer expression");
         }
         let n = v.as_i64();
+        if n < 0 && self.essl1() {
+            // The words of Chrome 159 (measured).
+            return fail("array size must be non-negative");
+        }
         if n <= 0 {
             return fail("array size must be greater than zero");
         }
@@ -1142,7 +1224,16 @@ fn swizzle(text: &str, size: u8) -> Option<Vec<usize>> {
 }
 
 /// The token of a binary operator in messages.
-fn binary_token(op: BinaryOp) -> &'static str {
+/// Whether a field selection of a vector takes letters of more than one
+/// of the sets `xyzw`, `rgba` and `stpq`.
+fn mixed_sets(text: &str) -> bool {
+    let set = |c: char| ["xyzw", "rgba", "stpq"].iter().position(|s| s.contains(c));
+    let mut sets = text.chars().map(set);
+    let first = sets.next().flatten();
+    first.is_some() && sets.all(|s| s.is_some()) && text.chars().map(set).any(|s| s != first)
+}
+
+pub(super) fn binary_token(op: BinaryOp) -> &'static str {
     use BinaryOp as B;
     match op {
         B::Mul => "*",

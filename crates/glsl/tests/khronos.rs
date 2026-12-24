@@ -6,13 +6,14 @@
 //! Every compile runs on a thread with a 2 MiB stack without a panic. The
 //! counts: GLSL ES 3.00 compiles whose status equals the expected one;
 //! of those that swb and the expectation both reject, the ones whose first
-//! `ERROR:` line has the same line number; GLSL ES 1.00 compiles that swb
-//! rejects (ADR 0061 section 1: all of them). The expected verdict is
+//! `ERROR:` line has the same line number; GLSL ES 1.00 compiles whose
+//! status equals the expected one (ADR 0180 section 5; the recording is
+//! of a WebGL 2 context). The expected verdict is
 //! Chromium's; a case that only one renderer made gets the verdict that
 //! swb's limits give (texel offsets of -8 to 7, as on `SwiftShader`).
 //!
-//! The links (step 4d): link statuses equal to the expected one (links of
-//! GLSL ES 1.00 shaders are counted apart and expected to fail); of the
+//! The links (step 4d): link statuses equal to the expected one (links
+//! with GLSL ES 1.00 shaders are counted apart); of the
 //! links that both make, the ones whose reflection equals Chromium's:
 //! active attribute names, types and sizes; attribute locations; active
 //! uniform names, types and sizes; whether `getUniformLocation` finds a
@@ -80,11 +81,11 @@ struct Scores {
     both_reject: u64,
     first_error_line: u64,
     es100: u64,
-    es100_rejected: u64,
+    es100_status: u64,
     links: u64,
     link_status: u64,
     links_es100: u64,
-    links_es100_rejected: u64,
+    links_es100_status: u64,
     both_link: u64,
     attributes: u64,
     attribute_locations: u64,
@@ -97,9 +98,9 @@ struct Scores {
 const RATCHETED: &[&str] = &[
     "compile_status",
     "first_error_line",
-    "es100_rejected",
+    "es100_status",
     "link_status",
-    "links_es100_rejected",
+    "links_es100_status",
     "reflection_attributes",
     "attribute_locations",
     "reflection_uniforms",
@@ -260,8 +261,19 @@ fn score_compiles(compiles: &HashMap<u64, (Shader, &Value)>, s: &mut Scores, lis
     for id in ids {
         let (shader, c) = &compiles[id];
         if c["language"] != "300 es" {
+            let Some((status, _)) = expected(c) else {
+                continue;
+            };
             s.es100 += 1;
-            s.es100_rejected += u64::from(!shader.compiled);
+            s.es100_status += u64::from(status == shader.compiled);
+            if list && status != shader.compiled {
+                println!(
+                    "GLSL ES 1.00 differs: {} expected {status}, swb {} {:?}",
+                    c["id"],
+                    shader.compiled,
+                    shader.log.trim_end_matches(['\0', '\n'])
+                );
+            }
             continue;
         }
         let Some((status, line)) = expected(c) else {
@@ -294,12 +306,21 @@ fn score_links(
 ) {
     for (l, vs, fs, es100) in links(data, compiles) {
         let program = link(vs, fs, &bindings(l), &Limits::default());
+        let answer = link_answer(l);
         if es100 {
+            let status = answer["status"].as_bool().unwrap_or(false);
             s.links_es100 += 1;
-            s.links_es100_rejected += u64::from(!program.linked);
+            s.links_es100_status += u64::from(status == program.linked);
+            if list && status != program.linked {
+                println!(
+                    "GLSL ES 1.00 link differs: {} expected {status}, swb {} {:?}",
+                    l["id"],
+                    program.linked,
+                    program.log.trim_end_matches(['\0', '\n'])
+                );
+            }
             continue;
         }
-        let answer = link_answer(l);
         let outside_limits = !vs.compiled || !fs.compiled;
         let status = answer["status"].as_bool().unwrap_or(false) && !outside_limits_expected(l);
         s.links += 1;
@@ -341,14 +362,14 @@ fn recorded_compiles_and_links() {
     score_compiles(&compiles, &mut s, list);
     score_links(&data, &compiles, &mut s, list);
     println!(
-        "Khronos GLSL ES 3.00 compiles: {} scored, status equal {}, both reject {} with the same first error line {}; GLSL ES 1.00: {} of {} rejected",
-        s.compiles, s.compile_status, s.both_reject, s.first_error_line, s.es100_rejected, s.es100
+        "Khronos GLSL ES 3.00 compiles: {} scored, status equal {}, both reject {} with the same first error line {}; GLSL ES 1.00: status equal {} of {}",
+        s.compiles, s.compile_status, s.both_reject, s.first_error_line, s.es100_status, s.es100
     );
     println!(
-        "Khronos links: {} scored, status equal {}; with GLSL ES 1.00: {} of {} rejected; both link {}: attributes {}, attribute locations {}, uniforms {}, uniform locations {}, fragment outputs {}",
+        "Khronos links: {} scored, status equal {}; with GLSL ES 1.00: status equal {} of {}; both link {}: attributes {}, attribute locations {}, uniforms {}, uniform locations {}, fragment outputs {}",
         s.links,
         s.link_status,
-        s.links_es100_rejected,
+        s.links_es100_status,
         s.links_es100,
         s.both_link,
         s.attributes,
@@ -361,10 +382,12 @@ fn recorded_compiles_and_links() {
         "compiles": s.compiles,
         "compile_status": s.compile_status,
         "first_error_line": s.first_error_line,
-        "es100_rejected": s.es100_rejected,
+        "es100": s.es100,
+        "es100_status": s.es100_status,
         "links": s.links,
         "link_status": s.link_status,
-        "links_es100_rejected": s.links_es100_rejected,
+        "links_es100": s.links_es100,
+        "links_es100_status": s.links_es100_status,
         "both_link": s.both_link,
         "reflection_attributes": s.attributes,
         "attribute_locations": s.attribute_locations,

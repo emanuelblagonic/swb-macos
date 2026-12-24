@@ -33,6 +33,7 @@ impl Sema<'_> {
             return Err(error(Location::NOWHERE, usize::MAX, "", "Missing main()"));
         };
         self.check_outputs()?;
+        self.essl1_finish()?;
         self.check_undefined_calls(main)?;
         self.check_recursion()?;
         self.mark_static_use(main);
@@ -195,6 +196,13 @@ impl Sema<'_> {
                     reached[g] = true;
                     stack.push(g);
                 }
+            }
+        }
+        for &(v, e) in &self.global_uses {
+            if !self.length_objects.contains(&e)
+                && let Some(var) = self.vars.get_mut(v as usize)
+            {
+                var.public.used = true;
             }
         }
         for (f, &r) in reached.iter().enumerate() {

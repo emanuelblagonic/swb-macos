@@ -3042,7 +3042,7 @@ The answers of the shader cases (`compile`, `link`, `reflection`, `version-posit
 log (the link cases also the link status and log, the reflection and link-rules cases the reflection). The test
 `crates/glsl/tests/chromium.rs` (in `just check`) compiles each shader with `swb-glsl` and checks the status, the
 place of the first `ERROR:` line, and the log up to that error against Chromium's, for every compile (427 of 435 after
-M23 step 4d); it lists the departures of ADR 0061 with swb's own log (GLSL ES 1.00, uniform blocks, the nesting limit,
+M23 step 4d; 432 of 435 with uniform blocks and GLSL ES 1.00, ADR 0180); it lists the departures of ADR 0061 with swb's own log (the nesting limit,
 `invariant` after a use). It links the 92 programs of `link`, `reflection` and `link-rules` and checks the link status
 and log and, for a linked program, the active attributes and uniforms (names, sizes, types, in any order) and the
 answers to the names that the probe asked; where the renderers differ, the list `RENDERER` names the answer that swb's
@@ -3108,7 +3108,8 @@ The test `crates/glsl/tests/khronos.rs` (in `just check`, no browser) compiles e
 `khronos-glsl3.json` with `swb-glsl` on a thread with a 2 MiB stack and counts (ADR 0061 sections 6 and 7): the GLSL ES
 3.00 compiles whose status equals the expected one (`compile_status`), of those that both reject the ones whose first
 `ERROR:` line has the same line number (`first_error_line`; token and message are not scored), and the GLSL ES 1.00
-compiles (`language: "100"`, `misplaced_version` included) that swb rejects (`es100_rejected`: all, ADR 0061 section 1).
+compiles (`language: "100"`, `misplaced_version` included; `es100`) whose status equals Chromium's (`es100_status`; ADR
+0180 section 5: until then they were all rejected and counted as `es100_rejected`).
 The expected verdict is Chromium's; the 8 compiles that one renderer made (texel offsets) get the verdict of swb's
 limits (-8 to 7, as SwiftShader): the swiftshader-only answers stand, and the two llvmpipe-only accepted offsets (-32,
 31) are expected to fail at the line of the call. The counts are in `crates/glsl/tests/data/khronos-glsl3-scores.json`;
@@ -3116,8 +3117,8 @@ the test fails when a count drops and prints when one rises. `just glsl-scores` 
 new counts (`SWB_GLSL_SCORES_UPDATE=1`), `--list` prints each case that differs (`SWB_GLSL_SCORES_LIST=1`).
 
 The link score (M23 step 4d, same test and file): each recorded link is linked with its bindings. `link_status`
-counts the links whose status equals Chromium's (the 13 links with a GLSL ES 1.00 shader are counted apart in
-`links_es100_rejected`, expected to fail; a link of a shader whose texel offset is outside swb's limits is expected to
+counts the links whose status equals Chromium's (the 13 links with a GLSL ES 1.00 shader are counted apart, in
+`links_es100` and `links_es100_status`; a link of a shader whose texel offset is outside swb's limits is expected to
 fail). Of the links that both Chromium and swb make (`both_link`), the counts of those whose reflection equals
 Chromium's: `reflection_attributes` and `reflection_uniforms` (the active names, types and sizes, in any order),
 `attribute_locations` (`getAttribLocation` of each active attribute), `uniform_locations` (whether
@@ -3129,7 +3130,9 @@ Score at M23 step 4d: compiles 762 of 769 statuses (the 7 others are uniform blo
 first error lines, 26 of 26 GLSL ES 1.00 compiles rejected; links 430 of 434 statuses (the 4 others need uniform
 blocks), 13 of 13 GLSL ES 1.00 links rejected; of 427 links: attributes 427, attribute locations 427, uniforms 420
 (the 7 others: Chromium drops a statement without effect, such as `texture(s, p);` or an empty `switch`, before it
-decides static use), uniform locations 427, fragment outputs 427.
+decides static use), uniform locations 427, fragment outputs 427. With ADR 0180: 769 of 769 and 434 of 434 statuses,
+26 of 26 GLSL ES 1.00 compile statuses and 13 of 13 link statuses equal to Chromium's; of 431 links: attributes 431,
+attribute locations 431, uniforms 424, uniform locations 431, fragment outputs 431.
 
 ### The emitted text in Chromium (M23 step 4d)
 
@@ -3520,7 +3523,13 @@ there; on Linux `just probe tools/probes/webgl-shaders.json` runs them. The case
 `uniform-block-link-order` (117 links: the status, the log and the whole reflection), `uniform-block-limits`,
 `uniform-buffer-calls` (75 steps of `bindBufferBase`, `bindBufferRange`, `getIndexedParameter` and the buffer
 calls), `uniform-block-program-calls` (75 steps of the block queries and `uniformBlockBinding`) and
-`uniform-block-draws` (45 draws with and without the bytes of a block, with the pixel).
+`uniform-block-draws` (45 draws with and without the bytes of a block, with the pixel). The cases of step 2 (GLSL ES
+1.00), each in a WebGL 1 context, in a WebGL 1 context with the four shader extensions enabled and in a WebGL 2
+context: `essl1-compile-1` to `-4`, `essl1-compile-order`, `essl1-compile-order2`, `essl1-extra-compile` and
+`essl1-extra-compile2` (978 compiles: the status and the log), `essl1-link-1`, `essl1-link-2` and `essl1-extra-link` (129 links: the statuses, the
+logs, the active attributes with their locations, the active uniforms), `essl1-frag-outputs` (14 draws into two color
+buffers: which buffer gets the color of `gl_FragColor` and of `gl_FragData`, and which draw is an error) and
+`essl1-canvas-outputs` (14 draws to the canvas with shaders that write a color or none).
 
 **The tests.**
 
@@ -3529,10 +3538,13 @@ calls), `uniform-block-program-calls` (75 steps of the block queries and `unifor
 | `crates/glsl/tests/blocks.rs` with `tests/data/chrome159-uniform-blocks.json` | Every recorded compile has Chrome's status and first error line (`SAME_VERDICT`: the 24 cases where both reject with other words); every recorded link has Chrome's status and log, and a linked program Chrome's reflection (blocks, data sizes, uniforms with offsets and strides, the indices). The limits are Chrome's of the recording |
 | `crates/glsl/src/link/std140.rs`, `emit/blocks.rs` (unit tests) | The layout rules; the emitted block text in both dialects, and that it links again with the same layout |
 | `crates/glsl/tests/khronos.rs` | The recorded Khronos shaders: 769 of 769 compile statuses and 434 of 434 link statuses (the uniform block cases were departures before) |
+| `crates/glsl/tests/essl1.rs` with `tests/data/chrome159-essl1.json` | GLSL ES 1.00: every recorded compile has Chrome's status and Chrome's log up to its first error, in the three contexts (`SAME_VERDICT`: 7 cases where both reject with other words; `REJECTED`: 1 case that swb rejects on purpose). Every recorded link has Chrome's status and log, and a linked program Chrome's active attributes with their locations and its active uniforms, in both dialects of the emitted text (`ES300_LINKS`: the 6 links that fail where the driver takes GLSL ES 3.00) |
+| `crates/glsl/src/emit/essl1.rs` (unit tests) | The emitted text of GLSL ES 1.00 shaders in both dialects: attributes and varyings, the names of the texture functions, `gl_FragData` and `gl_FragDepthEXT`, a color for every draw buffer, late global initializers, attributes without a location, the helper for sampler arrays; the GLSL ES 3.00 text compiles again |
+| `crates/glsl/tests/hostile.rs` (`essl1_*`) | Every prefix of a GLSL ES 1.00 shader and the shader without each of its bytes give a verdict in three sets of limits, and what compiles is emitted; 120 nested loops, an index expression of 100,000 names, 20,000 texture calls with a loop index, 4,000 late initializers, the token length of WebGL 1 |
 | `crates/gl-ffi/tests/driver.rs` (`uniform_blocks_read_the_buffers_of_their_binding_points`), `tests/macos/uniform_blocks.rs` | The driver calls; on macOS the check of every draw: no buffer, too few bytes, ranges at and after the end of a buffer, a program whose link failed, the generic binding after a draw |
 | `crates/gpu-ipc/tests/codec.rs` | The two records and the target `Uniform` in the round trip; hostile records |
 | `crates/swb/tests/gpu_process_uniform_blocks.rs` | The real GPU process: blocks read their buffers (whole, a range, after `bufferSubData`, another binding point); a channel that draws without the bytes of a block (no buffer, a small one, a deleted one, a smaller one after the bind, ranges outside) keeps its context, and on macOS the pixel shows that the draw was not done or read zeros; bad records end the context and not the process |
-| `crates/swb/tests/gpu_process_shaders.rs` | The driver compiles and links the emitted text of every uniform block case that the checker accepts (112 cases more) |
+| `crates/swb/tests/gpu_process_shaders.rs` | The driver compiles and links the emitted text of every uniform block case that the checker accepts (112 cases more), and of every GLSL ES 1.00 case, with the limits of a WebGL 1 context with the four extensions and with those of a WebGL 2 context (about 800 cases more) |
 | `crates/web/src/webgl/tests_uniform_buffers.rs` | The rules of the context against a recorder, with Chrome's answers of the three call cases: the bindings, the buffer types, the queries, `uniformBlockBinding`, the draw rule, the records |
 
 **The Khronos conformance pages** (<https://registry.khronos.org/webgl/sdk/tests/>) were opened as web pages in

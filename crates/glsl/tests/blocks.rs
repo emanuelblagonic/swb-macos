@@ -45,9 +45,6 @@ const SAME_VERDICT: &[&str] = &[
     "struct-named-as-member",
     // A negative array size: swb has one message for all sizes below 1.
     "member-array-neg",
-    // GLSL ES 1.00 shaders.
-    "essl1-block",
-    "essl1-layout",
 ];
 
 fn data() -> Value {

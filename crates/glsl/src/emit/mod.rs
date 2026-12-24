@@ -38,6 +38,7 @@
 
 mod apple;
 mod blocks;
+mod essl1;
 mod expr;
 
 pub use apple::Dialect;
@@ -118,6 +119,10 @@ fn fnv1a(text: &str) -> u64 {
     h
 }
 
+/// The location of a vertex input that has none: an attribute of a GLSL ES
+/// 1.00 shader that is not active. It is declared without `layout`.
+pub(crate) const NO_LOCATION: u32 = u32::MAX;
+
 /// The deepest indentation, in levels of two spaces: deeper statements
 /// keep it, so the text stays linear in the tree.
 const MAX_INDENT: usize = 8;
@@ -142,16 +147,22 @@ pub(crate) fn emit(
         text.push_str("precision mediump float;\n");
     }
     for v in &info.variables {
-        if v.builtin && v.invariant && v.storage == Storage::Out {
+        let vertex_output = matches!(v.name.as_str(), "gl_Position" | "gl_PointSize");
+        if v.builtin && v.invariant && v.storage == Storage::Out && vertex_output {
             let _ = writeln!(text, "invariant {};", v.name);
         }
     }
     text.push_str(&e.dialect_helpers());
     text.push_str(&e.structs());
+    text.push_str(&e.essl1_outputs());
     text.push_str(&e.helpers);
     text.push_str(&e.out);
+    text.push_str(&e.essl1_main());
     if e.unsafe_access.get() {
         return Err(EmitError::UnsafeAccess);
+    }
+    if e.essl1.sampler_index.get() {
+        return Err(EmitError::SamplerIndex);
     }
     Ok(Emitted { text, interface })
 }
@@ -164,6 +175,10 @@ pub(crate) enum EmitError {
     /// An index or a texel fetch whose size or type is not known: the
     /// emitter writes none unclamped, and the emission fails.
     UnsafeAccess,
+    /// An element of a sampler array at an index that is no constant
+    /// expression, in a place where the emitter cannot write it for GLSL
+    /// ES 3.00 (`essl1.rs`).
+    SamplerIndex,
 }
 
 impl EmitError {
@@ -172,6 +187,9 @@ impl EmitError {
         match self {
             Self::Collision => "swb: name collision",
             Self::UnsafeAccess => "swb: internal error: an index without a known size",
+            Self::SamplerIndex => {
+                "swb: a sampler array with a variable index is supported only as the sampler of a texture function"
+            }
         }
     }
 }
@@ -204,6 +222,8 @@ struct Emitter<'a> {
     target: Target<'a>,
     /// The state of [`Dialect::AppleGl410`].
     apple: apple::State,
+    /// The state of a GLSL ES 1.00 shader.
+    essl1: essl1::State,
 }
 
 impl<'a> Emitter<'a> {
@@ -224,7 +244,9 @@ impl<'a> Emitter<'a> {
                 !v.builtin && v.global && v.storage == Storage::In && stage == Stage::Vertex;
             input_slots.push(is_input.then_some(inputs));
             let name = match (v.builtin, v.global, v.storage, stage) {
-                (true, ..) => target.constant(&v.name).unwrap_or_else(|| v.name.clone()),
+                (true, ..) => essl1::builtin_name(info, v, target)
+                    .or_else(|| target.constant(&v.name))
+                    .unwrap_or_else(|| v.name.clone()),
                 (false, true, Storage::In, Stage::Vertex) => {
                     inputs += 1;
                     format!("_a{}", inputs - 1)
@@ -277,18 +299,7 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        let fn_names = info
-            .functions
-            .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                if f.name == "main" {
-                    "main".to_owned()
-                } else {
-                    format!("_f{i}")
-                }
-            })
-            .collect();
+        let fn_names = essl1::function_names(info, stage);
         Some(Self {
             tree,
             info,
@@ -305,6 +316,7 @@ impl<'a> Emitter<'a> {
             depth: 0,
             target,
             apple: apple::State::default(),
+            essl1: essl1::State::default(),
         })
     }
 
@@ -325,7 +337,8 @@ impl<'a> Emitter<'a> {
             let location = match (kind, self.stage) {
                 (InterfaceKind::Input, Stage::Vertex) => {
                     inputs += 1;
-                    input_locations.get(inputs - 1).copied()
+                    let location = input_locations.get(inputs - 1).copied();
+                    location.filter(|&l| l != NO_LOCATION)
                 }
                 (InterfaceKind::Output, Stage::Fragment) => Some(v.location.unwrap_or(0)),
                 _ => None,
@@ -490,7 +503,8 @@ impl<'a> Emitter<'a> {
         let mut initialized = std::collections::HashSet::new();
         for d in &tree.decls {
             if let DeclKind::Variables { vars, .. } = &d.kind {
-                initialized.extend(vars.iter().filter(|x| x.init.is_some()).map(|x| x.var));
+                let now = |x: &&crate::tree::VarDecl| x.init.is_some() && !self.late_initializer(x);
+                initialized.extend(vars.iter().filter(now).map(|x| x.var));
             }
         }
         let mut prologue = Vec::new();
@@ -506,7 +520,10 @@ impl<'a> Emitter<'a> {
         for &ext in &tree.external {
             match ext {
                 External::Decl(d) => self.global_decl(d, input_locations),
-                External::Function(f) => self.function(tree.function(f), &prologue),
+                External::Function(f) => {
+                    self.essl1.function_start = Some(self.out.len());
+                    self.function(tree.function(f), &prologue);
+                }
             }
         }
     }
@@ -544,7 +561,7 @@ impl<'a> Emitter<'a> {
                         self.var_names[v],
                         array_suffix(var.ty)
                     );
-                    if let Some(init) = x.init {
+                    if let Some(init) = x.init.filter(|_| !self.late_initializer(x)) {
                         let _ = write!(text, " = {}", self.expr(init, 2));
                     } else if var.storage == Storage::Temporary && !needs_helper_zero(var) {
                         let _ = write!(text, " = {}", self.zero(var.ty));
@@ -594,6 +611,7 @@ impl<'a> Emitter<'a> {
                     .copied()
                     .flatten()
                     .and_then(|k| input_locations.get(k).copied())
+                    .filter(|&l| l != NO_LOCATION)
                 {
                     let _ = write!(q, "layout(location = {location}) in ");
                 } else {
@@ -750,6 +768,7 @@ impl<'a> Emitter<'a> {
             let text = format!("{} = {z};", self.var_names[i]);
             self.line(&text);
         }
+        self.essl1_prologue();
     }
 
     // ----- Statements -----

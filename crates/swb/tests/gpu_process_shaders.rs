@@ -1,8 +1,9 @@
 //! The driver test of ADR 0061 section 7: every shader and program that
 //! the checker (`swb-glsl`) accepts in the recorded Khronos data
 //! (`crates/glsl/tests/data/khronos-glsl3.json`) and in the probe data
-//! (`chromium-webgl-design.json`, and the uniform block cases of
-//! `chrome159-uniform-blocks.json`, ADR 0180) is emitted, then compiled and linked by
+//! (`chromium-webgl-design.json`, the uniform block cases of
+//! `chrome159-uniform-blocks.json` and the GLSL ES 1.00 cases of
+//! `chrome159-essl1.json`, ADR 0180) is emitted, then compiled and linked by
 //! llvmpipe (on macOS: Apple's software renderer, with the cases of
 //! `constant_cases` added) in the GPU process (`swb --gpu-process`),
 //! through the protocol: `CompileShader`, `AttachShader`, `LinkProgram` with the
@@ -37,16 +38,18 @@ struct Case {
 
 /// The checker's limits of the test: the defaults. On macOS also what the
 /// browser sets there: the dialect of the emitted text that the driver
-/// takes (ADR 0179 section 6), the driver's 16 texture units of the
-/// fragment stage (the default is Mesa's 32), and the uniform blocks that
+/// takes (ADR 0179 section 6), the driver's 16 texture units of each
+/// stage (the default is Mesa's 32), and the uniform blocks that
 /// a page gets there (ADR 0180: 14 for a stage, a block of 64 KiB). With
-/// 16 units the checker refuses the probe cases `samplers-fs-32` and
-/// `samplers-fs-33-one-unused`, so the driver does not get them.
+/// 16 units the checker refuses the probe cases `samplers-fs-32`,
+/// `samplers-fs-33-one-unused` and `samplers-vs-17`, so the driver does
+/// not get them.
 fn limits() -> Limits {
     if cfg!(target_os = "macos") {
         Limits {
             dialect: swb_glsl::Dialect::native(),
             max_texture_image_units: 16,
+            max_vertex_texture_image_units: 16,
             max_vertex_uniform_blocks: 14,
             max_fragment_uniform_blocks: 14,
             max_combined_uniform_blocks: 28,
@@ -73,10 +76,14 @@ fn stage(value: &Value) -> Stage {
 
 /// Compiles on a thread with a 2 MiB stack (as the checker's tests do).
 fn checked(stage: Stage, source: &str) -> Shader {
+    checked_with(stage, source, limits())
+}
+
+fn checked_with(stage: Stage, source: &str, limits: Limits) -> Shader {
     let source = source.to_owned();
     std::thread::Builder::new()
         .stack_size(2 << 20)
-        .spawn(move || compile(stage, &source, &limits()))
+        .spawn(move || compile(stage, &source, &limits))
         .expect("the thread starts")
         .join()
         .expect("the compile does not panic")
@@ -110,7 +117,17 @@ fn program_case(
     fragment: &Shader,
     bindings: &Bindings,
 ) -> Option<Case> {
-    let program = link(vertex, fragment, bindings, &limits());
+    program_case_with(name, vertex, fragment, bindings, &limits())
+}
+
+fn program_case_with(
+    name: String,
+    vertex: &Shader,
+    fragment: &Shader,
+    bindings: &Bindings,
+    limits: &Limits,
+) -> Option<Case> {
+    let program = link(vertex, fragment, bindings, limits);
     let (Some(v), Some(f)) = (&program.vertex, &program.fragment) else {
         return None;
     };
@@ -126,7 +143,11 @@ fn program_case(
 
 /// A case of one shader that the checker accepts.
 fn single_case(name: String, shader: &Shader) -> Option<Case> {
-    let emitted = emit(shader, &limits())?;
+    single_case_with(name, shader, &limits())
+}
+
+fn single_case_with(name: String, shader: &Shader, limits: &Limits) -> Option<Case> {
+    let emitted = emit(shader, limits)?;
     Some(Case {
         name,
         shaders: vec![(kind(shader.stage), emitted.text)],
@@ -229,6 +250,42 @@ fn block_cases(cases: &mut Vec<Case>) {
             format!("block compile {}/{}", c["case"], c["name"]),
             &shader,
         ));
+    }
+}
+
+/// The GLSL ES 1.00 cases (`chrome159-essl1.json`, ADR 0180 section 5):
+/// the links and the compiles that the checker accepts, in a WebGL 1
+/// context with the four shader extensions and in a WebGL 2 context.
+fn essl1_cases(cases: &mut Vec<Case>) {
+    let essl1 = data("chrome159-essl1.json");
+    let extensions = swb_glsl::Extensions {
+        standard_derivatives: true,
+        shader_texture_lod: true,
+        frag_depth: true,
+        draw_buffers: true,
+    };
+    let webgl1 = Limits {
+        webgl1: true,
+        token_length: 256,
+        extensions,
+        ..limits()
+    };
+    for (context, limits) in [("webgl1", webgl1), ("webgl2", limits())] {
+        for c in essl1["link"].as_array().into_iter().flatten() {
+            let source = |key: &str| c[key].as_str().unwrap_or("");
+            let vertex = checked_with(Stage::Vertex, source("vertex"), limits.clone());
+            let fragment = checked_with(Stage::Fragment, source("fragment"), limits.clone());
+            let name = format!("essl1 {context} link {}", c["name"]);
+            let bindings = Bindings::new();
+            cases.extend(program_case_with(
+                name, &vertex, &fragment, &bindings, &limits,
+            ));
+        }
+        for c in essl1["compile"].as_array().into_iter().flatten() {
+            let shader = checked_with(stage(c), c["source"].as_str().unwrap_or(""), limits.clone());
+            let name = format!("essl1 {context} compile {}", c["name"]);
+            cases.extend(single_case_with(name, &shader, &limits));
+        }
     }
 }
 
@@ -417,6 +474,7 @@ fn the_driver_compiles_and_links_every_shader_that_the_checker_accepts() {
     khronos_cases(&mut cases);
     probe_cases(&mut cases);
     block_cases(&mut cases);
+    essl1_cases(&mut cases);
     #[cfg(target_os = "macos")]
     constant_cases(&mut cases);
     let mut config = HostConfig::for_tests(Some(Path::new(env!("CARGO_BIN_EXE_swb"))));

@@ -38,6 +38,9 @@ pub(crate) struct DeclType {
     location: Option<u32>,
     /// Where `location` is written.
     location_loc: Option<Location>,
+    /// GLSL ES 1.00: the storage qualifier as the source has it
+    /// (`attribute`, `varying`, ...), for messages; "" in GLSL ES 3.00.
+    pub(super) word: &'static str,
 }
 
 impl Sema<'_> {
@@ -74,6 +77,7 @@ impl Sema<'_> {
                 // Chromium's message (probe `semantics`).
                 let token = match t.base {
                     Base::Num { scalar, .. } => scalar.name().to_owned(),
+                    Base::Struct(_) if self.essl1() => "structure".to_owned(),
                     other => type_token(names, self, other),
                 };
                 return Err(error(
@@ -125,12 +129,20 @@ impl Sema<'_> {
         let q = &full.qualifiers;
         let qloc = q.loc.unwrap_or(loc);
         let fail = |token: &str, message: &str| Err(error(qloc, offset, token, message));
+        if self.essl1() {
+            let (storage, word) = self.essl1_storage(full, loc, offset)?;
+            return self.variables_type(tree, names, full, (storage, word), (loc, offset));
+        }
         let (storage, centroid) = match q.storage {
             None => (Storage::Temporary, false),
             Some(crate::tree::Storage::Const) => (Storage::Const, false),
             Some(crate::tree::Storage::Uniform) => (Storage::Uniform, false),
-            Some(crate::tree::Storage::In) => (Storage::In, false),
-            Some(crate::tree::Storage::Out) => (Storage::Out, false),
+            Some(crate::tree::Storage::In | crate::tree::Storage::Attribute) => {
+                (Storage::In, false)
+            }
+            Some(crate::tree::Storage::Out | crate::tree::Storage::Varying) => {
+                (Storage::Out, false)
+            }
             Some(crate::tree::Storage::CentroidIn) => (Storage::In, true),
             Some(crate::tree::Storage::CentroidOut) => (Storage::Out, true),
         };
@@ -163,6 +175,26 @@ impl Sema<'_> {
             return fail("invariant", "Cannot be qualified as invariant.");
         }
         let (location, location_loc) = self.check_layout(names, q, storage, offset)?;
+        let mut dt = self.variables_type(tree, names, full, (storage, ""), (loc, offset))?;
+        dt.centroid = centroid;
+        dt.location = location;
+        dt.location_loc = location_loc;
+        Ok(dt)
+    }
+
+    /// The type and precision of a variable declaration with the storage
+    /// `storage` (and its word in GLSL ES 1.00).
+    fn variables_type(
+        &mut self,
+        tree: &Tree,
+        names: &Names,
+        full: &FullType,
+        storage: (Storage, &'static str),
+        at: (Location, usize),
+    ) -> Result<DeclType, Diagnostic> {
+        let (storage, word) = storage;
+        let (loc, offset) = at;
+        let q = &full.qualifiers;
         let base = Self::spec_base(&full.spec);
         let (spec_array, open_size) = match full.spec.array {
             None => (None, false),
@@ -177,13 +209,27 @@ impl Sema<'_> {
         };
         let tloc = full.spec.loc;
         if self.has_sampler(ty) && storage != Storage::Uniform {
-            // Chromium's message for samplers (probe `semantics`).
+            // Chromium's message for samplers (probe `semantics`; GLSL ES
+            // 1.00: probe cases `essl1-compile-*`).
             let token = type_token(names, self, base);
-            let message = match base {
-                Base::Sampler(_) => format!("{token}s must be uniform"),
-                _ => "structures that hold samplers must be uniform".to_owned(),
-            };
-            return Err(error(tloc, offset, token, message));
+            return Err(match base {
+                Base::Sampler(_) => {
+                    let message = format!("{token}s must be uniform");
+                    error(tloc, offset, token, message)
+                }
+                _ if self.essl1() => error(
+                    tloc,
+                    offset,
+                    "structure",
+                    "structures must be uniform (structure contains a sampler)",
+                ),
+                _ => error(
+                    tloc,
+                    offset,
+                    token,
+                    "structures that hold samplers must be uniform",
+                ),
+            });
         }
         let precision = self.declared_precision(names, ty, full.spec.precision, loc, offset)?;
         Ok(DeclType {
@@ -193,10 +239,11 @@ impl Sema<'_> {
             precision,
             storage,
             interpolation: q.interpolation,
-            centroid,
+            centroid: false,
             invariant: q.invariant,
-            location,
-            location_loc,
+            location: None,
+            location_loc: None,
+            word,
         })
     }
 
@@ -261,6 +308,9 @@ impl Sema<'_> {
         loc: Location,
         offset: usize,
     ) -> Result<(), Diagnostic> {
+        if self.essl1() {
+            return Self::essl1_interface_type(ty, dt, loc, offset);
+        }
         let storage = dt.storage;
         let vertex = self.stage == Stage::Vertex;
         let word = storage_word(storage);
@@ -353,7 +403,7 @@ impl Sema<'_> {
         }
         let storage = dt.storage;
         self.check_interface_type(ty, dt, dt.spec_loc, var.offset)?;
-        self.check_initializer(names, dt, ty, var, init.as_ref())?;
+        self.check_initializer(tree, names, dt, ty, var, init.as_ref())?;
         if matches!(storage, Storage::Temporary | Storage::Const) {
             self.private_components = self.private_components.saturating_add(self.components(ty));
             if self.private_components > u64::from(self.limits.private_components) {
@@ -385,6 +435,7 @@ impl Sema<'_> {
                 invariant: dt.invariant,
                 location: dt.location,
                 used: false,
+                referenced: false,
                 loc: var.loc,
             },
             value,
@@ -401,7 +452,8 @@ impl Sema<'_> {
     /// The initializer of a declarator (GLSL §4.3, §4.3.2, §4.3.3;
     /// Chromium's tokens and messages, probe `semantics`).
     fn check_initializer(
-        &self,
+        &mut self,
+        tree: &Tree,
         names: &Names,
         dt: &DeclType,
         ty: Type,
@@ -413,12 +465,22 @@ impl Sema<'_> {
         if let Some(i) = init {
             if matches!(storage, Storage::In | Storage::Out | Storage::Uniform) {
                 // Chromium's token and message (probe `semantics`).
-                return Err(error(
-                    var.loc,
-                    var.offset,
-                    storage_word(storage),
-                    " cannot initialize this type of qualifier ",
-                ));
+                let word = if self.essl1() {
+                    dt.word
+                } else {
+                    storage_word(storage)
+                };
+                let message = " cannot initialize this type of qualifier ";
+                return Err(error(var.loc, var.offset, word, message));
+            }
+            if self.essl1()
+                && i.ty == ty
+                && matches!(ty.base, Base::Struct(_))
+                && self.has_array(ty)
+            {
+                // GLSL ES 1.00 §5.7 (Chromium's message, measured).
+                let m = "undefined operation for structs containing arrays";
+                return Err(error(var.loc, var.offset, "=", m));
             }
             if i.ty != ty {
                 let message = format!(
@@ -444,7 +506,11 @@ impl Sema<'_> {
                 );
                 return Err(error(var.loc, var.offset, "=", message));
             }
-            if i.value.is_none() && self.global() {
+            if i.value.is_none() && self.global() && self.essl1() {
+                if let Some(e) = var.init {
+                    self.essl1_global_initializer(tree, e, var.loc, var.offset)?;
+                }
+            } else if i.value.is_none() && self.global() {
                 return Err(error(
                     var.loc,
                     var.offset,
@@ -535,8 +601,10 @@ impl Sema<'_> {
             }
             Ok(())
         } else {
-            let token = match spec.base {
-                TypeBase::Basic(b) => crate::token::basic_type_name(b),
+            let token = match (spec.base, base) {
+                // Chrome 159 names the component type (measured).
+                (_, Base::Num { scalar, .. }) if self.essl1() => scalar.name(),
+                (TypeBase::Basic(b), _) => crate::token::basic_type_name(b),
                 _ => "",
             };
             // Chromium's message (Khronos `invalid-default-precision`).
@@ -574,8 +642,12 @@ impl Sema<'_> {
             let Some(v) = v else {
                 return Err(error(loc, d.offset, text, "undeclared identifier"));
             };
+            let fragment_input = self.essl1()
+                && self.stage == Stage::Fragment
+                && self.vars[v as usize].public.storage == Storage::In
+                && self.vars[v as usize].public.name != "gl_FrontFacing";
             let var = &mut self.vars[v as usize];
-            if var.public.storage != Storage::Out {
+            if var.public.storage != Storage::Out && !fragment_input {
                 // Chromium's token (Khronos `invalid-invariant`, probe
                 // `semantics`).
                 return Err(error(
@@ -758,6 +830,22 @@ impl Sema<'_> {
             });
             return Ok(None);
         }
+        if self.essl1() && output {
+            // Chromium's tokens and messages (measured).
+            let word = if p.direction == Direction::Out {
+                "out"
+            } else {
+                "inout"
+            };
+            if p.is_const {
+                return Err(error(p.loc, offset, word, "invalid parameter qualifier"));
+            }
+            if self.has_sampler(ty) {
+                let token = type_token(names, self, base);
+                let m = "opaque types cannot be output parameters";
+                return Err(error(p.loc, offset, token, m));
+            }
+        }
         if p.is_const && output {
             return fail("const qualifier cannot be used with out or inout");
         }
@@ -801,6 +889,7 @@ impl Sema<'_> {
                     invariant: false,
                     location: None,
                     used: false,
+                    referenced: false,
                     loc: p.loc,
                 },
                 value: None,
@@ -810,6 +899,59 @@ impl Sema<'_> {
             self.declare(n, Symbol::Variable(v));
             Ok(Some(v))
         }
+    }
+
+    /// A declaration of a function that has an earlier declaration `f`
+    /// with the same parameter types (GLSL §6.1): the same return type and
+    /// parameter qualifiers, one body.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one header")]
+    fn check_redeclaration(
+        &self,
+        f: u32,
+        ret_ty: Type,
+        ret_token: &str,
+        params: &[Param],
+        d: Declared,
+        name: &str,
+        definition: bool,
+    ) -> Result<(), Diagnostic> {
+        let fail = |m: &str| Err(error(d.loc, d.offset, name, m));
+        let old = &self.fns[f as usize];
+        if old.public.ret != ret_ty {
+            // Chromium's token and message (probe `semantics`).
+            return Err(error(
+                d.loc,
+                d.offset,
+                ret_token,
+                "function must have the same return type in all of its declarations",
+            ));
+        }
+        let quals = |p: &Param| (p.is_const, p.input, p.output);
+        if !old.params.iter().map(quals).eq(params.iter().map(quals)) {
+            if self.essl1() {
+                // Chromium's token (measured): the qualifier of the
+                // first parameter that differs.
+                let differs = old
+                    .params
+                    .iter()
+                    .zip(params)
+                    .find(|(a, b)| quals(a) != quals(b));
+                let word = match differs {
+                    Some((_, p)) if p.output && p.input => "inout",
+                    Some((_, p)) if p.output => "out",
+                    Some((_, p)) if p.is_const => "const",
+                    _ => "in",
+                };
+                let m =
+                    "function must have the same parameter qualifiers in all of its declarations";
+                return Err(error(d.loc, d.offset, word, m));
+            }
+            return fail("parameter qualifiers do not match the earlier declaration");
+        }
+        if definition && old.public.defined {
+            return fail("function already has a body");
+        }
+        Ok(())
     }
 
     /// A function signature, after its parameters (GLSL §6.1): the return
@@ -846,7 +988,20 @@ impl Sema<'_> {
         }
         let ret_precision =
             self.declared_precision(names, ret_ty, ret.spec.precision, d.loc, d.offset)?;
-        if builtins::is_builtin_function(name) {
+        if self.essl1() {
+            // GLSL ES 1.00 §6.1: a shader may overload a built-in function
+            // but not redefine it (Chromium's messages, measured).
+            let types: Vec<Type> = params.iter().map(|p| p.ty).collect();
+            if self.builtin_overload(name, &types).is_some() {
+                return fail("built-in functions cannot be redefined");
+            }
+            if self.has_array(ret_ty) && matches!(ret_ty.base, Base::Struct(_)) {
+                return fail("structures containing arrays can't be function return values");
+            }
+            if matches!(self.scopes[0].names.get(&d.name), Some(Symbol::Variable(_))) {
+                return fail("redefinition of a function");
+            }
+        } else if builtins::is_builtin_function(name) {
             return fail("Name of a built-in function cannot be redeclared as function");
         }
         if matches!(
@@ -874,23 +1029,7 @@ impl Sema<'_> {
         let key = (d.name, params.iter().map(|p| p.ty).collect::<Vec<Type>>());
         let existing = self.fn_sigs.get(&key).copied();
         let f = if let Some(f) = existing {
-            let old = &self.fns[f as usize];
-            if old.public.ret != ret_ty {
-                // Chromium's token and message (probe `semantics`).
-                return Err(error(
-                    d.loc,
-                    d.offset,
-                    ret_token,
-                    "function must have the same return type in all of its declarations",
-                ));
-            }
-            let quals = |p: &Param| (p.is_const, p.input, p.output);
-            if !old.params.iter().map(quals).eq(params.iter().map(quals)) {
-                return fail("parameter qualifiers do not match the earlier declaration");
-            }
-            if definition && old.public.defined {
-                return fail("function already has a body");
-            }
+            self.check_redeclaration(f, ret_ty, &ret_token, &params, d, name, definition)?;
             f
         } else {
             self.fns.push(Func {

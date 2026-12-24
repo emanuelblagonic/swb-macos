@@ -24,16 +24,18 @@
 
 mod blocks;
 mod builtins;
+mod builtins_essl1;
 mod count;
 mod decl;
+mod essl1;
 mod expr;
+pub(crate) use essl1::At;
 mod stmt;
 mod value;
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use crate::Stage;
 use crate::diag::{Diagnostic, Location};
 use crate::limits::Limits;
 use crate::names::{NameId, Names};
@@ -42,6 +44,7 @@ use crate::types::{
     BUILTIN_DEPTH_RANGE, Base, ExprType, FunctionInfo, Info, Scalar, Storage, Target, Type,
     Variable,
 };
+use crate::{Stage, Version};
 pub(crate) use blocks::BlockParse;
 pub(crate) use decl::DeclType;
 use value::Const;
@@ -231,8 +234,19 @@ pub(crate) struct Sema<'a> {
     outputs: Vec<u32>,
     /// The names that only `length()` reads: not a static use.
     length_objects: std::collections::HashSet<ExprId>,
+    /// The globals that global initializers use.
+    global_uses: Vec<(u32, ExprId)>,
+    /// Whether the function that is being defined has a `return`
+    /// statement.
+    returns: bool,
     /// Warnings of the checks (constant folding).
     pub(crate) warnings: Vec<Diagnostic>,
+    /// The language version of the source.
+    version: Version,
+    /// GLSL ES 1.00: what `#extension` said last about each extension.
+    pub(crate) behaviors: crate::pp::Behaviors,
+    /// GLSL ES 1.00: the state of its own rules (`essl1.rs`).
+    essl1: essl1::State,
 }
 
 /// The work that constant folding may do in one shader, in components: it
@@ -289,8 +303,23 @@ impl<'a> Sema<'a> {
             private_components: 0,
             outputs: Vec::new(),
             length_objects: std::collections::HashSet::new(),
+            global_uses: Vec::new(),
+            returns: false,
             warnings: Vec::new(),
+            version: Version::Es300,
+            behaviors: crate::pp::Behaviors::default(),
+            essl1: essl1::State::default(),
         }
+    }
+
+    /// Sets the language version, before the first declaration.
+    pub(crate) fn set_version(&mut self, version: Version) {
+        self.version = version;
+    }
+
+    /// The source is GLSL ES 1.00.
+    pub(crate) fn essl1(&self) -> bool {
+        self.version == Version::Es100
     }
 
     // ----- Scopes and names -----
@@ -356,12 +385,20 @@ impl<'a> Sema<'a> {
     /// The names that a shader may not declare: `gl_` (GLSL ES 3.00 §3.9),
     /// `webgl_` and `_webgl_` (WebGL 2 §5.3), and any name with `__`
     /// (Chromium, measured). Chromium's messages; the token is the prefix.
-    pub(crate) fn check_declared_name(names: &Names, d: Declared) -> Result<(), Diagnostic> {
+    pub(crate) fn check_declared_name(
+        names: &Names,
+        d: Declared,
+        essl1: bool,
+    ) -> Result<(), Diagnostic> {
         let text = names.text(d.name);
         let fail = |token: &str, message: &str| error(d.loc, d.offset, token, message);
         for prefix in ["gl_", "webgl_", "_webgl_"] {
             if text.starts_with(prefix) {
-                return Err(fail(prefix, "reserved built-in name"));
+                // Chrome 159 names the whole identifier (measured for GLSL
+                // ES 1.00); the token of GLSL ES 3.00 is that of Chromium
+                // 148 (ADR 0061 section 6).
+                let token = if essl1 { text } else { prefix };
+                return Err(fail(token, "reserved built-in name"));
             }
         }
         if text.contains("__") {
@@ -565,6 +602,9 @@ impl<'a> Sema<'a> {
     /// The results for the caller.
     pub(crate) fn into_info(self, names: &Names) -> Info {
         Info {
+            version: self.version,
+            broadcast: self.essl1() && self.essl1_broadcast(),
+            frag_data_size: self.frag_data_size(),
             folded_calls: self.folded_calls(),
             exprs: self
                 .exprs
@@ -576,7 +616,14 @@ impl<'a> Sema<'a> {
                     constant: e.value.is_some(),
                 })
                 .collect(),
-            variables: self.vars.into_iter().map(|v| v.public).collect(),
+            variables: self
+                .vars
+                .into_iter()
+                .map(|v| Variable {
+                    referenced: v.referenced,
+                    ..v.public
+                })
+                .collect(),
             functions: self.fns.into_iter().map(|f| f.public).collect(),
             structs: self
                 .structs

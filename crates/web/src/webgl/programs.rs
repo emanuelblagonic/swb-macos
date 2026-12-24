@@ -323,8 +323,7 @@ impl Context {
     }
 
     /// `compileShader`: runs the checker at once (ADR 0061 section 1); the
-    /// status and the log are its result. A construct that swb does not
-    /// support logs a warning once per context.
+    /// status and the log are its result.
     pub(crate) fn compile_shader(&mut self, shader: ObjectRef) {
         if !self.live() {
             return;
@@ -341,12 +340,6 @@ impl Context {
             ShaderKind::Fragment => Stage::Fragment,
         };
         let result = swb_glsl::compile(stage, &state.source, &limits);
-        match result.unsupported {
-            Some(swb_glsl::Unsupported::Essl100) => {
-                self.warn_once("compileShader (GLSL ES 1.00 shaders)");
-            }
-            None => {}
-        }
         if let Some(state) = self.shadow.programs.shaders.get_mut(&id) {
             state.compiled = Some(Rc::new(result));
         }
@@ -1154,12 +1147,12 @@ impl Context {
 fn not_compiled(stage: Stage) -> Shader {
     Shader {
         stage,
+        version: swb_glsl::Version::default(),
         compiled: false,
         log: String::new(),
         diagnostics: Vec::new(),
         tree: None,
         info: None,
-        unsupported: None,
     }
 }
 

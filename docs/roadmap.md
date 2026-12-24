@@ -4462,9 +4462,8 @@ findings to the area where they belong.
 ### WebGL
 
 - WebGL 1 (`getContext('webgl')`, `'experimental-webgl'`,
-  `WebGLRenderingContext`) and GLSL ES 1.00 shaders, also in a WebGL 2
-  context, where Chromium compiles them. Not in M23 (owner, 2026-12-21).
-  (M23 step 3)
+  `WebGLRenderingContext`). Not in M23 (owner, 2026-12-21). (M23 step 3;
+  GLSL ES 1.00 shaders compile since ADR 0180 section 5)
 - Transform feedback; pixel buffer objects; the
   texture sources `HTMLVideoElement`, `ImageBitmap`, `VideoFrame` and
   `OffscreenCanvas`; `drawingBufferStorage`; `makeXRCompatible`. Each
@@ -4523,17 +4522,40 @@ findings to the area where they belong.
     `gpu_process_uniform_blocks.rs` (its expectations for a draw without
     the bytes of a block are for macOS; on Linux it checks only that the
     context lives).
-  - `conformance2/glsl3` of the Khronos pages: 46 of 60 pages pass (Chrome
-    159: 60). Not uniform blocks: wrong pixels in
+  - `conformance2/glsl3` of the Khronos pages: 53 of 60 pages pass (Chrome
+    159: 60; 46 before GLSL ES 1.00). Wrong pixels in
     `array-in-complex-expression`, `array-length-side-effects`,
     `loops-with-side-effects`, `short-circuiting-in-loop-condition`,
-    `tricky-loop-conditions` and `texture-bias`; GLSL ES 1.00 or long
-    names in `shader-linking`, `shader-with-1024-character-define`,
-    `shader-with-1024-character-identifier.frag`,
-    `shader-with-1025-character-define`,
-    `shader-with-1025-character-identifier.frag`,
-    `shader-with-invalid-characters`, `attrib-location-length-limits`
-    and `uniform-location-length-limits`.
+    `tricky-loop-conditions` (the next item) and `texture-bias`; a script
+    error in `attrib-location-length-limits`.
+- GLSL ES 1.00 (ADR 0180, step 2):
+  - macOS: Apple's GLSL compiler runs the right operand of `&&` and `||`
+    (software renderer) and both branches of `?:` (both renderers) also
+    when the language says not to. A shader with a write or a call with
+    an effect there gives a wrong picture (`conformance/glsl`:
+    `sequence-operator-evaluation-order`,
+    `shader-with-short-circuiting-operators`; five pages of
+    `conformance2/glsl3`). The emitter must write such an expression as
+    `if` statements for the GLSL 4.10 dialect, in loop conditions too.
+  - Linux (GLSL ES 3.00 dialect), not compiled and not run there: an
+    element of a sampler array at a loop index is a helper with one `if`
+    for each element when it is the sampler of a texture function; as an
+    argument of a user function the link fails with swb's sentence. A
+    uniform whose precisions differ between the stages fails the link
+    also when one stage does not use it (Mesa fails it; Chrome 159 on
+    macOS links it).
+  - Reflection: Chrome lists the members of `gl_DepthRange` that a shader
+    uses as active uniforms, and it lists struct members and samplers
+    after the other uniforms; swb does neither.
+  - Words: Chrome 159 has new words for `#version 310 es` and five other
+    rejections (`SAME_VERDICT` in `crates/glsl/tests/essl1.rs`); a struct
+    uniform that differs between the stages names the member in Chrome.
+  - A fragment shader that only reads `gl_FragColor` cannot draw in
+    Chrome (`INVALID_OPERATION`); swb draws.
+  - The two three.js target pages (`webgl_shaders_ocean`,
+    `webgl_postprocessing_unreal_bloom`) need `EXT_color_buffer_float`
+    for a picture; on the software renderer the ocean page ends at the
+    GPU process's deadline.
 - Shader checker, small differences from Chromium: `(x, y) = 1.0`
   compiles in Chromium (a comma expression as an l-value) and is an error
   in swb (GLSL §5.8); the limit of 1,048,576 private components counts

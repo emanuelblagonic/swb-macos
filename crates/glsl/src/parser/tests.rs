@@ -576,14 +576,16 @@ fn error_order() {
 
 #[test]
 fn results() {
+    // A source without `#version` is GLSL ES 1.00.
     let s = shader(Stage::Vertex, "void main() {}");
-    assert_eq!(s.unsupported, Some(crate::Unsupported::Essl100));
-    assert!(s.tree.is_none());
+    assert_eq!(s.version, crate::Version::Es100);
+    assert!(s.compiled, "{}", s.log);
+    assert!(s.tree.is_some());
     let s = shader(
         Stage::Vertex,
         "#version 300 es\nuniform B { float x; };\nvoid main() {}",
     );
-    assert_eq!(s.unsupported, None);
+    assert_eq!(s.version, crate::Version::Es300);
     assert!(s.compiled, "{}", s.log);
     let s = shader(
         Stage::Vertex,

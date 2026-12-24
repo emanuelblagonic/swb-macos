@@ -5,12 +5,14 @@
 //! operators. The messages copy Chromium's where it was measured (cases
 //! `compile` and `front-end` of `tools/probes/webgl-design.json`).
 
+use crate::Version;
 use crate::diag::{Diagnostic, Location};
 use crate::names::{NameId, Names};
 use crate::pp::lexer::{PpKind, PpToken, Punct};
 use crate::tree::{BasicType, Precision};
 
-/// The keywords of GLSL ES 3.00 §3.8, but `true` and `false`.
+/// The keywords of GLSL ES 3.00 §3.8 and of GLSL ES 1.00 §3.6, but `true`
+/// and `false`.
 #[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keyword {
@@ -40,6 +42,17 @@ pub(crate) enum Keyword {
     PrecisionStmt,
     Struct,
     Type(BasicType),
+    /// GLSL ES 1.00: `attribute`.
+    Attribute,
+    /// GLSL ES 1.00: `varying`.
+    Varying,
+    /// GLSL ES 1.00: a type of an extension that swb does not have
+    /// (`sampler2DRect`, `samplerExternalOES`); Chromium names the
+    /// extension when a declaration uses it.
+    ExtensionType {
+        word: &'static str,
+        extension: &'static str,
+    },
 }
 
 impl Keyword {
@@ -73,6 +86,9 @@ impl Keyword {
             Self::PrecisionStmt => "precision",
             Self::Struct => "struct",
             Self::Type(t) => basic_type_name(t),
+            Self::Attribute => "attribute",
+            Self::Varying => "varying",
+            Self::ExtensionType { word, .. } => word,
         }
     }
 }
@@ -306,6 +322,82 @@ fn is_reserved(text: &str) -> bool {
     )
 }
 
+/// What an identifier-like token is in GLSL ES 1.00 (§3.6 and §3.7 of
+/// <https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf>;
+/// Chromium, measured: probe cases `essl1-compile-*`): its keyword, or
+/// `Err` for a reserved word. The words that only GLSL ES 3.00 has
+/// (`uint`, `layout`, `case`, `sampler3D` is reserved) are identifiers.
+fn essl1_keyword(text: &str) -> Result<Option<Keyword>, ()> {
+    use Keyword as K;
+    let k = match text {
+        "attribute" => K::Attribute,
+        "varying" => K::Varying,
+        "sampler2DRect" => K::ExtensionType {
+            word: "sampler2DRect",
+            extension: "GL_ARB_texture_rectangle",
+        },
+        "samplerExternalOES" => K::ExtensionType {
+            word: "samplerExternalOES",
+            extension: "GL_OES_EGL_image_external",
+        },
+        "const" | "uniform" | "break" | "continue" | "do" | "for" | "while" | "if" | "else"
+        | "in" | "out" | "inout" | "float" | "int" | "void" | "bool" | "lowp" | "mediump"
+        | "highp" | "precision" | "invariant" | "discard" | "return" | "mat2" | "mat3" | "mat4"
+        | "vec2" | "vec3" | "vec4" | "ivec2" | "ivec3" | "ivec4" | "bvec2" | "bvec3" | "bvec4"
+        | "sampler2D" | "samplerCube" | "struct" => return Ok(keyword(text)),
+        "asm"
+        | "class"
+        | "union"
+        | "enum"
+        | "typedef"
+        | "template"
+        | "this"
+        | "packed"
+        | "goto"
+        | "switch"
+        | "default"
+        | "inline"
+        | "noinline"
+        | "volatile"
+        | "public"
+        | "static"
+        | "extern"
+        | "external"
+        | "interface"
+        | "flat"
+        | "long"
+        | "short"
+        | "double"
+        | "half"
+        | "fixed"
+        | "unsigned"
+        | "superp"
+        | "input"
+        | "output"
+        | "hvec2"
+        | "hvec3"
+        | "hvec4"
+        | "dvec2"
+        | "dvec3"
+        | "dvec4"
+        | "fvec2"
+        | "fvec3"
+        | "fvec4"
+        | "sampler1D"
+        | "sampler3D"
+        | "sampler1DShadow"
+        | "sampler2DShadow"
+        | "sampler3DRect"
+        | "sampler2DRectShadow"
+        | "sizeof"
+        | "cast"
+        | "namespace"
+        | "using" => return Err(()),
+        _ => return Ok(None),
+    };
+    Ok(Some(k))
+}
+
 /// The value of a numeric constant.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Number {
@@ -465,12 +557,35 @@ impl Token {
     }
 }
 
+/// A numeric constant of GLSL ES 1.00 (§4.1.2, §4.1.3; Chromium,
+/// measured): no suffix; an integer that needs more than 32 bits is a
+/// warning, and its value has all bits set.
+fn essl1_number(text: &str) -> Result<(Number, bool), &'static str> {
+    let float_form = is_float_form(text.strip_suffix(['f', 'F']).unwrap_or(text));
+    if float_form && text.ends_with(['f', 'F']) {
+        return Err("Floating-point suffix unsupported prior to GLSL ES 3.00");
+    }
+    if !float_form
+        && !text.starts_with("0x")
+        && !text.starts_with("0X")
+        && text.ends_with(['u', 'U'])
+    {
+        return Err("Unsigned integers are unsupported prior to GLSL ES 3.00");
+    }
+    match parse_number(text) {
+        Ok(n) => Ok((n, false)),
+        Err(NumberError::Overflow) => Ok((Number::Int(u32::MAX), true)),
+        Err(e) => Err(e.message()),
+    }
+}
+
 /// Turns a preprocessing token into a token of the parser. A float that is
 /// too large gives a warning (Chromium: `Float overflow`, measured).
 pub(crate) fn convert(
     t: &PpToken,
     names: &Names,
     warnings: &mut Vec<Diagnostic>,
+    version: Version,
 ) -> Result<Token, Diagnostic> {
     let token = |tok| Token {
         tok,
@@ -486,6 +601,11 @@ pub(crate) fn convert(
             match s {
                 "true" => token(Tok::Bool(true)),
                 "false" => token(Tok::Bool(false)),
+                _ if version == Version::Es100 => match essl1_keyword(s) {
+                    Ok(Some(k)) => token(Tok::Kw(k)),
+                    Ok(None) => token(Tok::Ident(t.name)),
+                    Err(()) => return Err(error(s, "Illegal use of reserved word")),
+                },
                 _ => match keyword(s) {
                     Some(k) => token(Tok::Kw(k)),
                     None if is_reserved(s) => {
@@ -495,6 +615,24 @@ pub(crate) fn convert(
                 },
             }
         }
+        PpKind::Number if version == Version::Es100 => match essl1_number(text()) {
+            Ok((Number::Int(v), overflow)) => {
+                if overflow {
+                    let w = Diagnostic::warning(t.loc, t.offset, text(), "Integer overflow");
+                    warnings.push(w);
+                }
+                token(Tok::Int(v))
+            }
+            Ok((Number::Uint(v), _)) => token(Tok::Uint(v)),
+            Ok((Number::Float { value, overflow }, _)) => {
+                if overflow {
+                    let w = Diagnostic::warning(t.loc, t.offset, text(), "Float overflow");
+                    warnings.push(w);
+                }
+                token(Tok::Float(value))
+            }
+            Err(message) => return Err(error(text(), message)),
+        },
         PpKind::Number => match parse_number(text()) {
             Ok(Number::Int(v)) => token(Tok::Int(v)),
             Ok(Number::Uint(v)) => token(Tok::Uint(v)),

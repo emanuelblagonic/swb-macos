@@ -16,7 +16,7 @@ use std::collections::HashMap;
 
 use super::{Program, Side, gl_type};
 use crate::emit::interface_name;
-use crate::types::{Base, Info, Storage, Type};
+use crate::types::{Base, Info, Storage, Type, Variable};
 
 /// An active vertex input.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,7 +143,7 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
             );
         }
     }
-    let outputs = f
+    let mut outputs: Vec<ActiveOutput> = f
         .globals(Storage::Out)
         .filter(|(_, x)| x.used)
         .map(|(_, x)| ActiveOutput {
@@ -156,6 +156,7 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
             size: x.ty.array,
         })
         .collect();
+    outputs.extend(essl1_outputs(f));
     let blocks = super::blocks::reflect(v, f, &mut uniforms);
     let block_names = blocks
         .iter()
@@ -176,6 +177,33 @@ pub(super) fn reflect(v: Side<'_>, f: Side<'_>, locations: &[u32]) -> Program {
         block_names,
         ..Program::default()
     }
+}
+
+/// The fragment colors of a GLSL ES 1.00 shader that are statically used
+/// (ADR 0180 section 5): `gl_FragColor` at location 0, or at every draw
+/// buffer of `gl_FragData` when the shader writes them all; `gl_FragData`
+/// at the locations of its elements.
+fn essl1_outputs(f: Side<'_>) -> Vec<ActiveOutput> {
+    let builtin = |name: &str| {
+        let mut all = f.info.variables.iter();
+        all.find(|x| x.builtin && x.used && x.storage == Storage::Out && x.name == name)
+    };
+    let data_size = f.info.frag_data_size;
+    let output = |x: &Variable, size: Option<u32>| ActiveOutput {
+        name: x.name.clone(),
+        ty: gl_type(Type {
+            array: None,
+            ..x.ty
+        }),
+        location: 0,
+        size,
+    };
+    let color = builtin("gl_FragColor").map(|x| {
+        let all = f.info.broadcast && data_size > 1;
+        output(x, all.then_some(data_size))
+    });
+    let data = builtin("gl_FragData").map(|x| output(x, Some(data_size)));
+    color.into_iter().chain(data).collect()
 }
 
 /// The entries of a uniform of type `ty` named `name` (emitted `emitted`).

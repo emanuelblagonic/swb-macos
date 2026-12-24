@@ -4,6 +4,22 @@
 
 use crate::Dialect;
 
+/// The shader extensions that a context enabled with `getExtension`
+/// (ADR 0180 section 5): a GLSL ES 1.00 shader may turn each on with
+/// `#extension`. A WebGL 2 context has none of them (Chrome, measured: the
+/// directive says "extension is not supported" there).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Extensions {
+    /// `OES_standard_derivatives`: `GL_OES_standard_derivatives`.
+    pub standard_derivatives: bool,
+    /// `EXT_shader_texture_lod`: `GL_EXT_shader_texture_lod`.
+    pub shader_texture_lod: bool,
+    /// `EXT_frag_depth`: `GL_EXT_frag_depth`.
+    pub frag_depth: bool,
+    /// `WEBGL_draw_buffers`: `GL_EXT_draw_buffers`.
+    pub draw_buffers: bool,
+}
+
 /// The limits of a compile. `Limits::default()` holds swb's values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -69,6 +85,25 @@ pub struct Limits {
     /// The dialect of the emitted text: GLSL ES 3.00 by default; a caller
     /// whose text goes to the system's driver sets [`Dialect::native`].
     pub dialect: Dialect,
+    /// The context is WebGL 1: `#version 300 es` is not a version of it,
+    /// and `gl_FragData` without `GL_EXT_draw_buffers` writes every draw
+    /// buffer (ADR 0180 section 5).
+    pub webgl1: bool,
+    /// The shader extensions that the context enabled.
+    pub extensions: Extensions,
+}
+
+impl Limits {
+    /// The value of `gl_MaxDrawBuffers` in a GLSL ES 1.00 shader (Chrome,
+    /// measured): one in a WebGL 1 context without `WEBGL_draw_buffers`,
+    /// else the limit of the context.
+    pub(crate) fn essl1_max_draw_buffers(&self) -> u32 {
+        if self.webgl1 && !self.extensions.draw_buffers {
+            1
+        } else {
+            self.max_draw_buffers
+        }
+    }
 }
 
 impl Default for Limits {
@@ -103,6 +138,8 @@ impl Default for Limits {
             min_program_texel_offset: -8,
             max_program_texel_offset: 7,
             dialect: Dialect::Es300,
+            webgl1: false,
+            extensions: Extensions::default(),
         }
     }
 }

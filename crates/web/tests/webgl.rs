@@ -351,28 +351,11 @@ fn program_calls_through_scripts() {
 fn links_and_reflection_through_scripts() {
     check_case(
         "link",
-        &[
-            (
-                "failed-compile.flog",
-                r#""ERROR: 0:4: 'x' : undeclared identifier\n\u0000""#,
-                "the first error only (ADR 0061 section 6)",
-            ),
-            (
-                "version-mix.fs",
-                "false",
-                "no GLSL ES 1.00 (ADR 0061 section 1)",
-            ),
-            (
-                "version-mix.flog",
-                r#""ERROR: 0:1: '' : swb supports only GLSL ES 3.00 shaders (#version 300 es)\n\u0000""#,
-                "no GLSL ES 1.00",
-            ),
-            (
-                "version-mix.log",
-                r#""Fragment shader is not compiled.\n\u0000""#,
-                "no GLSL ES 1.00",
-            ),
-        ],
+        &[(
+            "failed-compile.flog",
+            r#""ERROR: 0:4: 'x' : undeclared identifier\n\u0000""#,
+            "the first error only (ADR 0061 section 6)",
+        )],
     );
     check_case(
         "reflection",

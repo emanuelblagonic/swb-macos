@@ -28,7 +28,7 @@ mod std140;
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::emit::{self, Emitted};
+use crate::emit::{self, Dialect, Emitted};
 use crate::limits::Limits;
 use crate::tree::{BasicType, Interpolation, Precision};
 use crate::types::{BUILTIN_DEPTH_RANGE, Base, Info, Storage, Type, Variable};
@@ -154,6 +154,11 @@ impl Program {
     /// of an element of one, else -1 (measured: `o[1]` of an array at 1 is
     /// 2).
     pub fn frag_data_location(&self, name: &str) -> i32 {
+        // The built-in outputs of GLSL ES 1.00 have no location for the
+        // page (Chromium, measured).
+        if name.starts_with("gl_") {
+            return -1;
+        }
         if let Some(o) = self.outputs.iter().find(|o| o.name == name) {
             return o.location as i32;
         }
@@ -258,8 +263,12 @@ fn link_sides(
     let Some(f) = Side::of(fragment, Stage::Fragment) else {
         return Err(vec!["Fragment shader is not compiled.".into()]);
     };
-    check_varyings(v, f)?;
-    check_uniforms(v, f)?;
+    check_versions(v, f)?;
+    // The lines of the log of a link that succeeds.
+    let mut notes = Vec::new();
+    check_varyings(v, f, &mut notes)?;
+    check_builtin_invariance(v, f)?;
+    check_uniforms(v, f, limits.dialect)?;
     blocks::check_blocks(v, f)?;
     let locations = assign_attributes(v, bindings, limits)?;
     count_uniforms(v, f, limits)?;
@@ -273,8 +282,8 @@ fn link_sides(
     // The dialect of macOS wants the invariance of a vertex output on the
     // fragment input too (`emit/apple.rs`).
     let invariant: Vec<&str> = match limits.dialect {
-        emit::Dialect::Es300 => Vec::new(),
-        emit::Dialect::AppleGl410 => invariant_outputs(v.info),
+        Dialect::Es300 => Vec::new(),
+        Dialect::AppleGl410 => invariant_outputs(v.info),
     };
     let target = emit::Target {
         invariant_inputs: &invariant,
@@ -284,6 +293,9 @@ fn link_sides(
     check_collisions(&vertex_text, &fragment_text)?;
     let mut program = reflect::reflect(v, f, &locations);
     program.linked = true;
+    if !notes.is_empty() {
+        program.log = log(&notes);
+    }
     program.vertex = Some(vertex_text);
     program.fragment = Some(fragment_text);
     Ok(program)
@@ -416,6 +428,39 @@ fn typed<'a>(side: Side<'a>, v: &Variable) -> Typed<'a> {
     }
 }
 
+/// Both shaders have one version of the language (OpenGL ES 3.0.6 §2.12.3;
+/// Chromium's sentence, measured). A WebGL 1 context has no shader of GLSL
+/// ES 3.00.
+fn check_versions(v: Side<'_>, f: Side<'_>) -> Result<(), Vec<String>> {
+    if v.info.version == f.info.version {
+        return Ok(());
+    }
+    Err(vec![
+        "Fragment shader version does not match other shader versions.".into(),
+    ])
+}
+
+/// GLSL ES 1.00 §4.6.4 (Chromium's sentences, measured): `gl_FragCoord`
+/// may be invariant only when `gl_Position` is, and `gl_PointCoord` only
+/// when `gl_PointSize` is.
+fn check_builtin_invariance(v: Side<'_>, f: Side<'_>) -> Result<(), Vec<String>> {
+    let invariant = |side: Side<'_>, name: &str| {
+        let mut all = side.info.variables.iter();
+        all.any(|x| x.builtin && x.invariant && x.name == name)
+    };
+    for (input, output) in [
+        ("gl_FragCoord", "gl_Position"),
+        ("gl_PointCoord", "gl_PointSize"),
+    ] {
+        if invariant(f, input) && !invariant(v, output) {
+            return Err(vec![format!(
+                "{input} can only be declared invariant if and only if {output} is declared invariant."
+            )]);
+        }
+    }
+    Ok(())
+}
+
 /// Vertex outputs and fragment inputs of one name (GLSL §4.3.4, §4.3.9,
 /// §4.3.10): the same type, array size and struct, and flat on both or on
 /// neither; precision, `invariant` and `centroid` may differ (measured).
@@ -423,47 +468,82 @@ fn typed<'a>(side: Side<'a>, v: &Variable) -> Typed<'a> {
 /// a pair that differs when the fragment shader does not use it
 /// (`SwiftShader`, with the sentence in the log); llvmpipe fails it in the
 /// driver, so swb fails it.
-fn check_varyings(v: Side<'_>, f: Side<'_>) -> Result<(), Vec<String>> {
+///
+/// A varying that the fragment shader names in a function that `main`
+/// does not reach needs its vertex varying too (Chrome 159, measured in
+/// both versions of the language).
+///
+/// GLSL ES 1.00 (§4.6.4; Chromium, measured): the invariance is the same
+/// too. A pair that differs in it links when the fragment shader does not
+/// name the varying, and the sentence goes to `notes`, the log of the
+/// link.
+fn check_varyings(v: Side<'_>, f: Side<'_>, notes: &mut Vec<String>) -> Result<(), Vec<String>> {
+    let essl1 = f.info.version == crate::Version::Es100;
     let mut lines = Vec::new();
+    let mut fatal = false;
     for (_, input) in f.globals(Storage::In) {
         let name = &input.name;
+        let used = input.referenced;
         let mut matched = false;
         match v.find(Storage::Out, name) {
             Some(output) => {
                 let flat = |x: &Variable| x.interpolation == Some(Interpolation::Flat);
                 if let Some(m) = type_mismatch(typed(v, output), typed(f, input)) {
                     lines.push(m.sentence("varying", name));
+                    fatal = true;
                 } else if flat(output) != flat(input) {
                     lines.push(format!(
                         "Interpolation types of varying '{name}' differ between VERTEX and FRAGMENT shaders."
+                    ));
+                    fatal = true;
+                } else if essl1 && output.invariant != input.invariant {
+                    lines.push(format!(
+                        "Invariances of varying '{name}' differ between VERTEX and FRAGMENT shaders."
                     ));
                 } else {
                     matched = true;
                 }
             }
-            None => matched = !input.used,
+            None => matched = !used,
         }
-        if !matched && input.used {
+        if !matched && used {
             lines.push(format!(
                 "FRAGMENT varying {name} does not match any VERTEX varying"
             ));
+            fatal = true;
         }
     }
-    if lines.is_empty() { Ok(()) } else { Err(lines) }
+    if fatal {
+        return Err(lines);
+    }
+    notes.extend(lines);
+    Ok(())
 }
 
 /// Uniforms that both stages declare (GLSL §4.3.5, §10.4 L0001): the same
-/// type, array size, struct (names and fields) and precision, also when a
-/// stage does not use them (Chromium checks the types of unused uniforms;
-/// llvmpipe fails differing precisions of unused ones in the driver).
-fn check_uniforms(v: Side<'_>, f: Side<'_>) -> Result<(), Vec<String>> {
+/// type, array size and struct (names and fields), also when a stage does
+/// not use them (Chromium checks the types of unused uniforms), and the
+/// same precision.
+///
+/// The precisions of a uniform that not both stages use: Chrome links the
+/// program (Chrome 159 on macOS, measured in both versions of the
+/// language), and where the emitted text has no precisions
+/// ([`Dialect::AppleGl410`]) swb does. Mesa fails such a program in the
+/// driver (Chromium 148 on llvmpipe, measured), so for [`Dialect::Es300`]
+/// the link fails here, with Chromium's sentence.
+fn check_uniforms(v: Side<'_>, f: Side<'_>, dialect: Dialect) -> Result<(), Vec<String>> {
     let mut lines = Vec::new();
     for (_, a) in v.globals(Storage::Uniform) {
         let Some(b) = f.find(Storage::Uniform, &a.name) else {
             continue;
         };
         let (ta, tb) = (typed(v, a), typed(f, b));
-        let found = type_mismatch(ta, tb).or_else(|| precision_mismatch(ta, tb, &a.name, true));
+        let precisions = dialect == Dialect::Es300 || (a.used && b.used);
+        let found = type_mismatch(ta, tb).or_else(|| {
+            precisions
+                .then(|| precision_mismatch(ta, tb, &a.name, true))
+                .flatten()
+        });
         if let Some(m) = found {
             lines.push(m.sentence("uniform", &a.name));
         }
@@ -489,7 +569,14 @@ pub(crate) fn assign_attributes(
     let mut owner: Vec<Option<usize>> = vec![None; max];
     let mut locations: Vec<Option<u32>> = vec![None; inputs.len()];
     let fail = |m: String| Err(vec![m]);
+    // GLSL ES 1.00 (OpenGL ES 2.0.25 §2.10.4; Chromium, measured): an
+    // attribute that is not active has no location.
+    let essl1 = v.info.version == crate::Version::Es100;
+    let located = |x: &Variable| !essl1 || x.used;
     for (k, input) in inputs.iter().enumerate() {
+        if !located(input) {
+            continue;
+        }
         let Some(start) = input.location.or_else(|| bindings.get(&input.name)) else {
             continue;
         };
@@ -513,7 +600,7 @@ pub(crate) fn assign_attributes(
         locations[k] = Some(start);
     }
     for (k, input) in inputs.iter().enumerate() {
-        if locations[k].is_some() {
+        if locations[k].is_some() || !located(input) {
             continue;
         }
         let cols = columns(input.ty);
@@ -527,7 +614,10 @@ pub(crate) fn assign_attributes(
         }
         locations[k] = Some(start as u32);
     }
-    Ok(locations.into_iter().map(|l| l.unwrap_or(0)).collect())
+    Ok(locations
+        .into_iter()
+        .map(|l| l.unwrap_or(emit::NO_LOCATION))
+        .collect())
 }
 
 /// The locations that a vertex input takes: one per matrix column.

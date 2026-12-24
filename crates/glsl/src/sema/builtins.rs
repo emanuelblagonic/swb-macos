@@ -21,6 +21,7 @@ use std::sync::OnceLock;
 use super::value::Value;
 use crate::Stage;
 use crate::limits::Limits;
+use crate::pp::Extension;
 use crate::token::{Keyword, keyword};
 use crate::tree::{BasicType, Precision};
 use crate::types::{Base, Scalar, Storage, Type};
@@ -252,6 +253,13 @@ pub(crate) struct Overload {
     pub(crate) out_params: u32,
     /// Only in fragment shaders (§8.8 bias, §8.9).
     pub(crate) fragment_only: bool,
+    /// Only in vertex shaders (GLSL ES 1.00 §8.7: the `Lod` functions).
+    pub(crate) vertex_only: bool,
+    /// GLSL ES 1.00: the extension that has the function.
+    pub(crate) extension: Option<Extension>,
+    /// The name of the function in GLSL ES 3.00, which the emitter writes
+    /// (`texture2D` is `texture`).
+    pub(crate) emit: &'static str,
     /// A texture function: not in constant expressions; the precision of
     /// the result is the sampler's (§8).
     pub(crate) texture: bool,
@@ -259,11 +267,21 @@ pub(crate) struct Overload {
     pub(crate) offset: Option<usize>,
 }
 
-/// The overloads by name.
+/// The overloads of GLSL ES 3.00 by name.
 pub(crate) fn overloads(name: &str) -> &'static [Overload] {
     static TABLE_MAP: OnceLock<HashMap<&'static str, Vec<Overload>>> = OnceLock::new();
     TABLE_MAP
-        .get_or_init(expand_table)
+        .get_or_init(|| expand_table(TABLE))
+        .get(name)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// The overloads of GLSL ES 1.00 by name, those of the extensions
+/// included.
+pub(crate) fn essl1_overloads(name: &str) -> &'static [Overload] {
+    static TABLE_MAP: OnceLock<HashMap<&'static str, Vec<Overload>>> = OnceLock::new();
+    TABLE_MAP
+        .get_or_init(|| expand_table(super::builtins_essl1::TABLE))
         .get(name)
         .map_or(&[], Vec::as_slice)
 }
@@ -276,7 +294,7 @@ pub(crate) fn is_builtin_function(name: &str) -> bool {
 /// Every overload, for the tests.
 #[cfg(test)]
 pub(crate) fn all_overloads() -> Vec<Overload> {
-    let mut all: Vec<Overload> = expand_table().into_values().flatten().collect();
+    let mut all: Vec<Overload> = expand_table(TABLE).into_values().flatten().collect();
     all.sort_by(|a, b| a.name.cmp(b.name));
     all
 }
@@ -298,12 +316,17 @@ struct Uses {
     g: bool,
 }
 
-fn expand_table() -> HashMap<&'static str, Vec<Overload>> {
+pub(super) fn expand_table(table: &'static str) -> HashMap<&'static str, Vec<Overload>> {
     let mut map: HashMap<&'static str, Vec<Overload>> = HashMap::new();
-    for line in TABLE.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
+    for whole in table.lines().map(str::trim) {
+        if whole.is_empty() || whole.starts_with('#') {
             continue;
         }
+        // `prototype -> name`: the name in GLSL ES 3.00.
+        let (line, emit) = match whole.split_once(" -> ") {
+            Some((line, emit)) => (line, Some(emit)),
+            None => (whole, None),
+        };
         let (line, bias) = match line.strip_suffix(" [, float bias])") {
             Some(rest) => (rest, true),
             None => (line.strip_suffix(')').unwrap_or(line), false),
@@ -315,7 +338,8 @@ fn expand_table() -> HashMap<&'static str, Vec<Overload>> {
         for (text, with_bias) in variants {
             // The text is the table's, with ", float bias" appended: keep
             // the name as a slice of the table.
-            for o in expand_line(line, &text, with_bias) {
+            for mut o in expand_line(line, &text, with_bias) {
+                o.emit = emit.unwrap_or(o.name);
                 let list = map.entry(o.name).or_default();
                 if !list.iter().any(|x| x.params == o.params) {
                     list.push(o);
@@ -326,13 +350,55 @@ fn expand_table() -> HashMap<&'static str, Vec<Overload>> {
     map
 }
 
+/// Where a prototype of the table applies.
+#[derive(Clone, Copy)]
+struct Scope {
+    /// The extension of GLSL ES 1.00 that has the function.
+    extension: Option<Extension>,
+    vertex_only: bool,
+    fragment_only: bool,
+}
+
+/// Takes the prefixes from a line of the table and from its prototype:
+/// `frag ` and `vert ` for the stage, `NAME: ` for the extension of GLSL ES
+/// 1.00 (its functions are in fragment shaders only; Chromium, measured).
+fn strip_prefixes<'a>(
+    mut table_line: &'static str,
+    mut text: &'a str,
+    bias: bool,
+) -> (Scope, &'static str, &'a str) {
+    let mut extension = None;
+    for e in Extension::ALL {
+        let prefix = format!("{}: ", e.name());
+        if let Some(rest) = table_line.strip_prefix(prefix.as_str()) {
+            extension = Some(e);
+            table_line = rest;
+            text = text.strip_prefix(prefix.as_str()).unwrap_or(text);
+        }
+    }
+    let vertex_only = table_line.starts_with("vert ");
+    if let Some(rest) = table_line.strip_prefix("vert ") {
+        table_line = rest;
+        text = text.strip_prefix("vert ").unwrap_or(text);
+    }
+    let mut fragment_only = bias || extension.is_some();
+    if let Some(rest) = table_line.strip_prefix("frag ") {
+        fragment_only = true;
+        table_line = rest;
+        text = text.strip_prefix("frag ").unwrap_or(text);
+    }
+    let scope = Scope {
+        extension,
+        vertex_only,
+        fragment_only,
+    };
+    (scope, table_line, text)
+}
+
 /// The overloads of one prototype: `table_line` is the line of the table
 /// (for the name), `text` the prototype without its `)`.
 fn expand_line(table_line: &'static str, text: &str, bias: bool) -> Vec<Overload> {
-    let (fragment_only, table_line, text) = match table_line.strip_prefix("frag ") {
-        Some(rest) => (true, rest, text.strip_prefix("frag ").unwrap_or(text)),
-        None => (bias, table_line, text),
-    };
+    let (scope, table_line, text) = strip_prefixes(table_line, text, bias);
     let Some((head, params)) = text.split_once('(') else {
         return Vec::new();
     };
@@ -419,7 +485,10 @@ fn expand_line(table_line: &'static str, text: &str, bias: bool) -> Vec<Overload
                     ret_precision,
                     params: param_types,
                     out_params,
-                    fragment_only,
+                    fragment_only: scope.fragment_only,
+                    vertex_only: scope.vertex_only,
+                    extension: scope.extension,
+                    emit: name,
                     texture,
                     offset,
                 });
@@ -512,6 +581,85 @@ pub(crate) fn builtin_var(name: &str, stage: Stage, limits: &Limits) -> Option<B
 
 /// The constants of §7.3, with swb's values (ADR 0060 section 6).
 #[allow(clippy::cast_possible_wrap)]
+/// A built-in variable or constant of GLSL ES 1.00 (§7; the extensions
+/// `GL_EXT_frag_depth` and `GL_EXT_draw_buffers`). `frag_data` is the size
+/// of `gl_FragData`.
+pub(crate) fn essl1_builtin_var(
+    name: &str,
+    stage: Stage,
+    limits: &Limits,
+    frag_data: u32,
+) -> Option<BuiltinVar> {
+    use Precision::{High, Medium};
+    let var = |name, ty, precision, storage| {
+        Some(BuiltinVar {
+            name,
+            ty,
+            precision,
+            storage,
+            value: None,
+        })
+    };
+    let float = |n| Type::vector(Scalar::Float, n);
+    let vertex = stage == Stage::Vertex;
+    let constant = |name, v: u32| {
+        Some(BuiltinVar {
+            name,
+            ty: Type::INT,
+            precision: Some(Medium),
+            storage: Storage::Const,
+            value: Some(i32::try_from(v).unwrap_or(i32::MAX)),
+        })
+    };
+    match name {
+        "gl_Position" if vertex => var("gl_Position", float(4), Some(High), Storage::Out),
+        "gl_PointSize" if vertex => var("gl_PointSize", float(1), Some(Medium), Storage::Out),
+        "gl_FragCoord" if !vertex => var("gl_FragCoord", float(4), Some(Medium), Storage::In),
+        "gl_FrontFacing" if !vertex => var("gl_FrontFacing", Type::BOOL, None, Storage::In),
+        "gl_PointCoord" if !vertex => var("gl_PointCoord", float(2), Some(Medium), Storage::In),
+        "gl_FragColor" if !vertex => var("gl_FragColor", float(4), Some(Medium), Storage::Out),
+        "gl_FragData" if !vertex => {
+            let ty = Type {
+                array: Some(frag_data),
+                ..float(4)
+            };
+            var("gl_FragData", ty, Some(Medium), Storage::Out)
+        }
+        "gl_FragDepthEXT" if !vertex && limits.webgl1 && limits.extensions.frag_depth => {
+            var("gl_FragDepthEXT", float(1), Some(High), Storage::Out)
+        }
+        "gl_DepthRange" => var(
+            "gl_DepthRange",
+            Type::of(Base::Struct(crate::types::BUILTIN_DEPTH_RANGE)),
+            None,
+            Storage::Uniform,
+        ),
+        "gl_MaxVertexAttribs" => constant("gl_MaxVertexAttribs", limits.max_vertex_attribs),
+        "gl_MaxVertexUniformVectors" => constant(
+            "gl_MaxVertexUniformVectors",
+            limits.max_vertex_uniform_vectors,
+        ),
+        "gl_MaxVaryingVectors" => constant("gl_MaxVaryingVectors", limits.max_varying_vectors),
+        "gl_MaxVertexTextureImageUnits" => constant(
+            "gl_MaxVertexTextureImageUnits",
+            limits.max_vertex_texture_image_units,
+        ),
+        "gl_MaxCombinedTextureImageUnits" => constant(
+            "gl_MaxCombinedTextureImageUnits",
+            limits.max_combined_texture_image_units,
+        ),
+        "gl_MaxTextureImageUnits" => {
+            constant("gl_MaxTextureImageUnits", limits.max_texture_image_units)
+        }
+        "gl_MaxFragmentUniformVectors" => constant(
+            "gl_MaxFragmentUniformVectors",
+            limits.max_fragment_uniform_vectors,
+        ),
+        "gl_MaxDrawBuffers" => constant("gl_MaxDrawBuffers", limits.essl1_max_draw_buffers()),
+        _ => None,
+    }
+}
+
 fn builtin_constant(name: &str, l: &Limits) -> Option<(&'static str, i32)> {
     let list: [(&'static str, i64); 11] = [
         ("gl_MaxVertexAttribs", l.max_vertex_attribs.into()),

@@ -269,6 +269,9 @@ pub struct Variable {
     /// without the branches of `if` statements whose condition is a
     /// constant expression that excludes them (ADR 0061 section 4).
     pub used: bool,
+    /// Named somewhere in the shader after its declaration, also in code
+    /// that `main` does not reach.
+    pub referenced: bool,
     /// Where the name is declared.
     pub loc: Location,
 }
@@ -387,6 +390,15 @@ impl BlockType {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Info {
+    /// The version of the language of the shader.
+    pub version: crate::Version,
+    /// GLSL ES 1.00: the fragment color (`gl_FragColor`, or
+    /// `gl_FragData[0]` of a shader that does not enable
+    /// `GL_EXT_draw_buffers`) goes to every draw buffer (ADR 0180 section
+    /// 5).
+    pub broadcast: bool,
+    /// GLSL ES 1.00: the number of elements of `gl_FragData`.
+    pub frag_data_size: u32,
     /// The type of each expression of the tree, by [`crate::tree::ExprId`].
     pub exprs: Vec<ExprType>,
     /// The variables, in the order of declaration (built-ins when first

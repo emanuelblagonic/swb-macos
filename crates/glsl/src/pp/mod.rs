@@ -19,10 +19,10 @@ pub(crate) mod lexer;
 
 use std::collections::HashMap;
 
-use crate::Stage;
 use crate::diag::{Diagnostic, Location};
 use crate::limits::Limits;
 use crate::names::{NameId, Names};
+use crate::{Stage, Version};
 use expr::{ExprParser, trailing_token_error};
 use lexer::{FROM_MACRO, LEADING_SPACE, LINE_START, Lexer, NO_EXPAND, PpKind, PpToken, Punct};
 
@@ -33,9 +33,69 @@ pub(crate) enum Start {
     Version300,
     /// No token at all.
     Empty,
-    /// No `#version` first: GLSL ES 1.00.
+    /// No `#version` first, or `#version 100`: GLSL ES 1.00.
     Essl1,
 }
+
+/// The shader extensions of GLSL ES 1.00 that a WebGL 1 context can
+/// enable (ADR 0180 section 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Extension {
+    /// `GL_OES_standard_derivatives`.
+    StandardDerivatives,
+    /// `GL_EXT_shader_texture_lod`.
+    ShaderTextureLod,
+    /// `GL_EXT_frag_depth`.
+    FragDepth,
+    /// `GL_EXT_draw_buffers`.
+    DrawBuffers,
+}
+
+impl Extension {
+    /// All extensions, in the order of their state.
+    pub(crate) const ALL: [Self; 4] = [
+        Self::StandardDerivatives,
+        Self::ShaderTextureLod,
+        Self::FragDepth,
+        Self::DrawBuffers,
+    ];
+
+    /// The name in `#extension` and of the macro.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::StandardDerivatives => "GL_OES_standard_derivatives",
+            Self::ShaderTextureLod => "GL_EXT_shader_texture_lod",
+            Self::FragDepth => "GL_EXT_frag_depth",
+            Self::DrawBuffers => "GL_EXT_draw_buffers",
+        }
+    }
+
+    /// Whether the context has the extension.
+    pub(crate) fn available(self, limits: &Limits) -> bool {
+        let e = limits.extensions;
+        match self {
+            Self::StandardDerivatives => e.standard_derivatives,
+            Self::ShaderTextureLod => e.shader_texture_lod,
+            Self::FragDepth => e.frag_depth,
+            Self::DrawBuffers => e.draw_buffers,
+        }
+    }
+}
+
+/// What `#extension` said last about an extension (§3.5 of GLSL ES 1.00).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Behavior {
+    /// `disable`, and the state at the start.
+    #[default]
+    Disabled,
+    /// `warn`.
+    Warn,
+    /// `enable` or `require`.
+    Enabled,
+}
+
+/// The behavior of each extension of [`Extension::ALL`].
+pub(crate) type Behaviors = [Behavior; 4];
 
 /// The message of a `#version` after other tokens (Chromium's).
 const VERSION_NOT_FIRST: &str =
@@ -47,7 +107,9 @@ enum MacroKind {
     Line,
     File,
     Version,
-    GlEs,
+    /// A predefined macro with the value 1: `GL_ES`,
+    /// `GL_FRAGMENT_PRECISION_HIGH`, the name of an extension.
+    One,
 }
 
 #[derive(Clone, Debug)]
@@ -115,8 +177,11 @@ pub(crate) struct Preprocessor<'a> {
     budget: usize,
     /// `#pragma STDGL invariant(all)` was seen.
     pub(crate) invariant_all: bool,
-    /// The last error was a `#version` after other tokens.
-    version_error: bool,
+    /// The language version; GLSL ES 3.00 until `start` has read the
+    /// first line.
+    pub(crate) version: Version,
+    /// The state of the extensions of GLSL ES 1.00.
+    pub(crate) behaviors: Behaviors,
     words: Words,
 }
 
@@ -133,7 +198,9 @@ impl<'a> Preprocessor<'a> {
             ("__LINE__", MacroKind::Line),
             ("__FILE__", MacroKind::File),
             ("__VERSION__", MacroKind::Version),
-            ("GL_ES", MacroKind::GlEs),
+            ("GL_ES", MacroKind::One),
+            // Chromium defines it in both versions and stages (measured).
+            ("GL_FRAGMENT_PRECISION_HIGH", MacroKind::One),
         ] {
             macros.insert(
                 names.intern(name),
@@ -158,7 +225,8 @@ impl<'a> Preprocessor<'a> {
             seen_text: false,
             budget: 0,
             invariant_all: false,
-            version_error: false,
+            version: Version::Es300,
+            behaviors: Behaviors::default(),
             words,
         }
     }
@@ -192,7 +260,9 @@ impl<'a> Preprocessor<'a> {
 
     // ----- The start: #version (§3.4) -----
 
-    /// Reads the `#version` directive that must start the source.
+    /// Reads the `#version` directive, when the source starts with one,
+    /// and sets the version: without the directive the source is GLSL ES
+    /// 1.00 (GLSL ES 1.00 §3.3).
     pub(crate) fn start(&mut self) -> Result<Start, Diagnostic> {
         let mut first = self.lex()?;
         while first.kind == PpKind::Newline {
@@ -203,7 +273,11 @@ impl<'a> Preprocessor<'a> {
             PpKind::Hash => {
                 let name = self.lex()?;
                 if name.kind == PpKind::Ident && name.name == self.words.version {
-                    return self.version_line(&first);
+                    let start = self.version_line(&first)?;
+                    if start == Start::Essl1 {
+                        self.begin_essl1();
+                    }
+                    return Ok(start);
                 }
                 self.pushback.push(name);
             }
@@ -216,29 +290,63 @@ impl<'a> Preprocessor<'a> {
             _ => {}
         }
         self.pushback.push(first);
+        self.begin_essl1();
         Ok(Start::Essl1)
     }
 
-    /// The rest of a `#version` line. Only white space and block comments
-    /// that end on line 1 may come before it (Chromium, measured; §3.4
-    /// allows no comment). No macro expansion on the line (§3.5).
+    /// The source is GLSL ES 1.00: the version, and the macros of the
+    /// extensions that the context has (each has the value 1; Chromium,
+    /// measured: a WebGL 2 context defines none).
+    fn begin_essl1(&mut self) {
+        self.version = Version::Es100;
+        if !self.limits.webgl1 {
+            return;
+        }
+        for e in Extension::ALL {
+            if e.available(self.limits) {
+                self.macros.insert(
+                    self.names.intern(e.name()),
+                    Macro {
+                        kind: MacroKind::One,
+                        params: None,
+                        body: Vec::new(),
+                    },
+                );
+            }
+        }
+    }
+
+    /// The rest of a `#version` line (Chromium, measured: probe cases
+    /// `essl1-compile-*` of `tools/probes/webgl-shaders.json`). Only white
+    /// space and comments may come before it; `#version 300 es` must also
+    /// be on line 1. No macro expansion on the line (§3.5). A WebGL 1
+    /// context accepts version 100 only.
     fn version_line(&mut self, hash: &PpToken) -> Result<Start, Diagnostic> {
+        let invalid = || error_at(hash, "\n", "invalid version directive");
+        let number = self.lex()?;
+        match number.kind {
+            PpKind::Number => {}
+            PpKind::Newline | PpKind::Eof => return Err(invalid()),
+            _ => return Err(self.error(&number, "invalid version number")),
+        }
+        let Ok(crate::token::Number::Int(value @ (100 | 300 | 310 | 320))) =
+            crate::token::parse_integer(self.names.text(number.name))
+        else {
+            return Err(self.error(&number, "client/version number not supported"));
+        };
+        if value == 100 {
+            let end = self.lex()?;
+            if !matches!(end.kind, PpKind::Newline | PpKind::Eof) {
+                return Err(self.error(&end, "unexpected token"));
+            }
+            return Ok(Start::Essl1);
+        }
         if hash.loc.line != 1 {
             return Err(error_at(
                 hash,
                 "\n",
                 "#version directive must occur on the first line of the shader",
             ));
-        }
-        let invalid = || error_at(hash, "\n", "invalid version directive");
-        let number = self.lex()?;
-        if number.kind != PpKind::Number {
-            return Err(invalid());
-        }
-        match crate::token::parse_integer(self.names.text(number.name)) {
-            Ok(crate::token::Number::Int(300)) => {}
-            Ok(crate::token::Number::Int(100)) => return Ok(Start::Essl1),
-            _ => return Err(Diagnostic::unplaced("unsupported shader version")),
         }
         let es = self.lex()?;
         match es.kind {
@@ -250,35 +358,16 @@ impl<'a> Preprocessor<'a> {
         if !matches!(end.kind, PpKind::Newline | PpKind::Eof) {
             return Err(self.error(&end, "unexpected token"));
         }
-        Ok(Start::Version300)
-    }
-
-    /// For a source that is GLSL ES 1.00: reads on to find a later
-    /// `#version`, which is Chromium's first error then; else the error
-    /// that swb does not support GLSL ES 1.00 (ADR 0061 section 1), with
-    /// `true`.
-    pub(crate) fn essl1_error(&mut self) -> (Diagnostic, bool) {
-        let rejection = Diagnostic::error(
-            Location { string: 0, line: 1 },
-            0,
-            "",
-            "swb supports only GLSL ES 3.00 shaders (#version 300 es)",
-        );
-        loop {
-            match self.next() {
-                Ok(t) if t.kind == PpKind::Eof => break,
-                Ok(_) => {}
-                Err(e) => {
-                    if self.version_error {
-                        self.warnings.clear();
-                        return (e, false);
-                    }
-                    break;
-                }
-            }
+        if self.limits.webgl1 {
+            let message = format!("unsupported shader version {value}");
+            return Err(error_at(hash, "", message));
         }
-        self.warnings.clear();
-        (rejection, true)
+        if value != 300 {
+            // Chromium 159 says "0:1: '' : unsupported shader version 310";
+            // the recorded verdicts of older versions have these words.
+            return Err(Diagnostic::unplaced("unsupported shader version"));
+        }
+        Ok(Start::Version300)
     }
 
     // ----- Tokens for the parser -----
@@ -402,8 +491,11 @@ impl<'a> Preprocessor<'a> {
                 MacroKind::User => None,
                 MacroKind::Line => Some(t.loc.line),
                 MacroKind::File => Some(t.loc.string),
-                MacroKind::Version => Some(300),
-                MacroKind::GlEs => Some(1),
+                MacroKind::Version => Some(match self.version {
+                    Version::Es100 => 100,
+                    Version::Es300 => 300,
+                }),
+                MacroKind::One => Some(1),
             };
             if let Some(value) = value {
                 t.kind = PpKind::Number;
@@ -660,10 +752,7 @@ impl<'a> Preprocessor<'a> {
             "pragma" => self.pragma(),
             "extension" => self.extension(&name),
             "line" => self.line_directive(&name),
-            "version" => {
-                self.version_error = true;
-                Err(error_at(&name, "version", VERSION_NOT_FIRST))
-            }
+            "version" => Err(error_at(&name, "version", VERSION_NOT_FIRST)),
             _ => Err(self.error(&name, "invalid directive name")),
         }
     }
@@ -1017,7 +1106,8 @@ impl<'a> Preprocessor<'a> {
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         match words.as_slice() {
             ["STDGL", "invariant", "(", "all", ")"] => {
-                if self.stage == Stage::Fragment {
+                // GLSL ES 1.00 has the pragma in both stages (measured).
+                if self.stage == Stage::Fragment && self.version == Version::Es300 {
                     return Err(error_at(
                         &toks[1],
                         "invariant",
@@ -1040,16 +1130,15 @@ impl<'a> Preprocessor<'a> {
         Ok(())
     }
 
-    /// `#extension NAME : BEHAVIOR` (§3.5). swb supports no extension.
+    /// `#extension NAME : BEHAVIOR` (§3.5; Chromium, measured). GLSL ES
+    /// 3.00 has no extension in swb; GLSL ES 1.00 in a WebGL 1 context has
+    /// those that the context enabled. No macro expansion on the line.
     fn extension(&mut self, directive: &PpToken) -> Result<(), Diagnostic> {
-        if self.seen_text {
-            return Err(error_at(
-                directive,
-                "\n",
-                "extension directive must occur before any non-preprocessor tokens in ESSL3",
-            ));
-        }
+        self.extension_place(directive)?;
         let name = self.line_token()?;
+        if matches!(name.kind, PpKind::Newline | PpKind::Eof) && self.version == Version::Es100 {
+            return Err(error_at(directive, "\n", "invalid extension directive"));
+        }
         if name.kind != PpKind::Ident {
             return Err(self.error(&name, "unexpected token"));
         }
@@ -1064,23 +1153,38 @@ impl<'a> Preprocessor<'a> {
         } else {
             ""
         };
-        if !matches!(behavior_text, "require" | "enable" | "warn" | "disable") {
-            return Err(self.error(&name, "behavior invalid"));
-        }
+        let state = match behavior_text {
+            "require" | "enable" => Behavior::Enabled,
+            "warn" => Behavior::Warn,
+            "disable" => Behavior::Disabled,
+            _ => return Err(self.error(&name, "behavior invalid")),
+        };
+        let require = behavior_text == "require";
         let behavior_text = behavior_text.to_owned();
         let end = self.line_token()?;
         if !matches!(end.kind, PpKind::Newline | PpKind::Eof) {
             return Err(self.error(&end, "unexpected token"));
         }
-        let all = self.names.text(name.name) == "all";
-        match (all, behavior_text.as_str()) {
-            (true, "require" | "enable") => {
+        let text = self.names.text(name.name);
+        if text == "all" {
+            if state == Behavior::Enabled {
                 let message = format!("extension cannot have '{behavior_text}' behavior");
-                Err(self.error(&name, message))
+                return Err(self.error(&name, message));
             }
-            (true, _) => Ok(()),
-            (false, "require") => Err(self.error(&name, "extension is not supported")),
-            (false, _) => {
+            for (k, e) in Extension::ALL.into_iter().enumerate() {
+                if self.has_extension(e) {
+                    self.behaviors[k] = state;
+                }
+            }
+            return Ok(());
+        }
+        let known = Extension::ALL
+            .into_iter()
+            .position(|e| e.name() == text && self.has_extension(e));
+        match known {
+            Some(k) => self.behaviors[k] = state,
+            None if require => return Err(self.error(&name, "extension is not supported")),
+            None => {
                 let w = Diagnostic::warning(
                     name.loc,
                     name.offset,
@@ -1088,9 +1192,41 @@ impl<'a> Preprocessor<'a> {
                     "extension is not supported",
                 );
                 self.warnings.push(w);
-                Ok(())
             }
         }
+        Ok(())
+    }
+
+    /// Whether a shader of this version and context can use the extension.
+    fn has_extension(&self, e: Extension) -> bool {
+        self.version == Version::Es100 && self.limits.webgl1 && e.available(self.limits)
+    }
+
+    /// `#extension` after a token that is not part of a directive: an error
+    /// in a WebGL 2 context, a warning in a WebGL 1 context (WebGL 2
+    /// §6.24; Chromium, measured).
+    fn extension_place(&mut self, directive: &PpToken) -> Result<(), Diagnostic> {
+        if !self.seen_text {
+            return Ok(());
+        }
+        let message = match (self.version, self.limits.webgl1) {
+            (Version::Es300, _) => {
+                "extension directive must occur before any non-preprocessor tokens in ESSL3"
+            }
+            (Version::Es100, false) => {
+                "extension directive must occur before any non-preprocessor tokens in ESSL1"
+            }
+            (Version::Es100, true) => {
+                self.warnings.push(Diagnostic::warning(
+                    directive.loc,
+                    directive.offset,
+                    "\n",
+                    "extension directive should occur before any non-preprocessor tokens",
+                ));
+                return Ok(());
+            }
+        };
+        Err(error_at(directive, "\n", message))
     }
 
     /// `#line N` and `#line N S`: the next line is N (GLSL ES 3.00 rule,
