@@ -1476,6 +1476,40 @@ medians of 3 runs. Chromium 148 with `--webgl gpu-egl` (the same driver).
   world, the direction and feel of mouse look, the Wayland pointer lock,
   mining, placing and the hotbar with real input in the window.
 
+### M23 maintenance: results (2026-12-24)
+
+- Two read-only reviews (the GPU side: 11 items; the browser side, paint
+  and the tools: 16 items) found no bug. One implementer made 21 items:
+  names and comments without step labels (`execute_5b` is
+  `execute_state_and_draws`), 13 dead constants removed, narrower
+  visibility in `swb-gl-ffi` and `swb-gpu-ipc`, the large files split
+  along their parts (`gpu-ipc/src/command/`, `gpu/src/execute/`,
+  `gpu-ipc/tests/codec_hostile.rs`, `web/src/webgl/sources.rs`,
+  `framebuffer_bindings.rs`, `list_bindings.rs`), `link_program` in four
+  steps. Duplication: the browser takes the size of a pixel transfer from
+  `swb-gpu-ipc` (`pixels.rs`); `swb-gl-ffi` keeps its own copy for its
+  `unsafe` calls (ADR 0060 section 8), and `crates/gpu/tests/pixel_sizes.rs`
+  compares the two over every format, type, six pixel stores and eight
+  sizes up to overflow. The format table takes its GL numbers from the
+  protocol enums (a test compares the facts); the uploads use
+  `swb_canvas::premultiply`; one `Context::object_arg`; the shared guard
+  helpers of the M22 and M23 exit tests in `common/exit_guards.rs`; the
+  shared code of `gui-voxel` and `gui-pointer-lock` in
+  `tools/swbtools/gui_checks.py`. Not applied: backlog, "Code quality",
+  "WebGL, input and tests".
+- `just snapshot` before and after: no difference (418 files).
+- New recipes at the owner's request: `just build-full` and `just
+  run-full` build with every feature of the crate `swb` (today `media`
+  and `webgl`; a new feature is included without a change of the
+  recipes); `just lint-full`, part of `just check-media`, builds the
+  features together.
+- WebGL stays off in the default build (works item 6, the owner's
+  decision). The owner's try of the voxel game on the Wayland desktop
+  (works item 9): it works; after the first 35 s, median 31 frames per
+  second (21 to 41 apart from two seconds) in a 1280 x 860 window; in the
+  first 30 s of the run 10 to 18
+  (cause not known; backlog, "Performance").
+
 ## Backlog
 
 Open work that no milestone has planned yet, grouped by area. Each item
@@ -5566,6 +5600,12 @@ findings to the area where they belong.
   25 M, rectangles 16 M. Under valgrind the script limits can cut a long
   setup script short, so a profile must check that it draws the right
   frame (the reproduction asserts it). (M23 step 8c)
+- The owner's try of the voxel game (Wayland, 1280 x 860, a release
+  `webgl` build): after the first 35 s, 21 to 41 frames per second
+  (median 31; one second at 12 and one at 18), render median 8.6 ms; in
+  the first 30 s of the run only 10 to 18. The
+  log does not show what the page showed then; the cause is not
+  measured. (M23 maintenance)
 - Layout is not incremental: after a change of one `span`, a layout run lays
   out the page again (10 ms, 8,800 elements; 224 runs and 2.2 s in the 25 s
   session on the YouTube page). The owner left this and the next cause for a
@@ -6780,6 +6820,27 @@ findings to the area where they belong.
 - The test-only media methods of `Page` go through three layers each; one
   `Page::media_diagnostics()` returning a struct would replace nine of
   them. (M14 maintenance)
+
+#### WebGL, input and tests
+
+- M23 maintenance, not applied (behaviour-neutral, low value): the
+  OpenGL ES limits are listed three times (`gpu-ipc/src/limits.rs`
+  `LIMITS`, `glsl/src/limits.rs`, the `GL_MAX_*` constants of
+  `gl-ffi/src/consts.rs`); `swb-glsl` has no dependencies by design, so
+  only the `gl-ffi` and `gpu-ipc` lists could become one. The guard `if
+  !self.live() { return; }` is written 135 times in `web/src/webgl/` (a
+  macro would save about 270 lines). The departure matcher of the test
+  files (`engine/tests/webgl.rs` `covers`, `automation/tests/voxel_game.rs`
+  `departs`, with an empty `DEPARTURES` table) could be one helper in
+  `tests/common/`. `automation/src/methods.rs` (`press_modifiers`,
+  `release_modifiers`) and `steps.rs` (`modified_point_step`) press
+  modifiers in the same order with different code. The four modifier
+  variants of `engine/src/input.rs` `Key` repeat four arms in every
+  `match` (one `Key::Modifier(kind, side)` when more modifier keys come).
+  `crates/swb/src/main.rs` `main` is 104 lines. Step labels ("M23 step
+  5b3", "step 7b") remain in comments that the review did not list
+  (`gpu-ipc/src/message.rs`, `host/channel.rs`, `swb/src/gui/`, canvas,
+  paint, the Python tools). (M23 maintenance)
 
 #### JS engine, tools and dependencies
 

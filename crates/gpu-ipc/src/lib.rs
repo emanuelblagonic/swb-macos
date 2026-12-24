@@ -6,22 +6,25 @@
 //!   [`ToBrowser`], with [`PROTOCOL_VERSION`] and [`BUILD_ID`] in `Hello`.
 //! - `socket.rs`: the framing of messages and descriptors on a Unix stream
 //!   socket ([`send`], [`receive`]).
-//! - `command.rs`: the command records of a command buffer, the browser's
-//!   [`Encoder`] and the GPU process's checking [`Decoder`].
+//! - `command/`: the command records of a command buffer (`mod.rs`: the
+//!   records and their limits; `encode.rs`: the browser's [`Encoder`];
+//!   `decode.rs`: the GPU process's checking [`Decoder`]).
 //! - `enums.rs`: the OpenGL ES values that the protocol allows.
 //! - `shared.rs`: the browser's shared files ([`SharedFile`]) and the
 //!   sizes of the areas.
 //! - `limits.rs`: the limits of `Ready`.
+//! - `pixels.rs`: the bytes of a pixel transfer (OpenGL ES 3.0.6 §3.7.2).
+//! - `wire.rs`: the helpers of the codecs (the writer and the reader of the
+//!   little endian fields).
+//! - `host/`: the browser's side of the GPU process: [`GpuHost`] (the
+//!   process, its start, ends and restarts) and [`Channel`] (one page's
+//!   connection, its contexts and deadlines).
 //!
 //! Every decoder treats its input as hostile: a malformed message, record
 //! or file gives an [`Error`], never a panic. The GPU process ends the
 //! context of a bad record and the channel of a bad message; the browser
 //! treats a bad message from the GPU process as its crash (ADR 0060
 //! section 5).
-//!
-//! - `host/`: the browser's side of the GPU process: [`GpuHost`] (the
-//!   process, its start, ends and restarts) and [`Channel`] (one page's
-//!   connection, its contexts and deadlines).
 //!
 //! The GPU process itself is the crate `swb-gpu`.
 
@@ -30,16 +33,16 @@ mod enums;
 mod host;
 mod limits;
 mod message;
+mod pixels;
 mod shared;
 mod socket;
 mod wire;
 
 pub use command::{
     BufferSource, ClearValue, Command, Data, Decoder, Encoder, INLINE_DATA_MAX, IdKind, Ids,
-    MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_LEVELS, MAX_SAMPLES, MAX_SHADER_SOURCE, MAX_STRIDE,
-    MAX_TEXTURE_SIZE, MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_LIST, MAX_UNIFORM_NAME,
-    MAX_UNIFORM_VALUES, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS, PixelStore, UniformName, UniformValues,
-    Vec4Value, decode_uniform_names, encode_uniform_names,
+    MAX_3D_TEXTURE_SIZE, MAX_DRAW_BUFFERS, MAX_SAMPLES, MAX_STRIDE, MAX_TEXTURE_SIZE,
+    MAX_TEXTURE_UNITS, MAX_UNIFORM_ELEMENTS, MAX_UNIFORM_NAME, MAX_UNIFORMS, MAX_VERTEX_ATTRIBS,
+    PixelStore, UniformName, UniformValues, Vec4Value, decode_uniform_names, encode_uniform_names,
 };
 pub use enums::{
     Attachment, AttribType, BlendEquation, BlendFactor, BufferTarget, BufferUsage, CLEAR_BITS,
@@ -49,24 +52,22 @@ pub use enums::{
     TextureParameter, TextureTarget, UnsizedFormat,
 };
 pub use host::{
-    Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss,
-    PAGE_BLAME_LIMIT, PROCESS_END_LIMIT, TEST_DEADLINE, TEST_EGL_VENDOR_FILE_ENV, browser_binary,
-    mesa_vendor_file, test_binary,
+    Channel, DEADLINE, Event, GPU_BINARY_ENV, GpuHost, HostConfig, HostError, Loss, TEST_DEADLINE,
+    TEST_EGL_VENDOR_FILE_ENV, browser_binary, mesa_vendor_file, test_binary,
 };
 pub use limits::{
     LIMITS, Limit, LimitKind, LimitQuery, LimitValues, PRECISION_TYPES, Precision, limit_query,
 };
 pub use message::{
-    Area, ContextAttributes, FormatSamples, LossReason, MAX_LOG, MAX_PAYLOAD, MAX_QUERY_RESULTS,
-    MAX_TEXT, Message, QueryResult, ReadRequest, Ready, ToBrowser, ToGpu, cut_log,
+    Area, ContextAttributes, FormatSamples, LossReason, MAX_LOG, MAX_QUERY_RESULTS, MAX_TEXT,
+    Message, QueryResult, ReadRequest, Ready, ToBrowser, ToGpu, cut_log,
 };
+pub use pixels::{group_size, strides, transfer_size};
 pub use shared::{
-    AREA_IDLE, AREA_MAX, AREA_MIN, COMMAND_BUFFER_SIZE, SharedFile, area_for, area_size,
-    check_received_file, frame_image_size, upload_parts,
+    AREA_MAX, COMMAND_BUFFER_SIZE, SharedFile, area_for, area_size, check_received_file,
+    frame_image_size, upload_parts,
 };
-pub use socket::{
-    HEADER_LEN, MAX_DESCRIPTORS, Received, receive, receive_frame, send, send_frame, send_raw,
-};
+pub use socket::{Received, receive, receive_frame, send, send_frame, send_raw};
 
 include!(concat!(env!("OUT_DIR"), "/build_id.rs"));
 

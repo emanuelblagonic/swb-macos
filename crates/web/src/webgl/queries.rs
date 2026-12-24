@@ -1,6 +1,6 @@
 //! Query objects and sync objects of a context (WebGL 2 §5.14.12 and
-//! §5.14.13, OpenGL ES 3.0.6 §2.14, §4.1.6 and §5.2; M23 step 5b3; ADR
-//! 0060 section 3).
+//! §5.14.13, OpenGL ES 3.0.6 §2.14, §4.1.6 and §5.2; ADR 0060
+//! section 3).
 //!
 //! Queries: the GPU process runs `beginQuery` and `endQuery`; each end has
 //! a serial number of the context, and the GPU process reports the result
@@ -95,12 +95,11 @@ impl Context {
     /// A query argument of a call: `INVALID_OPERATION` for another
     /// context's, an invalidated or a deleted query.
     fn query_arg(&mut self, query: ObjectRef) -> Option<u32> {
-        let id = self.own(query)?;
-        if !self.shadow.queries.objects.contains_key(&id) {
-            self.error(ErrorCode::InvalidOperation);
-            return None;
-        }
-        Some(id)
+        self.object_arg(
+            query,
+            |shadow, id| shadow.queries.objects.contains_key(&id),
+            ErrorCode::InvalidOperation,
+        )
     }
 
     /// A query target: `INVALID_ENUM` for another name.

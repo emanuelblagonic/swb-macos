@@ -595,7 +595,7 @@ const CLEAR_CASES: [&str; 8] = [
 /// Runs the clear case `case` of [`CLEAR_CASES`] and returns the pixels of the canvas, the
 /// held snapshot and the memory's changed flag, as text.
 fn clear_case(case: usize, general: bool) -> String {
-    image::GENERAL_ONLY.with(|g| g.set(general));
+    image::FORCE_GENERAL_PATH.with(|g| g.set(general));
     // 256 pixels of work per whole fill or clear: the budget lasts for three of them.
     let limit = if case >= 6 { 600 } else { 1_000_000 };
     let memory = DocumentCanvasState::with_limits(1 << 20, limit);
@@ -624,7 +624,7 @@ fn clear_case(case: usize, general: bool) -> String {
         c.clear_rect(0.0, 0.0, 16.0, 16.0);
     }
     let held = held.flatten().map(|b| b.data().to_vec());
-    image::GENERAL_ONLY.with(|g| g.set(false));
+    image::FORCE_GENERAL_PATH.with(|g| g.set(false));
     format!(
         "{} held={:?} changed={}",
         d(&c, 0, 0, 16, 16),
@@ -669,7 +669,7 @@ fn the_gradient_fast_path_equals_the_general_path() {
         ]
     };
     let render = |general: bool| {
-        image::GENERAL_ONLY.with(|g| g.set(general));
+        image::FORCE_GENERAL_PATH.with(|g| g.set(general));
         let memory = DocumentCanvasState::default();
         let mut out = Vec::new();
         for gradient in gradients() {
@@ -715,7 +715,7 @@ fn the_gradient_fast_path_equals_the_general_path() {
                 }
             }
         }
-        image::GENERAL_ONLY.with(|g| g.set(false));
+        image::FORCE_GENERAL_PATH.with(|g| g.set(false));
         out
     };
     assert_eq!(render(false), render(true));

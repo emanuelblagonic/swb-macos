@@ -1,4 +1,4 @@
-//! Query objects (M23 step 5b3, ADR 0060 section 3): the occlusion queries
+//! Query objects (ADR 0060 section 3): the occlusion queries
 //! and `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN`. The GPU process reads a
 //! result only after the fence of the flush that ended the query signaled,
 //! first `QUERY_RESULT_AVAILABLE`, so no read waits for the GPU.

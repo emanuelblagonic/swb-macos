@@ -1,6 +1,6 @@
 //! `readPixels` into an `ArrayBufferView` (WebGL 1 §5.14.12, WebGL 2
 //! §5.14.12 and §5.36 "Reading Pixels Outside the Framebuffer", OpenGL ES
-//! 3.0.6 §4.3.2), M23 step 5a4b: the voxel page's probe reads its frames
+//! 3.0.6 §4.3.2): the voxel page's probe reads its frames
 //! with it. The browser checks the call on the shadow state, asks the GPU
 //! process for the part of the rectangle that lies inside the read buffer
 //! (tight rows, in parts of at most 64 MiB) and places the rows in the

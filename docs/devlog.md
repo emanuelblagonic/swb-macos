@@ -4,6 +4,29 @@ Newest entries first. One entry per working session or milestone. Record what
 was done, what was learned, and what is next. Keep entries short; details go
 in commit messages, ADRs and other docs.
 
+## 2026-12-24: M23 maintenance, full builds
+
+- The owner tried the voxel game in the GUI (works item 9): it works.
+  The frame log: median 31 frames per second after the first 35 s in a
+  1280 x 860 window, 10 to 18 in the first 30 s (cause not known;
+  backlog). The owner keeps WebGL off in the default build (works item
+  6), as `media`.
+- Maintenance: two read-only reviews (27 items, no bug), one implementer
+  for 21 of them. Step labels in names and comments replaced by what the
+  code does; dead constants removed; narrower visibility; the large files
+  of `swb-gpu-ipc`, `swb-gpu` and `web/src/webgl/` split along their
+  parts. The browser takes the size of a pixel transfer from
+  `swb-gpu-ipc`; `swb-gl-ffi` keeps its copy (ADR 0060 section 8) and a
+  test compares the two. The exit tests of M22 and M23 share their guard
+  helpers, the two GUI tools share `gui_checks.py`. `just snapshot`:
+  no difference. Six items went to the backlog.
+- `just build-full` and `just run-full` build with every feature of the
+  crate `swb` (today `media` and `webgl`), so a new feature needs no new
+  recipe; `just lint-full` in `just check-media` keeps the features
+  building together.
+- Next: the M23 closing commit (target 16 accepted, the exit test's
+  items 6 and 9).
+
 ## 2026-12-24: M23 step 9, the exit test
 
 - `crates/automation/tests/m23_exit.rs` maps the 9 works items of M23 to

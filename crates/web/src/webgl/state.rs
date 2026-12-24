@@ -1,4 +1,4 @@
-//! The fixed-function state calls of M23 step 5b1 (OpenGL ES 3.0.6 §4.1,
+//! The fixed-function state calls (OpenGL ES 3.0.6 §4.1,
 //! §4.2, §3.6, §2.13, §5.3; WebGL 1 §6.11, §6.12, §6.13; WebGL 2 §5.14.3
 //! and §5.14.11), their `getParameter` answers, the stencil consistency
 //! rule of the draws (WebGL 1 §6.11) and `clearBuffer*` (OpenGL ES 3.0.6

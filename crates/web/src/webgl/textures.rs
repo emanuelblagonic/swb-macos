@@ -294,18 +294,17 @@ impl Context {
     /// A texture argument: `INVALID_OPERATION` for another context's, an
     /// invalidated or a deleted texture.
     fn texture_arg(&mut self, object: ObjectRef) -> Option<u32> {
-        let id = self.own(object)?;
-        if self
-            .shadow
-            .textures
-            .textures
-            .get(&id)
-            .is_none_or(|t| t.deleted)
-        {
-            self.error(ErrorCode::InvalidOperation);
-            return None;
-        }
-        Some(id)
+        self.object_arg(
+            object,
+            |shadow, id| {
+                shadow
+                    .textures
+                    .textures
+                    .get(&id)
+                    .is_some_and(|t| !t.deleted)
+            },
+            ErrorCode::InvalidOperation,
+        )
     }
 
     /// The texture bound to `target` of the active unit: `INVALID_ENUM`

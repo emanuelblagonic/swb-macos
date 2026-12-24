@@ -20,21 +20,29 @@ error.
 """
 
 import json
-import logging
-import subprocess
 import tempfile
-import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from swbtools import automation, paths, swb
-from swbtools.gui_latency import TOOLBAR_HEIGHT, gui_environment, start_xvfb, stop
+from swbtools.gui_checks import (
+    Result,
+    click_at,
+    count_log,
+    gui_session,
+    move_by,
+    report,
+)
+from swbtools.gui_latency import TOOLBAR_HEIGHT
 from swbtools.xinput import XDisplay, XError
 
-log = logging.getLogger(__name__)
+GRABBED = "is grabbed"
+"""The text of the GUI's log line (`swb::gui::lock`) for a grab of the cursor."""
+
+RELEASED = "is released"
+"""The text of the log line for the release of the grab."""
 
 WINDOW = (800, 600)
 """The window size in pixels."""
@@ -99,34 +107,6 @@ function state() {
 """
 
 
-@dataclass
-class Check:
-    """One check of the run."""
-
-    name: str
-    passed: bool
-    detail: str = ""
-
-
-@dataclass
-class Result:
-    """What the run found."""
-
-    checks: list[Check] = field(default_factory=list)
-    notes: dict[str, Any] = field(default_factory=dict)
-    log_lines: list[str] = field(default_factory=list)
-
-    def expect(self, name: str, passed: bool, detail: str = "") -> None:
-        """Records a check."""
-        self.checks.append(Check(name, bool(passed), detail))
-        log.info("%s: %s %s", "ok" if passed else "FAIL", name, detail)
-
-    @property
-    def passed(self) -> bool:
-        """True if every check passed."""
-        return all(c.passed for c in self.checks)
-
-
 class Page:
     """The test page through the automation server."""
 
@@ -164,25 +144,6 @@ class Page:
             time.sleep(0.1)
             state = read()
         return state
-
-
-def collect(stream: Any, lines: list[str]) -> threading.Thread:
-    def read() -> None:
-        for line in stream:
-            lines.append(line.rstrip())
-
-    thread = threading.Thread(target=read, daemon=True)
-    thread.start()
-    return thread
-
-
-def move_by(display: XDisplay, x: int, y: int, steps: int, dx: int, dy: int) -> tuple[int, int]:
-    """Moves the pointer from (x, y) in `steps` steps of (dx, dy); returns the end."""
-    for _ in range(steps):
-        x, y = x + dx, y + dy
-        display.motion(x, y)
-        time.sleep(0.02)
-    return x, y
 
 
 def drive(display: XDisplay, window: int, page: Page, result: Result) -> None:
@@ -290,15 +251,8 @@ def drive(display: XDisplay, window: int, page: Page, result: Result) -> None:
 
 def _click_lock(display: XDisplay, page: Page, passive: bool = False) -> dict[str, Any]:
     """Clicks the canvas and waits for the lock."""
-    display.motion(CANVAS[0], CANVAS[1] + TOOLBAR_HEIGHT)
-    time.sleep(0.2)
-    display.button(1, True)
-    display.button(1, False)
+    click_at(display, CANVAS[0], CANVAS[1] + TOOLBAR_HEIGHT)
     return page.wait(lambda s: s["locked"] == "c", passive=passive)
-
-
-def _grabs(result: Result) -> int:
-    return sum("is grabbed" in line for line in result.log_lines)
 
 
 def drive_escape_cases(display: XDisplay, window: int, page: Page, result: Result) -> None:
@@ -318,7 +272,7 @@ def drive_escape_cases(display: XDisplay, window: int, page: Page, result: Resul
         page.run(f"S.auto = '{mode}'")
         state = _click_lock(display, page, passive=True)
         result.expect(f"a click locks ({mode} case)", state["locked"] == "c")
-        errors, grabs = state["errors"], _grabs(result)
+        errors, grabs = state["errors"], count_log(result, GRABBED)
         # The click's transient activation (5 s) must have run out.
         time.sleep(5.6)
         display.key("Escape")
@@ -327,9 +281,11 @@ def drive_escape_cases(display: XDisplay, window: int, page: Page, result: Resul
         state = page.passive_state()
         result.expect(
             f"no re-lock without an activation ({mode})",
-            state["locked"] is None and state["errors"] > errors and _grabs(result) == grabs,
+            state["locked"] is None
+            and state["errors"] > errors
+            and count_log(result, GRABBED) == grabs,
             f"locked={state['locked']} errors {errors} -> {state['errors']}, "
-            f"grabs {grabs} -> {_grabs(result)}",
+            f"grabs {grabs} -> {count_log(result, GRABBED)}",
         )
         page.run("S.auto = null")
         state = _click_lock(display, page)
@@ -382,64 +338,26 @@ def run(swb_path: Path | None, as_json: bool) -> int:
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
         page_file = Path(directory) / "pointer-lock.html"
         page_file.write_text(PAGE)
-        xvfb, name = start_xvfb()
-        gui: subprocess.Popen[str] | None = None
-        display: XDisplay | None = None
-        reader: threading.Thread | None = None
         try:
-            display = XDisplay(name)
-            gui = subprocess.Popen(
-                [str(binary), "--remote-port", "0", "--js", page_file.as_uri()],
-                env=gui_environment(name, "swb::gui::lock=debug"),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            reader = collect(gui.stderr, result.log_lines)
-            address = automation.read_address(gui)
-            window = display.wait_for_window(30.0)
-            display.move_resize(window, 0, 0, *WINDOW)
-            with automation.Browser(address) as browser:
-                if not browser.wait_for_load(30_000):
-                    raise RuntimeError("the page did not load in time")
-                display.focus(window)
-                time.sleep(0.5)
-                drive(display, window, Page(browser), result)
-            lines = [line for line in result.log_lines if "pointer lock" in line]
-            grabs = sum("is grabbed" in line for line in lines)
-            result.expect(
-                "the GUI released the cursor after each grab",
-                grabs >= 2 and sum("is released" in line for line in lines) == grabs,
-                "; ".join(line.split("pointer lock: ")[-1] for line in lines),
-            )
+            with gui_session(binary, ["--js", page_file.as_uri()], result, WINDOW) as (
+                display,
+                window,
+                address,
+            ):
+                with automation.Browser(address) as browser:
+                    if not browser.wait_for_load(30_000):
+                        raise RuntimeError("the page did not load in time")
+                    display.focus(window)
+                    time.sleep(0.5)
+                    drive(display, window, Page(browser), result)
+                lines = [line for line in result.log_lines if "pointer lock" in line]
+                grabs = sum(GRABBED in line for line in lines)
+                result.expect(
+                    "the GUI released the cursor after each grab",
+                    grabs >= 2 and sum(RELEASED in line for line in lines) == grabs,
+                    "; ".join(line.split("pointer lock: ")[-1] for line in lines),
+                )
         except (XError, RuntimeError, OSError) as error:
             result.expect("the run completes", False, str(error))
-        finally:
-            if display is not None:
-                display.close()
-            if gui is not None:
-                stop(gui)
-            if reader is not None:
-                reader.join(timeout=2)
-            stop(xvfb)
     report(result, as_json)
     return 0 if result.passed else 1
-
-
-def report(result: Result, as_json: bool) -> None:
-    """Prints the result: the checks, one line each, or JSON."""
-    if as_json:
-        print(
-            json.dumps(
-                {
-                    "passed": result.passed,
-                    "notes": result.notes,
-                    "checks": [c.__dict__ for c in result.checks],
-                },
-                indent=2,
-            )
-        )
-    else:
-        for check in result.checks:
-            print(f"{'ok  ' if check.passed else 'FAIL'} {check.name}  {check.detail}")
-        print(f"notes: {result.notes}")

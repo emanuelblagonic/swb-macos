@@ -1,6 +1,7 @@
-//! The members of `WebGL2RenderingContext` of step 5a3a (the state, the
-//! buffers, the vertex attributes; `object_bindings.rs` has those of step
-//! 5a3b), and the helpers of the members that are not done: the conversions between the
+//! The members of `WebGL2RenderingContext` for the state, the
+//! buffers and the vertex attributes (`object_bindings.rs`,
+//! `texture_bindings.rs` and `query_bindings.rs` have the others), and the
+//! helpers of the members that are not done: the conversions between the
 //! script's values and [`Context`]. `members.rs` calls them from the trait
 //! of the generated glue.
 //!
@@ -588,7 +589,7 @@ pub(crate) fn get_vertex_attrib_offset(
     Ok(ctx(cx, this)?.vertex_attrib_offset(index, pname))
 }
 
-// ----- Textures, framebuffers and draws (step 5a3b) -----
+// ----- Textures, framebuffers and draws -----
 
 pub(crate) fn active_texture(cx: &mut Cx<'_>, this: Platform, texture: u32) -> b::Result<()> {
     ctx(cx, this)?.active_texture(texture);

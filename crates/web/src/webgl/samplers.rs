@@ -45,12 +45,11 @@ impl Context {
     /// A sampler argument of this context that is not deleted, else
     /// `INVALID_OPERATION`.
     fn sampler_arg(&mut self, sampler: ObjectRef) -> Option<u32> {
-        let id = self.own(sampler)?;
-        if !self.shadow.samplers.objects.contains_key(&id) {
-            self.error(ErrorCode::InvalidOperation);
-            return None;
-        }
-        Some(id)
+        self.object_arg(
+            sampler,
+            |shadow, id| shadow.samplers.objects.contains_key(&id),
+            ErrorCode::InvalidOperation,
+        )
     }
 
     /// `createSampler`.

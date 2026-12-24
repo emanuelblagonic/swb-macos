@@ -25,9 +25,9 @@ pub struct Limits {
     pub token_length: usize,
     /// Struct nesting levels (WebGL 1 §6.22).
     pub struct_nesting: usize,
-    /// Elements of one array (step 4c).
+    /// Elements of one array.
     pub array_size: u32,
-    /// Components of the private variables of a shader (step 4c).
+    /// Components of the private variables of a shader.
     pub private_components: u32,
     /// Function definitions of a shader.
     pub functions: usize,

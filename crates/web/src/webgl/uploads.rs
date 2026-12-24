@@ -186,9 +186,9 @@ fn premultiply(pixels: &mut [u8], format: u32, kind: u32) {
         _ => return,
     };
     for p in pixels.chunks_exact_mut(group) {
-        let a = u32::from(p[group - 1]);
+        let a = p[group - 1];
         for c in &mut p[..group - 1] {
-            *c = ((u32::from(*c) * a + 127) / 255) as u8;
+            *c = swb_canvas::premultiply(*c, a);
         }
     }
 }
@@ -506,7 +506,7 @@ impl Context {
         };
         // WebGL 2 §5 "No ArrayBufferView matching texture type
         // FLOAT_32_UNSIGNED_INT_24_8_REV": `INVALID_ENUM` for a view of
-        // `texSubImage3D` (Chromium, measured in step 5a3b).
+        // `texSubImage3D` (Chromium, measured).
         if three_d && kind == FLOAT_32_UNSIGNED_INT_24_8_REV && source != SourceKind::Image {
             self.error(ErrorCode::InvalidEnum);
             return None;

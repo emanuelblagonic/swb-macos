@@ -1,8 +1,7 @@
 //! The OpenGL ES enums that the protocol allows (ADR 0060 section 3): each
-//! set is what the browser's validation lets through (the calls of M23
-//! steps 5a and 5b, WebGL 2 and OpenGL ES 3.0.6). The decoder refuses
-//! every other value, so the GPU process never passes an enum to the
-//! driver that the browser did not check. The values are those of the
+//! set is what the browser's validation lets through (WebGL 2 and OpenGL ES
+//! 3.0.6). The decoder refuses every other value, so the GPU process never
+//! passes an enum to the driver that the browser did not check. The values are those of the
 //! Khronos registry (`gl.xml`).
 
 /// Declares an enum of OpenGL ES values with `gl` and `from_gl`.
@@ -350,7 +349,7 @@ protocol_enum!(
 
 protocol_enum!(
     /// The parameters of `texParameteri` (OpenGL ES 3.0.6 Table 3.17;
-    /// the swizzles and the immutable ones are not in step 5a).
+    /// the swizzles and the immutable ones are not in this enum).
     TextureParameter {
         MagFilter = 0x2800 ("TEXTURE_MAG_FILTER"),
         MinFilter = 0x2801 ("TEXTURE_MIN_FILTER"),
@@ -587,7 +586,7 @@ protocol_enum!(
 );
 
 protocol_enum!(
-    /// The internal formats of `renderbufferStorage*` (M23 step 5b3): the
+    /// The internal formats of `renderbufferStorage*`: the
     /// color-renderable sized formats of OpenGL ES 3.0.6 Table 3.13 and the
     /// depth and stencil formats of Table 3.14 with `STENCIL_INDEX8`
     /// (without `EXT_color_buffer_float`, which swb does not offer, no

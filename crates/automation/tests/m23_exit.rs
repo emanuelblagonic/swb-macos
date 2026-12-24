@@ -677,7 +677,7 @@ mod item5_robustness {
     //! bad record loses its context only, a crash and a new process, an endless shader ended by
     //! the deadline, the process ends with its browser, wrong binaries; `gpu_process_hostile.rs`:
     //! bad files and messages end their channel only, the context limit, a second open of an id,
-    //! the channel limit, a channel that does not read); the codec's hostile inputs (`codec.rs`:
+    //! the channel limit, a channel that does not read); the codec's hostile inputs (`codec_hostile.rs`:
     //! `hostile_records_give_their_errors`, `hostile_messages_give_their_errors`, 90 hostile
     //! inputs each with its error) and framing (`framing.rs`); the engine (`webgl.rs`: a context
     //! lost and restored after `preventDefault`, an endless shader loses the context and the
@@ -773,11 +773,11 @@ mod item5_robustness {
             "a_process_that_is_not_ready_turns_webgl_off",
         ),
         (
-            "crates/gpu-ipc/tests/codec.rs",
+            "crates/gpu-ipc/tests/codec_hostile.rs",
             "hostile_records_give_their_errors",
         ),
         (
-            "crates/gpu-ipc/tests/codec.rs",
+            "crates/gpu-ipc/tests/codec_hostile.rs",
             "hostile_messages_give_their_errors",
         ),
         (
@@ -1498,7 +1498,9 @@ mod guards {
         item3_llvmpipe as i3, item4_checker as i4, item5_robustness as i5, item6_feature as i6,
         item7_targets as i7, item8_hostile as i8, probes,
     };
-    use crate::common::exit_guards::{defines, hostile_functions, probe_cases, read};
+    use crate::common::exit_guards::{
+        check_hostile_files, probe_cases, read, table_entries, test_problem,
+    };
     use crate::common::repo_root;
 
     /// The tests and files of every map.
@@ -1518,15 +1520,6 @@ mod guards {
     /// The hostile cases that the maps name.
     fn hostile() -> Vec<(&'static str, &'static [Named])> {
         vec![("item 2", i2::HOSTILE), ("item 5", i5::HOSTILE)]
-    }
-
-    /// The defined test `name` of `file`, as a problem text if it is not.
-    fn test_problem(item: &str, file: &str, name: &str, ignored: bool, out: &mut Vec<String>) {
-        match std::fs::read_to_string(repo_root().join(file)) {
-            Ok(source) if defines(file, &source, name, ignored) => {}
-            Ok(_) => out.push(format!("{item}: {file} has no test or case {name}")),
-            Err(e) => out.push(format!("{item}: {file}: {e}")),
-        }
     }
 
     /// Each test that a map names is defined in its file as a test that runs (the ignored tests
@@ -1784,25 +1777,6 @@ mod guards {
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
-    /// The number of entries of the table `name` (a `const NAME: ... = &[` up to its first
-    /// `];`) in the source `file`, as rustfmt writes it: a table of one tuple opens with
-    /// `= &[(`; in a longer table, each entry opens a line with four spaces and `(`.
-    fn table_entries(file: &str, name: &str) -> usize {
-        let source = read(file);
-        let start = source
-            .find(&format!("const {name}:"))
-            .unwrap_or_else(|| panic!("{file} has no table {name}"));
-        let table = source[start..]
-            .split("];")
-            .next()
-            .expect("a table ends with `];`");
-        let mut lines = table.lines();
-        if lines.next().is_some_and(|l| l.ends_with("= &[(")) {
-            return 1;
-        }
-        lines.filter(|l| l.starts_with("    (")).count()
-    }
-
     /// The tables of departures have the sizes that the maps give: a new departure needs an
     /// entry in the map (the reason and its backlog line).
     #[test]
@@ -1851,26 +1825,7 @@ mod guards {
     #[test]
     fn the_hostile_cases_are_exactly_the_named_ones() {
         let named: Vec<&Named> = hostile().into_iter().flat_map(|(_, c)| c.iter()).collect();
-        let mut total = 0;
-        for (file, prefix, count) in i8::FILES {
-            let (cases, decorators) = hostile_functions(file, prefix);
-            // A helper whose name starts with the prefix would have no decorator.
-            assert_eq!(
-                decorators,
-                cases.len(),
-                "{file}: a case has no decorator or a helper has one"
-            );
-            assert_eq!(cases.len(), *count, "{file}");
-            let mut mine: Vec<String> = named
-                .iter()
-                .filter(|(f, _)| f == file)
-                .map(|(_, n)| (*n).to_owned())
-                .collect();
-            mine.sort_unstable();
-            mine.dedup();
-            assert_eq!(cases, mine, "the cases of {file} and the maps differ");
-            total += cases.len();
-        }
+        let total = check_hostile_files(i8::FILES, &named);
         assert_eq!(total, 14);
     }
 

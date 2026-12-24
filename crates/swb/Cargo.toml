@@ -12,6 +12,10 @@ publish.workspace = true
 workspace = true
 
 [features]
+# Every feature of this crate is an option of the browser for its users:
+# `just build-full`, `just run-full` and `just lint-full` turn on all of
+# them. Test-only features go in the crates that need them, not here.
+#
 # Media playback with FFmpeg and audio output through PipeWire (ADR 0047
 # section 3). Off by default: the default build needs no C library.
 # `swb-engine/media` turns on `swb-media/ffmpeg`, `swb-media/net` and

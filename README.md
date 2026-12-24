@@ -43,6 +43,11 @@ Audio and video need a media build: `just run-media --js <url>` builds the
 pinned FFmpeg first (once; it needs `nasm`) and links PipeWire
 (`libpipewire-0.3-dev`). See ADR 0047.
 
+A full build has every optional feature (today media and WebGL):
+`just run-full --js <url>`, or `just build-full` for the binary alone.
+WebGL needs EGL at run time (`libEGL.so.1`); without it, pages get no
+WebGL context. See ADR 0060.
+
 Without `just`: `cargo run --release -p swb -- https://senko.net/`. The
 binary is `target/release/swb`.
 

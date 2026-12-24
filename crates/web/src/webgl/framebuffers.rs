@@ -6,7 +6,7 @@
 //! attachments of different images are `FRAMEBUFFER_UNSUPPORTED`), computed
 //! on the shadow (ADR 0060 section 3).
 //!
-//! Chromium's answers (M23 step 5b3, probe cases
+//! Chromium's answers (probe cases
 //! `framebuffer-renderbuffer-calls`, `framebuffer-texture-params` and
 //! `framebuffer-layer-calls`) add: one image at two color attachments is
 //! `FRAMEBUFFER_UNSUPPORTED`; attachments of different sample counts are
@@ -377,12 +377,16 @@ impl Context {
         let id = match framebuffer {
             None => None,
             Some(object) => {
-                let Some(id) = self.own(object) else { return };
-                let Some(state) = self.shadow.framebuffers.framebuffers.get_mut(&id) else {
-                    self.error(ErrorCode::InvalidOperation);
+                let Some(id) = self.object_arg(
+                    object,
+                    |shadow, id| shadow.framebuffers.framebuffers.contains_key(&id),
+                    ErrorCode::InvalidOperation,
+                ) else {
                     return;
                 };
-                state.bound = true;
+                if let Some(state) = self.shadow.framebuffers.framebuffers.get_mut(&id) {
+                    state.bound = true;
+                }
                 Some(id)
             }
         };

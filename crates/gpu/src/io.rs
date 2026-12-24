@@ -5,7 +5,7 @@
 //! reader. At the end of the control socket (the browser ended, crashed or
 //! was killed) it ends the process at once with `std::process::exit`,
 //! without destroying a context: `eglDestroyContext` blocks behind an
-//! endless shader, `exit` does not (M23 step 2). A malformed message on the
+//! endless shader, `exit` does not. A malformed message on the
 //! control socket ends the process too: the control socket is the
 //! process's only link to its browser.
 //!

@@ -1,4 +1,4 @@
-//! The texture and sampler members of `WebGL2RenderingContext` of step 5b2:
+//! The texture and sampler members of `WebGL2RenderingContext`:
 //! the conversions of the upload sources (WebGL 2 §5.14.8) between the
 //! script's values and [`Context`] (`uploads.rs`, `samplers.rs`);
 //! `members.rs` calls them from the trait of the generated glue.
@@ -109,7 +109,10 @@ where
     Ok(())
 }
 
-/// Makes premultiplied RGBA pixels straight (rounded).
+/// Makes premultiplied RGBA pixels straight (rounded half up in integers).
+/// This is not `swb_canvas`'s `getImageData` conversion, which follows the
+/// measured `f32` steps of Chromium's 2D canvas and can differ by 1 (see the
+/// roadmap item on the conversions of the texture uploads).
 fn unpremultiply(rgba: &mut [u8]) {
     for p in rgba.as_chunks_mut::<4>().0 {
         let a = u32::from(p[3]);
@@ -125,9 +128,9 @@ fn unpremultiply(rgba: &mut [u8]) {
 /// Premultiplies straight RGBA pixels by their alpha (rounded).
 fn premultiply_in_place(rgba: &mut [u8]) {
     for p in rgba.as_chunks_mut::<4>().0 {
-        let a = u32::from(p[3]);
+        let a = p[3];
         for c in &mut p[..3] {
-            *c = ((u32::from(*c) * a + 127) / 255) as u8;
+            *c = swb_canvas::premultiply(*c, a);
         }
     }
 }
@@ -147,10 +150,10 @@ fn flip_rows(rgba: &mut [u8], width: u32) {
 
 /// Where the pixels of an image source are.
 enum Pixels {
-    Canvas(crate::canvas_2d::CanvasSource),
+    Canvas(super::sources::CanvasSource),
     /// Premultiplied pixels (a drawing buffer, a decoded image).
     Premultiplied(Arc<Pixmap>),
-    ImageData(crate::image_data::DataSource),
+    ImageData(super::sources::DataSource),
     /// No pixels (the size is 0 x 0).
     None,
 }
@@ -188,7 +191,7 @@ impl ImageSource {
         let mut rgba = match &self.pixels {
             Pixels::Canvas(canvas) => canvas.read(source, premultiply)?,
             Pixels::Premultiplied(pixmap) => {
-                let mut bytes = crate::canvas_2d::crop_rgba(pixmap.data(), pixmap.width(), source);
+                let mut bytes = super::sources::crop_rgba(pixmap.data(), pixmap.width(), source);
                 if !premultiply {
                     unpremultiply(&mut bytes);
                 }
@@ -231,12 +234,12 @@ fn load_source(
                     None => (0, 0, Pixels::None),
                 }
             } else {
-                let canvas = crate::canvas_2d::canvas_source(cx.rt, node)?;
+                let canvas = super::sources::canvas_source(cx.rt, node)?;
                 (canvas.width, canvas.height, Pixels::Canvas(canvas))
             }
         }
         Source::ImageData(image) => {
-            let Some(data) = crate::image_data::data_source(cx.rt, image.object)? else {
+            let Some(data) = super::sources::data_source(cx.rt, image.object)? else {
                 return Err(Exception::NotOfType("ImageData".into()));
             };
             (data.width, data.height, Pixels::ImageData(data))
@@ -401,6 +404,24 @@ pub(crate) fn tex_sub_image_source(
     Ok(())
 }
 
+// ----- Textures -----
+
+pub(crate) fn create_texture(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
+    let id = ctx(cx, this)?.create_texture();
+    made(cx, this, ObjectKind::Texture, id)
+}
+
+pub(crate) fn bind_texture(
+    cx: &mut Cx<'_>,
+    this: Platform,
+    target: u32,
+    texture: Option<Platform>,
+) -> b::Result<()> {
+    let object = optional(cx.rt, texture)?;
+    ctx(cx, this)?.bind_texture(target, object);
+    Ok(())
+}
+
 // ----- Samplers -----
 
 pub(crate) fn create_sampler(cx: &mut Cx<'_>, this: Platform) -> b::Result<Gc<Object>> {
@@ -477,7 +498,7 @@ mod tests {
         assert_eq!(source_window([0, 3, 1, 4], 4, true), [0, 0, 1, 1]);
         // Only the window is copied: 2 x 1 pixels of a wide image.
         let data: Vec<u8> = (0..4 * 3 * 4).map(|i| i as u8).collect();
-        let crop = crate::canvas_2d::crop_rgba(&data, 4, [1, 2, 3, 3]);
+        let crop = crate::webgl::sources::crop_rgba(&data, 4, [1, 2, 3, 3]);
         assert_eq!(crop, data[(2 * 4 + 1) * 4..(2 * 4 + 3) * 4]);
     }
 

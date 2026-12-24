@@ -20,7 +20,8 @@
 //!   `strokeRect()` (ADR 0052).
 //! - `clip`: the clipping region.
 //! - `gradient`: `CanvasGradient`.
-//! - `image`: `drawImage`, `getImageData` and `putImageData`.
+//! - `image`: `drawImage`, `getImageData` and `putImageData`; the row copy
+//!   of an unscaled draw and the per-line samplers of a scaled one.
 //! - `text`: `fillText` with the page's fonts.
 //! - `png`: the PNG encoder of `toDataURL`.
 //! - `frame`: a bitmap filled by a frame source (a WebGL context, ADR 0060).
@@ -58,6 +59,7 @@ mod text;
 use std::rc::Rc;
 use std::sync::Arc;
 
+pub use color::premultiply;
 pub use composite::Composite;
 pub use document::{DOCUMENT_BYTES, DocumentCanvasState, TASK_PIXELS};
 pub use frame::{FrameSource, pixmap_from_rgba, premultiply_frame};
@@ -473,7 +475,7 @@ impl Canvas {
             let sources = paint.sources(ga, op.uses_float(), pixels);
             let mask = u8::try_from((alpha_scale * 255) >> 8).unwrap_or(u8::MAX);
             if op == Composite::SourceOver
-                && !image::general_only()
+                && !image::force_general_path()
                 && self.paint_graded(shape, &sources, paint.weight(), mask)
             {
                 return;
@@ -586,7 +588,7 @@ impl Canvas {
                     && y.first == 0
                     && x.last + 1 == self.width
                     && y.last + 1 == self.height;
-                if all && clear == [0; 4] && !image::general_only() {
+                if all && clear == [0; 4] && !image::force_general_path() {
                     self.clear_all();
                 } else {
                     self.fill_whole(x, y, clear);

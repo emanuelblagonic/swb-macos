@@ -14,8 +14,11 @@
 //!   status after each completed flush.
 //! - `ids.rs`: the ids of each context as the decoder checks them (kept
 //!   for a lost context too, so that its later records still decode).
-//! - `execute.rs`: one command record on a live context, with the checks
-//!   against the driver's own limits and the driver's errors after it.
+//! - `execute/`: one command record on a live context, with the checks
+//!   against the driver's own limits and the driver's errors after it
+//!   (`objects.rs`: shaders, programs, uniforms, buffer data; `state.rs`:
+//!   the fixed-function state and the draws; `textures.rs`;
+//!   `framebuffers.rs`).
 //! - `drawing.rs`: the drawing buffer of a context (ADR 0060 section 4):
 //!   its buffers, the present into the frame image, reads, resizes and the
 //!   clear of `preserveDrawingBuffer: false`.
@@ -115,7 +118,7 @@ pub fn run(options: &Options) -> i32 {
 /// counts what the pages ask the driver for (ADR 0060 section 6: at most
 /// 2 GiB for a `GpuHost`); the driver's own memory is not counted, and a
 /// draw can make it grow without bound (llvmpipe: about 2.4 GB a second
-/// for `drawArrays(POINTS, 0, 2^31-1)`, M23 step 5a4b). Past the limit an
+/// for `drawArrays(POINTS, 0, 2^31-1)`). Past the limit an
 /// allocation fails: the driver reports `OUT_OF_MEMORY` (the context is
 /// lost) or the process ends, and the browser goes on (ADR 0060 section
 /// 5). 2 GiB for the pages and 1 GiB for the driver, its compiled shaders

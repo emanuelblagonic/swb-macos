@@ -55,9 +55,9 @@ pub const DEADLINE: Duration = Duration::from_secs(5);
 /// machine; only the hang tests shorten it.
 pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 /// A page that is blamed this many times loses WebGL.
-pub const PAGE_BLAME_LIMIT: u32 = 3;
+pub(crate) const PAGE_BLAME_LIMIT: u32 = 3;
 /// After this many ends of the GPU process, WebGL is off for the session.
-pub const PROCESS_END_LIMIT: u32 = 5;
+pub(crate) const PROCESS_END_LIMIT: u32 = 5;
 
 /// How a [`GpuHost`] starts its process.
 pub struct HostConfig {

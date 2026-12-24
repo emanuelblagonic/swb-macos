@@ -1,38 +1,59 @@
-//! WebGL 2 (`getContext('webgl2')`, ADR 0060, M23 step 5a3a): the context
-//! object and the WebGL object interfaces, with the browser's validation
-//! of each call on a shadow of the context's state; the calls that pass
-//! become records for the GPU process (`swb_gpu_ipc::Command`).
+//! WebGL 2 (`getContext('webgl2')`, ADR 0060): the context object and the
+//! WebGL object interfaces, with the browser's validation of each call on a
+//! shadow of the context's state; the calls that pass become records for
+//! the GPU process (`swb_gpu_ipc::Command`).
 //!
-//! - `context.rs`: [`context::Context`], the ids, the shadow, the state
-//!   calls of step 5a, the buffers, `getParameter`.
-//! - `state.rs`, `vertex.rs`, `buffers.rs` (step 5b1): the other
-//!   fixed-function state and `clearBuffer*`; the vertex attributes and
-//!   the vertex array objects; the buffer ranges and the uploads in parts.
-//! - `programs.rs`, `uniforms.rs`, `textures.rs`, `framebuffers.rs`,
-//!   `draws.rs`: the shaders and programs with the checker (`swb_glsl`),
-//!   the uniforms, the textures, the framebuffers and the draws (step
-//!   5a3b), each with its shadow and its rules.
-//! - `bindings.rs`, `object_bindings.rs` and `members.rs`: the members of
-//!   the generated trait; the members that are not done follow the rule of
-//!   ADR 0060 section 10.
+//! The context and its state:
+//!
+//! - `context.rs`: [`context::Context`], the ids, the shadow, the basic
+//!   state calls, the buffers, `getParameter`.
+//! - `state.rs`, `vertex.rs`, `buffers.rs`: the other fixed-function state
+//!   and `clearBuffer*`; the vertex attributes and the vertex array
+//!   objects; the buffer ranges and the uploads in parts.
+//! - `limits.rs`, `drawing.rs`, `errors.rs`: the limits, the attributes and
+//!   the drawing buffer's size, the error flags.
+//!
+//! The objects and the calls on them, each with its shadow and its rules:
+//!
+//! - `programs.rs`, `uniforms.rs`: the shaders and programs with the
+//!   checker (`swb_glsl`), the uniforms.
+//! - `textures.rs`, `samplers.rs`, `uploads.rs`, `formats.rs`: the
+//!   textures, the sampler objects, the uploads and copies of texels, and
+//!   the format and type tables.
+//! - `framebuffers.rs`, `renderbuffers.rs`, `blits.rs`: the framebuffers,
+//!   the renderbuffers and `getInternalformatParameter`;
+//!   `blitFramebuffer` and `invalidate(Sub)Framebuffer`.
+//! - `draws.rs`, `reads.rs`: the draws; `readPixels`.
+//! - `queries.rs`: the query and sync objects.
+//!
+//! The glue to the script (the members of the generated trait):
+//!
+//! - `members.rs`: the trait's one implementation; the members that are
+//!   not done follow the rule of ADR 0060 section 10.
+//! - `bindings.rs` (state, buffers, vertex attributes, the helpers of the
+//!   members that are not done), `object_bindings.rs` (shaders, programs,
+//!   uniforms, vertex arrays, buffer ranges),
+//!   `list_bindings.rs` (the list arguments), `framebuffer_bindings.rs`
+//!   (framebuffers, renderbuffers, `readPixels`), `texture_bindings.rs` (the
+//!   texture members, samplers), `sources.rs` (the canvas and `ImageData`
+//!   upload sources), `query_bindings.rs` (queries and syncs): the
+//!   conversions between the script's values and [`context::Context`].
+//!
+//! The page and the GPU process:
+//!
 //! - `page.rs`: what a page's contexts share (the sink, the memory budgets,
 //!   the context count, the end of a task, the reports of the GPU process).
-//! - `reads.rs`: `readPixels` (M23 step 5a4b).
-//! - `renderbuffers.rs`, `blits.rs`, `queries.rs` (M23 step 5b3): the
-//!   renderbuffers and `getInternalformatParameter`; `blitFramebuffer` and
-//!   `invalidate(Sub)Framebuffer`; the query and sync objects.
 //! - `present.rs`: the canvas bitmap of a context, its frames (the present
 //!   of ADR 0060 section 4) and the reads of the canvas.
 //! - `sink.rs`: [`GpuSink`] (a page's `swb_gpu_ipc::Channel`, or the
 //!   [`Recorder`] of the tests) and [`HostBudget`].
-//! - `limits.rs`, `drawing.rs`, `errors.rs`: the limits, the attributes
-//!   and the drawing buffer's size, the error flags.
+//! - `tests*.rs`: the unit tests, against a [`Recorder`].
 //!
 //! The module exists only with the Cargo feature `webgl`; the IDL of its
 //! interfaces has `[SwbFeature=webgl]` (ADR 0060 section 9). A runtime
 //! without a sink ([`crate::ScriptRuntime::set_webgl_sink`]) has no WebGL:
 //! `getContext('webgl2')` returns `null`. The engine gives each page the
-//! channel of its `GpuHost` (M23 step 5a4a).
+//! channel of its `GpuHost`.
 //!
 //! Context loss (WebGL 1 §5.15, ADR 0060 section 5): the GPU process's
 //! reports come between tasks ([`poll`]) and at the end of each task; a
@@ -48,8 +69,10 @@ mod drawing;
 mod draws;
 mod errors;
 mod formats;
+mod framebuffer_bindings;
 mod framebuffers;
 mod limits;
+mod list_bindings;
 mod members;
 mod object_bindings;
 mod page;
@@ -61,6 +84,7 @@ mod reads;
 mod renderbuffers;
 mod samplers;
 mod sink;
+mod sources;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -461,8 +485,8 @@ impl swb_js::GenericData for ActiveInfo {
     }
 }
 
-/// The data of a `WebGLShaderPrecisionFormat` (`getShaderPrecisionFormat`,
-/// step 5b, makes them).
+/// The data of a `WebGLShaderPrecisionFormat` (`getShaderPrecisionFormat`
+/// makes them).
 #[derive(Debug)]
 pub(crate) struct PrecisionFormat {
     pub(crate) range: [i32; 2],
