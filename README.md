@@ -166,10 +166,11 @@ Early development.
   macOS), `WebSocket`, IndexedDB, WebAssembly, editable content, the rest of
   the 2D canvas, `Intl` for more languages, multi-column layout, 3D
   transforms ([the whole list](docs/port-differences.md)).
-- WebGL 2 runs on macOS on the system's OpenGL (ADR 0179), with the scope
-  that the original has for Linux (in work there, M23): no WebGL 1, no
-  extensions.
-- Not done: `SharedWorker` and service workers, WebRTC, Web Audio, WebGL 1,
+- WebGL 1 and WebGL 2 run on macOS on the system's OpenGL (ADR 0179 to
+  0185), with the extensions that Apple's OpenGL can serve, with images,
+  canvases and videos as textures, on `OffscreenCanvas` and in dedicated
+  workers.
+- Not done: `SharedWorker` and service workers, WebRTC, Web Audio, WebGPU,
   CSS anchor positioning.
 
 The [roadmap](docs/roadmap.md) lists the milestones, what each one

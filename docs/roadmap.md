@@ -4581,6 +4581,20 @@ findings to the area where they belong.
   - SVG images as textures: a side of 16,384 px is `INVALID_VALUE` (over
     the canvas budget; Chrome uploads), and a size that no texture has is
     `INVALID_VALUE` (Chrome: `OUT_OF_MEMORY`).
+  - After an upload of an SVG image without a size (`INVALID_VALUE` in
+    both), Chrome's texture has a level of 0 by 0 px; in swb the level stays
+    as it was (2 checks of the Khronos page
+    `tex-image-svg-image-no-natural-width-and-height`).
+  - A page that keeps 16 contexts of 2048 by 2048 px reaches its limit of
+    1 GiB (`context-creation-and-destruction`, 3 checks): the call is
+    `OUT_OF_MEMORY`. Chrome loses the oldest context only by the count.
+  - `drawingBufferStorage` of the largest size (16,384 by 16,384 px) is
+    `OUT_OF_MEMORY`; Chrome makes a smaller drawing buffer
+    (`drawingbuffer-storage-test`, 1 check).
+  - Images with 16 bits for each channel are decoded to 8 bits, also for a
+    texture of `RGB10_A2` (`tex-image-10bpc`).
+  - The alpha of a VP8 or VP9 video is not decoded
+    (`texture-video-transparent`).
   - An SVG image with `foreignObject` and an image of another origin taints
     a canvas in Chrome. swb draws neither of the two and loads nothing for
     them, so nothing leaks; it matters when swb draws `foreignObject`.

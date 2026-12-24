@@ -30,7 +30,7 @@ branch `macos`. Measured on macOS 26.4 with Rust 1.99.
 | `contenteditable`, `designMode`, `execCommand` | typing, formatting, undo, clipboard and dead keys work (ADR 0168); no drag and drop of text, no spell check |
 | `<input type=file>` | the panel of macOS; up to 64 MB for a file and 256 MB for a page |
 | Sound and video in pages | work in a build with `media` (Core Audio, FFmpeg 9.0.2): MP4, WebM, YouTube, videojs.org and a radio stream were played |
-| WebGL 2 | works in a build with `webgl` (the application has it): the system's OpenGL 4.1 through a GPU process (ADR 0179); the scope of the original (WebGL 2 only, no extensions) |
+| WebGL 1 and 2 | work in a build with `webgl` (the application has it): the system's OpenGL 4.1 through a GPU process (ADR 0179). More than the original has: uniform buffers, GLSL ES 1.00 and WebGL 1 (ADR 0180), all texture sources, pixel buffers, transform feedback, the storage of the drawing buffer (ADR 0181), extensions of both versions, `OffscreenCanvas` and dedicated workers (ADR 0183), shader expressions that Apple's compiler gets wrong (ADR 0185) |
 
 ## Build and run
 
@@ -258,13 +258,12 @@ otool -l target/aarch64-apple-darwin/release/swb | grep stacksize
 
 Found on the way and not fixed:
 
-- **WebGL 2 pages that need what the original does not have.** Of 9 public
-  WebGL 2 pages (three.js examples, MapLibre, get.webgl.org), tried headless on
-  2026-12-24, 3 were right, 2 showed dark models and 4 stayed empty. The causes
-  found are in shared code: no uniform blocks (MapLibre), no GLSL ES 1.00 in a
-  WebGL 2 context (ocean, bloom), no `ImageBitmap` as a texture source (dark
-  models), no XML in `DOMParser` (the glTF loader). They are in the roadmap
-  ("WebGL" in the backlog) or need a decision.
+- **WebGL.** What is open is in the roadmap ("WebGL" in the backlog). What a
+  page meets first: no BPTC, ETC and ASTC textures (Apple's OpenGL has none),
+  no `WEBGL_multi_draw`, no `OES_draw_buffers_indexed`, 6 draw buffers (Chrome:
+  8), no WebGPU. Pages whose scripts compute much for each frame are slow,
+  because the JavaScript engine is an interpreter (the aquarium with 5,000
+  fish: 26 frames a second, Chrome 61).
 - **Small differences at 2 device pixels per CSS pixel** (Retina). Animated
   border widths still snap to whole CSS pixels. The outline of a `circle`
   list symbol is up to half a device pixel off. With an explicit
@@ -330,7 +329,7 @@ The work stopped on 2026-12-23 with nothing half done. Candidates for the next r
    sound, menus. No automatic check covers these.
 3. What pages miss most: `@import` in style sheets, `<mask>` and text in
    `<clipPath>` of SVG, `visualViewport` and
-   `document.open()` after the load, `@scope`, an XML parser, number, date and
+   `document.open()` after the load, `@scope`, number, date and
    color fields.
 4. Interfaces that are missing whole (checked with `typeof` on 2026-12-23):
    video calls (`RTCPeerConnection`, `navigator.mediaDevices`), passkeys

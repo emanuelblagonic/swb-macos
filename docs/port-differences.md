@@ -14,7 +14,8 @@ those of this repository.
 | | Original (Linux) | This port (macOS) |
 |---|---|---|
 | Window, fonts, keyboard, sound, video, JavaScript | yes | yes |
-| WebGL 2 | in work, for EGL and OpenGL ES | yes, the same scope, on the OpenGL 4.1 of macOS (ADR 0179) |
+| WebGL 2 | in work, for EGL and OpenGL ES | yes, on the OpenGL 4.1 of macOS (ADR 0179), and more of the interface: uniform buffers, transform feedback, pixel buffers, all texture sources (ADR 0180, 0181) |
+| WebGL 1, WebGL extensions, `OffscreenCanvas` with WebGL and in workers | no | yes, the code is for all systems (ADR 0180, 0181, 0183) |
 | Pointer lock | yes | yes, from the original |
 | Tabs, history, bookmarks, downloads, menus, find, zoom | no | yes, on macOS only |
 | `WebSocket`, IndexedDB, WebAssembly, `contenteditable`, columns and more | no | yes, on all systems |
@@ -88,8 +89,10 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | Customized built-in elements, `ElementInternals`, form-associated elements, `:state()` | All | 0d6be9d4 | 0173 | No scoped registries, no `moveBefore` |
 | `valueAsNumber`, `valueAsDate`, `stepUp`, `command`/`commandfor` | All | 0d6be9d4 | 0173 | |
 | `setHTMLUnsafe`, `getHTML`, `parseHTMLUnsafe`, `part`, `checkVisibility`, carets at a point | All | 0d6be9d4 | 0173 | The page parser still makes no declarative shadow roots |
-| `createDocument`, `XMLSerializer`, XPath 1.0 | All | 0d6be9d4 | 0173 | No XML parser |
-| Rest of the 2D canvas: `measureText`, `strokeText`, `Path2D`, `roundRect`, patterns, shadows, `filter`, `toBlob`, `ImageBitmap`, `OffscreenCanvas` | All | 3c61292c | 0167 | No `transferControlToOffscreen`; no `ImageBitmap` in `postMessage`; SVG images and videos draw nothing |
+| `createDocument`, `XMLSerializer`, XPath 1.0 | All | 0d6be9d4 | 0173 |  |
+| XML in `DOMParser` | All | 2026-12-24 | 0182 | Entities of a document type: plain text only; no external ones |
+| Synchronous `XMLHttpRequest` in a window | All | 2026-12-24 | 0184 | |
+| Rest of the 2D canvas: `measureText`, `strokeText`, `Path2D`, `roundRect`, patterns, shadows, `filter`, `toBlob`, `ImageBitmap`, `OffscreenCanvas` | All | 3c61292c | 0167 | No `ImageBitmapRenderingContext` |
 | `CompressionStream`, `DecompressionStream` | All | 4e721b24 | 0058 | |
 | Obsolete reflecting members, `ARIAMixin` | All | 4e721b24 | none | No element references |
 | `blob:` URLs of images, scripts, modules, `import()`, style sheets and fonts | All | 2026-12-24 | none (`document/blobs.rs`) | Not frames, not `window.open()`; 256 MiB of blobs on their way for the page and as many for its frames. Images that nothing shows any more go (`blob_images.rs`) |
@@ -104,6 +107,20 @@ turns it on. The list of all `cfg` conditions of the branch was read for this co
 | List of a `<select>`, `showPicker()` | Interface all, window macOS | 36a3c7df | none | |
 | `<input type=file>`, `FileList` | Interface all, window macOS | 36a3c7df | none | 64 MB a file, 256 MB a page; no drop, no `webkitdirectory` |
 | `window.hidden` events of background tabs | Engine all, used by the macOS window | 34845d1f | 0163 | |
+
+### WebGL (needs the feature `webgl`)
+
+The code is for all systems; **nobody compiled or ran it on Linux**. The original has WebGL 2 without the rows below.
+
+| Feature | Platform | ADR | Limits |
+|---|---|---|---|
+| Uniform blocks and uniform buffers | All | 0180 | |
+| GLSL ES 1.00 shaders, WebGL 1 with its own interface | All | 0180 | |
+| Extensions of both versions: float and half-float textures and render targets, S3TC and RGTC, anisotropic filtering, `WEBGL_lose_context` and others | All; the driver decides which | 0181, 0183 | On macOS no BPTC, ETC, ASTC; no `WEBGL_multi_draw`, no `OES_draw_buffers_indexed` |
+| `ImageBitmap`, `OffscreenCanvas`, SVG images, videos as texture sources; colors under alpha, `unpackColorSpace` | All | 0181 | Images with 16 bits for a channel are decoded to 8 |
+| Pixel buffer objects, transform feedback, `drawingBufferStorage`, `drawingBufferColorSpace` | All | 0181 | A drawing buffer in Display P3 is shown as sRGB |
+| WebGL on `OffscreenCanvas`; `transferControlToOffscreen()`; 2D and WebGL contexts and `requestAnimationFrame` in dedicated workers; `ImageBitmap` and `OffscreenCanvas` in messages | All | 0183 | 8 channels for the workers of a page, 4 contexts for a worker |
+| Dropped canvases give back their pixels and contexts before the page goes | All | 0051 §7 | A search when a page is near its limits |
 
 ### Network
 
