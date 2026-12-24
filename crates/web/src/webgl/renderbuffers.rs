@@ -237,8 +237,8 @@ impl Context {
     /// color-renderable and the depth and stencil formats, and WebGL's
     /// `DEPTH_STENCIL`), a side over `MAX_RENDERBUFFER_SIZE`
     /// (`INVALID_VALUE`), more samples than the format has (an integer
-    /// format has none) and `DEPTH_STENCIL` with
-    /// `renderbufferStorageMultisample` (`INVALID_OPERATION`). The samples
+    /// format has none) and `DEPTH_STENCIL` with samples
+    /// (`INVALID_OPERATION`). The samples
     /// become the smallest count of the format that is not smaller; the
     /// memory limits give `OUT_OF_MEMORY`.
     pub(crate) fn renderbuffer_storage(
@@ -289,7 +289,12 @@ impl Context {
                 .filter(|&c| c >= samples)
                 .min()
         };
-        let Some(actual) = actual.filter(|_| !(multisample && internal == DEPTH_STENCIL)) else {
+        // `DEPTH_STENCIL` is a format of WebGL 1: with samples it is
+        // refused (Chromium, measured: probe case
+        // `renderbuffer-depth-stencil`; the conformance suite wants the
+        // call without samples).
+        let unsized_with_samples = multisample && internal == DEPTH_STENCIL && samples > 0;
+        let Some(actual) = actual.filter(|_| !unsized_with_samples) else {
             self.error(ErrorCode::InvalidOperation);
             return;
         };

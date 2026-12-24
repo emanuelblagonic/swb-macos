@@ -97,11 +97,12 @@ pub(super) struct BufferState {
     // the index checks of the draws in step 5a3b) is in
     // `ContextShared::copies`.
     /// The uses by vertex arrays (as element array buffer and by
-    /// attributes).
+    /// attributes), and by the binding points of transform feedback
+    /// objects that keep the buffer after its deletion.
     uses: u32,
     /// `deleteBuffer` ran: the buffer lives on (and keeps its memory)
-    /// while a vertex array that is not bound uses it (OpenGL ES 3.0.6
-    /// Appendix D.1.2; Chromium, measured).
+    /// while a vertex array or a transform feedback object that is not
+    /// bound uses it (OpenGL ES 3.0.6 Appendix D.1.2; Chromium, measured).
     pub(super) deleted: bool,
 }
 
@@ -662,8 +663,9 @@ impl Context {
         self.record(&Command::DeleteBuffer { buffer: id });
     }
 
-    /// A vertex array use of a buffer moved from `old` to `new`; a deleted
-    /// buffer that no vertex array uses any more ends.
+    /// A use of a buffer (by a vertex array, or by a binding point of a
+    /// transform feedback object that keeps a deleted buffer) moved from
+    /// `old` to `new`; a deleted buffer without a use ends.
     pub(super) fn buffer_uses_changed(&mut self, old: Option<u32>, new: Option<u32>) {
         if old == new {
             return;
@@ -679,8 +681,8 @@ impl Context {
         }
     }
 
-    /// Ends the state of a deleted buffer that no vertex array uses: its
-    /// memory and its element array copy go back to the page.
+    /// Ends the state of a deleted buffer without a use: its memory and
+    /// its element array copy go back to the page.
     fn collect_buffer(&mut self, id: u32) {
         let ended = self
             .shadow

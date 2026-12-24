@@ -10,6 +10,11 @@
 //! The size of the canvas does not change; when it changes later, the
 //! drawing buffer takes its size again and keeps the format.
 //!
+//! A size that the memory of the page or the area bound of a drawing
+//! buffer does not hold becomes smaller, as at a resize of the canvas
+//! (ADR 0181 sections 5 and 6): the page reads the real size from
+//! `drawingBufferWidth` and `drawingBufferHeight`.
+//!
 //! <https://registry.khronos.org/webgl/specs/latest/1.0/#THE_DRAWING_BUFFER>
 
 use swb_gpu_ipc::{Command, ErrorCode, ExtCommand, Extension, RenderbufferFormat, SizedFormat};
@@ -122,8 +127,11 @@ impl Context {
     }
 
     /// `drawingBufferStorage(sizedFormat, width, height)`; see the module
-    /// docs. A buffer that the page's memory does not hold is
-    /// `OUT_OF_MEMORY`, and the old one stays.
+    /// docs. A buffer that the page's memory or the area bound does not
+    /// hold becomes smaller, as at a resize of the canvas: WebGL 1.0 §2.2
+    /// does not promise the size that a page asks for, and the conformance
+    /// suite wants no error for the largest size. When not even one pixel
+    /// fits, the call is `OUT_OF_MEMORY` and the old buffer stays.
     pub(crate) fn drawing_buffer_storage(&mut self, format: u32, width: u32, height: u32) {
         if !self.live() {
             return;
@@ -144,12 +152,11 @@ impl Context {
         let per_pixel = pixel_bytes(&self.attributes, format);
         let old = self.drawing_bytes();
         let budget = self.page.available().saturating_add(old);
-        let size = (width, height);
-        if drawing_buffer_size(size, max, per_pixel, budget) != Some(size) {
+        let Some(size) = drawing_buffer_size((width, height), max, per_pixel, budget) else {
             self.error(ErrorCode::OutOfMemory);
             return;
-        }
-        let new = u64::from(width) * u64::from(height) * per_pixel;
+        };
+        let new = u64::from(size.0) * u64::from(size.1) * per_pixel;
         self.page.refund(&self.shared, old, old);
         if !self.page.charge(&self.shared, new, new) {
             let _ = self.page.charge(&self.shared, old, old);
@@ -181,6 +188,7 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "tests")]
 
     use super::super::context::Param;
+    use super::super::drawing::MAX_AREA;
     use super::super::tests::{context, context_on, error, page};
     use super::{Attributes, DrawingStorage, RenderbufferFormat, pixel_bytes};
 
@@ -328,15 +336,49 @@ mod tests {
         assert!(gl.enable_extension("EXT_color_buffer_float").is_some());
         gl.drawing_buffer_storage(RGBA16F, 1024, 1024);
         assert_eq!(page.bytes(), (1 << 20) * (per_pixel + 4));
-        // 2^28 pixels are over the area of a drawing buffer: the old one
-        // stays.
+        // 2^28 pixels are over the area of a drawing buffer: the buffer is
+        // smaller, with the same shape, and no error (WebGL 1.0 §2.2).
         gl.drawing_buffer_storage(RGBA8, 16384, 16384);
-        assert_eq!(error(&mut gl), OUT_OF_MEMORY);
-        assert_eq!(gl.drawing_buffer_size(), (1024, 1024));
-        assert_eq!(gl.drawing_buffer_format(), RGBA16F);
-        assert_eq!(page.bytes(), (1 << 20) * (per_pixel + 4));
+        assert_eq!(error(&mut gl), 0);
+        let (width, height) = gl.drawing_buffer_size();
+        assert_eq!(width, height);
+        let area = u64::from(width) * u64::from(height);
+        assert!(area <= MAX_AREA && area > MAX_AREA / 2, "{width}");
+        assert_eq!(gl.drawing_buffer_format(), RGBA8);
+        assert_eq!(page.bytes(), area * per_pixel);
         gl.resize((2, 2));
-        assert_eq!(page.bytes(), 4 * (per_pixel + 4));
+        assert_eq!(page.bytes(), 4 * per_pixel);
+    }
+
+    #[test]
+    fn storage_that_the_page_cannot_pay_is_smaller() {
+        let (page, _) = page();
+        let attributes = Attributes {
+            antialias: false,
+            depth: false,
+            ..Attributes::default()
+        };
+        let mut gl = context_on(&page, (1, 1), attributes);
+        let per_pixel = attributes.bytes_per_pixel();
+        // Something else takes the page's memory, but for 99 pixels of a
+        // drawing buffer; the old buffer of one pixel counts as free.
+        let rest = page.available() - 99 * per_pixel;
+        assert!(page.charge(&gl.shared, rest, rest));
+        gl.drawing_buffer_storage(RGBA8, 1000, 10);
+        assert_eq!(error(&mut gl), 0);
+        assert_eq!(gl.drawing_buffer_size(), (100, 1));
+        // Not even one pixel of a float buffer fits: the old buffer stays.
+        let rest = page.available();
+        assert!(page.charge(&gl.shared, rest, rest));
+        gl.drawing_buffer_storage(RGBA8, 1, 1);
+        assert_eq!(error(&mut gl), 0);
+        let rest = page.available();
+        assert!(page.charge(&gl.shared, rest, rest));
+        assert!(gl.enable_extension("EXT_color_buffer_float").is_some());
+        gl.drawing_buffer_storage(RGBA16F, 4, 4);
+        assert_eq!(error(&mut gl), OUT_OF_MEMORY);
+        assert_eq!(gl.drawing_buffer_size(), (1, 1));
+        assert_eq!(gl.drawing_buffer_format(), RGBA8);
     }
 
     #[test]

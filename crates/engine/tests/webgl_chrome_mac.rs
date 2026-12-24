@@ -110,12 +110,6 @@ const DEPARTURES: &[(&str, &str, &str, &str)] = &[
         "`MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is the limit of Apple's OpenGL 4.1 (Chrome: 128)",
     ),
     (
-        "tf",
-        ".buffers[44][0]",
-        "false",
-        "a deleted buffer leaves the binding points of every transform feedback object (Chrome: of the bound one only; ADR 0181 section 4)",
-    ),
-    (
         "webgl1-newer",
         ".webgl1[46][1]",
         "\"false,false\"",

@@ -45,6 +45,9 @@ mod mac_levels;
 #[cfg(target_os = "macos")]
 #[path = "mac/blits.rs"]
 mod mac_blits;
+#[cfg(target_os = "macos")]
+#[path = "mac/deletes.rs"]
+pub(crate) mod mac_deletes;
 
 /// macOS: gives the texture of the image target `target` the identity
 /// swizzle, for a new image whose format the core profile has (a
@@ -169,7 +172,10 @@ impl GlContext {
         let name = texture.into_name_in(self.id)?;
         #[cfg(target_os = "macos")]
         self.mac.texture_targets.borrow_mut().remove(&name);
-        delete(self.gl()?.delete_textures, name);
+        let gl = self.gl()?;
+        delete(gl.delete_textures, name);
+        #[cfg(target_os = "macos")]
+        self.draw_elsewhere(gl);
         Ok(())
     }
 
@@ -897,7 +903,10 @@ impl GlContext {
     /// `glDeleteRenderbuffers` of one renderbuffer.
     pub fn delete_renderbuffer(&self, renderbuffer: Renderbuffer) -> Result<(), Error> {
         let name = renderbuffer.into_name_in(self.id)?;
-        delete(self.gl()?.delete_renderbuffers, name);
+        let gl = self.gl()?;
+        delete(gl.delete_renderbuffers, name);
+        #[cfg(target_os = "macos")]
+        self.draw_elsewhere(gl);
         Ok(())
     }
 

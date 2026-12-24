@@ -99,3 +99,7 @@ pub(crate) const GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE: u32 = 0x8211;
 pub(crate) const GL_TEXTURE: u32 = 0x1702;
 /// The color encoding of an sRGB attachment.
 pub(crate) const GL_SRGB: u32 = 0x8C40;
+/// `GL_RASTERIZER_DISCARD`.
+pub(crate) const GL_RASTERIZER_DISCARD: u32 = 0x8C89;
+/// `GL_COLOR_WRITEMASK`.
+pub(crate) const GL_COLOR_WRITEMASK: u32 = 0x0C23;

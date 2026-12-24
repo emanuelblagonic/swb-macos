@@ -97,6 +97,15 @@ impl Attached {
         }
     }
 
+    /// The object of the attachment without its image: two attachments
+    /// of one texture or of one renderbuffer are equal here.
+    pub(super) fn object(self) -> (bool, u32) {
+        match self {
+            Attached::Texture { texture, .. } | Attached::Layer { texture, .. } => (true, texture),
+            Attached::Renderbuffer(id) => (false, id),
+        }
+    }
+
     /// The level of a texture attachment (0 for a renderbuffer).
     pub(super) fn level(self) -> u32 {
         match self {
@@ -1211,11 +1220,15 @@ impl Context {
             return Param::Null;
         };
         let attached = if a == Attachment::DepthStencil {
-            if state.points[DEPTH_POINT] != state.points[STENCIL_POINT] {
+            let (depth, stencil) = (state.points[DEPTH_POINT], state.points[STENCIL_POINT]);
+            if depth.map(Attached::object) != stencil.map(Attached::object) {
                 self.error(ErrorCode::InvalidOperation);
                 return Param::Null;
             }
-            state.points[DEPTH_POINT]
+            if depth != stencil {
+                return self.two_images_parameter(depth, pname);
+            }
+            depth
         } else {
             state.points[point(a)]
         };
@@ -1276,6 +1289,41 @@ impl Context {
             self.error(ErrorCode::InvalidEnum);
             Param::Null
         })
+    }
+
+    /// `getFramebufferAttachmentParameter` of `DEPTH_STENCIL_ATTACHMENT`
+    /// when the depth point and the stencil point have two images of one
+    /// texture (other levels, layers or faces). Chromium, measured (probe
+    /// case `depth-stencil-points`): the type and the name of the object
+    /// are answered, the component type is `INVALID_OPERATION` as always
+    /// for this attachment, and every other name is 0 with
+    /// `INVALID_OPERATION`. Two objects are `INVALID_OPERATION` for every
+    /// name (OpenGL ES 3.0.6 §6.1.13).
+    fn two_images_parameter(&mut self, depth: Option<Attached>, pname: u32) -> Param {
+        let texture = depth.and_then(Attached::texture);
+        match (pname, texture) {
+            (OBJECT_TYPE, Some(_)) => Param::Int(i64::from(TEXTURE)),
+            (OBJECT_NAME, Some(texture)) => Param::Object(ObjectKind::Texture, texture),
+            (
+                TEXTURE_LEVEL
+                | TEXTURE_CUBE_MAP_FACE
+                | TEXTURE_LAYER
+                | COLOR_ENCODING
+                | RED_SIZE..=STENCIL_SIZE,
+                _,
+            ) => {
+                self.error(ErrorCode::InvalidOperation);
+                Param::Int(0)
+            }
+            (COMPONENT_TYPE, _) => {
+                self.error(ErrorCode::InvalidOperation);
+                Param::Null
+            }
+            _ => {
+                self.error(ErrorCode::InvalidEnum);
+                Param::Null
+            }
+        }
     }
 
     /// `getFramebufferAttachmentParameter` of the drawing buffer: `BACK`,

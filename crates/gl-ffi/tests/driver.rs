@@ -1328,6 +1328,9 @@ mod macos;
 #[path = "macos/blits.rs"]
 mod macos_blits;
 #[cfg(target_os = "macos")]
+#[path = "macos/deletes.rs"]
+mod macos_deletes;
+#[cfg(target_os = "macos")]
 #[path = "macos/levels.rs"]
 mod macos_levels;
 #[cfg(target_os = "macos")]

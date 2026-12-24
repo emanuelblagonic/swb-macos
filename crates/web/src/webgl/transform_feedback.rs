@@ -17,10 +17,14 @@
 //!
 //! Deliberate departures:
 //!
-//! - A deleted buffer leaves the binding points of every transform
-//!   feedback object, also of the ones that are not bound (OpenGL ES
-//!   keeps it there, Appendix D.1.2): `swb-gl-ffi` forgets a deleted
-//!   buffer at once, and a capture into it could not be checked.
+//! - A deleted buffer leaves the binding points of the bound transform
+//!   feedback object. The objects that are not bound keep it (OpenGL ES
+//!   3.0.6 Appendix D.1.2; Chrome, measured: probe case
+//!   `tf-deleted-buffer`), but only for the queries: for every rule such a
+//!   point has no buffer, so no capture begins with it. In Chrome the
+//!   capture begins and writes into the deleted buffer. `swb-gl-ffi`
+//!   forgets a deleted buffer at once, and a capture into it could not be
+//!   checked.
 //! - A program that captures an array, an array element or a member of a
 //!   struct does not link (OpenGL ES 3.0.6 §2.12.8 allows whole arrays).
 //!   Chrome on macOS refuses arrays too.
@@ -117,10 +121,21 @@ pub(super) struct ProgramFeedback {
 /// One binding point of an object.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Point {
+    /// The buffer that the queries name.
     buffer: Option<u32>,
     offset: u64,
     /// The size of a range (`bindBufferRange`); `None`: the whole buffer.
     size: Option<u64>,
+    /// The buffer was deleted while the object was not bound (see the
+    /// module docs).
+    deleted: bool,
+}
+
+impl Point {
+    /// The buffer that a capture can write: none after its deletion.
+    fn live(&self) -> Option<u32> {
+        self.buffer.filter(|_| !self.deleted)
+    }
 }
 
 /// A capture that runs.
@@ -198,7 +213,7 @@ impl Feedbacks {
         self.captures > 0
             && self
                 .all()
-                .any(|o| o.capture.is_some() && o.points.iter().any(|p| p.buffer == Some(buffer)))
+                .any(|o| o.capture.is_some() && o.points.iter().any(|p| p.live() == Some(buffer)))
     }
 
     /// True if the bound object has the buffer at a binding point.
@@ -206,7 +221,7 @@ impl Feedbacks {
         self.current()
             .points
             .iter()
-            .any(|p| p.buffer == Some(buffer))
+            .any(|p| p.live() == Some(buffer))
     }
 }
 
@@ -483,7 +498,11 @@ impl Context {
             self.error(ErrorCode::InvalidOperation);
             return;
         }
-        self.shadow.feedback.objects.remove(&id);
+        if let Some(state) = self.shadow.feedback.objects.remove(&id) {
+            for point in state.points {
+                self.release_kept(point);
+            }
+        }
         if self.shadow.feedback.bound == Some(id) {
             self.shadow.feedback.bound = None;
             self.feedback_command(FeedbackCommand::Bind { feedback: None });
@@ -587,11 +606,15 @@ impl Context {
         if let Some(state) = id.and_then(|id| self.shadow.buffers.get_mut(&id)) {
             state.kind = BufferKind::Other;
         }
-        self.shadow.feedback.current_mut().points[index as usize] = Point {
+        let point = Point {
             buffer: id,
             offset: range.map_or(0, |[offset, _]| offset),
             size: range.map(|[_, size]| size),
+            deleted: false,
         };
+        let points = &mut self.shadow.feedback.current_mut().points;
+        let old = std::mem::replace(&mut points[index as usize], point);
+        self.release_kept(old);
         self.shadow.feedback.generic = id;
         self.feedback_command(FeedbackCommand::BindBuffer {
             index,
@@ -752,7 +775,7 @@ impl Context {
             return;
         };
         let points = &object.points;
-        let missing = (0..POINTS).any(|i| strides[i] != 0 && points[i].buffer.is_none());
+        let missing = (0..POINTS).any(|i| strides[i] != 0 && points[i].live().is_none());
         let twice = (0..POINTS).any(|i| {
             points[i].buffer.is_some() && points[..i].iter().any(|p| p.buffer == points[i].buffer)
         });
@@ -875,7 +898,7 @@ impl Context {
         indexed: bool,
     ) -> bool {
         let object = self.shadow.feedback.current();
-        if object.capture.is_none() && object.points.iter().all(|p| p.buffer.is_none()) {
+        if object.capture.is_none() && object.points.iter().all(|p| p.live().is_none()) {
             return true;
         }
         let Some(vertices) = self.feedback_draw_fits(mode, count, instances, indexed) else {
@@ -904,7 +927,7 @@ impl Context {
         let read = |buffer: Option<u32>| {
             buffer.is_some() && attribs.iter().any(|a| a.enabled && a.buffer == buffer)
         };
-        if object.points.iter().any(|p| read(p.buffer)) {
+        if object.points.iter().any(|p| read(p.live())) {
             return None;
         }
         let Some(capture) = object.capture.filter(|c| !c.paused) else {
@@ -917,7 +940,7 @@ impl Context {
         let end = capture.written.checked_add(vertices)?;
         for (point, stride) in object.points.iter().zip(capture.strides) {
             if point
-                .buffer
+                .live()
                 .is_some_and(|id| self.bound_outside_feedback(id))
             {
                 return None;
@@ -925,7 +948,7 @@ impl Context {
             if stride == 0 {
                 continue;
             }
-            let size = self.buffer_size(point.buffer?);
+            let size = self.buffer_size(point.live()?);
             let room = size.saturating_sub(point.offset);
             let room = point.size.map_or(room, |size| size.min(room));
             if end.checked_mul(stride)? > room {
@@ -936,22 +959,44 @@ impl Context {
     }
 
     /// A deleted buffer leaves the generic binding point and the binding
-    /// points of every object (see the module docs).
+    /// points of the bound object. The other objects keep it for their
+    /// queries only (see the module docs).
     pub(super) fn feedback_buffer_deleted(&mut self, buffer: u32) {
         let feedback = &mut self.shadow.feedback;
         if feedback.generic == Some(buffer) {
             feedback.generic = None;
         }
-        let objects = feedback
-            .objects
-            .values_mut()
-            .chain(std::iter::once(&mut feedback.own));
-        for object in objects {
+        let bound = feedback
+            .bound
+            .filter(|id| feedback.objects.contains_key(id));
+        let own = std::iter::once((None, &mut feedback.own));
+        let objects = feedback.objects.iter_mut().map(|(&id, o)| (Some(id), o));
+        let mut kept = 0;
+        for (id, object) in objects.chain(own) {
             for point in &mut object.points {
-                if point.buffer == Some(buffer) {
+                if point.buffer != Some(buffer) || point.deleted {
+                    continue;
+                }
+                if id == bound {
                     *point = Point::default();
+                } else {
+                    point.deleted = true;
+                    kept += 1;
                 }
             }
+        }
+        // Each point that keeps the buffer is a use of it: the state and
+        // the script object of the buffer live until the last one lets go.
+        for _ in 0..kept {
+            self.buffer_uses_changed(None, Some(buffer));
+        }
+    }
+
+    /// A binding point let go of `point`: a deleted buffer that it kept
+    /// has one use less, and ends with its last use.
+    fn release_kept(&mut self, point: Point) {
+        if point.deleted {
+            self.buffer_uses_changed(point.buffer, None);
         }
     }
 }

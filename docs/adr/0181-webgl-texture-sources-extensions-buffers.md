@@ -541,8 +541,9 @@ leave a choice.
   `INVALID_ENUM`. The two kinds of binding points are independent: a bind
   of a uniform binding point is no error during a capture, the begin of a
   capture is no error with a buffer in two roles (its draws are), and a
-  deleted buffer leaves the points of both kinds (probe case
-  `tf-uniform-buffers`: all 73 rows equal Chrome's).
+  deleted buffer leaves the uniform binding points and the points of the
+  bound transform feedback object (probe case `tf-uniform-buffers`: all
+  73 rows equal Chrome's).
 - **WebGL 1.** A context of version 1 has no transform feedback and no
   pixel buffers: its interface has none of the members, and the filter
   of ADR 0180 section 6 answers the names, the targets and
@@ -639,9 +640,17 @@ call does nothing, and `drawingBufferWidth`, `drawingBufferHeight` and
 The memory rule of ADR 0060 section 6 holds: the buffer is charged to
 the page as at a resize, and an `RGBA16F` buffer costs 4 more bytes for
 each sample and for the resolve target. A buffer that the page's budget
-or the area bound of a drawing buffer does not hold is `OUT_OF_MEMORY`,
-and the old buffer stays (a resize by the canvas scales the size down;
-a size that the page names is not changed).
+or the area bound of a drawing buffer does not hold becomes smaller, by
+the rule of a resize by the canvas: the sides keep their ratio, and
+`drawingBufferWidth` and `drawingBufferHeight` give the real size. Only
+when not one pixel fits is the call `OUT_OF_MEMORY`, and the old buffer
+stays. (Until section 6 such a call was `OUT_OF_MEMORY` always. WebGL 1.0
+§2.2 does not promise the size that a page asks for, and the conformance
+test `conformance2/canvas/drawingbuffer-storage-test` wants no error for
+`MAX_RENDERBUFFER_SIZE` on both sides and a size that is not larger. In
+Chrome 159 that call gave the whole size in one context and
+`INVALID_OPERATION` in another one of the same page: the answer follows
+the memory of the machine, so no probe case records it.)
 
 The command is `ExtCommand::DrawingFormat` (operation 145). The decoder
 takes the three formats only, and `Command::extensions` names the two
@@ -724,10 +733,12 @@ names; "Known differences" has the result.
   error.
 - `MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS` is 64, the limit of
   Apple's OpenGL 4.1 (Chrome: 128).
-- A deleted buffer leaves the binding points of every transform feedback
-  object. In Chrome (and in OpenGL ES, appendix D.1.2) it stays at the
-  points of the objects that are not bound. `swb-gl-ffi` forgets a
-  deleted buffer at once, so that no capture can write into it.
+- A deleted buffer stays at the binding points of the transform feedback
+  objects that are not bound, as in Chrome and in OpenGL ES (appendix
+  D.1.2), but for the queries only (section 6): no capture begins with it
+  (`INVALID_OPERATION`). In Chrome the capture begins and its draws write
+  into the deleted buffer. `swb-gl-ffi` forgets a deleted buffer at once,
+  so that no capture can write into it.
 - A program that captures a member of a struct does not link (Chrome
   links it). Arrays and array elements fail in both.
 - Chrome keeps a wrong state after a `beginTransformFeedback` that fails
@@ -992,3 +1003,105 @@ upload; it happens only for blits between different encodings and for
   the layer's own conversion (which takes the pixel above the point) can
   differ by one pixel there. The probe has no such case for `NEAREST`;
   for `LINEAR` the layer decides and equals Chrome (`edges`).
+
+### Framebuffers and their images
+
+- **The queries of `DEPTH_STENCIL_ATTACHMENT`**
+  (`getFramebufferAttachmentParameter`, probe case
+  `depth-stencil-points`). Chrome 159: with nothing at both points the
+  type is `NONE`; with two objects, or an object at one point only, every
+  name is `INVALID_OPERATION`; with the same image at both points the
+  answers are those of the image. Two images of one texture (another
+  level, layer or cube face) are a case of their own: `OBJECT_TYPE` is
+  `TEXTURE` and `OBJECT_NAME` the texture without an error, and every
+  other name is `INVALID_OPERATION` with the value 0 (`null` for
+  `COMPONENT_TYPE`). swb compared the images, so it gave an error for the
+  type and the name too. The framebuffer is `FRAMEBUFFER_UNSUPPORTED`
+  in that case, in both.
+- **`renderbufferStorageMultisample` with `DEPTH_STENCIL`** (probe case
+  `renderbuffer-depth-stencil`). The unsized format of WebGL 1 is valid
+  with 0 samples (`INTERNAL_FORMAT` is `DEPTH_STENCIL`, 24 and 8 bits)
+  and `INVALID_OPERATION` with more; a negative count is `INVALID_VALUE`
+  for every format. swb gave `INVALID_ENUM`. Known difference: in Chrome
+  a call with more samples than the format has, on a renderbuffer without
+  storage, gives `INVALID_OPERATION` and still makes `INTERNAL_FORMAT`
+  the format of the call. In swb a call that fails changes no state.
+- **An image that is deleted while a framebuffer has it** (probe case
+  `deleted-attachments`). A framebuffer that is not bound keeps a deleted
+  renderbuffer, texture or layer and draws into it (OpenGL ES 3.0.6
+  appendix D.1.2; Chrome, measured); the deleted object attaches nowhere
+  again (`INVALID_OPERATION`). swb had these rules. Apple's accelerated
+  renderer has a fault there (`crates/gl-ffi/tests/macos/deletes.rs`;
+  the conformance test `conformance/misc/object-deletion-behaviour` found
+  it): when the framebuffer of the deleted image is the last one that the
+  driver drew into before the delete and the next one after it, the draws
+  after the delete are lost: a read gives the old pixels. A draw into
+  another framebuffer between the two, before or after the delete, makes
+  the driver right. A flush, or a read of another framebuffer, does not.
+  The software renderer is right. So on macOS the layer clears a
+  framebuffer of its own (one `RGBA8` pixel, made at the first delete)
+  after each `glDeleteTextures` and `glDeleteRenderbuffers`
+  (`crates/gl-ffi/src/mac/deletes.rs`). It saves and restores the draw
+  framebuffer binding, the scissor test, the rasterizer discard and the
+  color mask, and at the first use the renderbuffer binding. The cost is
+  some 12 driver calls for each delete. The cure is empirical: the tests
+  cover a renderbuffer of two formats, a texture, a layer of an array
+  texture, two deletes in a row and an image of two framebuffers, and
+  each failing sequence that was found is right with it. The other way,
+  to keep the driver's object until no framebuffer has it, needs a record
+  of every attachment in the layer and was not taken. Linux does not
+  compile this.
+
+### The built-in constants of the shaders
+
+In Chrome 159 each built-in constant of a shader is the limit that
+`getParameter` gives (probe case `shader-limits`: `gl_MaxDrawBuffers`,
+`gl_MaxCombinedTextureImageUnits` and the others, in both stages). The
+checker had the right values for constant expressions, but the emitted
+text of a GLSL ES 3.00 shader kept the name, and the driver's compiler
+has its own numbers: 8 draw buffers on Apple's driver, where a context
+of swb has 6. A shader that compared `gl_MaxDrawBuffers` with the
+uniform of `MAX_DRAW_BUFFERS` saw two numbers
+(`conformance2/rendering/draw-buffers`). The emitter now writes every
+built-in constant of GLSL ES 3.00 as its value, in both dialects
+(`Target::constant` in `crates/glsl/src/emit/apple.rs`, with the table of
+the checker); before, it did so only for the four that Apple's GLSL 4.10
+lacks. GLSL ES 1.00 shaders had their values already.
+
+### A deleted buffer at transform feedback points
+
+Chrome 159 (probe case `tf-deleted-buffer`), as OpenGL ES 3.0.6 appendix
+D.1.2 says: `deleteBuffer` takes the buffer from the generic binding
+point and from the points of the bound transform feedback object. The
+objects that are not bound, the context's own object among them, keep it
+with its range: `getIndexedParameter` gives the buffer object, the start
+and the size, also when the object is bound again. `isBuffer` is false,
+a bind of the buffer is `INVALID_OPERATION` and leaves the point as it
+was, and a bind of `null` or of another buffer takes it from the point.
+swb cleared every point (the conformance test
+`conformance2/transform_feedback/transform_feedback` reads the point
+back).
+
+swb now keeps the buffer at those points for the queries. The state and
+the script object of the buffer live while a point has it, as they do for
+a vertex array that is not bound; the GPU process deletes its buffer at
+once as before. For every other rule the point has no buffer, so
+`beginTransformFeedback` is `INVALID_OPERATION` (see "Known differences
+from Chrome" above). The reason is safety: the layer computes the room of
+each capture from the buffers that it knows, and `swb-gl-ffi` forgets a
+deleted buffer at once.
+
+### Tests of the framebuffers, the constants and the deleted buffers
+
+- The probe cases above with Chrome's answers:
+  `crates/engine/tests/webgl_framebuffers_mac.rs`, with 7 departures (2
+  for the format after a failed `renderbufferStorageMultisample`, 5 for
+  the capture into a deleted buffer).
+- Unit tests in `crates/web/src/webgl/` (`tests_transform_feedback.rs`:
+  the points that keep a deleted buffer, the uses of the buffer, no
+  capture; `drawing_storage.rs`: the size that the page can pay) and in
+  `crates/glsl/src/emit/apple.rs` (the constants in both dialects).
+- Driver tests `crates/gl-ffi/tests/macos/deletes.rs` on both renderers:
+  draws into a deleted image, several images, and the state of the page
+  after a delete. The first one fails on the accelerated renderer without
+  the layer's clear.

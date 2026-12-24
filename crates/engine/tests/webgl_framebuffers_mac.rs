@@ -13,6 +13,15 @@
 //!   both filters, reversed rectangles and the scissor test; the values of
 //!   blits between sRGB buffers and other buffers, with several draw
 //!   buffers, the drawing buffer and a multisampled read buffer.
+//! - Framebuffers and their images (`depth-stencil-points`,
+//!   `renderbuffer-depth-stencil`, `deleted-attachments`): the queries of
+//!   `DEPTH_STENCIL_ATTACHMENT` when the two points have other images,
+//!   `renderbufferStorageMultisample` with `DEPTH_STENCIL`, and images
+//!   that are deleted while a framebuffer that is not bound has them.
+//! - The built-in constants of the shaders (`shader-limits`): each is the
+//!   limit of the context.
+//! - A buffer that is deleted while transform feedback objects have it
+//!   (`tf-deleted-buffer`).
 //!
 //! The cases run on macOS only: the extensions follow the driver. The
 //! answers do not depend on the renderer: the cases read back what they
@@ -45,7 +54,36 @@ const ANSWERS: &str = include_str!("data/webgl-framebuffers-chrome-mac.json");
 /// Where swb departs from Chrome: (case, path of the value, swb's value,
 /// reason). A departure covers the values inside its path; one that equals
 /// Chrome's answer fails the test.
-const DEPARTURES: &[(&str, &str, &str, &str)] = &[];
+const DEPARTURES: &[(&str, &str, &str, &str)] = &[
+    (
+        "renderbuffer-depth-stencil",
+        "[8][3][0]",
+        "32854",
+        FAILED_STORAGE,
+    ),
+    (
+        "renderbuffer-depth-stencil",
+        "[13][3][0]",
+        "32854",
+        FAILED_STORAGE,
+    ),
+    ("tf-deleted-buffer", ".capture[4]", "1282", DELETED_CAPTURE),
+    ("tf-deleted-buffer", ".capture[5]", "false", DELETED_CAPTURE),
+    ("tf-deleted-buffer", ".capture[9]", "0", DELETED_CAPTURE),
+    ("tf-deleted-buffer", ".capture[11]", "1282", DELETED_CAPTURE),
+    ("tf-deleted-buffer", ".query[1]", "0", DELETED_CAPTURE),
+];
+
+/// The reason of the departures of `renderbuffer-depth-stencil`.
+const FAILED_STORAGE: &str = "a call that fails changes no state (Chrome: \
+    `renderbufferStorageMultisample` with more samples than the format has \
+    gives INVALID_OPERATION and still records the format, when the \
+    renderbuffer has no storage)";
+
+/// The reason of the departures of `tf-deleted-buffer`.
+const DELETED_CAPTURE: &str = "no capture begins with a deleted buffer that a \
+    transform feedback object kept: the GPU process has forgotten the \
+    buffer (Chrome: the capture runs and writes into it; ADR 0181 section 4)";
 
 /// The cases whose numbers can be 1 off Chrome's: the values of filtered
 /// and converted pixels. Chrome's GPU rounds the weights of its filter and
@@ -219,4 +257,48 @@ fn blits_leave_the_pixels_outside_the_read_buffer() {
 #[test]
 fn blits_convert_between_srgb_and_linear_buffers() {
     check(&["blit-srgb"]);
+}
+
+/// Probe case `depth-stencil-points`: the queries of
+/// `DEPTH_STENCIL_ATTACHMENT` answer when both points have the same image;
+/// two objects are `INVALID_OPERATION`; two images of one texture (another
+/// level, layer or face) give the texture as type and name, and
+/// `INVALID_OPERATION` with 0 for every other name; the framebuffer is
+/// `FRAMEBUFFER_UNSUPPORTED` then.
+#[test]
+fn depth_stencil_queries_need_one_image() {
+    check(&["depth-stencil-points"]);
+}
+
+/// Probe case `renderbuffer-depth-stencil`: `renderbufferStorageMultisample`
+/// takes `DEPTH_STENCIL` without samples only; too many samples are
+/// `INVALID_OPERATION`, a negative count `INVALID_VALUE`; a call that
+/// fails keeps the storage.
+#[test]
+fn multisample_storage_with_depth_stencil() {
+    check(&["renderbuffer-depth-stencil"]);
+}
+
+/// Probe case `shader-limits`: each built-in constant of a GLSL ES 3.00
+/// shader is the limit that `getParameter` gives, in both stages.
+#[test]
+fn built_in_constants_are_the_limits_of_the_context() {
+    check(&["shader-limits"]);
+}
+
+/// Probe case `tf-deleted-buffer`: a deleted buffer leaves the binding
+/// points of the bound transform feedback object and the generic point;
+/// an object that is not bound keeps it with its range; it binds nowhere
+/// again.
+#[test]
+fn a_deleted_buffer_stays_at_the_points_of_unbound_objects() {
+    check(&["tf-deleted-buffer"]);
+}
+
+/// Probe case `deleted-attachments`: a renderbuffer, a texture and a layer
+/// that are deleted stay with a framebuffer that is not bound; clears and
+/// draws reach them; the deleted object attaches nowhere again.
+#[test]
+fn deleted_images_stay_with_their_framebuffer() {
+    check(&["deleted-attachments"]);
 }

@@ -190,7 +190,10 @@ fn the_binding_points_of_an_object() {
     // A buffer that was at a binding point is no element array buffer.
     gl.bind_buffer(ELEMENT_ARRAY_BUFFER, own(&gl, b));
     assert_eq!(error(&mut gl), INVALID_OPERATION);
-    // The points belong to the object; a deleted buffer leaves all.
+    // The points belong to the object. A deleted buffer leaves those of
+    // the bound object; an object that is not bound keeps it, with its
+    // range, for the queries.
+    gl.feedback_bind_buffer(2, own(&gl, b), Some((16, 32)));
     let t = gl.create_transform_feedback().unwrap();
     gl.bind_transform_feedback(TRANSFORM_FEEDBACK, own(&gl, t));
     assert_eq!(int(&mut gl, BUFFER_BINDING, 1), Param::Null);
@@ -199,9 +202,60 @@ fn the_binding_points_of_an_object() {
     assert_eq!(int(&mut gl, BUFFER_BINDING, 3), Param::Null);
     assert_eq!(gl.parameter(BUFFER_BINDING), Param::Null);
     gl.bind_transform_feedback(TRANSFORM_FEEDBACK, None);
-    assert_eq!(int(&mut gl, BUFFER_BINDING, 1), Param::Null);
+    let kept = Param::Object(ObjectKind::Buffer, b);
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 1), kept);
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 2), kept);
+    assert_eq!(int(&mut gl, BUFFER_START, 2), Param::Int(16));
+    assert_eq!(int(&mut gl, BUFFER_SIZE, 2), Param::Int(32));
+    assert_eq!(gl.parameter(BUFFER_BINDING), Param::Null);
+    // A second delete changes nothing, and the buffer binds nowhere.
+    gl.delete_buffer(own(&gl, b));
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 1), kept);
     gl.feedback_bind_buffer(0, own(&gl, b), None);
     assert_eq!(error(&mut gl), INVALID_OPERATION, "a deleted buffer");
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 0), Param::Null);
+    // `null` takes it from a point. The state of the buffer lives until
+    // the last point lets go.
+    gl.feedback_bind_buffer(1, None, None);
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 1), Param::Null);
+    assert_eq!(int(&mut gl, BUFFER_BINDING, 2), kept);
+    assert_eq!(error(&mut gl), 0);
+    assert!(gl.shadow.buffers.contains_key(&b));
+    gl.feedback_bind_buffer(2, None, None);
+    assert!(!gl.shadow.buffers.contains_key(&b));
+    // An object that is deleted lets go too.
+    let c = buffer(&mut gl, TFB, 8);
+    gl.bind_transform_feedback(TRANSFORM_FEEDBACK, own(&gl, t));
+    gl.feedback_bind_buffer(0, own(&gl, c), None);
+    gl.bind_transform_feedback(TRANSFORM_FEEDBACK, None);
+    gl.delete_buffer(own(&gl, c));
+    assert!(gl.shadow.buffers.contains_key(&c));
+    gl.delete_transform_feedback(own(&gl, t));
+    assert!(!gl.shadow.buffers.contains_key(&c));
+    assert_eq!(error(&mut gl), 0);
+}
+
+/// A buffer that was deleted while its object was not bound stays at the
+/// point for the queries only: no capture begins with it, and nothing is
+/// sent (`swb-gl-ffi` has forgotten the buffer).
+#[test]
+fn a_deleted_buffer_at_a_point_takes_no_capture() {
+    let (mut gl, recorder, _, b) = capture();
+    let t = gl.create_transform_feedback().unwrap();
+    gl.bind_transform_feedback(TRANSFORM_FEEDBACK, own(&gl, t));
+    gl.delete_buffer(own(&gl, b));
+    gl.bind_transform_feedback(TRANSFORM_FEEDBACK, None);
+    assert_eq!(
+        int(&mut gl, BUFFER_BINDING, 0),
+        Param::Object(ObjectKind::Buffer, b)
+    );
+    let before = count(&recorder);
+    gl.begin_transform_feedback(POINTS);
+    assert_eq!(error(&mut gl), INVALID_OPERATION);
+    assert_eq!(gl.parameter(ACTIVE), Param::Bool(false));
+    assert_eq!(count(&recorder), before);
+    // A draw is a plain draw.
+    assert_eq!(draw(&mut gl, POINTS, 1), 0);
 }
 
 #[test]

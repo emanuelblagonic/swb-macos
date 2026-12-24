@@ -22,10 +22,11 @@
 //!   checker folded is written as its value: a literal, or a constructor
 //!   of literals. The value is the checker's, the same that the checker
 //!   used for an array size or a `case` label.
-//! - **Built-in constants** that Apple's GLSL 4.10 does not have
-//!   (`gl_MaxVertexOutputVectors`, `gl_MaxFragmentInputVectors`,
-//!   `gl_MinProgramTexelOffset`, `gl_MaxProgramTexelOffset`) are written as
-//!   their values of the checks.
+//! - **Built-in constants** are written as their values of the checks, in
+//!   every dialect ([`Target::constant`]). Apple's GLSL 4.10 does not have
+//!   four of them (`gl_MaxVertexOutputVectors`,
+//!   `gl_MaxFragmentInputVectors`, `gl_MinProgramTexelOffset`,
+//!   `gl_MaxProgramTexelOffset`).
 //! - **`invariant`:** GLSL 4.10 wants the same invariance on a fragment
 //!   input as on the vertex output (GLSL 4.10 §4.6.1; GLSL ES 3.00 has no
 //!   `invariant` on inputs), so the link names the invariant vertex outputs
@@ -101,20 +102,17 @@ impl<'a> Target<'a> {
         }
     }
 
-    /// The text of a built-in constant that the dialect does not have: its
-    /// value. `None` for every other name.
+    /// The text of a built-in constant of GLSL ES 3.00: its value in the
+    /// context, the one that the checker used. `None` for every other
+    /// name. The driver's own constant can be another number: a context
+    /// has at most 6 draw buffers and 64 texture units, and the compilers
+    /// of the drivers say 8 and more (the conformance test
+    /// `conformance2/rendering/draw-buffers` compares `gl_MaxDrawBuffers`
+    /// with `MAX_DRAW_BUFFERS`; Chrome, measured: probe case
+    /// `shader-limits`). A GLSL ES 1.00 shader has its constants from
+    /// `essl1::builtin_name`.
     pub(super) fn constant(&self, name: &str) -> Option<String> {
-        if self.dialect != Dialect::AppleGl410 {
-            return None;
-        }
-        let l = self.limits;
-        let value = match name {
-            "gl_MaxVertexOutputVectors" => i64::from(l.max_vertex_output_components / 4),
-            "gl_MaxFragmentInputVectors" => i64::from(l.max_fragment_input_components / 4),
-            "gl_MinProgramTexelOffset" => i64::from(l.min_program_texel_offset),
-            "gl_MaxProgramTexelOffset" => i64::from(l.max_program_texel_offset),
-            _ => return None,
-        };
+        let (_, value) = crate::sema::builtin_constant(name, self.limits)?;
         Some(format!("({value})"))
     }
 }
@@ -514,16 +512,17 @@ mod tests {
     }
 
     #[test]
-    fn constants_that_apple_s_compiler_lacks_are_their_values() {
-        let text = fs(
-            "void main() { o = vec4(float(gl_MaxVertexOutputVectors + gl_MaxFragmentInputVectors), float(gl_MinProgramTexelOffset), float(gl_MaxProgramTexelOffset), float(gl_MaxDrawBuffers)); }",
-        );
-        assert!(
-            text.contains(
-                "vec4(float((32) + (32)), float((-8)), float((7)), float(gl_MaxDrawBuffers))"
-            ),
-            "{text}"
-        );
+    fn built_in_constants_are_their_values() {
+        let source = "void main() { o = vec4(float(gl_MaxVertexOutputVectors + gl_MaxFragmentInputVectors), float(gl_MinProgramTexelOffset), float(gl_MaxProgramTexelOffset), float(gl_MaxDrawBuffers + gl_MaxCombinedTextureImageUnits)); }";
+        let want = "vec4(float((32) + (32)), float((-8)), float((7)), float((6) + (64)))";
+        let text = fs(source);
+        assert!(text.contains(want), "{text}");
+        // The GLSL ES dialect too: Mesa's compiler has its own numbers.
+        let limits = Limits::default();
+        let shader = compile(Stage::Fragment, &format!("{FS}{source}\n"), &limits);
+        let text = crate::emit(&shader, &limits).expect("emitted").text;
+        assert!(text.contains(want), "{text}");
+        assert!(!text.contains("gl_Max"), "{text}");
     }
 
     #[test]
