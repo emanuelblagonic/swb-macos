@@ -10,8 +10,23 @@
 //! again unless the flag is set). An image that is not complete, has no
 //! `src` or is broken is `INVALID_VALUE` (Chromium, measured: probe case
 //! `image-sources`); a source that is not origin-clean is a
-//! `SecurityError` (WebGL 1 §5.14.8). `HTMLVideoElement` follows the
-//! not-done rule (ADR 0060 section 10).
+//! `SecurityError` (WebGL 1 §5.14.8).
+//!
+//! The sources of ADR 0181 (Chromium, measured: probe cases
+//! `bitmap-sources` and `video-sources`):
+//!
+//! - An `ImageBitmap` has its own orientation and alpha state: the pixels go
+//!   as the bitmap holds them (premultiplied, or straight for a bitmap of
+//!   `premultiplyAlpha: "none"`), and `UNPACK_FLIP_Y_WEBGL` and
+//!   `UNPACK_PREMULTIPLY_ALPHA_WEBGL` do not apply (WebGL 1 §5.14.8). A
+//!   closed bitmap is `INVALID_VALUE`.
+//! - An `OffscreenCanvas` with a 2D context is a 2D canvas. One without a
+//!   context uploads nothing and sets no error; one without pixels (a side
+//!   of 0) is `INVALID_VALUE`.
+//! - An `HTMLVideoElement` gives the frame that it shows now, at the natural
+//!   size of the video ([`crate::EngineHost::video_pixels`]), also when the
+//!   element has no box. A video without a frame (no data yet, a failed
+//!   load, a build without the feature `media`) is `INVALID_VALUE`.
 
 use std::sync::Arc;
 
@@ -22,12 +37,14 @@ use swb_js::{Gc, Object, Slots, Value};
 use super::bindings::{ctx, param_value};
 use super::context::ObjectKind;
 use super::object_bindings::{made, optional};
-use super::uploads::{ImageSpec, Need, PixelSource, Region, SourceInfo, SourceKind};
+use super::uploads::{ImageSpec, Need, PixelSource, Region, SourceInfo};
 use crate::bindings::{self as b, Cx, Exception, Platform};
+use crate::canvas_bitmap::unpremultiply;
 use crate::generated::types as t;
 
-/// An image source of the generated union.
-type Source = t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement;
+/// An image source of the generated union (`TexImageSource`).
+pub(crate) type Source =
+    t::ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas;
 
 /// A view argument: where its bytes are. Nothing is copied before the
 /// upload knows how many bytes it takes ([`Need::Bytes`]).
@@ -109,19 +126,6 @@ where
     Ok(())
 }
 
-/// Makes premultiplied RGBA pixels straight (rounded).
-fn unpremultiply(rgba: &mut [u8]) {
-    for p in rgba.as_chunks_mut::<4>().0 {
-        let a = u32::from(p[3]);
-        if a == 0 || a == 255 {
-            continue;
-        }
-        for c in &mut p[..3] {
-            *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
-        }
-    }
-}
-
 /// Premultiplies straight RGBA pixels by their alpha (rounded).
 fn premultiply_in_place(rgba: &mut [u8]) {
     for p in rgba.as_chunks_mut::<4>().0 {
@@ -151,6 +155,8 @@ enum Pixels {
     /// Premultiplied pixels (a drawing buffer, a decoded image).
     Premultiplied(Arc<Pixmap>),
     ImageData(crate::image_data::DataSource),
+    /// The straight pixels of an `ImageBitmap` of this width.
+    Straight(Arc<Vec<u8>>, u32),
     /// No pixels (the size is 0 x 0).
     None,
 }
@@ -171,6 +177,10 @@ struct ImageSource {
     width: u32,
     height: u32,
     pixels: Pixels,
+    /// The source has its own orientation and alpha state (an
+    /// `ImageBitmap`): its pixels go as they are, and the unpack flags do
+    /// not apply.
+    own_state: bool,
 }
 
 impl ImageSource {
@@ -201,6 +211,7 @@ impl ImageSource {
                 }
                 bytes
             }
+            Pixels::Straight(data, width) => crate::canvas_2d::crop_rgba(data, *width, source),
             Pixels::None => Vec::new(),
         };
         if flip {
@@ -210,14 +221,47 @@ impl ImageSource {
     }
 }
 
-/// An image source with its size; `None` (and the error set) for an image
-/// without pixels or a source that is not done.
-fn load_source(
-    cx: &mut Cx<'_>,
-    this: Platform,
-    source: &Source,
-    member: &'static str,
-) -> b::Result<Option<ImageSource>> {
+/// The `SecurityError` of a source that is not origin-clean (WebGL 1
+/// §5.14.8).
+fn tainted(what: &str) -> Exception {
+    Exception::security(format!(
+        "The {what} contains cross-origin data, which may not be loaded."
+    ))
+}
+
+/// The frame of a video as an image of the video's natural size: the frame's
+/// own pixels, or a scaled copy when their size differs (a stream whose
+/// pixels are not square, a reduced frame). `None` when the copy cannot be
+/// made (the canvas budget).
+fn video_frame(cx: &mut Cx<'_>, frame: crate::ImagePixels) -> b::Result<Option<Arc<Pixmap>>> {
+    let (width, height) = (frame.width, frame.height);
+    if (frame.pixels.width(), frame.pixels.height()) == (width, height) {
+        return Ok(Some(frame.pixels));
+    }
+    let Some(budget) = crate::state::engine_mut(cx.rt)?.canvas_budget() else {
+        return Ok(None);
+    };
+    let mut canvas = crate::canvas_source::new_canvas(cx.rt, &budget, (width, height), true);
+    let image = swb_canvas::ImageSource {
+        width: frame.pixels.width(),
+        height: frame.pixels.height(),
+        data: frame.pixels.data(),
+        origin_clean: true,
+    };
+    let from = [0.0, 0.0, f64::from(image.width), f64::from(image.height)];
+    canvas.draw_image(
+        &image,
+        from,
+        [0.0, 0.0, f64::from(width), f64::from(height)],
+    );
+    Ok(canvas.snapshot())
+}
+
+/// An image source with its size; `None` for a source that uploads nothing:
+/// one without pixels (the error is set), and an `OffscreenCanvas` without
+/// a context (no error).
+fn load_source(cx: &mut Cx<'_>, this: Platform, source: &Source) -> b::Result<Option<ImageSource>> {
+    let mut own_state = false;
     let (width, height, pixels) = match *source {
         Source::HTMLCanvasElement(node) => {
             if super::has_context(cx.rt, node)? {
@@ -248,22 +292,67 @@ fn load_source(
                 return Ok(None);
             };
             if !image.origin_clean {
-                return Err(Exception::security(
-                    "The image element contains cross-origin data, which may not be loaded.",
-                ));
+                return Err(tainted("image element"));
             }
             let (w, h) = (image.pixels.width(), image.pixels.height());
             (w, h, Pixels::Premultiplied(image.pixels))
         }
-        Source::HTMLVideoElement(_) => {
-            ctx(cx, this)?.not_done(member);
-            return Ok(None);
+        Source::HTMLVideoElement(node) => {
+            let Some(frame) = crate::state::engine_mut(cx.rt)?.video_pixels(node) else {
+                ctx(cx, this)?.error(ErrorCode::InvalidValue);
+                return Ok(None);
+            };
+            if !frame.origin_clean {
+                return Err(tainted("video element"));
+            }
+            let Some(pixels) = video_frame(cx, frame)? else {
+                ctx(cx, this)?.error(ErrorCode::OutOfMemory);
+                return Ok(None);
+            };
+            (
+                pixels.width(),
+                pixels.height(),
+                Pixels::Premultiplied(pixels),
+            )
+        }
+        Source::ImageBitmap(bitmap) => {
+            let Some(bitmap) = crate::canvas_bitmap::texture_pixels(cx.rt, bitmap)? else {
+                ctx(cx, this)?.error(ErrorCode::InvalidValue);
+                return Ok(None);
+            };
+            if !bitmap.origin_clean {
+                return Err(tainted("image bitmap"));
+            }
+            own_state = true;
+            let (w, h) = (bitmap.pixels.width(), bitmap.pixels.height());
+            // Without straight pixels the bitmap is premultiplied or opaque.
+            let pixels = bitmap.straight.map_or_else(
+                || Pixels::Premultiplied(bitmap.pixels),
+                |straight| Pixels::Straight(straight, w),
+            );
+            (w, h, pixels)
+        }
+        Source::OffscreenCanvas(canvas) => {
+            let (canvas, has_context) = crate::canvas_offscreen::texture_canvas(cx.rt, canvas)?;
+            let canvas = crate::canvas_2d::offscreen_source(canvas)?;
+            // Without a context the call does nothing (Chromium, measured);
+            // a canvas without pixels is an error first.
+            if !has_context && canvas.width != 0 && canvas.height != 0 {
+                return Ok(None);
+            }
+            (canvas.width, canvas.height, Pixels::Canvas(canvas))
         }
     };
+    // A canvas of width or height 0 has no pixels (Chromium, measured).
+    if width == 0 || height == 0 {
+        ctx(cx, this)?.error(ErrorCode::InvalidValue);
+        return Ok(None);
+    }
     Ok(Some(ImageSource {
         width,
         height,
         pixels,
+        own_state,
     }))
 }
 
@@ -275,7 +364,12 @@ fn window_source(
     image: &ImageSource,
     window: [u32; 4],
 ) -> b::Result<PixelSource<'static>> {
-    let flags = ctx(cx, this)?.unpack_flags();
+    // Without a flip, and "premultiplied" so that no pixel is changed.
+    let flags = if image.own_state {
+        (false, true)
+    } else {
+        ctx(cx, this)?.unpack_flags()
+    };
     let rgba = image.read(cx, window, flags)?;
     Ok(PixelSource::Image {
         width: image.width,
@@ -312,17 +406,11 @@ pub(crate) fn tex_image_source(
     sized: bool,
     source: &Source,
 ) -> b::Result<()> {
-    let member = if three_d { "texImage3D" } else { "texImage2D" };
-    // The checks that do not need the pixels run before the source is read
-    // (a failing call stays cheap); the form without a size needs its size.
-    if sized
-        && ctx(cx, this)?
-            .tex_image_checks(spec, three_d, SourceKind::Image)
-            .is_none()
-    {
-        return Ok(());
-    }
-    let Some(image) = load_source(cx, this, source, member)? else {
+    // The source comes first: one without pixels is `INVALID_VALUE` before
+    // every other check (Chromium, measured: probe case
+    // `source-check-order`). A source keeps its pixels where they are; only
+    // the window of the upload is read, after the checks.
+    let Some(image) = load_source(cx, this, source)? else {
         return Ok(());
     };
     if !sized {
@@ -369,19 +457,8 @@ pub(crate) fn tex_sub_image_source(
     (format_type, sized): ((u32, u32), bool),
     source: &Source,
 ) -> b::Result<()> {
-    let member = if three_d {
-        "texSubImage3D"
-    } else {
-        "texSubImage2D"
-    };
-    if sized
-        && ctx(cx, this)?
-            .tex_sub_image_checks(target, region, format_type, three_d, SourceKind::Image)
-            .is_none()
-    {
-        return Ok(());
-    }
-    let Some(image) = load_source(cx, this, source, member)? else {
+    // The source comes first, as in `tex_image_source`.
+    let Some(image) = load_source(cx, this, source)? else {
         return Ok(());
     };
     if !sized {

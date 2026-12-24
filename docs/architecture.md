@@ -1207,6 +1207,21 @@ ADR 0179. The parts above are the same on macOS; these differ:
    (`swb.app/Contents/MacOS/swb --gpu-process`); it makes no window and has
    no icon in the Dock.
 
+## WebGL: texture sources, extensions, pixel buffers, transform feedback
+
+ADR 0181. What it adds to the parts above:
+
+1. Texture sources (`web/src/webgl/texture_bindings.rs`, `load_source`):
+   an `ImageBitmap` (its own orientation and alpha state; a bitmap of
+   straight pixels keeps them next to its premultiplied pixmap,
+   `web/src/canvas_bitmap.rs`), an `OffscreenCanvas`, and an
+   `HTMLVideoElement`. The engine gives the frame that a video shows
+   through `EngineHost::video_pixels` (`engine/src/media/frames.rs`,
+   `Media::script_frame`): the first read marks the element as read by
+   scripts, so that a video without a box converts its frames from then
+   on. `drawImage` of Canvas 2D and `createImageBitmap` take the same
+   frame.
+
 ## The JavaScript setting
 
 `Page` holds the setting (`set_javascript`, off by default; command line

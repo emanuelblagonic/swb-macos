@@ -3,6 +3,17 @@
 //! A bitmap is an immutable set of premultiplied pixels with an origin-clean
 //! flag; its bytes count in the document's canvas budget until `close()` or
 //! the collection of the object.
+//!
+//! A bitmap made with `premultiplyAlpha: "none"` is a bitmap of straight
+//! pixels for WebGL (ADR 0181): a texture upload takes them as they are, with
+//! the colors of its transparent pixels (WebGL 1 §5.14.8; Chromium, measured:
+//! probe case `bitmap-sources`). It keeps them next to the premultiplied
+//! pixels, which the 2D canvas draws, and only when the image has a pixel
+//! that is not opaque (both sets are the same for an opaque image). The
+//! straight pixels are those of the source for an `ImageData` and a `Blob`
+//! (decoded without the premultiplication); for the other sources, and after
+//! a resize, they come from the premultiplied pixels (a transparent pixel is
+//! black, as in Chromium for a canvas).
 
 use std::sync::Arc;
 
@@ -14,14 +25,22 @@ use swb_js::{
 use crate::bindings::{self as b, Context, Cx, Exception, Platform};
 use crate::canvas_source::{self, Pixels};
 use crate::generated as g;
-use crate::generated::types::{ImageBitmapOptions, ImageOrientation, ResizeQuality};
+use crate::generated::types::{
+    ImageBitmapOptions, ImageOrientation, PremultiplyAlpha, ResizeQuality,
+};
 use crate::state::{WebState, engine_mut};
 
 /// The data of an `ImageBitmap` object.
 struct BitmapData {
     /// The pixels and their origin-clean flag, `None` after `close()`.
     pixels: Option<(Arc<Pixmap>, bool)>,
+    /// The straight RGBA pixels of a bitmap made with `premultiplyAlpha:
+    /// "none"`, if they differ from the premultiplied ones (the bitmap is
+    /// not opaque).
+    straight: Option<Arc<Vec<u8>>>,
+    /// The charges of `pixels` and of `straight`.
     charge: Option<ByteCharge>,
+    straight_charge: Option<ByteCharge>,
 }
 
 impl GenericData for BitmapData {
@@ -30,8 +49,40 @@ impl GenericData for BitmapData {
     /// The pixels count in the canvas budget; the heap sees a part of them,
     /// so that a loop that makes bitmaps collects them.
     fn heap_size(&self) -> usize {
-        size_of::<BitmapData>() + self.pixels.as_ref().map_or(0, |p| p.0.data().len() / 16)
+        let straight = self.straight.as_ref().map_or(0, |s| s.len() / 16);
+        size_of::<BitmapData>()
+            + self.pixels.as_ref().map_or(0, |p| p.0.data().len() / 16)
+            + straight
     }
+}
+
+/// The pixels of an `ImageBitmap` as a texture source (WebGL 1 §5.14.8: the
+/// bitmap has its own orientation and alpha state, and the unpack parameters
+/// `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL` do not apply).
+#[cfg(feature = "webgl")]
+#[derive(Clone, Debug)]
+pub(crate) struct TexturePixels {
+    /// The premultiplied pixels.
+    pub(crate) pixels: Arc<Pixmap>,
+    /// The straight RGBA pixels of a bitmap of straight pixels
+    /// (`premultiplyAlpha: "none"`), when they differ from `pixels`: the
+    /// upload takes them in place of `pixels`.
+    pub(crate) straight: Option<Arc<Vec<u8>>>,
+    pub(crate) origin_clean: bool,
+}
+
+/// What a texture upload takes of `bitmap`; `None` after `close()`.
+#[cfg(feature = "webgl")]
+pub(crate) fn texture_pixels(rt: &Runtime, bitmap: Platform) -> b::Result<Option<TexturePixels>> {
+    let data = b::glue::generic_data::<BitmapData>(rt, bitmap)?;
+    Ok(data
+        .pixels
+        .as_ref()
+        .map(|(pixels, origin_clean)| TexturePixels {
+            pixels: Arc::clone(pixels),
+            straight: data.straight.clone(),
+            origin_clean: *origin_clean,
+        }))
 }
 
 /// A new `ImageBitmap` of `pixels`, `None` when the canvas budget is full.
@@ -41,15 +92,36 @@ pub(crate) fn new_bitmap(
     pixels: Arc<Pixmap>,
     origin_clean: bool,
 ) -> b::Result<Option<Gc<Object>>> {
+    new_bitmap_of(rt, realm, (pixels, origin_clean), None)
+}
+
+/// A new `ImageBitmap` of `pixels` with their origin-clean flag; `straight`
+/// is the straight pixels of a bitmap made with `premultiplyAlpha: "none"`,
+/// when they differ from `pixels`. `None` when the canvas budget is full.
+fn new_bitmap_of(
+    rt: &mut Runtime,
+    realm: u32,
+    (pixels, origin_clean): (Arc<Pixmap>, bool),
+    straight: Option<Vec<u8>>,
+) -> b::Result<Option<Gc<Object>>> {
     let Some(budget) = engine_mut(rt)?.canvas_budget() else {
         return Ok(None);
     };
     let Some(charge) = canvas_source::charge(rt, &budget, pixels.data().len() as u64) else {
         return Ok(None);
     };
+    let straight_charge = match &straight {
+        Some(bytes) => match canvas_source::charge(rt, &budget, bytes.len() as u64) {
+            Some(charge) => Some(charge),
+            None => return Ok(None),
+        },
+        None => None,
+    };
     let data = rt.alloc_host_data(BitmapData {
         pixels: Some((pixels, origin_clean)),
+        straight: straight.map(Arc::new),
         charge: Some(charge),
+        straight_charge,
     })?;
     Ok(Some(rt.new_host_object(realm, g::IMAGE_BITMAP, data)?))
 }
@@ -93,7 +165,9 @@ impl g::image_bitmap::ImageBitmapImpl for WebState {
     fn close(cx: &mut Cx<'_>, this: Platform) -> b::Result<()> {
         let data = b::glue::generic_data_mut::<BitmapData>(cx.rt, this)?;
         data.pixels = None;
+        data.straight = None;
         data.charge = None;
+        data.straight_charge = None;
         Ok(())
     }
 }
@@ -121,6 +195,9 @@ struct Input {
     pixels: Arc<Pixmap>,
     origin_clean: bool,
     natural: (f64, f64),
+    /// The straight RGBA pixels of the source (the size of `pixels`), where
+    /// the source has them and the bitmap wants them.
+    straight: Option<Vec<u8>>,
 }
 
 impl Input {
@@ -130,24 +207,55 @@ impl Input {
             pixels,
             origin_clean,
             natural,
+            straight: None,
         }
     }
 }
 
-/// The pixels of the `image` argument.
-fn input_of(rt: &mut Runtime, realm: u32, image: Value) -> b::Result<Input> {
+/// The pixels of a `Blob`: decoded straight if the bitmap wants straight
+/// pixels and the format has such a decode, else premultiplied.
+fn input_of_blob(rt: &mut Runtime, realm: u32, bytes: &[u8], straight: bool) -> b::Result<Input> {
+    rt.check_time()?;
+    if straight && let Some((width, height, rgba)) = engine_mut(rt)?.decode_image_straight(bytes) {
+        let mut premultiplied = rgba.clone();
+        swb_canvas::premultiply_frame(&mut premultiplied, false, false);
+        let pixels = swb_canvas::pixmap_from_rgba(width, height, premultiplied)
+            .ok_or_else(|| undecodable(rt, realm))?;
+        let mut input = Input::new(Arc::new(pixels), true);
+        input.straight = Some(rgba);
+        return Ok(input);
+    }
+    match engine_mut(rt)?.decode_image(bytes) {
+        Some(pixels) => Ok(Input::new(pixels, true)),
+        None => Err(undecodable(rt, realm)),
+    }
+}
+
+/// The pixels of the `image` argument; `straight` asks for the straight
+/// pixels of a source that has them.
+fn input_of(rt: &mut Runtime, realm: u32, image: Value, straight: bool) -> b::Result<Input> {
     if let Some(blob) = crate::file_api::blob_of(rt, image) {
         let bytes = blob.bytes.to_vec();
-        rt.check_time()?;
-        return match engine_mut(rt)?.decode_image(&bytes) {
-            Some(pixels) => Ok(Input::new(pixels, true)),
-            None => Err(undecodable(rt, realm)),
-        };
+        return input_of_blob(rt, realm, &bytes, straight);
     }
     if let Value::Object(object) = image
         && let Some(data) = crate::image_data::pixels_of(rt, object)?
     {
-        return input_of_image_data(rt, &data);
+        let mut input = input_of_image_data(rt, &data)?;
+        if straight {
+            input.straight = Some(data.bytes);
+        }
+        return Ok(input);
+    }
+    if straight
+        && rt.implements(image, g::IMAGE_BITMAP)
+        && let Some((_, swb_js::HostData::Generic(handle))) = rt.host_object(image)
+        && let Ok(data) = rt.heap().generic::<BitmapData>(handle)
+        && let (Some((pixels, clean)), Some(bytes)) = (&data.pixels, &data.straight)
+    {
+        let mut input = Input::new(Arc::clone(pixels), *clean);
+        input.straight = Some(bytes.to_vec());
+        return Ok(input);
     }
     let source = canvas_source::source_of(rt, image).map_err(|error| match error {
         Exception::NotOfType(_) => Exception::NotOfType(
@@ -162,6 +270,7 @@ fn input_of(rt: &mut Runtime, realm: u32, image: Value) -> b::Result<Input> {
             pixels,
             origin_clean,
             natural: resolved.natural,
+            straight: None,
         }),
         Pixels::Transparent => {
             let (w, h) = (resolved.natural.0 as u32, resolved.natural.1 as u32);
@@ -210,14 +319,23 @@ fn transform_input(
     options: &ImageBitmapOptions,
 ) -> b::Result<Input> {
     let flip = options.image_orientation == ImageOrientation::FlipY;
-    if crop.is_none() && !flip && options.resize_width.is_none() && options.resize_height.is_none()
-    {
+    let resized = options.resize_width.is_some() || options.resize_height.is_some();
+    if crop.is_none() && !flip && !resized {
         return Ok(input);
     }
     let (nw, nh) = input.natural;
     let (sx, sy, sw, sh) = crop.unwrap_or((0.0, 0.0, nw, nh));
     let (cw, ch) = (sw.abs(), sh.abs());
     let (sx, sy) = (sx + sw.min(0.0), sy + sh.min(0.0));
+    // The straight pixels follow a crop and a flip; a resize filters the
+    // premultiplied pixels, and the bitmap takes its straight pixels from
+    // the result.
+    let size = (input.pixels.width(), input.pixels.height());
+    let straight = input
+        .straight
+        .as_deref()
+        .filter(|_| !resized && input.natural == (f64::from(size.0), f64::from(size.1)))
+        .and_then(|bytes| crop_straight(bytes, size, (sx, sy, cw, ch), flip));
     let width = options.resize_width.map_or_else(
         || {
             options
@@ -261,7 +379,79 @@ fn transform_input(
     );
     rt.check_time()?;
     let pixels = canvas.snapshot().ok_or_else(allocation)?;
-    Ok(Input::new(pixels, input.origin_clean))
+    let mut output = Input::new(pixels, input.origin_clean);
+    output.straight = straight;
+    Ok(output)
+}
+
+/// The rectangle `(x, y, width, height)` (whole pixels) of straight RGBA
+/// `bytes` of `size`, rows reversed if `flip`; the part outside the image is
+/// transparent black. `None` for a rectangle that is not of whole pixels or
+/// whose bytes cannot be allocated.
+fn crop_straight(
+    bytes: &[u8],
+    size: (u32, u32),
+    (x, y, width, height): Crop,
+    flip: bool,
+) -> Option<Vec<u8>> {
+    let whole = |v: f64| (v.fract() == 0.0 && v.abs() < 1e9).then_some(v as i64);
+    let (x, y, w, h) = (whole(x)?, whole(y)?, whole(width)?, whole(height)?);
+    let (w, h) = (usize::try_from(w).ok()?, usize::try_from(h).ok()?);
+    let length = w.checked_mul(h)?.checked_mul(4)?;
+    let source_length = (size.0 as usize)
+        .checked_mul(size.1 as usize)?
+        .checked_mul(4)?;
+    if length as u64 > swb_canvas::DOCUMENT_BYTES || bytes.len() != source_length {
+        return None;
+    }
+    let mut out = vec![0; length];
+    // The columns of the rectangle that the image has.
+    let first = x.clamp(0, i64::from(size.0));
+    let last = (x + w as i64).clamp(first, i64::from(size.0));
+    let count = (last - first) as usize * 4;
+    for row in 0..h {
+        let source_row = y + row as i64;
+        if source_row < 0 || source_row >= i64::from(size.1) || count == 0 {
+            continue;
+        }
+        let from = (source_row as usize * size.0 as usize + first as usize) * 4;
+        let out_row = if flip { h - 1 - row } else { row };
+        let to = (out_row * w + (first - x) as usize) * 4;
+        out[to..to + count].copy_from_slice(&bytes[from..from + count]);
+    }
+    Some(out)
+}
+
+/// The straight pixels that a bitmap of straight pixels keeps: those of the
+/// source, or the premultiplied pixels made straight; `None` for an opaque
+/// image, whose two sets are equal.
+fn kept_straight(input: &mut Input) -> Option<Vec<u8>> {
+    let premultiplied = input.pixels.data();
+    if premultiplied.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
+        return None;
+    }
+    let from_source = input
+        .straight
+        .take()
+        .filter(|bytes| bytes.len() == premultiplied.len());
+    Some(from_source.unwrap_or_else(|| {
+        let mut bytes = premultiplied.to_vec();
+        unpremultiply(&mut bytes);
+        bytes
+    }))
+}
+
+/// Makes premultiplied RGBA pixels straight (rounded).
+pub(crate) fn unpremultiply(rgba: &mut [u8]) {
+    for p in rgba.as_chunks_mut::<4>().0 {
+        let a = u32::from(p[3]);
+        if a == 0 || a == 255 {
+            continue;
+        }
+        for c in &mut p[..3] {
+            *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+        }
+    }
 }
 
 /// The crop rectangle of the five- and six-argument forms.
@@ -316,13 +506,80 @@ pub(crate) fn create_image_bitmap(rt: &mut Runtime, call: &NativeCall) -> VmResu
                     "The options's resizeWidth or resizeHeight is 0.",
                 ));
             }
-            let input = input_of(rt, call.realm(), image)?;
-            let input = transform_input(rt, input, crop, &options)?;
+            // `colorSpaceConversion` changes nothing: swb converts no image
+            // to another color space.
+            let straight = options.premultiply_alpha == PremultiplyAlpha::None;
+            let input = input_of(rt, call.realm(), image, straight)?;
+            let mut input = transform_input(rt, input, crop, &options)?;
             let realm = call.realm();
-            let bitmap =
-                new_bitmap(rt, realm, input.pixels, input.origin_clean)?.ok_or_else(allocation)?;
+            let kept = if straight {
+                kept_straight(&mut input)
+            } else {
+                None
+            };
+            let bitmap = new_bitmap_of(rt, realm, (input.pixels, input.origin_clean), kept)?
+                .ok_or_else(allocation)?;
             let promise = b::convert::promise(rt, realm, Value::Object(bitmap))?;
             Ok(Value::Object(promise))
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{crop_straight, unpremultiply};
+
+    /// A 2 x 2 image of straight pixels: the pixels 1 to 4, each of four
+    /// equal bytes.
+    const IMAGE: [u8; 16] = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4];
+
+    #[test]
+    fn a_crop_of_straight_pixels_keeps_the_values() {
+        let crop = |rect, flip| crop_straight(&IMAGE, (2, 2), rect, flip);
+        assert_eq!(crop((0.0, 0.0, 2.0, 2.0), false).unwrap(), IMAGE);
+        assert_eq!(
+            crop((1.0, 0.0, 1.0, 2.0), false).unwrap(),
+            [2, 2, 2, 2, 4, 4, 4, 4]
+        );
+        // A flip reverses the rows of the result.
+        assert_eq!(
+            crop((0.0, 0.0, 2.0, 2.0), true).unwrap(),
+            [3, 3, 3, 3, 4, 4, 4, 4, 1, 1, 1, 1, 2, 2, 2, 2]
+        );
+    }
+
+    #[test]
+    fn a_crop_outside_the_image_is_transparent_black() {
+        let got = crop_straight(&IMAGE, (2, 2), (-1.0, 1.0, 3.0, 2.0), false).unwrap();
+        assert_eq!(
+            got,
+            [
+                0, 0, 0, 0, 3, 3, 3, 3, 4, 4, 4, 4, // the second row of the image
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // below the image
+            ]
+        );
+        let far = crop_straight(&IMAGE, (2, 2), (5.0, 5.0, 1.0, 1.0), true).unwrap();
+        assert_eq!(far, [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_crop_that_is_not_of_whole_pixels_or_too_large_gives_nothing() {
+        assert!(crop_straight(&IMAGE, (2, 2), (0.5, 0.0, 1.0, 1.0), false).is_none());
+        assert!(crop_straight(&IMAGE, (2, 2), (0.0, 0.0, -1.0, 1.0), false).is_none());
+        assert!(crop_straight(&IMAGE, (2, 2), (0.0, 0.0, 1e8, 1e8), false).is_none());
+        assert!(crop_straight(&IMAGE, (2, 2), (0.0, 0.0, f64::NAN, 1.0), false).is_none());
+        // Bytes that are not those of the size.
+        assert!(crop_straight(&IMAGE[..8], (2, 2), (0.0, 0.0, 1.0, 1.0), false).is_none());
+        assert!(crop_straight(&IMAGE, (u32::MAX, u32::MAX), (0.0, 0.0, 1.0, 1.0), false).is_none());
+    }
+
+    #[test]
+    fn unpremultiply_rounds_and_leaves_transparent_and_opaque_pixels() {
+        let mut pixels = [128, 0, 0, 128, 0, 64, 0, 64, 7, 8, 9, 255, 0, 0, 0, 0];
+        unpremultiply(&mut pixels);
+        assert_eq!(
+            pixels,
+            [255, 0, 0, 128, 0, 255, 0, 64, 7, 8, 9, 255, 0, 0, 0, 0]
+        );
+    }
 }

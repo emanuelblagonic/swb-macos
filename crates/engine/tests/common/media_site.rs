@@ -165,6 +165,8 @@ pub(crate) struct MediaSite {
     /// a body gives at most `.0` bytes, and every read but the first waits
     /// `.1` before it.
     pub(crate) slow: Option<(usize, Duration)>,
+    /// `data:` URLs are fetched (the WebGL cases make images of them).
+    pub(crate) data_urls: bool,
 }
 
 /// A body that arrives in pieces (see [`MediaSite::slow`]).
@@ -216,6 +218,7 @@ impl MediaSite {
             mode: RangeMode::Honor,
             log: Mutex::new(Vec::new()),
             slow: None,
+            data_urls: false,
         }
     }
 
@@ -394,6 +397,9 @@ fn parse_bytes(header: &str, size: usize) -> Option<Spec> {
 
 impl Fetcher for MediaSite {
     fn fetch(&self, request: &Request) -> Result<Response, NetError> {
+        if self.data_urls && request.url.scheme() == "data" {
+            return swb_net::NetworkFetcher::new().fetch(request);
+        }
         let prefix = format!("/{}/", self.folder);
         let path = request.url.path().to_owned();
         let Some(name) = path.strip_prefix(&prefix) else {

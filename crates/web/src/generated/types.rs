@@ -9696,9 +9696,11 @@ impl HTMLOptionElementOrHTMLOptGroupElement {
     }
 }
 
-/// The union type `(HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageData)`.
+/// The union type `(HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or ImageData or OffscreenCanvas)`.
 #[derive(Clone, Debug)]
-pub enum ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement {
+pub enum ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas {
+    /// `ImageBitmap`.
+    ImageBitmap(b::Platform),
     /// `ImageData`.
     ImageData(b::Platform),
     /// `HTMLImageElement`.
@@ -9707,27 +9709,33 @@ pub enum ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement {
     HTMLCanvasElement(b::NodeId),
     /// `HTMLVideoElement`.
     HTMLVideoElement(b::NodeId),
+    /// `OffscreenCanvas`.
+    OffscreenCanvas(b::Platform),
 }
 
-impl ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement {
+impl ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas {
     /// Converts a JavaScript value (Web IDL §3.2.25).
-    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement> {
+    pub fn from_js(rt: &mut swb_js::Runtime, _realm: u32, value: swb_js::Value) -> b::Result<ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas> {
         if b::convert::is_platform_object(rt, value) {
-            if rt.implements(value, super::IMAGE_DATA) { return Ok(ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::ImageData(b::convert::platform(rt, value, super::IMAGE_DATA, "ImageData")?)); }
-            if rt.implements(value, super::HTML_IMAGE_ELEMENT) { return Ok(ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::HTMLImageElement(b::convert::node(rt, value, super::HTML_IMAGE_ELEMENT, "HTMLImageElement")?)); }
-            if rt.implements(value, super::HTML_CANVAS_ELEMENT) { return Ok(ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::HTMLCanvasElement(b::convert::node(rt, value, super::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?)); }
-            if rt.implements(value, super::HTML_VIDEO_ELEMENT) { return Ok(ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::HTMLVideoElement(b::convert::node(rt, value, super::HTML_VIDEO_ELEMENT, "HTMLVideoElement")?)); }
+            if rt.implements(value, super::IMAGE_BITMAP) { return Ok(ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::ImageBitmap(b::convert::platform(rt, value, super::IMAGE_BITMAP, "ImageBitmap")?)); }
+            if rt.implements(value, super::IMAGE_DATA) { return Ok(ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::ImageData(b::convert::platform(rt, value, super::IMAGE_DATA, "ImageData")?)); }
+            if rt.implements(value, super::HTML_IMAGE_ELEMENT) { return Ok(ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::HTMLImageElement(b::convert::node(rt, value, super::HTML_IMAGE_ELEMENT, "HTMLImageElement")?)); }
+            if rt.implements(value, super::HTML_CANVAS_ELEMENT) { return Ok(ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::HTMLCanvasElement(b::convert::node(rt, value, super::HTML_CANVAS_ELEMENT, "HTMLCanvasElement")?)); }
+            if rt.implements(value, super::HTML_VIDEO_ELEMENT) { return Ok(ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::HTMLVideoElement(b::convert::node(rt, value, super::HTML_VIDEO_ELEMENT, "HTMLVideoElement")?)); }
+            if rt.implements(value, super::OFFSCREEN_CANVAS) { return Ok(ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::OffscreenCanvas(b::convert::platform(rt, value, super::OFFSCREEN_CANVAS, "OffscreenCanvas")?)); }
         }
-        Err(b::Exception::NotOfType("(HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageData)".into()))
+        Err(b::Exception::NotOfType("(HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or ImageData or OffscreenCanvas)".into()))
     }
 
     /// Converts to a JavaScript value.
     pub fn to_js<H: b::Host>(&self, rt: &mut swb_js::Runtime, realm: u32) -> swb_js::VmResult<swb_js::Value> {
         match self {
-            ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::ImageData(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
-            ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::HTMLImageElement(x) => b::to_js::node::<H>(rt, realm, *x),
-            ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::HTMLCanvasElement(x) => b::to_js::node::<H>(rt, realm, *x),
-            ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement::HTMLVideoElement(x) => b::to_js::node::<H>(rt, realm, *x),
+            ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::ImageBitmap(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+            ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::ImageData(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
+            ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::HTMLImageElement(x) => b::to_js::node::<H>(rt, realm, *x),
+            ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::HTMLCanvasElement(x) => b::to_js::node::<H>(rt, realm, *x),
+            ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::HTMLVideoElement(x) => b::to_js::node::<H>(rt, realm, *x),
+            ImageBitmapOrImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElementOrOffscreenCanvas::OffscreenCanvas(x) => swb_js::VmResult::Ok(swb_js::Value::Object((*x).object)),
         }
     }
 }

@@ -1385,7 +1385,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         border: i32,
         format: u32,
         type_: u32,
-        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        source: super::texture_bindings::Source,
     ) -> b::Result<()> {
         let spec = ImageSpec {
             target,
@@ -1488,7 +1488,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         depth: i32,
         format: u32,
         type_: u32,
-        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        source: super::texture_bindings::Source,
     ) -> b::Result<()> {
         let region = Region {
             level,
@@ -2573,7 +2573,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         internalformat: i32,
         format: u32,
         type_: u32,
-        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        source: super::texture_bindings::Source,
     ) -> b::Result<()> {
         let spec = ImageSpec {
             target,
@@ -2617,7 +2617,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         border: i32,
         format: u32,
         type_: u32,
-        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        source: super::texture_bindings::Source,
     ) -> b::Result<()> {
         let spec = ImageSpec {
             target,
@@ -2697,7 +2697,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         yoffset: i32,
         format: u32,
         type_: u32,
-        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        source: super::texture_bindings::Source,
     ) -> b::Result<()> {
         let region = Region {
             level,
@@ -2743,7 +2743,7 @@ impl g::web_gl2_rendering_context::WebGL2RenderingContextImpl for WebState {
         height: i32,
         format: u32,
         type_: u32,
-        source: t::ImageDataOrHTMLImageElementOrHTMLCanvasElementOrHTMLVideoElement,
+        source: super::texture_bindings::Source,
     ) -> b::Result<()> {
         let region = Region {
             level,

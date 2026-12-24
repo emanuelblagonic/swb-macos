@@ -36,8 +36,9 @@
 //   `prototype` of `tools/probes/webgl-design.json`).
 // - No `[WebGLHandlesContextLoss]`: the code of `crate::webgl` handles a lost
 //   context for every member.
-// - `canvas` is an `HTMLCanvasElement` and `TexImageSource` has no
-//   `ImageBitmap`, `OffscreenCanvas` and `VideoFrame`: swb has none of them.
+// - `canvas` is an `HTMLCanvasElement` (an `OffscreenCanvas` has no WebGL
+//   context in swb), and `TexImageSource` has no `VideoFrame`: swb has no
+//   WebCodecs.
 // - From the WebXR Device API (https://immersive-web.github.io/webxr/,
 //   "WebGL context compatibility"), as Chromium has them: the member
 //   `xrCompatible` of `WebGLContextAttributes` and the method
@@ -146,10 +147,12 @@ interface WebGLTransformFeedback : WebGLObject {
 interface WebGLVertexArrayObject : WebGLObject {
 };
 
-typedef (ImageData or
+typedef (ImageBitmap or
+         ImageData or
          HTMLImageElement or
          HTMLCanvasElement or
-         HTMLVideoElement) TexImageSource;
+         HTMLVideoElement or
+         OffscreenCanvas) TexImageSource;
 
 typedef ([AllowShared] Float32Array or sequence<GLfloat>) Float32List;
 typedef ([AllowShared] Int32Array or sequence<GLint>) Int32List;

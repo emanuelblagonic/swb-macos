@@ -3510,6 +3510,39 @@ in all), the rest waits. In the window the cost is the browser's CPU compositor,
 the frame of the window: 2.2 cores. The bounds check of the draws does not show in the samples (2 of 3,487 on the
 voxel game).
 
+### WebGL against Chrome on macOS (ADR 0181)
+
+The WebGL cases of ADR 0181 (texture sources, extensions, pixel buffers, transform feedback) have no answers of
+Chromium on llvmpipe: the probe tool does not run on macOS, and nobody can run it on Linux now. Their answers are
+those of Chrome 159 on the port's Mac, in `crates/engine/tests/data/webgl-chrome-mac.json` (the same shape as
+`webgl-llvmpipe.json`; `source` says how they were recorded). `crates/engine/tests/webgl_chrome_mac.rs` runs the cases
+in swb with a GPU process and compares, with a list of departures (`DEPARTURES`, the rule of `webgl.rs`: a departure
+that equals Chrome fails). The pages are served from `http://main.test/` by the media test site
+(`common/media_site.rs`, which fetches `data:` URLs for these cases), because a video of a `file:` page is
+cross-origin. Run it with the other WebGL tests:
+
+```sh
+cargo test -p swb-engine --features webgl,media --target aarch64-apple-darwin --test webgl_chrome_mac
+```
+
+- **The cases read back what they upload or draw**, so their answers do not depend on the renderer; values that
+  do (extension lists, limits) are compared in the test by rule, not by value.
+- **Video frames** are compared with a tolerance of 4 of 255 for each channel (the decoder's conversion to RGB), at
+  points that lie inside the color fields of the first frame of `fixtures/media/webm-vp8-vorbis.webm`.
+- **Without the feature `media`** the video case does not run; one test checks that a video uploads nothing then.
+- **Recording.** Each case is one page: the case's `html` and a script that evaluates the `js` rows and writes the
+  values as JSON into `<pre id=__out>`. Chrome ran it headless (`--headless=new --virtual-time-budget=20000
+  --dump-dom`, its own profile folder) from a local HTTP server, and the JSON went into the answers file. The scripts
+  for this were scratch files, as those of "Comparison with Chrome on the same Mac" above; `just probe` is the
+  tracked way once it runs on macOS.
+
+**The Khronos conformance pages.** The pages of `https://registry.khronos.org/webgl/sdk/tests/conformance2/` ran
+as web pages in headless Chrome 159 and in headless swb (accelerated renderer), a few at a time; nothing of the suite
+is in the repository. A page passes when its own line says `TEST COMPLETE: n PASS, 0 FAIL`. The counts are in the
+devlog entry of ADR 0181 and in the ADR. Two things limit what the counts say: headless Chrome with a virtual time
+budget does not finish the pages that wait for a video, and swb ran the pages with a script that gives the name
+`WebGLRenderingContext` (the pages' utility script reads it) until the WebGL 1 interface is there.
+
 ### Media: test files, real files and probes (M14)
 
 **Test media** (`fixtures/media/`, committed, about 5.0 MB, 78 files; the

@@ -67,8 +67,8 @@ pub use display_list::{
 pub use group_bounds::transform_ends;
 pub use hit_path::HitWork;
 pub use image::{
-    DecodedImage, ImageError, SVG_MIME_TYPE, decode, decode_in_document, decode_with_type,
-    is_supported_image_type, raster_size,
+    DecodedImage, ImageError, SVG_MIME_TYPE, decode, decode_in_document, decode_straight,
+    decode_with_type, is_supported_image_type, raster_size,
 };
 pub use image_animation::{Animation, Plays, Position, Timing};
 pub use mask::{MaskLayer, MaskLayerImage};

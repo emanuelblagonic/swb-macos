@@ -180,6 +180,10 @@ impl EngineHost for WorkerHost {
         canvas_hooks::decode_image(data)
     }
 
+    fn decode_image_straight(&mut self, data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+        swb_paint::decode_straight(data)
+    }
+
     fn encode_image(
         &mut self,
         pixels: &swb_canvas::Pixmap,

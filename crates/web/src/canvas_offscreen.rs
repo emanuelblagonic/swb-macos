@@ -78,6 +78,17 @@ pub(crate) fn canvas_of(rt: &Runtime, value: Value) -> Option<Rc<RefCell<Canvas>
         .map(|data| Rc::clone(&data.canvas))
 }
 
+/// The canvas of the `OffscreenCanvas` `this` as a texture source of WebGL,
+/// and whether it has a context.
+#[cfg(feature = "webgl")]
+pub(crate) fn texture_canvas(
+    rt: &Runtime,
+    this: Platform,
+) -> b::Result<(Rc<RefCell<Canvas>>, bool)> {
+    let data = data_of(rt, this)?;
+    Ok((Rc::clone(&data.canvas), data.context.is_some()))
+}
+
 /// Sets `width` or `height`: the bitmap and the context state reset.
 fn resize(
     rt: &mut Runtime,

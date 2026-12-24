@@ -4658,6 +4658,28 @@ findings to the area where they belong.
     could run on llvmpipe too.
   - Apple has deprecated OpenGL. If it is removed, the backend must
     become ANGLE or Metal (ADR 0179 section 1).
+- WebGL texture sources (ADR 0181 section 1), what is left (2026-12-24):
+  - No `VideoFrame` as a texture source (swb has no WebCodecs).
+  - `createImageBitmap` of an `img` element, or with a resize, and
+    `premultiplyAlpha: 'none'`: the transparent pixels are black (Chrome
+    keeps their color). The engine's decoded image is premultiplied; the
+    bitmap could decode the image's bytes again, as it does for a `Blob`.
+  - A playing video without a box: the frames that were decoded before
+    the first read by a script have no pixels (ADR 0047 section 6), so
+    the first uploads give an older frame, or `INVALID_VALUE` when no
+    frame was converted yet. The pipeline could keep the first frame of
+    every video, or convert on demand.
+  - `texSubImage3D` with a region outside the texture and larger than
+    the source: `INVALID_VALUE` (Chrome: `INVALID_OPERATION`).
+  - Khronos `textures/misc`: an immutable texture whose
+    `TEXTURE_BASE_LEVEL` is past its levels (OpenGL ES 3.0.6 section
+    3.8.13 clamps it; swb gives `INVALID_OPERATION` for
+    `generateMipmap`; with the clamp in the shadow only, Apple's driver
+    gets the large value and the GPU process ends, so the clamped values
+    must go to the driver too); an image with 10 bits a channel keeps 8
+    (`tex-image-10bpc`); `OffscreenCanvas.getContext('webgl2')` is not
+    there; `videoHeight` of the 1920 x 1080 H.264 file of
+    `npot-video-sizing` is 1112 (a media finding).
 - Found during the macOS port of WebGL, in code of the original
   (2026-12-24): the GPU process on Linux never enables
   `PRIMITIVE_RESTART_FIXED_INDEX`, though WebGL 2 has primitive restart

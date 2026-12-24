@@ -218,14 +218,7 @@ pub fn decode(data: &[u8]) -> Result<DecodedImage, ImageError> {
 /// and PNG (measured), also for backgrounds and `drawImage()`, and its
 /// natural size is that of the turned image.
 fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
-    let (_, mut decoder) = raster_decoder(data)?;
-    // Exif data that cannot be read says nothing.
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| decode_error(&e))?;
-    decoded.apply_orientation(orientation);
-    let rgba = decoded.into_rgba8();
-    let (w, h) = rgba.dimensions();
-    let mut data = rgba.into_raw();
+    let (w, h, mut data) = raster_rgba(data)?;
     premultiply(&mut data);
     let pixmap = match IntSize::from_wh(w, h) {
         Some(size) => Pixmap::from_vec(data, size)
@@ -234,6 +227,34 @@ fn decode_raster(data: &[u8]) -> Result<DecodedImage, ImageError> {
         None => Pixmap::new(1, 1).ok_or(ImageError::TooLarge(w, h))?,
     };
     Ok(DecodedImage::new(ImageKind::Raster(Arc::new(pixmap))))
+}
+
+/// The straight (not premultiplied) RGBA pixels of a raster image that the
+/// decoder accepts as it is, turned by its Exif orientation: the width, the
+/// height and the bytes, rows top first.
+fn raster_rgba(data: &[u8]) -> Result<(u32, u32, Vec<u8>), ImageError> {
+    let (_, mut decoder) = raster_decoder(data)?;
+    // Exif data that cannot be read says nothing.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| decode_error(&e))?;
+    decoded.apply_orientation(orientation);
+    let rgba = decoded.into_rgba8();
+    let (w, h) = rgba.dimensions();
+    Ok((w, h, rgba.into_raw()))
+}
+
+/// [`decode`] without the premultiplication, for a consumer that needs the
+/// colors of transparent pixels (`createImageBitmap` with `premultiplyAlpha:
+/// "none"`, ADR 0181): the width, the height and the straight RGBA bytes,
+/// rows top first. `None` for data that cannot be decoded, for an image
+/// without pixels, and for a format that is decoded premultiplied only
+/// (AVIF); the caller then takes [`decode`].
+pub fn decode_straight(data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    if avif::is_avif(data) {
+        return None;
+    }
+    let (w, h, bytes) = raster_rgba(data).ok()?;
+    (w > 0 && h > 0).then_some((w, h, bytes))
 }
 
 /// [`decode`] for an AVIF file (ADR 0055).
@@ -449,6 +470,13 @@ pub(crate) mod tests {
         let px = image.raster().unwrap().pixel(0, 0).unwrap();
         assert_eq!(px.alpha(), 128);
         assert_eq!(px.red(), 128);
+    }
+
+    #[test]
+    fn a_straight_decode_keeps_the_color_of_a_transparent_pixel() {
+        let (w, h, data) = decode_straight(&png(1, 1, [200, 100, 50, 0])).unwrap();
+        assert_eq!((w, h, data), (1, 1, vec![200, 100, 50, 0]));
+        assert_eq!(decode_straight(b"no image"), None);
     }
 
     /// The header of a 24-bit BMP file without pixel data.

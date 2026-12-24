@@ -1269,6 +1269,17 @@ impl MediaHandle {
         }
     }
 
+    /// The URL that the bytes come from: the URL of the request after the
+    /// redirects of the first response (before that response, the URL of
+    /// the request). `None` for a resource without a request (a file, bytes
+    /// in memory, a failed open).
+    pub fn final_url(&self) -> Option<Url> {
+        match &self.control.kind {
+            Kind::Net(inner) => Some(inner.lock().final_url.clone()),
+            _ => None,
+        }
+    }
+
     /// The state of the cache and the requests.
     pub fn stats(&self) -> MediaStats {
         match &self.control.kind {
